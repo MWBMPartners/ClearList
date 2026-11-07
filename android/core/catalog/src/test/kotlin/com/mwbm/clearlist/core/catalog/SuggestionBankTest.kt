@@ -1,0 +1,92 @@
+package com.mwbm.clearlist.core.catalog
+
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ListType
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Ports of iOS Cycle2ListDetailTests `moreSheetSectionsKeepAisleOrderAndUniqueIDs` and Round2ListDetailTests
+ * `bankSectionsAndItemIDsAreUniqueEveryMonth` and `negativeSuggestionLimitIsEmptyNotATrap`: the Quick Add More
+ * sheet's sections and the autocomplete limit.
+ */
+class SuggestionBankTest {
+    private class Learned(
+        override val name: String,
+        override val id: String = name,
+        override val listType: ListType = ListType.GROCERY,
+    ) : LearnedItem {
+        override val emoji = "📦"
+        override val category = AisleCategory.OTHER
+        override val useCount = 1
+    }
+
+    @Test
+    fun `more sheet sections keep aisle order and unique ids`() {
+        val twins = listOf(Learned("milk", id = "a"), Learned("Milk", id = "b"))
+        for (month in 1..12) {
+            val sections = SuggestionBank.allItems(ListType.GROCERY, twins, month)
+            assertEquals("Your Items", sections.first().subcategory)
+            for (section in sections) {
+                assertEquals(
+                    section.items.size,
+                    section.items
+                        .map { it.id }
+                        .toSet()
+                        .size,
+                    section.subcategory,
+                )
+            }
+            val bank = sections.map { it.subcategory }.filter { it != "Your Items" && it != "Seasonal" }
+            assertEquals(
+                listOf(
+                    "Produce",
+                    "Dairy & Eggs",
+                    "Meat & Seafood",
+                    "Bakery",
+                    "Canned & Pantry",
+                    "Frozen",
+                    "Beverages",
+                    "Snacks",
+                    "Spices & Condiments",
+                    "Household",
+                    "Cleaning",
+                ),
+                bank,
+            )
+        }
+        assertEquals(listOf("General"), SuggestionBank.allItems(ListType.GENERAL, month = 10).map { it.subcategory })
+        assertTrue(SuggestionBank.contains("MILK", ListType.GROCERY))
+        assertFalse(SuggestionBank.contains("Vacuum", ListType.GROCERY))
+    }
+
+    @Test
+    fun `bank sections and item ids are unique every month`() {
+        for (type in ListType.entries) {
+            for (month in 1..12) {
+                val sections = SuggestionBank.allItems(type, month = month)
+                assertEquals(sections.size, sections.map { it.subcategory }.toSet().size, "$type month $month")
+                for (section in sections) {
+                    assertEquals(
+                        section.items.size,
+                        section.items
+                            .map { it.id }
+                            .toSet()
+                            .size,
+                        "$type ${section.subcategory}",
+                    )
+                }
+                val seasonal = SuggestionBank.seasonalItems(type, month)
+                assertEquals(seasonal.size, seasonal.map { it.id }.toSet().size, "$type month $month")
+            }
+        }
+    }
+
+    @Test
+    fun `a negative suggestion limit is empty, not a trap`() {
+        assertTrue(ItemCatalog.suggestions("mil", limit = -1).isEmpty())
+        assertTrue(ItemCatalog.suggestions("mil", limit = 2).size <= 2)
+    }
+}

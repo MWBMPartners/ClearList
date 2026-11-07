@@ -1,0 +1,624 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.CompanionToggle
+import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.ListDetail
+import com.mwbm.clearlist.core.featureslogic.ListSchedule
+import com.mwbm.clearlist.core.featureslogic.ListTemplates
+import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
+import com.mwbm.clearlist.core.featureslogic.ToggleRequest
+import com.mwbm.clearlist.core.featureslogic.assigned
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Recipe
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.sync.fitServerBounds
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Every change a screen makes to lists and items. iOS edits the SwiftData models in place and its save observer
+ * (with the hot paths) tells the sync engine; Android has no save observer, so each write here tells the engine
+ * itself, right after the local write (SYNC_SPEC §2.9):
+ *
+ * - an item added: [SharedListSyncEngine.itemAdded], sent at once with "added" in the feed. Items a link adds go
+ *   through [SharedListSyncEngine.itemEdited] instead: sent after the 400 ms pause, no feed entry, as only iOS's save
+ *   observer sends them;
+ * - ticked or unticked: [SharedListSyncEngine.itemToggled]; from the shopping notification's rows,
+ *   [SharedListSyncEngine.itemEdited], as only iOS's save observer sends a queued toggle;
+ * - a chip bumping an item's quantity: [SharedListSyncEngine.pushItem];
+ * - an item given to someone, or to nobody: [SharedListSyncEngine.itemAssigned], sent at once with the feed's
+ *   `claimed`, `assigned` or `unassigned`; several at once (Share Out, Take Turns, Clear): [SharedListSyncEngine.itemsAssigned];
+ * - any other edit of an item, and each item a reorder moves: [SharedListSyncEngine.itemEdited];
+ * - an item deleted, and each item Clear Collected removes: [SharedListSyncEngine.itemWillBeDeleted], before the
+ *   local delete;
+ * - every write of a list: [SharedListSyncEngine.listEdited], as iOS's save observer records every saved list (only
+ *   the name, emoji, colour, budget and event reach the server; an unchanged one sends nothing);
+ * - a shared list deleted: [SharedListSyncEngine.deleteList] (leave, or stop sharing), never item tombstones.
+ *
+ * The engine ignores personal lists and any it doesn't sync for its account. What it sends of a shared copy is cut to
+ * the server bounds (SYNC_SPEC §7.2), and so is what's stored here: iOS cuts the model it sends (`outgoingFields`,
+ * `outgoingMetadata`), so its copy is the server's and every other member's. A personal list is kept whole until the
+ * backup takes it ([PersonalBackup], iOS's `Snapshot`). Writes act on the copy a screen read
+ * ([ClearList.key]), inside one transaction with the read they depend on. A shared copy that isn't the signed-in
+ * account's is left alone (iOS shows only `isVisibleToCurrentAccount` lists), and a view-only copy takes only this
+ * device's own flags (pin, archive). Each write and the engine calls reporting it are one step
+ * ([SharedListSyncEngine.localEdit]): a server row the engine is applying lands before or after it, never in between, as
+ * iOS makes both on the main actor. Use from the main thread, where the engine is confined.
+ */
+public class ListRepository(
+    private val store: ListStore,
+    private val engine: SharedListSyncEngine,
+    private val auth: AuthClient,
+    private val clock: () -> Instant = Instant::now,
+) {
+    /** Personal, or this account's own shared copy. */
+    private fun isMine(list: ClearList): Boolean = list.isVisible(auth.accountScope)
+
+    /** iOS `AccountDataMigration.bindNewPersonalList`: backed up by the signed-in account, else "unassigned". */
+    private fun backupScope(): String = if (auth.isAuthenticated) auth.accountScope else ClearList.UNASSIGNED_SCOPE
+
+    /** This account's shared copy that it can edit: what the engine sends of it, it keeps cut to the server bounds. */
+    private val ClearList.isSent: Boolean get() = isSharedRemotely && !isSharedViewer
+
+    /** The list as it's stored: cut to the server bounds when it's sent ([isSent]), else as it is. */
+    private fun ClearList.asStored(): ClearList = if (isSent) fitServerBounds() else this
+
+    /** An item of [list] as it's stored: cut to the server bounds when the list is sent ([isSent]), else as it is. */
+    private fun ListItem.asStored(list: ClearList): ListItem = if (list.isSent) fitServerBounds() else this
+
+    // Lists
+
+    /** A new personal list (New List, a template started, a packing list), with [items] if it starts with some. */
+    public suspend fun createList(
+        list: ClearList,
+        items: List<ListItem> = emptyList(),
+    ): ClearList {
+        val personal =
+            list.copy(
+                isSharedRemotely = false,
+                sharedAccountScope = null,
+                shareRole = null,
+                shareOwnerId = null,
+                backupAccountScope = backupScope(),
+            )
+        store.insertList(personal, items)
+        engine.listEdited(personal)
+        return personal
+    }
+
+    /**
+     * A new personal list started from [template] (New List's template chips; iOS `ListTemplates.startList`): [make]
+     * gets the template and its items as stored now and builds the list and its items, which are then created as
+     * [createList] does. Null, with nothing created, when the template has gone (sync deleted it; iOS
+     * `dropDeletedTemplate`), isn't this account's, or [make] builds nothing.
+     */
+    public suspend fun startList(
+        template: ClearList,
+        make: (template: ClearList, items: List<ListItem>) -> Pair<ClearList, List<ListItem>>?,
+    ): ClearList? {
+        if (!isMine(template)) return null
+        val current = store.list(template.key) ?: return null
+        val (list, items) = make(current, store.items(current.key)) ?: return null
+        return createList(list, items)
+    }
+
+    /** "Rename List": trimmed of spaces and tabs; a blank name changes nothing. Not on a view-only copy. */
+    public suspend fun rename(
+        list: ClearList,
+        name: String,
+    ): ClearList? {
+        val trimmed = SwiftText.trimmedOfSpaces(name)
+        if (trimmed.isEmpty()) return null
+        return editList(list) { it.copy(name = trimmed) }
+    }
+
+    /**
+     * Any other change to a list's details (icon and colour, budget, event, schedule …), applied to the list as
+     * stored now. Not on a view-only copy.
+     */
+    public suspend fun editList(
+        list: ClearList,
+        change: (ClearList) -> ClearList,
+    ): ClearList? = writeList(list, editable = true, change)
+
+    /**
+     * The Event sheet's Done or Remove Event Details (iOS `ListEventSheet.save`): the list's event date and place, as
+     * given. Nothing is written (and null comes back) when the list as stored has them already, so the list isn't
+     * marked updated for nothing, or on a view-only copy.
+     */
+    public suspend fun setEvent(
+        list: ClearList,
+        date: Instant?,
+        place: String?,
+    ): ClearList? =
+        writeList(list, editable = true) { current ->
+            current.copy(eventDate = date, eventPlace = place).takeIf { date != current.eventDate || place != current.eventPlace }
+        }
+
+    /** Pin or unpin (also on a view-only copy: pinning is this device's). */
+    public suspend fun setPinned(
+        list: ClearList,
+        pinned: Boolean,
+    ): ClearList? = writeList(list, editable = false) { it.copy(isPinned = pinned) }
+
+    /** Lock or unlock: a permanent list is never deleted or archived. Not on a view-only copy. */
+    public suspend fun setPermanent(
+        list: ClearList,
+        permanent: Boolean,
+    ): ClearList? = writeList(list, editable = true) { it.copy(isPermanent = permanent) }
+
+    /** Archives with an optional reason (iOS `performArchive`). A permanent list stays. */
+    public suspend fun archive(
+        list: ClearList,
+        reason: String?,
+    ): ClearList? = writeList(list, editable = false) { if (it.isPermanent) null else it.copy(isArchived = true, archiveReason = reason) }
+
+    /** Back from the archive, an open list again: no "done, archive it?" nudge (iOS `restoreFromArchive`). */
+    public suspend fun restoreFromArchive(list: ClearList): ClearList? =
+        writeList(list, editable = false) { it.copy(isArchived = false, completedAt = null) }
+
+    /**
+     * "Save Copy as Template" (iOS `ListTemplates.saveAsTemplate`): a new personal template copied from [list] and its
+     * items as stored now, every item unticked; the list itself stays as it is. A view-only copy can be saved too, as
+     * on iOS: the template is the person's own. Null when the list has gone or isn't this account's.
+     */
+    public suspend fun saveAsTemplate(list: ClearList): ClearList? {
+        if (!isMine(list)) return null
+        val current = store.list(list.key) ?: return null
+        val (template, items) = ListTemplates.saveAsTemplate(current, store.items(current.key), clock())
+        return createList(template, items)
+    }
+
+    /**
+     * "Move to Templates" (iOS `HomeView.markAsTemplate`): the list itself becomes a template, unpinned, no longer
+     * permanent or complete, every ticked item unticked. Never a shared list, whose members would lose it
+     * ([ListTemplates.canMoveToTemplates]), so nothing here reaches the server.
+     */
+    public suspend fun moveToTemplates(list: ClearList): ClearList? {
+        if (!isMine(list)) return null
+        val now = clock()
+        val (written, unticked) =
+            store.edit(list.key) { current ->
+                if (!ListTemplates.canMoveToTemplates(current)) return@edit null
+                val (template, changed) = ListTemplates.movedToTemplates(current, items(), now)
+                changed.forEach { saveItem(it) }
+                template.copy(updatedAt = now).also { saveList(it) } to changed
+            } ?: return null
+        unticked.forEach { engine.itemEdited(it, written) }
+        engine.listEdited(written)
+        return written
+    }
+
+    /** "Move to Lists": a template becomes an everyday list again (ViewsHomeView.swift:1229-1236). Not on a view-only copy. */
+    public suspend fun moveToLists(template: ClearList): ClearList? =
+        writeList(template, editable = true) { if (it.isTemplate) it.copy(isTemplate = false) else null }
+
+    /**
+     * Deletes a list (iOS `ListDeletion.delete`; [ListDeleter] calls this when its Undo window ends). A personal
+     * list goes at once. A shared one goes through the engine, which leaves it, or stops sharing first, so other
+     * members keep their items; if that fails (offline, say) it throws and the list stays. Permanent lists stay.
+     */
+    public suspend fun deleteList(list: ClearList) {
+        if (!isMine(list)) return
+        val current = store.list(list.key)?.takeIf { !it.isPermanent } ?: return
+        if (current.isSharedRemotely) {
+            engine.deleteList(current.id)
+        } else {
+            store.edit(current.key) { stored -> if (!stored.isPermanent) deleteList() }
+        }
+    }
+
+    /**
+     * Clear Collected (iOS `CollectedItems.clear`): every ticked item goes, each sent as a deletion first, and the
+     * list is no longer complete. Returns how many went. Not on a view-only copy.
+     */
+    public suspend fun clearCollected(list: ClearList): Int =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit 0
+            val current = store.list(list.key)?.takeIf { !it.isSharedViewer } ?: return@localEdit 0
+            val collected = store.items(current.key).filter { it.isChecked }
+            if (collected.isEmpty()) return@localEdit 0
+            collected.forEach { engine.itemWillBeDeleted(it, current) }
+            val written =
+                store.edit(current.key) { stored ->
+                    collected.forEach { deleteItem(it.id) }
+                    stored.copy(completedAt = null, updatedAt = clock()).asStored().also { saveList(it) }
+                } ?: return@localEdit 0
+            engine.listEdited(written)
+            collected.size
+        }
+
+    /**
+     * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:419-451): a dated
+     * copy of what was collected goes to the archive ("Groceries · 29 Oct 2026", archived as Completed, a new personal
+     * list backed up by the signed-in account), then the collected items are cleared from the list as Clear Collected
+     * clears them, each sent as a deletion first on a shared list. Only a permanent list this user can edit; null,
+     * with nothing written, when nothing was collected. [zone] and [locale] write the date as the person reads it.
+     */
+    public suspend fun archiveTripAndClear(
+        list: ClearList,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): ClearList? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val current = store.list(list.key)?.takeIf { it.isPermanent && !it.isSharedViewer } ?: return@localEdit null
+            val now = clock()
+            val trip =
+                PermanentListCycle.archiveTripAndClear(current, store.items(current.key), now, backupScope(), zone, locale, now)
+                    ?: return@localEdit null
+            val cleared = store.items(current.key).filter { it.id in trip.clearedItemIds }
+            cleared.forEach { engine.itemWillBeDeleted(it, current) }
+            store.insertList(trip.archive, trip.archivedItems)
+            engine.listEdited(trip.archive)
+            val written =
+                store.edit(current.key) { stored ->
+                    cleared.forEach { deleteItem(it.id) }
+                    stored.copy(completedAt = null, updatedAt = now).asStored().also { saveList(it) }
+                }
+            written?.let(engine::listEdited)
+            trip.archive
+        }
+
+    /**
+     * A recurring list's reset (iOS `ClearList.resetForNewCycle`, run by `NotificationService.reconcile`): what was ticked
+     * before [due] is unticked, keeping the items and who's doing them (ticks since belong to the new cycle), the list
+     * is no longer complete, and its reset clock moves to now. Only where it resets: a personal list, or the owner's
+     * copy of a shared list, which resets it for everyone; each item it unticks goes as iOS's save observer sends it
+     * (after the pause, no feed entry). Null when nothing was written.
+     */
+    public suspend fun resetForNewCycle(
+        list: ClearList,
+        due: Instant,
+    ): ClearList? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val now = clock()
+            val (written, unticked) =
+                store.edit(list.key) { current ->
+                    if (!ListSchedule.resetsHere(current) || current.isSharedViewer) return@edit null
+                    val before = items()
+                    val (reset, after) = ListSchedule.resetForNewCycle(current, before, due, now)
+                    val unticked = after.zip(before).filter { (new, old) -> new != old }.map { (new, _) -> new.asStored(current) }
+                    unticked.forEach { saveItem(it) }
+                    reset.asStored().also { saveList(it) } to unticked
+                } ?: return@localEdit null
+            for (item in unticked) engine.itemEdited(item, written)
+            engine.listEdited(written)
+            written
+        }
+
+    private suspend fun writeList(
+        list: ClearList,
+        editable: Boolean,
+        change: (ClearList) -> ClearList?,
+    ): ClearList? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val written =
+                store.edit(list.key) { current ->
+                    if (editable && current.isSharedViewer) return@edit null
+                    val changed = change(current) ?: return@edit null
+                    // The copy stays the same copy; every save marks it updated (iOS `markAsUpdated`).
+                    changed
+                        .copy(id = current.id, sharedAccountScope = current.sharedAccountScope, updatedAt = clock())
+                        .asStored()
+                        .also { saveList(it) }
+                } ?: return@localEdit null
+            engine.listEdited(written)
+            written
+        }
+
+    // Items
+
+    /** Adds one item, sent at once on a shared list ("added" in its feed). */
+    public suspend fun addItem(
+        list: ClearList,
+        item: ListItem,
+    ): ListItem? = addItems(list) { _, _ -> listOf(item) }.firstOrNull()
+
+    /**
+     * Adds the items [make] builds from the list and its items as stored now (so new sort orders follow the last
+     * one). With [announce] each is sent at once with "added" in a shared list's feed (the add bar, chips, Buy
+     * Again, recipes); without, each is sent like any edit and the feed says nothing (a link's items: iOS inserts
+     * them and only its save observer sends them). Nothing on a view-only copy.
+     */
+    public suspend fun addItems(
+        list: ClearList,
+        announce: Boolean = true,
+        make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
+    ): List<ListItem> = add(list, announce, recipe = null, make)
+
+    /**
+     * Import Recipe's "Add n Items to …" (iOS `RecipeImportSheet.addIngredientsToList`): the ingredients [make] builds
+     * are added as the add bar adds (each sent at once with "added" in a shared list's feed), and [recipe] is kept
+     * with the list on this device, in the same write. Nothing, and no recipe, on a view-only copy or a list that has
+     * gone.
+     */
+    public suspend fun addRecipe(
+        list: ClearList,
+        recipe: Recipe,
+        make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
+    ): List<ListItem> = add(list, announce = true, recipe, make)
+
+    private suspend fun add(
+        list: ClearList,
+        announce: Boolean,
+        recipe: Recipe?,
+        make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
+    ): List<ListItem> =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit emptyList()
+            val (written, added) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val added = make(current, items()).map { it.asStored(current) }
+                    added.forEach { saveItem(it) }
+                    recipe?.let { saveRecipe(it) }
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
+                } ?: return@localEdit emptyList()
+            for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
+            engine.listEdited(written)
+            added
+        }
+
+    /** Ticks or unticks an item (iOS `toggleChecked(by:)`); on a shared list it records who ticked it. */
+    public suspend fun toggle(
+        list: ClearList,
+        itemId: UUID,
+    ): ListItem? =
+        engine.localEdit {
+            val name = engine.myName
+            val (written, item) =
+                writeItem(list, itemId, touchesList = true) { current, item ->
+                    item.withChecked(!item.isChecked, if (current.isSharedRemotely) name else null, clock())
+                } ?: return@localEdit null
+            engine.itemToggled(item, written)
+            engine.listEdited(written)
+            item
+        }
+
+    /**
+     * Collects ([checked]) or uncollects an item only if it isn't already (shopping mode's swipes; iOS `checkItem` and
+     * `uncheckItem` guard on the item's state), so a tick a collaborator made meanwhile is never undone. Sent and
+     * attributed as [toggle] sends it. Null when nothing changed.
+     *
+     * With [signedOnPersonalLists] a tick on a personal list is signed with the user's name too: combined shopping
+     * signs every list's ticks (iOS hands `myName` to every source, ViewsCombinedShoppingModeView.swift:207,
+     * ModelsCombinedSession.swift:91-99), so the list's row reads "Collected by Sam" afterwards.
+     */
+    public suspend fun setChecked(
+        list: ClearList,
+        itemId: UUID,
+        checked: Boolean,
+        signedOnPersonalLists: Boolean = false,
+    ): ListItem? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val name = engine.myName
+            val (written, item) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val item = item(itemId)?.takeIf { it.isChecked != checked } ?: return@edit null
+                    val signed = current.isSharedRemotely || signedOnPersonalLists
+                    val changed = item.withChecked(checked, if (signed) name else null, clock()).asStored(current)
+                    saveItem(changed)
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
+                } ?: return@localEdit null
+            engine.itemToggled(item, written)
+            engine.listEdited(written)
+            item
+        }
+
+    /**
+     * A tap on the shopping notification's row (iOS `ExtensionItemMutation.apply` on a queued `ToggleQueueItem`, which
+     * `ContentView.processToggleQueue` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
+     * ticked at the moment of the tap and, on a shared list, signed with the user's name once it has loaded, and the
+     * list is marked updated. On a shared list it goes as iOS's save observer sends such a change: after the pause, with
+     * nothing in the list's feed ([SharedListSyncEngine.itemEdited]). Returns the item before and after; null when
+     * nothing applies (another list's item, a view-only copy, gone).
+     */
+    public suspend fun applyCompanionToggle(
+        list: ClearList,
+        toggle: ToggleRequest,
+    ): Pair<ListItem, ListItem>? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val itemId = Ids.parse(toggle.itemId) ?: return@localEdit null
+            val name = engine.myDisplayNameIfLoaded
+            val (written, change) =
+                store.edit(list.key) { current ->
+                    val item = item(itemId) ?: return@edit null
+                    val (updated, touched) = CompanionToggle.apply(toggle, item, current, name, clock()) ?: return@edit null
+                    val changed = updated.asStored(current)
+                    saveItem(changed)
+                    touched.asStored().also { saveList(it) } to (item to changed)
+                } ?: return@localEdit null
+            engine.itemEdited(change.second, written)
+            engine.listEdited(written)
+            change
+        }
+
+    /** One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. */
+    public suspend fun bump(
+        list: ClearList,
+        itemId: UUID,
+    ): ListItem? =
+        engine.localEdit {
+            val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> ListAdd.bumped(item) } ?: return@localEdit null
+            engine.pushItem(item, written)
+            engine.listEdited(written)
+            item
+        }
+
+    /** Any other change to an item (Item Details: name, amount, aisle, price, notes …), applied to the item as stored now. */
+    public suspend fun editItem(
+        list: ClearList,
+        itemId: UUID,
+        change: (ListItem) -> ListItem,
+    ): ListItem? =
+        engine.localEdit {
+            val (written, item) = writeItem(list, itemId, touchesList = false) { _, item -> change(item) } ?: return@localEdit null
+            engine.itemEdited(item, written)
+            item
+        }
+
+    // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1467-1493)
+
+    /**
+     * Gives an item to [person], or to nobody with null (the row's person button, its long-press menu, Item Details'
+     * "Who's getting it"; iOS `assign`), and updates the list. On a shared list the item goes at once with `claimed`,
+     * `assigned` (and the name) or `unassigned` in its feed, and a member it's given to is told after the `given` pause
+     * ([SharedListSyncEngine.itemAssigned]). Not on a view-only copy.
+     */
+    public suspend fun assign(
+        list: ClearList,
+        itemId: UUID,
+        person: AssignablePerson?,
+    ): ListItem? =
+        engine.localEdit {
+            val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> item.assigned(person) } ?: return@localEdit null
+            engine.itemAssigned(item, written)
+            engine.listEdited(written)
+            item
+        }
+
+    /**
+     * Gives several items out at once (Share Out, Take Turns, "Clear Who's Getting What"; iOS `applyAssignments`): each
+     * item [plan] names goes to its person, or to nobody with null. Only the items it changes are written, each sent
+     * with no feed entry ([SharedListSyncEngine.itemsAssigned]), and the list is updated only if one changed. Returns
+     * them. Not on a view-only copy.
+     */
+    public suspend fun assignAll(
+        list: ClearList,
+        plan: Map<UUID, AssignablePerson?>,
+    ): List<ListItem> =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit emptyList()
+            val (written, changed) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val changed =
+                        ListDetail.uniqueById(items()).filter { it.id in plan }.mapNotNull { item ->
+                            item.assigned(plan.getValue(item.id)).asStored(current).takeIf { it != item }
+                        }
+                    changed.forEach { saveItem(it) }
+                    val written = if (changed.isEmpty()) current else current.copy(updatedAt = clock()).asStored().also { saveList(it) }
+                    written to changed
+                } ?: return@localEdit emptyList()
+            if (changed.isEmpty()) return@localEdit changed
+            engine.itemsAssigned(changed, written)
+            engine.listEdited(written)
+            changed
+        }
+
+    /**
+     * Gives an item its photo, or takes it away with null (Item Details' Add Photo and Remove Photo). The engine has
+     * nothing to send: a photo stays on this device (iOS `photoData` isn't one of the `SyncedItemFields`, so its save
+     * observer's push of the item sends no change). False when nothing was written: the item or its list has gone, or
+     * the list is view-only.
+     */
+    public suspend fun setPhoto(
+        list: ClearList,
+        itemId: UUID,
+        photo: ByteArray?,
+    ): Boolean {
+        if (!isMine(list)) return false
+        return store.edit(list.key) { current ->
+            if (current.isSharedViewer || item(itemId) == null) return@edit false
+            if (photo != null) savePhoto(itemId, photo) else deletePhoto(itemId)
+            true
+        } ?: false
+    }
+
+    /**
+     * Drag to reorder within an aisle (iOS `ListViewSafety.reorder`): the ids the person saw move, reconciled with
+     * the items as stored now ([ListDetail.reorder]). Returns the items whose place changed.
+     */
+    public suspend fun reorder(
+        list: ClearList,
+        category: AisleCategory,
+        renderedIds: List<UUID>,
+        from: Set<Int>,
+        to: Int,
+    ): List<ListItem> =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit emptyList()
+            val (written, moved) =
+                store.edit(list.key) { current ->
+                    val items = items()
+                    if (current.isSharedViewer || from.isEmpty() || from.any { it !in renderedIds.indices } || to !in 0..renderedIds.size) {
+                        return@edit null
+                    }
+                    val moved = ListDetail.reorder(current, items, category, renderedIds, from, to).map { it.asStored(current) }
+                    moved.forEach { saveItem(it) }
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to moved
+                } ?: return@localEdit emptyList()
+            moved.forEach { engine.itemEdited(it, written) }
+            engine.listEdited(written)
+            moved
+        }
+
+    /**
+     * Deletes an item (Item Details' Delete): on a shared list the deletion is sent first
+     * ([SharedListSyncEngine.itemWillBeDeleted]). Not on a view-only copy.
+     */
+    public suspend fun deleteItem(
+        list: ClearList,
+        itemId: UUID,
+    ): Boolean = deleteItem(list, itemId, evenIfViewOnly = false)
+
+    /**
+     * The end of an item's Undo window (iOS `ListViewSafety.commitPendingDelete`): the item the person deleted goes,
+     * even if the list became view-only during the window (made a viewer, or access lost). A view-only copy's
+     * deletion is then never sent: the engine restarts the list's pull, so the next (full) pull brings the server's
+     * item back, as on iOS.
+     */
+    public suspend fun commitPendingDelete(
+        list: ClearList,
+        itemId: UUID,
+    ): Boolean = deleteItem(list, itemId, evenIfViewOnly = true)
+
+    private suspend fun deleteItem(
+        list: ClearList,
+        itemId: UUID,
+        evenIfViewOnly: Boolean,
+    ): Boolean =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit false
+            val current = store.list(list.key)?.takeIf { evenIfViewOnly || !it.isSharedViewer } ?: return@localEdit false
+            val item = store.items(current.key).firstOrNull { it.id == itemId } ?: return@localEdit false
+            engine.itemWillBeDeleted(item, current)
+            val written =
+                store.edit(current.key) { stored ->
+                    deleteItem(itemId)
+                    stored.copy(updatedAt = clock()).asStored().also { saveList(it) }
+                } ?: return@localEdit false
+            engine.listEdited(written)
+            true
+        }
+
+    private suspend fun writeItem(
+        list: ClearList,
+        itemId: UUID,
+        touchesList: Boolean,
+        change: (ClearList, ListItem) -> ListItem,
+    ): Pair<ClearList, ListItem>? {
+        if (!isMine(list)) return null
+        return store.edit(list.key) { current ->
+            if (current.isSharedViewer) return@edit null
+            val item = item(itemId) ?: return@edit null
+            val changed = change(current, item).copy(id = item.id).asStored(current)
+            saveItem(changed)
+            val written = if (touchesList) current.copy(updatedAt = clock()).asStored().also { saveList(it) } else current
+            written to changed
+        }
+    }
+}

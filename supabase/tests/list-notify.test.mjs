@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { alice, bob, carol, fcmToken, id, list, pending, sharedList, token } from "./scan-fixture.mjs";
 import { createNotifyHandler, itemPhrase, message, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
-import { pemBytes, resetProviderToken } from "../functions/list-notify/apns.ts";
+import { resetProviderToken } from "../functions/list-notify/apns.ts";
 import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
+import { pemBytes } from "../functions/_shared/jwt.ts";
 
 // Shared-list push (20261018120000) against the recovered live schema and
 // every pending migration, then the real list-notify handler with a stubbed
@@ -147,6 +148,21 @@ test("shop trips reach every other member every 10 minutes; notes reach the item
     await f.as(carol, "SELECT clearlist_set_list_muted($1, false)", [list]);
     await f.later();
     assert.deepEqual((await f.prepare(bob, "noted", [id(23)])).batches.map(b => b.note), ["big bag"]);
+  } finally { await f.db.close(); }
+});
+
+test("the audience is the list's owner and members: the owner without a membership row, never anyone else", async () => {
+  const f = await sharedList();
+  const stranger = id(5);
+  try {
+    await f.register(alice, token("a"));
+    await f.register(carol, token("c"));
+    await f.db.query("INSERT INTO auth.users(id,email) VALUES($1,'stranger@example.test')", [stranger]);
+    await f.db.query("INSERT INTO clearlist_push_devices(token,user_id,environment) VALUES($1,$2,'production')", [token("e"), stranger]);
+    // grocery_lists.user_id alone makes Alice the owner.
+    await f.db.query("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [list, alice]);
+    const shop = await f.prepare(bob, "shopping");
+    assert.deepEqual(shop.batches[0].devices.map(d => d.token).sort(), [token("a"), token("c")]);
   } finally { await f.db.close(); }
 });
 

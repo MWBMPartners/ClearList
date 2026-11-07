@@ -26,6 +26,12 @@ struct ListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    /// Open beside Lists (a wide layout) rather than pushed over it.
+    @Environment(\.listsBesideList) private var isBesideLists
+    /// The edge the system's bars stand on (iPhone Duo), nil across the top.
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+    /// The Lists/Analytics switch, for the rail while this list is beside Lists.
+    @Environment(\.styleRailTabs) private var railTabs
     /// Set while this view holds its realtime subscription (released on disappear).
     @State private var subscribedListID: UUID?
     /// The chip pool, learned layout and tip count load once per view lifetime,
@@ -175,7 +181,7 @@ struct ListDetailView: View {
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
     /// The list's colour as this style draws it (Ledger: its ink).
-    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
+    private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
 
     // MARK: Derived data
 
@@ -268,15 +274,20 @@ struct ListDetailView: View {
     }
 
     private var detailContent: some View {
-        collaborationModifiers(detailScreen)
+        // Everyone the items can go to, worked out once per render for the chores
+        // cheer, the filter bar, the rows and the Take Turns menu.
+        let people = self.people
+        let finishedChores = list.listType == .todo
+            ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []
+        return collaborationModifiers(detailScreen(people: people), finishedChores: finishedChores)
     }
 
     /// Who's getting what, events and chores (split out of `detailScreen` to
     /// keep each modifier chain small enough to type-check).
-    private func collaborationModifiers(_ content: some View) -> some View {
+    private func collaborationModifiers(_ content: some View, finishedChores: Set<String>) -> some View {
         content
         // A chores list cheers whoever just finished all their jobs.
-        .onChange(of: list.listType == .todo ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []) { old, new in
+        .onChange(of: finishedChores) { old, new in
             guard let person = people.first(where: { new.subtracting(old).contains($0.id) }) else { return }
             showTemplateToast(person.isMe ? "🌟 You finished all your jobs!" : "🌟 \(person.name) finished every job!")
         }
@@ -343,7 +354,7 @@ struct ListDetailView: View {
         }
     }
 
-    private var detailScreen: some View {
+    private func detailScreen(people: [AssignablePerson]) -> some View {
         let theme = Theme.current
         return VStack(spacing: 0) {
             ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
@@ -383,19 +394,25 @@ struct ListDetailView: View {
                 if list.items.isEmpty {
                     emptyState
                 } else {
-                    listContent
+                    listContent(people: people)
                 }
             }
             .modifier(TintSheet(isOn: theme.style == .tint))
         }
+        // On a wide pane the items keep to a readable column on the list's backdrop.
+        .readableWidth()
         .background(Self.screenBackground(for: list).ignoresSafeArea())
         .navigationTitle(list.name)
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        // Pushed over Lists, a list covers the tab bar. Beside Lists it leaves
+        // Native's system tab bar be (the other styles draw theirs in Lists).
+        .toolbar(isBesideLists && theme.usesSystemTabBar ? .automatic : .hidden, for: .tabBar)
         #endif
-        .toolbar { toolbarContent }
+        .toolbar { toolbarContent(people: people) }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        // Outside the add bar, so the rail runs the full height of the list.
+        .styleRail(tabs: railTabs) { railButtons(theme, people: people) }
         .alert("Set Budget", isPresented: $showBudgetEdit) {
             TextField("Budget (e.g. 80.00)", text: $budgetEditText)
                 #if canImport(UIKit)
@@ -513,10 +530,7 @@ struct ListDetailView: View {
                  : "They're removed from this list. Items still to get stay put.")
         }
         .sheet(isPresented: $showActivityFeed) {
-            ActivityFeedSheet(
-                entries: syncEngine.activityByList[list.id] ?? [],
-                accentColor: accentColor
-            )
+            ActivityFeedSheet(entries: syncEngine.activityByList[list.id] ?? [])
         }
         .onChange(of: addBarHasText) {
             // The frequently-bought-together strip gives way once the user types.
@@ -730,7 +744,7 @@ struct ListDetailView: View {
         }
     }
 
-    private var listContent: some View {
+    private func listContent(people: [AssignablePerson]) -> some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
                                       isShared: list.isSharedRemotely)
         return ScrollViewReader { reader in
@@ -824,7 +838,6 @@ struct ListDetailView: View {
         } label: {
             ItemRow(
                 item: item,
-                accentColor: accentColor,
                 isShared: list.isSharedRemotely,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
@@ -898,7 +911,7 @@ struct ListDetailView: View {
     // MARK: Toolbar
 
     @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
+    private func toolbarContent(people: [AssignablePerson]) -> some ToolbarContent {
         let theme = Theme.current
         #if canImport(UIKit)
         // The header shows the title, except in Compact, whose bar carries it.
@@ -912,24 +925,116 @@ struct ListDetailView: View {
             }
         }
         if theme.style == .native {
-            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
-        } else {
-            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
+            if #available(iOS 27.0, *) {
+                nativeBarItems(people: people)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme, people: people) }
+            }
+        } else if barPlacement == .bottom {
+            // Down the side (iPhone Duo) they stand in the style's rail instead.
+            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme, people: people) }
                 .sharedBackgroundVisibility(.hidden)
         }
         #else
-        ToolbarItem(placement: .automatic) { toolbarButtons(theme) }
+        ToolbarItem(placement: .automatic) { toolbarButtons(theme, people: people) }
         #endif
     }
 
-    /// Share (or manage sharing) and More, in the style's ink.
-    private func toolbarButtons(_ theme: Theme) -> some View {
-        let tint: Color = switch theme.style {
+    /// Where this style's header buttons go: the navigation bar, or the rail
+    /// down the side where the system's bars stand vertically.
+    private var barPlacement: StyleBarPlacement {
+        StyleBarPlacement.resolve(style: Theme.current.style, verticalEdge: verticalBarEdge)
+    }
+
+    #if canImport(UIKit)
+    /// Native's buttons as the bar's own items (iOS 27), each an icon and a
+    /// title, so the bar can stand them down the side after Back (iPhone Duo)
+    /// or run them across the top; More stays when space runs short.
+    @available(iOS 27.0, *)
+    @ToolbarContentBuilder
+    private func nativeBarItems(people: [AssignablePerson]) -> some ToolbarContent {
+        let accent = Theme.current.accent
+        if editMode == .active {
+            ToolbarItem(placement: .confirmationAction) {
+                BarButton("Done", systemImage: "checkmark") {
+                    withAnimation { editMode = .inactive }
+                }
+                .foregroundStyle(accent)
+            }
+        } else {
+            if !list.isTemplate {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showShareListSheet = true } label: {
+                        Label(list.isSharedRemotely ? "Sharing" : "Share",
+                              systemImage: list.isSharedRemotely ? "person.2" : "square.and.arrow.up")
+                    }
+                    .foregroundStyle(accent)
+                    .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                moreMenu(people: people) { Label("More", systemImage: "ellipsis") }
+                    .foregroundStyle(accent)
+            }
+            .visibilityPriority(.high)
+        }
+    }
+    #endif
+
+    /// The custom styles' header buttons in their rail, top to bottom in the
+    /// navigation bar's order, in the style's ink.
+    @ViewBuilder
+    private func railButtons(_ theme: Theme, people: [AssignablePerson]) -> some View {
+        Group {
+            if editMode == .active {
+                Button("Done") {
+                    withAnimation { editMode = .inactive }
+                }
+                .font(.app(size: 15, weight: .semibold))
+                .frame(minWidth: 44, minHeight: 44)
+            } else {
+                if !list.isTemplate {
+                    Button { showShareListSheet = true } label: { railIcon(shareIcon(theme)) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
+                }
+                moreMenu(people: people) { railIcon(moreIcon(theme)) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .font(.app(size: 17))
+        .foregroundStyle(toolbarTint(theme))
+    }
+
+    /// A header icon at a rail button's size (Soft's circles already are).
+    private func railIcon(_ icon: some View) -> some View {
+        icon
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    private func toolbarTint(_ theme: Theme) -> Color {
+        switch theme.style {
         case .native: theme.accent
         case .tint: theme.listColors(list.accentColorHex).ink
         default: theme.text
         }
-        return HStack(spacing: theme.style == .soft ? 8 : 4) {
+    }
+
+    private func shareIcon(_ theme: Theme) -> some View {
+        Image(systemName: list.isSharedRemotely ? "person.2" : "square.and.arrow.up")
+            .modifier(SoftCircle(isOn: theme.style == .soft))
+    }
+
+    private func moreIcon(_ theme: Theme) -> some View {
+        Image(systemName: "ellipsis")
+            .modifier(SoftCircle(isOn: theme.style == .soft))
+    }
+
+    /// Share (or manage sharing) and More, in the style's ink: one item in the
+    /// navigation bar (iOS 26, and the custom styles while it runs across the top).
+    private func toolbarButtons(_ theme: Theme, people: [AssignablePerson]) -> some View {
+        HStack(spacing: theme.style == .soft ? 8 : 4) {
             if editMode == .active {
                 Button("Done") {
                     withAnimation { editMode = .inactive }
@@ -940,19 +1045,18 @@ struct ListDetailView: View {
                     Button {
                         showShareListSheet = true
                     } label: {
-                        Image(systemName: list.isSharedRemotely ? "person.2" : "square.and.arrow.up")
-                            .modifier(SoftCircle(isOn: theme.style == .soft))
+                        shareIcon(theme)
                     }
                     .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
                 }
 
-                moreMenu
+                moreMenu(people: people) { moreIcon(theme) }
             }
         }
-        .foregroundStyle(tint)
+        .foregroundStyle(toolbarTint(theme))
     }
 
-    private var moreMenu: some View {
+    private func moreMenu(people: [AssignablePerson], @ViewBuilder label: () -> some View) -> some View {
         Menu {
             if !list.collectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
                 Button(role: .destructive) {
@@ -1060,8 +1164,7 @@ struct ListDetailView: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .modifier(SoftCircle(isOn: Theme.current.style == .soft))
+            label()
         }
         .accessibilityLabel("More options")
     }
@@ -1175,12 +1278,13 @@ struct ListDetailView: View {
         .padding(.horizontal, theme.style == .tint ? 12 : 0)
         .background {
             // Tint carries its sheet down under the add bar.
-            ZStack {
-                Self.screenBackground(for: list)
-                if theme.style == .tint { theme.surface.padding(.horizontal, 12) }
+            if theme.style == .tint {
+                theme.surface.padding(.horizontal, 12).ignoresSafeArea(edges: .bottom)
             }
-            .ignoresSafeArea(edges: .bottom)
         }
+        // As wide as the items above it, on the list's backdrop.
+        .readableWidth()
+        .background { Self.screenBackground(for: list).ignoresSafeArea(edges: .bottom) }
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: addBarFocused)
         .animation(.easeInOut(duration: 0.2), value: showUndoToast)
         .animation(.easeInOut(duration: 0.2), value: showVoiceConfirmation)
@@ -1277,36 +1381,32 @@ struct ListDetailView: View {
     @discardableResult
     static func addItem(named rawName: String, to list: ClearList, smartSuggestions: Bool,
                         in context: ModelContext) -> ListItem? {
-        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
-        let (emoji, category) = CustomEmojiService.listItemStyle(name, in: context)
-        let amount = defaultAmount(for: name, smartSuggestions: smartSuggestions, in: context)
-        let item = ListItem(name: name, emoji: emoji, quantity: amount.quantity, unit: amount.unit,
-                            category: category, sortOrder: list.nextSortOrder)
-        context.insert(item)
-        list.items.append(item)
-        list.markAsUpdated()
-        SharedListSyncEngine.shared.itemAdded(item, in: list)
-        UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: context)
-        return item
+        guard !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
+        return insertItem(named: rawName, into: list, smartSuggestions: smartSuggestions,
+                          learnsCustomItem: true, in: context)
     }
 
-    /// The one way this screen inserts an item, shared by every add path. Its
-    /// emoji is only the user's own remembered choice for the name; quantity
-    /// defaults come from purchase history unless given (and unless Smart Quantity
-    /// Suggestions is off). Only typed adds pass `learnsCustomItem`, so scans and
-    /// dictation don't fill "Your Items".
+    /// Builds a new item and adds it to `list`, for every add path in and out of
+    /// this screen. Its emoji is only the user's own remembered choice for the
+    /// name; quantity defaults come from purchase history unless given (and unless
+    /// Smart Quantity Suggestions is off). `assignee` gets it before it's inserted;
+    /// `animation` animates the append. Nil when the name is blank.
     @discardableResult
-    private func insertItem(
-        name rawName: String,
+    static func insertItem(
+        named rawName: String,
+        into list: ClearList,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
-        learnsCustomItem: Bool = false
+        assignee: AssignablePerson? = nil,
+        smartSuggestions: Bool,
+        learnsCustomItem: Bool,
+        animation: Animation? = nil,
+        in context: ModelContext
     ) -> ListItem? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !isReadOnlyShare else { return nil }
-        let (emoji, category) = CustomEmojiService.listItemStyle(name, category: category, in: modelContext)
-        let amount = quantity ?? Self.defaultAmount(for: name, smartSuggestions: smartSuggestions, in: modelContext)
+        guard !name.isEmpty else { return nil }
+        let (emoji, category) = CustomEmojiService.listItemStyle(name, category: category, in: context)
+        let amount = quantity ?? defaultAmount(for: name, smartSuggestions: smartSuggestions, in: context)
         let item = ListItem(
             name: name,
             emoji: emoji,
@@ -1315,18 +1415,41 @@ struct ListDetailView: View {
             category: category,
             sortOrder: list.nextSortOrder
         )
-        // Added while looking at one person's items: it's theirs too.
-        if case .person(let key) = activeFilter { item.assign(to: people.first { $0.id == key }) }
-        modelContext.insert(item)
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
+        if let assignee { item.assign(to: assignee) }
+        context.insert(item)
+        if let animation {
+            withAnimation(animation) { list.items.append(item) }
+        } else {
             list.items.append(item)
         }
         list.markAsUpdated()
-        syncEngine.itemAdded(item, in: list)
-        lastAddedID = item.id
+        SharedListSyncEngine.shared.itemAdded(item, in: list)
         if learnsCustomItem {
-            UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: modelContext)
+            UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: context)
         }
+        return item
+    }
+
+    /// The one way this screen inserts an item, shared by every add path. Only
+    /// typed adds pass `learnsCustomItem`, so scans and dictation don't fill
+    /// "Your Items".
+    @discardableResult
+    private func insertItem(
+        name rawName: String,
+        category: AisleCategory? = nil,
+        quantity: (quantity: Double, unit: String)? = nil,
+        learnsCustomItem: Bool = false
+    ) -> ListItem? {
+        guard !isReadOnlyShare else { return nil }
+        // Added while looking at one person's items: it's theirs too.
+        var assignee: AssignablePerson?
+        if case .person(let key) = activeFilter { assignee = people.first { $0.id == key } }
+        guard let item = Self.insertItem(
+            named: rawName, into: list, category: category, quantity: quantity, assignee: assignee,
+            smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
+            animation: .spring(response: 0.38, dampingFraction: 0.7), in: modelContext
+        ) else { return nil }
+        lastAddedID = item.id
         return item
     }
 
@@ -1335,7 +1458,6 @@ struct ListDetailView: View {
     @discardableResult
     private func addItem(
         name: String,
-        emoji: String? = nil,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         learnsCustomItem: Bool = false
@@ -1364,7 +1486,7 @@ struct ListDetailView: View {
     }
 
     /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
-    private func addOrIncrement(name: String, emoji: String, category: AisleCategory) {
+    private func addOrIncrement(name: String, category: AisleCategory) {
         guard !isReadOnlyShare else { return }
         guard let existing = Self.incrementTarget(named: name, in: list, context: modelContext) else {
             insertItem(name: name, category: category)
@@ -1377,7 +1499,7 @@ struct ListDetailView: View {
 
     /// Adds items from the SuggestionBank "More" sheet.
     private func quickAddFromBank(_ bankItem: SuggestionBankItem) {
-        addOrIncrement(name: bankItem.name, emoji: bankItem.emoji, category: bankItem.category)
+        addOrIncrement(name: bankItem.name, category: bankItem.category)
     }
 
     // MARK: Toggle Check (with purchase recording)
@@ -1596,7 +1718,7 @@ struct ListDetailView: View {
         // Ignore a repeat tap while the chip is still flashing/retiring (0.75s),
         // so a double-tap can't add the item twice or race two retire timers.
         guard !isReadOnlyShare, !tappedChips.contains(chip.id) else { return }
-        addOrIncrement(name: chip.name, emoji: chip.emoji, category: chip.category)
+        addOrIncrement(name: chip.name, category: chip.category)
 
         withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) {
             _ = tappedChips.insert(chip.id)
@@ -2041,7 +2163,8 @@ private struct PeopleFilterBar: View {
     let active: PersonFilter
 
     var body: some View {
-        let withItems = people.filter { person in items.contains { $0.assigneeKey == person.id } }
+        let byKey = ListAssignments.progressByKey(items)
+        let withItems = people.filter { byKey[$0.id] != nil }
         let open = items.filter { !$0.isChecked }
         let upForGrabs = open.filter { $0.assigneeKey == nil }.count
         let leader = isChores ? ListAssignments.leader(among: withItems, in: items) : nil
@@ -2049,7 +2172,7 @@ private struct PeopleFilterBar: View {
             HStack(spacing: 8) {
                 chip(.everyone, label: "Everyone", detail: "\(open.count)") { Image(systemName: "person.3.fill") }
                 ForEach(withItems) { person in
-                    let progress = ListAssignments.progress(of: person.id, in: items)
+                    let progress = byKey[person.id] ?? (0, 0)
                     let label = person.id == leader?.id ? "👑 \(person.displayName)" : person.displayName
                     chip(.person(person.id), label: label,
                          detail: isChores ? "⭐️\(progress.done)/\(progress.total)" : "\(progress.done)/\(progress.total)") {
@@ -2063,6 +2186,7 @@ private struct PeopleFilterBar: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .scrollsInsideSafeArea()
         .accessibilityIdentifier("people-filter")
     }
 
@@ -2413,7 +2537,7 @@ private struct AddItemBar: View {
                 if text.isEmpty || liveEmoji.isEmpty {
                     Image(systemName: "plus")
                         .font(.app(size: 17, weight: .semibold))
-                        .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listColors(colorHex).base)
+                        .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(colorHex))
                 } else {
                     Text(liveEmoji).font(.app(size: 20))
                 }
@@ -2482,8 +2606,8 @@ private struct AddItemBar: View {
     @ViewBuilder
     private func micButton(_ theme: Theme) -> some View {
         let filled = theme.style == .tint || theme.style == .soft || theme.style == .compact
-        let fill: Color = isRecording ? .red : theme.style == .tint ? theme.listColors(colorHex).base : theme.accentFill
-        let glyph: Color = isRecording ? .white : theme.style == .tint ? ListColors.onTile(style: .tint, hex: colorHex) : theme.onAccentFill
+        let fill: Color = isRecording ? .red : theme.style == .tint ? theme.listBaseColor(colorHex) : theme.accentFill
+        let glyph: Color = isRecording ? .white : theme.style == .tint ? theme.listColors(colorHex).onTile : theme.onAccentFill
         Button(action: onMicTap) {
             Image(systemName: isRecording ? "mic.fill" : "mic")
                 .font(.app(size: 17, weight: filled ? .semibold : .regular))
@@ -2538,6 +2662,7 @@ private struct SuggestionStrip: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .scrollsInsideSafeArea()
     }
 }
 
@@ -2585,6 +2710,7 @@ private struct ReceiptVariantStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            .scrollsInsideSafeArea()
         }
     }
 }
@@ -2648,6 +2774,7 @@ private struct FrequentlyBoughtStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            .scrollsInsideSafeArea()
         }
     }
 }
@@ -2775,7 +2902,7 @@ private struct BulkAddSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add \(selectedCount)") {
+                    BarButton("Add \(selectedCount)", systemImage: "plus") {
                         let selected = items.filter(\.isSelected).map(\.name)
                         onAdd(selected)
                     }
@@ -2783,7 +2910,7 @@ private struct BulkAddSheet: View {
                     .fontWeight(.semibold)
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                 }
             }
         }

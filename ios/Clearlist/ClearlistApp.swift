@@ -202,6 +202,9 @@ struct ClearlistApp: App {
             // The chosen style's type, text colours and accent across every
             // screen and system control (nav links, toggles, text cursors).
             .appStyled()
+            #if DEBUG && canImport(UIKit)
+            .foldGallery()
+            #endif
         }
         .modelContainer(Self.sharedModelContainer)
     }

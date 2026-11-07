@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- iOS's Watch app, verbatim: WatchHomeView.swift, WatchListDetailView.swift, WatchCompletionView.swift. -->
+    <!--
+        The app's name (owner decision 2026-11-06: "ClearList"; iOS's watch home titles itself "Clearlist",
+        WatchHomeView.swift:23): the launcher label, the watch home's title and the Tile's. The Wear OS app is an APK of
+        its own, so it keeps this copy of the phone app's (:core:designsystem app_name).
+    -->
+    <string name="app_name" translatable="false">ClearList</string>
+    <!-- WatchHomeView.swift:53 -->
+    <string name="watch_other_lists">Other Lists</string>
+    <!-- WatchHomeView.swift:97: iOS says "\(n) remaining" for every count. -->
+    <string name="watch_remaining" tools:ignore="PluralsCandidate">%1$d remaining</string>
+    <!-- Android wording: "your phone" for iOS's "your iPhone" (WatchHomeView.swift:71). -->
+    <string name="watch_empty">Open Clearlist on\nyour phone to sync</string>
+    <!-- WatchHomeView.swift:28 -->
+    <string name="watch_sync_error_title">Couldn’t Sync Changes</string>
+    <!-- WatchHomeView.swift:31 -->
+    <string name="watch_ok">OK</string>
+    <!-- WatchListDetailView.swift:37: "\(checked) of \(total)", the same for every count. -->
+    <string name="watch_progress" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
+    <!-- WatchListDetailView.swift:53 -->
+    <string name="watch_to_get">To Get</string>
+    <!-- WatchListDetailView.swift:73 -->
+    <string name="watch_done">Done (%1$d)</string>
+    <!-- WatchListDetailView.swift:92 -->
+    <string name="watch_list_not_found">List not found</string>
+    <!-- WatchListDetailView.swift:96 -->
+    <string name="watch_list_fallback_title">List</string>
+    <!-- WatchCompletionView.swift:23 -->
+    <string name="watch_all_done">All Done!</string>
+    <!-- WatchCompletionView.swift:26 -->
+    <string name="watch_is_complete">%1$s is complete</string>
+    <!-- The Tile's description in the picker: iOS's widget's (ClearlistWidget.swift:59). -->
+    <string name="tile_description">See your shopping list at a glance.</string>
+</resources>

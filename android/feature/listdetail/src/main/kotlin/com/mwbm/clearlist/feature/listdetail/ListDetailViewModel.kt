@@ -1,0 +1,1270 @@
+package com.mwbm.clearlist.feature.listdetail
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.catalog.ItemCatalog
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.catalog.QuickAddChip
+import com.mwbm.clearlist.core.catalog.SuggestionBank
+import com.mwbm.clearlist.core.catalog.SuggestionBankItem
+import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.AisleMemoryStore
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.Dictation
+import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.PurchaseHistoryStore
+import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SpeechRecognition
+import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.observeListFollowingRekeys
+import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
+import com.mwbm.clearlist.core.featureslogic.AddBarPaste
+import com.mwbm.clearlist.core.featureslogic.AddPanel
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
+import com.mwbm.clearlist.core.featureslogic.BoughtTogether
+import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
+import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.EventReplies
+import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
+import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.ListAssignments
+import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
+import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
+import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.HouseholdMember
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.network.AuthClient
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.Instant
+import java.util.Locale
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+
+/** What a list's screen draws (iOS `ListDetailView`'s derived data and `@State`). */
+public data class ListDetailState(
+    /** False until the list has been read once. */
+    val loaded: Boolean,
+    /** The list, its items and what the screen offers; null before it's read and once it has gone. */
+    val content: ListDetailContent?,
+    /** The list was deleted, left or never here: the screen closes (iOS `dismiss()` when it isn't available). */
+    val isGone: Boolean,
+    /** The Collected group is open (collapsed by default). */
+    val isCollectedExpanded: Boolean,
+    /** Edit mode: rows show drag handles, to reorder within an aisle. */
+    val isReordering: Boolean,
+    /** Items a collaborator just changed (the row glow). */
+    val recentlyChanged: Set<UUID>,
+    /** Items with a photo (the row's camera badge). */
+    val itemIdsWithPhotos: Set<UUID>,
+    /** The currency the budget banner and alert use (Settings ▸ Currency). */
+    val currencyCode: String,
+    /** The emoji the person chose per item name (iOS `RememberedEmoji`): only those show on rows (`ItemEmoji.shown`). */
+    val rememberedEmoji: Map<String, String>,
+    /** The item deleted in the last four seconds: hidden from [content], with "{name} deleted · Undo" above the add bar. */
+    val pendingDelete: ListItem? = null,
+    /** The message above the add bar for 2.5 s ("Saved {name} as a template", Mute Alerts' answers), or none. */
+    val toast: ListToast? = null,
+    /** This member muted the shared list's alerts (their own `list_shares` row says so): More offers Unmute Alerts. */
+    val alertsMuted: Boolean = false,
+    /** Who's coming to a shared list's event, by lowercase user id (iOS `eventReplies`): the card's count, the sheet's rows. */
+    val eventReplies: Map<String, String> = emptyMap(),
+    /** The user's last reply couldn't be saved: the Event sheet says so under Who's Coming until it opens again. */
+    val eventReplyFailed: Boolean = false,
+) {
+    public companion object {
+        public val LOADING: ListDetailState =
+            ListDetailState(
+                loaded = false,
+                content = null,
+                isGone = false,
+                isCollectedExpanded = false,
+                isReordering = false,
+                recentlyChanged = emptySet(),
+                itemIdsWithPhotos = emptySet(),
+                currencyCode = CurrencyFormat.DEFAULT_CODE,
+                rememberedEmoji = emptyMap(),
+            )
+    }
+}
+
+/**
+ * The add panel at the foot of the screen (iOS `AddItemPanel`'s `@State`, the Quick Add strip and the strips above
+ * the add bar). Only the foot reads it, so typing redraws the panel, never the list above it.
+ */
+public data class AddPanelState(
+    /** The Quick Add chips showing: at most eight, none already on the list or tapped earlier on this screen. */
+    val chips: List<QuickAddChip> = emptyList(),
+    /** Chips tapped in the last 0.75 s, by name: they show a tick, then retire. */
+    val tappedChips: Set<String> = emptySet(),
+    /** Autocomplete for the text typed: up to five catalog items. */
+    val suggestions: List<ItemCatalog.Suggestion> = emptyList(),
+    /** The typed item's remembered emoji, which replaces the bar's plus; "" when there is none. */
+    val liveEmoji: String = "",
+    /** "You usually buy …": the typed item's usual amount from purchase history. */
+    val quantitySuggestion: AmountDefault? = null,
+    /** "From receipts:": receipt names containing the text (grocery lists, three characters or more). */
+    val receiptVariants: List<String> = emptyList(),
+    /** Frequently bought together, after an add on a grocery list, until the next item is typed. */
+    val boughtTogether: AddPanel.BoughtTogetherOffer? = null,
+    /** The More sheet's sections: "Your Items", "Seasonal", then the bank in aisle order. */
+    val moreSections: List<SuggestionBank.Section> = emptyList(),
+    /** Settings ▸ Smart Quantity Suggestions: off, no usual amount is offered or used. */
+    val smartSuggestions: Boolean = true,
+    /** The mic is recording (red, pulsing; iOS `voice.isRecording`). */
+    val isRecording: Boolean = false,
+    /** What the recording has heard so far, which the add bar shows while it records (iOS `voice.transcript`). */
+    val transcript: String = "",
+    /** "Added 3 items" above the add bar for 2 s after dictated items are added, or none. */
+    val voiceAdded: VoiceAdded? = null,
+    /** "Tip: Tap [mic] to add multiple items at once": the first five times a list opens, until the mic is first used. */
+    val showsMicTip: Boolean = false,
+)
+
+/**
+ * The dictated items just added (iOS `voiceAddedCount` and `showVoiceConfirmation`). Each is a value of its own (no
+ * value equality), so the same count again plays the success haptic again, as each of iOS's adds does.
+ */
+public class VoiceAdded(
+    public val count: Int,
+)
+
+/** What dictation asks of the screen once: empty the add bar, play the error haptic, or say the mic isn't allowed. */
+public enum class VoiceEvent {
+    /** Dictated items were added: the bar empties (iOS `text = ""`). */
+    CLEARED,
+
+    /** Dictation couldn't start (iOS's error haptic). */
+    FAILED,
+
+    /** The microphone was refused: "Microphone Access Required" (iOS `onMicPermissionDenied`). */
+    NOT_ALLOWED,
+}
+
+/**
+ * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template, Mute / Unmute Alerts,
+ * Take Turns and the chores cheer all show through), the newest replacing the last and restarting the wait. Each is a value of its own (no
+ * value equality), so the same message shown again plays the success haptic again, as iOS's `showTemplateToast`
+ * does.
+ */
+public class ListToast(
+    public val kind: Kind,
+    /** The list saved as a template, for [Kind.TEMPLATE_SAVED]. */
+    public val listName: String? = null,
+    /** Who finished every job, for [Kind.CHORES_DONE]. */
+    public val personName: String? = null,
+) {
+    public enum class Kind {
+        /** "Saved {name} as a template". */
+        TEMPLATE_SAVED,
+
+        /** "Alerts muted for this list". */
+        ALERTS_MUTED,
+
+        /** "Alerts back on for this list". */
+        ALERTS_ON,
+
+        /** "Couldn't change alerts. Check your connection." */
+        ALERTS_FAILED,
+
+        /** Take Turns: "Everyone's moved on to the next person's items". */
+        TOOK_TURNS,
+
+        /** A chores list, the user's last job done: "🌟 You finished all your jobs!". */
+        CHORES_DONE_MINE,
+
+        /** A chores list, someone else's last job done: "🌟 {name} finished every job!". */
+        CHORES_DONE,
+    }
+}
+
+/** The screen's own choices (iOS `@State`): sort, person filter, the Collected group, edit mode. */
+private data class Choices(
+    val sortOrder: ItemSortOrder = ItemSortOrder.CATEGORY,
+    val filter: PersonFilter = PersonFilter.Everyone,
+    val isCollectedExpanded: Boolean = false,
+    val isReordering: Boolean = false,
+)
+
+/** What the screen shows as it changes, besides the list itself. */
+private data class Live(
+    val recentlyChanged: Set<UUID>,
+    val currencyCode: String,
+    val rememberedEmoji: Map<String, String>,
+    val toast: ListToast?,
+    val event: EventReplyState,
+)
+
+/** The event's replies as last read or shown, and whether the user's last reply failed. */
+private data class EventReplyState(
+    val replies: Map<String, String> = emptyMap(),
+    val failed: Boolean = false,
+)
+
+/** The list as last read: [list] null once it has gone (or was never here). */
+private data class Stored(
+    val list: ClearList?,
+)
+
+/** What the engine knows about the list's people right now. */
+private data class People(
+    val household: List<HouseholdMember>,
+    val members: List<ListMember>,
+    val shoppers: List<String>,
+    /** Our own member row says the list's alerts are muted. */
+    val alertsMuted: Boolean,
+)
+
+/** The list and its rows as read, with the item waiting out its Undo window. */
+private data class Read(
+    val stored: Stored?,
+    val items: List<ListItem>,
+    /** The copy [items] were read for: until they are, the list isn't shown (it would read as empty). */
+    val itemsKey: ListKey?,
+    val photos: Set<UUID>,
+    val pending: ListItem?,
+)
+
+/** The add panel's own state, before the chips are worked out. */
+private data class Panel(
+    val tapped: Set<String> = emptySet(),
+    val suggestions: List<ItemCatalog.Suggestion> = emptyList(),
+    val liveEmoji: String = "",
+    val quantity: AmountDefault? = null,
+    val variants: List<String> = emptyList(),
+    val boughtTogether: AddPanel.BoughtTogetherOffer? = null,
+)
+
+/**
+ * A list's screen (iOS `ListDetailView`): the list [listId] names as this account sees it, with its items in aisle
+ * sections in the store's learned order, sorting, the Collected group, budget, the people on a shared list and who's
+ * shopping; ticking (with purchase history on grocery lists), reordering within an aisle, Clear Collected and the
+ * budget; the add panel (autocomplete, the usual amount, receipt names, frequently bought together, the Quick Add
+ * chips and the More sheet, Bulk Add for a paste, learning "Your Items"); and deleting an item with a four-second
+ * Undo. Every write goes through [ListRepository]. While shown, a shared list holds its realtime channel
+ * ([shown]/[hidden], iOS `onAppear`/`onDisappear`). One per account generation, as the shell rebuilds its tabs.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel(assistedFactory = ListDetailViewModel.Factory::class)
+public class ListDetailViewModel
+    @AssistedInject
+    constructor(
+        @Assisted private val listId: UUID,
+        private val store: ListStore,
+        private val repository: ListRepository,
+        private val engine: SharedListSyncEngine,
+        auth: AuthClient,
+        private val settings: AppSettings,
+        private val rememberedEmoji: RememberedEmoji,
+        private val purchases: PurchaseHistoryStore,
+        private val recorder: PurchaseHistoryRecorder,
+        private val aisleMemory: AisleMemoryStore,
+        private val customItems: UserCustomItemStore,
+        private val receipts: ReceiptSuggestionStore,
+        itemDeleteUndos: ItemDeleteUndoFactory,
+        private val clock: Clock,
+        speech: SpeechRecognition,
+    ) : ViewModel() {
+        @AssistedFactory
+        public interface Factory {
+            public fun create(listId: UUID): ListDetailViewModel
+        }
+
+        private val scope: String = auth.account.value.lease.scope
+        private val myUserId: String? = auth.currentUserId
+        private val choices = MutableStateFlow(Choices())
+        private val learned = MutableStateFlow<LearnedStoreLayout?>(null)
+        private val added = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
+        private val toast = MutableStateFlow<ListToast?>(null)
+        private var toastTimer: Job? = null
+        private val eventReplies = MutableStateFlow(EventReplyState())
+
+        /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view. */
+        private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        /** Null until read. */
+        private val list = MutableStateFlow<Stored?>(null)
+        private val items = MutableStateFlow<List<ListItem>>(emptyList())
+        private val itemsKey = MutableStateFlow<ListKey?>(null)
+        private val photos = MutableStateFlow<Set<UUID>>(emptySet())
+        private val remembered = MutableStateFlow<Map<String, String>>(emptyMap())
+
+        /** The chips loaded once for this screen, and the ones retired since (lowercased). */
+        private val chipPool = MutableStateFlow<List<QuickAddChip>>(emptyList())
+        private val usedChips = MutableStateFlow<Set<String>>(emptySet())
+        private val panel = MutableStateFlow(Panel())
+
+        /** The pause before the stores are asked about the text typed (iOS `lookupTask`). */
+        private var lookup: Job? = null
+
+        /** "Added N items" (iOS `showVoiceConfirmation`) and the wait before it goes. */
+        private val voiceAdded = MutableStateFlow<VoiceAdded?>(null)
+        private var voiceAddedTimer: Job? = null
+        private val voiceEvents = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 8)
+
+        /** What dictation asks of the screen, as it happens. */
+        public val voice: SharedFlow<VoiceEvent> = voiceEvents.asSharedFlow()
+
+        /** "Forgotten something?" after a shake (iOS `shakeSuggestions` and `showShakeSuggest`), or none. */
+        private val shakeSheet = MutableStateFlow<ShakeSuggest.Sheet?>(null)
+        public val shake: StateFlow<ShakeSuggest.Sheet?> = shakeSheet.asStateFlow()
+
+        /**
+         * The add bar's dictation (iOS `AddItemPanel`'s `VoiceInputService`): once the mic records, the tip is never
+         * shown again (iOS `tipShownCount = 6`).
+         */
+        private val dictation =
+            Dictation(
+                speech,
+                addItems = ::addVoiceItems,
+                onStarted = { viewModelScope.launch { settings.set(AppSetting.TIP_SHOWN_COUNT, MIC_TIP_RETIRED) } },
+                onFailed = { voiceEvents.tryEmit(VoiceEvent.FAILED) },
+                onNotAllowed = { voiceEvents.tryEmit(VoiceEvent.NOT_ALLOWED) },
+                onCleared = { voiceEvents.tryEmit(VoiceEvent.CLEARED) },
+            )
+
+        /**
+         * Item deletion with Undo (iOS `deleteWithUndo`): available while the list and the item are still here; the
+         * deletion itself runs on the app's scope, so it finishes if the screen goes.
+         */
+        private val undo = itemDeleteUndos.create(viewModelScope, { currentList }, { items.value })
+
+        /** Set while this screen holds the list's realtime channel. */
+        private var subscribedListId: UUID? = null
+        private var isShown = false
+
+        init {
+            // Followed through Stop Sharing, which gives the list new ids: the screen stays on it, as iOS keeps the model.
+            viewModelScope.launch { store.observeListFollowingRekeys(listId, scope, engine::rekeyedId).collect { list.value = Stored(it) } }
+            val key = list.map { it?.list?.key }.distinctUntilChanged()
+            viewModelScope.launch {
+                key
+                    .flatMapLatest { copy ->
+                        copy?.let { store.observeItems(it).map { rows -> copy to rows } }
+                            ?: flowOf(null to emptyList())
+                    }.collect { (copy, rows) ->
+                        // The rows first: the screen waits for the key, so it never shows one copy's rows as another's.
+                        items.value = rows
+                        itemsKey.value = copy
+                    }
+            }
+            viewModelScope.launch {
+                key.flatMapLatest { it?.let(store::observeItemIdsWithPhotos) ?: flowOf(emptySet()) }.collect { photos.value = it }
+            }
+            // Followed as it changes, so an emoji picked in Item Details shows on its row at once (iOS's is @Observable).
+            viewModelScope.launch { rememberedEmoji.observe().collect { remembered.value = it } }
+            // The learned route and the chip pool load once per screen, as iOS's `.task` does.
+            viewModelScope.launch {
+                val first = list.filterNotNull().first().list ?: return@launch
+                learned.value = aisleMemory.learnedLayout(ShoppingTrip.storeName(first, null))
+                if (isShown) subscribe(first)
+            }
+            // The mic tip counts the list's first five openings (iOS `.task`: `if tipShownCount <= 5 { tipShownCount += 1 }`).
+            viewModelScope.launch {
+                list.filterNotNull().first().list ?: return@launch
+                val shown = settings[AppSetting.TIP_SHOWN_COUNT]
+                if (shown <= MIC_TIP_OPENS) settings.set(AppSetting.TIP_SHOWN_COUNT, shown + 1)
+            }
+            viewModelScope.launch {
+                val first = list.filterNotNull().first().list ?: return@launch
+                val history = if (first.listType == ListType.GROCERY) purchases.all() else emptyList()
+                chipPool.value =
+                    AddPanel.chipPool(first.listType, store.items(first.key), customItems.forListType(first.listType), history, month())
+            }
+            // A pending item a collaborator deleted first: the toast goes (iOS's didSave check), nothing more to do.
+            viewModelScope.launch {
+                combine(items, undo.pending) { rows, pending -> pending?.takeIf { p -> rows.none { it.id == p.id } } }
+                    .filterNotNull()
+                    .collect { undo.commit() }
+            }
+        }
+
+        private val people =
+            combine(store.householdMembers(), engine.members, engine.shoppers) { household, members, shoppers ->
+                val listMembers = members[listId].orEmpty()
+                People(
+                    household = household,
+                    members = listMembers.map { ListMember(it.userId, it.role, it.displayName) },
+                    shoppers = shoppers[listId].orEmpty(),
+                    alertsMuted = listMembers.any { it.userId.lowercase() == myUserId?.lowercase() && it.alertsMuted == true },
+                )
+            }
+
+        public val state: StateFlow<ListDetailState> =
+            combine(
+                combine(list, items, itemsKey, photos, undo.pending, ::Read),
+                choices,
+                learned,
+                people,
+                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, toast, eventReplies, ::Live),
+            ) { read, chosen, route, everyone, live ->
+                val current = read.stored?.list
+                val pending = read.pending
+                // A list whose items haven't been read yet isn't drawn: it would flash "empty", with a template's Start
+                // List off, before its items arrive.
+                val itemsRead = current != null && read.itemsKey == current.key
+                ListDetailState(
+                    loaded = read.stored != null && (current == null || itemsRead),
+                    content =
+                        current?.takeIf { itemsRead }?.let {
+                            ListDetailContent.of(
+                                it,
+                                read.items.filter { item -> item.id != pending?.id },
+                                chosen.sortOrder,
+                                chosen.filter,
+                                route,
+                                everyone.members.takeIf { _ -> it.isSharedRemotely }.orEmpty(),
+                                everyone.household,
+                                myUserId,
+                                engine.myDisplayNameIfLoaded,
+                                everyone.shoppers,
+                            )
+                        },
+                    isGone = read.stored != null && current == null,
+                    isCollectedExpanded = chosen.isCollectedExpanded,
+                    isReordering = chosen.isReordering && chosen.sortOrder == ItemSortOrder.CATEGORY && current?.isSharedViewer == false,
+                    recentlyChanged = live.recentlyChanged,
+                    itemIdsWithPhotos = read.photos,
+                    currencyCode = live.currencyCode,
+                    rememberedEmoji = live.rememberedEmoji,
+                    pendingDelete = pending,
+                    toast = live.toast,
+                    alertsMuted = everyone.alertsMuted,
+                    eventReplies = live.event.replies,
+                    eventReplyFailed = live.event.failed,
+                )
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
+
+        init {
+            // A chores list cheers whoever has just finished every job given to them, whoever ticked the last one (iOS
+            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:278-282): from the list as first shown,
+            // so what was already done when the screen opened isn't cheered.
+            viewModelScope.launch {
+                var finished: Set<String>? = null
+                state.mapNotNull { it.content }.collect { content ->
+                    val now = ChoresCelebration.finished(content)
+                    val before = finished
+                    finished = now
+                    if (before == null || before == now) return@collect
+                    val person = ChoresCelebration.justFinished(before, now, content.people) ?: return@collect
+                    showToast(
+                        if (person.isMe) {
+                            ListToast(
+                                ListToast.Kind.CHORES_DONE_MINE,
+                            )
+                        } else {
+                            ListToast(ListToast.Kind.CHORES_DONE, personName = person.name)
+                        },
+                    )
+                }
+            }
+        }
+
+        init {
+            // Who's coming, for the card (iOS `.task(id: list.isSharedRemotely && list.eventDate != nil)`,
+            // ViewsListDetailView.swift:308-312): read when the screen opens on a shared list with an event, and again
+            // when it becomes one.
+            viewModelScope.launch {
+                list
+                    .mapNotNull { it?.list }
+                    .map { it.isSharedRemotely && it.eventDate != null }
+                    .distinctUntilChanged()
+                    .collect { loadEventReplies(forSheet = false) }
+            }
+        }
+
+        /**
+         * The shared list's activity feed (iOS `activityByList`): its newest 50 entries in iOS's words, read as its
+         * channel opens and added to live; empty for a personal list. More ▸ Activity shows it.
+         */
+        public val activity: StateFlow<List<ActivityEntry>> =
+            combine(
+                list
+                    .map {
+                        it
+                            ?.list
+                            ?.takeIf { shared ->
+                                shared.isSharedRemotely
+                            }?.id
+                    }.distinctUntilChanged(),
+                engine.activity,
+            ) { id, feeds ->
+                id?.let { feeds[it] }.orEmpty()
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+        /** The items as the person sees them: all of the list's but the one waiting out its Undo window. */
+        private val shownItems =
+            combine(items, undo.pending) { rows, pending -> if (pending == null) rows else rows.filter { it.id != pending.id } }
+
+        private val moreSections =
+            list
+                .map { it?.list?.listType }
+                .distinctUntilChanged()
+                .flatMapLatest { type ->
+                    type?.let { customItems.observeForListType(it).map { learned -> SuggestionBank.allItems(type, learned, month()) } }
+                        ?: flowOf(emptyList())
+                }
+
+        public val addPanel: StateFlow<AddPanelState> =
+            combine(
+                panel,
+                combine(chipPool, shownItems, usedChips, AddPanel::visibleChips),
+                moreSections,
+                settings.flow(AppSetting.SMART_SUGGESTIONS),
+                combine(dictation.state, voiceAdded, settings.flow(AppSetting.TIP_SHOWN_COUNT), ::Voice),
+            ) { typed, chips, sections, smart, voice ->
+                AddPanelState(
+                    chips = chips,
+                    tappedChips = typed.tapped,
+                    suggestions = typed.suggestions,
+                    liveEmoji = typed.liveEmoji,
+                    quantitySuggestion = typed.quantity,
+                    receiptVariants = typed.variants,
+                    boughtTogether = typed.boughtTogether,
+                    moreSections = sections,
+                    smartSuggestions = smart,
+                    isRecording = voice.dictation.isRecording,
+                    transcript = voice.dictation.transcript,
+                    voiceAdded = voice.added,
+                    showsMicTip = voice.tipShownCount <= MIC_TIP_OPENS,
+                )
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, AddPanelState())
+
+        /** Each item the add panel adds, so the list can scroll it into view (iOS `lastAddedID`). */
+        public val addedItems: SharedFlow<UUID> = added.asSharedFlow()
+
+        private val currentList: ClearList? get() = list.value?.list
+
+        /** This month in the person's calendar (iOS `Calendar.current.component(.month, from: .now)`). */
+        private fun month(): Int = clock.instant().atZone(clock.zone).monthValue
+
+        // Showing (iOS onAppear / onDisappear)
+
+        /** The screen is on show: a shared list opens its channel and reconciles (balanced by [hidden]). */
+        public fun shown() {
+            isShown = true
+            currentList?.let(::subscribe)
+        }
+
+        /**
+         * The screen has gone (pushed over or closed): a waiting delete goes ahead, dictation stops (adding what it heard),
+         * and the channel is released.
+         */
+        public fun hidden() {
+            isShown = false
+            undo.commit()
+            dictation.stop()
+            lookup?.cancel()
+            subscribedListId?.let(engine::unsubscribe)
+            subscribedListId = null
+        }
+
+        private fun subscribe(list: ClearList) {
+            if (subscribedListId != null) return
+            subscribedListId = list.id
+            engine.subscribe(list)
+        }
+
+        override fun onCleared() {
+            hidden()
+        }
+
+        /** Shows [message] for 2.5 s; a newer one replaces it and restarts the wait (iOS `showTemplateToast`). */
+        private fun showToast(message: ListToast) {
+            toast.value = message
+            toastTimer?.cancel()
+            toastTimer =
+                viewModelScope.launch {
+                    delay(MESSAGE_TOAST_MILLIS)
+                    toast.value = null
+                }
+        }
+
+        // The screen's choices
+
+        public fun setSortOrder(order: ItemSortOrder) {
+            // Leaving category order ends edit mode (iOS `onChange(of: sortOrder)`).
+            choices.value =
+                choices.value.copy(sortOrder = order, isReordering = choices.value.isReordering && order == ItemSortOrder.CATEGORY)
+        }
+
+        public fun setFilter(filter: PersonFilter) {
+            choices.value = choices.value.copy(filter = filter)
+        }
+
+        public fun setCollectedExpanded(expanded: Boolean) {
+            choices.value = choices.value.copy(isCollectedExpanded = expanded)
+        }
+
+        /** "Reorder Items" (category order, someone who can edit) and "Done". */
+        public fun setReordering(reordering: Boolean) {
+            val chosen = choices.value
+            val offered = chosen.sortOrder == ItemSortOrder.CATEGORY && currentList?.isSharedViewer == false
+            choices.value = chosen.copy(isReordering = reordering && offered)
+        }
+
+        // Writes
+
+        /**
+         * Ticks or unticks an item (iOS `toggleCheck`): on a shared list it records who ticked it; on an everyday
+         * grocery list ticking records a purchase and unticking takes it back.
+         */
+        public fun toggle(itemId: UUID) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            viewModelScope.launch {
+                val item = repository.toggle(list, itemId) ?: return@launch
+                if (ListAdd.recordsPurchases(list)) recorder.toggled(list, item)
+            }
+        }
+
+        /** A drag within an aisle (iOS `moveItems`): only in category order, from the ids the person saw. */
+        public fun reorder(
+            category: AisleCategory,
+            renderedIds: List<UUID>,
+            from: Int,
+            to: Int,
+        ) {
+            val list = currentList ?: return
+            if (choices.value.sortOrder != ItemSortOrder.CATEGORY) return
+            viewModelScope.launch { repository.reorder(list, category, renderedIds, setOf(from), to) }
+        }
+
+        /**
+         * Clear Collected: every ticked item goes (not on a template or a viewer's copy), and the group closes. A
+         * deleted item waiting out its Undo window is deleted first (iOS `clearCollected`).
+         */
+        public fun clearCollected() {
+            val content = state.value.content ?: return
+            if (!content.offersClearInCollected) return
+            undo.commit()
+            choices.value = choices.value.copy(isCollectedExpanded = false)
+            viewModelScope.launch { repository.clearCollected(content.list) }
+        }
+
+        /** "Save" in Set Budget: a positive amount sets the budget, anything else removes it (iOS `CurrencyFormat.parseInput`). */
+        public fun saveBudget(
+            text: String,
+            locale: Locale = Locale.getDefault(),
+        ) {
+            val value = CurrencyFormat.parseInput(text, locale)
+            setBudget(value?.takeIf { it > 0 })
+        }
+
+        /** "Remove Budget". */
+        public fun removeBudget(): Unit = setBudget(null)
+
+        private fun setBudget(budget: Double?) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
+        }
+
+        // Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330)
+
+        /**
+         * A kind picked: the list's emoji becomes the kind's (its type stays as it is) and the list is marked updated; a
+         * shared list's members get the new emoji. Not on a view-only copy. The write finishes even if the screen goes.
+         */
+        public fun setKind(kind: ListKind) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            work.launch { repository.editList(list) { it.copy(emoji = kind.emoji) } }
+        }
+
+        /** A colour picked: the list's accent, as [setKind] writes the emoji. */
+        public fun setColour(hex: String) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            work.launch { repository.editList(list) { it.copy(accentColorHex = hex) } }
+        }
+
+        // Templates (iOS `moreMenu`'s last section, ViewsListDetailView.swift:1038-1050)
+
+        /**
+         * "Save Copy as Template" (iOS `ListTemplates.saveAsTemplate`): a new template copied from the list and its
+         * items, then "Saved {name} as a template" for 2.5 s, a newer one restarting the wait (iOS
+         * `showTemplateToast`). Not on a template or an empty list, which the menu doesn't offer it for; a view-only
+         * copy can be saved, as on iOS.
+         */
+        public fun saveCopyAsTemplate() {
+            val content = state.value.content ?: return
+            if (content.list.isTemplate || content.isEmpty) return
+            viewModelScope.launch {
+                repository.saveAsTemplate(content.list) ?: return@launch
+                showToast(ListToast(ListToast.Kind.TEMPLATE_SAVED, content.list.name))
+            }
+        }
+
+        // Alerts (iOS `setAlertsMuted`, ViewsListDetailView.swift:1414-1431)
+
+        /**
+         * More ▸ "Mute Alerts" / "Unmute Alerts" on a shared list (any member, a viewer too): asks the server, reads the
+         * members again, then says "Alerts muted for this list" or "Alerts back on for this list"; when the server
+         * couldn't be asked, "Couldn't change alerts. Check your connection." The request finishes even if the screen
+         * goes.
+         */
+        public fun setAlertsMuted(muted: Boolean) {
+            val list = currentList?.takeIf { it.isSharedRemotely } ?: return
+            work.launch {
+                val answer =
+                    try {
+                        engine.setAlertsMuted(list.id, muted)
+                        if (muted) ListToast.Kind.ALERTS_MUTED else ListToast.Kind.ALERTS_ON
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ListToast.Kind.ALERTS_FAILED
+                    }
+                showToast(ListToast(answer))
+            }
+        }
+
+        // Schedule & Reminders (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift)
+
+        /**
+         * A change in Schedule & Reminders (iOS's bindings to the list, then `apply`): [change] gets the list as stored
+         * now and the time, and its result is written, marking the list updated; the list's notices follow it (and its
+         * due items' are untouched). Not on a view-only copy or a template, which More doesn't offer it for. The write
+         * finishes even if the screen closes at once.
+         */
+        public fun editSchedule(change: (list: ClearList, now: Instant) -> ClearList) {
+            val list = writableContent()?.list?.takeIf { !it.isTemplate } ?: return
+            work.launch { repository.editList(list) { stored -> change(stored, clock.instant()) } }
+        }
+
+        // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift:171-336)
+
+        /**
+         * The Event sheet is showing (iOS its `.task { await loadReplies() }`): a shared list's replies are read again,
+         * and the sheet starts without the last failure, as iOS's `replyFailed` starts false.
+         */
+        public fun eventShown() {
+            eventReplies.update { it.copy(failed = false) }
+            viewModelScope.launch { loadEventReplies(forSheet = true) }
+        }
+
+        /**
+         * A shared list's replies, when there's an event to reply to (or, from the sheet, whatever it has); a read that
+         * fails leaves the last ones, as iOS's `try?` does.
+         */
+        private suspend fun loadEventReplies(forSheet: Boolean) {
+            val shared = currentList?.takeIf { it.isSharedRemotely } ?: return
+            if (!forSheet && shared.eventDate == null && shared.eventPlace == null) return
+            val loaded =
+                try {
+                    engine.fetchRsvps(shared.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return
+                }
+            if (currentList?.id == shared.id) eventReplies.update { it.copy(replies = loaded) }
+        }
+
+        /**
+         * Done (or Remove Event Details) in the Event sheet (iOS `save()`): the date while the switch is on and the place
+         * trimmed, written only when they changed, and not on a view-only copy. The write finishes even if the screen
+         * closes at once, as iOS's model write is done when Done returns.
+         */
+        public fun saveEvent(form: EventForm) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            val details = form.changes(list) ?: return
+            work.launch { repository.setEvent(list, details.date, details.place) }
+        }
+
+        /**
+         * "Your reply" on a shared list (iOS `reply(_:)`): shown at once, then sent; if it couldn't be saved the user's
+         * reply goes back to what it was and the sheet says so. Nothing without an account on the list to reply as. The
+         * request finishes even if the screen goes.
+         */
+        public fun replyToEvent(status: RsvpStatus?) {
+            val content = state.value.content?.takeIf { it.list.isSharedRemotely } ?: return
+            val me = content.people.firstOrNull { it.isMe }?.userId ?: return
+            val previous = eventReplies.value.replies[me]
+            val shown = EventReplies.replying(content.people, eventReplies.value.replies, status) ?: return
+            eventReplies.update { it.copy(replies = shown) }
+            work.launch {
+                try {
+                    engine.setRsvp(content.list.id, status)
+                    eventReplies.update { it.copy(failed = false) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    eventReplies.update {
+                        it.copy(replies = if (previous == null) it.replies - me else it.replies + (me to previous), failed = true)
+                    }
+                }
+            }
+        }
+
+        // Who's getting what (iOS `assign`, `applyAssignments` and the alerts, ViewsListDetailView.swift:316-342, 1467-1493)
+
+        /** Gives an item to [person], or to nobody with null (the row's person button and its long-press menu). */
+        public fun assign(
+            itemId: UUID,
+            person: AssignablePerson?,
+        ) {
+            val list = writableContent()?.list ?: return
+            viewModelScope.launch { repository.assign(list, itemId, person) }
+        }
+
+        /**
+         * "Add" in the Someone Else alert (iOS `ListAssignments.addPerson`): the person of that name (ignoring case) if
+         * the list has one, else a new household member in the first colour nobody has; then the item is theirs.
+         * Nothing for a blank name or a view-only copy: false, so the screen plays no haptic.
+         */
+        public fun assignToSomeoneElse(
+            itemId: UUID,
+            name: String,
+        ): Boolean {
+            val content = writableContent() ?: return false
+            val added = ListAssignments.addPerson(name, content.people) ?: return false
+            viewModelScope.launch {
+                added.newMember?.let { store.saveHouseholdMember(it.copy(createdAt = clock.instant())) }
+                repository.assign(content.list, itemId, added.person)
+            }
+            return true
+        }
+
+        /** "Clear" in "Clear Who's Getting What?": every item goes back to nobody; the items stay. Not on a template. */
+        public fun clearAssignments() {
+            val content = writableContent()?.takeIf { it.offersClearAssignments } ?: return
+            viewModelScope.launch { repository.assignAll(content.list, content.items.associate { it.id to null }) }
+        }
+
+        // Share Out and Take Turns (iOS `ShareOutSheet`, `takeTurns`, ViewsListDetailView.swift:313-315, 1018-1029, 1494-1497)
+
+        /**
+         * "Share Out N Items" (iOS `ShareOutSheet.onShareOut`, then `applyAssignments`): each item [plan] names goes to
+         * its person. Only the items it changes are written, each sent with no feed entry, and a member handed one hears
+         * of it once the `given` pause is over. Nothing on a view-only copy or a template, which More doesn't offer it
+         * for; the sheet closes either way.
+         */
+        public fun shareOut(plan: Map<UUID, AssignablePerson>) {
+            val content = writableContent()?.takeIf { it.offersShareOut } ?: return
+            if (plan.isEmpty()) return
+            viewModelScope.launch { repository.assignAll(content.list, plan) }
+        }
+
+        /**
+         * "Add" in Share Out's Add Someone (iOS `ListAssignments.addPerson`): someone without the app joins the household
+         * in the first colour nobody has, and so the sheet's people, helping; a name already there (ignoring case) or a
+         * blank one adds nobody. Nothing is given to them yet.
+         */
+        public fun addPerson(name: String) {
+            val content = writableContent() ?: return
+            val member = ListAssignments.addPerson(name, content.people)?.newMember ?: return
+            viewModelScope.launch { store.saveHouseholdMember(member.copy(createdAt = clock.instant())) }
+        }
+
+        /**
+         * More ▸ "Take Turns" (iOS `takeTurns`): everyone's items, collected ones too, move on to the next person who has
+         * any, the last back to the first, then "Everyone's moved on to the next person's items" for 2.5 s with the
+         * success haptic. Offered once two or more people have items (iOS `ListAssignments.takeTurns`).
+         */
+        public fun takeTurns() {
+            val content = writableContent() ?: return
+            val plan = content.takeTurnsPlan ?: return
+            viewModelScope.launch { repository.assignAll(content.list, plan) }
+            showToast(ListToast(ListToast.Kind.TOOK_TURNS))
+        }
+
+        // Adding (iOS `insertItem`, `addItem`, `addOrIncrement`)
+
+        /** The list as the screen shows it, when items can be added to it. */
+        private fun writableContent(): ListDetailContent? = state.value.content?.takeIf { !it.isReadOnly }
+
+        /** Added while looking at one person's items: it's theirs too (iOS `activeFilter`). */
+        private fun filteredPerson(content: ListDetailContent): AssignablePerson? =
+            (content.filter as? PersonFilter.Person)?.let { filter -> content.people.firstOrNull { it.id == filter.key } }
+
+        /**
+         * The one way the screen inserts an item (iOS `insertItem`): the person's remembered emoji for the name, the
+         * given aisle else the catalog's, the given amount else the remembered one (with Smart Quantity Suggestions
+         * on), placed last, and given to the person the list is filtered to. Only the add panel's own adds [learns]
+         * the name for "Your Items"; chips, the More sheet, Bulk Add and frequently bought together don't.
+         */
+        private suspend fun insert(
+            content: ListDetailContent,
+            name: String,
+            category: AisleCategory? = null,
+            amount: AmountDefault? = null,
+            learns: Boolean = false,
+        ): ListItem? {
+            val emoji = rememberedEmoji.remembered().also { remembered.value = it }
+            val history = purchases.records(name)
+            val smart = settings[AppSetting.SMART_SUGGESTIONS]
+            val now = clock.instant()
+            val person = filteredPerson(content)
+            val item =
+                repository
+                    .addItems(content.list) { current, stored ->
+                        listOfNotNull(ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now))
+                    }.firstOrNull() ?: return null
+            added.tryEmit(item.id)
+            if (learns) customItems.learn(item.name, item.emoji, item.category, content.list.listType, now)
+            return item
+        }
+
+        /**
+         * An add from the panel (iOS `AddItemPanel.onAdd`): the typed text, an autocomplete suggestion with its
+         * aisle, the usual amount or a receipt name. It learns the name for "Your Items" and, on a grocery list,
+         * offers what's often bought with it. False, adding nothing, for a blank name or a view-only list (the text
+         * is then kept).
+         */
+        public fun addItem(
+            name: String,
+            category: AisleCategory? = null,
+            amount: AmountDefault? = null,
+        ): Boolean {
+            val content = writableContent() ?: return false
+            if (name.isBlank()) return false
+            viewModelScope.launch {
+                val item = insert(content, name, category, amount, learns = true) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /**
+         * A product the barcode scanner found (iOS `addItem(name: result.name, category: result.category)`): added with
+         * its name and Open Food Facts' aisle (the person's remembered emoji, the usual amount), not learnt for "Your
+         * Items", and on a grocery list what's often bought with it is offered. False for a view-only list.
+         */
+        public fun addScanned(product: BarcodeProduct): Boolean {
+            val content = writableContent() ?: return false
+            if (product.name.isBlank()) return false
+            viewModelScope.launch {
+                val item = insert(content, product.name, product.category) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /** A "From receipts:" name: added like typed text, and the strip goes. */
+        public fun addReceiptVariant(name: String): Boolean = addItem(name).also { panel.update { it.copy(variants = emptyList()) } }
+
+        /** After an add on a grocery list (iOS `addItem`): items often on the same receipts, unless already on the list. */
+        private suspend fun offerBoughtTogether(
+            list: ClearList,
+            item: ListItem,
+        ) {
+            if (list.listType != ListType.GROCERY) return
+            val now = clock.instant()
+            val zone = clock.zone
+            val start = now.atZone(zone).minusDays(AddPanel.BOUGHT_TOGETHER_LOOKBACK_DAYS).toInstant()
+            val pending = undo.pending.value?.id
+            val names = store.items(list.key).filter { it.id != pending }.map { it.name }
+            val suggestions = BoughtTogether.afterAdding(item.name, names, receipts.receiptsBetween(start, now), now, zone)
+            panel.update { it.copy(boughtTogether = AddPanel.offerAfterAdding(it.boughtTogether, item.name, suggestions)) }
+        }
+
+        /** A frequently-bought-together chip: it leaves the strip and is added, which may offer the next ones. */
+        public fun addBoughtTogether(suggestion: BoughtTogether.Suggestion): Boolean {
+            val content = writableContent() ?: return false
+            panel.update { it.copy(boughtTogether = AddPanel.offerWithout(it.boughtTogether, suggestion)) }
+            viewModelScope.launch {
+                val item = insert(content, suggestion.name) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /** ✕ on the strip. */
+        public fun dismissBoughtTogether() {
+            panel.update { it.copy(boughtTogether = null) }
+        }
+
+        /**
+         * A chip or a More row (iOS `addOrIncrement`): one more of the item still to get with that name, else a new
+         * item in the chip's aisle. A collected one is left alone.
+         */
+        private fun addOrIncrement(
+            content: ListDetailContent,
+            name: String,
+            category: AisleCategory,
+        ) {
+            viewModelScope.launch {
+                val pending = undo.pending.value?.id
+                val existing = ListAdd.incrementTarget(name, items.value.filter { it.id != pending })
+                if (existing != null) repository.bump(content.list, existing.id) else insert(content, name, category)
+            }
+        }
+
+        /**
+         * A Quick Add chip (iOS `quickAdd(chip:)`): adds or bumps it, ticks it for 0.75 s, then retires it so the
+         * next chip slides in. A second tap while it's ticked does nothing.
+         */
+        public fun quickAdd(chip: QuickAddChip) {
+            val content = writableContent() ?: return
+            if (chip.name in panel.value.tapped) return
+            addOrIncrement(content, chip.name, chip.category)
+            panel.update { it.copy(tapped = it.tapped + chip.name) }
+            viewModelScope.launch {
+                delay(AddPanel.CHIP_RETIRE_DELAY)
+                panel.update { it.copy(tapped = it.tapped - chip.name) }
+                usedChips.update { it + chip.name.lowercase() }
+            }
+        }
+
+        /** A row of the More sheet (iOS `quickAddFromBank`). */
+        public fun addFromBank(item: SuggestionBankItem) {
+            val content = writableContent() ?: return
+            addOrIncrement(content, item.name, item.category)
+        }
+
+        /** Bulk Add's "Add N" (iOS `processBulkAdd`): each name chosen, in order. */
+        public fun addBulk(names: List<String>) {
+            val content = writableContent() ?: return
+            viewModelScope.launch { for (name in names) insert(content, name) }
+        }
+
+        // Typing (iOS `AddItemPanel.textChanged`)
+
+        /**
+         * The add bar's text went from [old] to [new]. A paste of several items (two or more lines, or three or more
+         * comma-separated parts, arriving in one go) returns their names: the screen clears the bar and opens Bulk
+         * Add. Otherwise the panel offers autocomplete and the remembered emoji at once, and after a pause the usual
+         * amount and, on grocery lists, receipt names. Any text sends frequently bought together away.
+         */
+        public fun typed(
+            old: String,
+            new: String,
+        ): List<String>? {
+            lookup?.cancel()
+            val content = state.value.content
+            if (new.isNotEmpty()) panel.update { it.copy(boughtTogether = null) }
+            val typing = content?.let { AddPanel.typing(new, it.list.listType, remembered.value) }
+            if (typing == null) {
+                panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                return null
+            }
+            // Dictation fills the bar in jumps: never a paste (iOS skips the check while recording).
+            if (!dictation.state.value.isRecording) {
+                AddBarPaste.items(old, new)?.let { pasted ->
+                    // The bar is cleared, so the panel shows what it does for no text.
+                    panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                    return pasted
+                }
+            }
+            panel.update {
+                it.copy(
+                    suggestions = typing.suggestions,
+                    liveEmoji = typing.liveEmoji,
+                    // The hint belongs to the text it was looked up for: a stale one would add the wrong amount.
+                    quantity = null,
+                    variants = if (typing.wantsReceiptVariants) it.variants else emptyList(),
+                )
+            }
+            val term = typing.term
+            val wantsQuantity = settings[AppSetting.SMART_SUGGESTIONS]
+            lookup =
+                viewModelScope.launch {
+                    delay(AddPanel.LOOKUP_DELAY)
+                    if (wantsQuantity) {
+                        val usual = PurchaseHistory.resolvedDefaults(term, purchases.records(term))
+                        if (usual != null && usual.quantity.isFinite() && usual.quantity > 0) panel.update { it.copy(quantity = usual) }
+                    }
+                    if (!typing.wantsReceiptVariants) return@launch
+                    delay(AddPanel.RECEIPT_VARIANTS_DELAY)
+                    val lines = receipts.linesContaining(AddPanel.receiptVariantKey(term), AddPanel.RECEIPT_VARIANTS_FETCH_LIMIT)
+                    panel.update { it.copy(variants = AddPanel.receiptVariants(term, lines)) }
+                }
+            return null
+        }
+
+        // Voice (iOS `AddItemPanel.toggleDictation`, `stopDictation` and `ListDetailView.addVoiceItems`)
+
+        /**
+         * The mic, once the microphone is allowed (iOS `toggleDictation`): records, or stops recording and adds what was
+         * heard, each name as its own item.
+         */
+        public fun toggleDictation(): Unit = dictation.toggle()
+
+        /** The app is leaving the foreground (iOS `scenePhase != .active`): recording stops; what was heard is added. */
+        public fun stopDictation(): Unit = dictation.stop()
+
+        /**
+         * Dictated items (iOS `addVoiceItems`): each name added as typed text is (the remembered emoji and amount, the
+         * filtered person), without learning it or offering what's bought with it, then "Added N items" for 2 s with the
+         * success haptic; a second dictation restarts the wait. False, adding nothing, on a view-only list.
+         */
+        private fun addVoiceItems(names: List<String>): Boolean {
+            val content = writableContent() ?: return false
+            val adding = names.filter { it.isNotBlank() }
+            if (adding.isEmpty()) return false
+            viewModelScope.launch { for (name in adding) insert(content, name) }
+            voiceAdded.value = VoiceAdded(adding.size)
+            voiceAddedTimer?.cancel()
+            voiceAddedTimer =
+                viewModelScope.launch {
+                    delay(VOICE_ADDED_MILLIS)
+                    voiceAdded.value = null
+                }
+            return true
+        }
+
+        // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:351-354)
+
+        /** The hint shows while AI & Automation is on and it hasn't been dismissed (`clearlist.ai.hint.listdetail.dismissed`). */
+        public val aiHint: StateFlow<Boolean> =
+            combine(settings.flow(AppSetting.AI_ENABLED), settings.flow(AppSetting.AI_HINT_LIST_DETAIL_DISMISSED)) { on, dismissed ->
+                on && !dismissed
+            }.distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /** Dismiss Tip: gone from every list for good, as iOS stores it once for all of them. */
+        public fun dismissAiHint() {
+            viewModelScope.launch { settings.set(AppSetting.AI_HINT_LIST_DETAIL_DISMISSED, true) }
+        }
+
+        // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:550-571, 1614-1652)
+
+        /** Whether a shake could open the sheet here: Settings ▸ Shake to Suggest is on and this is a grocery list the user can add to. */
+        public val listensForShakes: StateFlow<Boolean> =
+            combine(settings.flow(AppSetting.SHAKE_ENABLED), state) { enabled, shown ->
+                enabled && shown.content?.let { it.list.listType == ListType.GROCERY && !it.isReadOnly } == true
+            }.distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /**
+         * The phone was shaken (iOS `handleShake`): on a grocery list the user can add to, while the screen is in front
+         * with nothing over it ([presenting]) and Shake to Suggest is on, and not while there's typing to undo
+         * ([addBarBusy]: iOS's shake-to-undo owns the gesture then), once 10 s have passed since the last shake that
+         * counted (60 s after three sheets dismissed without adding): "Forgotten something?" with the person's usual buys
+         * not on the list, else the commonly forgotten not on it (none left: no sheet, but the shake still counted).
+         * True when the shake counted (iOS's medium haptic).
+         */
+        public fun shaken(
+            addBarBusy: Boolean,
+            presenting: Boolean,
+        ): Boolean {
+            val content = writableContent() ?: return false
+            if (!settings[AppSetting.SHAKE_ENABLED] || !isShown || content.list.listType != ListType.GROCERY) return false
+            if (presenting || shakeSheet.value != null || addBarBusy) return false
+            val now = clock.instant()
+            val seconds = now.toEpochMilli() / 1_000.0
+            if (ShakeSuggest.isCoolingDown(seconds, settings[AppSetting.SHAKE_LAST_TRIGGER], settings[AppSetting.SHAKE_DISMISS_NO_ADD])) {
+                return false
+            }
+            val names = items.value.map { it.name }
+            viewModelScope.launch {
+                settings.set(AppSetting.SHAKE_LAST_TRIGGER, seconds)
+                val records = purchases.all()
+                val emoji = rememberedEmoji.remembered().also { remembered.value = it }
+                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, clock.zone)
+            }
+            return true
+        }
+
+        /**
+         * A suggestion's chip (iOS `ShakeSuggestion.markAdded`, then `addItem`): it's marked added and added with its
+         * aisle as a single add is (the remembered emoji and amount, what's often bought with it); a second tap adds
+         * nothing. True when it was added (iOS's success haptic).
+         */
+        public fun addShakeSuggestion(index: Int): Boolean {
+            val content = writableContent() ?: return false
+            val (marked, suggestion) = shakeSheet.value?.markingAdded(index) ?: return false
+            shakeSheet.value = marked
+            viewModelScope.launch {
+                val item = insert(content, suggestion.name, suggestion.category) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /**
+         * The sheet went (Dismiss, Done, a drag; iOS `onDismiss`): with nothing added it counts towards the longer
+         * cooldown, anything added starts that count again.
+         */
+        public fun shakeDismissed() {
+            val sheet = shakeSheet.value ?: return
+            shakeSheet.value = null
+            viewModelScope.launch {
+                val before = settings[AppSetting.SHAKE_DISMISS_NO_ADD]
+                settings.set(AppSetting.SHAKE_DISMISS_NO_ADD, ShakeSuggest.dismissedWithoutAdding(sheet.addedCount, before))
+            }
+        }
+
+        // Deleting with Undo (iOS `deleteWithUndo`, `undoDelete`, `commitPendingDelete`)
+
+        /**
+         * Swipe left or the menu's Delete: the row goes at once and "{name} deleted · Undo" shows for four seconds,
+         * after which (or when another item is deleted, the screen goes or the app leaves the foreground) the item is
+         * deleted for real; if the app dies first, the next launch finishes it. False on a view-only list.
+         */
+        public fun deleteItem(item: ListItem): Boolean {
+            val content = state.value.content ?: return false
+            return undo.delete(item, listIsReadOnly = content.isReadOnly)
+        }
+
+        /** Undo: the item shows again, unless it or its list went meanwhile. */
+        public fun undoDelete() {
+            undo.undo()
+        }
+
+        /** Ends a waiting delete's window now (the app is leaving the foreground). */
+        public fun commitPendingDelete() {
+            undo.commit()
+        }
+
+        private companion object {
+            /** The list opens the tip shows for (iOS `tipShownCount <= 5`). */
+            const val MIC_TIP_OPENS = 5
+
+            /** Past [MIC_TIP_OPENS]: the tip's gone for good once the mic has recorded (iOS `tipShownCount = 6`). */
+            const val MIC_TIP_RETIRED = 6
+
+            /** How long "Added N items" stays (iOS `voiceConfirmationTask`'s 2 s). */
+            const val VOICE_ADDED_MILLIS = 2_000L
+        }
+    }
+
+/** Dictation as the add panel shows it. */
+private data class Voice(
+    val dictation: Dictation.State,
+    val added: VoiceAdded?,
+    val tipShownCount: Int,
+)

@@ -39,6 +39,7 @@ struct QuickAddChipsRow: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.75), value: chips.map(\.id))
             }
         }
+        .scrollsInsideSafeArea()
     }
 
     /// Ledger's "Suggested: Vacuum, Mop floors, More" in plain, underlined words.
@@ -184,7 +185,7 @@ struct QuickAddMoreSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                         .fontWeight(.semibold)
                         .foregroundStyle(accentColor)
                 }

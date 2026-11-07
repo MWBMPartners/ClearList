@@ -1,0 +1,206 @@
+diff --git a/ios/Clearlist/ModelsList.swift b/ios/Clearlist/ModelsList.swift
+--- a/ios/Clearlist/ModelsList.swift
++++ b/ios/Clearlist/ModelsList.swift
+@@ -77,7 +77,10 @@
+     var legacyRecoveryCompleted: Bool = false
+ 
+     func isVisible(in scope: String) -> Bool {
+-        !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
++        #if DEBUG
++        if MembersGallery.role != nil { return true }
++        #endif
++        return !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
+     }
+ 
+     func isEligibleForBackup(in scope: String) -> Bool {
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -31,7 +31,12 @@
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+-        guard !existing.contains(where: { $0.name == lovedName }) else { return }
++        // A store seeded for another screen: the members gallery sets this screen's role on it.
++        if let seeded = existing.first(where: { $0.name == lovedName }) {
++            MembersGallery.share(seeded)
++            try? context.save()
++            return
++        }
+ 
+         func list(_ name: String, _ emoji: String, _ type: ListType, _ hex: String, pinned: Bool,
+                   items: [(String, String, AisleCategory, Bool)], minutesAgo: Double) -> ClearList {
+@@ -57,7 +62,7 @@
+             ("Eggs", "🥚", .dairy, true),
+         ], minutesAgo: 51)
+         _ = list("Generic packing", "🧳", .packing, "#FF9500", pinned: true, items: [], minutesAgo: 60 * 24 * 7)
+-        _ = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
++        let loved = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
+             ("The play that goes wrong", "🎭", .other, false),
+             ("South African restaurant", "🍽️", .other, false),
+             ("Thailand", "🏝️", .other, false),
+@@ -67,6 +72,7 @@
+             ("Wine tasting", "🍷", .other, false),
+             ("Cinema night", "🍿", .other, false),
+         ], minutesAgo: 47)
++        MembersGallery.share(loved)
+         _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
+             ("Book the hall", "📅", .other, false),
+             ("Order the cake", "🎂", .bakery, false),
+@@ -86,8 +92,75 @@
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look", "viewer", "revoked",
++             "activity", "activity-empty", "muted": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        default: return nil
++        }
++    }
++}
++
++/// The members gallery (`-ClearlistGallery viewer|revoked|activity|activity-empty|muted`), for reference screenshots
++/// only: the LOML list as a view-only copy Aleesha shared, with her shopping it now, as the read-only copy left once
++/// access ended (the engine has forgotten its members), or as an editor's copy with the activity feed open (full or
++/// empty) or "Alerts muted for this list" showing. Shown signed out, so the copy is treated as this account's.
++enum MembersGallery {
++    static var role: String? {
++        switch StyleGallery.screen {
++        case "viewer": return "viewer"
++        case "revoked": return "revoked"
++        case "activity", "activity-empty", "muted": return "editor"
++        default: return nil
++        }
++    }
++
++    static let ownerID = "aleesha"
++
++    /// The LOML list as the copy Aleesha shared with this user, in this screen's role (left personal otherwise).
++    static func share(_ loved: ClearList) {
++        guard let role else { return }
++        loved.isSharedRemotely = true
++        loved.sharedAccountScope = SupabaseManager.shared.accountScope
++        loved.shareRole = role
++        loved.shareOwnerId = ownerID
++        for item in loved.items { item.addedBy = "Aleesha" }
++        // The list as it shows after its first five opens, without the mic tip, the same in every capture.
++        UserDefaults.standard.set(6, forKey: "clearlist.tipShownCount")
++    }
++    static let myID = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
++
++    /// The header's people: Aleesha and this user while shared; nobody once access ended.
++    static var participants: [Collaborator]? {
++        switch role {
++        case "viewer", "editor":
++            return [
++                Collaborator(id: ownerID, name: "Aleesha", isCurrentUser: false),
++                Collaborator(id: myID, name: "Xavi", isCurrentUser: true),
++            ]
++        case "revoked": return []
++        default: return nil
++        }
++    }
++
++    static var shoppers: [String]? { role == "viewer" ? ["Aleesha"] : nil }
++
++    /// The feed: one entry of each kind, newest first, minutes to a week old.
++    static var activity: [ActivityEntry]? {
++        switch StyleGallery.screen {
++        case "activity":
++            func ago(_ minutes: Double) -> Date { Date(timeIntervalSinceNow: -minutes * 60) }
++            return [
++                ActivityEntry(collaboratorName: "Aleesha", kind: .addedItem(emoji: "🍷", name: "Wine tasting"), timestamp: ago(2)),
++                ActivityEntry(collaboratorName: "Sam", kind: .checkedItem(emoji: "🎭", name: "The play that goes wrong"), timestamp: ago(15)),
++                ActivityEntry(collaboratorName: "Aleesha", kind: .claimedItem(emoji: "🧺", name: "Picnic in the park"), timestamp: ago(40)),
++                ActivityEntry(collaboratorName: "Sam", kind: .assignedItem(emoji: "🍿", name: "Cinema night", to: "Aleesha"), timestamp: ago(65)),
++                ActivityEntry(collaboratorName: "Jo", kind: .uncheckedItem(emoji: "🚢", name: "Titanique"), timestamp: ago(180)),
++                ActivityEntry(collaboratorName: "Jo", kind: .deletedItem(emoji: "🏝️", name: "Thailand"), timestamp: ago(300)),
++                ActivityEntry(collaboratorName: "Sam", kind: .unassignedItem(emoji: "🍽️", name: "South African restaurant"), timestamp: ago(1_500)),
++                ActivityEntry(collaboratorName: "Jo", kind: .joined, timestamp: ago(2_900)),
++                ActivityEntry(collaboratorName: "Kim", kind: .left, timestamp: ago(10_100)),
++            ]
++        case "activity-empty": return []
+         default: return nil
+         }
+     }
+diff --git a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift
++++ b/ios/Clearlist/ViewsListDetailView.swift
+@@ -83,6 +83,9 @@
+ 
+     /// Members of this shared list mapped into the avatar UI model.
+     private var shareParticipants: [Collaborator] {
++        #if DEBUG
++        if let gallery = MembersGallery.participants { return gallery }
++        #endif
+         let myId = (SupabaseManager.shared.currentUserId ?? "").lowercased()
+         return (syncEngine.membersByList[list.id] ?? []).map { member in
+             Collaborator(
+@@ -93,6 +96,30 @@
+         }
+     }
+ 
++    /// The members gallery's captures skip the alerts permission prompt (a system alert over the list).
++    private var promptsForAlerts: Bool {
++        #if DEBUG
++        if MembersGallery.role != nil { return false }
++        #endif
++        return list.isSharedRemotely
++    }
++
++    private var galleryActivity: [ActivityEntry]? {
++        #if DEBUG
++        return MembersGallery.activity
++        #else
++        return nil
++        #endif
++    }
++
++    private var galleryShoppers: [String]? {
++        #if DEBUG
++        return MembersGallery.shoppers
++        #else
++        return nil
++        #endif
++    }
++
+     /// True when the current user can only view this shared list.
+     private var isReadOnlyShare: Bool {
+         !ListViewSafety.isAvailable(list, in: modelContext) || list.isSharedViewer
+@@ -301,6 +328,8 @@
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
++            case "activity", "activity-empty": showActivityFeed = true
++            case "muted": templateToast = "Alerts muted for this list"
+             default: break
+             }
+         }
+@@ -363,7 +392,7 @@
+                     .transition(.move(edge: .top).combined(with: .opacity))
+             }
+ 
+-            if let shoppers = syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
++            if let shoppers = galleryShoppers ?? syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
+                 ShoppingNowBanner(names: shoppers)
+                     .transition(.move(edge: .top).combined(with: .opacity))
+             }
+@@ -458,7 +487,7 @@
+         .task(id: list.isSharedRemotely) {
+             // A shared list asks once for alert permission: who gave you what,
+             // and who collected what.
+-            if list.isSharedRemotely { await ListAlerts.shared.enable(prompting: true) }
++            if promptsForAlerts { await ListAlerts.shared.enable(prompting: true) }
+         }
+         .task {
+             guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+@@ -514,7 +543,7 @@
+         }
+         .sheet(isPresented: $showActivityFeed) {
+             ActivityFeedSheet(
+-                entries: syncEngine.activityByList[list.id] ?? [],
++                entries: galleryActivity ?? syncEngine.activityByList[list.id] ?? [],
+                 accentColor: accentColor
+             )
+         }

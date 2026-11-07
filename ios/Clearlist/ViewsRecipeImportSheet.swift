@@ -4,6 +4,9 @@
 //
 //  Import recipe ingredients from a URL via Schema.org JSON-LD parsing.
 //  Two-phase flow: URL input → ingredient review/select → add to list.
+//  Half-folded, the recipe (its link, then what was read: name, picture,
+//  method) stands on the upright top half and the ingredients it found lie on
+//  the flat bottom half, ready to add.
 //
 
 import SwiftUI
@@ -20,8 +23,14 @@ struct RecipeImportSheet: View {
     @State private var parsedRecipe: ParsedRecipe?
     @State private var includedIngredients: Set<Int> = []
 
+    init(list: ClearList, recipe: ParsedRecipe? = nil) {
+        self.list = list
+        _parsedRecipe = State(initialValue: recipe)
+        _includedIngredients = State(initialValue: Set(recipe?.ingredients.indices ?? 0..<0))
+    }
+
     private var accentColor: Color {
-        Theme.current.listColors(list.accentColorHex).base
+        Theme.current.listBaseColor(list.accentColorHex)
     }
 
     var body: some View {
@@ -30,10 +39,24 @@ struct RecipeImportSheet: View {
                 // iCloud or a sharer can delete the list while this sheet is open.
                 if !ListViewSafety.isAvailable(list, in: modelContext) {
                     Color.clear.onAppear { dismiss() }
-                } else if let recipe = parsedRecipe {
-                    recipePreview(recipe)
                 } else {
-                    urlInputView
+                    FoldArrangement { posture in
+                        // The flat bottom half (or the whole sheet).
+                        if posture.isFolded {
+                            foldedIngredients
+                        } else if let recipe = parsedRecipe {
+                            recipePreview(recipe)
+                        } else {
+                            urlInputView
+                        }
+                    } secondary: { _ in
+                        // The upright top half: the recipe itself.
+                        if let recipe = parsedRecipe {
+                            recipeSource(recipe)
+                        } else {
+                            urlInputView
+                        }
+                    }
                 }
             }
             .navigationTitle("Import Recipe")
@@ -41,17 +64,90 @@ struct RecipeImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                #if canImport(UIKit)
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                }
-                #else
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                 }
-                #endif
             }
         }
+    }
+
+    // MARK: Half-folded
+
+    /// The bottom half: the ingredients found, ready to add (or where they'll be).
+    @ViewBuilder private var foldedIngredients: some View {
+        if let recipe = parsedRecipe {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ingredientRows(recipe)
+                    }
+                    .padding(.top, 16)
+                    .readableWidth()
+                }
+                addBar(recipe)
+            }
+        } else {
+            VStack(spacing: 10) {
+                Image(systemName: "list.bullet.clipboard")
+                    .font(.app(size: 34))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+                Text("Ingredients appear here")
+                    .font(.app(size: 17, weight: .semibold))
+                Text("Import a recipe above and its ingredients are listed here, ready to add to \(list.name).")
+                    .font(.app(size: 15))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The top half once read: what the recipe is, its picture and method,
+    /// and where it came from.
+    private func recipeSource(_ recipe: ParsedRecipe) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let image = recipe.imageURL.flatMap(URL.init(string:)), image.scheme == "https" {
+                    AsyncImage(url: image) { picture in
+                        picture.resizable().scaledToFill()
+                    } placeholder: {
+                        Theme.current.field
+                    }
+                    .frame(height: 140)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityHidden(true)
+                }
+                recipeHeader(recipe)
+                if let host = URL(string: recipe.sourceURL)?.host() {
+                    Label(host, systemImage: "link")
+                        .font(.app(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                if !recipe.instructions.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Method")
+                            .font(.app(size: 15, weight: .semibold))
+                        ForEach(recipe.instructions.indices, id: \.self) { index in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("\(index + 1).")
+                                    .font(.app(size: 14, weight: .semibold))
+                                    .foregroundStyle(accentColor)
+                                    .monospacedDigit()
+                                Text(recipe.instructions[index])
+                                    .font(.app(size: 14))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(20)
+            .readableWidth()
+        }
+        .accessibilityIdentifier("recipe-source")
     }
 
     // MARK: URL Input
@@ -115,99 +211,112 @@ struct RecipeImportSheet: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(recipe.name)
-                            .font(.app(size: 22, weight: .bold))
-
-                        HStack(spacing: 16) {
-                            if let servings = recipe.servings {
-                                Label(servings, systemImage: "person.2")
-                                    .font(.app(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let prep = recipe.prepTime {
-                                Label("Prep: \(prep)", systemImage: "clock")
-                                    .font(.app(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let cook = recipe.cookTime {
-                                Label("Cook: \(cook)", systemImage: "flame")
-                                    .font(.app(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-
-                    HStack {
-                        Text("\(includedIngredients.count) of \(recipe.ingredients.count) selected")
-                            .font(.app(size: 14))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(includedIngredients.count == recipe.ingredients.count ? "Deselect All" : "Select All") {
-                            if includedIngredients.count == recipe.ingredients.count {
-                                includedIngredients.removeAll()
-                            } else {
-                                includedIngredients = Set(0..<recipe.ingredients.count)
-                            }
-                        }
-                        .font(.app(size: 14, weight: .medium))
-                    }
-                    .padding(.horizontal, 20)
-
-                    ForEach(recipe.ingredients.indices, id: \.self) { index in
-                        let isSelected = includedIngredients.contains(index)
-                        Button {
-                            if isSelected {
-                                _ = includedIngredients.remove(index)
-                            } else {
-                                _ = includedIngredients.insert(index)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: isSelected
-                                      ? "checkmark.circle.fill"
-                                      : "circle")
-                                    .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
-
-                                Text(recipe.ingredients[index])
-                                    .font(.app(size: 15))
-                                    .foregroundStyle(.primary)
-                                    .multilineTextAlignment(.leading)
-
-                                Spacer()
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 8)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        if index < recipe.ingredients.count - 1 {
-                            Divider().padding(.leading, 52)
-                        }
-                    }
+                    recipeHeader(recipe)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                    ingredientRows(recipe)
                 }
+                .readableWidth()
             }
-
-            // Bottom bar
-            VStack(spacing: 0) {
-                Divider()
-                Button {
-                    addIngredientsToList(recipe)
-                } label: {
-                    Text("Add \(includedIngredients.count) Items to \(list.name)")
-                        .accentButton(color: includedIngredients.isEmpty ? Color.systemGray3 : AppTheme.brand)
-                }
-                .buttonStyle(.tactile)
-                .disabled(includedIngredients.isEmpty)
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 28)
-            }
-            .background(Theme.current.surface)
+            addBar(recipe)
         }
+    }
+
+    private func recipeHeader(_ recipe: ParsedRecipe) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(recipe.name)
+                .font(.app(size: 22, weight: .bold))
+
+            HStack(spacing: 16) {
+                if let servings = recipe.servings {
+                    Label(servings, systemImage: "person.2")
+                        .font(.app(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                if let prep = recipe.prepTime {
+                    Label("Prep: \(prep)", systemImage: "clock")
+                        .font(.app(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                if let cook = recipe.cookTime {
+                    Label("Cook: \(cook)", systemImage: "flame")
+                        .font(.app(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func ingredientRows(_ recipe: ParsedRecipe) -> some View {
+        HStack {
+            Text("\(includedIngredients.count) of \(recipe.ingredients.count) selected")
+                .font(.app(size: 14))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button(includedIngredients.count == recipe.ingredients.count ? "Deselect All" : "Select All") {
+                if includedIngredients.count == recipe.ingredients.count {
+                    includedIngredients.removeAll()
+                } else {
+                    includedIngredients = Set(0..<recipe.ingredients.count)
+                }
+            }
+            .font(.app(size: 14, weight: .medium))
+        }
+        .padding(.horizontal, 20)
+
+        ForEach(recipe.ingredients.indices, id: \.self) { index in
+            let isSelected = includedIngredients.contains(index)
+            Button {
+                if isSelected {
+                    _ = includedIngredients.remove(index)
+                } else {
+                    _ = includedIngredients.insert(index)
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: isSelected
+                          ? "checkmark.circle.fill"
+                          : "circle")
+                        .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
+
+                    Text(recipe.ingredients[index])
+                        .font(.app(size: 15))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+            if index < recipe.ingredients.count - 1 {
+                Divider().padding(.leading, 52)
+            }
+        }
+    }
+
+    private func addBar(_ recipe: ParsedRecipe) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            Button {
+                addIngredientsToList(recipe)
+            } label: {
+                Text("Add \(includedIngredients.count) Items to \(list.name)")
+                    .accentButton(color: includedIngredients.isEmpty ? Color.systemGray3 : AppTheme.brand)
+            }
+            .buttonStyle(.tactile)
+            .disabled(includedIngredients.isEmpty)
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 28)
+            .readableWidth()
+        }
+        .background(Theme.current.surface)
     }
 
     // MARK: Actions

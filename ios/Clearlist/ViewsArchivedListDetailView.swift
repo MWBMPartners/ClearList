@@ -29,7 +29,7 @@ struct ArchivedListDetailView: View {
     }
 
     private var content: some View {
-        let accentColor = Theme.current.listColors(list.accentColorHex).base
+        let accentColor = Theme.current.listBaseColor(list.accentColorHex)
         let sections = ListDetailView.sections(
             of: list.items,
             aisleOrder: ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: learnedLayout),
@@ -66,7 +66,7 @@ struct ArchivedListDetailView: View {
                 Button(role: .destructive, action: onDelete) {
                     Label("Delete", systemImage: "trash")
                 }
-                Button("Restore", action: onRestore)
+                BarButton("Restore", systemImage: "arrow.uturn.backward", action: onRestore)
             }
         }
         .task {

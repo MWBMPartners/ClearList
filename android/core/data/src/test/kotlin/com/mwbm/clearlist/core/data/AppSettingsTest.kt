@@ -1,0 +1,213 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ListType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import java.time.Instant
+import kotlin.reflect.KClass
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Every setting against iOS (inventory §5.23): its key, its default, the kind
+ * of value stored, and whether it goes into backups. The Swift lines are cited
+ * per row; `IosSettingsSourcesTest` checks the same against the Swift files.
+ */
+class AppSettingsTest {
+    private data class Row(
+        val default: Any?,
+        val stored: KClass<out StoredValue>,
+        val backedUp: Boolean = true,
+    )
+
+    private val expected: Map<String, Row> =
+        mapOf(
+            // UtilitiesStyle.swift:51, :67
+            "clearlist.appStyle" to Row(AppStyle.NATIVE, StoredValue.Text::class),
+            // ClearlistApp.swift:69, ViewsSettingsView.swift:20
+            "clearlist.colorScheme" to Row(AppColorScheme.SYSTEM, StoredValue.Text::class),
+            // ViewsSettingsView.swift:21, ViewsNewListSheet.swift:46
+            "clearlist.defaultAccentHex" to Row("", StoredValue.Text::class),
+            // UtilitiesCurrency.swift:45, :58
+            "clearlist.currencyCode" to Row("GBP", StoredValue.Text::class),
+            // ViewsSettingsView.swift:26-27
+            "clearlist.shakeEnabled" to Row(true, StoredValue.Bool::class),
+            "clearlist.keepScreenOn" to Row(true, StoredValue.Bool::class),
+            // UtilitiesAISettings.swift:20-25, :36, :53; ViewsSettingsView.swift:64-80
+            "clearlist.ai.enabled" to Row(false, StoredValue.Bool::class),
+            "clearlist.ai.addingItems" to Row(true, StoredValue.Bool::class),
+            "clearlist.ai.readingLists" to Row(true, StoredValue.Bool::class),
+            "clearlist.ai.readingSpending" to Row(true, StoredValue.Bool::class),
+            "clearlist.ai.creatingLists" to Row(true, StoredValue.Bool::class),
+            "clearlist.ai.checkingOff" to Row(true, StoredValue.Bool::class),
+            // ViewsSettingsView.swift:83
+            "clearlist.travelDetectionEnabled" to Row(true, StoredValue.Bool::class),
+            // ViewsSettingsView.swift:30, ViewsNewListSheet.swift:44-45
+            "clearlist.defaultListType" to Row(ListType.GROCERY, StoredValue.Text::class),
+            // ViewsSettingsView.swift:31
+            "clearlist.smartSuggestions" to Row(true, StoredValue.Bool::class),
+            // ClearlistApp.swift:73
+            "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
+            // ClearlistApp.swift:77
+            "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
+            // ContentView.swift:33
+            "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
+            // ContentView.swift:19
+            "clearlist.nativeGroceryListID" to Row("", StoredValue.Text::class),
+            // ViewsHomeView.swift:95
+            "clearlist.buyAgainDismissedReceiptID" to Row("", StoredValue.Text::class),
+            // ViewsListDetailView.swift:152-153, :173
+            "clearlist.tipShownCount" to Row(0, StoredValue.Whole::class),
+            "clearlist.shakeLastTrigger" to Row(0.0, StoredValue.Decimal::class),
+            "clearlist.shakeDismissNoAdd" to Row(0, StoredValue.Whole::class),
+            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:353 and ViewsAnalyticsView.swift:65
+            "clearlist.ai.hint.listdetail.dismissed" to Row(false, StoredValue.Bool::class),
+            "clearlist.ai.hint.analytics.dismissed" to Row(false, StoredValue.Bool::class),
+            // ServicesLocationService.swift:29, :76
+            "clearlist.location.requestedAlways" to Row(false, StoredValue.Bool::class, backedUp = false),
+        )
+
+    /** A value of [setting]'s type that isn't its default, to store and read back. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> other(setting: AppSetting<T>): T =
+        when (val default = setting.default) {
+            is Boolean -> !default
+            is Int -> default + 7
+            is Double -> 1_761_652_800.25
+            is AppStyle -> AppStyle.COMPACT
+            is AppColorScheme -> AppColorScheme.DARK
+            is ListType -> ListType.PACKING
+            is List<*> -> listOf("A1", "b/2", "🧾")
+            null -> Instant.parse("2026-10-28T09:15:30.123456789Z")
+            else ->
+                when (setting) {
+                    AppSetting.CURRENCY_CODE -> "EUR"
+                    AppSetting.DEFAULT_ACCENT_HEX -> "#FF9500"
+                    else -> "1C5B7C3E-0A2B-4D4E-9F60-7A8B9C0D1E2F"
+                }
+        } as T
+
+    private fun <T> storedOther(setting: AppSetting<T>): StoredValue? = setting.encode(other(setting))
+
+    @Test
+    fun `every setting has the iOS key, default and stored type`() {
+        val keys = AppSetting.ALL.map { it.key }
+        assertEquals(keys.size, keys.toSet().size, "keys are unique")
+        assertEquals(expected.keys, keys.toSet())
+        for (setting in AppSetting.ALL) {
+            val row = expected.getValue(setting.key)
+            assertEquals(row.default, setting.default, setting.key)
+            assertEquals(row.backedUp, setting.backedUp, setting.key)
+            val stored = storedOther(setting) ?: error("${setting.key} stores nothing")
+            assertEquals(row.stored, stored::class, setting.key)
+            assertEquals(setting, AppSetting.forKey(setting.key))
+        }
+        assertNull(AppSetting.forKey("clearlist.unknown"))
+    }
+
+    @Test
+    fun `every value reads back as it was set`() =
+        runTest {
+            val settings = InMemoryAppSettings()
+            for (setting in AppSetting.ALL) {
+                assertEquals(setting.default, settings[setting], setting.key)
+                @Suppress("UNCHECKED_CAST")
+                val typed = setting as AppSetting<Any?>
+                val value = other(typed)
+                settings.set(typed, value)
+                assertEquals(value, settings[typed], setting.key)
+                settings.remove(setting)
+                assertEquals(setting.default, settings[setting], setting.key)
+            }
+        }
+
+    @Test
+    fun `a value of another type reads as the iOS default`() {
+        val settings = InMemoryAppSettings()
+        for (setting in AppSetting.ALL) {
+            // Of each stored kind, one that this setting doesn't store.
+            val wrong: Any =
+                when (storedOther(setting)) {
+                    is StoredValue.Bool -> "true"
+                    is StoredValue.Whole -> 3.0
+                    is StoredValue.Decimal -> 3
+                    is StoredValue.Text -> true
+                    null -> error("unreachable")
+                }
+            settings.putRaw(setting.key, wrong)
+            assertEquals(setting.default, settings[setting], setting.key)
+        }
+    }
+
+    @Test
+    fun `a value no setting can hold reads as the iOS default`() {
+        fun <T> AppSetting<T>.reading(raw: Any): T = InMemoryAppSettings().also { it.putRaw(key, raw) }[this]
+
+        // `AppStyle(rawValue:) ?? .native` (UtilitiesStyle.swift:67); "ledger" is real.
+        assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("neon"))
+        assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("Native"))
+        assertEquals(AppStyle.LEDGER, AppSetting.APP_STYLE.reading("ledger"))
+        // Anything but "light" or "dark" follows the system (ClearlistApp.swift:85-91).
+        assertEquals(AppColorScheme.SYSTEM, AppSetting.COLOR_SCHEME.reading("sepia"))
+        assertEquals(AppColorScheme.DARK, AppSetting.COLOR_SCHEME.reading("dark"))
+        // `ListType(rawValue:) ?? .grocery` (ViewsNewListSheet.swift:44-45): not ListType.fromRaw's General.
+        assertEquals(ListType.GROCERY, AppSetting.DEFAULT_LIST_TYPE.reading("shopping"))
+        assertEquals(ListType.GENERAL, AppSetting.DEFAULT_LIST_TYPE.reading("general"))
+        // Empty is GBP (UtilitiesCurrency.swift:56-58); so is anything that isn't an ISO 4217 code.
+        assertEquals("GBP", AppSetting.CURRENCY_CODE.reading(""))
+        assertEquals("GBP", AppSetting.CURRENCY_CODE.reading("euro"))
+        assertEquals("GBP", AppSetting.CURRENCY_CODE.reading("eur"))
+        assertEquals("JPY", AppSetting.CURRENCY_CODE.reading("JPY"))
+        // A hex `Color(hex:)` can read is kept (3, 6 or 8 digits; UtilitiesExtensions.swift:54-68); other text is Auto.
+        assertEquals("#FF9500", AppSetting.DEFAULT_ACCENT_HEX.reading("#FF9500"))
+        assertEquals("#abc", AppSetting.DEFAULT_ACCENT_HEX.reading("#abc"))
+        assertEquals("#80FF9500", AppSetting.DEFAULT_ACCENT_HEX.reading("#80FF9500"))
+        assertEquals("", AppSetting.DEFAULT_ACCENT_HEX.reading("#GG9500"))
+        assertEquals("", AppSetting.DEFAULT_ACCENT_HEX.reading("#FF95"))
+        // Numbers that aren't finite.
+        assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.NaN))
+        assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.POSITIVE_INFINITY))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a flow gives the value now, then each change once`() =
+        runTest {
+            val settings = InMemoryAppSettings()
+            val seen = mutableListOf<AppStyle>()
+            val collecting =
+                launch(UnconfinedTestDispatcher(testScheduler)) { settings.flow(AppSetting.APP_STYLE).toList(seen) }
+            settings.set(AppSetting.APP_STYLE, AppStyle.TINT)
+            settings.set(AppSetting.APP_STYLE, AppStyle.TINT)
+            // Other settings changing don't repeat it.
+            settings.set(AppSetting.KEEP_SCREEN_ON, false)
+            settings.set(AppSetting.APP_STYLE, AppStyle.SOFT)
+            settings.remove(AppSetting.APP_STYLE)
+            collecting.cancel()
+            assertEquals(listOf(AppStyle.NATIVE, AppStyle.TINT, AppStyle.SOFT, AppStyle.NATIVE), seen)
+        }
+
+    @Test
+    fun `only what names this device's own things stays out of backups`() {
+        assertEquals(
+            setOf(
+                "clearlist.pendingInviteToken",
+                "clearlist.openListID",
+                "clearlist.location.requestedAlways",
+            ),
+            AppSetting.ALL
+                .filterNot { it.backedUp }
+                .map { it.key }
+                .toSet(),
+        )
+        // Every Settings-screen choice moves with the app's data, as iOS restores UserDefaults.
+        assertTrue(AppSetting.ALL.take(16).all { it.backedUp })
+    }
+}

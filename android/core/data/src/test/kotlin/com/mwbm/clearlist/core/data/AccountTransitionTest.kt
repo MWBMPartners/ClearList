@@ -89,6 +89,44 @@ class AccountTransitionTest {
         }
 
     @Test
+    fun `an account change forgets the list asked to open, so the next account doesn't open it`() =
+        runTest {
+            // iOS `prepareIdentityTransition` removes `clearlist.openListID` (ServicesSupabaseManager.swift:542).
+            val settings = InMemoryAppSettings()
+            val transport =
+                HttpTransport { request, _ ->
+                    if ("grant_type=id_token" in request.url.toString()) {
+                        HttpResponse(200, """{"access_token":"b","refresh_token":"rb","expires_in":3600,"user":{"id":"USER-B"}}""")
+                    } else {
+                        HttpResponse(201, "")
+                    }
+                }
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    transport,
+                    InMemorySessionStore(SupabaseSession("a", "ra", 4_102_444_800, "USER-A")),
+                    backgroundScope,
+                    SharedListAccountTransitions(backgroundScope, settings = settings) { engine },
+                )
+            engine = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope)
+            engine.configure()
+            runCurrent()
+            val asked = listA.id.toString()
+
+            settings.set(AppSetting.OPEN_LIST_ID, asked)
+            auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce")
+            runCurrent()
+            assertEquals("user-b", auth.accountScope)
+            assertEquals("", settings[AppSetting.OPEN_LIST_ID])
+
+            settings.set(AppSetting.OPEN_LIST_ID, asked)
+            auth.signOut()
+            runCurrent()
+            assertEquals("", settings[AppSetting.OPEN_LIST_ID])
+        }
+
+    @Test
     fun `a deleted account's shared copies and bookkeeping leave this device`() =
         runTest {
             val personal = ClearList(name = "Mine", backupAccountScope = "user-a")
@@ -138,7 +176,7 @@ class AccountTransitionTest {
             backend.offline = true
             engine.configure()
             runCurrent()
-            auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+            auth.deleteAccount("google-token", "raw-nonce-0123456789")
             runCurrent()
             assertNull(store.lists[listA.id])
             assertNotNull(store.lists[listB.id])
@@ -156,7 +194,7 @@ class AccountTransitionTest {
             backend.calls.clear()
             engine.pushItem(milk.copy(quantity = 5.0), listA)
             assertFailsWith<com.mwbm.clearlist.core.network.SupabaseError.Http> {
-                auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+                auth.deleteAccount("google-token", "raw-nonce-0123456789")
             }
             runCurrent()
             assertTrue(backend.requests().isEmpty(), backend.requests().toString())

@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Home: the Lists screen (ViewsHomeView.swift:190, ViewsComponentsListCard.swift). Counts iOS doesn't pluralise
+        ("2 yours", "13 open", "All 4 items checked off") stay single strings, as on iOS.
+    -->
+    <string name="home_title">Lists</string>
+    <!--
+        The search field's prompt (ViewsHomeView.swift:236). Ledger's toolbar title and Tint's header (:291, :732) are the
+        app's name (:core:designsystem app_name).
+    -->
+    <string name="home_search_prompt">Search lists and items</string>
+    <!-- Android only: the search field's clear button, which iOS's searchable draws itself (UIKit's words). -->
+    <string name="home_search_clear">Clear text</string>
+
+    <!-- The toolbar (ViewsHomeView.swift:280, :308, :333). -->
+    <string name="home_archived_lists">Archived lists (%1$d)</string>
+    <string name="home_settings">Settings</string>
+    <string name="new_list_label">New list</string>
+    <!-- Native's button over the tab bar (ViewsHomeView.swift:361). -->
+    <string name="home_new_list_native">New List</string>
+
+    <!-- Section titles (ViewsHomeView.swift:813, :827, :841, :850) and Compact's open count (:814). -->
+    <string name="home_section_pinned">Pinned</string>
+    <string name="home_section_lists">Lists</string>
+    <string name="home_section_all_lists">All lists</string>
+    <string name="home_section_templates">Templates</string>
+    <string name="home_section_item_matches">Items in Lists</string>
+    <string name="home_open_count" tools:ignore="PluralsCandidate">%1$d open</string>
+
+    <!--
+        The headers (ViewsHomeView.swift:704-779). Native: "{n} items to get across {m} lists"; Soft: the same with
+        the count set large ("13" then "items to get across 4 lists"); Ledger: "items to get\nacross 4 lists";
+        Tint: "13 things left across 4 lists". iOS words each count's noun inline (ViewsHomeView.swift:706-707, :712,
+        :722, :736, :748), so here the counts are plurals set into each header. Soft's greeting (:686-692) and title (:750).
+    -->
+    <string name="home_summary">%1$s to get across %2$s</string>
+    <string name="home_ledger_summary">%1$s to get\nacross %2$s</string>
+    <string name="home_tint_summary">%1$s left across %2$s</string>
+    <plurals name="home_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="home_item_word">
+        <item quantity="one">item</item>
+        <item quantity="other">items</item>
+    </plurals>
+    <plurals name="home_things">
+        <item quantity="one">%1$d thing</item>
+        <item quantity="other">%1$d things</item>
+    </plurals>
+    <plurals name="home_lists">
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
+    </plurals>
+    <string name="home_good_morning">Good morning</string>
+    <string name="home_good_afternoon">Good afternoon</string>
+    <string name="home_good_evening">Good evening</string>
+    <string name="home_good_night">Good night</string>
+    <string name="home_your_lists">Your lists</string>
+
+    <!-- Compact's quick add (ViewsHomeView.swift:1553-1583). -->
+    <string name="home_quick_add">Quick add…</string>
+    <string name="home_quick_add_label">Quick add</string>
+    <string name="home_quick_add_to">Quick add to %1$s</string>
+    <string name="home_quick_add_list">Add to %1$s</string>
+
+    <!-- What a row says (ViewsComponentsListCard.swift:73-271): its icons' labels and its lines' words. -->
+    <string name="home_shared">Shared</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_nothing_yet">Nothing yet</string>
+    <string name="home_all_done">All done</string>
+    <string name="home_empty_list">Empty</string>
+    <!--
+        A row's line in parts (ViewsComponentsListCard.swift:251-271): "1 to get · with Aleesha · 2 yours", "Shared ·
+        51 min. ago", "1 item · shared". iOS adds " · …" suffixes to a string; here each part is whole and home_row_join
+        sets " · " between two, so a translation can order them. The count goes with the list's verb, "to get", "to do"
+        or "left" (:236-241), as does Compact's count's label (:212).
+    -->
+    <string name="home_row_join">%1$s · %2$s</string>
+    <string name="home_to_get_count" tools:ignore="PluralsCandidate">%1$d to get</string>
+    <string name="home_to_do_count" tools:ignore="PluralsCandidate">%1$d to do</string>
+    <string name="home_left_count" tools:ignore="PluralsCandidate">%1$d left</string>
+    <string name="home_yours" tools:ignore="PluralsCandidate">%1$d yours</string>
+    <string name="home_with_member">with %1$s</string>
+    <string name="home_shared_part">shared</string>
+    <string name="home_ledger_shared">Shared · %1$s</string>
+
+    <!-- Templates (ViewsHomeView.swift:1184-1241). -->
+    <string name="home_use">Use</string>
+    <string name="home_start_from_template_label">Start a list from %1$s</string>
+    <string name="home_start_list">Start List</string>
+    <string name="home_edit_template">Edit Template</string>
+    <string name="home_move_to_lists">Move to Lists</string>
+    <string name="home_delete_template">Delete Template</string>
+    <!-- The list menu's submenu when both template entries apply (ViewsHomeView.swift:1136-1151). -->
+    <string name="home_template_menu">Template</string>
+    <!-- "Start from Template" (ViewsHomeView.swift:1433-1460). -->
+    <string name="home_start_from_template_title">Start from Template</string>
+    <string name="home_start_from_template_message">Creates a new list with every item from %1$s, ready to tick off.</string>
+    <string name="home_start">Start</string>
+
+    <!--
+        The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift:40, :46, :76, :115;
+        ViewsArchivedListDetailView.swift). iOS words the count's noun inline (:76).
+    -->
+    <string name="archive_title">Archive</string>
+    <string name="archive_done">Done</string>
+    <plurals name="archive_count">
+        <item quantity="one">%1$d archived list</item>
+        <item quantity="other">%1$d archived lists</item>
+    </plurals>
+    <string name="archive_no_items">No items</string>
+    <!--
+        "Archived 4 wk ago" on a row; "Archived 28 Oct 2026" on the read-only view (ViewsArchivedListsView.swift:127-191;
+        ViewsArchivedListDetailView.swift:162). A row's hint follows TalkBack's own "Double-tap to", so iOS's "Shows the
+        list's items" (:137) reads "show the list's items".
+    -->
+    <string name="archive_archived">Archived %1$s</string>
+    <string name="archive_restore">Restore</string>
+    <string name="archive_row_hint">show the list\'s items</string>
+    <string name="archive_empty_title">Nothing archived</string>
+    <string name="archive_empty_message">Swipe left on a list and tap Archive to store it here.</string>
+    <string name="archive_collected">Collected</string>
+    <string name="archive_not_collected">Not collected</string>
+    <!-- Android only: the read-only view's back button, which UIKit's navigation bar labels "Back" itself. -->
+    <string name="archive_back">Back</string>
+
+    <!-- Row actions: swipes and the long-press menu (ViewsHomeView.swift:1057-1165). -->
+    <string name="home_pin">Pin</string>
+    <string name="home_unpin">Unpin</string>
+    <string name="home_lock">Lock</string>
+    <string name="home_unlock">Unlock</string>
+    <string name="home_rename">Rename</string>
+    <string name="home_make_permanent">Make Permanent</string>
+    <string name="home_remove_permanent">Remove Permanent</string>
+    <string name="home_clear_collected_menu">Clear Collected (%1$d)</string>
+    <string name="home_save_copy_as_template">Save Copy as Template</string>
+    <string name="home_move_to_templates">Move to Templates</string>
+    <string name="home_archive">Archive</string>
+    <string name="home_delete">Delete</string>
+
+    <!-- Dialogs (ViewsHomeView.swift:390-441; ViewsComponentsListDeletionUndo.swift:120-127). -->
+    <string name="home_archive_title">Archive \"%1$s\"?</string>
+    <string name="home_archive_message">Choose a reason (optional) — helps you organise your archive.</string>
+    <string name="home_cancel">Cancel</string>
+    <string name="home_rename_title">Rename List</string>
+    <string name="home_list_name">List name</string>
+    <string name="home_save">Save</string>
+    <string name="home_clear_collected_title">Clear collected items from \"%1$s\"?</string>
+    <string name="home_clear_collected_button" tools:ignore="PluralsCandidate">Clear %1$d Collected</string>
+    <string name="home_clear_collected_message">Items you still need stay on the list.</string>
+    <string name="home_couldnt_delete">Couldn\'t Delete List</string>
+    <string name="home_ok">OK</string>
+
+    <!-- The cards (ViewsHomeView.swift:450-615). -->
+    <string name="home_buy_again">Buy Again</string>
+    <string name="home_buy_again_from">From %1$s · %2$s</string>
+    <string name="home_dismiss_buy_again">Dismiss Buy Again</string>
+    <string name="home_receipt_detected">Receipt detected</string>
+    <string name="home_receipt_found">Found a receipt in your photos</string>
+    <string name="home_receipt_scan">Scan</string>
+    <string name="home_dismiss_detected_receipt">Dismiss detected receipt</string>
+    <string name="home_trip_detected">Trip to %1$s detected!</string>
+    <string name="home_dismiss_trip">Dismiss trip suggestion</string>
+    <string name="home_create_packing_list">Create Packing List</string>
+    <string name="home_nudge_title">%1$s is done!</string>
+    <string name="home_nudge_message" tools:ignore="PluralsCandidate">All %1$d items checked off. Ready to archive?</string>
+    <string name="home_dismiss">Dismiss</string>
+
+    <!-- A search with nothing found (ViewsHomeView.swift:791-793). -->
+    <string name="home_no_results_title">No results for \"%1$s\"</string>
+    <string name="home_no_results_message">Try a different list name or item.</string>
+
+    <!-- No lists at all (ViewsHomeView.swift:1631-1642). -->
+    <string name="home_empty_title">No lists yet</string>
+    <string name="home_empty_message">Create your first list to start\norganising your shopping.</string>
+    <string name="home_create_list">Create a list</string>
+</resources>

@@ -1,10 +1,12 @@
 package com.mwbm.clearlist.core.sync
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
@@ -95,6 +97,17 @@ class SyncHelpersTest {
             gate.complete(Unit)
             stale.join()
             joined.join()
+            assertEquals(2, passes)
+        }
+
+    @Test
+    fun `on an immediate dispatcher a pass that never suspends doesn't hold up the next run`() =
+        runTest {
+            // The engine's scope is Main.immediate, where a launch from the main thread runs at once.
+            val runner = CoalescingRunner(CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
+            var passes = 0
+            runner.run { passes++ }
+            runner.run { passes++ }
             assertEquals(2, passes)
         }
 

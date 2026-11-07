@@ -54,6 +54,8 @@ android/
 │  ├─ database/     (Android)   Room: entities, DAOs, migrations; scope-aware (accountScope, id) keys
 │  ├─ data/         (JVM)       SharedListSyncEngine (the orchestrator) over store interfaces that :core:database implements;
 │  │                            repositories binding Room ⇄ engine ⇄ network. JVM so the engine is tested without an SDK.
+│  ├─ wear/         (JVM)       The phone ⇄ watch wire format (snapshot, queued ticks, answers), the watch's ordered queue
+│  │                            and its session logic (iOS WatchConnectivity); :app and :wear both build on it.
 │  ├─ datastore/    (Android)   Preferences (settings keys mirror iOS `clearlist.*`), encrypted secrets (Tink)
 │  ├─ designsystem/ (Android)   Theme tokens for the 5 styles, fonts, AppFont (.app/.appNumber), components:
 │  │                            ListMarker, ItemRow, CheckboxButton, ConfettiView, chips (glassPill), StyleTabBar,
@@ -64,8 +66,13 @@ android/
 │  auth, home, newlist, listdetail, itemdetail, shopping, sharing, event, schedule, archive,
 │  receipts, analytics, settings, loyalty, household, stores, recipes, travel, export
 ├─ app/                         Single Activity, NavHost, Hilt app, deep links/App Links, start-up pipeline
+├─ compat/                      (Android, never shipped) the JVM modules as the app runs them on ART:
+│  lint                         their sources compiled once more as an Android library at minSdk 26, for Android lint
+│  device                       their test classes on a device or emulator (`connectedDebugAndroidTest`)
+├─ baselineprofile/             (Android test, never shipped) the app's baseline profile and start-up benchmarks,
+│                               run on a device (docs/PERFORMANCE.md)
 ├─ widget/                      Glance widget (small/medium/large) + config activity
-├─ wear/                        Wear OS companion (later milestone)
+├─ wear/                        Wear OS companion app and Tile (same applicationId; Wear OS release track)
 └─ docs/
 ```
 
@@ -81,11 +88,11 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
 | DI | Hilt (KSP) | Standard, testable |
 | Navigation | Navigation Compose (type-safe routes) | Two tabs with independent back stacks, deep links |
 | Local DB | Room (KSP), WAL | Mirrors SwiftData models; Flow queries |
-| Prefs | DataStore Preferences; Tink-encrypted for the Anthropic key | iOS Keychain/UserDefaults equivalents |
+| Prefs | DataStore Preferences, a file per account scope for sync state; secrets (session, invite tokens, the Anthropic key) sealed by Tink with a key in the Android Keystore, outside backups | iOS Keychain/UserDefaults equivalents |
 | Network | **Own thin client on Ktor (OkHttp engine) + kotlinx.serialization**, not supabase-kt | API_CONTRACT needs exact Prefer headers, keyset paging, raw timestamp strings and explicit nulls. iOS also hand-rolls this. A thin client is fully testable with MockWebServer. |
 | Realtime | Own Phoenix v1 client on OkHttp WebSocket | Same reason; must reproduce join_ref handling, heartbeat and backoff exactly (SYNC_SPEC §2.7) |
 | Background | WorkManager (sync flush, periodic refresh, receipt scan, widget refresh); AlarmManager for exact reminders | |
-| Auth | Credential Manager + Google ID (`signInWithIdToken` Google); Apple via Supabase OAuth in Custom Tabs (PKCE) returning to `clearlist://auth/callback` | Apple has no Android SDK; the Services ID keeps the same Apple user ID as iOS |
+| Auth | Credential Manager + Google ID (`signInWithIdToken` Google), the only sign-in on Android | Owner decision 2026-11-06: no Sign in with Apple on Android (§6.3) |
 | Push | Firebase Cloud Messaging | Backend `list-notify` already sends FCM (ClearList PR #3) |
 | Camera/ML | CameraX, ML Kit Text Recognition v2, ML Kit Barcode Scanning | On-device, like Vision |
 | Speech | `SpeechRecognizer` (on-device where available) | Like SFSpeechRecognizer |
@@ -107,6 +114,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
   - **V1:** stored in Room only, plus the same write-only Supabase backup iOS performs (API_CONTRACT §8), so nothing is lost if the phone is lost.
   - **V2 (owner decision, §10):** restore and two-way sync of personal lists across a user's own devices via Supabase. iOS doesn't do this today (it uses iCloud), so it needs a backend and iOS change first.
 - **Account lifecycle:** account leases and generations; nothing from an old account may touch a new one (SYNC_SPEC §2.12).
+- **Backups:** Auto Backup and device transfer carry `clearlist.db` and the backed-up settings only (what iOS restores through iCloud). Sync state and secrets never leave the device; a restored install drops its shared copies before anything reads them, and they come back from Supabase after sign-in (STATUS M5d).
 - **No companion inbox:** the widget, share target and shortcuts run in the app process and write through repositories. Only Wear OS toggles need the idempotent queue (operation IDs).
 
 ### 2.4 Design system
@@ -140,14 +148,13 @@ Full detail is in API_CONTRACT.md. The key points are:
   - Open `data.listID` when tapped.
   - Report through `list-notify` with the iOS batching rules: collected after 90 s or 5 s, given/noted after 20 s, shopping immediately.
 - **Invites:** `https://clearl1st.mwbm.io/join?token=` (App Links) and `clearlist://joinList?token=`. Accept with `accept_invite`.
-- **Account deletion:** `delete-account` with `{"provider":"google", identityToken, nonce}`, or the Apple Services-ID proof.
+- **Account deletion:** `delete-account` with `{"provider":"google", identityToken, nonce}` (Android accounts are Google accounts).
 
 **Backend prerequisites** (already merged or pending in ClearList PR #3, applied per `supabase/ROLLOUT.md` → Android):
 - migration `20261027120000_android_push_devices`;
 - FCM secrets;
 - the Google provider;
-- the Apple Services ID;
-- `GOOGLE_CLIENT_IDS` and `APPLE_SERVICES_ID`;
+- `GOOGLE_CLIENT_IDS`;
 - `assetlinks.json` (needs the Play signing SHA-256).
 
 ---
@@ -166,10 +173,10 @@ Each milestone ends with: all tests green, the app runnable, STATUS.md updated, 
 | **M5** | Android shell + DB | Room entities/DAOs for every model (inventory §4); DataStore settings; Hilt; single Activity; two-tab NavHost; style-aware tab bar; deep links; start-up pipeline (seed Groceries, archive ended trips…) | Robolectric DB tests; app launches to empty Home in all 5 styles |
 | **M6** | Design system | Theme tokens for 5 styles × light/dark, fonts, components (ListMarker, ItemRow, Checkbox + confetti, chips, section titles, swipe rows, undo bar, toasts, sheets with detents, countdown pill) | Roborazzi screenshots for each component in every style |
 | **M7** | Lists & items (personal) | Home (all 5 header/row variants, search, cards, templates, swipe/long-press, undo), New List sheet, List detail (sections, sort, reorder, collected, budget banner, add panel, chips, autocomplete, bulk add, paste detection), Item detail, Emoji picker, Archive, Templates | UI tests per inventory §2.2–2.7, 2.14; screenshot parity set |
-| **M8** | Sign-in & sharing | Google + Apple sign-in, profile/display name prompt, SharedListSyncEngine (Room ⇄ sync core ⇄ network), share/join/leave/stop/delete flows, roles, revocation, members + presence, activity feed, invites (App Links), personal backup | **Cross-platform checklist §8.3 items 1–10 pass** against staging |
+| **M8** | Sign-in & sharing | Google sign-in (no Apple on Android, owner decision 2026-11-06), profile/display name prompt, SharedListSyncEngine (Room ⇄ sync core ⇄ network), share/join/leave/stop/delete flows, roles, revocation, members + presence, activity feed, invites (App Links), personal backup | **Cross-platform checklist §8.3 items 1–10 pass** against staging |
 | **M9** | Collaboration extras | Assignees, people filter, Share Out, Take Turns, stars on chores, notes alerts, due dates and reminders, events + countdown + RSVPs, mute, FCM push + prefs | Checklist §8.3 items 11–16 |
 | **M10** | Shopping | Solo and combined shopping mode, swipe-to-confirm, aisle routing + route learning, basket total, summary/finish, permanent-list trips, keep-screen-on, "Tell everyone", shopping presence, ongoing/Live Update notification | Inventory §2.8–2.9; screenshots |
-| **M11** | Receipts & analytics | Receipt scanner (camera/library/PDF), parse-receipt + scan allowance + own-key fallback + ML Kit OCR parser, review/verify, history/detail, Buy Again, FBT, quantity suggestions, nutrition (Open Food Facts + cache), barcode scan, 8 analytics sections, basket tracker, CSV/text export, find-receipts-in-photos | Parser tests ported; analytics maths unit-tested |
+| **M11** | Receipts & analytics | Receipt scanner (camera/library/PDF), parse-receipt + scan allowance + own-key fallback + ML Kit OCR parser, review/verify, history/detail, Buy Again, FBT, quantity suggestions, nutrition (Open Food Facts + cache), barcode scan, 8 analytics sections, basket tracker, CSV/text export (find-receipts-in-photos is iPhone-only, §6.3) | Parser tests ported; analytics maths unit-tested |
 | **M12** | Everything else | Recipes (URL import + share-code link), travel detection (CalendarContract) + packing generator, loyalty cards (barcodes), household, store geofences, voice input, shake to suggest, schedule & reminders, settings (every key), AI & Automation switches, account deletion, offline recovery | Inventory §5 rows all ✅ |
 | **M13** | Platform integrations | Glance widget (3 sizes, interactive, countdown), share target, app shortcuts / App Actions, Wear OS app, notification channels polish | Widget + Wear tests |
 | **M14** | Release | Accessibility pass (TalkBack labels from inventory §6, font scale 2.0), localisation scaffolding, performance (baseline profiles), privacy policy/data safety form, Play listing, signing, `assetlinks.json` fingerprints sent to the website | Play pre-launch report clean; §9 done |
@@ -207,16 +214,18 @@ Status: ⬜ not started · 🟨 in progress · ✅ done · ❌ no Android equiva
 
 | iOS | Android | Note |
 |---|---|---|
-| Sign in with Apple (native) | Google (Credential Manager) + Apple via Custom Tabs | Same Supabase accounts; Apple Services ID grouped with the iOS App ID |
-| iCloud (CloudKit) personal sync | Room + Supabase backup (V1) | §2.3, §10 |
+| Sign in with Apple (native) | Sign in with Google (Credential Manager) only | Owner decision 2026-11-06. Same Supabase backend; an account that signs in only with Apple (made on an iPhone) can't sign in on Android, and nothing on Android offers Apple. Lists shared between an iPhone Apple account and an Android Google account work through the normal sharing flow |
+| iCloud (CloudKit) personal sync | Room + Supabase backup (V1) | §2.3, §10. Settings ▸ Data's iCloud Sync row (the iCloud account, or a store opened in memory) has nothing in its place: Room never falls back to memory, and Account's footer says personal data stays on the device |
 | APNs | FCM | Backend ready |
-| Siri / App Intents spoken replies | App shortcuts + App Actions; results shown as a notification/toast | Best effort; Assistant → Gemini transition |
+| Siri / App Intents spoken replies | App shortcuts + App Actions; the reply shown in an alert (a toast for Start Shopping, which opens the list), not spoken | Best effort; Assistant → Gemini transition; App Actions need Google's review in the Play Console (M13c) |
 | Live Activity / Dynamic Island | Ongoing notification; Android 16 Live Updates (ProgressStyle, promoted ongoing) | |
 | WidgetKit timer text | Glance + RemoteViews Chronometer for the countdown | |
 | Forced emoji keyboard | Emoji2 EmojiPickerView in a sheet | |
 | Apple Watch | Wear OS app + Tile | |
+| Settings ▸ Features ▸ Find Receipts in Photos and Home's receipt-detected card (ViewsSettingsView.swift:560-569, ViewsHomeView.swift:153-156, :631-680; ServicesReceiptPhotoDetector.swift) | None (❌) | iPhone-only by owner decision (2026-11-06). It reads the photo library itself, which on Android needs `READ_MEDIA_IMAGES`, a permission Google Play keeps for apps whose core function needs broad photo access (PLAY_DATA_SAFETY §8.2). Android has no setting, card, library scan or photo permission; receipts are scanned with the camera, picked one at a time with the system photo picker (no permission) or opened from Files |
 | SF Symbols | Material Symbols / custom vectors | Licence |
 | App Group inbox | In-process repositories | Simpler |
+| Settings ▸ Account's offline recovery: "Older Offline Changes Need Recovery", "Recover Older Queued Changes (n)", "Export Pending Changes (n)" and the Offline Recovery sheet (ViewsSettingsView.swift:201-238, :304-318) | None (❌) | Nothing to recover (M12f). The first row recovers shared copies saved before iOS scoped them to an account (`sharedAccountScope == nil && !legacyRecoveryCompleted`, `AccountDataMigration.recoverLegacyCopies`, ServicesAccountLifecycle.swift:113-146): Android keyed every shared copy by its account from its first build (Room's `(accountScope, id)`, SYNC_SPEC §1.2) and drops a restored install's copies (STATUS M5d), so none can exist. The other two export operations a widget, the Watch, Siri or the share extension queued in the App Group inbox for an unverified or this account (`AppGroupService.quarantinedOperationCount`, `pendingOperationCount`, `export…OperationsData`, UtilitiesAppGroup.swift:743-767): Android's widget and share target write through the app's repositories in its own process (§2.3, the row above), so nothing is ever queued. Settings shows none of the rows; Back Up Unassigned Personal Lists is ported |
 
 ---
 
@@ -250,10 +259,12 @@ The loop runs `/loop` in a Claude Code session and works through STATUS.md one t
   - API request-shape tests with MockWebServer: exact path, query, headers and JSON, including explicit nulls and absent keys;
   - realtime frame tests;
   - parsers, generators, analytics maths.
+- **The JVM tests on ART** (`:compat:device`, `connectedDebugAndroidTest` on a device or emulator): the same test classes, so the JVM modules behave on Android as on the JDK. `:compat:lint` lints their sources at minSdk 26.
 - **Robolectric:** Room DAOs and migrations; DataStore; WorkManager workers; notification building.
 - **Compose UI tests:** flows from the inventory, using the same testTags as the iOS accessibility identifiers (inventory §6).
 - **Screenshot tests (Roborazzi):** every screen × 5 styles × light/dark, plus font scale 1.0 and 2.0 on key screens.
 - **Contract fixtures:** JSON fixtures of real server rows (captured from staging, or written from API_CONTRACT). Decoding and merging tests run against them.
+- **No test reaches a real server.** `:testing:network-guard` is on every module's test runtime: it resolves only this machine's names, fails the JUnit 5 or Robolectric test that looked up any other (even when the code took the refusal for being offline), and fails the test task if anything else tried. The Hilt test graph's server is a `TestServer` (offline until a test scripts it) and its realtime socket a fake.
 
 ### 8.2 Backend-side checks (in `supabase/`)
 When Android needs a backend change, add the PGlite / handler tests in `supabase/tests/`, as was done for FCM and Google deletion.
@@ -274,14 +285,15 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 13. Notes, due dates, event date/place and RSVPs sync both ways; the countdown matches.
 14. Mute a list on Android: no pushes from it.
 15. Presence: "X is shopping now" shows on the other device.
-16. Account deletion on Android (Google and Apple accounts): data removed, shared items handed over.
+16. Account deletion on Android (a Google account): data removed, shared items handed over.
 
 ---
 
 ## 9. Release requirements (Play)
 - Google Play developer account (organisation account recommended: it avoids the 12-tester/14-day closed-test rule for new personal accounts; check current policy).
 - App signing via Play App Signing. Send the SHA-256 fingerprints to the website build (`ANDROID_CERT_SHA256`) and the SHA-1s to the Google OAuth Android client.
-- Data safety form, privacy policy URL (the website's `/privacy`), in-app and web account deletion.
+- Data safety form, privacy policy URL (the website's `/privacy`), in-app and web account deletion. **The answers are in [docs/PLAY_DATA_SAFETY.md](docs/PLAY_DATA_SAFETY.md)** (M14d): each data type with the code that sends it, every manifest permission with its reason (`PlayDataSafetyTest` fails on a new one), the deletion paths, the privacy policy's gaps for Android, and the Play declarations (background location, photos) as owner steps. Settings ▸ About ▸ Privacy Policy links `/privacy` in the app, as Play's User Data policy asks (Android only: iOS has no such row yet).
+  - **Web deletion path (owner step, found in M12e):** Play's account-deletion policy wants a web page, entered in the Play Console's Data safety section, where someone can ask for their account and data to be deleted without the app. The website doesn't have one for Android yet: `/support` and `/privacy` (`web/src/pages/Legal.tsx`) send people to "Settings → Delete account in the iPhone app", or to email only for older email accounts. It needs a page (or `/support` reworded) that names ClearList for Android, says how to delete in the app (Settings ▸ Delete Account) and how to ask by email for any account (from the address linked to it), what is deleted and what is kept (personal lists stay on the device; a non-identifying deletion receipt is kept), and how long it takes. (Android accounts sign in with Google only, so the in-app sheet always confirms with Google; no Apple path is needed.)
 - Target the latest API level Play requires; foreground-service and background-location declarations only if used (geofencing needs background location, which needs a justification).
 - `POST_NOTIFICATIONS` runtime prompt; exact alarms only if justified (reminders), otherwise inexact.
 
@@ -294,7 +306,7 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 | D1 | Network access for the build environment: allow `dl.google.com` (Android SDK) | JVM-only progress; Android modules marked unverified |
 | D2 | CI minutes: run GitHub Actions on PRs, or manual dispatch only (as in ClearList) | Manual dispatch + PR label trigger |
 | D3 | Firebase project + `google-services.json`; FCM secrets on Supabase | Push disabled in builds |
-| D4 | Google OAuth clients (Web + Android) and Apple Services ID | Sign-in screens built; real sign-in blocked |
+| D4 | Google OAuth clients (Web + Android). No Apple Services ID: Android signs in with Google only (owner decision 2026-11-06) | Sign-in screens built; real sign-in blocked |
 | D5 | Personal lists: device-only + backup (V1), or cross-device sync (V2, needs iOS work) | V1 |
 | D6 | Fonts licence for Android redistribution | Fall back to closest open-licence font |
 | D7 | Play Console account type (organisation vs personal) | — |

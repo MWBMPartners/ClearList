@@ -1,0 +1,157 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 18:01:29
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 19:48:49
+@@ -92,4 +92,38 @@
+         }
+     }
+ }
++
++/// Settings' data rows for reference screenshots only (`-ClearlistGallery settings-routes`, `settings-receiptai`,
++/// `settings-data`, `settings-credits`, `settings-clear`): three learned routes, twelve check-offs
++/// (and two receipt lines, which aren't counted), an allowance of 3 of 4 resetting on 1 Nov, and a placeholder
++/// personal key (no real key; the field shows it masked). Replaced on every launch.
++enum SettingsGallery {
++    static let screens = ["settings-routes", "settings-receiptai", "settings-data", "settings-credits", "settings-clear"]
++    static var isOn: Bool { StyleGallery.screen.map(screens.contains) ?? false }
++    static var screen: String? { isOn ? StyleGallery.screen : nil }
++    static let key = "sk-ant-api03-gallery-placeholder"
++    static var balance: ScanBalance? {
++        guard isOn else { return nil }
++        return ScanBalance(remaining: 3, resetsAt: ISO8601DateFormatter().date(from: "2026-11-01T00:00:00Z"))
++    }
++
++    static func seed(in context: ModelContext) {
++        guard isOn else { return }
++        for layout in (try? context.fetch(FetchDescriptor<LearnedStoreLayout>())) ?? [] { context.delete(layout) }
++        for record in (try? context.fetch(FetchDescriptor<PurchaseHistory>())) ?? [] { context.delete(record) }
++        let day: TimeInterval = 24 * 60 * 60
++        for (store, trips, confidence, daysAgo) in [("Tesco", 8, 0.92, 1.0), ("Sainsbury's", 4, 0.67, 3.0), ("corner shop", 3, 0.45, 10.0)] {
++            context.insert(LearnedStoreLayout(storeName: store, learnedOrder: ["produce", "bakery", "dairy"], confidence: confidence,
++                                              tripCount: trips, lastUpdatedAt: Date(timeIntervalSinceNow: -daysAgo * day)))
++        }
++        for index in 0..<12 {
++            context.insert(PurchaseHistory(itemName: "Milk", quantity: 1, unit: "each",
++                                           purchasedAt: Date(timeIntervalSinceNow: -Double(index) * day), listName: StyleGallery.groceriesName))
++        }
++        for name in ["Bread", "Eggs"] {
++            context.insert(PurchaseHistory(itemName: name, quantity: 1, unit: "each", storeName: "Tesco"))
++        }
++        try? context.save()
++    }
++}
+ #endif
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 18:01:29
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 19:21:07
+@@ -200,6 +200,7 @@
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
+             case "settings": showSettings = true
++            case _ where SettingsGallery.isOn: showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+             case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 18:01:29
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 19:48:49
+@@ -104,11 +104,15 @@
+     // ── iCloud / icon ─────────────────────────────────────────────────────
+     @State private var iCloudStatus: String   = "Checking…"
+     @State private var cloudKitNote = ""
++    #if DEBUG
++    @State private var galleryCredits = false
++    #endif
+ 
+     // MARK: Body
+ 
+     var body: some View {
+         NavigationStack {
++            ScrollViewReader { proxy in
+             Form {
+                 Group {
+                     accountSection
+@@ -129,6 +133,22 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .navigationDestination(isPresented: $galleryCredits) { creditsView }
++            .task {
++                guard let screen = SettingsGallery.screen else { return }
++                try? await Task.sleep(for: .milliseconds(1200))
++                switch screen {
++                case "settings-routes": proxy.scrollTo("tesco", anchor: UnitPoint(x: 0.5, y: 0.25))
++                case "settings-receiptai": proxy.scrollTo("gallery-receiptai", anchor: UnitPoint(x: 0.5, y: 0.25))
++                case "settings-data": proxy.scrollTo("gallery-data", anchor: UnitPoint(x: 0.5, y: 0.35))
++                case "settings-credits": galleryCredits = true
++                case "settings-clear": showClearHistoryAlert = true
++                default: break
++                }
++            }
++            #endif
++            }
+             .navigationTitle("Settings")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+@@ -148,6 +168,9 @@
+                 }
+             }
+             .onAppear {
++                #if DEBUG
++                SettingsGallery.seed(in: modelContext)
++                #endif
+                 refreshHistoryCount()
+                 do {
+                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
+@@ -155,6 +178,9 @@
+                 }
+                 catch { displayNameError = error.localizedDescription }
+                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
++                #if DEBUG
++                if SettingsGallery.isOn { anthropicAPIKey = SettingsGallery.key }
++                #endif
+             }
+             .sheet(isPresented: $showAuthSheet) {
+                 AuthView()
+@@ -485,6 +511,7 @@
+                         Spacer()
+                         confidenceBadge(layout.confidence)
+                     }
++                    .id(layout.storeName)
+                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                         Button(role: .destructive) {
+                             layoutToReset = layout.storeName
+@@ -574,7 +601,7 @@
+ 
+     private var receiptAISection: some View {
+         Section {
+-            if let balance = scanAllowance.current {
++            if let balance = scanAllowance.current ?? SettingsGallery.balance {
+                 LabeledContent {
+                     Text(ScanBalanceText.resets(balance))
+                 } label: {
+@@ -592,7 +619,7 @@
+                     Text("Anthropic API Key")
+                         .font(.app(size: 15))
+                     Spacer()
+-                    if ClaudeReceiptService.isConfigured {
++                    if ClaudeReceiptService.isConfigured || SettingsGallery.isOn {
+                         Text("Active")
+                             .font(.app(size: 12, weight: .semibold))
+                             .foregroundStyle(.white)
+@@ -640,6 +667,7 @@
+                 }
+             }
+             .padding(.vertical, 4)
++            .id("gallery-receiptai")
+         } header: {
+             Label("Receipt AI", systemImage: "doc.text.viewfinder")
+         } footer: {
+@@ -776,6 +804,7 @@
+                 }
+             }
+             .disabled(historyCount == 0)
++            .id("gallery-data")
+ 
+             Button {
+                 showExportSheet = true

@@ -943,15 +943,18 @@ final class SharedListSyncEngine: ObservableObject {
         return try? Self.jsonDecoder.decode(T.self, from: data)
     }
 
-    /// The caller resolves `list` once, not per row of a pull.
-    private func applyRemoteItem(_ remote: RemoteListItem, to list: ClearList, pulse: Bool) {
+    /// The caller resolves `list` once, not per row of a pull; a pull also
+    /// passes its rows' local copies, looked up together.
+    private func applyRemoteItem(_ remote: RemoteListItem, to list: ClearList, pulse: Bool,
+                                 prefetched: PrefetchedItems? = nil) {
         guard let context, let itemID = UUID(uuidString: remote.id) else { return }
         let listID = list.id
 
         // A local delete waiting to be sent wins over any remote edit.
         if queuedDeletes.contains(where: { $0.itemID == itemID.uuidString }) { return }
 
-        let existing = fetchItem(itemID)
+        let existing: ListItem?
+        if let known = prefetched?.take(itemID) { existing = known } else { existing = fetchItem(itemID) }
 
         // Tombstone → remove locally.
         if remote.deletedAt != nil {
@@ -1185,8 +1188,9 @@ final class SharedListSyncEngine: ObservableObject {
                 // received; an empty first pull stays a full pull next time.
                 // A full pull inserts every live row missing locally.
                 var newest = lastSync
+                let prefetched = prefetchItems(for: remoteItems)
                 for remote in remoteItems {
-                    applyRemoteItem(remote, to: list, pulse: false)
+                    applyRemoteItem(remote, to: list, pulse: false, prefetched: prefetched)
                     if let stamp = SupabaseTimestamp.parse(remote.updatedAt), stamp > (newest ?? .distantPast) {
                         newest = stamp
                     }
@@ -1510,9 +1514,41 @@ final class SharedListSyncEngine: ObservableObject {
         let descriptor = FetchDescriptor<ListItem>(
             predicate: #Predicate<ListItem> { $0.id == itemID }
         )
-        return (try? context.fetch(descriptor))?.first {
-            $0.list?.isSharedRemotely == true && $0.list?.sharedAccountScope == supabase.accountScope
+        return (try? context.fetch(descriptor))?.first(where: isSyncedCopy)
+    }
+
+    /// Of the copies of an item id, the one the engine syncs: on a shared list of this account.
+    private func isSyncedCopy(_ item: ListItem) -> Bool {
+        item.list?.isSharedRemotely == true && item.list?.sharedAccountScope == supabase.accountScope
+    }
+
+    /// A pull's local copies of its rows, found with one fetch instead of one
+    /// `fetchItem` per row. Each id is answered once. A repeated row (whose first
+    /// pass may have inserted or deleted a copy) and an id with several synced
+    /// copies (which one `fetchItem` finds first is the fetch's order) go back to
+    /// `fetchItem`, so every row gets exactly the copy it would have.
+    private final class PrefetchedItems {
+        private var copies: [UUID: ListItem?]
+
+        init(_ copies: [UUID: ListItem?]) { self.copies = copies }
+
+        /// The copy, or nil for none, when known; nil when the caller must fetch.
+        func take(_ itemID: UUID) -> ListItem?? { copies.removeValue(forKey: itemID) }
+    }
+
+    /// `fetchItem` for every row of a pull, in one fetch (see `PrefetchedItems`).
+    private func prefetchItems(for remoteItems: [RemoteListItem]) -> PrefetchedItems {
+        let ids = Array(Set(remoteItems.compactMap { UUID(uuidString: $0.id) }))
+        guard let context, !ids.isEmpty,
+              let fetched = try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate<ListItem> { ids.contains($0.id) }))
+        else { return PrefetchedItems([:]) }
+        let synced = Dictionary(grouping: fetched.filter(isSyncedCopy), by: \.id)
+        var copies: [UUID: ListItem?] = [:]
+        for id in ids {
+            let found = synced[id] ?? []
+            if found.count < 2 { copies.updateValue(found.first, forKey: id) }
         }
+        return PrefetchedItems(copies)
     }
 
     /// Lists that start being tracked here (first configure, or shared lists

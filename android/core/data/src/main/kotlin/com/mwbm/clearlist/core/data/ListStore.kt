@@ -1,0 +1,161 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.HouseholdMember
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.Recipe
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import java.util.UUID
+
+/**
+ * The lists and items the screens show and change (Room implements it in `:core:database`; iOS reads SwiftData
+ * through `@Query` and edits the models in place). Reads are flows: the rows now, then again after every change.
+ *
+ * A list is one stored copy, named by its [ListKey]: its id and its account ([ClearList.sharedAccountScope], none
+ * for a personal list). Writes reach exactly that copy, never another account's copy of the same shared list
+ * (SYNC_SPEC §1.2). Screens write through [ListRepository], which tells the sync engine.
+ */
+public interface ListStore {
+    /** Lists [scope] sees (iOS `isVisible(in:)`) that are neither archived nor templates (iOS Home's pinned and regular queries). */
+    public fun activeLists(scope: String): Flow<List<ClearList>>
+
+    /** Templates [scope] sees that aren't archived (iOS `HomeView.templateFilter`). */
+    public fun templates(scope: String): Flow<List<ClearList>>
+
+    /** Archived lists and templates [scope] sees (iOS Home's archive query). */
+    public fun archivedLists(scope: String): Flow<List<ClearList>>
+
+    /** The items of every list [scope] sees, by list. */
+    public fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>>
+
+    /**
+     * The open items with a due date on the lists [scope] sees that are neither archived nor templates, each with its
+     * list: what due reminders are armed for ([DueReminders]).
+     */
+    public fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>>
+
+    /**
+     * The lists [scope] sees that recur or remind and aren't archived, each with its items: what their reset and
+     * completion-reminder notices are armed for ([ListReminders]) and which resets come due ([ListScheduleResets]).
+     */
+    public fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>>
+
+    /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
+    public fun householdMeName(): Flow<String?>
+
+    /** Everyone in the household, oldest first (iOS `@Query(sort: \HouseholdMember.createdAt)`): who a list's items can go to. */
+    public fun householdMembers(): Flow<List<HouseholdMember>>
+
+    /** Adds someone to the household, or updates them by id (iOS `ListAssignments.addPerson` inserts a `HouseholdMember`). */
+    public suspend fun saveHouseholdMember(member: HouseholdMember)
+
+    /**
+     * The copy of list [id] that [scope] sees (iOS `isVisible(in:)`): the personal list, or that account's shared copy,
+     * null while there is none. A list shared in place keeps its id and moves into the account's scope, so a screen
+     * following it by id keeps showing it.
+     */
+    public fun observeList(
+        id: UUID,
+        scope: String,
+    ): Flow<ClearList?>
+
+    /** One copy's items, in their stored order. */
+    public fun observeItems(key: ListKey): Flow<List<ListItem>>
+
+    /** The items of one copy that have a photo (the row's camera badge), without loading any image. */
+    public fun observeItemIdsWithPhotos(key: ListKey): Flow<Set<UUID>>
+
+    /** One item's photo (Item Details; iOS `ListItem.photoData`), a JPEG, or null while it has none. */
+    public fun observePhoto(
+        key: ListKey,
+        itemId: UUID,
+    ): Flow<ByteArray?>
+
+    public suspend fun list(key: ListKey): ClearList?
+
+    /** Every stored copy of [id]: a personal list, and any account's shared copy. */
+    public suspend fun copies(id: UUID): List<ClearList>
+
+    public suspend fun items(key: ListKey): List<ListItem>
+
+    /** Stores a new list with [items], in one transaction (a stored copy with the same key is replaced, its items kept). */
+    public suspend fun insertList(
+        list: ClearList,
+        items: List<ListItem> = emptyList(),
+    )
+
+    /**
+     * Settings ▸ Back Up Unassigned Personal Lists (iOS `AccountDataMigration.adoptUnassignedPersonalLists`): every
+     * personal list no account backs up yet ("unassigned", or none) becomes [scope]'s, so its backup sends them. Shared
+     * copies and lists another account backs up stay as they are. Returns how many changed.
+     */
+    public suspend fun adoptUnassignedPersonalLists(scope: String): Int
+
+    /**
+     * Runs [change] on one copy's rows in a single write transaction, so nothing written meanwhile (a pull, another
+     * screen) is lost between reading and writing. [change] gets the list as stored now. Null, with nothing
+     * written, when that copy is gone.
+     */
+    public suspend fun <T> edit(
+        key: ListKey,
+        change: suspend ListRows.(list: ClearList) -> T,
+    ): T?
+}
+
+/** One list copy's rows, inside [ListStore.edit]. */
+public interface ListRows {
+    public suspend fun items(): List<ListItem>
+
+    public suspend fun item(id: UUID): ListItem?
+
+    /** Saves the list, which must be the copy being edited (same id and account). */
+    public suspend fun saveList(list: ClearList)
+
+    /** Inserts or replaces an item of this copy. */
+    public suspend fun saveItem(item: ListItem)
+
+    public suspend fun deleteItem(id: UUID)
+
+    /** Gives an item of this copy its photo, replacing any it had; nothing for an item that isn't here. */
+    public suspend fun savePhoto(
+        itemId: UUID,
+        photo: ByteArray,
+    )
+
+    /** Removes an item's photo. */
+    public suspend fun deletePhoto(itemId: UUID)
+
+    /** Keeps a recipe imported into this copy, which goes when the copy does (iOS `recipeModel.list = list`). */
+    public suspend fun saveRecipe(recipe: Recipe)
+
+    /** Deletes this copy with its items. */
+    public suspend fun deleteList()
+}
+
+/** The emoji the person chose per item name (iOS `RememberedEmoji`), by `EmojiMemory.key`. */
+public fun interface RememberedEmoji {
+    public suspend fun remembered(): Map<String, String>
+
+    /**
+     * The choices now, then again after each change (iOS `RememberedEmoji` is `@Observable`, so rows redraw as an
+     * emoji is picked). A source that can't follow changes gives them once.
+     */
+    public fun observe(): Flow<Map<String, String>> = flow { emit(remembered()) }
+}
+
+/**
+ * Choosing an item's emoji for its name (iOS `CustomEmojiService.saveMapping` / `removeMapping`): remembered on this
+ * device by `EmojiMemory.key` and given to that name's new items from then on. Device-only, never synced.
+ */
+public interface CustomEmojiStore {
+    /** Remembers [emoji] for [itemName]: the one mapping for that name updated, else a new one. Nothing for a blank name. */
+    public suspend fun save(
+        itemName: String,
+        emoji: String,
+    )
+
+    /** Forgets every emoji chosen for [itemName]. */
+    public suspend fun remove(itemName: String)
+}

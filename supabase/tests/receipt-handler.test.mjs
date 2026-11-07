@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
 import { RECEIPT_SCHEMA } from "../functions/parse-receipt/anthropic.ts";
+import { receiptText, reply } from "./receipt-replies.mjs";
 
 // The actual Edge handler with a recording store and stubbed fetch: no real
 // credentials, database, or paid requests.
 const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 3,
   free_per_month: 4, used: 1, resets_at: "2026-11-01T00:00:00Z" };
-const receiptText = JSON.stringify({ storeName: "Shop", date: null, paymentMethod: null, subtotal: null, tax: null, total: null,
-  items: [{ name: "Milk", normalizedName: "milk", quantity: 1, unitPrice: 1.75, totalPrice: 1.75, confidence: 1 }] });
 
 function harness() {
   const h = { reservations: 0, outcomes: [], requests: [], quota: allowed, providerBody: null, provider: null, failFinish: false, failReserve: false };
@@ -101,8 +100,8 @@ test("Edge wiring rejects invalid input before reservation and invalid provider 
   assert.equal(h.outcomes.at(-1).errorCode, "INTERNAL");
 
   h.provider = null;
-  h.providerBody = { stop_reason: "end_turn", model: "claude-sonnet-5-5", usage: { input_tokens: 900, output_tokens: 120 },
-    content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: JSON.stringify({ items: [{ name: "Milk", totalPrice: 1.75 }] }) }] };
+  h.providerBody = reply({ usage: { input_tokens: 900, output_tokens: 120 },
+    content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: JSON.stringify({ items: [{ name: "Milk", totalPrice: 1.75 }] }) }] });
   const good = await h.handler(h.request({ ocrText: "Milk 1.75" }));
   assert.equal(good.status, 200);
   const body = await good.json();
@@ -117,7 +116,7 @@ test("Edge wiring rejects invalid input before reservation and invalid provider 
 
 test("Anthropic request: Sonnet 5.5, adaptive thinking at low effort, structured output, server-side fallback", async () => {
   const h = harness();
-  h.providerBody = { stop_reason: "end_turn", content: [{ type: "text", text: receiptText }] };
+  h.providerBody = reply();
   assert.equal((await h.handler(h.request({ imageBase64: "/9j/AA==", ocrText: "Milk 1.75" }))).status, 200);
   assert.equal((await h.handler(h.request({ ocrText: "Milk 1.75" }))).status, 200);
   for (const { url, init, body } of h.requests) {

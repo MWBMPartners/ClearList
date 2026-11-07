@@ -274,7 +274,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
     }
 
     @Test func lookupCacheIsSafeUnderConcurrentUse() {
-        let cache = CurrencyLookupCache<Int>()
+        let cache = LookupCache<Int>()
         let computed = OneShotFlag()
         DispatchQueue.concurrentPerform(iterations: 2_000) { index in
             let key = "k\(index % 7)"
@@ -341,7 +341,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
 
         let medians = AnalyticsService.recentMedianPrices(for: ["milk", "bread", "eggs"], in: context, now: now)
         #expect(medians == ["milk": 1.20])
-        #expect(AnalyticsService.recentMedianPrice(for: "milk", in: context) == 1.20)
+        #expect(AnalyticsService.recentMedianPrices(for: ["milk"], in: context)["milk"] == 1.20)
         #expect(AnalyticsService.recentMedianPrices(for: [], in: context).isEmpty)
     }
 
@@ -419,9 +419,9 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
             context.insert(PurchaseHistory(itemName: "eggs", quantity: .nan, unit: "box", listName: "Weekly"))
         }
         let defaults = try #require(PurchaseHistoryService.resolvedDefaults(for: "Eggs", in: context))
+        // No quantity is learned from NaNs: it stays the default 1.
         #expect(defaults.quantity == 1)
         #expect(defaults.unit == "box")
-        #expect(PurchaseHistoryService.suggestedQuantity(for: "Eggs", in: context) == nil)
     }
 }
 

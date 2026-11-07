@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -234,9 +235,7 @@ public data class ToggleRequest(
 
 /** Applies a companion tap to the working copy (iOS `ExtensionItemMutation`). */
 public object CompanionToggle {
-    private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-
-    private fun parse(text: String): UUID? = if (uuid.matches(text)) UUID.fromString(text) else null
+    private fun parse(text: String): UUID? = Ids.parse(text)
 
     /**
      * The item and list after [toggle], or null when it doesn't apply: another
@@ -291,7 +290,10 @@ public data class ShoppingLiveStart(
     val totalItems: Int,
     val accentColorHex: String,
     val mode: ShoppingMode,
-)
+) {
+    /** The starts iOS's `ShoppingActivityService` makes: `solo`, `combined` and `receiptScan` (ShoppingNotice.kt). */
+    public companion object
+}
 
 /** What changes as items are ticked (iOS `ShoppingActivityAttributes.ContentState`). */
 public data class ShoppingLiveState(

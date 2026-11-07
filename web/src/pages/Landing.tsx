@@ -1,6 +1,6 @@
 import { appStoreUrl } from "../lib/config";
 
-export function ReleaseLink() {
+function ReleaseLink() {
   return appStoreUrl ? <a className="btn secondary" href={appStoreUrl}>Get ClearList</a> : <button className="btn secondary" disabled>Release link coming soon</button>;
 }
 export function Landing() {

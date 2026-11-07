@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Supabase, the receipt AI, Open Food Facts and recipe pages (OkHttp). Firebase and Play services declare it too,
+        but the app's own requests shouldn't depend on a library bringing it. Every permission here and in the merged
+        manifest has its reason in docs/PLAY_DATA_SAFETY.md §5 (PlayDataSafetyTest).
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        Due reminders are re-armed after a reboot, which clears every alarm (RearmRemindersReceiver), and the stores'
+        geofences set again, which a reboot clears too (StoreArrivalReceiver).
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Backups and device transfers carry the database and the backed-up settings only (res/xml). -->
+    <application
+        android:name=".ClearlistApp"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!--
+            singleTop: a link opened while the app runs comes to it (onNewIntent) rather than to a second copy. Other
+            apps open links in a new task, which brings the app's own task forward with this Activity on top.
+            (Not singleTask: ActivityScenario, which the app's tests drive it with, can't finish a singleTask Activity.)
+            adjustResize: Compose pads the screens for the keyboard itself (the add bar sits on it); without it the
+            system also panned the window, pushing a list's header off the top.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <!--
+                The app's own links (iOS CFBundleURLSchemes "clearlist", Info.plist): joinList, list, addItems and
+                recipe. Android matches hosts case-sensitively, so every host comes here and the app reads it as iOS
+                does, ignoring case (DeepLink.parse).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="clearlist" />
+            </intent-filter>
+            <!--
+                The website's links as App Links (iOS applinks:clearl1st.mwbm.io, Clearlist.entitlements, and the paths
+                in web/public/.well-known/apple-app-site-association): invites at /join and /join/…, and /get, which
+                opens the installed app. Verification needs https://clearl1st.mwbm.io/.well-known/assetlinks.json with
+                the signing certificate's SHA-256 (PLAN §3, an owner step: docs/APP_LINKS.md). Until it is published
+                such links open in the browser, whose invite page opens the app through clearlist://joinList, unless
+                the person allows the app's supported links in its settings.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="clearl1st.mwbm.io" />
+                <data android:path="/join" />
+                <data android:pathPrefix="/join/" />
+                <data android:path="/get" />
+            </intent-filter>
+            <!--
+                The launcher's shortcuts and the App Actions (M13c, iOS's App Shortcuts and App Intents): Start Shopping,
+                and Google Assistant's phrases for each intent, opening clearlist://shortcut/… here. The launcher's other
+                shortcuts follow AI & Automation (LauncherShortcuts).
+            -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!--
+            The launcher icon follows the style chosen in Settings ▸ Appearance (iOS alternate app icons): one alias
+            per style, exactly one enabled, switched by LauncherIcon. The default is Native's, which is also the
+            application icon above.
+        -->
+        <activity-alias
+            android:name=".launcher.Native"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Ledger"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ledger"
+            android:roundIcon="@mipmap/ic_launcher_ledger"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Tint"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_tint"
+            android:roundIcon="@mipmap/ic_launcher_tint"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Soft"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_soft"
+            android:roundIcon="@mipmap/ic_launcher_soft"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Compact"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_compact"
+            android:roundIcon="@mipmap/ic_launcher_compact"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!--
+            Shared-list alerts (M9g, D3): FCM's messages and tokens. Firebase starts only in a build given a
+            google-services.json; without one this service never hears from it. In the background FCM shows an alert
+            itself, on the channel the server names (shared_lists); the defaults cover a message that names none.
+        -->
+        <service
+            android:name=".push.ClearlistMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="shared_lists" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_clearlist" />
+        <!--
+            Re-arms due reminders when Android loses or moves them: a reboot, a new time zone or clock time, an update,
+            exact alarms allowed. These broadcasts still reach a manifest receiver on Android 8+.
+        -->
+        <!-- A tap on a row of the shopping notification (iOS ToggleItemIntent): only this app's notification reaches it. -->
+        <receiver
+            android:name=".startup.ShoppingTapReceiver"
+            android:exported="false" />
+        <!-- A list's reset or completion reminder going off: it posts the notice and arms the next (only this app's alarms reach it). -->
+        <receiver
+            android:name=".startup.ListReminderReceiver"
+            android:exported="false" />
+        <!--
+            Store arrival (M12i): Play services' geofence entries (its PendingIntent names this receiver), and setting the
+            geofences again after a reboot or an update, as Android drops them on a reboot.
+        -->
+        <receiver
+            android:name=".startup.StoreArrivalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".startup.RearmRemindersReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!--
+            A paired watch's ticks and sync requests (messages), and a watch with Clearlist connecting (its
+            capability), even while the app isn't running: iOS's WCSession delegate (M13d).
+        -->
+        <service
+            android:name=".wear.PhoneWearListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/clearlist/phone"
+                    android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
+                <data
+                    android:host="*"
+                    android:path="/clearlist_watch_app"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

@@ -1,0 +1,72 @@
+package com.mwbm.clearlist
+
+import android.app.Application
+import android.content.res.Configuration
+import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.ListReminders
+import com.mwbm.clearlist.core.data.LocationService
+import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.designsystem.AppLocales
+import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.di.ApplicationScope
+import com.mwbm.clearlist.shortcuts.LauncherShortcuts
+import com.mwbm.clearlist.widget.WidgetUpdates
+import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** The application (iOS `ClearlistApp`). Hilt's component graph starts here. */
+@HiltAndroidApp
+class ClearlistApp : Application() {
+    @Inject lateinit var restoreAtLaunch: RestoreAtLaunch
+
+    @Inject lateinit var dueReminders: DueReminders
+
+    @Inject lateinit var listReminders: ListReminders
+
+    @Inject lateinit var widgetUpdates: WidgetUpdates
+
+    @Inject lateinit var location: LocationService
+
+    @Inject lateinit var launcherShortcuts: LauncherShortcuts
+
+    @Inject lateinit var watchCompanion: WatchCompanion
+
+    @Inject lateinit var widgetLists: WidgetLists
+
+    @Inject
+    @ApplicationScope
+    lateinit var scope: CoroutineScope
+
+    override fun onCreate() {
+        super.onCreate()
+        // Dates, numbers and money in English with the person's region, as on iOS (M14b): the JVM modules format with
+        // the default locale, which Android sets from the device's.
+        AppLocales.setDefault(this)
+        // Before any screen or worker reads data restored from a backup or another phone.
+        restoreAtLaunch.start()
+        // The kinds of notification, each with its own switch in Android's settings.
+        ClearlistNotifications.createChannels(this)
+        // Due reminders follow the lists from now on: a ticked, deleted or given-away item's goes.
+        dueReminders.follow(scope)
+        // And each list's own notices: a schedule set, the last item ticked, a list archived.
+        listReminders.follow(scope)
+        // Placed widgets redraw as the lists change (iOS reloads its widget timelines when the App Group's lists do).
+        widgetUpdates.follow(scope)
+        // The stores' geofences, set at every launch as iOS registers its regions when the location manager starts
+        // (a store-arrival relaunch included): Android drops them with cleared data or Play services' own.
+        scope.launch { location.register() }
+        // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
+        launcherShortcuts.follow(scope)
+        // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
+        watchCompanion.follow(widgetLists.scoped, scope)
+    }
+
+    /** Android sets the default locale from the device's again before telling the application of a new configuration. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLocales.setDefault(this)
+    }
+}

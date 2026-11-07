@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createServer, preview } from "vite";
 import { androidReleaseURL, assetLinks, releaseURL, invitationLink } from "../../public/release.mjs";
 import { renderPublicPage } from "../../public/site.mjs";
 import invite from "../../public/invite.html?raw";
@@ -105,6 +106,34 @@ describe("actual public-page controller", () => {
     expect(authSource).toContain('await import("./lib/supabase")');
     expect(authSource).not.toContain("getSession");
   });
+});
+
+describe("dev and preview servers", () => {
+  const root = decodeURIComponent(new URL("../..", import.meta.url).pathname);
+  const options = { root, configFile: `${root}vite.config.ts`, logLevel: "silent" as const };
+  const pages = async (base: string, paths: string[]) => Promise.all(paths.map(async path => {
+    const response = await fetch(new URL(path, base));
+    return `${response.status} ${(await response.text()).match(/data-page="\w+"|id="root"/)?.[0] ?? "other"}`;
+  }));
+  const production = ["join?token=abc123", "join/?token=abc123", "get", "get/"];
+  const asProduction = ['200 data-page="invite"', '200 data-page="invite"', '200 data-page="get"', '200 data-page="get"'];
+
+  it("serve /join and /get as the static pages, as production's route files do", async () => {
+    const dev = await createServer({ ...options, server: { host: "127.0.0.1", port: 0, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+    try {
+      await dev.listen();
+      const base = dev.resolvedUrls!.local[0];
+      expect(await pages(base, production)).toEqual(asProduction);
+      // Only those exact paths: anything below /join is the app, as in production.
+      expect(await pages(base, ["join/abc", "/"])).toEqual(['200 id="root"', '200 id="root"']);
+    } finally { await dev.close(); }
+
+    // public/ stands in for dist/: the build copies these pages unchanged.
+    const built = await preview({ ...options, build: { outDir: "public" }, preview: { host: "127.0.0.1", port: 0 } });
+    try {
+      expect(await pages(built.resolvedUrls!.local[0], production)).toEqual(asProduction);
+    } finally { await built.close(); }
+  }, 30_000);
 });
 
 describe("deployment configuration", () => {

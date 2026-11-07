@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -35,7 +38,7 @@ class AccountDeletionTest {
     @Test
     fun `deletion retry restores exact proof and bearer without current session`() =
         runTest {
-            val attempt = AccountDeletionAttempt("a", "original-expired-jwt", "single-use-code", "apple-proof", "raw-nonce")
+            val attempt = AccountDeletionAttempt("a", "original-expired-jwt", "google-proof", "raw-nonce")
             val original = attempt.request(config)
             val restored =
                 Json.decodeFromString(
@@ -53,15 +56,12 @@ class AccountDeletionTest {
         }
 
     @Test
-    fun `the request is the iPhone's for Apple and names Google for Google`() {
-        val apple = AccountDeletionAttempt("a", "jwt", "code", "apple-token", "raw-nonce").request(config)
-        assertEquals("https://example.invalid/functions/v1/delete-account", apple.url.toString())
-        assertEquals("POST", apple.method)
-        assertEquals("public", apple.header("apikey"))
-        assertEquals("application/json", apple.header("Content-Type"))
-        assertEquals("""{"authorizationCode":"code","identityToken":"apple-token","nonce":"raw-nonce"}""", apple.bodyText())
-
-        val google = AccountDeletionAttempt("a", "jwt", "", "google-token", "raw-nonce", IdTokenProvider.GOOGLE).request(config)
+    fun `the request is Google's body, naming its provider`() {
+        val google = AccountDeletionAttempt("a", "jwt", "google-token", "raw-nonce").request(config)
+        assertEquals("https://example.invalid/functions/v1/delete-account", google.url.toString())
+        assertEquals("POST", google.method)
+        assertEquals("public", google.header("apikey"))
+        assertEquals("application/json", google.header("Content-Type"))
         assertEquals("Bearer jwt", google.header("Authorization"))
         assertEquals("""{"identityToken":"google-token","nonce":"raw-nonce","provider":"google"}""", google.bodyText())
     }
@@ -70,7 +70,7 @@ class AccountDeletionTest {
     fun `deletion cleanup failure retains durable proof and session`() =
         runTest {
             val session = SupabaseSession("original", "refresh", 0, "a")
-            val proof = AccountDeletionAttempt("a", "original", "code", "apple", "nonce")
+            val proof = AccountDeletionAttempt("a", "original", "google", "nonce")
             var durable = SessionStore.encode(PersistedAuthState(session, proof))
             var committed = false
             assertFailsWith<IOException> {
@@ -90,7 +90,7 @@ class AccountDeletionTest {
     fun `deletion secure storage failure can retry without losing proof`() =
         runTest {
             val session = SupabaseSession("original", "refresh", 0, "a")
-            val proof = AccountDeletionAttempt("a", "original", "code", "apple", "nonce")
+            val proof = AccountDeletionAttempt("a", "original", "google", "nonce")
             var durable = SessionStore.encode(PersistedAuthState(session, proof))
             var commits = 0
             assertFailsWith<IOException> {
@@ -178,6 +178,10 @@ class AccountDeletionTest {
         override fun deletionStarted() {
             events += "suspend"
         }
+
+        override fun deletionProofDiscarded() {
+            events += "discarded"
+        }
     }
 
     private val start = 1_800_000_000L
@@ -204,14 +208,14 @@ class AccountDeletionTest {
                 assertEquals("access-1", store.loadState().deletionAttempt?.bearer)
                 HttpResponse(200, """{"deleted":true}""")
             }
-            client.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", authorizationCode = "code")
+            client.deleteAccount("google-token", "raw-nonce-0123456789")
 
             assertEquals("Bearer access-1", server.requests.single().header("Authorization"))
             assertEquals(listOf("suspend", "remove:user-a", "prepare", "commit:guest"), transitions.events)
             assertEquals(PersistedAuthState.SIGNED_OUT, store.loadState())
             assertFalse(client.isAuthenticated)
             assertNull(client.pendingDeletion)
-            assertEquals(AuthClient.GUEST_SCOPE, client.accountScope)
+            assertEquals(ClearList.GUEST_SCOPE, client.accountScope)
         }
 
     @Test
@@ -222,7 +226,7 @@ class AccountDeletionTest {
             val client = client(server, store)
             server.reply(502, """{"error":"Apple couldn't be reached.","retryWithFreshAppleAuthorization":false}""")
             val failure =
-                assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.GOOGLE, "google-token", "raw-nonce-0123456789") }
+                assertFailsWith<SupabaseError.Http> { client.deleteAccount("google-token", "raw-nonce-0123456789") }
             assertEquals(502, failure.status)
             assertEquals("Apple couldn't be reached.", failure.serverMessage)
 
@@ -233,11 +237,7 @@ class AccountDeletionTest {
             assertFailsWith<CancellationException> { client.refreshSession() }
             val second =
                 assertFailsWith<SupabaseError.AccountLifecycle> {
-                    client.deleteAccount(
-                        IdTokenProvider.GOOGLE,
-                        "other",
-                        "raw-nonce-0123456789",
-                    )
+                    client.deleteAccount("other", "raw-nonce-0123456789")
                 }
             assertEquals("Account deletion is already in progress. Use Retry Account Deletion to resume it.", second.message)
 
@@ -265,7 +265,7 @@ class AccountDeletionTest {
                 409,
                 """{"error":"Use the Google account linked to this ClearList account.","retryWithFreshAppleAuthorization":true}""",
             )
-            assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.GOOGLE, "google-token", "raw-nonce-0123456789") }
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("google-token", "raw-nonce-0123456789") }
             assertNull(client.pendingDeletion)
             assertNull(store.loadState().deletionAttempt)
             assertEquals("access-1", client.validToken())
@@ -281,7 +281,7 @@ class AccountDeletionTest {
             val client = client(server, signedIn())
             server.reply(500, "<html>gateway</html>")
             val failure =
-                assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.APPLE, "t", "raw-nonce-0123456789", "code") }
+                assertFailsWith<SupabaseError.Http> { client.deleteAccount("t", "raw-nonce-0123456789") }
             assertEquals("Deletion could not be completed. Retry to continue.", failure.serverMessage)
             assertTrue(client.hasPendingAccountDeletion)
             // No `error` field: not a refusal either.
@@ -307,7 +307,7 @@ class AccountDeletionTest {
             val transitions = RecordingTransitions().apply { failCleanup = true }
             val client = client(server, store, transitions)
             server.reply(200, """{"deleted":true}""")
-            assertFailsWith<IOException> { client.deleteAccount(IdTokenProvider.APPLE, "t", "raw-nonce-0123456789", "code") }
+            assertFailsWith<IOException> { client.deleteAccount("t", "raw-nonce-0123456789") }
             assertTrue(client.isAuthenticated)
             assertTrue(client.hasPendingAccountDeletion)
             assertEquals("access-1", store.loadState().session?.accessToken)
@@ -326,7 +326,7 @@ class AccountDeletionTest {
                 HttpResponse(200, """{"deleted":true}""")
             }
             val storage =
-                assertFailsWith<SupabaseError.Http> { other.deleteAccount(IdTokenProvider.APPLE, "t", "raw-nonce-0123456789", "code") }
+                assertFailsWith<SupabaseError.Http> { other.deleteAccount("t", "raw-nonce-0123456789") }
             assertEquals(500, storage.status)
             assertTrue(other.isAuthenticated)
             assertTrue(other.hasPendingAccountDeletion)
@@ -337,7 +337,7 @@ class AccountDeletionTest {
     fun `a proof stored for another account is never sent`() =
         runTest {
             val server = Server()
-            val stray = AccountDeletionAttempt("user-a", "jwt-a", "code", "t", "raw-nonce-0123456789")
+            val stray = AccountDeletionAttempt("user-a", "jwt-a", "t", "raw-nonce-0123456789")
             val store = InMemorySessionStore(SupabaseSession("access-b", "refresh-b", start + 3600, "USER-B"), stray)
             val client = client(server, store)
             assertFalse(client.hasPendingAccountDeletion)
@@ -353,9 +353,9 @@ class AccountDeletionTest {
             val store = signedIn()
             val client = client(server, store)
             server.reply(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}""")
-            assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.APPLE, "t", "raw-nonce-0123456789", "code") }
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("t", "raw-nonce-0123456789") }
             server.reply(200, """{"access_token":"a2","refresh_token":"ra2","expires_in":3600,"user":{"id":"USER-A","email":null}}""")
-            client.signInWithIdToken(IdTokenProvider.APPLE, "id", "nonce")
+            client.signInWithIdToken(IdTokenProvider.GOOGLE, "id", "nonce")
             assertEquals("a2", store.loadState().session?.accessToken)
             assertEquals("access-1", store.loadState().deletionAttempt?.bearer)
             assertTrue(client.hasPendingAccountDeletion)
@@ -372,7 +372,7 @@ class AccountDeletionTest {
             val refreshing = async { runCatching { client.refreshSession() } }
             runCurrent()
             server.reply(409, """{"error":"Sign in with Google again to delete your account.","retryWithFreshAppleAuthorization":true}""")
-            assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.GOOGLE, "t", "raw-nonce-0123456789") }
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("t", "raw-nonce-0123456789") }
             refreshReply.complete(
                 HttpResponse(200, """{"access_token":"late","refresh_token":"r","expires_in":3600,"user":{"id":"USER-A"}}"""),
             )
@@ -395,7 +395,7 @@ class AccountDeletionTest {
             val store = signedIn().apply { failWrites = true }
             val client = client(server, store)
             val failure =
-                assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.APPLE, "t", "raw-nonce-0123456789", "code") }
+                assertFailsWith<SupabaseError.Http> { client.deleteAccount("t", "raw-nonce-0123456789") }
             assertEquals(
                 "Supabase error 500: Secure account storage could not be updated. Your previous session and deletion retry have been retained; try again.",
                 failure.message,
@@ -412,7 +412,7 @@ class AccountDeletionTest {
             val store = signedIn()
             val client = client(server, store)
             server.reply(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}""")
-            assertFailsWith<SupabaseError.Http> { client.deleteAccount(IdTokenProvider.APPLE, "t", "raw-nonce-0123456789", "code") }
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("t", "raw-nonce-0123456789") }
             server.reply(
                 200,
                 """{"access_token":"b","refresh_token":"rb","expires_in":3600,"user":{"id":"USER-B","email":null}}""",
@@ -426,5 +426,69 @@ class AccountDeletionTest {
             assertEquals("user-a", client.accountScope)
             assertEquals("access-1", store.loadState().session?.accessToken)
             assertTrue(store.loadState().deletionAttempt != null)
+        }
+
+    // M12e: what Settings and the sheet follow, and the engine starting again once a refused proof has gone.
+
+    @Test
+    fun `the pending deletion is published as a proof is stored, refused and confirmed`() =
+        runTest {
+            val server = Server()
+            val client = client(server, signedIn())
+            val seen = mutableListOf<Boolean>()
+            backgroundScope.launch { client.pendingAccountDeletion.toList(seen) }
+            runCurrent()
+            assertEquals(listOf(false), seen)
+            server.replies.add {
+                assertTrue(client.pendingAccountDeletion.value, "pending before the first send")
+                HttpResponse(
+                    409,
+                    """{"error":"Sign in with Google again to delete your account.","retryWithFreshAppleAuthorization":true}""",
+                )
+            }
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("google-token", "raw-nonce-0123456789") }
+            assertFalse(client.pendingAccountDeletion.value)
+            server.reply(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}""")
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("google-token-2", "raw-nonce-9876543210") }
+            runCurrent()
+            assertEquals(true, seen.last())
+            server.reply(200, """{"deleted":true}""")
+            client.retryAccountDeletion()
+            runCurrent()
+            assertEquals(false, seen.last())
+            assertFalse(client.pendingAccountDeletion.value)
+        }
+
+    @Test
+    fun `a relaunch with a stored proof starts out pending`() =
+        runTest {
+            val store = signedIn()
+            val proof = AccountDeletionAttempt("user-a", "access-1", "t", "raw-nonce-0123456789")
+            store.saveState(store.loadState().copy(deletionAttempt = proof))
+            assertTrue(client(Server(), store).pendingAccountDeletion.value)
+            // Another account's stray proof isn't this one's.
+            store.saveState(store.loadState().copy(deletionAttempt = proof.copy(scope = "user-b")))
+            assertFalse(client(Server(), store).pendingAccountDeletion.value)
+        }
+
+    @Test
+    fun `only a discarded proof tells the app to start again`() =
+        runTest {
+            val server = Server()
+            val transitions = RecordingTransitions()
+            val client = client(server, signedIn(), transitions)
+            server.reply(
+                409,
+                """{"error":"Use the Google account linked to this ClearList account.","retryWithFreshAppleAuthorization":true}""",
+            )
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("google-token", "raw-nonce-0123456789") }
+            assertEquals(listOf("suspend", "discarded"), transitions.events)
+
+            transitions.events.clear()
+            server.reply(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}""")
+            assertFailsWith<SupabaseError.Http> { client.deleteAccount("google-token", "raw-nonce-0123456789") }
+            server.reply(200, """{"deleted":true}""")
+            client.retryAccountDeletion()
+            assertEquals(listOf("suspend", "remove:user-a", "prepare", "commit:guest"), transitions.events)
         }
 }

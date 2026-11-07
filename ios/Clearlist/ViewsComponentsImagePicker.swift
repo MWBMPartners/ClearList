@@ -70,11 +70,14 @@ struct ImageSourcePicker: View {
 
             VStack(spacing: 12) {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    sourceButton(cameraTitle, systemImage: "camera.fill", isPrimary: true) { onPick(.camera) }
+                    ImageSourceButton(cameraTitle, systemImage: "camera.fill", accentColor: accentColor,
+                                      isPrimary: true) { onPick(.camera) }
                 }
-                sourceButton(libraryTitle, systemImage: "photo.on.rectangle.angled") { onPick(.photoLibrary) }
+                ImageSourceButton(libraryTitle, systemImage: "photo.on.rectangle.angled",
+                                  accentColor: accentColor) { onPick(.photoLibrary) }
                 if let onFiles {
-                    sourceButton("Import from Files", systemImage: "folder.fill", action: onFiles)
+                    ImageSourceButton("Import from Files", systemImage: "folder.fill", accentColor: accentColor,
+                                      action: onFiles)
                 }
             }
             .padding(.horizontal, 32)
@@ -82,9 +85,27 @@ struct ImageSourcePicker: View {
             Spacer()
         }
     }
+}
 
-    private func sourceButton(_ title: String, systemImage: String, isPrimary: Bool = false,
-                              action: @escaping () -> Void) -> some View {
+/// One way to get the photo, full width: the primary one (the camera) filled in
+/// `accentColor`, the rest on the field colour. Shared with `ScannerCaptureControls`.
+struct ImageSourceButton: View {
+    let title: String
+    let systemImage: String
+    let accentColor: Color
+    let isPrimary: Bool
+    let action: () -> Void
+
+    init(_ title: String, systemImage: String, accentColor: Color, isPrimary: Bool = false,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.accentColor = accentColor
+        self.isPrimary = isPrimary
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.app(size: 16, weight: .semibold))

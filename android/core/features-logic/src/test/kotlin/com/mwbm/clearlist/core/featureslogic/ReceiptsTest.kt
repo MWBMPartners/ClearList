@@ -220,31 +220,6 @@ class ReceiptsTest {
         assertEquals(AisleCategory.PRODUCE, item.category)
     }
 
-    // Photo detection
-
-    @Test
-    fun `receipt heuristic needs keywords and currency`() {
-        val pounds = ReceiptPhotoDetector.currencyMarkers("GBP", "£")
-        assertTrue(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL £12.00", "VAT 2.00", "CARD PAYMENT"), pounds))
-        assertFalse(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL 12.00", "VAT 2.00", "CARD PAYMENT"), pounds))
-        assertFalse(ReceiptPhotoDetector.looksLikeReceipt(listOf("Holiday photo £"), pounds))
-    }
-
-    @Test
-    fun `the chosen currency counts as a currency marker`() {
-        val euro = ReceiptPhotoDetector.currencyMarkers("EUR", "€")
-        assertTrue(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL €12.00", "VAT 2.00", "CARD PAYMENT"), euro))
-        assertTrue(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL 12.00 EUR", "VAT 2.00", "CARD"), euro))
-        // "US$" is printed as a bare "$" on receipts.
-        val dollar = ReceiptPhotoDetector.currencyMarkers("USD", "US$")
-        assertTrue("$" in dollar)
-        assertTrue(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL $12.00", "TAX 1.00", "CARD"), dollar))
-        // Pounds always count; text with no currency never does.
-        assertTrue(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL £12.00", "VAT 2.00", "CARD"), euro))
-        assertFalse(ReceiptPhotoDetector.looksLikeReceipt(listOf("TOTAL 12.00", "VAT 2.00", "CARD"), euro))
-        assertFalse("" in ReceiptPhotoDetector.currencyMarkers("CHF", "CHF"))
-    }
-
     // Check-off
 
     private fun permanent(

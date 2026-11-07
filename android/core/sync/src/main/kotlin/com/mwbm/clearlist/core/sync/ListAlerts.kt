@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.sync
 
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.PushPlatform
 import kotlinx.coroutines.CancellationException
@@ -201,7 +202,7 @@ public class ListAlerts(
                 }
             }
         }
-        reset(GUEST_SCOPE)
+        reset(ClearList.GUEST_SCOPE)
     }
 
     // Batching
@@ -339,7 +340,7 @@ public class ListAlerts(
             } catch (_: IllegalArgumentException) {
                 null
             }
-        } ?: Pending(GUEST_SCOPE)
+        } ?: Pending(ClearList.GUEST_SCOPE)
 
     private fun save() {
         store.putString(PENDING_KEY, PendingJson.encodeToString(SavedPending.of(pending)))
@@ -392,7 +393,6 @@ public class ListAlerts(
 
         public const val PENDING_KEY: String = "clearlist.listAlerts.pending"
         public const val TOKEN_KEY: String = "clearlist.listAlerts.deviceToken"
-        private const val GUEST_SCOPE = "guest"
 
         private val PendingJson = Json { ignoreUnknownKeys = true }
 

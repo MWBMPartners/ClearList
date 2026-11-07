@@ -7,26 +7,6 @@
 
 import SwiftUI
 
-// MARK: - Progress Ring
-
-struct ProgressRing: View {
-    let progress: Double   // 0.0 … 1.0
-    let color: Color
-    var lineWidth: CGFloat = 3.5
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(color.opacity(0.18), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: max(0, min(1, progress)))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.35), value: progress)
-        }
-    }
-}
-
 // MARK: - Home List Row
 
 /// One list on the Lists screen, drawn the current style's way: Native a
@@ -43,6 +23,10 @@ struct HomeListRow: View {
     var isHighlighted = false
     /// Soft rows inside a grouped card draw their own divider.
     var showsDivider = false
+    /// The list is open beside Lists (a wide layout). Rows show it through
+    /// their row background (see HomeRowChrome); Soft's cards and Compact's
+    /// quick-add highlight need to know here.
+    var isSelected = false
 
     var body: some View {
         // Counts walk every item, so derive them once per render.
@@ -182,7 +166,8 @@ struct HomeListRow: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+        .background(isSelected ? theme.openRowFill : theme.surface,
+                    in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -213,7 +198,8 @@ struct HomeListRow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 48)
-        .background(isHighlighted ? theme.field : .clear,
+        // The open list's amber (from the row background) wins over the quick-add grey.
+        .background(isHighlighted && !isSelected ? theme.field : .clear,
                     in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
         .contentShape(Rectangle())
     }

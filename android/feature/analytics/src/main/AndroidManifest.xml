@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            The Export sheet's files (cacheDir/exports/), handed to the app picked in the share sheet with read access for
+            that share only (iOS shares the file it wrote to its temporary directory). Not exported: nothing reaches it
+            without a grant.
+        -->
+        <provider
+            android:name="com.mwbm.clearlist.feature.analytics.ExportFileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/export_paths" />
+        </provider>
+    </application>
+</manifest>

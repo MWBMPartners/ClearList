@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -369,6 +370,77 @@ class SharedListSyncEngineRealtimeTest {
             assertTrue(socket.closed)
             // The account isn't forgotten: a refused deletion carries on where it was.
             assertTrue(list.id in store.lists)
+        }
+
+    /**
+     * iOS `openChannel`'s and `launch`'s guards (ServicesSharedListSyncEngine.swift:171, :297): an app relaunched with a
+     * deletion proof stored opens no channel and sends nothing for the account, however its lists are opened.
+     */
+    @Test
+    fun `a relaunch with a deletion pending opens no channel and sends nothing`() =
+        runTest {
+            store.put(list, milk)
+            val proof = AccountDeletionAttempt("user-a", "jwt-1", "google-token", "raw-nonce-0123456789")
+            val session = SupabaseSession("jwt-1", "r1", 4_102_444_800, "USER-A")
+            val sent = mutableListOf<String>()
+            val transport =
+                HttpTransport { request, _ ->
+                    sent += request.url.encodedPath
+                    HttpResponse(200, refreshReply)
+                }
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    transport,
+                    InMemorySessionStore(session, proof),
+                    backgroundScope,
+                )
+            val engine = started(auth)
+            engine.subscribe(list)
+            engine.handleForeground()
+            runCurrent()
+            assertTrue(sockets.isEmpty())
+            assertEquals(emptyList(), backend.requests())
+            assertEquals(emptyList<String>(), sent)
+        }
+
+    /** iOS ContentView.swift:119-122: once the server has refused the proof, the account catches up as on a foreground. */
+    @Test
+    fun `a refused deletion proof lets the account catch up`() =
+        runTest {
+            store.put(list, milk)
+            val session = SupabaseSession("jwt-1", "r1", 4_102_444_800, "USER-A")
+            val replies = ArrayDeque<HttpResponse>()
+            val transport = HttpTransport { _, _ -> replies.removeFirstOrNull() ?: HttpResponse(200, refreshReply) }
+            lateinit var engine: SharedListSyncEngine
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    transport,
+                    InMemorySessionStore(session),
+                    backgroundScope,
+                    SharedListAccountTransitions(backgroundScope) { engine },
+                )
+            engine = started(auth)
+            joined(engine)
+            replies += HttpResponse(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}""")
+            runCatching { auth.deleteAccount("google-token", "raw-nonce-0123456789") }
+            assertTrue(socket.closed)
+            backend.calls.clear()
+            engine.subscribe(list)
+            runCurrent()
+            assertEquals(emptyList(), backend.requests())
+
+            replies +=
+                HttpResponse(
+                    409,
+                    """{"error":"Use the Google account linked to this ClearList account.","retryWithFreshAppleAuthorization":true}""",
+                )
+            runCatching { auth.retryAccountDeletion() }
+            runCurrent()
+            assertFalse(auth.hasPendingAccountDeletion)
+            // Reconciled at once, as a foreground does, with nothing open until a screen opens the list again.
+            assertTrue("list" in backend.requests() && "items" in backend.requests(), backend.requests().toString())
         }
 
     @Test

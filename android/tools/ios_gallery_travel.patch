@@ -1,0 +1,98 @@
+diff -ru a/ios/Clearlist/ServicesTravelDetectionService.swift b/ios/Clearlist/ServicesTravelDetectionService.swift
+--- a/ios/Clearlist/ServicesTravelDetectionService.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ServicesTravelDetectionService.swift	2026-10-30 09:34:48
+@@ -28,6 +28,9 @@
+     // MARK: - Calendar Access
+ 
+     func hasCalendarAccess() -> Bool {
++        #if DEBUG
++        if TravelGallery.grantsCalendar { return true }
++        #endif
+         #if canImport(UIKit)
+         return EKEventStore.authorizationStatus(for: .event) == .fullAccess
+         #else
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:34:48
+@@ -92,4 +92,28 @@
+         }
+     }
+ }
++
++/// Travel for reference screenshots only: `-ClearlistGallery trip` shows Home with one pending trip, Lisbon from
++/// 12 to 16 Nov 2026 (city, mild, from the calendar), replacing any others on every launch; `settings-travel` and
++/// `settings-travel-scan` scroll Settings to Travel with calendar access treated as granted (Scan Calendar Now on), the
++/// latter with "Calendar Scan Complete" up for one new trip. Calendar Scanning is on for all three.
++enum TravelGallery {
++    static let screens = ["trip", "settings-travel", "settings-travel-scan"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    /// Calendar access as granted (`TravelDetectionService.hasCalendarAccess`), whatever the simulator's is.
++    static var grantsCalendar: Bool { screen?.hasPrefix("settings-travel") == true }
++
++    private static func noon(_ text: String) -> Date { ISO8601DateFormatter().date(from: "\(text)T12:00:00Z") ?? .now }
++
++    static func seed(in context: ModelContext) {
++        guard let screen else { return }
++        UserDefaults.standard.set(true, forKey: "clearlist.travelDetectionEnabled")
++        guard screen == "trip" else { return }
++        for trip in (try? context.fetch(FetchDescriptor<DetectedTrip>())) ?? [] { context.delete(trip) }
++        context.insert(DetectedTrip(destination: "Lisbon", startDate: noon("2026-11-12"), endDate: noon("2026-11-16"),
++                                    tripTypeRaw: "city", weatherCategoryRaw: "mild", source: "calendar",
++                                    calendarEventID: "gallery-trip"))
++        try? context.save()
++    }
++}
+ #endif
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:34:48
+@@ -196,9 +196,11 @@
+         #if DEBUG
+         .task {
+             guard let screen = StyleGallery.screen else { return }
++            TravelGallery.seed(in: modelContext)
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
++            case _ where TravelGallery.grantsCalendar: showSettings = true
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:34:48
+@@ -109,6 +109,7 @@
+ 
+     var body: some View {
+         NavigationStack {
++            ScrollViewReader { proxy in
+             Form {
+                 Group {
+                     accountSection
+@@ -129,6 +130,18 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .task {
++                guard TravelGallery.grantsCalendar else { return }
++                try? await Task.sleep(for: .milliseconds(1200))
++                proxy.scrollTo("gallery-travel", anchor: UnitPoint(x: 0.5, y: 0.35))
++                guard TravelGallery.screen == "settings-travel-scan" else { return }
++                try? await Task.sleep(for: .milliseconds(800))
++                travelScanCount = 1
++                showTravelScanAlert = true
++            }
++            #endif
++            }
+             .navigationTitle("Settings")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+@@ -699,6 +712,7 @@
+             Toggle(isOn: $travelDetectionEnabled) {
+                 Label("Calendar Scanning", systemImage: "calendar.badge.clock")
+             }
++            .id("gallery-travel")
+             .onChange(of: travelDetectionEnabled) {
+                 if travelDetectionEnabled && !travelService.hasCalendarAccess() {
+                     Task {

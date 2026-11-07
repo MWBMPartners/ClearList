@@ -1,5 +1,7 @@
 /** OpenID identity tokens (Apple and Google): signing keys, signature and claims. */
 
+import { encoder } from "../_shared/jwt.ts";
+
 export class DeletionError extends Error {
   status: number;
   retryWithFreshAppleAuthorization: boolean;
@@ -8,7 +10,7 @@ export class DeletionError extends Error {
 
 export type Claims = { sub: string; nonce?: string; iss: string; aud: string; exp: number; iat: number };
 type SigningKey = JsonWebKey & { kid?: string };
-export const encoder = new TextEncoder();
+export const decoder = new TextDecoder();
 // Three sequential provider calls at most (keys are cached), keeping the worst
 // case far below the app's 60 s deletion request timeout.
 export const PROVIDER_TIMEOUT_MS = 8_000;
@@ -16,9 +18,6 @@ export const PROVIDER_TIMEOUT_MS = 8_000;
 export function decode(value: string): Uint8Array<ArrayBuffer> {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new DeletionError(401, "Invalid identity token", true);
   return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=")), c => c.charCodeAt(0));
-}
-export function encode(value: Uint8Array): string {
-  return btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 export async function sha256(value: string): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))), b => b.toString(16).padStart(2, "0")).join("");
@@ -59,8 +58,8 @@ export async function verifyIdToken(token: string, issuer: Issuer, audiences: st
   try {
     const parts = token.split(".");
     if (parts.length !== 3 || token.length > 16_384) throw new Error();
-    const header = JSON.parse(new TextDecoder().decode(decode(parts[0])));
-    const claims = JSON.parse(new TextDecoder().decode(decode(parts[1])));
+    const header = JSON.parse(decoder.decode(decode(parts[0])));
+    const claims = JSON.parse(decoder.decode(decode(parts[1])));
     if (header.alg !== "RS256" || typeof header.kid !== "string") throw new Error();
     const jwk = (await signingKeys(issuer.keysURL, header.kid, issuer.provider, fetcher))
       .find(key => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");

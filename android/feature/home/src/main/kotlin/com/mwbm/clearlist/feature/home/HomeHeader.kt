@@ -1,0 +1,320 @@
+package com.mwbm.clearlist.feature.home
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
+import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.featureslogic.Greeting
+import com.mwbm.clearlist.core.featureslogic.OpenTotals
+import com.mwbm.clearlist.core.model.ClearList
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * The top of the lists in each style (iOS `HomeView.homeHeader`, ViewsHomeView.swift:700-779), hidden while searching:
+ * Native's subtitle under its large title, Ledger's big count, Tint's title, Soft's greeting and summary card,
+ * Compact's quick-add field.
+ */
+@Composable
+internal fun HomeHeader(
+    totals: OpenTotals,
+    now: Instant,
+    quickAdd: QuickAddState,
+) {
+    val colors = ClearlistTheme.colors
+    val itemWord = pluralStringResource(R.plurals.home_item_word, totals.remaining)
+    val lists = pluralStringResource(R.plurals.home_lists, totals.lists, totals.lists)
+    when (ClearlistTheme.style) {
+        ClearlistStyle.NATIVE ->
+            // A grouped list's row: at least the row height, the text centred above its 4 pt bottom inset.
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = LIST_ROW_MIN_HEIGHT).padding(bottom = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicText(
+                    stringResource(
+                        R.string.home_summary,
+                        pluralStringResource(R.plurals.home_items, totals.remaining, totals.remaining),
+                        lists,
+                    ),
+                    Modifier.padding(horizontal = 36.dp),
+                    style = appText(15f, colors.textSecondary),
+                )
+            }
+        ClearlistStyle.LEDGER ->
+            Row(
+                Modifier
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AnimatedContent(
+                    totals.remaining,
+                    Modifier.alignByBaseline(),
+                    transitionSpec = {
+                        val up = targetState > initialState
+                        (
+                            slideInVertically(
+                                ClearlistMotion.snappy(),
+                            ) { if (up) it else -it } + fadeIn(ClearlistMotion.snappy())
+                        ) togetherWith
+                            (slideOutVertically(ClearlistMotion.snappy()) { if (up) -it else it } + fadeOut(ClearlistMotion.snappy()))
+                    },
+                    label = "open count",
+                ) { count ->
+                    BasicText("$count", style = numberText(72f, colors.text, FontWeight.Light).copy(letterSpacing = (-2).sp))
+                }
+                BasicText(
+                    stringResource(R.string.home_ledger_summary, itemWord, lists),
+                    Modifier.alignByBaseline(),
+                    style = appText(17f, colors.textSecondary),
+                )
+            }
+        ClearlistStyle.TINT ->
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(
+                    stringResource(com.mwbm.clearlist.core.designsystem.R.string.app_name),
+                    Modifier.semantics { heading() },
+                    style = appText(30f, colors.text, FontWeight.Bold).copy(letterSpacing = (-0.6).sp),
+                )
+                BasicText(
+                    stringResource(
+                        R.string.home_tint_summary,
+                        pluralStringResource(R.plurals.home_things, totals.remaining, totals.remaining),
+                        lists,
+                    ),
+                    style = appText(15f, colors.textSecondary),
+                )
+            }
+        ClearlistStyle.SOFT -> SoftHeader(totals, itemWord, lists, now)
+        ClearlistStyle.COMPACT ->
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { CompactQuickAdd(quickAdd) }
+    }
+}
+
+@Composable
+private fun SoftHeader(
+    totals: OpenTotals,
+    itemWord: String,
+    lists: String,
+    now: Instant,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val greeting =
+        when (Greeting.at(now.atZone(ZoneId.systemDefault()).hour)) {
+            Greeting.MORNING -> R.string.home_good_morning
+            Greeting.AFTERNOON -> R.string.home_good_afternoon
+            Greeting.EVENING -> R.string.home_good_evening
+            Greeting.NIGHT -> R.string.home_good_night
+        }
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(stringResource(greeting), style = appText(14f, colors.textSecondary))
+            BasicText(
+                stringResource(R.string.home_your_lists),
+                Modifier.semantics { heading() },
+                style = appText(28f, colors.text, FontWeight.Bold).copy(letterSpacing = (-0.5).sp),
+            )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.surface, RoundedCornerShape(tokens.metrics.cardRadius))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val count = AppFont.app(22f, FontWeight.Bold)
+            BasicText(
+                buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = count.fontFamily,
+                            fontWeight = count.fontWeight,
+                            fontSize = count.fontSize,
+                            color = colors.text,
+                        ),
+                    ) {
+                        append("${totals.remaining}")
+                    }
+                    append(" ")
+                    append(stringResource(R.string.home_summary, itemWord, lists))
+                },
+                Modifier.weight(1f),
+                style = appText(15f, colors.textSecondary),
+            )
+            Spacer(Modifier.width(8.dp))
+            Symbol(if (totals.remaining == 0) "checkmark.circle" else "cart", 19f, colors.accent)
+        }
+    }
+}
+
+/** Compact's quick add: the lists it can add to, the one it adds to now, and how to change it and add. */
+internal class QuickAddState(
+    val lists: List<ClearList>,
+    val target: ClearList?,
+    val onChooseList: (ClearList) -> Unit,
+    /** Adds the text to the list; false when nothing was added (the text stays). */
+    val onAdd: suspend (String, ClearList) -> Boolean,
+)
+
+/**
+ * Compact's field at the top of Lists (iOS `CompactQuickAdd`, ViewsHomeView.swift:1530-1603): type an item and it goes
+ * on the chosen list (the primary grocery list unless another is picked in the menu chip), with the success haptic,
+ * the field emptied and kept focused.
+ */
+@Composable
+private fun CompactQuickAdd(state: QuickAddState) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val haptics = rememberClearlistHaptics()
+    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    var text by rememberSaveable { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val target = state.target
+    val shape = RoundedCornerShape(tokens.metrics.fieldRadius)
+    val fieldStyle = appText(15f, colors.text)
+    val label = target?.let { stringResource(R.string.home_quick_add_to, it.name) } ?: stringResource(R.string.home_quick_add_label)
+
+    fun add() {
+        val list = target ?: return
+        if (text.isBlank()) return
+        val typed = text
+        scope.launch {
+            if (state.onAdd(typed, list)) {
+                haptics(ClearlistHaptic.SUCCESS)
+                text = ""
+                focus.requestFocus()
+            }
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(colors.addBar, shape)
+            .border(1.dp, colors.separator, shape)
+            .padding(start = 14.dp, end = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("plus", 15f, colors.accent)
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            textStyle = fieldStyle,
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = label },
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (text.isEmpty()) {
+                        BasicText(
+                            stringResource(R.string.home_quick_add),
+                            style = fieldStyle.copy(color = colors.textTertiary),
+                        )
+                    }
+                    field()
+                }
+            },
+        )
+        if (target != null) {
+            val chipLabel = stringResource(R.string.home_quick_add_list, target.name)
+            Box {
+                Row(
+                    Modifier
+                        .height(34.dp)
+                        .background(colors.field, RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { menuOpen = true }
+                        .semantics(mergeDescendants = true) { contentDescription = chipLabel }
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        target.name,
+                        style = appText(13f, colors.textSecondary, FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Symbol("chevron.down", 11f, colors.textSecondary)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    for (list in state.lists) {
+                        DropdownMenuItem(
+                            text = { Text(list.name) },
+                            onClick = {
+                                menuOpen = false
+                                state.onChooseList(list)
+                            },
+                            trailingIcon = if (list.id == target.id) ({ Symbol("checkmark", 15f, colors.text) }) else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

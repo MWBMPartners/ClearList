@@ -42,7 +42,16 @@ public object TravelParsing {
             ?.first
 
     /** Runs of letters and digits, each user-perceived character judged by its first code point (Swift `Character.isLetter`/`isNumber`). */
-    private fun wordRuns(text: String): List<String> {
+    private fun wordRuns(text: String): List<String> = runs(text, ::isLetterOrNumber)
+
+    /**
+     * The runs of user-perceived characters in [text] whose first code point is [kept], in order; any other character
+     * ends a run.
+     */
+    private inline fun runs(
+        text: String,
+        kept: (codePoint: Int) -> Boolean,
+    ): List<String> {
         val runs = mutableListOf<String>()
         val run = StringBuilder()
         val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
@@ -50,7 +59,7 @@ public object TravelParsing {
         var end = characters.next()
         while (end != BreakIterator.DONE) {
             val character = text.substring(start, end)
-            if (isLetterOrNumber(character.codePointAt(0))) {
+            if (kept(character.codePointAt(0))) {
                 run.append(character)
             } else if (run.isNotEmpty()) {
                 runs += run.toString()
@@ -168,6 +177,9 @@ public object TravelParsing {
             "round trip",
         )
 
+    /** Every airline, hotel and travel word, normalised once ([isTravelText] runs per calendar event). */
+    private val travelWords: List<String> = (airlineKeywords + hotelKeywords + travelKeywords).map { normalizedWords(it) }
+
     /** Airport codes and their cities; codes also mark text as travel. */
     private val airportCodeToCity =
         mapOf(
@@ -227,38 +239,24 @@ public object TravelParsing {
     /** Airport codes in [text], in order. Only capitals count, so "man" or "sin" in prose don't trigger a trip. */
     private fun airportCodes(text: String): List<String> = letterRuns(text).filter { it in airportCodeToCity }
 
-    private fun letterRuns(text: String): List<String> {
-        val runs = mutableListOf<String>()
-        val run = StringBuilder()
-        val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
-        var start = characters.first()
-        var end = characters.next()
-        while (end != BreakIterator.DONE) {
-            val character = text.substring(start, end)
-            if (Character.isLetter(character.codePointAt(0))) {
-                run.append(character)
-            } else if (run.isNotEmpty()) {
-                runs += run.toString()
-                run.clear()
-            }
-            start = end
-            end = characters.next()
-        }
-        if (run.isNotEmpty()) runs += run.toString()
-        return runs
-    }
+    /** Runs of letters, each user-perceived character judged by its first code point (Swift `Character.isLetter`). */
+    private fun letterRuns(text: String): List<String> = runs(text) { Character.isLetter(it) }
 
     private fun airportCities(text: String): List<String> = airportCodes(text).mapNotNull(airportCodeToCity::get)
 
     /** Calendar detection: any travel word, airline, hotel or airport code. [text] keeps its case for the code check. */
     public fun isTravelText(text: String): Boolean {
         val words = normalizedWords(text)
-        return (airlineKeywords + hotelKeywords + travelKeywords).any { containsPhrase(it, words) } || airportCities(text).isNotEmpty()
+        return travelWords.any { it in words } || airportCities(text).isNotEmpty()
     }
 
     /** Phrases naming where a trip goes; [destination] reads the place after them. */
     public val tripPhrases: List<String> =
         listOf("trip to ", "travel to ", "traveling to ", "travelling to ", "flying to ", "flight to ", "headed to ")
+
+    /** [tripPhrases] as case-insensitive patterns, compiled once (they're immutable and thread-safe). */
+    private val tripPhrasePatterns: List<Pattern> =
+        tripPhrases.map { Pattern.compile(Pattern.quote(it), Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE) }
 
     /** Travel words common in everyday shared text: they only back up another sign. */
     private val ambiguousKeywords = setOf("check-in", "check-out", "southwest", "headed to ")
@@ -290,13 +288,10 @@ public object TravelParsing {
      */
     public fun destination(text: String): String? {
         val matches =
-            tripPhrases
-                .mapNotNull { phrase ->
-                    Pattern
-                        .compile(
-                            Pattern.quote(phrase),
-                            Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE,
-                        ).matcher(text)
+            tripPhrasePatterns
+                .mapNotNull { pattern ->
+                    pattern
+                        .matcher(text)
                         .takeIf { it.find() }
                         ?.let {
                             it.start() to

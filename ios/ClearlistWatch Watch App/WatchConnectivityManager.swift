@@ -161,14 +161,6 @@ extension WatchConnectivityManager: WCSessionDelegate {
         }
     }
 
-    // Required on iOS but not watchOS
-    #if os(iOS)
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
-    nonisolated func sessionDidDeactivate(_ session: WCSession) {
-        session.activate()
-    }
-    #endif
-
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         guard session.isReachable else { return }
         Task { @MainActor in

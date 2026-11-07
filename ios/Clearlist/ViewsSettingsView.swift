@@ -135,7 +135,7 @@ struct SettingsView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .task { await loadiCloudStatus() }
@@ -233,7 +233,11 @@ struct SettingsView: View {
                     }
                     .padding()
                     .navigationTitle("Offline Recovery")
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showQueueRecoveryExport = false } } }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            BarButton("Done", systemImage: "checkmark") { showQueueRecoveryExport = false }
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $showDeleteAccountSheet) { DeleteAccountView() }
@@ -376,7 +380,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Style")
                 StylePicker(selection: Binding(get: { StyleStore.shared.style },
-                                               set: { StyleStore.shared.style = $0 }))
+                                               set: { StyleStore.shared.choose($0) }))
                 Text(StyleStore.shared.style.summary)
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)

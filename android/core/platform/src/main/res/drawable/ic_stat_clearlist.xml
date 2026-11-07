@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The status bar's icon: the app icon's card, tick and sparkle (drawable ic_launcher_monochrome), cropped to the glyph. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="60"
+    android:viewportHeight="60">
+    <group
+        android:translateX="-24"
+        android:translateY="-21">
+        <path
+            android:pathData="M35,34h38a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-38a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z"
+            android:strokeWidth="3.5"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M36,43m-3.2,0a3.2,3.2 0,1 0,6.4 0a3.2,3.2 0,1 0,-6.4 0M36,54m-3.2,0a3.2,3.2 0,1 0,6.4 0a3.2,3.2 0,1 0,-6.4 0M36,65m-3.2,0a3.2,3.2 0,1 0,6.4 0a3.2,3.2 0,1 0,-6.4 0" />
+        <path
+            android:pathData="M46,53L54,61L71,42"
+            android:strokeWidth="6"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M72.5,27Q73,30 76,30.5Q73,31 72.5,34Q72,31 69,30.5Q72,30 72.5,27z" />
+    </group>
+</vector>

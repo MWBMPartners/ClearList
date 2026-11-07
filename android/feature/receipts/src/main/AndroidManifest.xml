@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- "Scan Paper Receipt" (iOS NSCameraUsageDescription). Asked for at the tap, not at launch. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!--
+        No photo-library permission: a receipt or a list is picked one photo at a time with the system photo picker,
+        which needs none. iOS's Find Receipts in Photos, which reads the library itself, is iPhone-only (owner decision
+        2026-11-06, PLAN §6.3).
+    -->
+    <!--
+        Not required: without a camera the scanner offers the photo library and Files only, as iOS does. (CAMERA
+        alone would make Play require a back camera with autofocus.)
+    -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
+</manifest>

@@ -1,0 +1,667 @@
+package com.mwbm.clearlist
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.w3c.dom.Comment
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * The strings audit (M14b), over every module's `res/values/strings*.xml`:
+ * - each string is iOS's text, found in the Swift file its comment cites with a line (`ViewsHomeView.swift:280`),
+ *   unless it is one of [ANDROID_ONLY], each with its reason;
+ * - format arguments are numbered (`%1$s`), so a translation can reorder them;
+ * - no string is a piece meant to be joined to another (a leading or trailing space or separator);
+ * - a count iOS doesn't pluralise says so (`tools:ignore="PluralsCandidate"`), and a `<plurals>` has one and other
+ *   with the same arguments;
+ * - a string with nothing to translate (emoji, digits, the brand alone, a key's shape) is `translatable="false"`,
+ *   and only those are.
+ */
+class StringResourcesTest {
+    private val root = File(checkNotNull(System.getProperty("clearlist.androidRoot")))
+    private val ios = File(checkNotNull(System.getProperty("clearlist.iosSources")))
+
+    private val resources: List<StringResource> by lazy {
+        root
+            .walkTopDown()
+            .onEnter { it.name != "build" && !it.name.startsWith(".") }
+            .filter { it.isFile && it.parentFile?.name == "values" && it.name.startsWith("strings") && it.extension == "xml" }
+            .filter { it.path.contains("/src/main/res/values/") }
+            .sortedBy { it.path }
+            .flatMap(::read)
+            .toList()
+    }
+
+    /** The values of the Xcode project's `INFOPLIST_KEY_…` build settings, which Xcode writes into Info.plist at build. */
+    private val infoPlistSettings: Set<String> by lazy {
+        val project = File(checkNotNull(System.getProperty("clearlist.iosProject")), "project.pbxproj").readText()
+        Regex("""INFOPLIST_KEY_\w+ = "((?:[^"\\]|\\.)*)";""").findAll(project).map { it.groupValues[1].replace("\\\"", "\"") }.toSet()
+    }
+
+    private val swiftFiles: Map<String, File> by lazy {
+        // The app's own files first, so its Info.plist is the one cited (each extension and the Watch app has another).
+        listOf("Clearlist", "ClearlistShare", "ClearlistWidget", "ClearlistWatch Watch App")
+            .flatMap {
+                File(ios, it)
+                    .walkTopDown()
+                    .filter { file -> file.isFile }
+                    .sortedBy { file -> file.path }
+                    .toList()
+            }.plus(File(ios, "Clearlist.xcodeproj/project.pbxproj"))
+            .groupBy { it.name }
+            .mapValues { it.value.first() }
+    }
+
+    private val swiftTexts = mutableMapOf<String, String>()
+
+    /**
+     * A Swift file's code, its comment lines blanked (a string quoted in a comment isn't one the app shows) and its
+     * `\u{201C}` escapes written out.
+     */
+    private fun swift(name: String): String? =
+        swiftFiles[name]?.let { file ->
+            swiftTexts.getOrPut(name) {
+                file
+                    .readLines()
+                    .joinToString("\n") { line -> if (line.trimStart().startsWith("//")) "" else line }
+                    .replace(Regex("""\\u\{([0-9A-Fa-f]{1,6})\}""")) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+            }
+        }
+
+    @Test
+    fun `every module's strings were read`() {
+        val modules = resources.map { it.module }.toSet()
+        for (module in listOf("app", "core/designsystem", "core/platform", "feature/home", "feature/settings", "widget")) {
+            check(module in modules) { "$module's strings weren't found under $root" }
+        }
+        check(resources.size > 1000) { "only ${resources.size} strings" }
+    }
+
+    @Test
+    fun `every string is iOS's text, from the Swift file its comment cites`() {
+        val problems =
+            resources.filter { it.name !in ANDROID_ONLY }.mapNotNull { resource ->
+                val sources = resource.sources
+                when {
+                    !CITED_LINE.containsMatchIn(resource.comment) ->
+                        "${resource.where}: its comment cites no iOS file and line: \"${resource.comment.trim().take(80)}\""
+                    sources.isEmpty() -> "${resource.where}: its comment names no Swift file"
+                    sources.any { swift(it) == null } -> "${resource.where}: ${sources.filter { swift(it) == null }} isn't in ios/"
+                    !found(resource, sources) -> "${resource.where}: ${resource.values.first().quoted()} isn't in $sources"
+                    else -> null
+                }
+            }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    /**
+     * The words a screen shows or TalkBack reads come from strings.xml: no Android module sets them in Kotlin. (Text the
+     * JVM modules build, as iOS builds it in Swift, is listed in docs/LOCALISATION.md.)
+     */
+    @Test
+    fun `no screen sets its words in Kotlin`() {
+        val problems =
+            listOf("app", "widget", "core/designsystem", "core/platform")
+                .plus(File(root, "feature").listFiles().orEmpty().map { "feature/${it.name}" })
+                .map { File(root, "$it/src/main/kotlin") }
+                .filter { it.isDirectory }
+                .flatMap { dir -> dir.walkTopDown().filter { it.extension == "kt" }.toList() }
+                .flatMap { file ->
+                    val code = withoutComments(file.readText())
+                    WORDS_IN_KOTLIN
+                        .findAll(code)
+                        .mapNotNull { match ->
+                            val text = match.groupValues[1].replace(Regex("""\$\{[^}]*\}|\$\w+"""), "")
+                            if (text.none { it.isLetter() }) {
+                                null
+                            } else {
+                                "${file.relativeTo(
+                                    root,
+                                ).path}:${code.substring(0, match.range.first).count { it == '\n' } + 1}: ${match.value}"
+                            }
+                        }.toList()
+                }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    /**
+     * The phone app merges every module's resources into one table, one value per name, so two modules giving a name
+     * different words show one module's words on the other's screen (the share target read "Share List" for "Add to
+     * Clearlist", Analytics' Store Comparison "Store Locations"). The Wear OS app ships as an APK of its own.
+     */
+    @Test
+    fun `no two modules give one name different words`() {
+        val problems =
+            resources
+                .filter { it.module != "wear" }
+                .groupBy { it.kind to it.name }
+                .filterValues { same -> same.map { it.values }.distinct().size > 1 }
+                .map { (key, same) -> "${key.second}: " + same.joinToString(" / ") { "${it.module} ${it.values.first().quoted()}" } }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    @Test
+    fun `the Android-only strings are all the app's`() {
+        val names = resources.map { it.name }.toSet()
+        assertEquals(emptySet<String>(), ANDROID_ONLY.keys - names)
+    }
+
+    @Test
+    fun `format arguments are numbered`() {
+        val problems =
+            resources.flatMap { resource ->
+                resource.values.flatMap { value ->
+                    FORMAT
+                        .findAll(value)
+                        .filter { it.groupValues[1].isEmpty() }
+                        .map { "${resource.where}: ${it.value} in ${value.quoted()}" }
+                        .toList()
+                }
+            }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    @Test
+    fun `no string is a piece to be joined to another`() {
+        val problems =
+            resources.filter { it.name !in SET_BESIDE_ANOTHER }.flatMap { resource ->
+                resource.values
+                    .filter { value ->
+                        value.length > 1 &&
+                            (value.first().isWhitespace() || value.last().isWhitespace() || value.startsWith("·") || value.startsWith(","))
+                    }.map { "${resource.where}: ${it.quoted()}" }
+            }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    @Test
+    fun `a count is pluralised, or marked as one iOS doesn't pluralise`() {
+        val problems =
+            resources.filter { it.kind == "string" && "PluralsCandidate" !in it.ignore }.mapNotNull { resource ->
+                val value = resource.values.single()
+                COUNT_BEFORE_WORD.find(value)?.let { "${resource.where}: ${value.quoted()} counts \"${it.value}\"" }
+            }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    @Test
+    fun `plurals have one and other, with the same arguments`() {
+        val problems =
+            resources.filter { it.kind == "plurals" }.mapNotNull { resource ->
+                val forms = resource.quantities
+                val arguments = forms.values.map { value -> FORMAT.findAll(value).map { it.value }.toSortedSet() }.toSet()
+                when {
+                    forms.keys != setOf("one", "other") -> "${resource.where}: quantities ${forms.keys}"
+                    arguments.size != 1 -> "${resource.where}: arguments differ: $arguments"
+                    else -> null
+                }
+            }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    @Test
+    fun `strings with nothing to translate are marked untranslatable, and only those`() {
+        val problems =
+            resources.mapNotNull { resource ->
+                val nothing = resource.values.all { it.nothingToTranslate() || it in BRAND } || resource.name in UNTRANSLATABLE
+                when {
+                    nothing && resource.translatable -> "${resource.where}: ${resource.values.first().quoted()} has nothing to translate"
+                    !nothing && !resource.translatable -> "${resource.where}: ${resource.values.first().quoted()} is marked untranslatable"
+                    else -> null
+                }
+            }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    private fun found(
+        resource: StringResource,
+        sources: List<String>,
+    ): Boolean {
+        ASSEMBLED[resource.name]?.let { swiftText -> return sources.any { swift(it)!!.contains(swiftText) } }
+
+        // A Swift string literal, or an Info.plist `<string>` (the permission prompts' words), which Xcode may keep as the
+        // target's `INFOPLIST_KEY_…` build settings instead.
+        fun inSources(value: String) =
+            sources.any { source ->
+                if (source.endsWith(
+                        ".plist",
+                    )
+                ) {
+                    swift(source)!!.contains(">$value<") || infoPlistSettings.contains(value)
+                } else {
+                    swiftLiteral(value).containsMatchIn(swift(source)!!)
+                }
+            }
+        return when (resource.kind) {
+            "string-array" -> resource.values.all(::inSources)
+            "plurals" -> resource.values.any(::inSources) || pluralFound(resource, sources)
+            else -> inSources(resource.values.single())
+        }
+    }
+
+    /** A `<plurals>` whose forms iOS writes as one, the count's ending chosen inline (`item\(n == 1 ? "" : "s")`). */
+    private fun pluralFound(
+        resource: StringResource,
+        sources: List<String>,
+    ): Boolean {
+        val one = resource.quantities["one"] ?: return false
+        val other = resource.quantities["other"] ?: return false
+        val prefix = one.commonPrefixWith(other)
+        val suffix = one.removePrefix(prefix).commonSuffixWith(other.removePrefix(prefix))
+        val pattern = Regex(QUOTE + swiftPattern(prefix).pattern + "[^\\n]{0,160}?" + swiftPattern(suffix).pattern + QUOTE)
+        if (sources.any { pattern.containsMatchIn(swift(it)!!) }) return true
+        // Or the noun chosen whole: `"\(n) \(n == 1 ? "item" : "items")"`.
+        val before = prefix.substring(0, prefix.lastIndexOf(' ') + 1)
+        val rest = one.removePrefix(before).commonSuffixWith(other.removePrefix(before))
+        val after = rest.substring(rest.indexOfFirst { !it.isLetter() }.let { if (it < 0) rest.length else it })
+        val singular = one.removePrefix(before).removeSuffix(after)
+        val plural = other.removePrefix(before).removeSuffix(after)
+        if (' ' in singular || ' ' in plural) return false
+        val ternary =
+            Regex(
+                QUOTE + swiftPattern(before).pattern + """\\\([^\n]*?"""" + Regex.escape(singular) + """"\s*:\s*"""" +
+                    Regex.escape(plural) + """"\)""" + swiftPattern(after).pattern + QUOTE,
+            )
+        return sources.any { ternary.containsMatchIn(swift(it)!!) }
+    }
+
+    private fun read(file: File): Sequence<StringResource> {
+        val document =
+            DocumentBuilderFactory
+                .newInstance()
+                .apply { isNamespaceAware = true }
+                .newDocumentBuilder()
+                .parse(file)
+        val module = file.relativeTo(root).path.substringBefore("/src/main/")
+        // The comment over a group of strings, and the Swift file the last comment naming one was about, its first
+        // (for a `:308` in a comment after it).
+        var comment = ""
+        var lastFile: String? = null
+        var sources = emptyList<String>()
+        val out = mutableListOf<StringResource>()
+        val nodes = document.documentElement.childNodes
+        for (index in 0 until nodes.length) {
+            val node = nodes.item(index)
+            if (node is Comment) {
+                comment = node.nodeValue
+                val named = SOURCE_FILE.findAll(comment).map { it.value }.toList()
+                sources = named.ifEmpty { listOfNotNull(lastFile.takeIf { CITED_LINE.containsMatchIn(comment) }) }
+                named.firstOrNull()?.let { lastFile = it }
+                continue
+            }
+            if (node !is Element || node.tagName !in setOf("string", "plurals", "string-array")) continue
+            val quantities =
+                if (node.tagName == "plurals") node.items().associate { it.getAttribute("quantity") to android(it) } else emptyMap()
+            val values =
+                when (node.tagName) {
+                    "string" -> listOf(android(node))
+                    "plurals" -> quantities.values.toList()
+                    else -> node.items().map(::android)
+                }
+            out +=
+                StringResource(
+                    module = module,
+                    file = file.relativeTo(root).path,
+                    name = node.getAttribute("name"),
+                    kind = node.tagName,
+                    values = values,
+                    quantities = quantities,
+                    comment = comment,
+                    sources = sources,
+                    translatable = node.getAttribute("translatable") != "false",
+                    ignore = node.getAttributeNS(TOOLS, "ignore"),
+                )
+        }
+        return out.asSequence()
+    }
+
+    private fun Element.items(): List<Element> {
+        val children = childNodes
+        return (0 until children.length).map(children::item).filterIsInstance<Element>().filter { it.tagName == "item" }
+    }
+
+    data class StringResource(
+        val module: String,
+        val file: String,
+        val name: String,
+        val kind: String,
+        val values: List<String>,
+        val quantities: Map<String, String>,
+        val comment: String,
+        val sources: List<String>,
+        val translatable: Boolean,
+        val ignore: String,
+    ) {
+        val where: String get() = "$file $name"
+    }
+
+    private companion object {
+        const val TOOLS = "http://schemas.android.com/tools"
+
+        /** A file of the iOS app a comment cites. */
+        val SOURCE_FILE = Regex("""[A-Za-z][\w+-]*\.(?:swift|plist|pbxproj)""")
+
+        /** A cited line: `ViewsHomeView.swift:280`, or `:308` after a file named earlier. */
+        val CITED_LINE = Regex("""(?:\.(?:swift|plist|pbxproj)|\s|\(|,):\d+""")
+
+        /** An Android format specifier; group 1 is its position (`1$`), empty when it isn't numbered. */
+        val FORMAT = Regex("""%(\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfxXc]""")
+
+        /** A literal given as a text to show or a label for TalkBack: group 1 is its text. */
+        val WORDS_IN_KOTLIN =
+            Regex(
+                """(?:\b(?:BasicText|Text)\(\s*(?:text\s*=\s*)?|""" +
+                    """\b(?:contentDescription|stateDescription|onClickLabel|paneTitle)\s*=\s*|""" +
+                    """\bCustomAccessibilityAction\(\s*(?:label\s*=\s*)?)"((?:[^"\\\n]|\\.)*)"""",
+            )
+
+        /** A number followed by a word: "%1$d items", which lint's PluralsCandidate looks for too. */
+        val COUNT_BEFORE_WORD = Regex("""%\d+\${'$'}d\s+\p{L}+""")
+
+        /**
+         * Texts iOS sets as views of their own beside another, the gap or separator in the text (not strings joined to
+         * another): Ledger's "Suggested: " before its suggestion links (ViewsComponentsQuickAddChips.swift:48), and
+         * Analytics' "· Tesco" and "· Every 7d" after a name (ViewsAnalyticsView.swift:1032, :1475), and an item row's
+         * due date and note beside who's getting it (ViewsComponentsItemRow.swift:167, :181).
+         */
+        val SET_BESIDE_ANOTHER =
+            setOf("chips_suggested", "household_store", "frequency_every", "item_due_beside_person", "item_note_beside_due")
+
+        /**
+         * Strings iOS builds rather than writes whole, each with the Swift that builds it, found in the file cited:
+         * Android has one string a translation can reorder where iOS joins pieces, and TalkBack's own "Double-tap to"
+         * starts what VoiceOver's hints spell out.
+         */
+        val ASSEMBLED: Map<String, String> =
+            mapOf(
+                // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:309).
+                "checkbox_action_collect" to "\"Double-tap to mark collected\"",
+                "checkbox_action_uncollect" to "\"Double-tap to mark not collected\"",
+                // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
+                "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
+                "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
+                "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",
+                // Home's headers, each count's noun worded inline (ViewsHomeView.swift:706-748).
+                "home_summary" to "\"\\(totals.remaining) \\(itemWord) to get across \\(totals.lists) \\(listWord)\"",
+                "home_ledger_summary" to "\"\\(itemWord) to get\\nacross \\(totals.lists) \\(listWord)\"",
+                "home_tint_summary" to
+                    "\"\\(totals.remaining) \\(totals.remaining == 1 ? \"thing\" : \"things\") left across \\(totals.lists) \\(listWord)\"",
+                "home_things" to "totals.remaining == 1 ? \"thing\" : \"things\"",
+                "home_items" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
+                "home_item_word" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
+                "home_lists" to "let listWord = totals.lists == 1 ? \"list\" : \"lists\"",
+                // A Home row's line, iOS's suffixes as parts (ViewsComponentsListCard.swift:251-271).
+                "home_row_join" to "\" · \\(yours) yours\"",
+                "home_yours" to "\" · \\(yours) yours\"",
+                "home_with_member" to "\" · with \\($0)\"",
+                "home_shared_part" to "\" · shared\"",
+                "home_to_do_count" to "case .todo: return \"to do\"",
+                "home_left_count" to "case .general: return \"left\"",
+                "home_ledger_shared" to "(isShared ? \"Shared · \" : \"\") + list.updatedAt.relativeFormatted",
+                "archive_count" to "\"\\(archived.count) archived \\(archived.count == 1 ? \"list\" : \"lists\")\"",
+                "review_need_review" to
+                    "\"\\(reviewCount) item\\(reviewCount == 1 ? \"\" : \"s\") need\\(reviewCount == 1 ? \"s\" : \"\") review\"",
+                "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"member\")?\"",
+                // An item row's note (ViewsComponentsItemRow.swift:181) and a people chip's spoken label (ViewsListDetailView.swift:2093).
+                "item_note" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
+                "item_note_beside_due" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
+                "filter_chip_leader" to "replacingOccurrences(of: \"👑 \", with: \"Leader, \")",
+                "filter_chip_stars" to "replacingOccurrences(of: \"⭐️\", with: \"stars \")",
+                "share_redirected" to
+                    "from Siri or the Share sheet went to \\(fallback.name): the list \\(redirectedCount == 1 ? \"it was\" : \"they were\") sent to was deleted, archived or is read-only.\"",
+                // The scanners' camera notice, finished with the barcode scanner's purpose (ViewsComponentsScannerCamera.swift:40-42,
+                // ViewsBarcodeScannerSheet.swift:78; BarcodeScannerTest reads each in full).
+                "barcode_denied_message" to "\"Allow camera access in Settings to \\(purpose).\"",
+                "barcode_restricted_message" to "\"Camera access is restricted on this device, so you can’t \\(purpose) here.\"",
+                "barcode_unavailable_message" to "\"This device has no camera to \\(purpose).\"",
+            )
+
+        /** The brand, alone in a string, isn't translated; iOS writes it both ways. */
+        val BRAND = setOf("Clearlist", "ClearList")
+
+        /** Other strings with letters that aren't translated: an API key's shape. */
+        val UNTRANSLATABLE = setOf("settings_key_placeholder")
+
+        /**
+         * Strings iOS doesn't have, each with its reason: Android's names for Android's own things (its notification
+         * channels, Google Assistant where iOS has Siri, Google's sign-in, words iOS's system controls say for
+         * themselves), and owner decisions recorded in STATUS.md where they were made.
+         */
+        val ANDROID_ONLY: Map<String, String> =
+            mapOf(
+                // Words iOS's system controls say for themselves, which Android's own controls need from the app.
+                "sheet_grabber" to "A sheet's grabber, which UIKit's grabber labels itself for VoiceOver",
+                "sheet_expand" to "TalkBack's action on a sheet's grabber (UIKit's grabber offers its own)",
+                "archive_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "list_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "currency_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "currency_close_search" to "iOS 26's search field ends a search with its own button",
+                "share_cancel" to "iOS's confirmationDialog adds its own Cancel",
+                "stores_delete" to "iOS's onDelete swipe labels itself \"Delete\"",
+                "reorder_item" to "UIKit's reorder control reads \"Reorder\" and the row itself",
+                "mic_tip_symbol" to "VoiceOver reads the tip's mic from the SF Symbol itself",
+                "receipt_share" to "VoiceOver reads ShareLink's symbol itself",
+                "stores_add" to "VoiceOver reads the toolbar's plus as \"Add\" from the symbol",
+                "settings_name_saved" to "TalkBack's word for the tick after saving the name, a symbol iOS leaves unlabelled",
+                "ai_shortcuts_expanded" to "TalkBack's state for an expanded card (iOS's DisclosureGroup speaks its own)",
+                "chart_point" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
+                "chart_points" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
+                "chart_no_points" to "TalkBack's reading of a chart, where Swift Charts read each mark to VoiceOver themselves",
+                "review_price_up" to "TalkBack's words for a symbol iOS shows unlabelled",
+                "review_price_down" to "TalkBack's words for a symbol iOS shows unlabelled",
+                "review_needs_review" to "TalkBack's words for a symbol iOS shows unlabelled",
+                "credits_library_caption" to "Android's open-source notices in Credits (M12d)",
+                "app_name" to "The app's name, ClearList (owner decision 2026-11-06); iOS's product name is Clearlist",
+                "channel_reminders" to "Android notification channel (M13e): iOS has no per-kind notification settings",
+                "channel_shared_lists" to "Android notification channel (M13e)",
+                "channel_shopping" to "Android notification channel (M13e): iOS's Live Activity has none",
+                // iOS's words for iCloud, Siri and Apple Shortcuts, worded for Android (each an owner decision where made).
+                "settings_sign_out_message" to "Android wording: personal data stays on this device (iOS: \"…and iCloud\")",
+                "settings_account_footer" to "Android wording: iOS says \"belong to your device and iCloud\"",
+                "settings_resume_deletion_note" to "Android wording: iOS ends \"personal iCloud data remains available\"",
+                "settings_receipt_ai_footer" to
+                    "Android wording: \"on your phone\", \"stored encrypted on this device\" (iOS: iPhone, Keychain)",
+                "settings_ai_adding_items" to "Android wording: Assistant and shortcuts for Siri and Apple Shortcuts",
+                "settings_ai_footer_on" to "Android wording: Google Assistant and shortcuts for Siri and Apple Shortcuts",
+                "settings_ai_footer_off" to "Android wording: Google Assistant and shortcuts for Siri and Apple Shortcuts",
+                "ai_shortcuts_open_assistant" to "Android has no Shortcuts app (iOS: \"Open Shortcuts App\"), M12o owner decision",
+                "ai_shortcuts_share_data" to "The AI export made on demand (iOS's Shortcuts action returns it), M12o owner decision",
+                "ai_meal_step_1" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
+                "ai_meal_step_3" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
+                "ai_meal_step_4" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
+                "ai_meal_step_5" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
+                "ai_meal_step_6" to "AI Meal Planner's steps worded for Android's share sheet (M12o owner decision)",
+                "ai_export_step_2" to "The AI export's steps worded for Android (M12o owner decision)",
+                "ai_export_step_3" to "The AI export's steps worded for Android (M12o owner decision)",
+                "ai_export_step_5" to "The AI export's steps worded for Android (M12o owner decision)",
+                "ai_trip_step_1" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_trip_step_2" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_trip_step_3" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_trip_step_4" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_weekly_description" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_weekly_step_1" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_weekly_step_2" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_weekly_step_3" to "Android's launcher shortcut (M13c owner decision)",
+                "ai_budget_step_1" to "Google Assistant's phrases (M13c owner decision)",
+                "ai_budget_step_2" to "Google Assistant's phrases (M13c owner decision)",
+                "stores_alerts_off_message" to "Android wording: Android's \"Allow all the time\" for iOS's \"Always\"",
+                "stores_problem_needs_always" to "Android wording: Android's \"Allow all the time\" for iOS's \"Always\"",
+                "stores_background_title" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
+                "stores_background_message" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
+                "stores_background_continue" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
+                "stores_background_not_now" to "Google Play's background-location disclosure (M12i owner decision); iOS has none",
+                "watch_empty" to "Android wording: \"your phone\" for iOS's \"your iPhone\" (WatchHomeView.swift:71)",
+                "sheet_collapse" to "TalkBack's action on a sheet's grabber (iOS's sheets collapse by VoiceOver's own escape gesture)",
+                "channel_due_items" to "Android notification channel (M13e): iOS has no per-kind notification settings",
+                "channel_store_arrival" to "Android notification channel (M13e, M12i)",
+                "channel_reminders_description" to "Android notification channel's description (M13e owner decision)",
+                "channel_due_items_description" to "Android notification channel's description (M13e owner decision)",
+                "channel_shared_lists_description" to "Android notification channel's description (M13e owner decision)",
+                "channel_store_arrival_description" to "Android notification channel's description (M13e owner decision)",
+                "channel_shopping_description" to "Android notification channel's description (M13e owner decision)",
+                "ai_hint_analytics" to "Google Assistant for iOS's Siri (M12o owner decision)",
+                "ai_hint_list" to "Google Assistant for iOS's Siri (M12o owner decision)",
+                "auth_sign_in_with_google" to "Google's sign-in button text (its branding guidelines); Android signs in with Google only",
+                "delete_account_heading_google" to "Delete Account confirms with Google (M12e): iOS confirms with Apple only",
+                "delete_account_body_google" to "Delete Account confirms with Google (M12e), without iOS's iCloud",
+                "delete_account_continue_google" to "Google's branding guidelines' button text (M12e)",
+                "settings_delete_message_google" to "Delete Account confirms with Google (M12e), without iOS's iCloud",
+                "settings_privacy_policy" to "Play's User Data policy (M14d); iOS's About has no such row (owner step)",
+                "camera_take_picture" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
+                "camera_retake" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
+                "camera_use_photo" to "Android's camera screen is the app's own: iOS's UIImagePickerController's buttons",
+                "reorder_up" to "TalkBack's actions for moving a row (VoiceOver drags with its own gestures)",
+                "reorder_down" to "TalkBack's actions for moving a row (VoiceOver drags with its own gestures)",
+                "currency_clear" to "The search field's clear button, which iOS's searchable draws itself",
+                "home_search_clear" to "Home's search field's clear button, which iOS's searchable draws itself",
+                "settings_clear_key" to "The field's clear button, which iOS's text field draws itself",
+                "currency_no_results" to "iOS's ContentUnavailableView.search, the system's own words",
+                "currency_no_results_hint" to "iOS's ContentUnavailableView.search, the system's own words",
+                "ai_shortcuts_collapsed" to "TalkBack's state for a collapsed card (iOS's DisclosureGroup speaks its own)",
+                "credits_built_with" to "Android's frameworks in Credits (M12d)",
+                "credits_icons" to "Android's icons in Credits (M12d)",
+                "credits_ocr" to "Android's OCR in Credits (M12d)",
+                "credits_voice" to "Android's speech recognition in Credits (M12d)",
+                "credits_live_updates" to "Android's ongoing notifications in Credits (M12d)",
+                "credits_licenses" to "Android's open-source notices in Credits (M12d)",
+                "credits_libraries" to "Android's open-source notices in Credits (M12d)",
+            )
+    }
+}
+
+/** A resource's text as Android shows it: surrounding quotes and escapes resolved, unquoted spaces collapsed. */
+private fun android(node: Node): String {
+    val raw = node.textContent
+    val text =
+        if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+            raw.substring(1, raw.length - 1)
+        } else {
+            raw.trim().replace(Regex("\\s+"), " ")
+        }
+    val out = StringBuilder()
+    var index = 0
+    while (index < text.length) {
+        val char = text[index]
+        if (char == '\\' && index + 1 < text.length) {
+            when (val next = text[index + 1]) {
+                'n' -> out.append('\n')
+                't' -> out.append('\t')
+                'u' -> {
+                    out.append(text.substring(index + 2, index + 6).toInt(16).toChar())
+                    index += 4
+                }
+                else -> out.append(next)
+            }
+            index += 2
+        } else {
+            out.append(char)
+            index++
+        }
+    }
+    return out.toString()
+}
+
+/** [text] as Swift writes it in a string literal: `\"` for a quote, `\n` for a new line, `\(…)` for each argument. */
+private fun swiftPattern(text: String): Regex {
+    val pattern = StringBuilder()
+    var last = 0
+
+    fun literal(part: String) {
+        // Runs of plain text are escaped whole, so an emoji's two UTF-16 halves stay one code point.
+        val run = StringBuilder()
+
+        fun flush() {
+            if (run.isNotEmpty()) pattern.append(Regex.escape(run.toString()))
+            run.clear()
+        }
+        for (char in part) {
+            when (char) {
+                '"' -> {
+                    flush()
+                    pattern.append("\\\\?\"")
+                }
+                '\n' -> {
+                    flush()
+                    pattern.append("(?:\\\\n|\\n\\s*)")
+                }
+                else -> run.append(char)
+            }
+        }
+        flush()
+    }
+    for (match in SWIFT_ARGUMENT.findAll(text)) {
+        literal(text.substring(last, match.range.first))
+        if (match.value == "%%") literal("%") else pattern.append(INTERPOLATION)
+        last = match.range.last + 1
+    }
+    literal(text.substring(last))
+    return Regex(pattern.toString())
+}
+
+/** [text] as a whole Swift string literal, from its opening quote to its closing one. */
+private fun swiftLiteral(text: String) = Regex(QUOTE + swiftPattern(text).pattern + QUOTE)
+
+/** A quote that opens or closes a Swift string literal (not an escaped `\"` inside one). */
+private const val QUOTE = """(?<!\\)""""
+
+private val SWIFT_ARGUMENT = Regex("""%(\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfxXc]|%%""")
+
+/** Swift's string interpolation, with up to two levels of parentheses inside: `\(n)`, `\((total).asCurrency)`. */
+private const val INTERPOLATION = """\\\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\)"""
+
+private fun String.quoted() = "\"" + replace("\n", "\\n") + "\""
+
+/** Kotlin [code] without its comments, lines kept (a string's `//` stays: a comment starts outside one). */
+private fun withoutComments(code: String): String {
+    val out = StringBuilder()
+    var index = 0
+    var inString = false
+    while (index < code.length) {
+        val char = code[index]
+        when {
+            inString -> {
+                out.append(char)
+                if (char == '\\' && index + 1 < code.length) {
+                    out.append(code[index + 1])
+                    index++
+                } else if (char == '"') {
+                    inString = false
+                }
+            }
+            code.startsWith("//", index) -> {
+                while (index < code.length && code[index] != '\n') index++
+                continue
+            }
+            code.startsWith("/*", index) -> {
+                val end = code.indexOf("*/", index + 2).let { if (it < 0) code.length else it + 2 }
+                out.append(code.substring(index, end).filter { it == '\n' })
+                index = end
+                continue
+            }
+            // A character literal, '"' or '\'' among them.
+            char == '\'' -> {
+                val end = if (code.getOrNull(index + 1) == '\\') code.indexOf('\'', index + 3) else code.indexOf('\'', index + 2)
+                val stop = if (end < 0 || end - index > 8) index + 1 else end + 1
+                out.append(code, index, stop)
+                index = stop
+                continue
+            }
+            else -> {
+                if (char == '"') inString = true
+                out.append(char)
+            }
+        }
+        index++
+    }
+    return out.toString()
+}
+
+/**
+ * Nothing a translation would change: emoji, digits and symbols. Arguments with punctuation ("%1$s · %2$s", "%1$s%%")
+ * stay translatable, as a language may order them or set its percent sign apart.
+ */
+private fun String.nothingToTranslate() = isNotEmpty() && none { it.isLetter() } && !contains('%')

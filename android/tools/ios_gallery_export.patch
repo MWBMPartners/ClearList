@@ -1,0 +1,60 @@
+diff -ru a/ios/Clearlist/ContentView.swift b/ios/Clearlist/ContentView.swift
+--- a/ios/Clearlist/ContentView.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/ContentView.swift	2026-10-29 16:17:20
+@@ -82,7 +82,7 @@
+             RememberedEmoji.shared.reload(from: modelContext)
+             #if DEBUG
+             StyleGallery.seedIfNeeded(in: modelContext)
+-            if StyleGallery.screen == "analytics" { selectedTab = 1 }
++            if StyleGallery.screen == "analytics" || StyleGallery.isExport { selectedTab = 1 }
+             #endif
+             activateAccountData(reportingFailure: true)
+             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 16:17:22
+@@ -24,6 +24,9 @@
+         return arguments[index + 1]
+     }()
+ 
++    /// The Export Data sheet's states (`export`, `export-preparing`, `export-failed`), opened over Analytics.
++    static var isExport: Bool { screen?.hasPrefix("export") == true }
++
+     static let lovedName = "Things to do with the LOML"
+     static let groceriesName = "Groceries"
+ 
+diff -ru a/ios/Clearlist/ViewsAnalyticsView.swift b/ios/Clearlist/ViewsAnalyticsView.swift
+--- a/ios/Clearlist/ViewsAnalyticsView.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/ViewsAnalyticsView.swift	2026-10-29 16:17:25
+@@ -127,6 +127,9 @@
+         .sheet(isPresented: $showExportSheet) {
+             ExportSheet()
+         }
++        #if DEBUG
++        .task { if StyleGallery.isExport { showExportSheet = true } }
++        #endif
+         .task(id: sectionKey) { refreshSection(sectionKey) }
+         .task(id: seriesKey) { refreshSeries(seriesKey) }
+         .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
+diff -ru a/ios/Clearlist/ViewsExportSheet.swift b/ios/Clearlist/ViewsExportSheet.swift
+--- a/ios/Clearlist/ViewsExportSheet.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/ViewsExportSheet.swift	2026-10-29 16:17:28
+@@ -89,6 +89,18 @@
+             } message: {
+                 Text(exportError ?? "")
+             }
++            #if DEBUG
++            .task {
++                // The gallery's other states: mid-export, or the write failing (once the sheet is up, for the alert).
++                switch StyleGallery.screen {
++                case "export-preparing": isExporting = true
++                case "export-failed":
++                    try? await Task.sleep(for: .milliseconds(800))
++                    exportError = "The export file couldn't be written. write failed: ENOSPC (No space left on device)"
++                default: break
++                }
++            }
++            #endif
+             #if canImport(UIKit)
+             .sheet(isPresented: $showShareSheet) {
+                 if let url = exportedURL {

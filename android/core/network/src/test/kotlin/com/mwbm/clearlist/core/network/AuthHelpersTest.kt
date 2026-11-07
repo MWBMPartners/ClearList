@@ -126,7 +126,7 @@ class AuthHelpersTest {
     @Test
     fun `saved sessions round-trip, damaged ones read as signed out, and tokens never print`() {
         val session = SupabaseSession("secret-access", "secret-refresh", 1_800_000_000, "USER-A")
-        val proof = AccountDeletionAttempt("user-a", "secret-bearer", "secret-code", "secret-token", "n".repeat(16), IdTokenProvider.GOOGLE)
+        val proof = AccountDeletionAttempt("user-a", "secret-bearer", "secret-token", "n".repeat(16))
         val state = PersistedAuthState(session, proof)
         assertEquals(state, SessionStore.decode(SessionStore.encode(state)))
         assertEquals(2, state.version)

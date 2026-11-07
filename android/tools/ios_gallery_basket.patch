@@ -1,0 +1,275 @@
+diff -ru a/ios/Clearlist/ContentView.swift b/ios/Clearlist/ContentView.swift
+--- a/ios/Clearlist/ContentView.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/ContentView.swift	2026-10-29 20:59:34
+@@ -82,7 +82,7 @@
+             RememberedEmoji.shared.reload(from: modelContext)
+             #if DEBUG
+             StyleGallery.seedIfNeeded(in: modelContext)
+-            if StyleGallery.screen == "analytics" { selectedTab = 1 }
++            if StyleGallery.screen == "analytics" || BasketGallery.isOn { selectedTab = 1 }
+             #endif
+             activateAccountData(reportingFailure: true)
+             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 20:59:32
+@@ -30,6 +30,8 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        // The Basket Tracker's screens store their own receipts and baskets on every launch, after the lists.
++        defer { if BasketGallery.isOn { BasketGallery.store(in: context) } }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -90,6 +92,104 @@
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
++    }
++}
++
++/// The Basket Tracker gallery (`-ClearlistGallery basket|basket-empty|basket-create|basket-create-template|
++/// basket-create-search|basket-detail|basket-detail-bottom|basket-detail-trend|basket-delete|basket-overview`), for
++/// reference screenshots only: each launch deletes every receipt and basket and stores four receipts, paid
++/// Contactless, and (but for `basket-empty`) two baskets, Weekly Essentials and Party, over the Analytics tab.
++enum BasketGallery {
++    static var isOn: Bool { StyleGallery.screen?.hasPrefix("basket") == true }
++
++    /// Every screen but the overview pushes the tracker, as the overview's Basket Tracker card does.
++    static var pushesTracker: Bool { isOn && StyleGallery.screen != "basket-overview" }
++
++    private struct Shop {
++        let store: String
++        let date: String
++        let lines: [(name: String, quantity: Int, unitPrice: Double)]
++    }
++
++    /// Newest first: a like-for-like basket of 7 items from 18 Aug, the 3M period's halves split on 22 Sep.
++    private static let shops = [
++        Shop(store: "Tesco", date: "2026-10-27T12:00:00Z", lines: [
++            ("Milk", 1, 1.55), ("Bread", 1, 1.40), ("Eggs", 1, 2.40), ("Butter", 1, 2.10), ("Chicken", 1, 4.75),
++            ("Rice", 1, 1.60), ("Pasta", 2, 0.95), ("Bananas", 1, 0.95), ("Onions", 1, 0.89), ("Potatoes", 1, 1.20),
++            ("Clubcard Price", 1, -0.50),
++        ]),
++        Shop(store: "Sainsbury's", date: "2026-10-13T12:00:00Z", lines: [
++            ("Milk", 1, 1.45), ("Bread", 1, 1.35), ("Eggs", 1, 2.30), ("Chicken", 1, 4.50), ("Pasta", 1, 0.85),
++            ("Bananas", 1, 1.00), ("Orange Juice", 1, 1.85),
++        ]),
++        Shop(store: "Tesco", date: "2026-09-15T12:00:00Z", lines: [
++            ("Milk", 1, 1.35), ("Bread", 1, 1.30), ("Eggs", 1, 2.20), ("Butter", 1, 1.99), ("Chicken", 1, 4.40),
++            ("Rice", 1, 1.95), ("Pasta", 1, 0.90), ("Onions", 1, 0.85), ("Potatoes", 1, 1.10),
++        ]),
++        Shop(store: "Aldi", date: "2026-08-18T12:00:00Z", lines: [
++            ("Milk", 1, 1.25), ("Bread", 1, 1.20), ("Eggs", 1, 2.10), ("Butter", 1, 1.89), ("Rice", 1, 1.85),
++            ("Bananas", 1, 0.90), ("Potatoes", 1, 1.05),
++        ]),
++    ]
++
++    private struct Basket {
++        let name: String
++        let emoji: String
++        let createdAt: String
++        let items: [(name: String, emoji: String)]
++    }
++
++    static let weeklyEssentialsName = "Weekly Essentials"
++    static let partyName = "Party"
++
++    private static let baskets = [
++        Basket(name: weeklyEssentialsName, emoji: "🛒", createdAt: "2026-10-20T12:00:00Z",
++               items: TrackedBasket.weeklyEssentialsItems),
++        Basket(name: partyName, emoji: "🎉", createdAt: "2026-10-01T12:00:00Z",
++               items: [("crisps", "🍟"), ("lemonade", "🍋")]),
++    ]
++
++    private static func date(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso) ?? .now }
++
++    /// Replaces every stored receipt and basket with the gallery's, so nothing carries over from another launch.
++    static func store(in context: ModelContext) {
++        for receipt in (try? context.fetch(FetchDescriptor<Receipt>())) ?? [] { context.delete(receipt) }
++        for basket in (try? context.fetch(FetchDescriptor<TrackedBasket>())) ?? [] { context.delete(basket) }
++        for item in (try? context.fetch(FetchDescriptor<TrackedBasketItem>())) ?? [] { context.delete(item) }
++        for shop in shops {
++            let items = shop.lines.map { line in
++                let (emoji, category) = CustomEmojiService.resolve(line.name, custom: nil)
++                return ReceiptItem(name: line.name, normalizedName: ProductName.canonical(line.name), emoji: emoji,
++                                   category: category, quantity: line.quantity, unitPrice: line.unitPrice,
++                                   totalPrice: Double(line.quantity) * line.unitPrice)
++            }
++            let total = (items.reduce(0) { $0 + $1.totalPrice } * 100).rounded() / 100
++            let receipt = Receipt(storeName: shop.store, receiptDate: date(shop.date), total: total,
++                                  paymentMethod: "Contactless")
++            context.insert(receipt)
++            for item in items { context.insert(item) }
++            receipt.items = items
++        }
++        if StyleGallery.screen != "basket-empty" {
++            for seed in baskets {
++                let basket = TrackedBasket(name: seed.name, emoji: seed.emoji, createdAt: date(seed.createdAt))
++                context.insert(basket)
++                for item in seed.items {
++                    let tracked = TrackedBasketItem(normalizedItemName: ProductName.canonical(item.name),
++                                                    displayName: item.name, emoji: item.emoji)
++                    tracked.basket = basket
++                    context.insert(tracked)
++                }
++            }
++        }
++        try? context.save()
++    }
++
++    /// `items` in the order their basket was seeded (SwiftData keeps them in no order, which changes from launch
++    /// to launch).
++    static func seeded(_ items: [TrackedBasketItem]) -> [TrackedBasketItem] {
++        let order = baskets.flatMap { $0.items.map(\.name) }
++        return items.sorted { (order.firstIndex(of: $0.displayName) ?? .max) < (order.firstIndex(of: $1.displayName) ?? .max) }
+     }
+ }
+ #endif
+diff -ru a/ios/Clearlist/ViewsAnalyticsView.swift b/ios/Clearlist/ViewsAnalyticsView.swift
+--- a/ios/Clearlist/ViewsAnalyticsView.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/ViewsAnalyticsView.swift	2026-10-29 20:59:44
+@@ -32,6 +32,10 @@
+     @State private var snapshot = AnalyticsSnapshot()
+     @State private var itemLookup: ItemLookup?
+     @State private var saveRevision = 0
++    #if DEBUG
++    /// The style gallery's Basket Tracker screens push it, as the overview's card does (see `BasketGallery`).
++    @State private var galleryShowsBaskets = false
++    #endif
+     /// Observed so amounts redraw in a newly chosen currency; this tab stays alive while Settings changes it.
+     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
+ 
+@@ -127,6 +131,16 @@
+         .sheet(isPresented: $showExportSheet) {
+             ExportSheet()
+         }
++        #if DEBUG
++        .navigationDestination(isPresented: $galleryShowsBaskets) {
++            BasketTrackerView().styleTabBarVisibility()
++        }
++        .task {
++            guard BasketGallery.pushesTracker else { return }
++            try? await Task.sleep(for: .milliseconds(600))
++            galleryShowsBaskets = true
++        }
++        #endif
+         .task(id: sectionKey) { refreshSection(sectionKey) }
+         .task(id: seriesKey) { refreshSeries(seriesKey) }
+         .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
+diff -ru a/ios/Clearlist/ViewsBasketTrackerView.swift b/ios/Clearlist/ViewsBasketTrackerView.swift
+--- a/ios/Clearlist/ViewsBasketTrackerView.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/ViewsBasketTrackerView.swift	2026-10-29 21:06:10
+@@ -77,6 +77,20 @@
+         .navigationDestination(item: $selectedBasket) { basket in
+             BasketDetailView(basket: basket).styleTabBarVisibility()
+         }
++        #if DEBUG
++        .task {
++            // The gallery's states over the list, once its push has finished (see `BasketGallery`).
++            try? await Task.sleep(for: .milliseconds(700))
++            let weekly = baskets.first { $0.name == BasketGallery.weeklyEssentialsName }
++            switch StyleGallery.screen {
++            case "basket-create", "basket-create-template", "basket-create-search": showCreateSheet = true
++            case "basket-detail", "basket-detail-bottom": selectedBasket = weekly
++            case "basket-detail-trend": selectedBasket = baskets.first { $0.name == BasketGallery.partyName }
++            case "basket-delete": basketToDelete = weekly
++            default: break
++            }
++        }
++        #endif
+     }
+ 
+     // MARK: Basket List
+@@ -271,6 +285,17 @@
+             }
+             .styledList()
+             .task { receiptItemNames = loadReceiptItemNames() }
++            #if DEBUG
++            .task {
++                // The gallery's other states, once the sheet is up (see `BasketGallery`).
++                try? await Task.sleep(for: .milliseconds(500))
++                switch StyleGallery.screen {
++                case "basket-create-template": loadWeeklyEssentials()
++                case "basket-create-search": searchText = "mi"
++                default: break
++                }
++            }
++            #endif
+             .navigationTitle("Create Basket")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+@@ -355,6 +380,10 @@
+     @Environment(\.modelContext) private var modelContext
+     @Query(sort: \Receipt.receiptDate) private var receipts: [Receipt]
+     @State private var selectedPeriod: TimePeriod = .threeMonths
++    #if DEBUG
++    /// Where the style gallery scrolls the detail to (see `BasketGallery`).
++    @State private var galleryScrollPosition = ScrollPosition(edge: .top)
++    #endif
+ 
+     private let accentColor = AppTheme.brand
+ 
+@@ -386,6 +415,18 @@
+             .padding(.top, 8)
+         }
+         .background(Theme.current.canvas)
++        #if DEBUG
++        .scrollPosition($galleryScrollPosition)
++        .task {
++            // The gallery's `basket-detail-bottom`: scrolled to the foot, Highlights in view, once the cards are laid
++            // out (the stack is lazy, so an anchor set before then stops short).
++            guard StyleGallery.screen == "basket-detail-bottom" else { return }
++            try? await Task.sleep(for: .milliseconds(800))
++            galleryScrollPosition.scrollTo(edge: .bottom)
++            try? await Task.sleep(for: .milliseconds(300))
++            galleryScrollPosition.scrollTo(edge: .bottom)
++        }
++        #endif
+         .navigationTitle(basket.name)
+         #if canImport(UIKit)
+         .navigationBarTitleDisplayMode(.inline)
+@@ -506,12 +547,19 @@
+ 
+     private var itemsCard: some View {
+         let itemPrices = BasketCost.latestPrices(in: receipts.reversed())
++        #if DEBUG
++        // SwiftData keeps a basket's items in no order (it changes from launch to launch): the gallery shows them
++        // as seeded, so every screenshot matches.
++        let trackedItems = BasketGallery.isOn ? BasketGallery.seeded(basket.trackedItems) : basket.trackedItems
++        #else
++        let trackedItems = basket.trackedItems
++        #endif
+ 
+         return VStack(alignment: .leading, spacing: 12) {
+             Text("Items")
+                 .font(.app(size: 17, weight: .bold))
+ 
+-            ForEach(basket.trackedItems, id: \.persistentModelID) { item in
++            ForEach(trackedItems, id: \.persistentModelID) { item in
+                 HStack(spacing: 10) {
+                     Text(item.emoji)
+                         .font(.app(size: 24))
+@@ -537,7 +585,7 @@
+                             .foregroundStyle(.tertiary)
+                     }
+                 }
+-                if item !== basket.trackedItems.last {
++                if item !== trackedItems.last {
+                     Divider()
+                 }
+             }
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 21:00:11
+@@ -202,7 +202,8 @@
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+-            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
++            // `basket` pushes the tracker on Analytics instead, as its overview card does (see `BasketGallery`).
++            case "loyalty", "household", "stores", "aishortcuts", "receipts": galleryPage = GalleryPage(id: screen)
+             default: break
+             }
+         }

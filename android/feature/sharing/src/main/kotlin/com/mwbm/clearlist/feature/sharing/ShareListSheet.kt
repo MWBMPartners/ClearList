@@ -1,0 +1,975 @@
+package com.mwbm.clearlist.feature.sharing
+
+import android.content.ClipData
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Rgb
+import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.formCardColor
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.type.FontDesign
+import com.mwbm.clearlist.core.featureslogic.RelativeAge
+import com.mwbm.clearlist.core.featureslogic.RelativeNamed
+import com.mwbm.clearlist.core.model.Collaborator
+import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.OutgoingShare
+import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.feature.auth.SignInSheet
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * The Share List sheet's view model for one showing of it: it lives in a store of the sheet's own, cleared when the
+ * sheet leaves (iOS's sheet state goes with the sheet), and Hilt makes it for [listId].
+ */
+@Composable
+public fun shareListViewModel(listId: UUID): ShareListViewModel {
+    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Share List needs a ViewModelStoreOwner" }
+    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    return hiltViewModel<ShareListViewModel, ShareListViewModel.Factory>(owner, key = "share/$listId") { it.create(listId) }
+}
+
+/** A sheet's own view model store, made with its screen's factory and extras (Hilt's, from the back stack entry). */
+private class SheetViewModelStoreOwner(
+    private val parent: ViewModelStoreOwner,
+) : ViewModelStoreOwner,
+    HasDefaultViewModelProviderFactory {
+    override val viewModelStore: ViewModelStore = ViewModelStore()
+
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
+
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
+}
+
+/** What the sheet's controls do. */
+@Immutable
+public class ShareListActions(
+    public val setNewInviteRole: (InviteRole) -> Unit = {},
+    public val share: () -> Unit = {},
+    public val retry: () -> Unit = {},
+    public val createInvite: (InviteRole) -> Unit = {},
+    public val revoke: (ShareInvite) -> Unit = {},
+    /** The row's share button: the Android share sheet with the message and the link. */
+    public val send: (InviteRow) -> Unit = {},
+    /** The row's "Copy Link". */
+    public val copy: (InviteRow) -> Unit = {},
+    public val setRole: (ListShareMember, InviteRole) -> Unit = { _, _ -> },
+    public val remove: (ListShareMember) -> Unit = {},
+    public val stopSharing: () -> Unit = {},
+    public val leave: () -> Unit = {},
+    public val dismissAlert: () -> Unit = {},
+)
+
+/**
+ * Share List (iOS `ShareListSheet`, ViewsShareListSheet.swift) over the list's screen, at the medium and large detents
+ * with a grabber. Signed out, "Sign In" opens the sign-in sheet, which comes back to this list once signed in. Done, a
+ * drag, the dim or Back close it ([onDismiss], once it has slid away); Stop Sharing closes it too and the list stays
+ * open (under its new id); leaving the list, or the list going any other way, closes it and its screen ([onLeave]).
+ */
+@Composable
+public fun ShareListSheet(
+    viewModel: ShareListViewModel,
+    onDismiss: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    // The invite on its way out through the share sheet, held back from joining until shortly after it closes.
+    var sending by remember { mutableStateOf<OutgoingShare.Prepared?>(null) }
+    val shareSheet =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            sending?.let(viewModel::sendFinished)
+            sending = null
+        }
+    val listName = state.list?.name.orEmpty()
+    val message = stringResource(R.string.share_invite_message, listName)
+    val actions =
+        remember(viewModel, message) {
+            ShareListActions(
+                setNewInviteRole = viewModel::setNewInviteRole,
+                share = viewModel::share,
+                retry = viewModel::retry,
+                createInvite = viewModel::createInvite,
+                revoke = viewModel::revoke,
+                send = { row ->
+                    // One share sheet at a time (iOS returns while its activity controller is up).
+                    if (sending == null) {
+                        viewModel.send(row, message)?.let { prepared ->
+                            sending = prepared
+                            val text = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prepared.text)
+                            shareSheet.launch(Intent.createChooser(text, null))
+                        }
+                    }
+                },
+                copy = { row ->
+                    row.link?.let { link -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(link, link))) } }
+                },
+                setRole = viewModel::setRole,
+                remove = viewModel::remove,
+                stopSharing = viewModel::stopSharing,
+                leave = viewModel::leave,
+                dismissAlert = viewModel::dismissAlert,
+            )
+        }
+    var signingIn by rememberSaveable { mutableStateOf(false) }
+    ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true })
+    // The sign-in sheet over this one (iOS `AuthView(returnToListID:)`); signing in rebuilds the app for the account.
+    val listId = state.list?.id
+    if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false }, returnToListId = listId)
+    DisplayNamePromptHost(viewModel.namePrompter)
+}
+
+/**
+ * The sheet showing [state]. [now] and [zone] say when invites expire and when activity happened (a clock that ticks
+ * each minute, by default); [initialDetent] opens it as screenshots need it.
+ */
+@Composable
+internal fun ShareListSheet(
+    state: ShareListState,
+    actions: ShareListActions,
+    onDismiss: () -> Unit,
+    onLeave: () -> Unit,
+    onSignIn: () -> Unit = {},
+    now: Instant? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+    initialDetent: SheetDetent = SheetDetent.Medium,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
+    val scope = rememberCoroutineScope()
+    val dismissed by rememberUpdatedState(onDismiss)
+    val left by rememberUpdatedState(onLeave)
+    var closed by remember { mutableStateOf(false) }
+    val finish: (leaving: Boolean) -> Unit = { leaving ->
+        if (!closed) {
+            closed = true
+            dismissed()
+            if (leaving) left()
+        }
+    }
+    val close: (leaving: Boolean) -> Unit = { leaving ->
+        scope.launch {
+            sheet.hide()
+            finish(leaving)
+        }
+    }
+    // The list has gone (left, deleted, removed elsewhere): the sheet and the list's screen go (iOS `dismiss(); onLeave()`).
+    LaunchedEffect(state.isGone) { if (state.isGone) close(true) }
+    LaunchedEffect(state.close) {
+        when (state.close) {
+            ShareListClose.DONE -> close(false)
+            ShareListClose.LEFT -> close(true)
+            null -> Unit
+        }
+    }
+    val time = now ?: tickingNow()
+    var confirmingStop by rememberSaveable { mutableStateOf(false) }
+    var confirmingLeave by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<ListShareMember?>(null) }
+    // Signed out the sheet is iOS 26's glass (no list behind it); the lists draw on the style's canvas (`styledList`).
+    val background = if (state.isSignedIn) colors.canvas else glassColor(sheet.currentDetent, tokens.darkMode)
+
+    LocalSheetWindow.current.Show(sheet, { finish(false) }, showsGrabber = true, containerColor = background) {
+        val inPlace = LocalSheetsInPlace.current
+        val insets =
+            if (inPlace !=
+                null
+            ) {
+                Modifier.padding(bottom = inPlace.bottomInset)
+            } else {
+                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+            }
+        Column(Modifier.fillMaxSize()) {
+            SheetBar(
+                stringResource(if (state.isShared) R.string.share_title_shared else R.string.share_title),
+                BAR_HEIGHT,
+                BAR_CENTRE,
+                trailing = {
+                    SheetButton(
+                        stringResource(R.string.share_done),
+                        appText(17f, colors.text, FontWeight.Normal),
+                    ) { close(false) }
+                },
+            )
+            val list = state.list
+            when {
+                !state.loaded || list == null -> Unit
+                !state.isSignedIn -> SignInPrompt(list.accentColorHex, onSignIn, Modifier.weight(1f))
+                else ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .then(insets)
+                            .padding(bottom = 32.dp),
+                    ) {
+                        if (!state.isShared) {
+                            NotSharedYet(state, actions)
+                        } else {
+                            SharedManagement(
+                                state,
+                                actions,
+                                time,
+                                zone,
+                                onRemove = { removing = it },
+                                onStopSharing = { confirmingStop = true },
+                                onLeave = { confirmingLeave = true },
+                            )
+                        }
+                    }
+            }
+        }
+    }
+
+    val listName = state.list?.name.orEmpty()
+    if (confirmingStop) {
+        Confirmation(
+            title = stringResource(R.string.share_stop_sharing_title, listName),
+            message = stringResource(R.string.share_stop_sharing_message),
+            action = stringResource(R.string.share_stop_sharing),
+            onConfirm = actions.stopSharing,
+            onDismiss = { confirmingStop = false },
+        )
+    }
+    if (confirmingLeave) {
+        Confirmation(
+            title = stringResource(R.string.share_leave_title, listName),
+            message = stringResource(R.string.share_leave_message),
+            action = stringResource(R.string.share_leave),
+            onConfirm = actions.leave,
+            onDismiss = { confirmingLeave = false },
+        )
+    }
+    removing?.let { member ->
+        Confirmation(
+            title =
+                member.displayName?.let { stringResource(R.string.share_remove_title, it) }
+                    ?: stringResource(R.string.share_remove_title_unnamed),
+            message = stringResource(R.string.share_remove_message),
+            action = stringResource(R.string.share_remove_from_list),
+            onConfirm = { actions.remove(member) },
+            onDismiss = { removing = null },
+        )
+    }
+    state.alert?.let { alert ->
+        AlertDialog(
+            onDismissRequest = actions.dismissAlert,
+            title = { Text(stringResource(R.string.share_error_title)) },
+            text = { Text(if (alert.revokeFailed) stringResource(R.string.share_revoke_failed, alert.message) else alert.message) },
+            confirmButton = { TextButton(actions.dismissAlert) { Text(stringResource(R.string.share_ok)) } },
+        )
+    }
+}
+
+/** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
+@Composable
+internal fun tickingNow(): Instant {
+    var now by remember { mutableStateOf(Clock.systemUTC().instant()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            now = Clock.systemUTC().instant()
+        }
+    }
+    return now
+}
+
+/** "Stop sharing …?", "Leave …?" and "Remove …?" (iOS confirmation dialogs): the step in red, and Cancel. */
+@Composable
+private fun Confirmation(
+    title: String,
+    message: String,
+    action: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val red = ClearlistTheme.tokens.system.red
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton({
+                onConfirm()
+                onDismiss()
+            }) { Text(action, color = red) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.share_cancel)) } },
+    )
+}
+
+// 1. Signed out
+
+/**
+ * "Sign in to share lists" (ViewsShareListSheet.swift:142-167): `person.2.circle` 56 in the list's colour, the title
+ * (20 bold rounded), the explanation, and "Sign In" in the brand colour, centred a little above the middle.
+ */
+@Composable
+private fun SignInPrompt(
+    accentHex: String,
+    onSignIn: () -> Unit,
+    modifier: Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Symbol("person.2.circle", 56f, tokens.listBaseColor(accentHex))
+        Spacer(Modifier.height(18.dp))
+        BasicText(
+            stringResource(R.string.share_sign_in_title),
+            style = appText(20f, colors.text, FontWeight.Bold, FontDesign.ROUNDED),
+        )
+        Spacer(Modifier.height(18.dp))
+        BasicText(
+            stringResource(R.string.share_sign_in_message),
+            Modifier.padding(horizontal = 32.dp),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(18.dp))
+        AccentButton(stringResource(R.string.share_sign_in), onSignIn, Modifier.padding(horizontal = 32.dp), color = tokens.brand)
+        Spacer(Modifier.weight(2f))
+    }
+}
+
+// 2. First share
+
+/**
+ * The list not shared yet (:171-215): "Shopping together" and its three promises, "New members can" (Add & check
+ * items, or View only), "Share This List" (a spinner while sharing), and what will be uploaded.
+ */
+@Composable
+private fun NotSharedYet(
+    state: ShareListState,
+    actions: ShareListActions,
+) {
+    val colors = ClearlistTheme.colors
+    GroupedSection(
+        header = stringResource(R.string.share_together),
+        first = true,
+        rows =
+            listOf { position ->
+                GroupedRow(position, vertical = ROW_PADDING + 1.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Promise("bolt.fill", stringResource(R.string.share_together_live))
+                        Promise("checkmark.circle", stringResource(R.string.share_together_checked))
+                        Promise("link", stringResource(R.string.share_together_links))
+                    }
+                }
+            },
+    )
+    val list = state.list ?: return
+    GroupedSection(
+        header = null,
+        first = false,
+        rows =
+            listOf(
+                { position -> RolePicker(position, state.newInviteRole, actions.setNewInviteRole) },
+                { position ->
+                    GroupedRow(
+                        position,
+                        Modifier.clickable(enabled = !state.isWorking, role = Role.Button, onClick = actions.share),
+                    ) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            if (state.isWorking) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Symbol("person.badge.plus", 16f, colors.text)
+                                    BasicText(
+                                        stringResource(R.string.share_this_list),
+                                        style = appText(16f, colors.text, FontWeight.SemiBold),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+            ),
+        footer = pluralStringResource(R.plurals.share_upload_footer, state.itemCount, list.name, state.itemCount),
+    )
+}
+
+/** One of "Shopping together"'s promises (a `Label` at 15). */
+@Composable
+private fun Promise(
+    symbol: String,
+    text: String,
+) {
+    val colors = ClearlistTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) { Symbol(symbol, 15f, colors.text) }
+        BasicText(text, style = appText(15f, colors.text))
+    }
+}
+
+/** "New members can" with the role chosen and iOS's up-down chevrons; a tap opens the two choices (a menu `Picker`). */
+@Composable
+private fun RolePicker(
+    position: RowPosition,
+    role: InviteRole,
+    onPick: (InviteRole) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.share_new_members_can)
+    val chosen = stringResource(if (role == InviteRole.VIEWER) R.string.share_role_view_only else R.string.share_role_add_check)
+    Box {
+        GroupedRow(
+            position,
+            Modifier
+                .clickable(role = Role.DropdownList) { open = true }
+                .semantics(mergeDescendants = true) { stateDescription = chosen },
+            separatorStart = CARD_PADDING,
+        ) {
+            BasicText(label, Modifier.weight(1f), style = appText(17f, colors.text))
+            BasicText(chosen, style = appText(17f, colors.text), maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Symbol("chevron.up.chevron.down", 13f, colors.text)
+        }
+        ContextMenu(
+            open,
+            onDismiss = { open = false },
+            entries =
+                listOf(
+                    MenuEntry(
+                        stringResource(R.string.share_role_add_check),
+                        null,
+                        checked = role == InviteRole.EDITOR,
+                    ) { onPick(InviteRole.EDITOR) },
+                    MenuEntry(
+                        stringResource(R.string.share_role_view_only),
+                        null,
+                        checked = role == InviteRole.VIEWER,
+                    ) { onPick(InviteRole.VIEWER) },
+                ),
+        )
+    }
+}
+
+// 3. Shared
+
+@Composable
+private fun SharedManagement(
+    state: ShareListState,
+    actions: ShareListActions,
+    now: Instant,
+    zone: ZoneId,
+    onRemove: (ListShareMember) -> Unit,
+    onStopSharing: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    var first = true
+    if (state.loadFailed) {
+        LoadErrorSection(actions.retry)
+        first = false
+    }
+    if (state.isOwner) {
+        InviteSection(state, actions, now, zone, first)
+        first = false
+    }
+    // The invite links' footer, when they show, spaces them from the members.
+    MembersSection(state, actions, onRemove, first, afterFooter = state.isOwner)
+    if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
+    DangerSection(state.isOwner, onStopSharing, onLeave)
+}
+
+/** "Couldn't load sharing details. Check your connection." and "Try Again" (:257-266). */
+@Composable
+private fun LoadErrorSection(onRetry: () -> Unit) {
+    val colors = ClearlistTheme.colors
+    GroupedSection(
+        header = null,
+        first = true,
+        rows =
+            listOf(
+                { position ->
+                    GroupedRow(position, separatorStart = CARD_PADDING + LABEL_ICON_WIDTH) {
+                        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                            Symbol("exclamationmark.triangle", 14f, colors.textSecondary)
+                        }
+                        BasicText(stringResource(R.string.share_load_failed), style = appText(14f, colors.textSecondary))
+                    }
+                },
+                { position ->
+                    GroupedRow(position, Modifier.clickable(role = Role.Button, onClick = onRetry)) {
+                        BasicText(stringResource(R.string.share_try_again), style = appText(17f, colors.text))
+                    }
+                },
+            ),
+    )
+}
+
+/** "Invite Links" for the owner (:270-293): each link, then "New Invite Link" with its two roles, and the rules. */
+@Composable
+private fun InviteSection(
+    state: ShareListState,
+    actions: ShareListActions,
+    now: Instant,
+    zone: ZoneId,
+    first: Boolean,
+) {
+    val rows: List<@Composable (RowPosition) -> Unit> =
+        state.invites.map<
+            InviteRow,
+            @Composable (
+                RowPosition,
+            ) -> Unit,
+        > { invite -> { position -> InviteRowView(invite, position, state, actions, now, zone) } } +
+            listOf { position -> NewInviteLink(position, enabled = !state.isWorking, onCreate = actions.createInvite) }
+    GroupedSection(
+        header = stringResource(R.string.share_invite_links),
+        first = first,
+        rows = rows,
+        footer = stringResource(R.string.share_invite_links_footer),
+    )
+}
+
+/**
+ * An invite link (:295-356): the link glyph in the list's colour, "Editor link" or "View-only link" over when it
+ * expires (or that it was made on another device), and the send button when this device has its link. Long press:
+ * "Copy Link"; swipe: "Revoke". TalkBack reads "Editor invite link" with the detail, and offers both as actions.
+ */
+@Composable
+private fun InviteRowView(
+    row: InviteRow,
+    position: RowPosition,
+    state: ShareListState,
+    actions: ShareListActions,
+    now: Instant,
+    zone: ZoneId,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val locale = currentLocale()
+    val kind = stringResource(if (row.isViewOnly) R.string.share_invite_kind_viewer else R.string.share_invite_kind_editor)
+    val detail =
+        when {
+            row.link == null -> stringResource(R.string.share_invite_elsewhere)
+            row.expiresAt == null -> stringResource(R.string.share_invite_single_use)
+            else ->
+                stringResource(
+                    R.string.share_invite_expires,
+                    namedRelativeText(RelativeNamed.of(row.expiresAt, now, zone, firstDayOfWeek(locale)), locale),
+                )
+        }
+    val label = stringResource(R.string.share_invite_link_label, kind)
+    val accent = state.list?.let { tokens.listBaseColor(it.accentColorHex) } ?: colors.accent
+    var menuOpen by remember { mutableStateOf(false) }
+    val revoke = SwipeAction(stringResource(R.string.share_revoke), "xmark.circle", tokens.system.red) { actions.revoke(row.invite) }
+    val shape = position.shape(CARD_RADIUS)
+    Box(Modifier.fillMaxWidth().padding(horizontal = CARD_INSET)) {
+        SwipeActionsRow(
+            Modifier.fillMaxWidth().clip(shape),
+            trailing = listOf(revoke),
+            allowsFullSwipeTrailing = true,
+            onLongClick = if (row.link != null) ({ menuOpen = true }) else null,
+            onLongClickLabel = if (row.link != null) stringResource(R.string.share_copy_link) else null,
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(formCardColor())
+                    .separator(position, CARD_PADDING + INVITE_TEXT_OFFSET)
+                    .padding(start = CARD_PADDING, end = 8.dp, top = ROW_PADDING, bottom = ROW_PADDING),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Symbol("link", 14f, accent)
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clearAndSetSemantics {
+                            contentDescription = label
+                            stateDescription = detail
+                        },
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BasicText(stringResource(R.string.share_invite_link, kind), style = appText(15f, colors.text, FontWeight.Medium))
+                    BasicText(detail, style = appText(12f, colors.textSecondary))
+                }
+                if (row.link != null) {
+                    val send = stringResource(R.string.share_invite_send, kind.lowercase(locale))
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clickable(
+                                interactionSource = null,
+                                indication = ripple(bounded = false),
+                                role = Role.Button,
+                            ) { actions.send(row) }
+                            .semantics { contentDescription = send },
+                        contentAlignment = Alignment.Center,
+                    ) { Symbol("square.and.arrow.up", 15f, colors.text) }
+                }
+            }
+        }
+        ContextMenu(
+            menuOpen,
+            onDismiss = { menuOpen = false },
+            entries = listOf(MenuEntry(stringResource(R.string.share_copy_link), "doc.on.doc") { actions.copy(row) }),
+        )
+    }
+}
+
+/** "New Invite Link" (`plus.circle.fill`, 15 medium) with "Can add & check items" and "View only" (:276-287). */
+@Composable
+private fun NewInviteLink(
+    position: RowPosition,
+    enabled: Boolean,
+    onCreate: (InviteRole) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
+    var open by remember { mutableStateOf(false) }
+    Box {
+        GroupedRow(position, Modifier.clickable(enabled = enabled, role = Role.Button) { open = true }) {
+            Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                Symbol("plus.circle.fill", 15f, if (enabled) tokens.system.gray else tokens.system.gray4)
+            }
+            BasicText(
+                stringResource(R.string.share_new_invite_link),
+                style = appText(15f, if (enabled) colors.text else colors.textTertiary, FontWeight.Medium),
+            )
+        }
+        ContextMenu(
+            open,
+            onDismiss = { open = false },
+            entries =
+                listOf(
+                    MenuEntry(stringResource(R.string.share_invite_role_editor), "pencil") { onCreate(InviteRole.EDITOR) },
+                    MenuEntry(stringResource(R.string.share_invite_role_viewer), "eye") { onCreate(InviteRole.VIEWER) },
+                ),
+        )
+    }
+}
+
+/** "Members" (:382-415): "Loading members…" until they arrive (unless loading failed), then each member. */
+@Composable
+private fun MembersSection(
+    state: ShareListState,
+    actions: ShareListActions,
+    onRemove: (ListShareMember) -> Unit,
+    first: Boolean,
+    afterFooter: Boolean,
+) {
+    val colors = ClearlistTheme.colors
+    val rows: List<@Composable (RowPosition) -> Unit> =
+        if (state.members.isEmpty() && !state.loadFailed) {
+            listOf { position ->
+                GroupedRow(
+                    position,
+                ) { BasicText(stringResource(R.string.share_loading_members), style = appText(14f, colors.textSecondary)) }
+            }
+        } else {
+            state.members.map<
+                ListShareMember,
+                @Composable (
+                    RowPosition,
+                ) -> Unit,
+            > { member -> { position -> MemberRow(member, position, state, actions, onRemove) } }
+        }
+    GroupedSection(header = stringResource(R.string.share_members), first = first, rows = rows, afterFooter = afterFooter)
+}
+
+/**
+ * A member (:417-476): their avatar (32, with a green dot while online), "Name (You)" for this account, "Online now" in
+ * green or their role, and for the owner looking at someone else a role capsule whose menu changes the role or removes
+ * them; otherwise the role in grey.
+ */
+@Composable
+private fun MemberRow(
+    member: ListShareMember,
+    position: RowPosition,
+    state: ShareListState,
+    actions: ShareListActions,
+    onRemove: (ListShareMember) -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val isMe = state.isMe(member)
+    val isOnline = member.userId in state.onlineUserIds
+    val name = member.displayName ?: stringResource(R.string.share_member)
+    val shown = if (isMe) stringResource(R.string.share_member_you, name) else name
+    val role = roleLabel(member.role)
+    val online = stringResource(R.string.share_online_now)
+    val label = stringResource(R.string.share_member_label, shown, role)
+    GroupedRow(position, separatorStart = CARD_PADDING + 44.dp) {
+        Box(Modifier.clearAndSetSemantics {}) {
+            Avatar(name, Collaborator.avatarColorHex(member.userId), 32.dp)
+            if (isOnline) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(10.dp)
+                        .background(tokens.system.green, CircleShape)
+                        .border(1.5.dp, colors.surface, CircleShape),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    if (isOnline) stateDescription = online
+                },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            BasicText(shown, style = appText(15f, colors.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(if (isOnline) online else role, style = appText(12f, if (isOnline) tokens.system.green else colors.textSecondary))
+        }
+        if (state.isOwner && !isMe) {
+            RoleMenu(member, name, role, actions, onRemove)
+        } else {
+            BasicText(role, Modifier.clearAndSetSemantics {}, style = appText(12f, colors.textSecondary, FontWeight.SemiBold))
+        }
+    }
+}
+
+/** The owner's capsule for a member: "Can add & check items", "View only" (the current one ticked), "Remove from List". */
+@Composable
+private fun RoleMenu(
+    member: ListShareMember,
+    name: String,
+    role: String,
+    actions: ShareListActions,
+    onRemove: (ListShareMember) -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    var open by remember { mutableStateOf(false) }
+    val manage = stringResource(R.string.share_manage_member, name)
+    Box {
+        BasicText(
+            role,
+            Modifier
+                .background(tokens.system.fill, StyleMetrics.Capsule)
+                .clickable(role = Role.Button) { open = true }
+                .semantics {
+                    contentDescription = manage
+                    stateDescription = role
+                }.padding(horizontal = 10.dp, vertical = 5.dp),
+            style = appText(12f, tokens.colors.text, FontWeight.SemiBold),
+        )
+        ContextMenu(
+            open,
+            onDismiss = { open = false },
+            entries =
+                listOf(
+                    MenuEntry(
+                        stringResource(R.string.share_invite_role_editor),
+                        if (member.role == ShareRole.EDITOR.raw) "checkmark" else "pencil",
+                    ) { actions.setRole(member, InviteRole.EDITOR) },
+                    MenuEntry(
+                        stringResource(R.string.share_invite_role_viewer),
+                        if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
+                    ) { actions.setRole(member, InviteRole.VIEWER) },
+                    MenuEntry(stringResource(R.string.share_remove_from_list), "person.badge.minus", destructive = true, divided = true) {
+                        onRemove(member)
+                    },
+                ),
+        )
+    }
+}
+
+/** "Owner", "Viewer", else "Editor" (iOS `roleLabel`). */
+@Composable
+private fun roleLabel(raw: String): String =
+    stringResource(
+        when (raw) {
+            ShareRole.OWNER.raw -> R.string.share_role_owner
+            ShareRole.VIEWER.raw -> R.string.share_role_viewer
+            else -> R.string.share_role_editor
+        },
+    )
+
+/** A member's initial on their colour (iOS `AvatarCircle`): decorative, the name is beside it. */
+@Composable
+internal fun Avatar(
+    name: String,
+    colorHex: String,
+    size: Dp,
+) {
+    Box(Modifier.size(size).background(Rgb.fromHex(colorHex).toColor(), CircleShape), contentAlignment = Alignment.Center) {
+        BasicText(name.take(1).uppercase(), style = appText(size.value * 0.4f, Color.White, FontWeight.Bold), maxLines = 1)
+    }
+}
+
+/** "Recent Activity" (:496-515): the newest three, each read as one line by TalkBack. */
+@Composable
+private fun ActivitySection(
+    entries: List<ActivityEntry>,
+    now: Instant,
+    zone: ZoneId,
+) {
+    val colors = ClearlistTheme.colors
+    val locale = currentLocale()
+    GroupedSection(
+        header = stringResource(R.string.share_recent_activity),
+        first = false,
+        rows =
+            entries.map<ActivityEntry, @Composable (RowPosition) -> Unit> { entry ->
+                { position ->
+                    GroupedRow(position, Modifier.semantics(mergeDescendants = true) {}) {
+                        BasicText(entry.collaboratorName, style = appText(14f, colors.text, FontWeight.SemiBold), maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            entry.description,
+                            Modifier.weight(1f),
+                            style = appText(14f, colors.text),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            abbreviatedRelativeText(RelativeAge.of(entry.timestamp, now, zone), locale),
+                            style = appText(12f, colors.textTertiary),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            },
+    )
+}
+
+/** "Stop Sharing" for the owner, "Leave List" for a member (:519-574), in red. */
+@Composable
+private fun DangerSection(
+    isOwner: Boolean,
+    onStopSharing: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val red = ClearlistTheme.tokens.system.red
+    GroupedSection(
+        header = null,
+        first = false,
+        rows =
+            listOf { position ->
+                GroupedRow(position, Modifier.clickable(role = Role.Button, onClick = if (isOwner) onStopSharing else onLeave)) {
+                    Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                        Symbol(if (isOwner) "person.2.slash" else "rectangle.portrait.and.arrow.right", 17f, red)
+                    }
+                    BasicText(stringResource(if (isOwner) R.string.share_stop_sharing else R.string.share_leave), style = appText(17f, red))
+                }
+            },
+    )
+}
+
+@Composable
+internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
+
+/**
+ * iOS 26's sheet with nothing of its own behind its content (the signed-out state): glass at the medium detent
+ * (#ECECEC, #1E1E1E in dark, share-signin-*.png) and opaque at large, as Item Details measures it.
+ */
+internal fun glassColor(
+    detent: SheetDetent,
+    dark: Boolean,
+): Color =
+    when {
+        detent == SheetDetent.Large -> if (dark) Color(0xFF1C1C1E) else Color.White
+        else -> if (dark) Color(0xFF1E1E1E) else Color(0xFFECECEC)
+    }
+
+internal val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
+
+/** iOS 26's bar: content 66 below the sheet's top, the title and Done 37 down (share-*.png). */
+private val BAR_HEIGHT = 66.dp
+private val BAR_CENTRE = 37.dp
+
+/** A `Label`'s icon column in a list row: the title starts this far in. */
+private val LABEL_ICON_WIDTH = 40.dp
+
+/** A row's padding above and below its content (iOS 26's inset-grouped rows). */
+private val ROW_PADDING = 14.5.dp
+
+/** Where an invite row's text starts after its glyph (14 pt box, 10 apart). */
+private val INVITE_TEXT_OFFSET = 27.5.dp

@@ -1,0 +1,129 @@
+//
+//  ViewsComponentsWideLayout.swift
+//  Clearlist
+//
+//  Pieces for wide spaces: an unfolded iPhone Duo, an iPad, a large iPhone in
+//  landscape. Lists then sits beside the open list (see HomeView), the empty
+//  side says what goes there, and long rows stop at a readable width. Every
+//  choice follows the space the app is given (size classes and the container's
+//  width), never the device: an iPhone can now be any size.
+//
+
+import SwiftUI
+
+// MARK: - Side by side
+
+extension EnvironmentValues {
+    /// True while Lists and the open list are side by side: the scene is
+    /// regular width, so HomeView's split view shows both columns. Narrow
+    /// scenes stack them (Lists, then the list pushed over it), as on a phone.
+    @Entry var listsBesideList = false
+}
+
+// MARK: - Readable width
+
+enum WideLayout {
+    /// The widest a list's items, header and add bar go; the rest of a wide
+    /// pane is the list's backdrop. Wider than any phone held upright, so it
+    /// only ever applies to wide panes.
+    static let readableWidth: CGFloat = 700
+
+    /// How many equal columns of at least `minimum` fit in `width`, `spacing`
+    /// apart, never fewer than `atLeast`. A width of 0 (not measured yet) gives
+    /// `atLeast`.
+    static func columns(fitting width: CGFloat, minimum: CGFloat, spacing: CGFloat, atLeast: Int = 1) -> Int {
+        guard width > 0, minimum > 0 else { return atLeast }
+        return max(atLeast, Int((width + spacing) / (minimum + spacing)))
+    }
+}
+
+extension View {
+    /// Keeps the content to `WideLayout.readableWidth`, centred; no change on
+    /// anything narrower.
+    func readableWidth(_ width: CGFloat = WideLayout.readableWidth) -> some View {
+        frame(maxWidth: width).frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - No list open
+
+/// The list side of a wide Lists screen when no list is open: a quiet note in
+/// the style's look, and New list. Never shown on a narrow screen, where Lists
+/// itself is all there is.
+struct ListsEmptyDetail: View {
+    /// There are lists to choose from (else the note is about making one).
+    let hasLists: Bool
+    let onNewList: () -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        VStack(spacing: 0) {
+            Image(systemName: "checklist")
+                .font(.app(size: 30, weight: .regular))
+                .foregroundStyle(theme.textTertiary)
+                .frame(width: 76, height: 76)
+                .background(theme.style == .ledger ? Color.clear : theme.field,
+                            in: RoundedRectangle(cornerRadius: min(theme.cardRadius * 1.4, 24), style: .continuous))
+                .overlay {
+                    if theme.style == .ledger { Rectangle().strokeBorder(theme.rule, lineWidth: 1) }
+                }
+                .padding(.bottom, 20)
+                .accessibilityHidden(true)
+
+            Text(hasLists ? "Choose a list" : "No list open")
+                .font(.app(size: theme.style == .compact ? 20 : 22, weight: .bold))
+                .foregroundStyle(theme.text)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 6)
+
+            Text(hasLists ? "Pick one from Lists and it opens here." : "Make a list and it opens here.")
+                .font(.app(size: 15))
+                .foregroundStyle(theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 24)
+
+            Button(action: onNewList) {
+                Label(theme.style == .native ? "New List" : "New list", systemImage: "plus")
+                    .font(.app(size: 16, weight: .semibold))
+                    .foregroundStyle(theme.onCTA)
+                    .padding(.horizontal, 24)
+                    .frame(height: 48)
+                    .background(theme.cta, in: Capsule())
+            }
+            .buttonStyle(.tactile)
+            .accessibilityIdentifier("empty-detail-new-list")
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Self.background.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lists-empty-detail")
+    }
+
+    /// The same backdrop an open list has in this style (Tint's is the list's
+    /// own colour, so here its plain canvas), so opening one doesn't flash.
+    static var background: Color {
+        let theme = Theme.current
+        return theme.style == .native ? Color(light: "#FFFFFF", dark: "#000000") : theme.canvas
+    }
+}
+
+// MARK: - Selected row
+
+extension Theme {
+    /// A list row's fill while its list is open beside Lists (Native, Ledger,
+    /// Soft, Compact; Tint outlines its card instead, see `HomeRowChrome`).
+    var openRowFill: Color {
+        switch style {
+        case .native: return Color(light: "#E9E9FB", dark: "#26264A")
+        case .ledger: return field
+        case .tint: return field
+        case .soft: return selection
+        case .compact: return Color(light: "#FCEFD6", dark: "#3A2E17")
+        }
+    }
+}
+
+#Preview("No list open") {
+    ListsEmptyDetail(hasLists: true) {}
+}

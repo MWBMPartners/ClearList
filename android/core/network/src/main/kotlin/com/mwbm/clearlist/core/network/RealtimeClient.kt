@@ -459,8 +459,6 @@ public class RealtimeClient(
                     put(key, metas.filterIsInstance<JsonObject>())
                 }
             }
-
-        private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     }
 }
 
@@ -491,7 +489,7 @@ public object CoopChannel {
         }
 
     /** Who's here: every member's `user_id`. */
-    public fun onlineUserIds(members: List<JsonObject>): Set<String> = members.mapNotNullTo(HashSet()) { it.text("user_id") }
+    public fun onlineUserIds(members: List<JsonObject>): Set<String> = members.mapNotNullTo(HashSet()) { it.string("user_id") }
 
     /** "Shopping now": other members with `shopping == true`, by name ("Someone" without one). */
     public fun shoppers(
@@ -500,9 +498,7 @@ public object CoopChannel {
     ): List<String> =
         members.mapNotNull { member ->
             val shopping = (member["shopping"] as? JsonPrimitive)?.takeUnless { it.isString }?.contentOrNull == "true"
-            if (!shopping || member.text("user_id")?.lowercase() == myUserId?.lowercase()) return@mapNotNull null
-            member.text("name") ?: "Someone"
+            if (!shopping || member.string("user_id")?.lowercase() == myUserId?.lowercase()) return@mapNotNull null
+            member.string("name") ?: "Someone"
         }
-
-    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 }

@@ -138,14 +138,14 @@ private struct DisplayNamePromptSheet: View {
             .padding(20)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                         .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
                         ProgressView()
                     } else {
-                        Button("Save", action: save)
+                        BarButton("Save", systemImage: "checkmark", action: save)
                             .fontWeight(.semibold)
                             .disabled(trimmed.isEmpty)
                     }

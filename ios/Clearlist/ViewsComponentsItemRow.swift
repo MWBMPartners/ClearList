@@ -15,7 +15,6 @@ import SwiftUI
 /// the style; Compact puts who added it and when at the trailing edge.
 struct ItemRow<AssignControl: View>: View {
     let item: ListItem
-    let accentColor: Color
     /// A shared list names who added each item.
     var isShared: Bool = false
     /// True when this item was just added by a collaborator — triggers a glow pulse on appear.
@@ -32,8 +31,6 @@ struct ItemRow<AssignControl: View>: View {
 
     var body: some View {
         let theme = Theme.current
-        // Only the base shade is used in this row; build just that (not the full
-        // 5-colour palette) since this renders per item on every list render.
         let base = theme.listBaseColor(item.list?.accentColorHex ?? "#8E8E93")
         let compact = theme.style == .compact
         let quantityText = item.quantityText
@@ -204,9 +201,9 @@ struct ItemRow<AssignControl: View>: View {
 }
 
 extension ItemRow where AssignControl == EmptyView {
-    init(item: ListItem, accentColor: Color, isShared: Bool = false, isNewFromCollaborator: Bool = false,
+    init(item: ListItem, isShared: Bool = false, isNewFromCollaborator: Bool = false,
          onToggle: @escaping () -> Void) {
-        self.init(item: item, accentColor: accentColor, isShared: isShared,
+        self.init(item: item, isShared: isShared,
                   isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() }, onToggle: onToggle)
     }
 }
@@ -344,19 +341,16 @@ struct ConfettiView: View {
     VStack(spacing: 8) {
         ItemRow(
             item: ListItem(name: "Broccoli", emoji: "🥦", category: .produce),
-            accentColor: .green,
             onToggle: {}
         )
         ItemRow(
             item: ListItem(name: "Cheddar Cheese", emoji: "🧀", quantity: 2, unit: "each",
                            category: .dairy, isChecked: true),
-            accentColor: .blue,
             onToggle: {}
         )
         ItemRow(
             item: ListItem(name: "Orange Juice", emoji: "🧃", quantity: 1.5, unit: "L",
                            category: .beverages),
-            accentColor: .orange,
             onToggle: {}
         )
     }

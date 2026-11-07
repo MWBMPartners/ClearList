@@ -1,0 +1,118 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 21:34:18
+@@ -92,4 +92,26 @@
+         }
+     }
+ }
++/// Settings ▸ Household for reference screenshots only (`-ClearlistGallery household`, `household-you`,
++/// `household-add`, `household-add-chosen`, `household-delete`): Settings opens with Household pushed, over You (since
++/// 1 Mar 2026), Sam (👦 Coral, since 14 Jun 2026) and Jo (👩 Indigo, since 2 Sep 2026), or only You for
++/// `household-you`. Replaced on every launch.
++enum HouseholdGallery {
++    static let screens = ["household", "household-you", "household-add", "household-add-chosen", "household-delete"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++
++    private static func day(_ text: String) -> Date { ISO8601DateFormatter().date(from: "\(text)T12:00:00Z") ?? .now }
++
++    static func seed(in context: ModelContext) {
++        guard let screen else { return }
++        for member in (try? context.fetch(FetchDescriptor<HouseholdMember>())) ?? [] { context.delete(member) }
++        context.insert(HouseholdMember(name: "You", isCurrentUser: true, createdAt: day("2026-03-01")))
++        if screen != "household-you" {
++            context.insert(HouseholdMember(name: "Sam", emoji: "👦", colorHex: "#FF6B6B", createdAt: day("2026-06-14")))
++            context.insert(HouseholdMember(name: "Jo", emoji: "👩", colorHex: "#5856D6", createdAt: day("2026-09-02")))
++        }
++        try? context.save()
++    }
++}
+ #endif
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 21:34:18
+@@ -199,6 +199,7 @@
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
++            case _ where HouseholdGallery.isOn: showSettings = true
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+diff -ru a/ios/Clearlist/ViewsHouseholdView.swift b/ios/Clearlist/ViewsHouseholdView.swift
+--- a/ios/Clearlist/ViewsHouseholdView.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/ViewsHouseholdView.swift	2026-10-29 21:34:18
+@@ -74,6 +74,20 @@
+         .task {
+             try? HouseholdMember.ensureSingleCurrentUser(in: modelContext)
+         }
++        #if DEBUG
++        .task {
++            guard let screen = HouseholdGallery.screen else { return }
++            try? await Task.sleep(for: .milliseconds(900))
++            switch screen {
++            case "household-add", "household-add-chosen": showAddSheet = true
++            case "household-delete":
++                if let sam = members.first(where: { $0.name == "Sam" }) {
++                    memberToDelete = PendingMemberDeletion(id: sam.id, name: sam.name)
++                }
++            default: break
++            }
++        }
++        #endif
+     }
+ 
+     // MARK: Members List
+@@ -254,6 +268,14 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .task {
++                guard HouseholdGallery.screen == "household-add-chosen" else { return }
++                name = "Grandma"
++                emoji = "👵"
++                selectedColorHex = "#AF52DE"
++            }
++            #endif
+             .navigationTitle("Add Member")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 21:34:18
+@@ -104,6 +104,9 @@
+     // ── iCloud / icon ─────────────────────────────────────────────────────
+     @State private var iCloudStatus: String   = "Checking…"
+     @State private var cloudKitNote = ""
++    #if DEBUG
++    @State private var galleryHousehold = false
++    #endif
+ 
+     // MARK: Body
+ 
+@@ -129,6 +132,14 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .navigationDestination(isPresented: $galleryHousehold) { HouseholdView() }
++            .task {
++                guard HouseholdGallery.isOn else { return }
++                try? await Task.sleep(for: .milliseconds(1500))
++                galleryHousehold = true
++            }
++            #endif
+             .navigationTitle("Settings")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+@@ -148,6 +159,9 @@
+                 }
+             }
+             .onAppear {
++                #if DEBUG
++                HouseholdGallery.seed(in: modelContext)
++                #endif
+                 refreshHistoryCount()
+                 do {
+                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()

@@ -129,6 +129,71 @@ class LoyaltyBarcodesTest {
         assertEquals(BarLayout(1, -18), BarLayout.of(95, 60))
     }
 
+    /** [matrix]'s picture, quiet zone included, a row of '#' (dark) and '.' per line. */
+    private fun picture(matrix: LoyaltyBarcode.Matrix): List<String> =
+        (0 until matrix.imageHeight).map { y ->
+            (0 until matrix.imageWidth).joinToString("") { x -> if (matrix.isDark(x, y)) "#" else "." }
+        }
+
+    /**
+     * Core Image's pictures (iOS `CICode128BarcodeGenerator` and `CIQRCodeGenerator` with their default inputs, as
+     * `LoyaltyBarcode.generated` uses them), printed on macOS 26 for the debug gallery's Nectar and Lidl Plus numbers.
+     * The Code 128 is Core Image's module for module, in the same quiet zone. The QR code is the same size with the
+     * same one-module margin, but not the same modules: Core Image encodes the number's bytes, and ZXing writes digits
+     * in its numeric mode (both read back as the number; a long number can make Core Image's code a size larger).
+     */
+    @Test
+    fun `Code 128 pictures are Core Image's, module for module, and QR codes its size`() {
+        val nectar = assertIs<LoyaltyBarcode.Matrix>(LoyaltyBarcode.make("9826300012345678", "code128"))
+        assertEquals(143, nectar.imageWidth)
+        assertEquals(52, nectar.imageHeight)
+        val bars =
+            "..........##.#..###..####.#...#.###..#..##.##.##.##...##.##..##..#.##..###..#...#.##...###...#.##.##" +
+                "....#.#..#.#..####..##...###.#.##.........."
+        val blank = ".".repeat(143)
+        assertEquals(List(10) { blank } + List(32) { bars } + List(10) { blank }, picture(nectar))
+
+        val lidl = assertIs<LoyaltyBarcode.Matrix>(LoyaltyBarcode.make("4821773019", "qr"))
+        val coreImage =
+            listOf(
+                ".......................",
+                ".#######...###.#######.",
+                ".#.....#.#...#.#.....#.",
+                ".#.###.#...###.#.###.#.",
+                ".#.###.#..#....#.###.#.",
+                ".#.###.#.#.#.#.#.###.#.",
+                ".#.....#.....#.#.....#.",
+                ".#######.#.#.#.#######.",
+                "............##.........",
+                ".#.#.#.#....#....#..#..",
+                ".#..###.##.#...#..#.##.",
+                ".##.##.#.##..#...#...#.",
+                ".#.##....###...#...###.",
+                ".....#.##.##.#.#.#.##..",
+                ".........#.##.#.#......",
+                ".#######..#.#.###.##...",
+                ".#.....#..#####.###.##.",
+                ".#.###.#.##.#.###....#.",
+                ".#.###.#...#...##..##..",
+                ".#.###.#.#.#.#...###.#.",
+                ".#.....#..#....##.##...",
+                ".#######.#...#.#.###.#.",
+                ".......................",
+            )
+        val android = picture(lidl)
+        assertEquals(coreImage.size, android.size)
+        assertEquals(coreImage[0].length, lidl.imageWidth)
+        // The margin, the three finder patterns and their separators, and the timing patterns are the same.
+        val fixed: (Int, Int) -> Boolean = { x, y ->
+            x == 0 || y == 0 || x == 22 || y == 22 || (x <= 8 && y <= 8) || (x >= 14 && y <= 8) || (x <= 8 && y >= 14) || x == 7 || y == 7
+        }
+        for (y in 0 until 23) {
+            for (x in 0 until 23) {
+                if (fixed(x, y)) assertEquals(coreImage[y][x], android[y][x], "($x, $y)")
+            }
+        }
+    }
+
     @Test
     fun `point values read in pence or cents`() {
         assertEquals("0.5p", PointValue.text(0.5, "GBP"))

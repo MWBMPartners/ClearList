@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The sign-in screen and sheet (ViewsAuthView.swift:107-160). The title is the app's name (:core:designsystem app_name). -->
+    <string name="auth_subtitle">Your smart shopping companion</string>
+    <!-- %1$d: the free AI scans a month (ScanBalance.defaultPerMonth, 4; iOS has the plural form only, ViewsAuthView.swift:82-156). -->
+    <plurals name="auth_feature_receipts">
+        <item quantity="one">AI receipt scanning — %1$d free scan a month</item>
+        <item quantity="other">AI receipt scanning — %1$d free scans a month</item>
+    </plurals>
+    <string name="auth_feature_sync">Sync lists across all your devices</string>
+    <string name="auth_feature_analytics">Spending analytics and price tracking</string>
+    <string name="auth_feature_share">Share lists with household members</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_continue_without_signing_in">Continue without signing in</string>
+    <string name="auth_cancel">Cancel</string>
+    <!--
+        Android only: its one provider's button, in the words Google's guidelines give it (iOS draws Apple's own
+        SignInWithAppleButton; Android signs in with Google only).
+    -->
+    <string name="auth_sign_in_with_google">Sign in with Google</string>
+</resources>

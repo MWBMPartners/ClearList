@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.AisleCategory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -121,7 +122,7 @@ public object AddBarPaste {
         new: String,
     ): List<String>? {
         if (new.graphemeCount() - old.graphemeCount() <= 1) return null
-        val trimmed = new.trim { it == ' ' || it == '\t' || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() }
+        val trimmed = SwiftText.trimmedOfSpaces(new)
         val lines = parts(trimmed, newlines)
         if (lines.size >= 2) return if (lineBreaks(new) > lineBreaks(old)) lines else null
         val commaParts = parts(trimmed, Regex(","))
@@ -141,11 +142,17 @@ public object AddBarPaste {
 public data class TrackedBasket(
     val id: UUID = UUID.randomUUID(),
     val name: String,
-    val emoji: String = "🛒",
+    val emoji: String = DEFAULT_EMOJI,
     val createdAt: Instant = Instant.now(),
     val items: List<TrackedBasketItem> = emptyList(),
 ) {
     public companion object {
+        /** A new basket's emoji (iOS `emoji: String = "🛒"`). */
+        public const val DEFAULT_EMOJI: String = "🛒"
+
+        /** The name the Weekly Essentials template gives a basket (iOS `loadWeeklyEssentials`). */
+        public const val WEEKLY_ESSENTIALS_NAME: String = "Weekly Essentials"
+
         /** The "Weekly Essentials" starter basket. */
         public val weeklyEssentials: List<Pair<String, String>> =
             listOf(
@@ -210,7 +217,10 @@ public object BasketTracker {
     public fun searchReceiptItems(
         query: String,
         names: List<Pair<String, String>>,
-    ): List<Pair<String, String>> = names.filter { query.lowercase() in it.first }
+    ): List<Pair<String, String>> {
+        val lowered = query.lowercase()
+        return names.filter { lowered in it.first }
+    }
 
     /** The basket's cost over time from receipts oldest first, like for like (see [BasketCost.series]). */
     public fun costOverTime(

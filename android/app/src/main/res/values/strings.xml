@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's name (the launcher label) is :core:designsystem's app_name, the one place it is set. -->
+    <!-- The tabs (ContentView.swift:62, :71; ViewsComponentsStyleKit.swift:20). -->
+    <string name="tab_lists">Lists</string>
+    <string name="tab_analytics">Analytics</string>
+
+    <!-- A join that couldn't happen (ContentView.swift:198-205, :691, :711). -->
+    <string name="join_failed_title">Couldn\'t Join List</string>
+    <string name="join_sign_in_message">Sign in to join this shared list — open Settings → Account to sign in, and you\'ll join automatically.</string>
+    <string name="ok">OK</string>
+    <string name="recipe_import_failed_title">Couldn\'t Import Recipe</string>
+    <!-- A watch's tick the phone refused, with its reason (ContentView.swift:206-212). -->
+    <string name="watch_refused_title">Couldn\'t Save Changes</string>
+    <!--
+        The launcher's shortcuts (M13c): iOS's App Shortcuts' shortTitle (AppIntentsShortcutsProvider.swift) as the short
+        label and the intent's title (static let title) as the long one. Start Shopping is static (xml/shortcuts.xml);
+        the others are published while AI & Automation allows them (LauncherShortcuts). iOS:
+        AppIntentsShortcutsProvider.swift:34, :44, :54, :74; AppIntentsGroceryCountIntent.swift:13.
+    -->
+    <string name="shortcut_start_shopping_short">Start Shopping</string>
+    <string name="shortcut_start_shopping_long">Start Shopping</string>
+    <string name="shortcut_read_grocery_list_short">Read Grocery List</string>
+    <string name="shortcut_read_grocery_list_long">Read Grocery List</string>
+    <string name="shortcut_grocery_count_short">Grocery Count</string>
+    <string name="shortcut_grocery_count_long">Grocery List Count</string>
+    <string name="shortcut_grocery_spending_short">Grocery Spending</string>
+    <string name="shortcut_grocery_spending_long">Grocery Spending</string>
+</resources>

@@ -62,8 +62,9 @@ class AuthRequestShapeTest {
         runBlocking<Unit> {
             reply(200, signedIn)
             reply(201, "")
+            reply(204, "")
             val store = InMemorySessionStore()
-            val session = client(store).signInWithIdToken(IdTokenProvider.APPLE, "apple-jwt", "raw-nonce", "  ${"n".repeat(250)} ")
+            val session = client(store).signInWithIdToken(IdTokenProvider.GOOGLE, "google-jwt", "raw-nonce", "  ${"n".repeat(250)} ")
 
             val exchange = server.takeRequest()
             assertEquals("POST", exchange.method)
@@ -72,7 +73,7 @@ class AuthRequestShapeTest {
             assertTrue(exchange.headers["Content-Type"]!!.startsWith("application/json"))
             assertNull(exchange.headers["Authorization"])
             assertEquals(
-                Json.parseToJsonElement("""{"provider":"apple","id_token":"apple-jwt","nonce":"raw-nonce"}"""),
+                Json.parseToJsonElement("""{"provider":"google","id_token":"google-jwt","nonce":"raw-nonce"}"""),
                 exchange.json(),
             )
 
@@ -83,10 +84,14 @@ class AuthRequestShapeTest {
             assertEquals("Bearer access-1", profile.headers["Authorization"])
             assertEquals("resolution=merge-duplicates,return=minimal", profile.headers["Prefer"])
             val body = profile.json()
-            assertEquals(setOf("id", "display_name", "email"), body.keys)
+            assertEquals(setOf("id", "email"), body.keys)
             assertEquals("9F1C6A3E-0000-4000-8000-000000000001", body["id"]!!.jsonPrimitive.content)
-            assertEquals(200, body["display_name"]!!.jsonPrimitive.content.length)
             assertEquals("sam@example.com", body["email"]!!.jsonPrimitive.content)
+            // The name, cut to the server's bound, fills a nameless profile.
+            val fill = server.takeRequest()
+            assertEquals("PATCH", fill.method)
+            val filled = fill.json()["display_name"]!!.jsonPrimitive.content
+            assertEquals(200, filled.length)
 
             assertEquals("9f1c6a3e-0000-4000-8000-000000000001", session.scope)
             assertEquals(1_800_003_600, store.load()?.expiresAtEpochSecond)
@@ -109,6 +114,62 @@ class AuthRequestShapeTest {
             assertEquals(setOf("id"), server.takeRequest().json().keys)
             // A failed profile write doesn't undo the sign-in.
             assertTrue(client.isAuthenticated)
+        }
+
+    @Test
+    fun `Google's name, shared at every sign-in, only fills a profile without one`() =
+        runBlocking<Unit> {
+            reply(200, signedIn)
+            reply(201, "")
+            reply(204, "")
+            val client = client()
+            client.signInWithIdToken(IdTokenProvider.GOOGLE, "google-jwt", "raw-nonce", "  Sam Jones ")
+            assertEquals("/auth/v1/token?grant_type=id_token", server.takeRequest().target)
+
+            // The profile write iOS makes, without the name …
+            val profile = server.takeRequest()
+            assertEquals("POST", profile.method)
+            assertEquals("/rest/v1/clearlist_profiles", profile.target)
+            assertEquals(
+                Json.parseToJsonElement("""{"id":"9F1C6A3E-0000-4000-8000-000000000001","email":"sam@example.com"}"""),
+                profile.json(),
+            )
+
+            // … then the name, which changes only a profile that has none (a name chosen since stays).
+            val fill = server.takeRequest()
+            assertEquals("PATCH", fill.method)
+            assertEquals("/rest/v1/clearlist_profiles?id=eq.9f1c6a3e-0000-4000-8000-000000000001&display_name=is.null", fill.target)
+            assertEquals("Bearer access-1", fill.headers["Authorization"])
+            assertEquals("anon-key", fill.headers["apikey"])
+            assertEquals("return=minimal", fill.headers["Prefer"])
+            assertEquals(Json.parseToJsonElement("""{"display_name":"Sam Jones"}"""), fill.json())
+            assertEquals("Sam Jones", client.providedName)
+        }
+
+    @Test
+    fun `without a name from Google, the one Supabase keeps in the user's metadata only fills a nameless profile`() =
+        runBlocking<Unit> {
+            val withMetadata =
+                signedIn.replace(
+                    "\"email\":\"sam@example.com\"",
+                    "\"email\":\"sam@example.com\",\"user_metadata\":{\"full_name\":\"Sam Jones\",\"provider_id\":\"001\"}",
+                )
+            reply(200, withMetadata)
+            reply(201, "")
+            reply(204, "")
+            val store = InMemorySessionStore()
+            val client = client(store)
+            val session = client.signInWithIdToken(IdTokenProvider.GOOGLE, "google-jwt", "raw-nonce")
+
+            assertEquals("/auth/v1/token?grant_type=id_token", server.takeRequest().target)
+            assertEquals(setOf("id", "email"), server.takeRequest().json().keys)
+            val fill = server.takeRequest()
+            assertEquals("PATCH", fill.method)
+            assertTrue(fill.target.endsWith("&display_name=is.null"), fill.target)
+            assertEquals(Json.parseToJsonElement("""{"display_name":"Sam Jones"}"""), fill.json())
+            assertEquals("Sam Jones", client.providedName)
+            assertEquals("9f1c6a3e-0000-4000-8000-000000000001", session.scope)
+            assertEquals(session, store.load())
         }
 
     @Test

@@ -62,7 +62,7 @@ struct ExportSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    BarButton("Close", systemImage: "xmark") { dismiss() }
                 }
             }
             .overlay {

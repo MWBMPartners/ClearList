@@ -1,0 +1,169 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
+import com.mwbm.clearlist.core.sync.ListAlerts
+import java.io.File
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * Reads the iOS app's Swift files (`ios/Clearlist/`, in this repository) and
+ * checks the settings against them: every `clearlist.*` key iOS uses is either
+ * an [AppSetting], kept by another Android type, or has no Android
+ * counterpart for a stated reason; and every `@AppStorage` default iOS
+ * declares is the [AppSetting.default]. A key added on iOS fails this test
+ * until it is placed here.
+ */
+class IosSettingsSourcesTest {
+    private val sources: Map<String, String> by lazy {
+        val directory =
+            System.getProperty("clearlist.iosSources")?.let(::File)
+                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+        val files = directory.listFiles { file -> file.extension == "swift" }.orEmpty()
+        assertTrue(files.size > 100, "the iOS app's Swift files are at $directory")
+        files.associate { it.name to it.readText() }
+    }
+
+    /** Keys and key prefixes another Android type keeps, with that type's own constant where it has one. */
+    private val keptElsewhere: Map<String, String> =
+        mapOf(
+            // SharedListSyncEngine queues and journals, one DataStore file per account (SYNC_SPEC §2.1).
+            "clearlist.coopQueue." to "SharedListSyncEngine queues (DataStorePreferenceStore.SCOPED_PREFIXES)",
+            // SharedPullCursor, and DisplayNamePrompt's per-user flag.
+            DisplayNamePrompt.key("u").removeSuffix("u.displayNamePrompted") to "SharedPullCursor, DisplayNamePrompt",
+            PersonalBackup.ledgerKey("scope").removeSuffix("scope.fingerprints") to "PersonalBackup ledger",
+            ListAlerts.PENDING_KEY to "ListAlerts",
+            ListAlerts.TOKEN_KEY to "ListAlerts",
+            PendingItemDelete.KEY to "PendingItemDelete",
+            NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
+            ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
+            // Notification request identifiers, not stored values.
+            ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
+            ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
+            ListNotifications.DUE_PREFIX to "ListNotifications.dueId",
+        )
+
+    /** iOS keys with no Android counterpart, and why. */
+    private val iosOnly: Map<String, String> =
+        mapOf(
+            // ServicesAccountLifecycle.swift:76-120: moving data from before account scopes, which Android never had.
+            "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
+            "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",
+            "clearlist.coopQueue.itemJournal" to "pre-scope queue, migrated",
+            "clearlist.coopQueue.listMetadata" to "pre-scope queue, migrated",
+            // ServicesClaudeReceiptService.swift:47-54: an old plain copy moved into the Keychain; Android stores it encrypted only.
+            "clearlist.anthropicAPIKey" to "legacy plain copy of the Keychain item",
+            // ClearlistApp.swift:53-57: which SwiftData/CloudKit container fallback opened.
+            "clearlist.cloudKitStoreFailure" to "CloudKit container fallback",
+            "clearlist.localStoreFailure" to "SwiftData container fallback",
+            // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
+            "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
+            "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
+            // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
+            "clearlist.sharedLists" to "App Group inbox",
+            "clearlist.importQueue" to "App Group inbox",
+            "clearlist.widgetData" to "App Group inbox",
+            "clearlist.toggleQueue" to "App Group inbox",
+            "clearlist.travelImportQueue" to "App Group inbox",
+            "clearlist.spendingSummary" to "App Group inbox",
+            "clearlist.groceryListID" to "App Group inbox",
+            "clearlist.createListQueue" to "App Group inbox",
+            "clearlist.aiExport" to "App Group inbox",
+            // ServicesReceiptPhotoDetector.swift:41-43; ViewsSettingsView.swift:34: Find Receipts in Photos is iPhone-only
+            // (owner decision 2026-11-06, PLAN §6.3).
+            "clearlist.autoDetectReceipts" to "Find Receipts in Photos, iPhone-only",
+            "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
+            "clearlist.lastReceiptDetectionDate" to "Find Receipts in Photos, iPhone-only",
+            "clearlist.receiptDismissalCount" to "Find Receipts in Photos, iPhone-only",
+            // Notification names (NotificationCenter), not stored values.
+            "clearlist.appGroupQueueFailure" to "notification name",
+            "clearlist.deviceDidShake" to "notification name",
+            "clearlist.companionInboxChanged" to "notification name",
+            "clearlist.supabaseSessionRefreshed" to "notification name",
+        )
+
+    /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
+    private val iosKeys: Set<String> by lazy {
+        sources.values.flatMapTo(sortedSetOf()) { text -> KEY_LITERAL.findAll(text).map { it.groupValues[1] } }
+    }
+
+    @Test
+    fun `every key iOS uses is accounted for, and nothing else is listed`() {
+        val settings = AppSetting.ALL.map { it.key }.toSet()
+        val placed = settings + keptElsewhere.keys + iosOnly.keys
+        assertEquals(emptySet(), iosKeys - placed, "iOS keys with no Android decision")
+        assertEquals(emptySet(), placed - iosKeys, "listed here but not used by iOS")
+        assertEquals(emptySet(), settings.intersect(keptElsewhere.keys + iosOnly.keys))
+    }
+
+    @Test
+    fun `every AppStorage default is the setting's default`() {
+        val declarations =
+            sources.flatMap { (file, text) ->
+                APP_STORAGE.findAll(text).map { match ->
+                    val (key, type, literal) = match.destructured
+                    Triple("$file: $key", key, stored(literal.trim(), type))
+                }
+            }
+        // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree.
+        assertEquals(22, declarations.map { it.second }.toSet().size, declarations.joinToString { it.first })
+        for ((where, key, literal) in declarations) {
+            // A screen Android doesn't have (iOS-only, with its reason above).
+            if (key in iosOnly) continue
+            val setting = AppSetting.forKey(key) ?: fail("$where isn't a setting")
+            assertEquals(literal, setting.encode(setting.default), where)
+        }
+    }
+
+    @Test
+    fun `defaults iOS reads in code are the settings' defaults`() {
+        // Each: the Swift that sets the fallback, and the default it gives.
+        fun swift(
+            file: String,
+            snippet: String,
+        ) = assertTrue(snippet in sources.getValue(file), "$file no longer has `$snippet`")
+
+        swift("UtilitiesStyle.swift", "?? \"\") ?? .native")
+        assertEquals("native", AppSetting.APP_STYLE.default.raw)
+        swift("UtilitiesCurrency.swift", "return \"GBP\"")
+        swift("UtilitiesCurrency.swift", "!code.isEmpty { return code }")
+        assertEquals("GBP", AppSetting.CURRENCY_CODE.default)
+        swift("UtilitiesAISettings.swift", "defaults?.bool(forKey: masterKey) ?? false")
+        swift("UtilitiesAISettings.swift", "defaults.object(forKey: key) as? Bool ?? true")
+        assertEquals(false, AppSetting.AI_ENABLED.default)
+        assertTrue(AiSettings.PERMISSIONS.all { it.default })
+        swift("ViewsNewListSheet.swift", "forKey: \"clearlist.defaultListType\") ?? \"grocery\") ?? .grocery")
+        swift("ViewsNewListSheet.swift", "forKey: \"clearlist.defaultAccentHex\") ?? \"\"")
+        swift("ServicesLocationService.swift", "UserDefaults.standard.bool(forKey: Self.requestedAlwaysKey)")
+        swift("ViewsComponentsAIHintBanner.swift", "AppStorage(wrappedValue: false, dismissKey, store: AIHintBanner.aiSuite)")
+        swift("ModelsList.swift", "static let notSeeded = \"none\"")
+    }
+
+    /** A Swift default literal as the setting would store it. */
+    private fun stored(
+        literal: String,
+        type: String,
+    ): StoredValue =
+        when {
+            literal == "true" || literal == "false" -> StoredValue.Bool(literal.toBoolean())
+            literal.startsWith('"') -> StoredValue.Text(literal.removeSurrounding("\""))
+            type == "Double" || '.' in literal -> StoredValue.Decimal(literal.toDouble())
+            else -> StoredValue.Whole(literal.toInt())
+        }
+
+    private companion object {
+        val NO_ID = UUID(0, 0)
+        val KEY_LITERAL = Regex("\"(clearlist\\.[A-Za-z0-9_.]*)")
+
+        /** `@AppStorage("clearlist.x"[, store: …]) [private] var name[: Type] = literal`, over one or two lines. */
+        val APP_STORAGE =
+            Regex(
+                "@AppStorage\\(\"(clearlist\\.[^\"]+)\"(?:,\\s*store:[^)]+)?\\)\\s*(?:private\\s+)?var\\s+\\w+\\s*" +
+                    "(?::\\s*(\\w+))?\\s*=\\s*(true|false|\"[^\"]*\"|-?[0-9.]+)",
+            )
+    }
+}

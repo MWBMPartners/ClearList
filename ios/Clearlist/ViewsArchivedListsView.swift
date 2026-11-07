@@ -43,7 +43,7 @@ struct ArchivedListsView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .navigationDestination(item: $openedList) { list in
@@ -90,7 +90,7 @@ struct ArchivedListsView: View {
 
     @ViewBuilder
     private func archivedRow(for list: ClearList) -> some View {
-        let accentColor = Theme.current.listColors(list.accentColorHex).base
+        let accentColor = Theme.current.listBaseColor(list.accentColorHex)
 
         HStack(spacing: 12) {
             Button {

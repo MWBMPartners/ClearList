@@ -1,0 +1,78 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-31 01:11:24
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-31 01:20:37
+@@ -88,8 +88,22 @@
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case _ where OCRGallery.isOn: return groceriesName
+         default: return nil
+         }
+     }
++}
++
++/// The Scan List sheet's states for reference screenshots only (`-ClearlistGallery ocr`, `ocr-reading`, `ocr-preview`,
++/// `ocr-some`, `ocr-none`, `ocr-notext`), over Groceries: the sources (the camera button forced on, as the simulator
++/// has none), reading, the lines below as if just read from a photo (milk's emoji chosen before), one of them chosen,
++/// none chosen, and no text found.
++enum OCRGallery {
++    static let screens = ["ocr", "ocr-reading", "ocr-preview", "ocr-some", "ocr-none", "ocr-notext"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++
++    static let lines = ["SHOPPING LIST", "- milk", "• Bread", "2) free range eggs", "Bananas", "bread",
++                        "Greek yoghurt", "x", "Olive oil"]
+ }
+ #endif
+diff -ru a/ios/Clearlist/ViewsComponentsImagePicker.swift b/ios/Clearlist/ViewsComponentsImagePicker.swift
+--- a/ios/Clearlist/ViewsComponentsImagePicker.swift	2026-10-31 01:11:24
++++ b/ios/Clearlist/ViewsComponentsImagePicker.swift	2026-10-31 01:20:37
+@@ -69,7 +69,7 @@
+             }
+ 
+             VStack(spacing: 12) {
+-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
++                if UIImagePickerController.isSourceTypeAvailable(.camera) || OCRGallery.isOn {
+                     sourceButton(cameraTitle, systemImage: "camera.fill", isPrimary: true) { onPick(.camera) }
+                 }
+                 sourceButton(libraryTitle, systemImage: "photo.on.rectangle.angled") { onPick(.photoLibrary) }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-31 01:11:24
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-31 01:20:37
+@@ -300,6 +300,7 @@
+             case "more": showQuickAddMore = true
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
++            case _ where OCRGallery.isOn: showScanSheet = true
+             case "look": showLookSheet = true
+             default: break
+             }
+diff -ru a/ios/Clearlist/ViewsOCRScanSheet.swift b/ios/Clearlist/ViewsOCRScanSheet.swift
+--- a/ios/Clearlist/ViewsOCRScanSheet.swift	2026-10-31 01:11:24
++++ b/ios/Clearlist/ViewsOCRScanSheet.swift	2026-10-31 01:20:37
+@@ -82,6 +82,25 @@
+             ocrTask?.cancel()
+             ocrTask = nil
+         }
++        #if DEBUG
++        .task {
++            guard let screen = OCRGallery.screen else { return }
++            switch screen {
++            case "ocr-reading":
++                phase = .processing
++            case "ocr-notext":
++                phase = .noText
++            case "ocr-preview", "ocr-some", "ocr-none":
++                CustomEmojiService.saveMapping(itemName: "milk", emoji: "🥛", in: modelContext)
++                items = OCRScanSheet.parseItems(from: OCRGallery.lines, in: modelContext)
++                for index in items.indices {
++                    items[index].isSelected = screen == "ocr-preview" || (screen == "ocr-some" && index == 0)
++                }
++                phase = .preview
++            default: break
++            }
++        }
++        #endif
+     }
+ 
+     // MARK: - Pick Source

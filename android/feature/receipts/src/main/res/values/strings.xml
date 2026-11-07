@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift:61-292, ViewsComponentsImagePicker.swift:77), word for word. -->
+    <string name="scanner_title">Scan Receipt</string>
+    <string name="scanner_cancel">Cancel</string>
+    <string name="scanner_add_receipt">Add Receipt</string>
+    <string name="scanner_add_receipt_message">Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.</string>
+    <string name="scanner_scan_paper">Scan Paper Receipt</string>
+    <string name="scanner_upload_photo">Upload Screenshot or Photo</string>
+    <string name="scanner_import_files">Import from Files</string>
+    <string name="scanner_analysing">Analysing with AI…</string>
+    <string name="scanner_claude_reading">Claude Vision is reading your receipt</string>
+    <string name="scanner_reading">Reading receipt…</string>
+    <string name="scanner_extracting">Extracting items, prices, and totals</string>
+    <string name="scanner_ai_unavailable">AI unavailable — used on-device OCR. %1$s</string>
+    <string name="scanner_no_items">No Items Found</string>
+    <string name="scanner_no_items_message">We couldn\'t read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.</string>
+    <string name="scanner_try_another">Try Another Photo</string>
+    <string name="scanner_enter_manually">Enter Items Manually</string>
+
+    <!--
+        The camera, Android only: iOS opens UIKit's camera picker (UIImagePickerController), whose wording is UIKit's
+        own: "Cancel", "Retake", "Use Photo" and VoiceOver's "Take Picture".
+    -->
+    <string name="camera_take_picture">Take Picture</string>
+    <string name="camera_retake">Retake</string>
+    <string name="camera_use_photo">Use Photo</string>
+    <!--
+        Android asks for the camera with the system prompt; once it is refused, the camera screen explains with iOS's
+        title for a refused camera and its Open Settings (the scanners' camera notice, ViewsComponentsScannerCamera.swift:40,
+        :393) and iOS's camera usage description (Info.plist:24, NSCameraUsageDescription).
+    -->
+    <string name="camera_access_needed">Camera Access Needed</string>
+    <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
+    <string name="camera_open_settings">Open Settings</string>
+
+    <!-- The receipt review (iOS ViewsReceiptReviewView.swift:100-198), word for word. -->
+    <string name="review_title">Review Receipt</string>
+    <string name="review_store_details">STORE DETAILS</string>
+    <string name="review_store">Store</string>
+    <string name="review_store_placeholder">Store name</string>
+    <string name="review_date">Date</string>
+    <string name="review_payment">Payment</string>
+    <string name="review_payment_unknown">Unknown</string>
+    <string name="review_card">Card</string>
+    <string name="review_card_none">None</string>
+    <string name="review_by">By</string>
+    <string name="review_by_nobody" translatable="false">—</string>
+    <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-487). -->
+    <string name="review_emoji_name">%1$s %2$s</string>
+    <string name="review_items">ITEMS (%1$d)</string>
+    <string name="review_new_item">New Item</string>
+    <string name="review_quantity_at">%1$dx @ %2$s</string>
+    <string name="review_add_missing">Add Missing Item</string>
+    <string name="review_name">Name</string>
+    <string name="review_name_placeholder">Item name</string>
+    <string name="review_qty">Qty</string>
+    <string name="review_unit_price">Unit Price</string>
+    <string name="review_price_placeholder" translatable="false">0.00</string>
+    <string name="review_category">Category</string>
+    <string name="review_verified">Verified</string>
+    <string name="review_remove_item">Remove Item</string>
+    <string name="review_totals">TOTALS</string>
+    <string name="review_subtotal">Subtotal</string>
+    <string name="review_tax">Tax/VAT</string>
+    <string name="review_total">Total</string>
+    <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
+    <string name="review_add_difference">Add Difference</string>
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review" (ViewsReceiptReviewView.swift:539). -->
+    <plurals name="review_need_review">
+        <item quantity="one">%1$d item needs review</item>
+        <item quantity="other">%1$d items need review</item>
+    </plurals>
+    <string name="review_mark_all_verified">Mark All Verified</string>
+    <string name="review_save">Save Receipt</string>
+    <string name="review_check_off_title">Check off grocery items?</string>
+    <!-- iOS's own words, "Items" whatever the count (ViewsReceiptReviewView.swift:115, :119, :121). -->
+    <string name="review_check_off" tools:ignore="PluralsCandidate">Check Off %1$d Items</string>
+    <string name="review_skip">Skip</string>
+    <string name="review_check_off_message" tools:ignore="PluralsCandidate">Found %1$d matching items in %2$s.</string>
+
+    <!--
+        TalkBack's words where VoiceOver reads a symbol iOS gives no label: the stepper's buttons, as Item Details names
+        them (ViewsItemDetailSheet.swift:407, :428), then, Android only, a price alert's direction and a line's status.
+    -->
+    <string name="review_decrease_quantity">Decrease Quantity</string>
+    <string name="review_increase_quantity">Increase Quantity</string>
+    <string name="review_price_up">Up %1$s</string>
+    <string name="review_price_down">Down %1$s</string>
+    <string name="review_needs_review">Needs review</string>
+
+    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:598-616), word for word. -->
+    <string name="buy_again_title">Buy Again</string>
+    <string name="buy_again_cancel">Cancel</string>
+    <string name="buy_again_quantity">Qty: %1$d</string>
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added" (ViewsBuyAgainSheet.swift:211). -->
+    <plurals name="buy_again_added">
+        <item quantity="one">%1$d item added</item>
+        <item quantity="other">%1$d items added</item>
+    </plurals>
+    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:220-255; ViewsReceiptDetailView.swift:604-610). -->
+    <plurals name="buy_again_add">
+        <item quantity="one">Add %1$d Item to List</item>
+        <item quantity="other">Add %1$d Items to List</item>
+    </plurals>
+    <string name="buy_again_no_receipts">No Receipts Yet</string>
+    <string name="buy_again_no_receipts_message">Scan a receipt to start building\nyour Buy Again suggestions.</string>
+    <string name="buy_again_all_on_list">All items already on list</string>
+    <string name="buy_again_no_list">No List to Add To</string>
+    <string name="buy_again_no_list_message">Create a shopping list first, then use Buy Again to add this receipt\'s items to it.</string>
+    <string name="buy_again_done">Done</string>
+
+    <!-- Scan List, the add bar's Scan text with camera (iOS ViewsOCRScanSheet.swift:54-218), word for word. -->
+    <string name="ocr_title">Scan List</string>
+    <string name="ocr_cancel">Cancel</string>
+    <string name="ocr_rescan">Rescan</string>
+    <string name="ocr_pick_title">Scan a List</string>
+    <string name="ocr_pick_message">Take a photo or choose a screenshot\nto import items automatically.</string>
+    <string name="ocr_take_photo">Take a Photo</string>
+    <string name="ocr_choose_library">Choose from Library</string>
+    <string name="ocr_reading">Reading text…</string>
+    <!-- iOS writes "\(items.count) item\(items.count == 1 ? "" : "s") found" (ViewsOCRScanSheet.swift:150). -->
+    <plurals name="ocr_found">
+        <item quantity="one">%1$d item found</item>
+        <item quantity="other">%1$d items found</item>
+    </plurals>
+    <!-- ViewsOCRScanSheet.swift:155-181. -->
+    <string name="ocr_deselect_all">Deselect All</string>
+    <string name="ocr_select_all">Select All</string>
+    <string name="ocr_select_items">Select Items to Add</string>
+    <!-- iOS writes "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")" (ViewsOCRScanSheet.swift:182). -->
+    <plurals name="ocr_add">
+        <item quantity="one">Add %1$d Item</item>
+        <item quantity="other">Add %1$d Items</item>
+    </plurals>
+    <!-- ViewsOCRScanSheet.swift:211-218. -->
+    <string name="ocr_no_text">No Text Found</string>
+    <string name="ocr_no_text_message">Couldn\'t find any text in that photo.\nTry a clearer image with better lighting.</string>
+    <string name="ocr_try_again">Try Again</string>
+</resources>

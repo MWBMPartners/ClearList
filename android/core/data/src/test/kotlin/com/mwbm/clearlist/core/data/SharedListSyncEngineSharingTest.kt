@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.AuthClient
@@ -271,6 +272,8 @@ class SharedListSyncEngineSharingTest {
                     .map { it.second }
             assertEquals(setOf("Milk", "Eggs"), items.map { it.name }.toSet())
             assertTrue(items.none { it.id == milk.id || it.id == eggs.id })
+            // Screens showing it follow it to its new id.
+            assertEquals(newId, engine.rekeyedId(shared.id))
         }
 
     @Test
@@ -283,6 +286,7 @@ class SharedListSyncEngineSharingTest {
             val error = assertFailsWith<SharedListError.StopSharingFailed> { engine.stopSharing(shared.id) }
             assertEquals("Couldn't stop sharing, so the list is still shared. Check your connection and try again.", error.message)
             assertEquals(shared, store.lists.getValue(shared.id))
+            assertNull(engine.rekeyedId(shared.id))
         }
 
     @Test
@@ -328,6 +332,58 @@ class SharedListSyncEngineSharingTest {
         }
 
     @Test
+    fun `muting a list's alerts asks the server, then reads the members again, and a refused call says so`() =
+        runTest {
+            // iOS `ListDetailView.setAlertsMuted`: `setListMuted`, then `try? refreshMembers`.
+            val shared = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR)
+            store.put(shared)
+            val engine = started()
+            backend.members = listOf(member(shared.id, "editor").copy(alertsMuted = true))
+            engine.setAlertsMuted(shared.id, muted = true)
+            assertEquals(listOf("mute:true", "members"), backend.requests())
+            assertEquals(
+                true,
+                engine.members.value
+                    .getValue(shared.id)
+                    .single()
+                    .alertsMuted,
+            )
+
+            // The members can't be read again: the change still stands, the next refresh picks it up.
+            backend.calls.clear()
+            backend.failMembers = true
+            engine.setAlertsMuted(shared.id, muted = false)
+            assertEquals(listOf("mute:false"), backend.requests())
+            backend.failMembers = false
+
+            backend.calls.clear()
+            backend.failAt = "mute:true"
+            assertFailsWith<java.io.IOException> { engine.setAlertsMuted(shared.id, muted = true) }
+            assertTrue(backend.requests().isEmpty())
+        }
+
+    @Test
+    fun `an event's replies are read and the user's reply is saved, and a refused one says so`() =
+        runTest {
+            // iOS `fetchRSVPs` and `setRSVP` (ServicesSupabaseManager.swift:784-796), as the Event sheet calls them.
+            val shared = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR)
+            store.put(shared)
+            val engine = started()
+            backend.rsvps[shared.id] = mapOf("user-a" to "going", "user-b" to "maybe")
+            assertEquals(mapOf("user-a" to "going", "user-b" to "maybe"), engine.fetchRsvps(shared.id))
+            engine.setRsvp(shared.id, RsvpStatus.NOT_GOING)
+            engine.setRsvp(shared.id, null)
+            assertEquals(listOf("rsvps", "rsvp:not_going", "rsvp:null"), backend.requests())
+
+            backend.calls.clear()
+            backend.failAt = "rsvp:going"
+            assertFailsWith<java.io.IOException> { engine.setRsvp(shared.id, RsvpStatus.GOING) }
+            backend.offline = true
+            assertFailsWith<java.io.IOException> { engine.fetchRsvps(shared.id) }
+            assertTrue(backend.requests().isEmpty())
+        }
+
+    @Test
     fun `invites are listed, made and revoked for the list`() =
         runTest {
             val owned = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.OWNER)
@@ -346,5 +402,7 @@ class SharedListSyncEngineSharingTest {
             val engine = SharedListSyncEngine(auth(), backend, store, prefs, backgroundScope)
             assertFailsWith<SharedListError.NotConfigured> { engine.joinList("t") }
             assertFailsWith<SharedListError.NotConfigured> { engine.shareList(personal.id) }
+            assertFailsWith<SharedListError.NotConfigured> { engine.fetchRsvps(personal.id) }
+            assertFailsWith<SharedListError.NotConfigured> { engine.setRsvp(personal.id, RsvpStatus.GOING) }
         }
 }

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import java.text.Normalizer
@@ -17,7 +18,8 @@ public object HomeSearch {
         query: String,
     ): Boolean = folded(text).contains(folded(query))
 
-    private fun folded(text: String): String = Normalizer.normalize(text.uppercase(Locale.ROOT).lowercase(Locale.ROOT), Normalizer.Form.NFC)
+    internal fun folded(text: String): String =
+        Normalizer.normalize(text.uppercase(Locale.ROOT).lowercase(Locale.ROOT), Normalizer.Form.NFC)
 }
 
 /** A list holding items that match a search when its name doesn't. */
@@ -58,10 +60,13 @@ public data class HomeListSections(
             items: (ClearList) -> List<ListItem>,
         ): HomeListSections {
             val hasAnyLists = pinned.isNotEmpty() || regular.isNotEmpty() || templates.isNotEmpty()
-            val trimmed = query.trim { it == ' ' || it == '\t' || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() }
+            val trimmed = SwiftText.trimmedOfSpaces(query)
             if (trimmed.isEmpty()) return HomeListSections(pinned, regular, templates, emptyList(), hasAnyLists)
 
-            fun matches(name: String) = HomeSearch.matches(name, trimmed)
+            // The query folded once, not once per list, template and item (HomeSearch.matches folds both sides).
+            val foldedQuery = HomeSearch.folded(trimmed)
+
+            fun matches(name: String) = HomeSearch.folded(name).contains(foldedQuery)
             val itemMatches =
                 (pinned + regular).mapNotNull { list ->
                     if (matches(list.name)) return@mapNotNull null

@@ -45,6 +45,9 @@ final class ClearlistUITests: XCTestCase {
         addItem.typeText("Milk\n")
         addItem.tap()
         addItem.typeText("Bread\n")
+        // Done typing: on a short screen (the Duo open) the keyboard and the
+        // add bar would cover Milk's row.
+        app.closeKeyboard()
         let milk = checkbox(for: "Milk", in: app)
         XCTAssertTrue(milk.waitForExistence(timeout: 5))
         milk.tap()
@@ -66,11 +69,11 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1 of 2 items"].exists)
         capture("Shopping mode", app: app)
         closeShopping.tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
         XCTAssertTrue(card.waitForExistence(timeout: 5))
 
         // Background first, then relaunch the same persistent store.
-        XCUIDevice.shared.press(.home)
+        app.sendToBackground()
         app.terminate()
         app.launch()
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -100,7 +103,7 @@ final class ClearlistUITests: XCTestCase {
         app.buttons["create-list"].tap()
         let card = app.buttons["list-\(listName)"]
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
 
         for index in 1...3 {
             XCTAssertTrue(card.waitForExistence(timeout: 5))
@@ -113,11 +116,12 @@ final class ClearlistUITests: XCTestCase {
 
             app.buttons["Share list"].tap()
             XCTAssertTrue(app.staticTexts["Sign in to share lists"].waitForExistence(timeout: 5))
-            app.navigationBars["Share List"].buttons["Done"].tap()
+            app.barButton("Done", in: app.navigationBars["Share List"]).tap()
             XCTAssertTrue(addItem.waitForExistence(timeout: 5))
 
             let rowName = app.staticTexts[itemName].firstMatch
             XCTAssertTrue(rowName.waitForExistence(timeout: 5))
+            app.closeKeyboard()
             rowName.tap()
             let itemField = app.textFields["Item name"]
             XCTAssertTrue(itemField.waitForExistence(timeout: 5))
@@ -134,12 +138,12 @@ final class ClearlistUITests: XCTestCase {
             itemField.typeText(itemName + " updated")
             XCTAssertEqual(itemField.value as? String, itemName + " updated")
             itemField.typeText("\n")
-            app.navigationBars["Item Details"].buttons["Done"].tap()
+            app.barButton("Done", in: app.navigationBars["Item Details"]).tap()
             XCTAssertTrue(app.staticTexts[itemName + " updated"].firstMatch.waitForExistence(timeout: 5))
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.backToLists()
         }
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        XCUIDevice.shared.press(.home)
+        app.sendToBackground()
         app.terminate()
         app.launch()
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -173,7 +177,7 @@ final class ClearlistUITests: XCTestCase {
         capture("Dark mode accessibility text create sheet", app: app)
         create.tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
         let created = app.buttons["list-\(title)"]
         XCTAssertTrue(created.waitForExistence(timeout: 5))
         XCTAssertTrue(created.isHittable)
@@ -186,7 +190,9 @@ final class ClearlistUITests: XCTestCase {
         // Confirm the opt-in row remains accessible after scrolling at the
         // largest text size; do not enable it or trigger system photo access.
         let photoOptIn = app.switches["auto-detect-receipts"]
-        for _ in 0..<8 where !photoOptIn.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !photoOptIn.isHittable {
+            app.dragContent(below: app.navigationBars["Settings"], by: -0.5)
+        }
         XCTAssertTrue(photoOptIn.exists)
         XCTAssertTrue(photoOptIn.isHittable)
         XCTAssertEqual(photoOptIn.value as? String, "0")
@@ -214,7 +220,7 @@ final class ClearlistUITests: XCTestCase {
         addItem.tap()
         addItem.typeText("Milk\n")
         XCTAssertTrue(checkbox(for: "Milk", in: app).waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
 
         let card = app.buttons["list-\(listName)"]
         let row = app.buttons["archived-\(listName)"]
@@ -244,7 +250,7 @@ final class ClearlistUITests: XCTestCase {
             XCTAssertFalse(checkbox(for: "Milk", in: app).exists)
             capture("Archived list read-only before \(action)", app: app)
 
-            app.navigationBars.buttons[action].tap()
+            app.barButton(action, in: app.navigationBars[listName]).tap()
             XCTAssertTrue(app.navigationBars["Archive"].waitForExistence(timeout: 5))
             XCTAssertTrue(row.waitForNonExistence(timeout: 5))
             // Deleting asks nothing: it goes at once and offers Undo.
@@ -271,23 +277,52 @@ final class ClearlistUITests: XCTestCase {
         name.typeText(listName)
         app.buttons["create-list"].tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
 
         let card = app.buttons["list-\(listName)"]
         let undo = app.buttons["undo-delete"]
         for pass in ["undo", "delete"] {
             XCTAssertTrue(card.waitForExistence(timeout: 5), pass)
-            card.swipeLeft(velocity: .fast)
-            // A short swipe only reveals the buttons, Delete first.
-            let delete = app.buttons["Delete"].firstMatch
-            if card.exists, delete.waitForExistence(timeout: 1) { delete.tap() }
+            swipeToDelete(card, undo: undo, in: app)
             XCTAssertTrue(undo.waitForExistence(timeout: 5), pass)
             XCTAssertTrue(card.waitForNonExistence(timeout: 5), pass)
             capture("Deleted list with Undo (\(pass))", app: app)
-            if pass == "undo" { undo.tap() }
+            if pass == "undo" {
+                undo.tap()
+                XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "Undo puts the list back and goes")
+            }
         }
         XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
         XCTAssertFalse(card.exists)
+    }
+
+    /// Swipes `card` left as a person would: a full swipe deletes at once,
+    /// a shorter one shows the buttons and Delete is tapped. XCTest's swipe
+    /// comes out either way, and on the Duo's outer display its fast swipe
+    /// sometimes doesn't move the row, so it swipes again at the usual speed
+    /// while neither has happened. Callers check the list went.
+    @MainActor
+    private func swipeToDelete(_ card: XCUIElement, undo: XCUIElement, in app: XCUIApplication) {
+        let delete = app.buttons["Delete"].firstMatch
+        for attempt in 0..<3 where !undo.exists && card.exists {
+            if attempt == 0 { card.swipeLeft(velocity: .fast) } else { card.swipeLeft() }
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline && !undo.exists {
+                // Tapped where it is the moment it shows: shown buttons can
+                // close again, and asking XCTest whether one is hittable
+                // while it slides fails the test.
+                if delete.exists, card.exists {
+                    let target = delete.frame, row = card.frame
+                    if target.width > 20, app.windows.firstMatch.frame.contains(CGPoint(x: target.midX, y: target.midY)) {
+                        card.coordinate(withNormalizedOffset: .zero)
+                            .withOffset(CGVector(dx: target.midX - row.minX, dy: target.midY - row.minY)).tap()
+                        break
+                    }
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            if undo.waitForExistence(timeout: 2) { return }
+        }
     }
 
     /// Share Out gives a list's items to people (adding someone without the
@@ -338,6 +373,8 @@ final class ClearlistUITests: XCTestCase {
         // Give Lemonade to Lily from its row; her chip shows only her items.
         let assign = app.buttons["assign-Lemonade"]
         XCTAssertTrue(assign.waitForExistence(timeout: 5))
+        // The last of three rows, under the people bar: below the keyboard on the Duo open.
+        app.closeKeyboard()
         assign.tap()
         let giveToLily = app.buttons["Lily"].firstMatch
         XCTAssertTrue(giveToLily.waitForExistence(timeout: 3))
@@ -388,17 +425,19 @@ final class ClearlistUITests: XCTestCase {
         place.tap()
         place.typeText("Victoria Park")
         capture("Event sheet", app: app)
-        app.navigationBars["Event"].buttons["Done"].tap()
+        app.barButton("Done", in: app.navigationBars["Event"]).tap()
         let card = app.buttons["event-card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         XCTAssertTrue(card.label.contains("Victoria Park"))
 
+        // Above the keyboard, the Duo open has room for the card but not Cake.
+        app.closeKeyboard()
         app.staticTexts["Cake"].firstMatch.tap()
         let due = app.switches["item-due-toggle"]
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         due.switches.firstMatch.tap()
         capture("Item due date", app: app)
-        app.swipeDown(velocity: .fast)
+        app.navigationBars["Item Details"].swipeDown(velocity: .fast)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Due ")).firstMatch.waitForExistence(timeout: 5))
         capture("List with event and due date", app: app)
     }
@@ -411,7 +450,7 @@ final class ClearlistUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.uiTestSeedReceipts", "YES"]
         app.launch()
-        let analytics = app.tabBars.buttons["Analytics"]
+        let analytics = app.analyticsTab
         XCTAssertTrue(analytics.waitForExistence(timeout: 10))
         analytics.tap()
         for section in ["Overview", "Spending", "Categories", "Stores", "Items", "Nutrition", "Points", "Household"] {
@@ -429,22 +468,24 @@ final class ClearlistUITests: XCTestCase {
             openDetail(superstore, store: "UI Test Superstore", in: app)
             XCTAssertTrue(app.staticTexts["Clubcard Price Saving"].exists)
             capture("Receipt detail \(pass)", app: app)
-            for _ in 0..<4 { app.swipeUp() }
             let buyAgain = app.buttons["Buy Again"]
+            for _ in 0..<10 where !(buyAgain.exists && buyAgain.isHittable) {
+                scrollDetail(of: "UI Test Superstore", in: app)
+            }
             XCTAssertTrue(buyAgain.waitForExistence(timeout: 5))
             buyAgain.tap()
             let sheetBar = app.navigationBars["Buy Again"]
             let noList = app.staticTexts["No List to Add To"]
             XCTAssertTrue(sheetBar.waitForExistence(timeout: 5) || noList.exists)
             capture("Buy Again from receipt \(pass)", app: app)
-            if sheetBar.exists { sheetBar.buttons["Cancel"].tap() } else { app.buttons["Done"].tap() }
+            if sheetBar.exists { app.barButton("Cancel", in: sheetBar).tap() } else { app.buttons["Done"].tap() }
             goBack(to: "Receipts", in: app)
 
             for store in ["UI Test Empty Receipt", "UI Test Corner Shop"] {
                 let card = receiptCard(store, in: app)
                 XCTAssertTrue(card.waitForExistence(timeout: 5))
                 openDetail(card, store: store, in: app)
-                app.swipeUp()
+                scrollDetail(of: store, in: app)
                 goBack(to: "Receipts", in: app)
             }
 
@@ -455,15 +496,18 @@ final class ClearlistUITests: XCTestCase {
             let corner = receiptCard("UI Test Corner Shop", in: app)
             XCTAssertTrue(corner.waitForExistence(timeout: 5))
             openDetail(corner, store: "UI Test Corner Shop", in: app)
-            for _ in 0..<3 { app.swipeUp() }
-            app.buttons["Delete Receipt"].tap()
+            let deleteReceipt = app.buttons["Delete Receipt"]
+            for _ in 0..<8 where !(deleteReceipt.exists && deleteReceipt.isHittable) {
+                scrollDetail(of: "UI Test Corner Shop", in: app)
+            }
+            deleteReceipt.tap()
             app.alerts.buttons["Delete"].tap()
             XCTAssertTrue(app.navigationBars["Receipts"].waitForExistence(timeout: 5))
             XCTAssertTrue(corner.waitForNonExistence(timeout: 5))
             XCTAssertTrue(superstore.exists)
 
             let search = app.searchFields.firstMatch
-            if !search.exists { app.swipeDown() }
+            if !search.exists { app.dragContent(below: app.navigationBars["Receipts"], by: 0.4) }
             XCTAssertTrue(search.waitForExistence(timeout: 5))
             search.tap()
             search.typeText("bananas")
@@ -473,7 +517,7 @@ final class ClearlistUITests: XCTestCase {
             XCTAssertEqual(app.state, .runningForeground)
 
             // Relaunch the same store: the seed restores the deleted receipt.
-            XCUIDevice.shared.press(.home)
+            app.sendToBackground()
             app.terminate()
             app.launch()
             XCTAssertTrue(analytics.waitForExistence(timeout: 10))
@@ -490,9 +534,16 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["ITEMS"].exists)
     }
 
+    /// Scrolls a receipt's detail a screen further down.
+    @MainActor
+    private func scrollDetail(of store: String, in app: XCUIApplication) {
+        let bar = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", store)).firstMatch
+        app.dragContent(below: bar, by: -0.5)
+    }
+
     @MainActor
     private func goBack(to title: String, in app: XCUIApplication) {
-        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        app.buttons["BackButton"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
     }
 

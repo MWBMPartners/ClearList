@@ -1,0 +1,1165 @@
+package com.mwbm.clearlist.feature.listdetail
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.catalog.ListIcon
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.catalog.QuickAddChip
+import com.mwbm.clearlist.core.catalog.SuggestionBankItem
+import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.ListDetailBackground
+import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
+import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.glass
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
+import com.mwbm.clearlist.core.featureslogic.BoughtTogether
+import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
+import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.platform.AskForNotifications
+import com.mwbm.clearlist.core.platform.ListenForShakes
+import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
+import com.mwbm.clearlist.feature.barcode.BarcodeScanner
+import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
+import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
+import com.mwbm.clearlist.feature.receipts.OcrScanSheet
+import com.mwbm.clearlist.feature.receipts.ReceiptScanner
+import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
+import com.mwbm.clearlist.feature.sharing.ShareListSheet
+import com.mwbm.clearlist.feature.sharing.shareListViewModel
+import com.mwbm.clearlist.feature.shopping.StartShopping
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
+ * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
+ * (M7g); the screen opens Item Details, Share List, Start Shopping, the activity feed, the Event sheet and the barcode
+ * and text scanners itself. The add bar's voice and text-scan buttons show as iOS always shows them, doing nothing
+ * without [onVoiceInput] and [onScanText]. [onVoiceInput] is the mic once the microphone is allowed (the screen asks for
+ * it first).
+ */
+@Immutable
+public class ListDetailActions(
+    public val onBack: () -> Unit = {},
+    public val toggle: (itemId: UUID) -> Unit = {},
+    public val reorder: (category: AisleCategory, shown: List<UUID>, from: Int, to: Int) -> Unit = { _, _, _, _ -> },
+    public val setSortOrder: (ItemSortOrder) -> Unit = {},
+    public val setReordering: (Boolean) -> Unit = {},
+    public val setCollectedExpanded: (Boolean) -> Unit = {},
+    public val clearCollected: () -> Unit = {},
+    public val saveBudget: (text: String) -> Unit = {},
+    public val removeBudget: () -> Unit = {},
+    /** The people filter bar's choice (iOS `personFilter`). */
+    public val setFilter: (PersonFilter) -> Unit = {},
+    /** Gives an item to someone, or to nobody with null (the row's person button, its menu). */
+    public val assign: (itemId: UUID, person: AssignablePerson?) -> Unit = { _, _ -> },
+    /** "Add" in the Someone Else alert: the named person (added to the household if new) gets the item; false if nobody did. */
+    public val assignToSomeoneElse: (itemId: UUID, name: String) -> Boolean = { _, _ -> false },
+    /** "Clear" in "Clear Who's Getting What?". */
+    public val clearAssignments: () -> Unit = {},
+    /** "Share Out N Items": each item the plan names goes to its person. */
+    public val shareOut: (plan: Map<UUID, AssignablePerson>) -> Unit = {},
+    /** "Add" in Share Out's Add Someone: someone without the app joins the household. */
+    public val addPerson: (name: String) -> Unit = {},
+    /** More ▸ "Take Turns": everyone's items move on to the next person, with its toast. */
+    public val takeTurns: () -> Unit = {},
+    /**
+     * Adds from the panel: the typed text, an autocomplete suggestion (with its aisle) or the usual amount; false
+     * when nothing was added (the text is then kept).
+     */
+    public val addItem: (name: String, category: AisleCategory?, amount: AmountDefault?) -> Boolean = { _, _, _ -> false },
+    /** The add bar's text changed from the first to the second; a multi-item paste returns its names for Bulk Add. */
+    public val typed: (old: String, new: String) -> List<String>? = { _, _ -> null },
+    public val addReceiptVariant: (name: String) -> Boolean = { false },
+    public val addBoughtTogether: (BoughtTogether.Suggestion) -> Boolean = { false },
+    public val dismissBoughtTogether: () -> Unit = {},
+    public val quickAdd: (QuickAddChip) -> Unit = {},
+    public val addFromBank: (SuggestionBankItem) -> Unit = {},
+    public val addBulk: (names: List<String>) -> Unit = {},
+    /** Swipe left or the menu's Delete, with the four-second Undo; false when nothing was deleted. */
+    public val onDeleteItem: ((ListItem) -> Boolean)? = null,
+    public val undoDelete: () -> Unit = {},
+    public val onShare: (() -> Unit)? = null,
+    public val onStartShopping: (() -> Unit)? = null,
+    public val onOpenItem: ((ListItem) -> Unit)? = null,
+    public val onStartFromTemplate: (() -> Unit)? = null,
+    /** More's "Save Copy as Template", with its toast. */
+    public val onSaveCopyAsTemplate: (() -> Unit)? = null,
+    /** The Event sheet is showing: a shared list's replies are read again (iOS the sheet's `loadReplies`). */
+    public val eventShown: () -> Unit = {},
+    /** A change in Schedule & Reminders: the list as stored and the time give the list to write. */
+    public val editSchedule: (change: (list: ClearList, now: Instant) -> ClearList) -> Unit = {},
+    /** The Event sheet's Done or Remove Event Details, with its form. */
+    public val saveEvent: (EventForm) -> Unit = {},
+    /** "Your reply" on a shared list's event; null takes it back. */
+    public val replyToEvent: (RsvpStatus?) -> Unit = {},
+    /** "Open in Maps": the place, in a maps app. */
+    public val openMaps: (place: String) -> Unit = {},
+    /** More ▸ "Activity" on a shared list: the activity feed. */
+    public val onOpenActivity: (() -> Unit)? = null,
+    /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
+    public val setAlertsMuted: ((Boolean) -> Unit)? = null,
+    /** More ▸ "Import Recipe" (not on a view-only copy): the Import Recipe sheet. */
+    public val onImportRecipe: (() -> Unit)? = null,
+    /** More ▸ "Scan Receipt" (a grocery list, not a view-only copy): the receipt scanner, checking off on this list. */
+    public val onScanReceipt: (() -> Unit)? = null,
+    /** Icon & Colour's kinds (not on a view-only copy): the list's icon, its type kept. With [setListColour], More offers the sheet. */
+    public val setListKind: ((ListKind) -> Unit)? = null,
+    /** Icon & Colour's colours: the list's accent. */
+    public val setListColour: ((String) -> Unit)? = null,
+    /** The AI hint's Dismiss Tip. */
+    public val dismissAiHint: () -> Unit = {},
+    public val onVoiceInput: (() -> Unit)? = null,
+    /**
+     * The phone was shaken, with typing to undo in the add bar ([addBarBusy]) or something over the screen
+     * ([presenting]); true when it counted ("Forgotten something?" may follow).
+     */
+    public val shaken: (addBarBusy: Boolean, presenting: Boolean) -> Boolean = { _, _ -> false },
+    /** A chip of "Forgotten something?", by its place; false when nothing was added. */
+    public val addShakeSuggestion: (index: Int) -> Boolean = { false },
+    /** "Forgotten something?" went (Dismiss, Done, a drag, Back). */
+    public val dismissShake: () -> Unit = {},
+    /** The add bar's camera, "Scan text with camera": Scan List. */
+    public val onScanText: (() -> Unit)? = null,
+    public val onScanBarcode: (() -> Unit)? = null,
+)
+
+/**
+ * A list's screen (iOS `ListDetailView`), on its view model: shown, a shared list holds its realtime channel; once
+ * the list has gone (deleted, left, or another device removed it) the screen closes with [onBack]. Leaving it, or
+ * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
+ * [onStartFromTemplate] is a template banner's Start List (the caller asks for a name and opens the new list). A
+ * row's tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail]
+ * by default; Share (or Manage) and the header's people open Share List ([shareSheet], iOS `showShareListSheet`),
+ * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
+ * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
+ * `showCombineSheet`), and the add bar's barcode button the scanner ([barcodeScanner], iOS `showBarcodeScanner`), whose
+ * product is added with its aisle. The add bar's camera opens Scan List ([textScanner], iOS `showScanSheet`), whose
+ * chosen lines are added as Bulk Add's are, with the success haptic (iOS `processBulkAdd`). More ▸ Import Recipe opens
+ * [recipeImport] (iOS `showRecipeImport`), and on a grocery list More ▸ Scan Receipt the receipt scanner for this list
+ * ([receiptScanner], iOS `showReceiptScanner` with `ReceiptScannerView(targetList: list)`), whose review checks off
+ * this list's items.
+ */
+@Composable
+public fun ListDetailScreen(
+    viewModel: ListDetailViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onStartFromTemplate: (() -> Unit)? = null,
+    itemDetail: @Composable (listId: UUID, itemId: UUID, onDismiss: () -> Unit) -> Unit = { listId, itemId, onDismiss ->
+        ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss)
+    },
+    shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
+        ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
+    },
+    activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit = { entries, onDismiss ->
+        ActivityFeedSheet(entries, onDismiss)
+    },
+    shopping: @Composable (listId: UUID, filter: PersonFilter, onDismiss: () -> Unit) -> Unit = { listId, filter, onDismiss ->
+        StartShopping(listId, filter, onDismiss)
+    },
+    barcodeScanner: @Composable (onScanned: (BarcodeProduct) -> Unit, onDismiss: () -> Unit) -> Unit = { onScanned, onDismiss ->
+        BarcodeScanner(onScanned, onDismiss)
+    },
+    recipeImport: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
+        RecipeImportSheet(recipeImportViewModel(listId), onDismiss)
+    },
+    textScanner: @Composable (
+        accent: Color,
+        onAdd: (names: List<String>) -> Unit,
+        onDismiss: () -> Unit,
+    ) -> Unit = { accent, onAdd, onDismiss ->
+        OcrScanSheet(accent, onAdd, onDismiss)
+    },
+    receiptScanner: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
+        ReceiptScanner(onDismiss, targetListId = listId)
+    },
+    /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
+    callerPresenting: Boolean = false,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
+    val listensForShakes by viewModel.listensForShakes.collectAsStateWithLifecycle()
+    val aiHint by viewModel.aiHint.collectAsStateWithLifecycle()
+    val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val panel by viewModel.addPanel.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) {
+        viewModel.shown()
+        onDispose { viewModel.hidden() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        viewModel.commitPendingDelete()
+        // iOS stops dictation once the app isn't active; what was heard is still added.
+        viewModel.stopDictation()
+    }
+    val back by rememberUpdatedState(onBack)
+    LaunchedEffect(state.isGone) { if (state.isGone) back() }
+    // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
+    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:458-462).
+    AskForNotifications(state.content?.list?.isSharedRemotely == true)
+    // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
+    var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a
+    // new id, which the sheet follows itself.
+    var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Activity (iOS `showActivityFeed`).
+    var showingActivity by rememberSaveable { mutableStateOf(false) }
+    // The list Start Shopping is under way for (iOS `showCombineSheet`, then `showShoppingMode`), as it was when tapped.
+    var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The add bar's barcode button (iOS `showBarcodeScanner`).
+    var scanningBarcode by rememberSaveable { mutableStateOf(false) }
+    // The add bar's camera, Scan text with camera (iOS `showScanSheet`).
+    var scanningText by rememberSaveable { mutableStateOf(false) }
+    // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
+    var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Scan Receipt (iOS `showReceiptScanner`), for the list as it was when opened.
+    var scanningReceiptFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val currentListId by rememberUpdatedState(state.content?.list?.id)
+    val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
+    val actions =
+        remember(viewModel) {
+            ListDetailActions(
+                onBack = { back() },
+                toggle = viewModel::toggle,
+                reorder = viewModel::reorder,
+                setSortOrder = viewModel::setSortOrder,
+                setReordering = viewModel::setReordering,
+                setCollectedExpanded = viewModel::setCollectedExpanded,
+                clearCollected = viewModel::clearCollected,
+                saveBudget = { viewModel.saveBudget(it) },
+                removeBudget = viewModel::removeBudget,
+                setFilter = viewModel::setFilter,
+                assign = viewModel::assign,
+                assignToSomeoneElse = viewModel::assignToSomeoneElse,
+                clearAssignments = viewModel::clearAssignments,
+                shareOut = viewModel::shareOut,
+                addPerson = viewModel::addPerson,
+                takeTurns = viewModel::takeTurns,
+                addItem = viewModel::addItem,
+                typed = viewModel::typed,
+                addReceiptVariant = viewModel::addReceiptVariant,
+                addBoughtTogether = viewModel::addBoughtTogether,
+                dismissBoughtTogether = viewModel::dismissBoughtTogether,
+                quickAdd = viewModel::quickAdd,
+                addFromBank = viewModel::addFromBank,
+                addBulk = viewModel::addBulk,
+                onDeleteItem = viewModel::deleteItem,
+                undoDelete = viewModel::undoDelete,
+                onOpenItem = { detailItemId = it.id.toString() },
+                onShare = { currentListId?.let { sharingListId = it.toString() } },
+                onStartShopping = { currentListId?.let { shoppingListId = it.toString() } },
+                onStartFromTemplate = onStartFromTemplate,
+                onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+                onOpenActivity = { showingActivity = true },
+                setAlertsMuted = viewModel::setAlertsMuted,
+                eventShown = viewModel::eventShown,
+                editSchedule = viewModel::editSchedule,
+                saveEvent = viewModel::saveEvent,
+                replyToEvent = viewModel::replyToEvent,
+                openMaps = { place -> context.openMaps(place) },
+                onVoiceInput = viewModel::toggleDictation,
+                shaken = viewModel::shaken,
+                addShakeSuggestion = viewModel::addShakeSuggestion,
+                dismissShake = viewModel::shakeDismissed,
+                onScanBarcode = { scanningBarcode = true },
+                onScanText = { scanningText = true },
+                onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
+                onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
+                setListKind = viewModel::setKind,
+                setListColour = viewModel::setColour,
+                dismissAiHint = viewModel::dismissAiHint,
+            )
+        }
+    // What this screen and its caller put over the list itself (iOS `isPresentingSomething`'s detail item, share sheet,
+    // activity feed, shopping, the scanners, Import Recipe and the template prompt), where a shake does nothing.
+    val presentingOver =
+        detailItemId != null ||
+            sharingListId != null ||
+            showingActivity ||
+            shoppingListId != null ||
+            scanningBarcode ||
+            scanningText ||
+            scanningReceiptFor != null ||
+            importingRecipeFor != null ||
+            callerPresenting
+    ListDetailScreen(
+        state,
+        actions,
+        modifier,
+        panel = panel,
+        addedItems = viewModel.addedItems,
+        voice = viewModel.voice,
+        shakeSheet = shakeSheet,
+        listensForShakes = listensForShakes,
+        presentingOver = presentingOver,
+        aiHint = aiHint,
+    )
+    val listId = state.content?.list?.id
+    val itemId = detailItemId?.let(UUID::fromString)
+    if (listId != null && itemId != null) {
+        key(itemId) { itemDetail(listId, itemId) { detailItemId = null } }
+    }
+    // Leaving the list (or it going) closes its screen too (iOS `ShareListSheet(list:onLeave: { dismiss() })`).
+    sharingListId?.let(UUID::fromString)?.let { sharing ->
+        key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
+    }
+    if (showingActivity) activitySheet(activity) { showingActivity = false }
+    shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
+        key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
+    }
+    val haptics = rememberClearlistHaptics()
+    // The product found is added as a typed item is, with the success haptic (iOS `addItem`, ViewsListDetailView.swift:
+    // 540-542, :1343-1346).
+    if (scanningBarcode) barcodeScanner({ if (viewModel.addScanned(it)) haptics(ClearlistHaptic.SUCCESS) }) { scanningBarcode = false }
+    val list = state.content?.list
+    if (scanningText && list != null) {
+        textScanner(
+            listAccent(list),
+            { names ->
+                viewModel.addBulk(names)
+                haptics(ClearlistHaptic.SUCCESS)
+            },
+        ) { scanningText = false }
+    }
+    importingRecipeFor?.let(UUID::fromString)?.let { recipeListId ->
+        key(recipeListId) { recipeImport(recipeListId) { importingRecipeFor = null } }
+    }
+    scanningReceiptFor?.let(UUID::fromString)?.let { receiptListId ->
+        key(receiptListId) { receiptScanner(receiptListId) { scanningReceiptFor = null } }
+    }
+}
+
+/**
+ * The screen for [state] and its add [panel]: the toolbar, the style's header and banners, the items, and the add
+ * panel or viewer footer, with the panel's sheets over it. The `initial…` arguments open things at once for
+ * screenshots.
+ */
+@Composable
+internal fun ListDetailScreen(
+    state: ListDetailState,
+    actions: ListDetailActions,
+    modifier: Modifier = Modifier,
+    panel: AddPanelState = AddPanelState(),
+    addedItems: Flow<UUID> = emptyFlow(),
+    /** What dictation asks of the screen: empty the add bar, the error haptic, the microphone alert. */
+    voice: Flow<VoiceEvent> = emptyFlow(),
+    /** "Forgotten something?" after a shake, or none. */
+    shakeSheet: ShakeSuggest.Sheet? = null,
+    /** Shakes are read (a grocery list the user can add to, with Shake to Suggest on). */
+    listensForShakes: Boolean = false,
+    /** Something the caller shows is over the list (Item Details, Share List, shopping …). */
+    presentingOver: Boolean = false,
+    listState: LazyListState = rememberLazyListState(),
+    initialMenuOpen: Boolean = false,
+    initialSortMenuOpen: Boolean = false,
+    initialText: String = "",
+    initialFocus: Boolean = false,
+    initialSheet: AddSheet? = null,
+    /** Share Out open at once, with these choices. */
+    initialShareOut: ShareOutChoices? = null,
+    /** The Event sheet open at once, at this detent. */
+    initialEventSheet: SheetDetent? = null,
+    /** "Microphone Access Required" up at once. */
+    initialMicAlert: Boolean = false,
+    /** Schedule & Reminders open at once. */
+    initialSchedule: Boolean = false,
+    /** Icon & Colour open at once. */
+    initialLookSheet: Boolean = false,
+    /** The AI hint under the header (AI & Automation on, not dismissed). */
+    aiHint: Boolean = false,
+) {
+    val tokens = ClearlistTheme.tokens
+    val content = state.content
+    if (content == null) {
+        Box(modifier.fillMaxSize().background(tokens.colors.canvas))
+        return
+    }
+    val haptics = rememberClearlistHaptics()
+    // Each toast arrives with the success haptic, as iOS's `showTemplateToast` plays it.
+    LaunchedEffect(state.toast) { if (state.toast != null) haptics(ClearlistHaptic.SUCCESS) }
+    var askingBudget by remember { mutableStateOf(false) }
+    var askingClear by remember { mutableStateOf(false) }
+    var askingClearAssignments by remember { mutableStateOf(false) }
+    // The item "Someone Else…" was picked for (iOS `itemForNewPerson`).
+    var someoneElseFor by remember { mutableStateOf<UUID?>(null) }
+    // More ▸ Share Out Items… (iOS `showShareOut`).
+    var sharingOut by remember { mutableStateOf(initialShareOut) }
+    // The event card's tap, or More ▸ Add Event Details / Event Details (iOS `showEventSheet`).
+    var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
+    // More ▸ Schedule & Reminders (iOS `showScheduleSheet`).
+    var showingSchedule by rememberSaveable { mutableStateOf(initialSchedule) }
+    // More ▸ Icon & Colour (iOS `showLookSheet`).
+    var showingLook by rememberSaveable { mutableStateOf(initialLookSheet) }
+    var sheet by remember { mutableStateOf(initialSheet) }
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    if (initialFocus) LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val entries =
+        remember(content, state.isCollectedExpanded, state.isReordering) {
+            ListEntry.of(content, state.isCollectedExpanded, state.isReordering)
+        }
+    ScrollToAdded(addedItems, entries, listState)
+    ShowFromTopOnFilterChange(content.filter, listState)
+
+    // Every change of the text goes to the panel; a paste of several items opens Bulk Add instead.
+    val setText: (String) -> Unit = { new ->
+        val old = text
+        text = new
+        actions.typed(old, new)?.let { names ->
+            text = ""
+            sheet = AddSheet.Bulk(names)
+        }
+    }
+    // Added: the text clears and the keyboard stays up for the next item (iOS `add`).
+    val added = {
+        haptics(ClearlistHaptic.SUCCESS)
+        setText("")
+        focusRequester.requestFocus()
+    }
+    // Dictation (iOS `AddItemPanel`): while the mic records, the bar shows what's been heard; dictated items arrive with
+    // the success haptic; once added the bar empties; a start that fails is the error haptic; a refused microphone is
+    // "Microphone Access Required".
+    var askingMic by rememberSaveable { mutableStateOf(initialMicAlert) }
+    LaunchedEffect(panel.transcript) { if (panel.isRecording) setText(panel.transcript) }
+    LaunchedEffect(panel.voiceAdded) { if (panel.voiceAdded != null) haptics(ClearlistHaptic.SUCCESS) }
+    val currentSetText by rememberUpdatedState(setText)
+    LaunchedEffect(voice) {
+        voice.collect { event ->
+            when (event) {
+                VoiceEvent.CLEARED -> currentSetText("")
+                VoiceEvent.FAILED -> haptics(ClearlistHaptic.ERROR)
+                VoiceEvent.NOT_ALLOWED -> askingMic = true
+            }
+        }
+    }
+    val dictate by rememberUpdatedState(actions.onVoiceInput)
+    val askForMicrophone = rememberMicrophoneAccess(onAllowed = { dictate?.invoke() }, onRefused = { askingMic = true })
+    val recording by rememberUpdatedState(panel.isRecording)
+    // A shake (iOS `.onShake`): only while nothing is over the list, as iOS's `isPresentingSomething` guard has it.
+    val presenting =
+        presentingOver ||
+            sheet != null ||
+            sharingOut != null ||
+            showingEvent ||
+            showingSchedule ||
+            showingLook ||
+            askingBudget ||
+            askingClear ||
+            askingClearAssignments ||
+            someoneElseFor != null ||
+            askingMic ||
+            shakeSheet != null
+    val shake by rememberUpdatedState { actions.shaken(focused && text.isNotEmpty(), presenting) }
+    ListenForShakes(listensForShakes && !presenting) { if (shake()) haptics(ClearlistHaptic.MEDIUM) }
+    val input =
+        AddBarInput(
+            text = text,
+            focused = focused,
+            focusRequester = focusRequester,
+            onTextChange = setText,
+            onFocusChange = { focused = it },
+            onAdd = { name, category, amount -> if (actions.addItem(name, category, amount)) added() },
+            onAddReceiptVariant = { if (actions.addReceiptVariant(it)) added() },
+            onAddBoughtTogether = { if (actions.addBoughtTogether(it)) haptics(ClearlistHaptic.SUCCESS) },
+            onMore = { sheet = AddSheet.More },
+            // Stopping needs no microphone; starting asks for it first (iOS `voice.start()`).
+            onMicTap = { if (recording) dictate?.invoke() else askForMicrophone() },
+        )
+
+    val tint = tokens.metrics.listDetail.background == ListDetailBackground.LIST_WASH
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(screenBackground(content.list)).statusBarsPadding()) {
+            TopBar(
+                content,
+                state.isReordering,
+                state.currencyCode,
+                state.alertsMuted,
+                actions,
+                onSetBudget = { askingBudget = true },
+                onClearCollected = { askingClear = true },
+                onClearAssignments = { askingClearAssignments = true },
+                onShareOut = { sharingOut = ShareOutChoices() },
+                onOpenEvent = { showingEvent = true },
+                onOpenSchedule = { showingSchedule = true },
+                onOpenLook = { showingLook = true },
+                initialMenuOpen = initialMenuOpen,
+                initialSortMenuOpen = initialSortMenuOpen,
+            )
+            ListDetailHeader(content, actions.onShare)
+            // iOS `AIHintBanner` (ViewsListDetailView.swift:351-354): Siri's words, Android's assistant (an owner decision).
+            if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
+            if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
+            content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
+            content.shoppingNowText?.let { ShoppingNowBanner(it) }
+            if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
+            if (content.showsPeopleFilter) PeopleFilterBar(content, actions.setFilter)
+            val body: @Composable (Modifier) -> Unit = { bodyModifier ->
+                if (content.isEmpty) {
+                    EmptyState(content, bodyModifier)
+                } else {
+                    ItemsList(
+                        state,
+                        content,
+                        entries,
+                        actions,
+                        listState,
+                        onRequestClear = { askingClear = true },
+                        modifier = bodyModifier,
+                        onSomeoneElse = { someoneElseFor = it.id },
+                    )
+                }
+            }
+            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.toast, panel, input, actions) }
+            if (tint) {
+                // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
+                // the add bar (iOS `TintSheet`).
+                val sheet = RoundedCornerShape(topStart = ListDetailMetrics.TintSheetRadius, topEnd = ListDetailMetrics.TintSheetRadius)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = ListDetailMetrics.TintSheetInset)
+                        .clip(sheet)
+                        .background(tokens.colors.surface, sheet),
+                ) {
+                    body(Modifier.weight(1f).padding(top = 8.dp))
+                    bottom()
+                }
+            } else {
+                body(Modifier.weight(1f))
+                bottom()
+            }
+        }
+        val accent = listAccent(content.list)
+        when (val open = sheet) {
+            AddSheet.More ->
+                QuickAddMoreSheet(
+                    content.list.listType,
+                    panel.moreSections,
+                    accent,
+                    onAdd = actions.addFromBank,
+                    onDismiss = { sheet = null },
+                )
+            is AddSheet.Bulk ->
+                BulkAddSheet(
+                    open,
+                    accent,
+                    onAdd = { names ->
+                        actions.addBulk(names)
+                        haptics(ClearlistHaptic.SUCCESS)
+                    },
+                    onDismiss = { sheet = null },
+                )
+            null -> Unit
+        }
+        sharingOut?.let { choices ->
+            ShareOutSheet(
+                content,
+                onShareOut = actions.shareOut,
+                onAddPerson = actions.addPerson,
+                onDismiss = { sharingOut = null },
+                initial = choices,
+            )
+        }
+        if (showingEvent) {
+            EventSheet(
+                content.list,
+                content.people,
+                state.eventReplies,
+                state.eventReplyFailed,
+                actions,
+                onDismiss = { showingEvent = false },
+                initialDetent = initialEventSheet ?: SheetDetent.Medium,
+            )
+        }
+        if (showingSchedule) {
+            ScheduleSheet(content.list, onChange = actions.editSchedule, onDismiss = { showingSchedule = false })
+        }
+        shakeSheet?.let { suggestions ->
+            ShakeSheet(
+                suggestions,
+                accent,
+                onAdd = { index -> if (actions.addShakeSuggestion(index)) haptics(ClearlistHaptic.SUCCESS) },
+                onDismiss = actions.dismissShake,
+            )
+        }
+        val pickKind = actions.setListKind
+        val pickColour = actions.setListColour
+        if (showingLook && pickKind != null && pickColour != null) {
+            ListLookSheet(content.list, pickKind, pickColour, onDismiss = { showingLook = false })
+        }
+    }
+
+    if (askingBudget) {
+        BudgetAlert(
+            initial =
+                content.list.budget
+                    ?.let { String.format(Locale.ROOT, "%.2f", it) }
+                    .orEmpty(),
+            hasBudget = content.list.budget != null,
+            onSave = actions.saveBudget,
+            onRemove = actions.removeBudget,
+            onDismiss = { askingBudget = false },
+        )
+    }
+    someoneElseFor?.let { itemId ->
+        // Giving it out plays the light haptic, as the person button's own choices do (iOS `assign`, :1466-1470).
+        SomeoneElseAlert(
+            onAdd = { name -> if (actions.assignToSomeoneElse(itemId, name)) haptics(ClearlistHaptic.LIGHT) },
+            onDismiss = { someoneElseFor = null },
+        )
+    }
+    if (askingMic) MicAccessAlert(onDismiss = { askingMic = false })
+    if (askingClearAssignments) {
+        ClearAssignmentsAlert(onConfirm = actions.clearAssignments, onDismiss = { askingClearAssignments = false })
+    }
+    if (askingClear) {
+        ClearCollectedAlert(
+            count = content.collectedCount,
+            isShared = content.list.isSharedRemotely,
+            onConfirm = {
+                haptics(ClearlistHaptic.SUCCESS)
+                actions.clearCollected()
+            },
+            onDismiss = { askingClear = false },
+        )
+    }
+}
+
+/**
+ * A new item scrolls into view above the add bar (iOS `scrollTo(id, anchor: .bottom)` after an add), once it's in
+ * the list.
+ */
+@Composable
+private fun ScrollToAdded(
+    addedItems: Flow<UUID>,
+    entries: List<ListEntry>,
+    listState: LazyListState,
+) {
+    val current by rememberUpdatedState(entries)
+    LaunchedEffect(addedItems, listState) {
+        addedItems.collect { id ->
+            val index = snapshotFlow { current.indexOfFirst { it.key == id } }.first { it >= 0 }
+            val info = listState.layoutInfo
+            val shown = info.visibleItemsInfo.firstOrNull { it.index == index }
+            val fullyShown = shown != null && shown.offset >= 0 && shown.offset + shown.size <= info.viewportEndOffset
+            if (!fullyShown) {
+                listState.animateScrollToItem(index)
+                val row =
+                    listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == index }
+                        ?.size ?: 0
+                // Bring it down to the bottom of the list, as iOS anchors it there.
+                listState.animateScrollBy(-(listState.layoutInfo.viewportEndOffset - row).toFloat().coerceAtLeast(0f))
+            }
+        }
+    }
+}
+
+/**
+ * The list shows from the top when the people filter changes, as iOS's `List` does. A LazyColumn would keep its first
+ * row where it was (Sam's first aisle, say, low on the whole list), leaving the rows above it scrolled off.
+ */
+@Composable
+private fun ShowFromTopOnFilterChange(
+    filter: PersonFilter,
+    listState: LazyListState,
+) {
+    val shown = remember { arrayOf(filter) }
+    // Before the next layout, which would otherwise place the rows by the kept row.
+    SideEffect {
+        if (shown[0] != filter) {
+            shown[0] = filter
+            listState.requestScrollToItem(0)
+        }
+    }
+}
+
+/**
+ * The toolbar (iOS `toolbarContent`, ViewsListDetailView.swift:900-953): back, Compact's title, then Share (or
+ * Manage) and More in the style's ink (Native's accent, Tint's list ink, the others' text; Soft sits each on a white
+ * circle, Native groups them on one); in edit mode, Done.
+ */
+@Composable
+private fun TopBar(
+    content: ListDetailContent,
+    isReordering: Boolean,
+    currencyCode: String,
+    alertsMuted: Boolean,
+    actions: ListDetailActions,
+    onSetBudget: () -> Unit,
+    onClearCollected: () -> Unit,
+    onClearAssignments: () -> Unit,
+    onShareOut: () -> Unit,
+    onOpenEvent: () -> Unit,
+    onOpenSchedule: () -> Unit,
+    onOpenLook: () -> Unit,
+    initialMenuOpen: Boolean,
+    initialSortMenuOpen: Boolean,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val style = tokens.style
+    val tint =
+        when (style) {
+            ClearlistStyle.NATIVE -> colors.accent
+            ClearlistStyle.TINT -> tokens.listColors(content.list.accentColorHex).ink
+            else -> colors.text
+        }
+    Row(Modifier.fillMaxWidth().height(TOOLBAR_HEIGHT).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassButton(
+            Modifier,
+            label = stringResource(R.string.list_back),
+            onClick = actions.onBack,
+        ) {
+            Image(
+                painterResource(R.drawable.ic_list_back),
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                colorFilter = ColorFilter.tint(colors.text),
+            )
+        }
+        // The bar's middle, where Compact sets the title (iOS's principal item, between the buttons).
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            if (style == ClearlistStyle.COMPACT) {
+                BasicText(
+                    content.list.name,
+                    style = appText(18f, colors.text, FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (style == ClearlistStyle.SOFT) 8.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isReordering) {
+                BasicText(
+                    stringResource(R.string.list_done),
+                    Modifier
+                        .clickable(role = Role.Button) { actions.setReordering(false) }
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    style = appText(17f, tint, FontWeight.SemiBold),
+                )
+            } else {
+                val share = actions.onShare?.takeIf { !content.list.isTemplate }
+                val shareLabel = stringResource(if (content.list.isSharedRemotely) R.string.list_manage_share else R.string.list_share)
+                val shareSymbol = if (content.list.isSharedRemotely) "person.2" else "square.and.arrow.up"
+                val more: @Composable () -> Unit = {
+                    MoreMenu(
+                        content,
+                        tint,
+                        currencyCode,
+                        alertsMuted,
+                        actions,
+                        onSetBudget,
+                        onClearCollected,
+                        onClearAssignments,
+                        onShareOut,
+                        onOpenEvent,
+                        onOpenSchedule,
+                        onOpenLook,
+                        initialMenuOpen,
+                        initialSortMenuOpen,
+                    )
+                }
+                if (style == ClearlistStyle.NATIVE) {
+                    // iOS 26 groups Native's toolbar buttons on one glass capsule; 4 apart, each has 48 dp to touch
+                    // (Compose reaches 2 dp past a 44 dp button, docs/ACCESSIBILITY.md).
+                    Row(Modifier.glass(RoundedCornerShape(50)), horizontalArrangement = Arrangement.spacedBy(TOOLBAR_GAP)) {
+                        share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, onClick = it) }
+                        more()
+                    }
+                } else {
+                    share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, circled = style == ClearlistStyle.SOFT, onClick = it) }
+                    more()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067): Clear Collected, Sort By and Reorder Items, Icon & Colour,
+ * Import Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Add Event Details or
+ * Event Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns
+ * (once two people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a
+ * template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or
+ * Unmute Alerts; Schedule & Reminders (with ✓ once set) before the event.
+ */
+@Composable
+private fun MoreMenu(
+    content: ListDetailContent,
+    tint: Color,
+    currencyCode: String,
+    alertsMuted: Boolean,
+    actions: ListDetailActions,
+    onSetBudget: () -> Unit,
+    onClearCollected: () -> Unit,
+    onClearAssignments: () -> Unit,
+    onShareOut: () -> Unit,
+    onOpenEvent: () -> Unit,
+    onOpenSchedule: () -> Unit,
+    onOpenLook: () -> Unit,
+    initialMenuOpen: Boolean,
+    initialSortMenuOpen: Boolean,
+) {
+    var open by remember { mutableStateOf(initialMenuOpen) }
+    var sorting by remember { mutableStateOf(initialSortMenuOpen) }
+    val currency = CurrencyFormat.symbolName(currencyCode)
+    val sortTitle = stringResource(R.string.menu_sort_by)
+    val entries =
+        if (sorting) {
+            listOf(MenuEntry(sortTitle, "chevron.up") { sorting = false }) +
+                ItemSortOrder.entries.map { order ->
+                    MenuEntry(order.label, null, checked = order == content.sortOrder, divided = order == ItemSortOrder.entries.first()) {
+                        actions.setSortOrder(order)
+                    }
+                }
+        } else {
+            buildList {
+                if (content.offersClearCollected) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_collected, content.collectedCount),
+                            "checkmark.circle.badge.xmark",
+                            destructive = true,
+                            onClick = onClearCollected,
+                        ),
+                    )
+                }
+                add(MenuEntry(sortTitle, "arrow.up.arrow.down", divided = true, subtitle = content.sortOrder.label) { sorting = true })
+                if (content.offersReorder) {
+                    add(
+                        MenuEntry(stringResource(R.string.menu_reorder), "arrow.up.arrow.down.circle") {
+                            actions.setReordering(true)
+                        },
+                    )
+                }
+                // Icon & Colour, Import Recipe, Scan Receipt and the budget, one section, not on a view-only copy.
+                val lookStart = size
+                if (!content.isReadOnly) {
+                    if (actions.setListKind != null && actions.setListColour != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_icon_colour),
+                                ListIcon.symbol(content.list.emoji, content.list.listType),
+                                divided = true,
+                                onClick = onOpenLook,
+                            ),
+                        )
+                    }
+                    actions.onImportRecipe?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_import_recipe),
+                                "fork.knife",
+                                divided = size == lookStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                    actions.onScanReceipt?.takeIf { content.offersScanReceipt }?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_scan_receipt),
+                                "doc.text.viewfinder",
+                                divided = size == lookStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                }
+                if (content.offersBudget) {
+                    val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
+                    add(MenuEntry(title, currency, divided = size == lookStart, onClick = onSetBudget))
+                }
+                // Schedule & Reminders and the event, one section.
+                if (content.offersSchedule) {
+                    val title = stringResource(if (content.hasSchedule) R.string.menu_schedule_set else R.string.menu_schedule)
+                    add(MenuEntry(title, "bell.badge", divided = true, onClick = onOpenSchedule))
+                }
+                if (content.offersEventDetails) {
+                    val title = stringResource(if (content.hasEventDetails) R.string.menu_event else R.string.menu_add_event)
+                    add(MenuEntry(title, "calendar", divided = !content.offersSchedule, onClick = onOpenEvent))
+                }
+                // Who's getting what: Share Out, Take Turns and Clear, one section.
+                if (content.offersShareOut) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_share_out),
+                            "person.2.badge.gearshape",
+                            divided = true,
+                            enabled = content.sharesOut,
+                            onClick = onShareOut,
+                        ),
+                    )
+                }
+                if (content.takeTurnsPlan != null) {
+                    add(MenuEntry(stringResource(R.string.menu_take_turns), "arrow.triangle.2.circlepath", onClick = actions.takeTurns))
+                }
+                if (content.offersClearAssignments) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_assignments),
+                            "person.crop.circle.badge.xmark",
+                            destructive = true,
+                            onClick = onClearAssignments,
+                        ),
+                    )
+                }
+                // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
+                val sectionStart = size
+                val startFromTemplate = actions.onStartFromTemplate
+                val saveCopy = actions.onSaveCopyAsTemplate
+                if (content.list.isTemplate) {
+                    if (startFromTemplate != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_start_from_template),
+                                "plus.square.on.square",
+                                divided = true,
+                                enabled = !content.isEmpty,
+                                onClick = startFromTemplate,
+                            ),
+                        )
+                    }
+                } else if (saveCopy != null && !content.isEmpty) {
+                    add(MenuEntry(stringResource(R.string.menu_save_as_template), "doc.on.doc", divided = true, onClick = saveCopy))
+                }
+                // The same section on a shared list: its feed, and this member's alerts.
+                if (content.list.isSharedRemotely) {
+                    actions.onOpenActivity?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_activity),
+                                "clock.arrow.circlepath",
+                                divided = size == sectionStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                    actions.setAlertsMuted?.let { setMuted ->
+                        add(
+                            MenuEntry(
+                                stringResource(if (alertsMuted) R.string.menu_unmute_alerts else R.string.menu_mute_alerts),
+                                if (alertsMuted) "bell" else "bell.slash",
+                                divided = size == sectionStart,
+                            ) { setMuted(!alertsMuted) },
+                        )
+                    }
+                }
+            }
+        }
+    Box {
+        ToolbarIcon("ellipsis", stringResource(R.string.list_more), tint, circled = ClearlistTheme.style == ClearlistStyle.SOFT) {
+            open =
+                true
+        }
+        ContextMenu(
+            open,
+            onDismiss = {
+                open = false
+                sorting = false
+            },
+            entries = entries,
+            closesOnPick = { entry -> entry.title != sortTitle },
+        )
+    }
+}
+
+/** Between toolbar buttons drawn 44 dp, as iOS draws them: each then has Android's 48 dp to touch. */
+private val TOOLBAR_GAP = 4.dp
+
+/** A toolbar icon, 44 × 44 (Soft: on a white circle). */
+@Composable
+private fun ToolbarIcon(
+    symbol: String,
+    label: String,
+    tint: Color,
+    circled: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .then(if (circled) Modifier.background(ClearlistTheme.colors.surface, CircleShape) else Modifier)
+            .clip(CircleShape)
+            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        // UIKit's toolbar glyphs are a size up from body text and heavier than Material's weight 400.
+        Symbol(symbol, if (symbol == "ellipsis") 22f else 19f, tint, scales = false)
+    }
+}
+
+/** The back button: iOS 26's glass circle. */
+@Composable
+private fun GlassButton(
+    modifier: Modifier,
+    label: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .size(44.dp)
+            .glass(CircleShape)
+            .clip(CircleShape)
+            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/**
+ * "Set Budget" (ViewsListDetailView.swift:399-420): the amount (iOS's decimal pad), Save, Remove Budget when there is
+ * one, Cancel.
+ */
+@Composable
+private fun BudgetAlert(
+    initial: String,
+    hasBudget: Boolean,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var amount by rememberSaveable { mutableStateOf(initial) }
+    val red = ClearlistTheme.tokens.system.red
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.budget_alert_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.budget_alert_message))
+                OutlinedTextField(
+                    amount,
+                    { amount = it },
+                    placeholder = { Text(stringResource(R.string.budget_alert_field)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton({
+                onSave(amount)
+                onDismiss()
+            }) { Text(stringResource(R.string.budget_alert_save)) }
+        },
+        dismissButton = {
+            Row {
+                if (hasBudget) {
+                    TextButton({
+                        onRemove()
+                        onDismiss()
+                    }) { Text(stringResource(R.string.budget_alert_remove), color = red) }
+                }
+                TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}
+
+/** "Clear 3 collected items?" (ViewsListDetailView.swift:503-514), saying whether it's for everyone on the list. */
+@Composable
+private fun ClearCollectedAlert(
+    count: Int,
+    isShared: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val red = ClearlistTheme.tokens.system.red
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(pluralStringResource(R.plurals.clear_collected_title, count, count)) },
+        text = { Text(stringResource(if (isShared) R.string.clear_collected_shared else R.string.clear_collected_personal)) },
+        confirmButton = {
+            TextButton({
+                onConfirm()
+                onDismiss()
+            }) { Text(stringResource(R.string.clear_collected_confirm), color = red) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private val TOOLBAR_HEIGHT = 52.dp

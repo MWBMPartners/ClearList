@@ -79,15 +79,7 @@ final class NotificationService {
         guard total > 0, remaining > 0 else { return }
 
         let trigger: UNNotificationTrigger
-        if list.isRecurring {
-            var c = DateComponents()
-            c.hour = list.reminderHour
-            c.minute = list.reminderMinute
-            switch list.recurrence {
-            case .weekly:  c.weekday = list.reminderWeekday ?? list.recurrenceWeekday ?? 1
-            case .monthly: c.day = list.recurrenceDay ?? 1
-            case .daily, .off: break
-            }
+        if let c = list.reminderComponents {
             trigger = UNCalendarNotificationTrigger(dateMatching: c, repeats: true)
         } else if let date = list.reminderDate, date > Date() {
             let c = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)

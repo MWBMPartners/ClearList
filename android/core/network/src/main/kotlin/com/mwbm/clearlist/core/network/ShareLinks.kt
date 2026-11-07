@@ -16,6 +16,12 @@ public object ShareLinks {
     /** Share the app itself. */
     public const val APP: String = "$ORIGIN/get"
 
+    /**
+     * The privacy policy (web/src/pages/Legal.tsx `PrivacyPage`), Settings ▸ About ▸ Privacy Policy on Android: Play's
+     * User Data policy wants it linked in the app as well as on the store listing. iOS has no such row yet.
+     */
+    public const val PRIVACY: String = "$ORIGIN/privacy"
+
     /** Share one list so the other person can join it. */
     public fun listInvite(token: String): String =
         "$ORIGIN/join"
@@ -41,7 +47,8 @@ public object ShareLinks {
                 ?.map { it.substringBefore('=') to it.substringAfter('=', "") }
                 ?.firstOrNull { it.first == "token" }
                 ?.second
-                ?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8) }
+                // The charset by name: Android has `decode(String, Charset)` only from API 33.
+                ?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8.name()) }
                 ?.takeIf { it.isNotEmpty() }
                 ?: return null
         if (scheme == "clearlist" && host == "joinlist") return token

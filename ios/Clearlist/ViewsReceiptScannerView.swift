@@ -35,6 +35,12 @@ struct ReceiptScannerView: View {
     /// The receipt-scan Live Activity this scanner started and hasn't ended yet.
     @State private var scanID: String?
     @ObservedObject private var scanAllowance = ScanAllowance.shared
+    /// The live camera on the top half while half-folded.
+    @State private var camera = ScannerCameraModel(mode: .photos)
+    @State private var isCapturing = false
+    /// A small copy of the receipt photo, for the top half while folded (the
+    /// receipt saved keeps only what was read from it).
+    @State private var photo: UIImage?
 
     private let accentColor = Color(hex: "#2DD4BF") // teal
 
@@ -42,10 +48,14 @@ struct ReceiptScannerView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            // Half-folded, the camera (then the photo) stands on the top half
+            // and what it read lies on the flat bottom half; otherwise the
+            // sheet is as it always was.
+            FoldArrangement { posture in
                 switch phase {
-                case .pickSource:  pickSourceView
-                case .processing:  processingView
+                case .pickSource:
+                    if posture.isFolded { foldedPickSource } else { pickSourceView }
+                case .processing:  processingView(showsPhoto: !posture.isFolded)
                 case .noItems:     noItemsView
                 case .review:
                     if let receipt = parsedReceipt {
@@ -57,13 +67,19 @@ struct ReceiptScannerView: View {
                         )
                     }
                 }
+            } secondary: { _ in
+                if phase == .pickSource {
+                    ScannerCameraArea(model: camera, purpose: "photograph receipts")
+                } else {
+                    ScannerPhotoArea(image: photo)
+                }
             }
             .navigationTitle(phase == .review ? "" : "Scan Receipt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if phase != .review {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
+                        BarButton("Cancel", systemImage: "xmark") { dismiss() }
                     }
                 }
             }
@@ -117,13 +133,46 @@ struct ReceiptScannerView: View {
         }
     }
 
+    // MARK: Pick Source (half-folded)
+
+    /// The camera is already up on the top half: take the photo from here.
+    private var foldedPickSource: some View {
+        ScannerCaptureControls(
+            title: "Point the camera at the receipt",
+            message: "Lay it flat with all of it in view and take the photo. What it reads appears here to check and save.",
+            accentColor: accentColor,
+            camera: camera,
+            isCapturing: isCapturing,
+            captureTitle: "Scan Paper Receipt",
+            libraryTitle: "Upload Screenshot or Photo",
+            note: scanAllowance.current.map { ScanBalanceText.scannerLine($0) },
+            onCapture: capture,
+            onLibrary: {
+                pickerSourceType = .photoLibrary
+                showPicker = true
+            },
+            onFiles: { showFilePicker = true }
+        )
+    }
+
+    private func capture() {
+        guard !isCapturing else { return }
+        isCapturing = true
+        Task {
+            let image = await camera.capturePhoto()
+            isCapturing = false
+            if let image { process(image) }
+        }
+    }
+
     // MARK: Processing
 
-    private var processingView: some View {
+    /// Half-folded, the photo is on the top half instead.
+    private func processingView(showsPhoto: Bool) -> some View {
         VStack(spacing: 20) {
             Spacer()
 
-            if let img = capturedImage {
+            if showsPhoto, let img = capturedImage {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFit()
@@ -197,6 +246,7 @@ struct ReceiptScannerView: View {
                 Button {
                     capturedImage = nil
                     parsedReceipt = nil
+                    photo = nil
                     phase = .pickSource
                 } label: {
                     Text("Try Another Photo")
@@ -228,6 +278,7 @@ struct ReceiptScannerView: View {
         processingTask?.cancel()
         endScanActivity()
         capturedImage = image
+        photo = image.scannerPreview()
         phase = .processing
         let scanID = ShoppingActivityService.shared.startReceiptScan()
         self.scanID = scanID

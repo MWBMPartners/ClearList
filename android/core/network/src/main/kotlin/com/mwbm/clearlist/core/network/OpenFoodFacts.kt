@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.SwiftDouble
 import com.mwbm.clearlist.core.model.NutriScore
 import com.mwbm.clearlist.core.model.NutritionCache
 import kotlinx.coroutines.delay
@@ -128,22 +129,14 @@ public object OpenFoodFacts {
         )
     }
 
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-
     /** A number, or a string holding one as Swift's `Double(String)` reads it; finite and in 0…[limit], else null. */
     private fun JsonObject.lenientDouble(
         key: String,
         limit: Double,
     ): Double? {
         val primitive = this[key] as? JsonPrimitive ?: return null
-        val value = if (primitive.isString) swiftDouble(primitive.content) else primitive.doubleOrNull
+        val value = if (primitive.isString) SwiftDouble.parse(primitive.content) else primitive.doubleOrNull
         return NutritionCache.plausible(value, limit)
-    }
-
-    /** Swift's `Double(String)`: no surrounding spaces and no Java type suffix ("89f"), which Java would accept. */
-    private fun swiftDouble(text: String): Double? {
-        if (text.isEmpty() || text.first().isWhitespace() || text.last().isWhitespace() || text.last() in "fFdD") return null
-        return text.toDoubleOrNull()
     }
 }
 

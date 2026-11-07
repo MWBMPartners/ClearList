@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.sync
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -23,8 +24,10 @@ public class CoalescingRunner(
             return
         }
         val owner = ++generation
+        // Started by join() only once it's current: on an immediate dispatcher a pass that never suspends would
+        // otherwise finish inside launch, before it is current, and leave every later run waiting on it.
         val job =
-            scope.launch {
+            scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     do {
                         rerunRequested = false

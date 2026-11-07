@@ -126,7 +126,7 @@ class DataPortsTest {
             // Deleted meanwhile: likewise.
             val other = shared.copy(id = UUID.randomUUID())
             store.put(other)
-            store.deleteList(other.id)
+            store.deleteList(other.id, "user-a")
             assertFailsWith<CancellationException> { engine.leaveList(other.id) }
         }
 }

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useLegacySession } from "./auth";
-import { JoinPage } from "./pages/JoinPage";
 import { Landing } from "./pages/Landing";
 import { PrivacyPage, SupportPage } from "./pages/Legal";
 
@@ -20,8 +19,8 @@ export function App() {
     {error && <p className="error" role="alert">{error}</p>}
     {session.signedIn && <p className="muted">Browser list editing is currently unavailable. Your account remains available in the app. For an older email account or account deletion, <Link to="/support">contact support</Link>.</p>}
     <main><Routes>
-      <Route path="/" element={<Landing />} /><Route path="/get" element={<Landing />} />
-      <Route path="/join" element={<JoinPage />} /><Route path="/privacy" element={<PrivacyPage />} />
+      {/* /join and /get are the static invite.html and open-app.html (public/_redirects, public/.htaccess). */}
+      <Route path="/" element={<Landing />} /><Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/support" element={<SupportPage />} />
       <Route path="/auth/*" element={<Navigate to="/support" replace />} />
       <Route path="/lists/*" element={<Navigate to="/support" replace />} />

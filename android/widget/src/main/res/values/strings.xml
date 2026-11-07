@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        iOS ClearlistWidget.swift: description (ClearlistWidget.swift:59). Its configurationDisplayName (:58) is the app's
+        name, :core:designsystem's app_name, which the receiver's label reads.
+    -->
+    <string name="widget_description">See your shopping list at a glance.</string>
+    <!-- iOS SelectListIntent.swift: the configuration's title, description and its one parameter (SelectListIntent.swift:18, :49, :50). -->
+    <string name="widget_select_list">Select List</string>
+    <string name="widget_select_list_description">Choose which list to display in the widget.</string>
+    <string name="widget_list">List</string>
+    <!-- iOS ClearlistWidgetViews.swift (ClearlistWidgetViews.swift:55, :228). -->
+    <string name="widget_empty">Open Clearlist\nto sync lists</string>
+    <string name="widget_budget">budget</string>
+    <!--
+        ClearList PR #3's countdown row (ClearlistWidgetViews.swift on origin/claude/trusting-carson-0rj9kp), in the words the
+        app's countdown pill has for the same moment (ViewsListEventSheet.swift:105).
+    -->
+    <string name="widget_its_time">It\'s time!</string>
+</resources>

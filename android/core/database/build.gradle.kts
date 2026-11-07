@@ -1,0 +1,24 @@
+plugins {
+    id("clearlist.android.library")
+    id("clearlist.android.room")
+}
+
+android {
+    namespace = "com.mwbm.clearlist.core.database"
+}
+
+dependencies {
+    api(project(":core:model"))
+    api(project(":core:features-logic"))
+    // The store interfaces implemented here (SharedListStore, NutritionCacheStore) and the engine its tests drive.
+    api(project(":core:data"))
+    implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    // The engine's fake server, and DataStore preferences, for the engine-over-Room tests.
+    testImplementation(testFixtures(project(":core:data")))
+    testImplementation(project(":core:datastore"))
+}

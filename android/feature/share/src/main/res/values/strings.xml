@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS ShareView.swift: the item import form (ShareView.swift:105-180). -->
+    <string name="share_target_title">Add to Clearlist</string>
+    <string name="share_cancel">Cancel</string>
+    <string name="share_add">Add</string>
+    <string name="share_add_to">Add to</string>
+    <string name="share_list">List</string>
+    <string name="share_no_lists">No lists found. Open Clearlist first to sync your lists.</string>
+    <string name="share_from_recipe">From recipe (optional)</string>
+    <string name="share_recipe_prompt">e.g. Tikka Masala</string>
+    <string name="share_items_to_add">Items to add</string>
+    <string name="share_item_name">Item name</string>
+    <string name="share_add_item">Add item</string>
+    <!-- A row's circle for TalkBack: iOS's accessibilityLabel (ShareView.swift:156). -->
+    <string name="share_dont_add">Don’t add %1$s</string>
+    <string name="share_add_named">Add %1$s</string>
+    <!-- iOS ShareView.swift: the travel booking form (ShareView.swift:68-108). -->
+    <string name="share_travel_title">Travel Booking</string>
+    <string name="share_travel_detected">Travel Booking Detected</string>
+    <string name="share_trip_details">Trip Details</string>
+    <string name="share_destination">Destination</string>
+    <string name="share_start_date">Start Date</string>
+    <string name="share_end_date">End Date</string>
+    <string name="share_trip_type">Trip Type</string>
+    <string name="share_trip_beach">Beach</string>
+    <string name="share_trip_city">City</string>
+    <string name="share_trip_business">Business</string>
+    <string name="share_trip_adventure">Adventure</string>
+    <string name="share_trip_ski">Ski</string>
+    <string name="share_trip_camping">Camping</string>
+    <string name="share_trip_road_trip">Road Trip</string>
+    <string name="share_trip_cruise">Cruise</string>
+    <string name="share_trip_family">Family</string>
+    <string name="share_trip_general">General</string>
+    <string name="share_switch_to_items">Switch to Item Import</string>
+    <string name="share_create_packing_list">Create Packing List</string>
+    <!-- iOS ShareView.swift's alert (ShareView.swift:55, :56), with iOS AppGroupInboxError.accountChanged (UtilitiesAppGroup.swift:349). -->
+    <string name="share_target_error_title">Couldn’t Save Changes</string>
+    <string name="share_ok">OK</string>
+    <string name="share_account_changed">Your Clearlist account changed. Reopen this action and try again.</string>
+    <!--
+        iOS ContentView.swift processImportQueue: items whose list went were added to the primary list (ContentView.swift:493,
+        :494, where the count's "item" and "it was" follow it inline).
+    -->
+    <string name="share_redirected_title">Added to %1$s</string>
+    <plurals name="share_redirected">
+        <item quantity="one">%1$d item from Siri or the Share sheet went to %2$s: the list it was sent to was deleted, archived or is read-only.</item>
+        <item quantity="other">%1$d items from Siri or the Share sheet went to %2$s: the list they were sent to was deleted, archived or is read-only.</item>
+    </plurals>
+</resources>

@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
@@ -61,6 +62,9 @@ public interface SharedListBackend {
 
     public suspend fun fetchMyDisplayName(): String?
 
+    /** Validates and saves the name (`set_display_name`); returns it trimmed. */
+    public suspend fun setDisplayName(name: String): String
+
     public suspend fun fetchActivity(listId: UUID): List<ListActivityRow>
 
     public suspend fun upsertListRows(rows: List<JsonObject>)
@@ -101,6 +105,21 @@ public interface SharedListBackend {
         listId: UUID,
         userId: String,
         role: String,
+    )
+
+    /** Mutes or unmutes the list's alerts for the caller (`clearlist_set_list_muted`); throws when it couldn't be asked. */
+    public suspend fun setListMuted(
+        listId: UUID,
+        muted: Boolean,
+    )
+
+    /** Replies to the list's event by lowercase user id (`list_rsvps`): `going`, `maybe` or `not_going`. */
+    public suspend fun fetchRsvps(listId: UUID): Map<String, String>
+
+    /** The caller's reply to the list's event; null takes it back (`clearlist_set_rsvp`). Throws when it couldn't be saved. */
+    public suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
     )
 }
 
@@ -147,6 +166,8 @@ public class SupabaseSharedListBackend(
 
     override suspend fun fetchMyDisplayName(): String? = rest.fetchMyDisplayName()
 
+    override suspend fun setDisplayName(name: String): String = rest.setDisplayName(name)
+
     override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> = rest.fetchActivity(listId)
 
     override suspend fun upsertListRows(rows: List<JsonObject>): Unit = rest.upsertListRows(rows)
@@ -186,4 +207,19 @@ public class SupabaseSharedListBackend(
         userId: String,
         role: String,
     ): Unit = rest.updateMemberRole(listId, userId, role)
+
+    override suspend fun setListMuted(
+        listId: UUID,
+        muted: Boolean,
+    ) {
+        // iOS ignores whether a membership row matched (ServicesSupabaseManager.swift:799-802).
+        rpc.setListMuted(listId, muted)
+    }
+
+    override suspend fun fetchRsvps(listId: UUID): Map<String, String> = rest.fetchRsvps(listId)
+
+    override suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    ): Unit = rpc.setRsvp(listId, status)
 }

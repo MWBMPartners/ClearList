@@ -2,17 +2,25 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.SupabaseRows
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import java.time.Instant
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -146,6 +154,33 @@ class PersonalBackupTest {
             assertEquals(listOf("lists:3", "items:400", "items:400", "items:100"), order)
         }
 
+    /**
+     * The whole fingerprint pipeline on fixed rows: JSON (numbers by `Double.toString`), UTF-8, SHA-256 and Base64.
+     * `:compat:device` runs this on ART, whose number printing, digest and encoder must agree with the JDK's. A
+     * deliberate change to the rows changes the value.
+     */
+    @Test
+    fun `a fingerprint is the same on every platform`() {
+        val at = Instant.parse("2026-10-28T09:30:00Z")
+        val list =
+            ClearList(
+                id = UUID.fromString("6F9619FF-8B86-D011-B42D-00C04FC964FF"),
+                name = "Crème brûlée 👨‍👩‍👧",
+                createdAt = at,
+                updatedAt = at,
+            )
+        val item =
+            ListItem(
+                id = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                name = "Jalapeño",
+                emoji = "🌶️",
+                quantity = 1.5,
+                estimatedPrice = 2.675,
+                createdAt = at,
+            )
+        assertEquals("B9UiFcA9Y9ppT/RGf0QwvTekt4bF4/9wYoOLWDKh/wY=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+    }
+
     @Test
     fun `a fingerprint ignores item order and changes with any field`() {
         val list = ClearList(name = "Groceries")
@@ -196,5 +231,103 @@ class PersonalBackupTest {
             listsSent.clear()
             PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({ listsSent += it }, {}))
             assertTrue(listsSent.isEmpty())
+        }
+
+    /** iOS `Snapshot.init` cuts the list and its items before taking their rows (ServicesSupabaseService.swift:30-32). */
+    @Test
+    fun `a backup cuts the lists and items it takes where they're stored, and nothing else`() =
+        runTest {
+            val store = InMemoryStore()
+            val long = "n".repeat(998) + "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67" + "s"
+            val mine = ClearList(name = long, backupAccountScope = "user-a", budget = 1e12)
+            val milk = ListItem(name = long, quantity = Double.NaN, estimatedPrice = -1.0)
+            store.put(mine, milk)
+            val theirs = ClearList(name = long, backupAccountScope = "user-b")
+            store.put(theirs, ListItem(name = long))
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    HttpTransport { _, _ -> throw IllegalStateException("no network") },
+                    InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+                    backgroundScope,
+                )
+            val listsSent = mutableListOf<JsonObject>()
+            val itemsSent = mutableListOf<JsonObject>()
+            PersonalBackup.syncAll(
+                auth,
+                store,
+                InMemoryPreferenceStore(),
+                PersonalBackup.Uploader({ listsSent += it }, { itemsSent += it }),
+            )
+
+            val storedList = store.lists.getValue(mine.id)
+            val storedItem = store.item(milk.id)!!
+            assertEquals(mine.copy(name = "n".repeat(998), budget = 99_999_999.99), storedList)
+            assertEquals(milk.copy(name = "n".repeat(998), quantity = 1.0, estimatedPrice = 0.0), storedItem)
+            assertEquals(listOf(SupabaseRows.list(storedList, "user-a")), listsSent)
+            assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a")), itemsSent)
+            // Another account's list isn't taken, so it isn't cut either.
+            assertEquals(long, store.lists.getValue(theirs.id).name)
+        }
+
+    /** Account A signed in; signing in again moves to account B (`user-b`). */
+    private fun TestScope.switchingAuth(): AuthClient =
+        AuthClient(
+            SupabaseConfig("https://example.invalid", "anon"),
+            HttpTransport { request, _ ->
+                if ("/auth/v1/token" in request.url.toString()) {
+                    HttpResponse(200, """{"access_token":"b","refresh_token":"rb","expires_in":3600,"user":{"id":"USER-B"}}""")
+                } else {
+                    HttpResponse(201, "")
+                }
+            },
+            InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+            backgroundScope,
+        )
+
+    /** iOS `syncAll` works for its `AccountOperation`'s account and returns when that isn't current (ServicesSupabaseService.swift:58-61). */
+    @Test
+    fun `a backup started for an account that has since changed sends nothing and keeps no ledger`() =
+        runTest {
+            val store = InMemoryStore()
+            store.put(ClearList(name = "A's", backupAccountScope = "user-a"), ListItem(name = "Milk"))
+            val theirs = ClearList(name = "B's", backupAccountScope = "user-b")
+            store.put(theirs, ListItem(name = "Eggs"))
+            val prefs = InMemoryPreferenceStore()
+            val auth = switchingAuth()
+            val leaseA = auth.accountLease
+            auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce")
+            assertEquals("user-b", auth.accountScope)
+
+            val sent = mutableListOf<JsonObject>()
+            val uploader = PersonalBackup.Uploader({ sent += it }, { sent += it })
+            withContext(AccountOperation(leaseA)) { PersonalBackup.syncAll(auth, store, prefs, uploader) }
+            assertTrue(sent.isEmpty())
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-a")))
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
+
+            // Started for B, it backs up B's list.
+            withContext(AccountOperation(auth.accountLease)) { PersonalBackup.syncAll(auth, store, prefs, uploader) }
+            assertEquals(JsonPrimitive(theirs.id.toString()), sent.first()["id"])
+            assertNotNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
+        }
+
+    @Test
+    fun `a backup the account changes under keeps no ledger for either account`() =
+        runTest {
+            val store = InMemoryStore()
+            store.put(ClearList(name = "A's", backupAccountScope = "user-a"), ListItem(name = "Milk"))
+            val prefs = InMemoryPreferenceStore()
+            val auth = switchingAuth()
+            // The account changes while the list rows are on their way (the fake server doesn't refuse the rest).
+            val uploader =
+                PersonalBackup.Uploader(
+                    { auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce") },
+                    {},
+                )
+            PersonalBackup.syncAll(auth, store, prefs, uploader)
+            assertEquals("user-b", auth.accountScope)
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-a")))
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
         }
 }

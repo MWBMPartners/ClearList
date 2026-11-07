@@ -1,0 +1,108 @@
+package com.mwbm.clearlist.core.network
+
+import com.mwbm.clearlist.core.common.SwiftText
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URLDecoder
+
+/**
+ * A link that opens the app (iOS `ContentView.handleDeepLink`, ContentView.swift:661-678; inventory §1.3): an
+ * invite, or one of the `clearlist://` routes that widgets, shortcuts and the recipe site open. Values are kept as
+ * the link spells them; whoever acts on one checks it (a list id that names no list does nothing, as on iOS).
+ */
+public sealed interface DeepLink {
+    /** `clearlist://joinList?token=…` or `https://clearl1st.mwbm.io/join[/…]?token=…` ([ShareLinks.joinToken]). */
+    public data class Join(
+        val token: String,
+    ) : DeepLink
+
+    /** `clearlist://list?id=…`: a widget tap opens that list (ContentView.swift:760-766). */
+    public data class OpenList(
+        val listId: String,
+    ) : DeepLink
+
+    /**
+     * `clearlist://addItems?listId=…&items=a,b,c&recipe=…` (ContentView.swift:725-758): [items] are the
+     * comma-separated names, trimmed of spaces and tabs, blanks dropped (possibly none); [recipe] is null when empty.
+     */
+    public data class AddItems(
+        val listId: String,
+        val items: List<String>,
+        val recipe: String?,
+    ) : DeepLink
+
+    /** `clearlist://recipe?code=…`: a shared recipe's ingredients go into a list (ContentView.swift:768-817). */
+    public data class Recipe(
+        val code: String,
+    ) : DeepLink
+
+    /**
+     * `clearlist://shortcut/<intent>?…`, Android's own: a launcher shortcut or an App Action runs one of iOS's App
+     * Intents (`ios/Clearlist/AppIntents*.swift`, which Siri and the Shortcuts app run). [name] is the intent as the
+     * link spells it (iOS's type less "Intent": `StartShopping`, `AddToGroceryList`), [parameters] its parameters by
+     * iOS's names. The app decides which names it knows and what each needs (`AppIntentRequest` in `:core:data`).
+     */
+    public data class Shortcut(
+        val name: String,
+        val parameters: Map<String, String>,
+    ) : DeepLink
+
+    public companion object {
+        /** The route [link] names, or null for any other link (iOS ignores those). */
+        public fun parse(link: String): DeepLink? {
+            ShareLinks.joinToken(link)?.let { return Join(it) }
+            val uri =
+                try {
+                    URI(link)
+                } catch (_: URISyntaxException) {
+                    return null
+                }
+            if (uri.scheme?.lowercase() != "clearlist") return null
+            val params = queryItems(uri.rawQuery) ?: return null
+            return when ((uri.host ?: uri.authority)?.lowercase()) {
+                "additems" -> {
+                    val listId = params["listId"]?.takeIf { it.isNotEmpty() } ?: return null
+                    val items = params["items"]?.takeIf { it.isNotEmpty() } ?: return null
+                    AddItems(
+                        listId = listId,
+                        items = items.split(',').map(SwiftText::trimmedOfSpaces).filter { it.isNotEmpty() },
+                        recipe = params["recipe"]?.takeIf { it.isNotEmpty() },
+                    )
+                }
+                "list" -> params["id"]?.takeIf { it.isNotEmpty() }?.let(::OpenList)
+                "recipe" -> params["code"]?.takeIf { it.isNotEmpty() }?.let(::Recipe)
+                // One path segment, the intent (URI decodes it).
+                "shortcut" ->
+                    uri.path
+                        ?.trim('/')
+                        ?.takeIf { it.isNotEmpty() && '/' !in it }
+                        ?.let { Shortcut(it, params) }
+                else -> null
+            }
+        }
+
+        /**
+         * The query as iOS reads it into a dictionary (`URLComponents.queryItems`): names and values
+         * percent-decoded, `+` kept as a plus, a name without `=` as an empty value, and the last of a repeated
+         * name winning. Null when an escape is malformed (iOS can't build a URL from such a link).
+         */
+        private fun queryItems(rawQuery: String?): Map<String, String>? {
+            val params = HashMap<String, String>()
+            if (rawQuery.isNullOrEmpty()) return params
+            for (part in rawQuery.split('&')) {
+                if (part.isEmpty()) continue
+                val name = decode(part.substringBefore('=')) ?: return null
+                params[name] = decode(part.substringAfter('=', "")) ?: return null
+            }
+            return params
+        }
+
+        // The charset by name: Android has `decode(String, Charset)` only from API 33 (`:compat:lint` checks).
+        private fun decode(text: String): String? =
+            try {
+                URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name())
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+    }
+}

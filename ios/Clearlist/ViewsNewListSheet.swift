@@ -56,7 +56,7 @@ struct NewListSheet: View {
     @FocusState private var nameFieldFocused: Bool
 
     /// The chosen colour as this style draws it (Ledger: its ink).
-    private var accentColor: Color { Theme.current.listColors(selectedColorHex).base }
+    private var accentColor: Color { Theme.current.listBaseColor(selectedColorHex) }
     private var canCreate: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -103,7 +103,7 @@ struct NewListSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -176,7 +176,7 @@ struct NewListSheet: View {
                             .padding(.vertical, 8)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(isSelected ? Theme.current.listColors(template.accentColorHex).base : Theme.current.field)
+                                    .fill(isSelected ? Theme.current.listBaseColor(template.accentColorHex) : Theme.current.field)
                             )
                         }
                         .buttonStyle(.plain)

@@ -37,8 +37,6 @@ enum AppTheme {
         static let spring = Animation.spring(response: 0.42, dampingFraction: 0.78)
         /// Snappy feedback for taps/toggles.
         static let snappy = Animation.spring(response: 0.3, dampingFraction: 0.72)
-        /// A little bounce for celebratory moments (check-off, completion).
-        static let bouncy = Animation.spring(response: 0.34, dampingFraction: 0.58)
     }
 
     // MARK: Preset colour picker
@@ -123,29 +121,6 @@ struct TactilePressStyle: ButtonStyle {
 extension ButtonStyle where Self == TactilePressStyle {
     /// `.buttonStyle(.tactile)` — spring press feedback.
     static var tactile: TactilePressStyle { TactilePressStyle() }
-}
-
-// MARK: - Chip Style
-
-/// The style's chip, used on quick-add chips and suggestion strips. Selected
-/// chips carry a wash of `color`.
-struct ChipStyleModifier: ViewModifier {
-    let color: Color
-    var isSelected: Bool = false
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, Theme.current.style == .compact ? 10 : 14)
-            .padding(.vertical, Theme.current.style == .compact ? 6 : 8)
-            .glassPill(accent: color, selected: isSelected)
-    }
-}
-
-extension View {
-    /// Capsule pill style for chips. Pass `isSelected: true` to tint with `color`.
-    func chipStyle(color: Color, isSelected: Bool = false) -> some View {
-        modifier(ChipStyleModifier(color: color, isSelected: isSelected))
-    }
 }
 
 // MARK: - Accent Button

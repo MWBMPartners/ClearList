@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -155,7 +156,7 @@ class AuthClientTest {
             assertEquals(400, error.status)
             assertEquals("invalid_grant", error.serverMessage)
             assertFalse(client.isAuthenticated)
-            assertEquals(AuthClient.GUEST_SCOPE, client.accountScope)
+            assertEquals(ClearList.GUEST_SCOPE, client.accountScope)
             assertEquals(null, store.load())
             assertEquals(listOf("prepare", "commit:guest"), transitions.events)
         }
@@ -239,7 +240,7 @@ class AuthClientTest {
             val transitions = RecordingTransitions()
             val client = client(transport, expiresIn = 3600, transitions = transitions)
             val oldLease = client.accountLease
-            client.signInWithIdToken(IdTokenProvider.APPLE, "id-token", "nonce", "  Sam  ")
+            client.signInWithIdToken(IdTokenProvider.GOOGLE, "id-token", "nonce", "  Sam  ")
             assertEquals("user-b", client.accountScope)
             assertEquals(listOf("prepare", "commit:user-b"), transitions.events)
             assertEquals("Sam", client.providedName)
@@ -266,5 +267,49 @@ class AuthClientTest {
             assertFalse(client.isAuthenticated)
             assertFailsWith<SupabaseError.NotAuthenticated> { client.validToken() }
             assertEquals(null, client.refreshIfNeeded())
+        }
+
+    @Test
+    fun `account changes are published once complete, and a refresh of the same account publishes nothing`() =
+        runTest {
+            val transport = ScriptedTransport()
+            // A refresh of user A, then signing in as user B (its token, then the profile upsert).
+            transport.reply(auth("a-new-access", "a-new-refresh", "user-a"))
+            transport.reply(auth("b-access", "b-refresh", "USER-B"))
+            transport.replies.add { HttpResponse(201, "") }
+            val client = client(transport)
+            val seen = mutableListOf<AccountState>()
+            val watcher = launch { client.account.collect { seen += it } }
+            runCurrent()
+            assertEquals(listOf(AccountState(client.accountLease, true)), seen)
+
+            client.refreshSession()
+            runCurrent()
+            assertEquals(1, seen.size)
+
+            client.signInWithIdToken(IdTokenProvider.GOOGLE, "id-token", "nonce")
+            runCurrent()
+            assertEquals(AccountState(client.accountLease, true), seen.last())
+            assertEquals("user-b", seen.last().lease.scope)
+
+            client.signOut()
+            runCurrent()
+            assertEquals(AccountState(client.accountLease, false), seen.last())
+            assertEquals(ClearList.GUEST_SCOPE, seen.last().lease.scope)
+            assertEquals(3, seen.size)
+            // Each change is a new generation, even back to an account seen before.
+            assertEquals(3, seen.map { it.lease.generation }.toSet().size)
+            watcher.cancel()
+        }
+
+    @Test
+    fun `a revoked refresh is published as signed out`() =
+        runTest {
+            val transport = ScriptedTransport()
+            transport.replies.add { HttpResponse(401, """{"error":"invalid_grant"}""") }
+            val client = client(transport, store = InMemorySessionStore(SupabaseSession("old-access", "old-refresh", start, "user-a")))
+            assertTrue(client.account.value.isAuthenticated)
+            assertFailsWith<SupabaseError.Http> { client.validToken() }
+            assertEquals(AccountState(client.accountLease, false), client.account.value)
         }
 }

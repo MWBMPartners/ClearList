@@ -2,7 +2,8 @@ package com.mwbm.clearlist.core.sync
 
 /**
  * Small durable key-value storage for sync bookkeeping (iOS UserDefaults). The
- * app backs it with DataStore; tests use [InMemoryPreferenceStore].
+ * app backs it with DataStore; tests use [InMemoryPreferenceStore]. Reads see
+ * every write at once; writes may reach the disk a moment later.
  */
 public interface PreferenceStore {
     public fun getString(key: String): String?
@@ -16,6 +17,14 @@ public interface PreferenceStore {
 
     /** Every key starting with [prefix] (account deletion sweeps a scope's keys). */
     public fun keys(prefix: String): Set<String>
+
+    /**
+     * Returns once every write made so far is on disk, or throws when one
+     * can't be. The engine waits for this before a request leaves the device,
+     * so a journal entry is never lost to a crash after its request went out
+     * (SYNC_SPEC §2.9). An in-memory store has nothing to wait for.
+     */
+    public suspend fun flush() {}
 }
 
 public class InMemoryPreferenceStore : PreferenceStore {

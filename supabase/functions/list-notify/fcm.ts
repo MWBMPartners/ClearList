@@ -1,7 +1,7 @@
 /** Firebase Cloud Messaging (HTTP v1) for the Android app: a service-account
  *  OAuth token (RS256 JWT exchanged at Google) and one alert per device. */
 
-import { base64url, encoder, pemBytes, signingInput } from "./jwt.ts";
+import { signRS256 } from "../_shared/jwt.ts";
 import type { PushResult } from "./apns.ts";
 
 export interface FcmConfig {
@@ -27,17 +27,14 @@ export async function fcmAccessToken(config: FcmConfig, fetcher: typeof fetch,
   now = Math.floor(Date.now() / 1000)): Promise<string> {
   const key = `${config.projectID}:${config.clientEmail}`;
   if (cached && cached.key === key && now < cached.expiresAt - 5 * 60) return cached.token;
-  const input = signingInput({ alg: "RS256", typ: "JWT" },
-    { iss: config.clientEmail, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 });
-  const signingKey = await crypto.subtle.importKey(
-    "pkcs8", pemBytes(config.privateKey), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signingKey, encoder.encode(input));
+  const assertion = await signRS256({ alg: "RS256", typ: "JWT" },
+    { iss: config.clientEmail, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 }, config.privateKey);
   const res = await fetcher(TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${input}.${base64url(new Uint8Array(signature))}`,
+      assertion,
     }).toString(),
     signal: AbortSignal.timeout(10_000),
   });

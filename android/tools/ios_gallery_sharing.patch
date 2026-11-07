@@ -1,0 +1,231 @@
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+index d6a46a1..0035507 100644
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -86,7 +86,7 @@ enum StyleGallery {
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "share-new", "name", "share-owner", "share-owner-large", "share-member", "look": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
+diff --git a/ios/Clearlist/ViewsComponentsDisplayNamePrompt.swift b/ios/Clearlist/ViewsComponentsDisplayNamePrompt.swift
+index ae7e2f7..fe6aafe 100644
+--- a/ios/Clearlist/ViewsComponentsDisplayNamePrompt.swift
++++ b/ios/Clearlist/ViewsComponentsDisplayNamePrompt.swift
+@@ -27,6 +27,9 @@ enum DisplayNamePrompt {
+     /// unreadable profile asks nothing: "no name" is never assumed from a
+     /// failed request.
+     static func prefillIfNeeded() async -> String? {
++        #if DEBUG
++        if StyleGallery.screen == "name" { return "" }
++        #endif
+         let supabase = SupabaseManager.shared
+         guard let userID = supabase.currentUserId, !wasAsked(userID) else { return nil }
+         let name: String?
+diff --git a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+index 3211e02..3014c03 100644
+--- a/ios/Clearlist/ViewsListDetailView.swift
++++ b/ios/Clearlist/ViewsListDetailView.swift
+@@ -293,7 +293,7 @@ struct ListDetailView: View {
+             switch StyleGallery.screen {
+             case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+             case "shopping": showShoppingMode = true
+-            case "share": showShareListSheet = true
++            case "share", "share-new", "name", "share-owner", "share-owner-large", "share-member": showShareListSheet = true
+             case "schedule": showScheduleSheet = true
+             case "event": showEventSheet = true
+             case "shareout": showShareOut = true
+diff --git a/ios/Clearlist/ViewsShareListSheet.swift b/ios/Clearlist/ViewsShareListSheet.swift
+index 329fcaa..c53358c 100644
+--- a/ios/Clearlist/ViewsShareListSheet.swift
++++ b/ios/Clearlist/ViewsShareListSheet.swift
+@@ -47,10 +47,43 @@ struct ShareListSheet: View {
+     @State private var shareAfterNamePrompt: NameGatedAction?
+ 
+     private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
+-    private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
+-    private var members: [ListShareMember] { engine.membersByList[list.id] ?? [] }
+-    private var onlineIDs: Set<String> { engine.onlineUserIDs[list.id] ?? [] }
+-    private var recentActivity: [ActivityEntry] { Array((engine.activityByList[list.id] ?? []).prefix(3)) }
++    @State private var detent: PresentationDetent = ShareGallery.initialDetent
++    private var isOwner: Bool {
++        #if DEBUG
++        if ShareGallery.isOn { return !ShareGallery.isMember }
++        #endif
++        return list.shareRole == "owner" || !list.isSharedRemotely
++    }
++    private var members: [ListShareMember] {
++        #if DEBUG
++        if ShareGallery.showsManagement { return ShareGallery.members }
++        #endif
++        return engine.membersByList[list.id] ?? []
++    }
++    private var onlineIDs: Set<String> {
++        #if DEBUG
++        if ShareGallery.showsManagement { return [ShareGallery.alexID] }
++        #endif
++        return engine.onlineUserIDs[list.id] ?? []
++    }
++    private var recentActivity: [ActivityEntry] {
++        #if DEBUG
++        if ShareGallery.showsManagement { return ShareGallery.activity }
++        #endif
++        return Array((engine.activityByList[list.id] ?? []).prefix(3))
++    }
++    private var isShownShared: Bool {
++        #if DEBUG
++        if ShareGallery.isOn { return ShareGallery.showsManagement }
++        #endif
++        return list.isSharedRemotely
++    }
++    private var currentUserID: String {
++        #if DEBUG
++        if ShareGallery.isOn { return ShareGallery.currentUserID }
++        #endif
++        return supabase.currentUserId ?? ""
++    }
+ 
+     var body: some View {
+         Group {
+@@ -68,15 +101,15 @@ struct ShareListSheet: View {
+     private var sharingContent: some View {
+         NavigationStack {
+             Group {
+-                if !supabase.isAuthenticated {
++                if !supabase.isAuthenticated && !ShareGallery.isOn {
+                     signInPrompt
+-                } else if !list.isSharedRemotely {
++                } else if !isShownShared {
+                     notSharedYet
+                 } else {
+                     sharedManagement
+                 }
+             }
+-            .navigationTitle(list.isSharedRemotely ? "Shared List" : "Share List")
++            .navigationTitle(isShownShared ? "Shared List" : "Share List")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+             #endif
+@@ -86,7 +119,7 @@ struct ShareListSheet: View {
+                 }
+             }
+         }
+-        .presentationDetents([.medium, .large])
++        .presentationDetents([.medium, .large], selection: $detent)
+         .presentationDragIndicator(.visible)
+         .sheet(isPresented: $showAuthSheet) {
+             AuthView(returnToListID: list.id)
+@@ -101,6 +134,17 @@ struct ShareListSheet: View {
+             Text(errorMessage ?? "")
+         }
+         .task {
++            #if DEBUG
++            if ShareGallery.isOn {
++                if ShareGallery.screen == "name" {
++                    // As if Share This List were tapped once the sheet has settled.
++                    try? await Task.sleep(for: .seconds(1.5))
++                    shareAfterNamePrompt = NameGatedAction(run: {})
++                }
++                if ShareGallery.showsManagement && !ShareGallery.isMember { invites = ShareGallery.invites }
++                return
++            }
++            #endif
+             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+             guard list.isSharedRemotely, supabase.isAuthenticated else { return }
+             if subscribedListID == nil {
+@@ -294,7 +338,8 @@ struct ShareListSheet: View {
+ 
+     private func inviteRow(_ invite: ShareInvite) -> some View {
+         let kind = invite.role == "viewer" ? "View-only" : "Editor"
+-        let detail = invite.joinURLString == nil
++        let joinURLString = ShareGallery.link(invite)
++        let detail = joinURLString == nil
+             ? "Created on another device · revoke and make a new one here"
+             : expiryLabel(for: invite)
+         return HStack(spacing: 10) {
+@@ -313,7 +358,7 @@ struct ShareListSheet: View {
+             .accessibilityLabel("\(kind) invite link")
+             .accessibilityValue(detail)
+             Spacer()
+-            if let link = invite.joinURLString {
++            if let link = joinURLString {
+                 Button {
+                     guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                     OutgoingShare.present(
+@@ -330,7 +375,7 @@ struct ShareListSheet: View {
+             }
+         }
+         .contextMenu {
+-            if let link = invite.joinURLString {
++            if let link = joinURLString {
+                 Button {
+                     OutgoingShare.copy(link)
+                 } label: {
+@@ -415,7 +460,7 @@ struct ShareListSheet: View {
+     }
+ 
+     private func memberRow(_ member: ListShareMember) -> some View {
+-        let isMe = member.userId.lowercased() == (supabase.currentUserId ?? "").lowercased()
++        let isMe = member.userId.lowercased() == currentUserID.lowercased()
+         let isOnline = onlineIDs.contains(member.userId)
+         let name = member.displayName ?? "Member"
+         let shownName = isMe ? "\(name) (You)" : name
+@@ -590,3 +635,55 @@ enum ShareInviteList {
+     ShareListSheet(list: ClearList(name: "Groceries", emoji: "🛒", listType: .grocery))
+         .modelContainer(.preview)
+ }
++
++/// The debug style gallery's sharing screens (`-ClearlistGallery share-new|name|share-owner|share-owner-large|share-member`):
++/// the sheet's signed-in states with sample members, invites and activity, for reference screenshots only.
++enum ShareGallery {
++    #if DEBUG
++    static var screen: String? { StyleGallery.screen }
++    #else
++    static var screen: String? { nil }
++    #endif
++    static var isOn: Bool { ["share-new", "name", "share-owner", "share-owner-large", "share-member"].contains(screen ?? "") }
++    static var showsManagement: Bool { ["share-owner", "share-owner-large", "share-member"].contains(screen ?? "") }
++    static var isMember: Bool { screen == "share-member" }
++    static var initialDetent: PresentationDetent { screen == "share-owner-large" ? .large : .medium }
++
++    static let ownerID = "00000000-0000-4000-8000-0000000000aa"
++    static let alexID = "00000000-0000-4000-8000-0000000000bb"
++    static let joID = "00000000-0000-4000-8000-0000000000cc"
++    static var currentUserID: String { isMember ? alexID : ownerID }
++
++    static var members: [ListShareMember] {
++        [
++            ListShareMember(id: "m-a", listId: "gallery", userId: ownerID, role: "owner", displayName: "Sam"),
++            ListShareMember(id: "m-b", listId: "gallery", userId: alexID, role: "editor", displayName: "Alex"),
++            ListShareMember(id: "m-c", listId: "gallery", userId: joID, role: "viewer", displayName: "Jo"),
++        ]
++    }
++
++    static var invites: [ShareInvite] {
++        let formatter = DateFormatter()
++        formatter.locale = Locale(identifier: "en_US_POSIX")
++        formatter.timeZone = TimeZone(identifier: "UTC")
++        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssxxxxx"
++        let expiry = formatter.string(from: Date(timeIntervalSinceNow: 7 * 86_400 - 10))
++        return [
++            ShareInvite(id: "gallery-a", listId: "gallery", role: "editor", expiresAt: expiry),
++            ShareInvite(id: "gallery-b", listId: "gallery", role: "viewer", expiresAt: expiry),
++        ]
++    }
++
++    @MainActor static func link(_ invite: ShareInvite) -> String? {
++        guard isOn else { return invite.joinURLString }
++        return invite.id == "gallery-a" ? "https://clearl1st.mwbm.io/join?token=0123456789abcdef0123456789abcdef" : nil
++    }
++
++    static var activity: [ActivityEntry] {
++        [
++            ActivityEntry(collaboratorName: "Alex", kind: .addedItem(emoji: "🥛", name: "Milk"), timestamp: Date(timeIntervalSinceNow: -120)),
++            ActivityEntry(collaboratorName: "Jo", kind: .checkedItem(emoji: "🍞", name: "Bread"), timestamp: Date(timeIntervalSinceNow: -3_600)),
++            ActivityEntry(collaboratorName: "Alex", kind: .joined, timestamp: Date(timeIntervalSinceNow: -86_400)),
++        ]
++    }
++}

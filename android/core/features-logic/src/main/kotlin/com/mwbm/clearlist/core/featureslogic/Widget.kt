@@ -1,0 +1,440 @@
+package com.mwbm.clearlist.core.featureslogic
+
+import com.mwbm.clearlist.core.catalog.ItemEmoji
+import com.mwbm.clearlist.core.common.QuantityFormat
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ListType
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+
+/**
+ * One item as the home-screen widget shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:182-204): the emoji
+ * a person chose ("" for none), the amount within the server's bounds, and whether it's collected.
+ */
+public data class WidgetItemSnapshot(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val quantity: Double,
+    val unit: String,
+    val isChecked: Boolean,
+    val category: String? = null,
+) {
+    /** "" for one of something, else "2 kg" (iOS `quantityText`). */
+    public fun quantityText(locale: Locale = Locale.getDefault()): String = QuantityFormat.text(quantity, unit, locale)
+}
+
+/**
+ * A list as the home-screen widget shows it (iOS `WidgetListSnapshot`, UtilitiesAppGroup.swift:117-180, which the app
+ * writes to its App Group for the widget extension). Android's widget runs in the app's process and reads the lists
+ * straight from Room ([WidgetSnapshots.of]); this is what it draws from. [eventDate] is ClearList PR #3's
+ * (`git diff main origin/claude/trusting-carson-0rj9kp -- ios/Clearlist/UtilitiesAppGroup.swift`): the widget counts
+ * down to the list's event.
+ */
+public data class WidgetListSnapshot(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val accentColorHex: String,
+    val isPinned: Boolean,
+    val budget: Double? = null,
+    val estimatedSpend: Double? = null,
+    val eventDate: Instant? = null,
+    val items: List<WidgetItemSnapshot>,
+    val accountScope: String? = null,
+    val isReadOnly: Boolean? = null,
+) {
+    /** A list whose items can be ticked from the widget; a snapshot that doesn't say can't (iOS `allowsChanges`). */
+    val allowsChanges: Boolean get() = isReadOnly == false
+
+    val checkedCount: Int get() = items.count { it.isChecked }
+    val totalCount: Int get() = items.size
+
+    /** 0…1, 0 for an empty list. */
+    val progress: Double get() = if (totalCount > 0) checkedCount.toDouble() / totalCount else 0.0
+
+    /** Estimated spend over the budget; null without a positive finite budget and a finite spend (iOS `budgetUsageRatio`). */
+    val budgetUsageRatio: Double? get() {
+        val budget = budget?.takeIf { it > 0 && it.isFinite() } ?: return null
+        val spend = estimatedSpend?.takeIf { it.isFinite() } ?: return null
+        return (spend / budget).takeIf { it.isFinite() }
+    }
+
+    public companion object {
+        /**
+         * The list the widget shows when none is chosen (iOS `primary(in:groceryID:writable:)`): the app's grocery
+         * list, else the first pinned list, else the first. [writable] skips lists the user can't change.
+         */
+        public fun primary(
+            snapshots: List<WidgetListSnapshot>,
+            groceryId: String?,
+            writable: Boolean = false,
+        ): WidgetListSnapshot? {
+            val candidates = if (writable) snapshots.filter { it.allowsChanges } else snapshots
+            return candidates.firstOrNull { groceryId != null && it.id.equals(groceryId, ignoreCase = true) }
+                ?: candidates.firstOrNull { it.isPinned }
+                ?: candidates.firstOrNull()
+        }
+
+        /** The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:206-224): its preview in the widget picker. */
+        public val SAMPLE: WidgetListSnapshot =
+            WidgetListSnapshot(
+                id = "preview",
+                name = "Groceries",
+                emoji = "🛒",
+                accentColorHex = "#34C759",
+                isPinned = true,
+                items =
+                    listOf(
+                        WidgetItemSnapshot("1", "Milk", "🥛", 2.0, "L", isChecked = false, category = "dairy"),
+                        WidgetItemSnapshot("2", "Eggs", "🥚", 12.0, "each", isChecked = true, category = "dairy"),
+                        WidgetItemSnapshot("3", "Broccoli", "🥦", 1.0, "each", isChecked = false, category = "produce"),
+                        WidgetItemSnapshot("4", "Cheddar", "🧀", 200.0, "g", isChecked = false, category = "dairy"),
+                        WidgetItemSnapshot("5", "Sourdough", "🍞", 1.0, "each", isChecked = true, category = "bakery"),
+                        WidgetItemSnapshot("6", "Orange Juice", "🧃", 1.0, "L", isChecked = false, category = "beverages"),
+                        WidgetItemSnapshot("7", "Pasta", "🍝", 500.0, "g", isChecked = false, category = "cannedPantry"),
+                        WidgetItemSnapshot("8", "Tomatoes", "🍅", 4.0, "each", isChecked = false, category = "produce"),
+                    ),
+            )
+    }
+}
+
+/** What the widget reads: every list it can show and the app's grocery list (iOS `readWidgetData`, `readGroceryListID`). */
+public data class WidgetData(
+    val lists: List<WidgetListSnapshot>,
+    /** The primary grocery list's id, "" when the primary writable list isn't a grocery list. */
+    val groceryId: String,
+) {
+    /** The chosen list; when none is chosen, or it was deleted or archived, the primary list (iOS `resolveList`). */
+    public fun resolve(configuredId: String?): WidgetListSnapshot? =
+        lists.firstOrNull { configuredId != null && it.id.equals(configuredId, ignoreCase = true) }
+            ?: WidgetListSnapshot.primary(lists, groceryId)
+
+    public companion object {
+        public val EMPTY: WidgetData = WidgetData(emptyList(), "")
+    }
+}
+
+/** The app's lists as the widget sees them (iOS `ContentView.syncListsToAppGroup`, ContentView.swift:360-404). */
+public object WidgetSnapshots {
+    /**
+     * [lists] are the account's open lists in Home's order (neither archived nor templates, iOS `activeLists`), with
+     * [items] by list. Amounts are kept within the server's bounds and an item shows only an emoji someone chose
+     * ([remembered], iOS `ItemEmoji.shown`). [nativeGroceryListId] is `clearlist.nativeGroceryListID`.
+     */
+    public fun of(
+        lists: List<ClearList>,
+        items: Map<ListKey, List<ListItem>>,
+        remembered: Map<String, String>,
+        accountScope: String,
+        nativeGroceryListId: String,
+    ): WidgetData {
+        val snapshots =
+            lists.map { list ->
+                val listItems = items[list.key].orEmpty()
+                WidgetListSnapshot(
+                    id = list.id.toString(),
+                    name = list.name,
+                    emoji = list.emoji,
+                    accentColorHex = list.accentColorHex,
+                    isPinned = list.isPinned,
+                    budget = ServerBounds.amount(list.budget),
+                    estimatedSpend = ServerBounds.amount(ListStats(listItems, list.budget).estimatedTotal),
+                    eventDate = list.eventDate,
+                    items =
+                        ListDetail.orderedItems(listItems).map { item ->
+                            WidgetItemSnapshot(
+                                id = item.id.toString(),
+                                name = item.name,
+                                emoji = ItemEmoji.shown(item.emoji, item.name, remembered).orEmpty(),
+                                quantity = ServerBounds.quantity(item.quantity),
+                                unit = item.unit,
+                                isChecked = item.isChecked,
+                                category = item.category.raw,
+                            )
+                        },
+                    accountScope = accountScope,
+                    isReadOnly = list.isSharedViewer,
+                )
+            }
+        // The grocery list Siri, the widget and the Watch use: the primary writable list when it's a grocery list.
+        val primary = RecipeImport.primaryWritableList(lists, nativeGroceryListId)
+        val groceryId =
+            primary
+                ?.takeIf { it.listType == ListType.GROCERY }
+                ?.id
+                ?.toString()
+                .orEmpty()
+        return WidgetData(snapshots, groceryId)
+    }
+}
+
+/**
+ * The list's event in the medium and large widgets (ClearList PR #3's `WidgetEventCountdown`, ClearlistWidgetViews.swift
+ * on `origin/claude/trusting-carson-0rj9kp`): `timer` and the time to go, a ticking timer in the final day, then
+ * `party.popper.fill` "It's time!" for the hour after ([EventPhase]); nothing once that's over.
+ */
+public sealed interface WidgetCountdown {
+    /** More than a day to go: iOS's relative date text ([relative]), redrawn as it changes ([WidgetContent.nextRedraw]). */
+    public data class Relative(
+        val text: String,
+    ) : WidgetCountdown
+
+    /** The final day: a timer counting down to [until] (iOS `Text(timerInterval:countsDown:)`; Android's Chronometer). */
+    public data class Timer(
+        val until: Instant,
+    ) : WidgetCountdown
+
+    /** The event is here: "It's time!". */
+    public data object ItsTime : WidgetCountdown
+
+    public companion object {
+        /** The final day, when the timer ticks. */
+        public val FINAL_DAY: Duration = Duration.ofDays(1)
+
+        /** The countdown for [eventDate] at [now], or null without an event or once its hour of "It's time!" is over. */
+        public fun of(
+            eventDate: Instant?,
+            now: Instant,
+            zone: ZoneId = ZoneId.systemDefault(),
+        ): WidgetCountdown? {
+            eventDate ?: return null
+            return when (EventPhase.of(eventDate, now)) {
+                EventPhase.UPCOMING ->
+                    if (Duration.between(now, eventDate) <= FINAL_DAY) Timer(eventDate) else Relative(RelativeText.of(eventDate, now, zone))
+                EventPhase.CELEBRATING -> ItsTime
+                EventPhase.OVER -> null
+            }
+        }
+
+        /**
+         * When the countdown changes shape (iOS `ClearlistProvider.eventBoundaries`): into its final day, at the event
+         * and when the celebration ends; only those after [now].
+         */
+        public fun boundaries(
+            eventDate: Instant?,
+            now: Instant,
+        ): List<Instant> {
+            eventDate ?: return emptyList()
+            return listOf(eventDate - FINAL_DAY, eventDate, eventDate + EventPhase.celebrationWindow).filter { it > now }
+        }
+    }
+}
+
+/**
+ * iOS `Text(date, style: .relative)` for a date ahead, as the countdown row shows it a day or more out (measured on the
+ * iOS 26.5 simulator, docs/ios-reference/widget/widget-texts-*): the two largest units from the first that isn't zero,
+ * a zero second one left out, each whole ("1 day, 23 hrs" until the 23rd hour has gone), in the short English units
+ * ("1 day", "2 days", "1 hr", "14 hrs", "1 mth", "1 yr"; minutes and seconds the same either way, "30 min", "45 sec",
+ * as Settings ▸ Store Locations' last visits show them, docs/ios-reference/stores/stores-*); weeks are never used
+ * ("13 days, 5 hrs"). Years, months and days are calendar ones, counted back from the date: 45 days after 30 October is
+ * "1 mth, 15 days" (14 December back a month is 14 November). The app's words are English, as iOS's are.
+ */
+public object RelativeText {
+    private val units =
+        listOf("yr" to "yrs", "mth" to "mths", "day" to "days", "hr" to "hrs", "min" to "min", "sec" to "sec")
+
+    public fun of(
+        date: Instant,
+        now: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val counts = components(date, now, zone).counts
+        val first = counts.indexOfFirst { it > 0 }
+        if (first < 0) return "0 sec"
+        return (first..minOf(first + 1, counts.lastIndex))
+            .filter { counts[it] > 0 }
+            .joinToString(", ") { index ->
+                val (one, many) = units[index]
+                "${counts[index]} ${if (counts[index] == 1L) one else many}"
+            }
+    }
+
+    /**
+     * A moment after [now] by which the text for [date] has read differently, at most an hour on: the next whole hour
+     * of the time left within its day (the smallest unit the text shows a day or more out).
+     */
+    public fun nextChange(
+        date: Instant,
+        now: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Instant? {
+        if (date <= now) return null
+        val parts = components(date, now, zone)
+        val hours = Duration.between(now, parts.dayStart).toHours()
+        return parts.dayStart
+            .minus(Duration.ofHours(hours))
+            .plusSeconds(1)
+            .takeIf { it > now }
+    }
+
+    private class Components(
+        val counts: List<Long>,
+        /** [date] less the whole years, months and days counted. */
+        val dayStart: Instant,
+    )
+
+    private fun components(
+        date: Instant,
+        now: Instant,
+        zone: ZoneId,
+    ): Components {
+        val target = now.atZone(zone)
+        var cursor = date.atZone(zone)
+        val years = largest { cursor.minusYears(it) >= target }
+        cursor = cursor.minusYears(years)
+        val months = largest { cursor.minusMonths(it) >= target }
+        cursor = cursor.minusMonths(months)
+        val days = largest { cursor.minusDays(it) >= target }
+        cursor = cursor.minusDays(days)
+        val rest = Duration.between(target, cursor).seconds.coerceAtLeast(0)
+        return Components(listOf(years, months, days, rest / 3_600, rest % 3_600 / 60, rest % 60), cursor.toInstant())
+    }
+
+    /** The largest count for which [fits] holds (it holds for 0). */
+    private inline fun largest(fits: (Long) -> Boolean): Long {
+        var count = 0L
+        while (fits(count + 1)) count++
+        return count
+    }
+}
+
+/** How the widget's ring, the small widget's, is coloured (iOS `ringColor`). */
+public enum class WidgetRingColor {
+    /** The list's own colour. */
+    ACCENT,
+
+    /** From 80% of the budget. */
+    ORANGE,
+
+    /** Over the budget. */
+    RED,
+}
+
+/** One unchecked item's row in the medium and large widgets. */
+public data class WidgetRow(
+    val listId: String,
+    val accountScope: String,
+    val item: WidgetItemSnapshot,
+    val quantityText: String,
+)
+
+/** What each size of the widget shows for a list (iOS `SmallWidgetView`, `MediumWidgetView`, `LargeWidgetView`). */
+public sealed interface WidgetContent {
+    public val snapshot: WidgetListSnapshot
+
+    /** The list's link, which a tap anywhere but a large widget's row opens (iOS `listURL`). */
+    public val link: String get() = "clearlist://list?id=${snapshot.id}"
+
+    /**
+     * Small: the ring (the budget when the list has one, else check-off progress) with its count or percentage, then
+     * the emoji and name.
+     */
+    public data class Small(
+        override val snapshot: WidgetListSnapshot,
+        /** 0…1. */
+        val ring: Double,
+        val ringColor: WidgetRingColor,
+        /** "85%" of the budget, or null for the count. */
+        val budgetPercent: String?,
+    ) : WidgetContent {
+        /** "2", then "/ 8" beneath it. */
+        val checkedText: String get() = "${snapshot.checkedCount}"
+        val totalText: String get() = "/ ${snapshot.totalCount}"
+    }
+
+    /** Medium: the name and "2 of 8", the countdown, up to four unchecked items (three with a countdown), an accent line. */
+    public data class Medium(
+        override val snapshot: WidgetListSnapshot,
+        val countdown: WidgetCountdown?,
+        val rows: List<WidgetRow>,
+    ) : WidgetContent {
+        val countText: String get() = "${snapshot.checkedCount} of ${snapshot.totalCount}"
+    }
+
+    /**
+     * Large: the name and "2 / 8", the countdown, up to eight unchecked items (seven with a countdown), each ticked
+     * from the widget unless the list is view-only ([interactive]), and the progress bar.
+     */
+    public data class Large(
+        override val snapshot: WidgetListSnapshot,
+        val countdown: WidgetCountdown?,
+        val rows: List<WidgetRow>,
+    ) : WidgetContent {
+        val countText: String get() = "${snapshot.checkedCount} / ${snapshot.totalCount}"
+        val interactive: Boolean get() = snapshot.allowsChanges
+        val progress: Double get() = snapshot.progress
+    }
+
+    public companion object {
+        /** The budget ring's highest reading: 999%. */
+        public const val MAX_RATIO: Double = 9.99
+
+        public fun small(snapshot: WidgetListSnapshot): Small {
+            // Finite, and kept in range for the ring and the percentage.
+            val ratio = snapshot.budgetUsageRatio?.coerceIn(0.0, MAX_RATIO)
+            val color =
+                when {
+                    snapshot.budgetUsageRatio == null -> WidgetRingColor.ACCENT
+                    snapshot.budgetUsageRatio!! >= 1 -> WidgetRingColor.RED
+                    snapshot.budgetUsageRatio!! >= 0.8 -> WidgetRingColor.ORANGE
+                    else -> WidgetRingColor.ACCENT
+                }
+            // Swift's `rounded()`: half away from zero.
+            val percent = ratio?.let { "${Math.round(it * 100)}%" }
+            return Small(snapshot, ring = ratio?.coerceAtMost(1.0) ?: snapshot.progress, ringColor = color, budgetPercent = percent)
+        }
+
+        public fun medium(
+            snapshot: WidgetListSnapshot,
+            now: Instant,
+            locale: Locale = Locale.getDefault(),
+            zone: ZoneId = ZoneId.systemDefault(),
+        ): Medium {
+            val countdown = WidgetCountdown.of(snapshot.eventDate, now, zone)
+            // The countdown row takes one item row's place.
+            return Medium(snapshot, countdown, rows(snapshot, if (countdown == null) 4 else 3, locale))
+        }
+
+        public fun large(
+            snapshot: WidgetListSnapshot,
+            now: Instant,
+            locale: Locale = Locale.getDefault(),
+            zone: ZoneId = ZoneId.systemDefault(),
+        ): Large {
+            val countdown = WidgetCountdown.of(snapshot.eventDate, now, zone)
+            return Large(snapshot, countdown, rows(snapshot, if (countdown == null) 8 else 7, locale))
+        }
+
+        private fun rows(
+            snapshot: WidgetListSnapshot,
+            limit: Int,
+            locale: Locale,
+        ): List<WidgetRow> =
+            snapshot.items
+                .filter { !it.isChecked }
+                .take(limit)
+                .map { WidgetRow(snapshot.id, snapshot.accountScope.orEmpty(), it, it.quantityText(locale)) }
+
+        /**
+         * When a widget showing [snapshot] needs drawing again for time alone (iOS adds timeline entries at the
+         * event's boundaries, [WidgetCountdown.boundaries]): the next boundary, or sooner while the relative text
+         * still has to move on (iOS's system text redraws itself; Android's is drawn once). Null with no event left.
+         */
+        public fun nextRedraw(
+            snapshot: WidgetListSnapshot?,
+            now: Instant,
+            zone: ZoneId = ZoneId.systemDefault(),
+        ): Instant? {
+            val event = snapshot?.eventDate ?: return null
+            val relative =
+                (WidgetCountdown.of(event, now, zone) as? WidgetCountdown.Relative)?.let { RelativeText.nextChange(event, now, zone) }
+            return (WidgetCountdown.boundaries(event, now) + listOfNotNull(relative)).minOrNull()
+        }
+    }
+}

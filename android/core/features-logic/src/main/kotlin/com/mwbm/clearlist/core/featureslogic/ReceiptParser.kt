@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.catalog.UnicodeRegex
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import kotlinx.serialization.json.JsonArray
@@ -17,14 +18,13 @@ import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 import java.time.temporal.ChronoField
 import java.util.Locale
-import java.util.regex.Pattern
 import kotlinx.serialization.json.Json as KotlinJson
 
 /** A regex with ICU's (iOS `NSRegularExpression`) Unicode classes: `\\s`, `\\d` and `\\b` cover all of Unicode. */
 internal fun icu(
     pattern: String,
     ignoreCase: Boolean = false,
-): Regex = Pattern.compile(pattern, Pattern.UNICODE_CHARACTER_CLASS or (if (ignoreCase) Pattern.CASE_INSENSITIVE else 0)).toRegex()
+): Regex = UnicodeRegex.compile(pattern, ignoreCase)
 
 /** One recognised text line and the OCR engine's confidence in it (0–1). */
 public data class OcrLine(
@@ -102,6 +102,10 @@ public object ReceiptParser {
 
     private val months = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
 
+    /** [writtenDate]'s two forms, compiled once (it runs for every OCR line). */
+    private val dayFirstDate = icu("""\b(\d{1,2})(?:st|nd|rd|th)?\s+($months)\w*\.?,?\s+(\d{4})\b""", ignoreCase = true)
+    private val monthFirstDate = icu("""\b($months)\w*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", ignoreCase = true)
+
     private fun formatter(pattern: String): DateTimeFormatter =
         DateTimeFormatter.ofPattern(pattern, Locale.UK).withResolverStyle(ResolverStyle.STRICT)
 
@@ -149,13 +153,11 @@ public object ReceiptParser {
      * `NSDataDetector` for written dates; these are the forms receipts print.
      */
     private fun writtenDate(line: String): LocalDate? {
-        val dayFirst = icu("""\b(\d{1,2})(?:st|nd|rd|th)?\s+($months)\w*\.?,?\s+(\d{4})\b""", ignoreCase = true)
-        val monthFirst = icu("""\b($months)\w*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", ignoreCase = true)
-        dayFirst.find(line)?.let { match ->
+        dayFirstDate.find(line)?.let { match ->
             val (day, month, year) = match.destructured
             date(year, month, day)?.let { return it }
         }
-        monthFirst.find(line)?.let { match ->
+        monthFirstDate.find(line)?.let { match ->
             val (month, day, year) = match.destructured
             date(year, month, day)?.let { return it }
         }
@@ -443,29 +445,5 @@ public object AiReceipt {
     private fun JsonObject.wholeNumber(key: String): Long? {
         val value = number(key) ?: return null
         return if (value % 1.0 == 0.0 && value >= Long.MIN_VALUE && value < Long.MAX_VALUE) value.toLong() else null
-    }
-}
-
-/** Whether OCR text from a photo looks like a receipt (iOS `ReceiptPhotoDetector.looksLikeReceipt`). */
-public object ReceiptPhotoDetector {
-    private val keywords = listOf("total", "subtotal", "vat", "tax", "change", "cash", "card", "receipt", "items", "qty", "price")
-
-    /** At least three receipt words and a currency marker for the app's currency (pounds always count). */
-    public fun looksLikeReceipt(
-        lines: List<String>,
-        currencyMarkers: Set<String>,
-    ): Boolean {
-        val joined = lines.joinToString(" ").lowercase()
-        val hasCurrency = currencyMarkers.any { it.isNotEmpty() && it in joined }
-        return keywords.count { it in joined } >= 3 && hasCurrency
-    }
-
-    /** "£" and "gbp" always; the currency's code and symbol, and a symbol's bare sign ("US$" → "$"). */
-    public fun currencyMarkers(
-        code: String,
-        symbol: String,
-    ): Set<String> {
-        val bareSign = symbol.filter { !it.isLetter() && !it.isWhitespace() }
-        return setOf("£", "gbp", code.lowercase(), symbol.lowercase(), bareSign).filter { it.isNotEmpty() }.toSet()
     }
 }

@@ -1,0 +1,205 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 16:14:31
+@@ -30,6 +30,8 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        // Buy Again's screens store their own receipts on every launch, after the lists.
++        defer { if BuyAgainGallery.isOn { BuyAgainGallery.storeReceipts(in: context) } }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -90,6 +92,77 @@
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
++    }
++}
++
++/// The Buy Again gallery (`-ClearlistGallery buyagain|buyagain-large|buyagain-some|buyagain-added|buyagain-receipt|
++/// buyagain-empty|buyagain-onlist|buyagain-nolist`), for reference screenshots only: each launch deletes every receipt
++/// and stores the screen's own, paid Contactless, beside the seeded Groceries (Milk, Sourdough, Bananas, Eggs).
++enum BuyAgainGallery {
++    static var isOn: Bool { StyleGallery.screen?.hasPrefix("buyagain") == true }
++
++    private struct Shop {
++        let store: String
++        let date: String
++        let lines: [(name: String, quantity: Int, unitPrice: Double)]
++    }
++
++    /// Tesco on 28 Oct 2026: Bananas already on Groceries and a Clubcard saving among seven lines, £12.80.
++    private static let tesco = Shop(store: "Tesco", date: "2026-10-28T12:00:00Z", lines: [
++        ("Semi Skimmed Milk", 1, 1.45), ("Sourdough Bread", 1, 1.40), ("Free Range Eggs", 2, 1.85),
++        ("Bananas", 1, 0.95), ("Mature Cheddar", 1, 3.25), ("Greek Yoghurt", 3, 0.85), ("Clubcard Price", 1, -0.50),
++    ])
++    /// Sainsbury's on 21 Oct 2026, £4.45.
++    private static let sainsburys = Shop(store: "Sainsbury's", date: "2026-10-21T12:00:00Z", lines: [
++        ("Whole Milk", 1, 1.30), ("Penne Pasta", 1, 0.95), ("Cherry Tomatoes", 2, 1.10),
++    ])
++    /// The corner shop on 14 Oct 2026, £4.14.
++    private static let cornerShop = Shop(store: "Corner Shop", date: "2026-10-14T12:00:00Z", lines: [
++        ("Butter", 1, 1.99), ("Apples", 1, 2.15),
++    ])
++    /// The Co-op on 28 Oct 2026, every line already on Groceries, £5.60.
++    private static let coop = Shop(store: "Co-op", date: "2026-10-28T12:00:00Z", lines: [
++        ("Milk", 1, 1.20), ("Sourdough", 1, 2.10), ("Eggs", 1, 2.30),
++    ])
++
++    /// The receipts `screen` shows.
++    private static var shops: [Shop] {
++        switch StyleGallery.screen {
++        case "buyagain-empty": return []
++        case "buyagain-onlist": return [coop]
++        default: return [tesco, sainsburys, cornerShop]
++        }
++    }
++
++    /// Replaces every stored receipt with `screen`'s, so nothing carries over from another launch.
++    static func storeReceipts(in context: ModelContext) {
++        for receipt in (try? context.fetch(FetchDescriptor<Receipt>())) ?? [] { context.delete(receipt) }
++        for shop in shops {
++            let items = shop.lines.map { line in
++                let (emoji, category) = CustomEmojiService.resolve(line.name, custom: nil)
++                return ReceiptItem(name: line.name, normalizedName: ProductName.canonical(line.name), emoji: emoji,
++                                   category: category, quantity: line.quantity, unitPrice: line.unitPrice,
++                                   totalPrice: Double(line.quantity) * line.unitPrice)
++            }
++            let total = (items.reduce(0) { $0 + $1.totalPrice } * 100).rounded() / 100
++            let receipt = Receipt(storeName: shop.store, receiptDate: ISO8601DateFormatter().date(from: shop.date) ?? .now,
++                                  total: total, paymentMethod: "Contactless")
++            context.insert(receipt)
++            for item in items { context.insert(item) }
++            receipt.items = items
++        }
++        try? context.save()
++    }
++
++    /// `items` in the order their receipt prints them.
++    static func printed(_ items: [ReceiptItem]) -> [ReceiptItem] {
++        let order = [tesco, sainsburys, cornerShop, coop].flatMap { $0.lines.map(\.name) }
++        return items.sorted { (order.firstIndex(of: $0.name) ?? .max) < (order.firstIndex(of: $1.name) ?? .max) }
++    }
++
++    /// The Tesco receipt, which the receipt detail's Buy Again opens on (`buyagain-receipt`).
++    static func tescoReceipt(in context: ModelContext) -> Receipt? {
++        ((try? context.fetch(FetchDescriptor<Receipt>())) ?? []).first { $0.storeName == tesco.store }
+     }
+ }
+ #endif
+diff -ru a/ios/Clearlist/ViewsBuyAgainSheet.swift b/ios/Clearlist/ViewsBuyAgainSheet.swift
+--- a/ios/Clearlist/ViewsBuyAgainSheet.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/ViewsBuyAgainSheet.swift	2026-10-29 16:14:28
+@@ -26,6 +26,10 @@
+     @State private var selectedReceiptID: UUID?
+     @State private var selectedItems: Set<String> = []  // normalizedName set
+     @State private var addedCount = 0
++    #if DEBUG
++    /// The style gallery's `buyagain-large` opens the sheet at its large detent.
++    @State private var galleryDetent: PresentationDetent = StyleGallery.screen == "buyagain-large" ? .large : .medium
++    #endif
+ 
+     private var recentReceipts: [Receipt] {
+         if let receipt = preselectedReceipt {
+@@ -44,6 +48,14 @@
+     /// Deduplicated items from the active receipt, excluding items already on the target list.
+     private var availableItems: [ReceiptItem] {
+         guard let receipt = activeReceipt, ListViewSafety.isAvailable(targetList, in: modelContext) else { return [] }
++        #if DEBUG
++        // SwiftData keeps a receipt's lines in no particular order (it changes from launch to launch): the gallery
++        // shows them as printed, so every screenshot matches.
++        if BuyAgainGallery.isOn {
++            return Self.newItems(from: BuyAgainGallery.printed(receipt.uniqueItems),
++                                 excludingListNames: targetList.items.map(\.name))
++        }
++        #endif
+         return Self.newItems(from: receipt.uniqueItems, excludingListNames: targetList.items.map(\.name))
+     }
+ 
+@@ -107,8 +119,28 @@
+                 // Re-select all when switching receipts
+                 selectedItems = Set(availableItems.map(\.normalizedName))
+             }
++            #if DEBUG
++            .task {
++                // The gallery's other states, once onAppear (and the receipt change it makes) has ticked every item.
++                try? await Task.sleep(for: .milliseconds(500))
++                switch StyleGallery.screen {
++                case "buyagain-some":
++                    let unticked = availableItems.filter { ["Mature Cheddar", "Greek Yoghurt"].contains($0.name) }
++                    selectedItems.subtract(unticked.map(\.normalizedName))
++                case "buyagain-added":
++                    // Just after Add: the count shown, nothing selected (nothing is added or dismissed here).
++                    addedCount = 5
++                    selectedItems.removeAll()
++                default: break
++                }
++            }
++            #endif
+         }
++        #if DEBUG
++        .presentationDetents([.medium, .large], selection: $galleryDetent)
++        #else
+         .presentationDetents([.medium, .large])
++        #endif
+         .presentationDragIndicator(.visible)
+     }
+ 
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 16:11:02
+@@ -67,6 +67,8 @@
+     #if DEBUG
+     /// A screen the style gallery opens over Lists (see `StyleGallery`).
+     @State private var galleryPage: GalleryPage?
++    /// Buy Again as the receipt detail opens it (see `BuyAgainGallery`).
++    @State private var galleryBuyAgain: GalleryPage?
+     #endif
+     /// The list Compact's quick-add field adds to (nil: the primary grocery list).
+     @State private var quickAddListID: UUID?
+@@ -203,6 +205,10 @@
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+             case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
++            // Buy Again opens even with no receipt (`buyagain-empty`), when the card doesn't show.
++            case "buyagain", "buyagain-large", "buyagain-some", "buyagain-added", "buyagain-empty", "buyagain-onlist":
++                showBuyAgain = true
++            case "buyagain-receipt", "buyagain-nolist": galleryBuyAgain = GalleryPage(id: screen)
+             default: break
+             }
+         }
+@@ -216,6 +222,16 @@
+                 case "receipts": ReceiptsHistoryView()
+                 default: BasketTrackerView()
+                 }
++            }
++        }
++        .sheet(item: $galleryBuyAgain) { page in
++            // As the receipt detail presents it: on the Tesco receipt, or with no list to add to.
++            if page.id == "buyagain-receipt", let groceries = lists.first(where: { $0.name == StyleGallery.groceriesName }),
++               let receipt = BuyAgainGallery.tescoReceipt(in: modelContext) {
++                BuyAgainSheet(targetList: groceries, accentColor: Color(hex: groceries.accentColorHex),
++                              preselectedReceipt: receipt)
++            } else {
++                GalleryNoBuyAgainListView()
+             }
+         }
+         #endif
+diff -ru a/ios/Clearlist/ViewsReceiptDetailView.swift b/ios/Clearlist/ViewsReceiptDetailView.swift
+--- a/ios/Clearlist/ViewsReceiptDetailView.swift	2026-10-29 15:48:22
++++ b/ios/Clearlist/ViewsReceiptDetailView.swift	2026-10-29 16:11:09
+@@ -615,6 +615,13 @@
+     }
+ }
+ 
++#if DEBUG
++/// The style gallery's way to `NoBuyAgainListView` (`buyagain-nolist`), which stays private to this file.
++struct GalleryNoBuyAgainListView: View {
++    var body: some View { NoBuyAgainListView() }
++}
++#endif
++
+ // MARK: - Receipt Item Nutrition
+ 
+ /// One receipt line's nutrition, copied out of its cache row (plain values only).

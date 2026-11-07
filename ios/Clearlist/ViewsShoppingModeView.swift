@@ -53,6 +53,26 @@ enum ShoppingItemOrdering {
     static func visibleItems<Item: ShoppingModeItem>(_ items: [Item], recentlyChecked: Set<Item.ID>) -> [Item] {
         items.filter { !$0.isChecked || recentlyChecked.contains($0.id) }
     }
+
+    /// The item you're on: the first row still to get, in route order, with its
+    /// aisle and the row after it. A row flashing after its tick is already
+    /// got, so the next one takes over at once. Nil when everything is got.
+    static func focus<Item: ShoppingModeItem>(
+        in sections: [(category: AisleCategory, items: [Item])]
+    ) -> ShoppingFocus<Item>? {
+        let toGet = sections.flatMap { section in
+            section.items.filter { !$0.isChecked }.map { (section.category, $0) }
+        }
+        guard let first = toGet.first else { return nil }
+        return ShoppingFocus(current: first.1, aisle: first.0, next: toGet.dropFirst().first?.1)
+    }
+}
+
+/// The row Shopping Mode shows big while half-folded, and what follows it.
+struct ShoppingFocus<Item: ShoppingModeItem> {
+    let current: Item
+    let aisle: AisleCategory
+    let next: Item?
 }
 
 /// Store routing and the Finish step shared by solo and combined shopping mode.
@@ -119,7 +139,7 @@ struct ShoppingModeView: View {
     @State private var saveStoreName = ""
 
     /// The list's colour as this style draws it (Ledger: its ink).
-    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
+    private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
 
     // ── "I'm at the shop" ─────────────────────────────────────────────
     @State private var toldEveryone = false
@@ -205,17 +225,7 @@ struct ShoppingModeView: View {
                 onCheck: checkItem,
                 onUncheck: uncheckItem,
                 onClose: { dismiss() },
-                onDone: {
-                    guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
-                    summaryCollected = list.checkedCount
-                    summaryTotal     = list.totalCount
-                    ShoppingActivityService.shared.end(
-                        checkedCount: list.checkedCount,
-                        total:        list.totalCount
-                    )
-                    activityEnded = true
-                    withAnimation { showSummary = true }
-                },
+                onDone: showTripSummary,
                 headerAction: tellEveryoneAction
             )
             .onAppear {
@@ -252,6 +262,13 @@ struct ShoppingModeView: View {
             .task {
                 learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
             }
+            #if DEBUG
+            .task {
+                guard StyleGallery.screen == "tripdone" else { return }
+                try? await Task.sleep(for: .seconds(1))
+                showTripSummary()
+            }
+            #endif
 
             if showSummary {
                 ShoppingSummaryView(
@@ -321,6 +338,19 @@ struct ShoppingModeView: View {
     }
 
     // MARK: Actions
+
+    /// Done Shopping: ends the Live Activity and shows the trip's summary.
+    private func showTripSummary() {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
+        summaryCollected = list.checkedCount
+        summaryTotal     = list.totalCount
+        ShoppingActivityService.shared.end(
+            checkedCount: list.checkedCount,
+            total:        list.totalCount
+        )
+        activityEnded = true
+        withAnimation { showSummary = true }
+    }
 
     private func checkItem(_ item: ListItem) {
         guard ListViewSafety.isAvailable(list, in: modelContext),
@@ -487,6 +517,11 @@ struct ShoppingHeaderAction {
 
 /// Header, progress bar, aisle sections, collected rows and the Done bar shared by
 /// solo and combined shopping. Each mode supplies its own rows and actions.
+///
+/// Half-folded like a laptop (propped on a trolley), the upright top half shows
+/// the item you're on, big, with the progress, and the flat bottom half the
+/// checklist to tick; a book fold puts them side by side. Closed or open, it's
+/// the one-column screen it always was, kept to a readable width.
 struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     let title: String
     let accentColor: Color
@@ -509,6 +544,9 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     var headerAction: ShoppingHeaderAction? = nil
 
     @State private var showCollected = false
+    /// The item you're on scales with Dynamic Type from a large-title start.
+    @ScaledMetric(relativeTo: .largeTitle) private var focusNameSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var focusEmojiSize: CGFloat = 64
 
     private var checkedCount: Int { collected.count }
     /// Ledger's black button, Compact's amber; the list's colour elsewhere.
@@ -523,14 +561,114 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     private var basketPrices: [Double] { showsBasket ? collected.flatMap(\.basketPrices) : [] }
 
     var body: some View {
+        FoldArrangement { posture in
+            // What you touch: the checklist and Done (the flat bottom half).
+            checklist(folded: posture.isFolded)
+        } secondary: { _ in
+            // What you look at: the item you're on (the upright top half).
+            focusPanel
+        }
+        .background(Theme.current.canvas.ignoresSafeArea())
+    }
+
+    /// The screen as it always was; folded, its header moves to the focus panel.
+    private func checklist(folded: Bool) -> some View {
         VStack(spacing: 0) {
-            headerSection
-            progressBar
-            if showsLearnedRoute { learnedRouteIndicator }
-            itemList
+            if !folded {
+                headerSection.readableWidth()
+                progressBar.readableWidth()
+            }
+            if showsLearnedRoute { learnedRouteIndicator.readableWidth() }
+            itemList(current: folded ? ShoppingItemOrdering.focus(in: sections)?.current.id : nil)
             bottomBar
         }
         .background(Theme.current.canvas.ignoresSafeArea())
+    }
+
+    // MARK: Focus (half-folded)
+
+    private var focusPanel: some View {
+        VStack(spacing: 0) {
+            headerSection
+            Spacer(minLength: 8)
+            if let focus = ShoppingItemOrdering.focus(in: sections) {
+                // A short half (large text) loses the picture first, then
+                // what's next, then the details: the item's name always shows.
+                ViewThatFits(in: .vertical) {
+                    focusCard(focus)
+                    focusCard(focus, showsEmoji: false)
+                    focusCard(focus, showsEmoji: false, showsNext: false)
+                    focusCard(focus, showsEmoji: false, showsNext: false, showsDetails: false)
+                }
+                // Offered all the room the spacers don't need, not a third of it.
+                .layoutPriority(1)
+            } else {
+                allCollectedCard
+                    .layoutPriority(1)
+            }
+            Spacer(minLength: 8)
+            progressBar
+        }
+        .readableWidth()
+        .background(Theme.current.canvas.ignoresSafeArea())
+    }
+
+    private func focusCard(_ focus: ShoppingFocus<Item>, showsEmoji: Bool = true, showsNext: Bool = true,
+                           showsDetails: Bool = true) -> some View {
+        let item = focus.current
+        let details = [item.quantityText, item.shoppingSubtitle ?? ""].filter { !$0.isEmpty }
+        return VStack(spacing: 6) {
+            if showsEmoji, let emoji = item.shownEmoji {
+                Text(emoji)
+                    .font(.app(size: focusEmojiSize))
+                    .accessibilityHidden(true)
+            }
+            Label(focus.aisle.displayName, systemImage: "location.fill")
+                .font(.app(.subheadline, weight: .semibold))
+                .foregroundStyle(accentColor)
+            Text(item.name)
+                .font(.app(size: focusNameSize, weight: .bold))
+                .foregroundStyle(Theme.current.text)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+            if showsDetails, !details.isEmpty {
+                Text(details.joined(separator: " · "))
+                    .font(.app(.title3))
+                    .foregroundStyle(Theme.current.textSecondary)
+                    .lineLimit(1)
+            }
+            if showsNext, let next = focus.next {
+                Text("Then \(next.name)")
+                    .font(.app(.subheadline))
+                    .foregroundStyle(Theme.current.textTertiary)
+                    .lineLimit(1)
+                    .padding(.top, 6)
+            }
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("shopping-focus")
+    }
+
+    private var allCollectedCard: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.app(size: focusEmojiSize * 0.8))
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text("Everything's collected")
+                .font(.app(.title2, weight: .bold))
+                .foregroundStyle(Theme.current.text)
+            Text("Tap Done Shopping when you're ready.")
+                .font(.app(.subheadline))
+                .foregroundStyle(Theme.current.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("shopping-focus")
     }
 
     // MARK: Header
@@ -612,7 +750,8 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
 
     // MARK: Item List
 
-    private var itemList: some View {
+    /// `current` marks the row the focus panel shows (half-folded only).
+    private func itemList(current: Item.ID?) -> some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
 
@@ -626,7 +765,8 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                 onSwipeConfirm: { onCheck(item) }
                             ) {
                                 ShoppingModeRow(item: item, isFlashing: flashingIDs.contains(item.id),
-                                                subtitleFont: subtitleFont)
+                                                subtitleFont: subtitleFont,
+                                                currentColor: item.id == current ? accentColor : nil)
                             }
                             .transition(.asymmetric(
                                 insertion: .identity,
@@ -687,6 +827,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.78), value: sections.map(\.category))
             .animation(.easeInOut(duration: 0.22), value: showCollected)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
     }
@@ -731,6 +872,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             .padding(.top, prices.isEmpty ? 14 : 8)
             .padding(.bottom, 28)
         }
+        .readableWidth()
         .background(Theme.current.surface)
     }
 }
@@ -739,6 +881,8 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
     let item: Item
     let isFlashing: Bool
     let subtitleFont: Font
+    /// Set on the row the focus panel shows: a bar in the list's colour links the halves.
+    var currentColor: Color? = nil
 
     var body: some View {
         HStack(spacing: 16) {
@@ -778,6 +922,11 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
         .padding(.vertical, 16)
         .contentShape(Rectangle())
         .background(isFlashing ? Color.green.opacity(0.15) : Theme.current.surface)
+        .overlay(alignment: .leading) {
+            if let currentColor {
+                Rectangle().fill(currentColor).frame(width: 5).accessibilityHidden(true)
+            }
+        }
         .animation(.easeOut(duration: 0.3), value: isFlashing)
     }
 }
@@ -819,70 +968,82 @@ private struct ShoppingSummaryView: View {
                 .accessibilityLabel("Keep Shopping")
                 .accessibilityAddTraits(.isButton)
 
-            VStack(spacing: 24) {
-                Text("✅")
-                    .font(.app(size: 80))
-                    .scaleEffect(appeared ? 1 : 0.3)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
-
-                VStack(spacing: 8) {
-                    Text("\(collectedCount) of \(totalCount)")
-                        .font(.app(size: 32, weight: .bold))
-                    Text("items collected")
-                        .font(.app(size: 18))
-                        .foregroundStyle(.secondary)
-                    if clearsCollected {
-                        Text("Finishing clears collected items from this list. The trip is saved in Archive.")
-                            .font(.app(.footnote))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 4)
-                    }
-                }
-                .opacity(appeared ? 1 : 0)
-                .animation(.easeOut(duration: 0.3).delay(0.18), value: appeared)
-
-                VStack(spacing: 12) {
-                    if isGrocery {
-                        Button(action: onScanReceipt) {
-                            Label("Scan Receipt", systemImage: "doc.text.viewfinder")
-                                .font(.app(size: 16, weight: .semibold))
-                                .foregroundStyle(accentColor)
-                                .padding(.horizontal, 32)
-                                .padding(.vertical, 12)
-                                .background(accentColor.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button(action: onDismiss) {
-                        Text("Finish")
-                            .font(.app(size: 17, weight: .semibold))
-                            .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
-                            .padding(.horizontal, 52)
-                            .padding(.vertical, 14)
-                            .background(accentColor, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button("Keep Shopping", action: onKeepShopping)
-                        .font(.app(size: 15, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 44)
-                }
-                .opacity(appeared ? 1 : 0)
-                .animation(.easeOut(duration: 0.3).delay(0.32), value: appeared)
+            // Half-folded, the card sits on the flat bottom half, off the
+            // crease; a short half gets the tighter card.
+            ViewThatFits(in: .vertical) {
+                card(compact: false)
+                card(compact: true)
             }
-            .padding(40)
-            .background(
-                Theme.current.surface,
-                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-            )
-            .padding(.horizontal, 32)
-            .scaleEffect(appeared ? 1 : 0.88)
-            .animation(.spring(response: 0.45, dampingFraction: 0.72), value: appeared)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .keepingClearOfFolds(keep: .after)
         }
         .onAppear { appeared = true }
+    }
+
+    private func card(compact: Bool) -> some View {
+        VStack(spacing: compact ? 14 : 24) {
+            Text("✅")
+                .font(.app(size: compact ? 48 : 80))
+                .scaleEffect(appeared ? 1 : 0.3)
+                .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
+
+            VStack(spacing: 8) {
+                Text("\(collectedCount) of \(totalCount)")
+                    .font(.app(size: 32, weight: .bold))
+                Text("items collected")
+                    .font(.app(size: 18))
+                    .foregroundStyle(.secondary)
+                if clearsCollected {
+                    Text("Finishing clears collected items from this list. The trip is saved in Archive.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 4)
+                }
+            }
+            .opacity(appeared ? 1 : 0)
+            .animation(.easeOut(duration: 0.3).delay(0.18), value: appeared)
+
+            VStack(spacing: 12) {
+                if isGrocery {
+                    Button(action: onScanReceipt) {
+                        Label("Scan Receipt", systemImage: "doc.text.viewfinder")
+                            .font(.app(size: 16, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, 32)
+                            .padding(.vertical, 12)
+                            .background(accentColor.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: onDismiss) {
+                    Text("Finish")
+                        .font(.app(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
+                        .padding(.horizontal, 52)
+                        .padding(.vertical, 14)
+                        .background(accentColor, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button("Keep Shopping", action: onKeepShopping)
+                    .font(.app(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
+            }
+            .opacity(appeared ? 1 : 0)
+            .animation(.easeOut(duration: 0.3).delay(0.32), value: appeared)
+        }
+        .padding(compact ? 24 : 40)
+        .background(
+            Theme.current.surface,
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
+        .padding(.horizontal, 32)
+        .padding(.vertical, compact ? 12 : 0)
+        .scaleEffect(appeared ? 1 : 0.88)
+        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: appeared)
     }
 }
 

@@ -24,5 +24,5 @@ public object QuantityFormat {
                 minimumFractionDigits = 0
                 maximumFractionDigits = 2
                 roundingMode = RoundingMode.HALF_EVEN
-            }.format(quantity)
+            }.format(asWritten(quantity))
 }

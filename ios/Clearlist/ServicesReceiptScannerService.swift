@@ -325,9 +325,6 @@ struct ReceiptScannerService {
         return (1, name)
     }
 
-    /// Old name of `ProductName.canonical`, kept until its last callers move over.
-    static func publicNormalizeName(_ name: String) -> String { ProductName.canonical(name) }
-
     /// Names a receipt line can match a list item by (compare with the list item's
     /// `ProductName.canonical`): the parser's normalised name, which an AI parse reduces
     /// to the generic product, and the printed name, both as canonical keys.

@@ -1,3 +1,5 @@
+import { BodyError, readJson } from "../_shared/http.ts";
+
 export interface RequestBody { imageBase64?: string; ocrText?: string }
 export interface ReceiptItem {
   name: string; normalizedName: string; quantity: number;
@@ -29,27 +31,12 @@ export async function readRequestBody(req: Request): Promise<RequestBody> {
   if (declared && Number(declared) > MAX_BODY_BYTES) {
     throw new RequestValidationError(413, "Receipt request is too large.");
   }
-  if (!req.body) throw new RequestValidationError(400, "Invalid JSON body");
-  const reader = req.body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let json = "";
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > MAX_BODY_BYTES) {
-        await reader.cancel();
-        throw new RequestValidationError(413, "Receipt request is too large.");
-      }
-      json += decoder.decode(chunk.value, { stream: true });
-    }
-    json += decoder.decode();
-  } finally { reader.releaseLock(); }
   let body: unknown;
-  try { body = JSON.parse(json); }
-  catch { throw new RequestValidationError(400, "Invalid JSON body"); }
+  try { body = await readJson(req, MAX_BODY_BYTES); }
+  catch (error) {
+    if (!(error instanceof BodyError)) throw error;
+    throw error.tooLarge ? new RequestValidationError(413, "Receipt request is too large.") : new RequestValidationError(400, "Invalid JSON body");
+  }
   return validateRequestBody(body);
 }
 

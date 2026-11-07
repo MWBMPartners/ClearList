@@ -37,6 +37,11 @@ class IdsAndFormatTest {
         assertEquals("1.33 kg", QuantityFormat.text(1.3333, "kg", uk))
         assertEquals("1,500 g", QuantityFormat.text(1500.0, "g", uk))
         assertEquals("2,5 kg", QuantityFormat.text(2.5, "kg", Locale.GERMANY))
+        // A tie rounds on the number as written, as ICU does on Android and iOS (the JDK alone would say 1.01 and 2.67).
+        assertEquals("1.02 kg", QuantityFormat.text(1.015, "kg", uk))
+        assertEquals("2.68 L", QuantityFormat.text(2.675, "L", uk))
+        assertEquals("0.12 kg", QuantityFormat.text(0.125, "kg", uk))
+        assertEquals("1 kg", QuantityFormat.text(1.005, "kg", uk))
         // Huge or non-finite values never throw.
         QuantityFormat.number(Double.NaN, uk)
         QuantityFormat.number(Double.POSITIVE_INFINITY, uk)

@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -11,8 +13,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
@@ -28,15 +33,14 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** The OIDC providers Supabase exchanges tokens for. Android signs in with Google, or with Apple through its Services ID. */
-@Serializable
+/**
+ * The OIDC providers Supabase exchanges tokens for. Android signs in with Google only (owner decision, 2026-11-06):
+ * there is no Sign in with Apple on Android, so an account that signs in only with Apple (made on an iPhone) can't
+ * sign in here. Lists it shares still reach Android members through the usual sharing.
+ */
 public enum class IdTokenProvider(
     public val raw: String,
 ) {
-    @SerialName("apple")
-    APPLE("apple"),
-
-    @SerialName("google")
     GOOGLE("google"),
 }
 
@@ -49,8 +53,15 @@ public interface AccountTransitions {
     /** Before the switch. Throwing stops it, and the old session stays. */
     public fun prepare() {}
 
-    /** After the new state is saved. Must not fail. */
+    /** After the new state is saved, while the old account's lease and session are still current. Must not fail. */
     public fun commit(scope: String) {}
+
+    /**
+     * The change is complete: the new lease and session are in place and [AuthClient.account] has published them.
+     * Work for the new account starts here, never in [commit] (iOS starts it from the screens rebuilt for the new
+     * `accountGeneration`, ContentView.swift:91, ClearlistApp.swift:200). Must not fail.
+     */
+    public fun completed() {}
 
     /**
      * The server confirmed the account's deletion: remove its data from this
@@ -61,10 +72,28 @@ public interface AccountTransitions {
     /** A deletion proof was stored: stop the account's networking until the deletion finishes (iOS `suspendNetworking`). */
     public fun deletionStarted() {}
 
+    /**
+     * The server refused the stored proof and it was discarded: the account works again, so its networking starts
+     * again (iOS ContentView.swift:119-122, `.onChange(of: hasPendingAccountDeletion)` running `handleScenePhaseActive`
+     * while the account is still current). Must not fail.
+     */
+    public fun deletionProofDiscarded() {}
+
     public companion object {
         public val NONE: AccountTransitions = object : AccountTransitions {}
     }
 }
+
+/**
+ * Who the app is working for: the account's lease, and whether anyone is
+ * signed in (iOS `SupabaseManager.accountLease`, `isAuthenticated`). A new
+ * lease is a new account generation (iOS `accountGeneration`): the app shell
+ * rebuilds its screens for it.
+ */
+public data class AccountState(
+    val lease: AccountLease,
+    val isAuthenticated: Boolean,
+)
 
 /**
  * Sign-in, the session and its refresh (iOS `SupabaseManager`, API_CONTRACT
@@ -94,15 +123,17 @@ public class AuthClient(
     public var pendingDeletion: AccountDeletionAttempt? = loaded.deletionAttempt
         private set
     private val deletionFlight = AccountDeletionFlight()
-    private val gate = AccountRequestGate(session?.scope ?: GUEST_SCOPE, transport)
+    private val gate = AccountRequestGate(session?.scope ?: ClearList.GUEST_SCOPE, transport)
 
     /** Refreshes outlive the caller that started them: a rotated token must be saved even if that caller is cancelled. */
     private val background = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
     private var refreshJob: Deferred<SupabaseSession>? = null
     private var proactiveRefresh: Job? = null
     private val refreshes = MutableSharedFlow<SupabaseSession>(extraBufferCapacity = 8)
+    private val accountState = MutableStateFlow(AccountState(gate.lease, session != null))
+    private val pendingDeletionState = MutableStateFlow(pendingDeletion?.scope == gate.lease.scope)
 
-    /** The name the identity provider shared at this sign-in (Apple: first authorisation only); the name prompt offers it. */
+    /** The name the identity provider shared at this sign-in; the name prompt offers it. */
     public var providedName: String? = null
         private set
 
@@ -113,6 +144,12 @@ public class AuthClient(
     /** Settings shows "Retry Account Deletion" while this is true. */
     public val hasPendingAccountDeletion: Boolean get() = pendingDeletion?.scope == gate.lease.scope
 
+    /**
+     * [hasPendingAccountDeletion] now, then each change (iOS's `@Published pendingDeletionAttempt`): a proof stored, a
+     * refused one discarded, the deletion confirmed, another account's stray proof becoming this account's.
+     */
+    public val pendingAccountDeletion: StateFlow<Boolean> get() = pendingDeletionState.asStateFlow()
+
     /** A stored session counts as signed in even after the access token lapses; requests refresh on demand. */
     public val isAuthenticated: Boolean get() = session != null
     public val currentUserId: String? get() = session?.userId
@@ -122,30 +159,42 @@ public class AuthClient(
     public val accountScope: String get() = gate.lease.scope
     public val accountLease: AccountLease get() = gate.lease
 
+    /**
+     * The account now, then each change: signing in, signing out (also when a
+     * refresh is refused) and account deletion. Published once the change is
+     * complete, so [isAuthenticated] and [accountLease] already agree with it.
+     */
+    public val account: StateFlow<AccountState> get() = accountState.asStateFlow()
+
     /** Every new session, from sign-in or refresh. Realtime pushes the new JWT to its channels (API_CONTRACT §4.4). */
     public val sessionRefreshed: SharedFlow<SupabaseSession> get() = refreshes.asSharedFlow()
 
-    /** Exchanges a provider's ID token for a session, then fills in the profile (API_CONTRACT §1.1, §1.3). */
+    /**
+     * Exchanges a provider's ID token for a session, then fills in the profile (API_CONTRACT §1.1, §1.3). Google shares
+     * the person's name at every sign-in, so it only fills a profile that has no name yet (§1.7), never replacing one
+     * chosen since.
+     */
     public suspend fun signInWithIdToken(
         provider: IdTokenProvider,
         idToken: String,
         rawNonce: String,
         providedName: String? = null,
     ): SupabaseSession {
-        val lease = gate.lease
         val body =
             buildJsonObject {
                 put("provider", provider.raw)
                 put("id_token", idToken)
                 put("nonce", rawNonce)
             }
-        val (signedIn, email) = authRequest("id_token", body)
+        val lease = gate.lease
+        val reply = authRequest("id_token", body)
         gate.validate(lease)
-        persist(signedIn)
-        val name = providedName?.trim()?.takeIf { it.isNotEmpty() }
+        persist(reply.session)
+        // The name Google shares, or the one Supabase keeps in the user's metadata, only ever fills a nameless profile.
+        val name = (providedName ?: reply.metadataName)?.trim()?.takeIf { it.isNotEmpty() }
         this.providedName = name
-        upsertProfile(signedIn.userId, name, email)
-        return signedIn
+        upsertProfile(reply.session.userId, name, reply.email)
+        return reply.session
     }
 
     /** Signs out locally. There is no server call (API_CONTRACT §1.5). */
@@ -153,8 +202,10 @@ public class AuthClient(
         if (hasPendingAccountDeletion) throw SupabaseError.AccountLifecycle(TRANSITION_BLOCKED)
         transitions.prepare()
         saveAuthState(PersistedAuthState.SIGNED_OUT)
-        commitTransition(GUEST_SCOPE)
+        commitTransition(ClearList.GUEST_SCOPE)
         session = null
+        publishAccount()
+        transitions.completed()
     }
 
     /** A current access token, refreshed first when it expires within 60 s. */
@@ -202,16 +253,14 @@ public class AuthClient(
     }
 
     /**
-     * Deletes the account with a fresh proof from its provider (Apple: the
-     * single-use [authorizationCode] and identity token; Google: the ID
-     * token). The proof and current bearer are stored before the first send,
-     * so [retryAccountDeletion] can resend them after a failure or a restart.
+     * Deletes the account with a fresh proof from Google: its ID token
+     * carrying [nonce]'s SHA-256. The proof and current bearer are stored
+     * before the first send, so [retryAccountDeletion] can resend them after
+     * a failure or a restart.
      */
     public suspend fun deleteAccount(
-        provider: IdTokenProvider,
         identityToken: String,
         nonce: String,
-        authorizationCode: String = "",
     ): Unit =
         deletionFlight.run {
             if (hasPendingAccountDeletion) {
@@ -220,7 +269,7 @@ public class AuthClient(
             val lease = gate.lease
             val token = validToken()
             gate.validate(lease)
-            storeDeletionAttempt(AccountDeletionAttempt(lease.scope, token, authorizationCode, identityToken, nonce, provider))
+            storeDeletionAttempt(AccountDeletionAttempt(lease.scope, token, identityToken, nonce))
             sendPendingAccountDeletion()
         }
 
@@ -260,8 +309,10 @@ public class AuthClient(
             persistSignedOutState = { saveAuthState(PersistedAuthState.SIGNED_OUT) },
             commit = {
                 pendingDeletion = null
-                commitTransition(GUEST_SCOPE)
+                commitTransition(ClearList.GUEST_SCOPE)
                 session = null
+                publishAccount()
+                transitions.completed()
             },
         )
     }
@@ -269,6 +320,7 @@ public class AuthClient(
     private fun storeDeletionAttempt(attempt: AccountDeletionAttempt?) {
         saveAuthState(PersistedAuthState(session, attempt))
         pendingDeletion = attempt
+        publishPendingDeletion()
         if (attempt != null) {
             proactiveRefresh?.cancel()
             proactiveRefresh = null
@@ -277,7 +329,12 @@ public class AuthClient(
             transitions.deletionStarted()
         } else {
             session?.let(::scheduleProactiveRefresh)
+            transitions.deletionProofDiscarded()
         }
+    }
+
+    private fun publishPendingDeletion() {
+        pendingDeletionState.value = hasPendingAccountDeletion
     }
 
     /** One write for the session and any proof; a failure keeps what was stored before. */
@@ -301,7 +358,7 @@ public class AuthClient(
                     try {
                         retryingOnceOnNetworkLoss {
                             authRequest("refresh_token", buildJsonObject { put("refresh_token", current.refreshToken) })
-                        }.first.also { gate.validate(lease) }
+                        }.session.also { gate.validate(lease) }
                     } catch (e: SupabaseError.Http) {
                         if (refreshJob === self) refreshJob = null
                         // The refresh token was revoked or already rotated elsewhere.
@@ -317,10 +374,17 @@ public class AuthClient(
         return job
     }
 
+    /** A token reply: the session, and the account's email and provider name (`user_metadata`) when it has them. */
+    private class AuthReply(
+        val session: SupabaseSession,
+        val email: String?,
+        val metadataName: String?,
+    )
+
     private suspend fun authRequest(
         grantType: String,
         body: JsonObject,
-    ): Pair<SupabaseSession, String?> {
+    ): AuthReply {
         val response = gate.send(SupabaseRequests.auth(config, grantType, body))
         if (response.status != 200) throw SupabaseError.http(response.status, response.body)
         val auth =
@@ -330,19 +394,25 @@ public class AuthClient(
                 throw SupabaseError.DecodingFailed(e.message ?: "invalid auth response")
             }
         val expiresAt = clock().plusSeconds(auth.expiresIn).epochSecond
-        return SupabaseSession(auth.accessToken, auth.refreshToken, expiresAt, auth.user.id) to auth.user.email
+        val metadata = auth.user.metadata
+        val name =
+            listOf("full_name", "name").firstNotNullOfOrNull { key -> metadata?.string(key) }
+        return AuthReply(SupabaseSession(auth.accessToken, auth.refreshToken, expiresAt, auth.user.id), auth.user.email, name)
     }
 
-    /** Adds the provider's name and email to the profile row the server's trigger created. Failures are ignored. */
+    /**
+     * Adds the provider's email to the profile row the server's trigger created (API_CONTRACT §1.3), and its name in a
+     * second write that changes only a profile without one (§1.7). Failures are ignored.
+     */
     private suspend fun upsertProfile(
         userId: String,
         displayName: String?,
         email: String?,
     ) {
+        val name = displayName?.takeIf { it.isNotEmpty() }?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) }
         val body =
             buildJsonObject {
                 put("id", userId)
-                if (!displayName.isNullOrEmpty()) put("display_name", ServerBounds.text(displayName, ServerBounds.DISPLAY_NAME_LENGTH))
                 if (!email.isNullOrEmpty()) put("email", email)
             }
         try {
@@ -359,6 +429,21 @@ public class AuthClient(
                     prefer = "resolution=merge-duplicates,return=minimal",
                 )
             gate.send(request)
+            // The id is the server's own, a UUID; anything else isn't put in a URL.
+            val id = Ids.parse(userId)?.let(Ids::wire)
+            if (name != null && id != null) {
+                gate.validate(lease)
+                val fill =
+                    SupabaseRequests.rest(
+                        config,
+                        "/rest/v1/clearlist_profiles?id=eq.$id&display_name=is.null",
+                        "PATCH",
+                        token,
+                        buildJsonObject { put("display_name", name) },
+                        prefer = "return=minimal",
+                    )
+                gate.send(fill)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -375,10 +460,19 @@ public class AuthClient(
         saveAuthState(PersistedAuthState(fresh, pendingDeletion))
         if (changesAccount) commitTransition(fresh.scope)
         session = fresh
+        publishAccount()
         refreshes.tryEmit(fresh)
         scheduleProactiveRefresh(fresh)
+        if (changesAccount) transitions.completed()
     }
 
+    /** A refresh of the same account changes neither, so it publishes nothing. */
+    private fun publishAccount() {
+        publishPendingDeletion()
+        accountState.value = AccountState(gate.lease, session != null)
+    }
+
+    /** The old account's work ends while its lease is still current (so it saves under its own scope), then the lease moves. */
     private fun commitTransition(scope: String) {
         transitions.commit(scope)
         refreshJob?.cancel()
@@ -420,6 +514,7 @@ public class AuthClient(
     @Serializable
     private data class DeletionFailure(
         val error: String,
+        /** The server's name for "this proof was refused, ask for a fresh one", whatever the provider (API_CONTRACT §3.11). */
         val retryWithFreshAppleAuthorization: Boolean? = null,
     )
 
@@ -432,10 +527,10 @@ public class AuthClient(
     private data class AuthUser(
         val id: String,
         val email: String? = null,
+        @SerialName("user_metadata") val metadata: JsonObject? = null,
     )
 
     public companion object {
-        public const val GUEST_SCOPE: String = "guest"
         private const val REFRESH_MARGIN_SECONDS = 60L
         private const val PROACTIVE_LEAD_SECONDS = 120L
         private const val TRANSITION_BLOCKED =

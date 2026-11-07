@@ -1,11 +1,18 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.catalog.UnicodeRegex
+import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Recipe
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import java.time.Instant
 
 /** A recipe read from a page's Schema.org JSON-LD (iOS `ParsedRecipe`). */
 public data class ParsedRecipe(
@@ -26,12 +33,79 @@ public data class ParsedRecipe(
  * network code.
  */
 public object RecipeImport {
-    /** Largest page buffered or parsed. */
-    public const val MAX_RESPONSE_BYTES: Int = 5 * 1024 * 1024
-
     public const val NOT_VALID_URL: String = "The URL is not valid."
     public const val NO_RECIPE_FOUND: String = "No recipe data found on this page."
     public const val PARSING_FAILED: String = "Could not parse the recipe data."
+
+    /** iOS `RecipeImportError.fetchFailed`: [reason] is the request's own failure, in `URLError`'s words. */
+    public fun fetchFailed(reason: String): String = "Could not fetch the page: $reason"
+
+    /**
+     * What the sheet fetches for what was typed (iOS `fetchRecipe`): trimmed of spaces and tabs, with "https://" put
+     * in front unless it starts "http" (so "http://…" stays, and is refused).
+     */
+    public fun fetchUrl(typed: String): String {
+        val trimmed = SwiftText.trimmedOfSpaces(typed)
+        return if (trimmed.startsWith("http")) trimmed else "https://$trimmed"
+    }
+
+    /**
+     * The ingredients chosen ([chosen], indices into the recipe's in any order) as new items of a list whose next
+     * sort order is [nextSortOrder] (iOS `addIngredientsToList`): in the recipe's order, each named as the page wrote
+     * it, with the person's own emoji for the name and the catalog's aisle, "from" the recipe.
+     */
+    public fun ingredientItems(
+        recipe: ParsedRecipe,
+        chosen: Collection<Int>,
+        nextSortOrder: Int,
+        remembered: Map<String, String>,
+        now: Instant,
+    ): List<ListItem> =
+        chosen.sorted().distinct().filter { it in recipe.ingredients.indices }.mapIndexed { offset, index ->
+            val ingredient = recipe.ingredients[index]
+            val (emoji, category) = EmojiMemory.listItemStyle(ingredient, remembered)
+            ListItem(
+                name = ingredient,
+                emoji = emoji,
+                category = category,
+                recipeSource = recipe.name,
+                sortOrder = nextSortOrder + offset,
+                createdAt = now,
+            )
+        }
+
+    /** The recipe the sheet keeps with the list (iOS `Recipe(name:sourceURL:…)`). */
+    public fun saved(
+        recipe: ParsedRecipe,
+        now: Instant,
+    ): Recipe =
+        Recipe(
+            name = recipe.name,
+            sourceUrl = recipe.sourceUrl,
+            imageUrl = recipe.imageUrl,
+            servings = recipe.servings,
+            prepTime = recipe.prepTime,
+            cookTime = recipe.cookTime,
+            ingredients = recipe.ingredients,
+            instructions = recipe.instructions,
+            createdAt = now,
+            updatedAt = now,
+        )
+
+    /**
+     * Where a shared recipe's ingredients go (iOS `ContentView.primaryWritableList`): this device's own Groceries
+     * ([preferredId], `clearlist.nativeGroceryListID`) while it is writable, else the first writable grocery list,
+     * else the first writable list, of [lists] in Home's order; null when there is none.
+     */
+    public fun primaryWritableList(
+        lists: List<ClearList>,
+        preferredId: String,
+    ): ClearList? {
+        val writable = lists.filter { !it.isSharedViewer }
+        val groceries = writable.filter { it.listType == ListType.GROCERY }
+        return groceries.firstOrNull { it.id.toString().equals(preferredId, ignoreCase = true) } ?: groceries.firstOrNull()
+            ?: writable.firstOrNull()
+    }
 
     /**
      * Rejects loopback, link-local (including the cloud metadata address) and
@@ -70,7 +144,9 @@ public object RecipeImport {
         return uri.scheme?.lowercase() == "https" && uri.host?.let(::isPublicHost) == true
     }
 
-    private val jsonLd = Regex("""<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>""", RegexOption.IGNORE_CASE)
+    // ICU's classes, as iOS's NSRegularExpression reads them and Android's regex does (UnicodeRegex).
+    private val jsonLd =
+        UnicodeRegex.compile("""<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>""", ignoreCase = true)
 
     /** The page's JSON-LD blocks, trimmed, empty ones skipped. */
     public fun extractJsonLd(html: String): List<String> =
@@ -149,22 +225,28 @@ public object RecipeImport {
         return steps.mapNotNull { it["text"]?.string() ?: it["name"]?.string() }
     }
 
+    private val hoursPart = UnicodeRegex.compile("""(\d+)H""")
+    private val minutesPart = UnicodeRegex.compile("""(\d+)M""")
+
+    /** Swift's `Int(_:)`: ASCII digits only, though ICU's `\d` also matches "٣" (Kotlin's `toInt` would read it). */
+    private fun String.asciiInt(): Int? = takeIf { text -> text.all { it in '0'..'9' } }?.toIntOrNull()
+
     /** ISO 8601 times ("PT30M", "PT1H15M") as "30m", "1h 15m"; anything not starting "PT" unchanged; null for none. */
     public fun formatIsoDuration(iso: String?): String? {
         if (iso == null || !iso.startsWith("PT")) return iso
         val rest = iso.drop(2)
         val hours =
-            Regex("""(\d+)H""")
+            hoursPart
                 .find(rest)
                 ?.groupValues
                 ?.get(1)
-                ?.toIntOrNull() ?: 0
+                ?.asciiInt() ?: 0
         val minutes =
-            Regex("""(\d+)M""")
+            minutesPart
                 .find(rest)
                 ?.groupValues
                 ?.get(1)
-                ?.toIntOrNull() ?: 0
+                ?.asciiInt() ?: 0
         return when {
             hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
             hours > 0 -> "${hours}h"
@@ -180,4 +262,48 @@ public object RecipeImport {
 
     /** Every element an object (Swift's `as? [[String: Any]]`), else null. */
     private fun JsonArray.objectsOrNull(): List<JsonObject>? = map { it as? JsonObject ?: return null }
+}
+
+/**
+ * The Import Recipe sheet's state (iOS `RecipeImportSheet`'s `@State`): the URL typed, a fetch under way, the last
+ * failure, then the recipe read and which of its ingredients are chosen (all, to begin with).
+ */
+public data class RecipeImportForm(
+    val urlText: String = "",
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val recipe: ParsedRecipe? = null,
+    /** Indices into the recipe's ingredients. */
+    val included: Set<Int> = emptySet(),
+) {
+    /** "Import Recipe" is on with something more than spaces typed, and not while a fetch is under way. */
+    val canImport: Boolean get() = SwiftText.trimmedOfSpaces(urlText).isNotEmpty() && !isLoading
+
+    /** "{n} of {total} selected". */
+    val selectedCount: Int get() = included.size
+
+    val ingredientCount: Int get() = recipe?.ingredients?.size ?: 0
+
+    /** Every ingredient is chosen: the button says "Deselect All", else "Select All". */
+    val allSelected: Boolean get() = included.size == ingredientCount
+
+    /** "Add {n} Items to {list}" is on once anything is chosen. */
+    val canAdd: Boolean get() = included.isNotEmpty()
+
+    public fun typing(text: String): RecipeImportForm = copy(urlText = text)
+
+    /** The fetch starts: the last failure goes (iOS `fetchRecipe`). */
+    public fun loading(): RecipeImportForm = copy(isLoading = true, errorMessage = null)
+
+    /** Read: every ingredient chosen. */
+    public fun found(recipe: ParsedRecipe): RecipeImportForm =
+        copy(isLoading = false, recipe = recipe, included = recipe.ingredients.indices.toSet())
+
+    public fun failed(message: String): RecipeImportForm = copy(isLoading = false, errorMessage = message)
+
+    /** An ingredient's row: chosen or not. */
+    public fun toggling(index: Int): RecipeImportForm = copy(included = if (index in included) included - index else included + index)
+
+    /** "Select All" or "Deselect All". */
+    public fun togglingAll(): RecipeImportForm = copy(included = if (allSelected) emptySet() else (0 until ingredientCount).toSet())
 }

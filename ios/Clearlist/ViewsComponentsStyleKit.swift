@@ -18,19 +18,43 @@ struct StyleTabBar: View {
     var onNewList: (() -> Void)?
 
     private static let tabs: [(title: String, icon: String)] = [("Lists", "list.bullet"), ("Analytics", "chart.bar")]
+    /// As wide as a phone at most, so a wide screen (Analytics on an iPad or an
+    /// unfolded Duo, a phone on its side) doesn't stretch it edge to edge.
+    private static let maxWidth: CGFloat = 480
+
+    #if canImport(UIKit)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+    /// Where the system's bars stand down the side, the bar does too: the
+    /// screen's `styleRail` carries the tabs then, and this steps aside.
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+
+    /// Wide screens keep the bar bottom leading, where it sits in the Lists
+    /// column beside an open list, so switching tabs doesn't move it.
+    private var alignment: Alignment {
+        #if canImport(UIKit)
+        horizontalSizeClass == .regular ? .leading : .center
+        #else
+        .leading
+        #endif
+    }
 
     var body: some View {
         let theme = Theme.current
-        Group {
-            switch theme.style {
-            case .native: EmptyView()
-            case .ledger: ledger(theme)
-            case .tint: tint(theme)
-            case .soft: soft(theme)
-            case .compact: compact(theme)
+        if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+            Group {
+                switch theme.style {
+                case .native: EmptyView()
+                case .ledger: ledger(theme)
+                case .tint: tint(theme)
+                case .soft: soft(theme)
+                case .compact: compact(theme)
+                }
             }
+            .frame(maxWidth: Self.maxWidth)
+            .frame(maxWidth: .infinity, alignment: alignment)
+            .background(theme.canvas.ignoresSafeArea(edges: .bottom))
         }
-        .background(theme.canvas.ignoresSafeArea(edges: .bottom))
     }
 
     /// Underlined text tabs on the left, a black New list capsule on the right.
@@ -52,13 +76,26 @@ struct StyleTabBar: View {
             }
             Spacer()
             if let onNewList {
-                newListButton(onNewList) {
-                    Label("New list", systemImage: "plus")
-                        .font(.app(size: 15, weight: .medium))
-                        .padding(.horizontal, 20)
-                        .frame(height: 48)
-                        .foregroundStyle(theme.onCTA)
-                        .background(theme.cta, in: Capsule())
+                // The capsule where it fits; a round + in a narrow Lists column
+                // (beside an open list on a wide screen).
+                ViewThatFits(in: .horizontal) {
+                    newListButton(onNewList) {
+                        Label("New list", systemImage: "plus")
+                            .font(.app(size: 15, weight: .medium))
+                            .padding(.horizontal, 20)
+                            .frame(height: 48)
+                            .foregroundStyle(theme.onCTA)
+                            .background(theme.cta, in: Capsule())
+                            .fixedSize()
+                    }
+                    newListButton(onNewList) {
+                        Image(systemName: "plus")
+                            .font(.app(size: 17, weight: .medium))
+                            .foregroundStyle(theme.onCTA)
+                            .frame(width: 48, height: 48)
+                            .background(theme.cta, in: Circle())
+                    }
+                    .accessibilityLabel("New list")
                 }
             }
         }
@@ -259,7 +296,7 @@ struct ListMarker: View {
         case .native, .tint:
             Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
                 .font(.app(size: size * 0.5, weight: .semibold))
-                .foregroundStyle(ListColors.onTile(style: theme.style, hex: list.accentColorHex))
+                .foregroundStyle(colors.onTile)
                 .frame(width: size, height: size)
                 .background(colors.tile, in: RoundedRectangle(cornerRadius: size * (theme.style == .tint ? 0.3 : 0.27),
                                                                style: .continuous))
@@ -285,23 +322,33 @@ struct StyleIconButton: View {
     let action: () -> Void
 
     var body: some View {
-        let theme = Theme.current
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.app(size: 17, weight: .regular))
-                .foregroundStyle(theme.style == .native ? theme.accent : theme.style == .soft ? theme.text : theme.textSecondary)
-                .frame(width: 44, height: 44)
-                .background {
-                    if theme.style == .soft || theme.style == .native { Circle().fill(theme.surface) }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if badge {
-                        Circle().fill(theme.accentFill).frame(width: 7, height: 7).offset(x: -9, y: 10)
-                    }
-                }
+            StyleIconLabel(systemName: systemName, badge: badge)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// A header button's face, for links that look like `StyleIconButton`.
+struct StyleIconLabel: View {
+    let systemName: String
+    var badge = false
+
+    var body: some View {
+        let theme = Theme.current
+        Image(systemName: systemName)
+            .font(.app(size: 17, weight: .regular))
+            .foregroundStyle(theme.style == .native ? theme.accent : theme.style == .soft ? theme.text : theme.textSecondary)
+            .frame(width: 44, height: 44)
+            .background {
+                if theme.style == .soft || theme.style == .native { Circle().fill(theme.surface) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if badge {
+                    Circle().fill(theme.accentFill).frame(width: 7, height: 7).offset(x: -9, y: 10)
+                }
+            }
     }
 }
 

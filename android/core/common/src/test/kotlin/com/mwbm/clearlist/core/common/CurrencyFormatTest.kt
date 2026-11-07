@@ -25,6 +25,23 @@ class CurrencyFormatTest {
         assertTrue(gbp(-3.20).contains("£") && gbp(-3.20).contains("3.20"))
     }
 
+    /**
+     * ICU, which formats on Android and iOS, rounds the number as written: 2.675 is a tie, so half-even gives 2.68.
+     * The JDK's own formatter would round the binary value 2.67499… down to 2.67 (`:compat:device` runs this on ART).
+     */
+    @Test
+    fun `a tie rounds on the amount as written, as ICU does on Android and iOS`() {
+        assertEquals("£2.68", gbp(2.675))
+        assertEquals("-£2.68", gbp(-2.675))
+        assertEquals("£1.02", gbp(1.015))
+        // Exact ties round to even, and amounts that aren't ties as usual.
+        assertEquals("£0.12", gbp(0.125))
+        assertEquals("£2", gbp(2.5, 0))
+        assertEquals("£1.00", gbp(1.004999))
+        assertEquals("1,02\u00A0€", CurrencyFormat.string(1.015, 2, "EUR", germany))
+        assertEquals("£0.00", gbp(0.0))
+    }
+
     @Test
     fun `the currency's usual decimals and locale separators are used`() {
         assertEquals(2, CurrencyFormat.fractionDigits("GBP"))
@@ -44,6 +61,18 @@ class CurrencyFormatTest {
         assertEquals("€", CurrencyFormat.symbol("EUR", uk))
         assertEquals("$", CurrencyFormat.symbol("USD", Locale.US))
         assertEquals("£", CurrencyFormat.symbol("GBP", uk))
+    }
+
+    /** iOS `CurrencyFormat.symbolName` (UtilitiesCurrency.swift:93-102): the budget banner's and menu's icon. */
+    @Test
+    fun `budget symbols follow the currency`() {
+        assertEquals("sterlingsign.circle", CurrencyFormat.symbolName("GBP"))
+        assertEquals("eurosign.circle", CurrencyFormat.symbolName("EUR"))
+        assertEquals("yensign.circle", CurrencyFormat.symbolName("JPY"))
+        assertEquals("yensign.circle", CurrencyFormat.symbolName("CNY"))
+        assertEquals("indianrupeesign.circle", CurrencyFormat.symbolName("INR"))
+        for (code in listOf("USD", "CAD", "AUD", "NZD")) assertEquals("dollarsign.circle", CurrencyFormat.symbolName(code))
+        assertEquals("banknote", CurrencyFormat.symbolName("CHF"))
     }
 
     @Test

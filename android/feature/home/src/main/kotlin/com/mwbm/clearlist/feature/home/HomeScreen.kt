@@ -1,0 +1,437 @@
+package com.mwbm.clearlist.feature.home
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.ListDeleter
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
+import com.mwbm.clearlist.core.designsystem.component.UndoBar
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.model.ClearList
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * Everything the Lists screen can ask for. The view model answers most; the shell answers what opens elsewhere (a
+ * list, New List, Settings, Buy Again). A null template entry hides it.
+ */
+internal data class HomeActions(
+    val onSearch: (String) -> Unit = {},
+    val onOpenList: (ClearList) -> Unit = {},
+    val onNewList: () -> Unit = {},
+    val onShowArchive: () -> Unit = {},
+    val onShowSettings: () -> Unit = {},
+    val onTogglePin: (ClearList) -> Unit = {},
+    val onTogglePermanent: (ClearList) -> Unit = {},
+    val onArchive: (ClearList, String?) -> Unit = { _, _ -> },
+    val onRename: (ClearList, String) -> Unit = { _, _ -> },
+    val onClearCollected: (ClearList) -> Unit = {},
+    val onDelete: (ClearList) -> Unit = {},
+    val onUndoDelete: () -> Unit = {},
+    val onDismissDeleteError: () -> Unit = {},
+    val onBuyAgain: (Receipt) -> Unit = {},
+    val onDismissBuyAgain: (Receipt) -> Unit = {},
+    val onDismissNudge: (ClearList) -> Unit = {},
+    val onDismissTrip: (DetectedTrip) -> Unit = {},
+    val onCreatePackingList: suspend (DetectedTrip) -> ClearList? = { null },
+    val onChooseQuickAddList: (ClearList) -> Unit = {},
+    val onQuickAdd: suspend (String, ClearList) -> Boolean = { _, _ -> false },
+    /** "Start from Template" → Start: the new list from the template and the name typed, to open; null if the template went. */
+    val onStartFromTemplate: (suspend (ClearList, String) -> ClearList?)? = null,
+    val onSaveCopyAsTemplate: ((ClearList) -> Unit)? = null,
+    val onMoveToTemplates: ((ClearList) -> Unit)? = null,
+    val onMoveToLists: ((ClearList) -> Unit)? = null,
+    // The archive (delete is [onDelete], undo [onUndoDelete]).
+    val onRestore: (ClearList) -> Unit = {},
+    /** The route learned for an archived list's store, which orders its read-only view. */
+    val learnedLayout: suspend (ClearList) -> LearnedStoreLayout? = { null },
+    /** The emoji the person chose per item name: only those show on the read-only view's rows. */
+    val rememberedEmoji: suspend () -> Map<String, String> = { emptyMap() },
+)
+
+/**
+ * The Lists screen in the current style (iOS `HomeView`, ViewsHomeView.swift): the toolbar, search, the cards above
+ * the lists, the lists and templates themselves with every row action, the dialogs those actions open, the Undo bar
+ * after a delete, the Archive sheet, and at the foot Native's New List button or the style's tab bar ([tabBar], told
+ * whether there are lists: New list shows only then). [onOpenList] opens a list (also one just started from a
+ * template); [onShowSettings] opens Settings and [onBuyAgain] Buy Again for a receipt (M11). (iOS's receipt-detected
+ * card, Find Receipts in Photos, is iPhone-only by owner decision: PLAN §6.3.)
+ */
+@Composable
+public fun HomeScreen(
+    viewModel: HomeViewModel,
+    onOpenList: (ClearList) -> Unit,
+    onNewList: () -> Unit,
+    tabBar: @Composable (hasAnyLists: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    onShowSettings: () -> Unit = {},
+    onBuyAgain: (Receipt) -> Unit = {},
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
+    LaunchedEffect(viewModel) { viewModel.scanCalendar() }
+    // iOS `showArchive`; kept across Activity recreation.
+    var archiveShown by rememberSaveable { mutableStateOf(false) }
+    val actions =
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain) {
+            HomeActions(
+                onSearch = viewModel::search,
+                onOpenList = onOpenList,
+                onNewList = onNewList,
+                onShowArchive = { archiveShown = true },
+                onShowSettings = onShowSettings,
+                onTogglePin = viewModel::togglePin,
+                onTogglePermanent = viewModel::togglePermanent,
+                onArchive = viewModel::archive,
+                onRename = viewModel::rename,
+                onClearCollected = viewModel::clearCollected,
+                onDelete = viewModel::delete,
+                onUndoDelete = viewModel::undoDelete,
+                onDismissDeleteError = viewModel::dismissDeleteError,
+                onBuyAgain = onBuyAgain,
+                onDismissBuyAgain = viewModel::dismissBuyAgain,
+                onDismissNudge = viewModel::dismissNudge,
+                onDismissTrip = viewModel::dismissTrip,
+                onCreatePackingList = viewModel::createPackingList,
+                onChooseQuickAddList = viewModel::chooseQuickAddList,
+                onQuickAdd = viewModel::quickAdd,
+                onStartFromTemplate = viewModel::startFromTemplate,
+                onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+                onMoveToTemplates = viewModel::moveToTemplates,
+                onMoveToLists = viewModel::moveToLists,
+                onRestore = viewModel::restore,
+                learnedLayout = viewModel::learnedLayout,
+                rememberedEmoji = viewModel::rememberedEmoji,
+            )
+        }
+    HomeScreen(
+        state,
+        actions,
+        tabBar,
+        modifier,
+        archiveShown = archiveShown,
+        onArchiveClosed = { archiveShown = false },
+    )
+}
+
+/**
+ * "Start from Template" for template [templateId] over whatever shows (the template's own screen's Start List, iOS
+ * `startFromTemplateAlert` on `ListDetailView`): Start makes the list from the template as stored now and hands it
+ * to [onStarted] to open, with the success haptic; Cancel, or a template sync has removed, ends it ([onDismiss]).
+ */
+@Composable
+public fun StartFromTemplatePrompt(
+    viewModel: HomeViewModel,
+    templateId: UUID,
+    onStarted: (ClearList) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val haptics = rememberClearlistHaptics()
+    var starting by remember { mutableStateOf(false) }
+    // Waits for Home's lists, then reads the template once (iOS `TemplateStartRequest.templateName`): the prompt never
+    // reads a template that has gone.
+    if (!state.loaded) return
+    val template = remember(viewModel, templateId) { viewModel.template(templateId) }
+    if (template == null) {
+        LaunchedEffect(templateId) { onDismiss() }
+        return
+    }
+    // While the list is made the prompt has gone but stays composed, so the work isn't cancelled with it.
+    if (starting) return
+    StartFromTemplateDialog(
+        template.name,
+        onStart = { name ->
+            starting = true
+            scope.launch {
+                val started = viewModel.startFromTemplate(template, name)
+                if (started != null) {
+                    haptics(ClearlistHaptic.SUCCESS)
+                    onStarted(started)
+                }
+                onDismiss()
+            }
+        },
+        onCancel = onDismiss,
+    )
+}
+
+/** A prompt a row action opened (ViewsHomeView.swift:386-442). */
+private sealed interface HomeDialog {
+    val list: ClearList
+
+    data class Archive(
+        override val list: ClearList,
+    ) : HomeDialog
+
+    data class Rename(
+        override val list: ClearList,
+    ) : HomeDialog
+
+    data class ClearCollected(
+        override val list: ClearList,
+        val count: Int,
+    ) : HomeDialog
+
+    data class StartFromTemplate(
+        override val list: ClearList,
+    ) : HomeDialog
+}
+
+/**
+ * Home for [state]; [archiveShown] shows the Archive sheet over it ([onArchiveClosed] once it has gone), which then
+ * holds the Undo bar (iOS `listDeletionUndo(deleter, frontmost: !showArchive)`).
+ */
+@Composable
+internal fun HomeScreen(
+    state: HomeState,
+    actions: HomeActions,
+    tabBar: @Composable (hasAnyLists: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    archiveShown: Boolean = false,
+    onArchiveClosed: () -> Unit = {},
+) {
+    val tokens = ClearlistTheme.tokens
+    val style = tokens.style
+    val haptics = rememberClearlistHaptics()
+    val scope = rememberCoroutineScope()
+    val appeared = remember { mutableStateMapOf<UUID, Boolean>() }
+    var dialog by remember { mutableStateOf<HomeDialog?>(null) }
+    val content = state.content
+    // A prompt for a list sync has since deleted goes, as Save, Archive or Start would have nothing to act on (iOS
+    // `dropUnavailableListReferences`, ViewsHomeView.swift:1301-1315).
+    val prompted = dialog?.list
+    if (prompted != null && state.loaded && !state.stillHas(prompted)) {
+        LaunchedEffect(prompted) { dialog = null }
+    }
+    val requests =
+        remember(state.content) {
+            object : HomeRequests {
+                override fun archive(list: ClearList) {
+                    if (!list.isPermanent) dialog = HomeDialog.Archive(list)
+                }
+
+                override fun rename(list: ClearList) {
+                    dialog = HomeDialog.Rename(list)
+                }
+
+                override fun clearCollected(list: ClearList) {
+                    dialog = HomeDialog.ClearCollected(list, state.content.stats(list).checkedCount)
+                }
+
+                override fun startFromTemplate(template: ClearList) {
+                    if (actions.onStartFromTemplate != null) dialog = HomeDialog.StartFromTemplate(template)
+                }
+            }
+        }
+    // Deleting plays the medium haptic (iOS `ListDeleter.delete`); Move to Templates the light one (iOS `markAsTemplate`).
+    val rowActions =
+        remember(actions) {
+            actions.copy(
+                onDelete = { list ->
+                    if (!list.isPermanent) haptics(ClearlistHaptic.MEDIUM)
+                    actions.onDelete(list)
+                },
+                onMoveToTemplates =
+                    actions.onMoveToTemplates?.let { move ->
+                        { list: ClearList ->
+                            haptics(ClearlistHaptic.LIGHT)
+                            move(list)
+                        }
+                    },
+            )
+        }
+    val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, actions.onQuickAdd)
+
+    // One box: the prompts and the Archive sheet, when drawn in place (tests, screenshots), lie over the screen.
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(tokens.colors.canvas)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize()) {
+                    HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings)
+                    if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
+                    HomeSearchField(state.query, actions.onSearch)
+                    TopCards(
+                        state,
+                        rowActions,
+                        requests,
+                        onOpened = actions.onOpenList,
+                        haptic = { haptics(ClearlistHaptic.SUCCESS) },
+                        scope = scope,
+                    )
+                    when {
+                        !state.loaded -> Unit
+                        !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
+                        state.showsNoResults -> HomeNoResults(state.query, Modifier.weight(1f))
+                        else -> HomeListContent(state, rowActions, appeared, requests, quickAdd, Modifier.weight(1f))
+                    }
+                }
+                UndoBarHost(state.pendingDelete.takeIf { !archiveShown }, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
+            }
+            if (tokens.metrics.usesSystemTabBar) {
+                if (content.hasAnyLists) NativeNewListButton(actions.onNewList)
+            } else {
+                tabBar(content.hasAnyLists)
+            }
+        }
+
+        when (val shown = dialog) {
+            is HomeDialog.Archive ->
+                ArchiveReasonDialog(
+                    shown.list.name,
+                    onChoose = { reason ->
+                        dialog = null
+                        haptics(ClearlistHaptic.LIGHT)
+                        actions.onArchive(shown.list, reason)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.Rename ->
+                RenameDialog(
+                    shown.list.name,
+                    onSave = { name ->
+                        dialog = null
+                        actions.onRename(shown.list, name)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.ClearCollected ->
+                ClearCollectedDialog(
+                    shown.list.name,
+                    shown.count,
+                    onClear = {
+                        dialog = null
+                        actions.onClearCollected(shown.list)
+                        haptics(ClearlistHaptic.SUCCESS)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.StartFromTemplate ->
+                StartFromTemplateDialog(
+                    shown.list.name,
+                    onStart = { name ->
+                        dialog = null
+                        val start = actions.onStartFromTemplate ?: return@StartFromTemplateDialog
+                        scope.launch {
+                            val started = start(shown.list, name) ?: return@launch
+                            haptics(ClearlistHaptic.SUCCESS)
+                            actions.onOpenList(started)
+                        }
+                    },
+                    onCancel = { dialog = null },
+                )
+            null -> Unit
+        }
+        if (archiveShown) ArchiveSheet(state, actions, onDismiss = onArchiveClosed)
+        state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
+    }
+}
+
+/**
+ * Whether [list] is still this account's on the device: a list or template Home shows, or an archived one (iOS
+ * `ListViewSafety.isAvailable`, which a list archived elsewhere still passes).
+ */
+private fun HomeState.stillHas(list: ClearList): Boolean = list.key in content.stats || archive.entry(list.key) != null
+
+/**
+ * Buy Again, the trip suggestion and up to two completion nudges, each sliding in from the top (iOS's receipt-detected
+ * card above them is iPhone-only).
+ */
+@Composable
+private fun TopCards(
+    state: HomeState,
+    actions: HomeActions,
+    requests: HomeRequests,
+    onOpened: (ClearList) -> Unit,
+    haptic: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val cards = state.cards
+    TopCard(cards.buyAgain != null) {
+        cards.buyAgain?.let { receipt ->
+            BuyAgainCard(receipt, onOpen = { actions.onBuyAgain(receipt) }, onDismiss = { actions.onDismissBuyAgain(receipt) })
+        }
+    }
+    TopCard(cards.trip != null) {
+        cards.trip?.let { trip ->
+            TripSuggestionCard(
+                trip,
+                onCreatePackingList = {
+                    scope.launch {
+                        val list = actions.onCreatePackingList(trip) ?: return@launch
+                        haptic()
+                        onOpened(list)
+                    }
+                },
+                onDismiss = { actions.onDismissTrip(trip) },
+            )
+        }
+    }
+    for (list in cards.nudges) {
+        CompletionNudgeCard(
+            list,
+            state.content.stats(list).totalCount,
+            onArchive = {
+                actions.onDismissNudge(list)
+                requests.archive(list)
+            },
+            onDismiss = { actions.onDismissNudge(list) },
+        )
+    }
+}
+
+/** `.transition(.move(edge: .top).combined(with: .opacity))`. */
+@Composable
+private fun TopCard(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(visible, enter = slideInVertically { -it } + fadeIn(), exit = fadeOut()) { content() }
+}
+
+/**
+ * The Undo bar over the foot of the lists while a deletion waits (iOS `listDeletionUndo`,
+ * ViewsComponentsListDeletionUndo.swift:92-128): it rises in on the (0.35, 0.85) spring; a newer deletion replaces it.
+ */
+@Composable
+private fun UndoBarHost(
+    pending: ListDeleter.Pending?,
+    onUndo: () -> Unit,
+    modifier: Modifier,
+) {
+    // Keeps the message while the bar leaves.
+    var shown by remember { mutableStateOf(pending) }
+    if (pending != null) shown = pending
+    ToastVisibility(pending != null, modifier.padding(horizontal = 16.dp).padding(bottom = UNDO_BAR_PADDING), listDeletion = true) {
+        shown?.let { UndoBar(it.message, onUndo) }
+    }
+}

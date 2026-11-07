@@ -16,7 +16,9 @@ final class StylesAndKindsUITests: XCTestCase {
         let app = launch(["-clearlist.appStyle", "native"])
         addTeardownBlock { @MainActor in self.restoreNativeStyle() }
 
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "Native uses the system tab bar")
+        // Along the bottom, or standing down the side in Apple's strip (iPhone Duo).
+        let systemAnalytics = app.systemTab("Analytics", symbol: "chart.bar.fill")
+        XCTAssertTrue(systemAnalytics.waitForExistence(timeout: 10), "Native uses the system tab bar")
         for style in ["ledger", "tint", "soft", "compact"] {
             openSettings(in: app)
             let swatch = app.buttons["style-\(style)"]
@@ -28,8 +30,9 @@ final class StylesAndKindsUITests: XCTestCase {
             app.buttons["Done"].firstMatch.tap()
 
             // The style's own bar replaces the system one, and switches tabs.
-            XCTAssertTrue(waitUntil { !app.tabBars.firstMatch.isHittable }, "\(style) hides the system tab bar")
-            let analytics = app.buttons["Analytics"]
+            XCTAssertTrue(waitUntil { !app.tabBars.firstMatch.isHittable && !systemAnalytics.exists },
+                          "\(style) hides the system tab bar")
+            let analytics = app.analyticsTab
             XCTAssertTrue(analytics.waitForExistence(timeout: 5), "\(style) has its own Analytics tab")
             analytics.tap()
             XCTAssertTrue(app.navigationBars["Analytics"].waitForExistence(timeout: 5))
@@ -49,7 +52,7 @@ final class StylesAndKindsUITests: XCTestCase {
             createList(name, in: app)
             addItem("Milk", in: app)
             addItem("Bread", in: app)
-            closeKeyboard(in: app)
+            app.closeKeyboard()
             let milk = checkbox(for: "Milk", in: app)
             XCTAssertTrue(milk.waitForExistence(timeout: 5), "\(style): Milk was added")
             milk.tap()
@@ -67,7 +70,7 @@ final class StylesAndKindsUITests: XCTestCase {
             capture("Shopping mode in \(style)", app: app)
             app.buttons["Close Shopping Mode"].tap()
 
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.backToLists()
             XCTAssertTrue(app.buttons["list-\(name)"].waitForExistence(timeout: 5), "\(style): the list is on Lists")
             app.terminate()
         }
@@ -79,7 +82,7 @@ final class StylesAndKindsUITests: XCTestCase {
         let app = launch(["-ClearlistStyle", "compact", "-clearlist.defaultListType", "grocery"])
         let name = "Quick \(UUID().uuidString.prefix(5))"
         createList(name, in: app)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
 
         let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add to ")).firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
@@ -246,25 +249,20 @@ final class StylesAndKindsUITests: XCTestCase {
         XCTAssertTrue(checkbox(for: name, in: app).waitForExistence(timeout: 5), "\(name) was added")
     }
 
-    /// Return on the empty add field ends typing, as a person would.
-    @MainActor
-    private func closeKeyboard(in app: XCUIApplication) {
-        let field = app.textFields["add-item"]
-        if app.keyboards.firstMatch.exists { field.typeText("\n") }
-        XCTAssertTrue(waitUntil { !app.keyboards.firstMatch.exists }, "The keyboard closes")
-    }
-
+    /// Typing done, the item's row is clear of the keyboard (on the Duo open,
+    /// only a row or two show above it).
     @MainActor
     private func openDetails(_ name: String, in app: XCUIApplication) {
         let row = app.buttons["\(name), details"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.closeKeyboard()
         row.tap()
         XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     private func closeDetails(in app: XCUIApplication) {
-        app.navigationBars["Item Details"].buttons["Done"].tap()
+        app.barButton("Done", in: app.navigationBars["Item Details"]).tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
     }
 

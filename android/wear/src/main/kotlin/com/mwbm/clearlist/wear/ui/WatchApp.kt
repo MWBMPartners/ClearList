@@ -1,0 +1,92 @@
+package com.mwbm.clearlist.wear.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.navigation.NavHostController
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import com.mwbm.clearlist.core.wear.WatchItemSnapshot
+import com.mwbm.clearlist.core.wear.WatchListSnapshot
+import com.mwbm.clearlist.core.wear.WatchState
+import com.mwbm.clearlist.wear.R
+
+/**
+ * The watch app's screens (iOS `WatchHomeView`'s `NavigationStack`): Home, and a list pushed over it, which a swipe
+ * dismisses; [openList] (the Tile's tap) pushes that list. "Couldn’t Sync Changes" over either while there's an error.
+ */
+@Composable
+fun WatchApp(
+    state: WatchState,
+    onToggle: (list: WatchListSnapshot, item: WatchItemSnapshot) -> Unit,
+    onDismissError: () -> Unit,
+    openList: String? = null,
+    onListOpened: () -> Unit = {},
+    navController: NavHostController = rememberSwipeDismissableNavController(),
+    animate: Boolean = true,
+    timeText: @Composable () -> Unit = { TimeText() },
+) {
+    // Read inside the destinations: the navigation graph is built once, so they mustn't keep the first state.
+    val current by rememberUpdatedState(state)
+    val toggle by rememberUpdatedState(onToggle)
+    WatchTheme {
+        AppScaffold(timeText = timeText) {
+            SwipeDismissableNavHost(navController = navController, startDestination = HOME) {
+                composable(HOME) { WatchHomeScreen(current, onOpenList = { navController.navigate(listRoute(it)) }) }
+                composable("$LIST/{$LIST_ID}") { entry ->
+                    WatchListDetailScreen(
+                        current,
+                        entry.arguments?.getString(LIST_ID).orEmpty(),
+                        { list, item -> toggle(list, item) },
+                        animate,
+                    )
+                }
+            }
+            LaunchedEffect(openList) {
+                val id = openList ?: return@LaunchedEffect
+                navController.popBackStack(HOME, inclusive = false)
+                navController.navigate(listRoute(id))
+                onListOpened()
+            }
+            SyncErrorDialog(state.syncError, onDismissError)
+        }
+    }
+}
+
+/** "Couldn’t Sync Changes", the reason, OK (iOS's `.alert` on Home). */
+@Composable
+fun SyncErrorDialog(
+    message: String?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        visible = message != null,
+        onDismissRequest = onDismiss,
+        // iOS's OK is a grey platter, not an accent button.
+        edgeButton = {
+            AlertDialogDefaults.EdgeButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = WatchColors.row, contentColor = Color.White),
+            ) { Text(stringResource(R.string.watch_ok)) }
+        },
+        title = { Text(stringResource(R.string.watch_sync_error_title)) },
+        text = { Text(message.orEmpty(), textAlign = TextAlign.Center) },
+    )
+}
+
+private const val HOME = "home"
+private const val LIST = "list"
+private const val LIST_ID = "id"
+
+private fun listRoute(id: String) = "$LIST/${android.net.Uri.encode(id)}"

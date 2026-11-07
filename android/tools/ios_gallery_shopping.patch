@@ -1,0 +1,90 @@
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -30,6 +30,7 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        defer { if screen == "shopping-basket" { addShoppingBasket(in: context) } }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -83,11 +84,36 @@
+         try? context.save()
+     }
+ 
++    /// Shopping mode with prices, a budget, notes, amounts, a chosen emoji and a
++    /// confident learned route for Groceries (`shopping-basket`); kept on relaunch.
++    static func addShoppingBasket(in context: ModelContext) {
++        guard let groceries = ((try? context.fetch(FetchDescriptor<ClearList>())) ?? [])
++            .first(where: { $0.name == groceriesName }) else { return }
++        let prices: [String: Double] = ["Milk": 1.45, "Sourdough": 2.40, "Bananas": 1.10, "Eggs": 2.95]
++        for item in groceries.items {
++            item.estimatedPrice = prices[item.name]
++            if item.name == "Milk" { item.quantity = 2; item.unit = "L"; item.notes = "Semi-skimmed" }
++            if item.name == "Bananas" { item.quantity = 1; item.unit = "kg" }
++        }
++        groceries.budget = 40
++        CustomEmojiService.saveMapping(itemName: "Milk", emoji: "🥛", in: context)
++        let layouts = (try? context.fetch(FetchDescriptor<LearnedStoreLayout>())) ?? []
++        if !layouts.contains(where: { $0.storeName == "groceries" }) {
++            context.insert(LearnedStoreLayout(
++                storeName: groceriesName,
++                learnedOrder: ["produce", "bakery", "dairy"],
++                confidence: 0.9,
++                tripCount: 3
++            ))
++        }
++        try? context.save()
++    }
++
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+-        case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "grocery", "shopping", "shopping-summary", "shopping-basket", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
+     }
+diff --git a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift
++++ b/ios/Clearlist/ViewsListDetailView.swift
+@@ -292,7 +292,7 @@
+             try? await Task.sleep(for: .milliseconds(500))
+             switch StyleGallery.screen {
+             case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+-            case "shopping": showShoppingMode = true
++            case "shopping", "shopping-summary", "shopping-basket": showShoppingMode = true
+             case "share": showShareListSheet = true
+             case "schedule": showScheduleSheet = true
+             case "event": showEventSheet = true
+diff --git a/ios/Clearlist/ViewsShoppingModeView.swift b/ios/Clearlist/ViewsShoppingModeView.swift
+--- a/ios/Clearlist/ViewsShoppingModeView.swift
++++ b/ios/Clearlist/ViewsShoppingModeView.swift
+@@ -251,6 +251,13 @@
+             }
+             .task {
+                 learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
++                #if DEBUG
++                if StyleGallery.screen == "shopping-summary" {
++                    summaryCollected = list.checkedCount
++                    summaryTotal = list.totalCount
++                    showSummary = true
++                }
++                #endif
+             }
+ 
+             if showSummary {
+@@ -508,7 +515,11 @@
+     /// A shared list's "Tell everyone you're shopping" button.
+     var headerAction: ShoppingHeaderAction? = nil
+ 
++    #if DEBUG
++    @State private var showCollected = StyleGallery.screen == "shopping-basket"
++    #else
+     @State private var showCollected = false
++    #endif
+ 
+     private var checkedCount: Int { collected.count }
+     /// Ledger's black button, Compact's amber; the list's colour elsewhere.

@@ -113,6 +113,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261018120000_shared_list_push
 #   20261019120000_collaboration_extras
 #   20261027120000_android_push_devices
+#   20261106120000_indexed_push_audience_and_scan_window
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -157,6 +158,11 @@ that isn't on the list), a trigger that hands a leaver's items back, and three
 new feed actions. It changes no rows. App builds that assign items need it
 (they send the new columns once an item is assigned); older builds never send
 them and skip the new feed actions.
+`20261106120000` replaces two function bodies with index-friendly
+equivalents: the "collected" / "shopping" audience in
+`clearlist_prepare_list_notification` and the rows `clearlist_scan_usage`
+reads. Results, signatures and grants are unchanged, so nothing needs
+redeploying with it.
 
 ### Step B: legacy-table drop (export-gated)
 

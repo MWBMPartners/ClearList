@@ -1,8 +1,6 @@
 /** Apple Push Notification service: token-based auth (ES256) and alert sends. */
 
-import { base64url, encoder, pemBytes, signingInput } from "./jwt.ts";
-
-export { pemBytes };
+import { signES256 } from "../_shared/jwt.ts";
 
 export interface ApnsConfig {
   teamID: string;
@@ -37,12 +35,7 @@ let cached: { key: string; issuedAt: number; jwt: string } | null = null;
 export async function providerToken(config: ApnsConfig, now = Math.floor(Date.now() / 1000)): Promise<string> {
   const key = `${config.teamID}:${config.keyID}`;
   if (cached && cached.key === key && now - cached.issuedAt < 50 * 60) return cached.jwt;
-  const input = signingInput({ alg: "ES256", kid: config.keyID }, { iss: config.teamID, iat: now });
-  const signingKey = await crypto.subtle.importKey(
-    "pkcs8", pemBytes(config.privateKey), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  // WebCrypto signs ECDSA as raw r||s, the encoding JWS ES256 uses.
-  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signingKey, encoder.encode(input));
-  const jwt = `${input}.${base64url(new Uint8Array(signature))}`;
+  const jwt = await signES256({ alg: "ES256", kid: config.keyID }, { iss: config.teamID, iat: now }, config.privateKey);
   cached = { key, issuedAt: now, jwt };
   return jwt;
 }

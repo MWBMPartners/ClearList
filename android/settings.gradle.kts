@@ -16,8 +16,12 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google.*")
                 includeGroupByRegex("androidx.*")
-                // ZXing is published to Maven Central only.
+                // Published to Maven Central only: ZXing, and Tink with its dependencies.
                 excludeGroup("com.google.zxing")
+                excludeGroup("com.google.crypto.tink")
+                excludeGroup("com.google.code.gson")
+                excludeGroup("com.google.code.findbugs")
+                excludeGroup("com.google.errorprone")
             }
         }
         mavenCentral()
@@ -35,6 +39,10 @@ include(
     ":core:network",
     ":core:data",
     ":core:features-logic",
+    // What the phone and the watch say to each other (the Wear OS Data Layer's snapshot, ticks and queue).
+    ":core:wear",
+    // On every module's test runtime: no test may reach a real server.
+    ":testing:network-guard",
 )
 
 // Android modules join the build only where an SDK exists, so `./gradlew check`
@@ -44,5 +52,37 @@ val androidSdkAvailable = providers.gradleProperty("clearlist.android").orNull =
     providers.environmentVariable("ANDROID_SDK_ROOT").isPresent ||
     file("local.properties").let { it.exists() && it.readText().contains("sdk.dir") }
 if (androidSdkAvailable) {
-    // include(":app") etc. arrive in M5.
+    include(
+        ":core:database",
+        ":core:datastore",
+        ":core:designsystem",
+        // Notifications, their channels and the alarms due reminders fire by.
+        ":core:platform",
+        ":feature:home",
+        ":feature:listdetail",
+        ":feature:newlist",
+        ":feature:sharing",
+        ":feature:itemdetail",
+        ":feature:shopping",
+        ":feature:analytics",
+        ":feature:receipts",
+        // The add bar's barcode scanner (CameraX and ML Kit), with Open Food Facts' product for the code.
+        ":feature:barcode",
+        ":feature:auth",
+        ":feature:settings",
+        // The share target (iOS ClearlistShare): text and links shared from other apps.
+        ":feature:share",
+        // The home-screen widget (Glance) and its Select List screen.
+        ":widget",
+        ":app",
+        // The Wear OS app and its Tile (iOS's Watch app), the phone app's companion.
+        ":wear",
+        // The JVM modules on Android: their sources under lint at the app's minSdk, and their tests on ART.
+        ":compat:lint",
+        ":compat:device",
+        // What every screenshot test captures through (test code only).
+        ":testing:screenshot",
+        // The app's baseline profile and start-up benchmarks, run on a device (docs/PERFORMANCE.md).
+        ":baselineprofile",
+    )
 }

@@ -108,8 +108,9 @@ import SwiftData
     }
 
     @Test func roundsToCents() {
-        #expect(2.499.roundedToCents == 2.5)
-        #expect(3.14159.roundedToCents == 3.14)
+        // Each amount in a sum is rounded to the nearest penny first.
+        #expect([2.499].moneySum == 2.5)
+        #expect([3.14159].moneySum == [3.14].moneySum)
     }
 }
 

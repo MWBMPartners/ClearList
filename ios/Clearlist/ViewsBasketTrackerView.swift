@@ -481,24 +481,7 @@ struct BasketDetailView: View {
 
     private var periodPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(TimePeriod.allCases) { period in
-                    Button {
-                        withAnimation { selectedPeriod = period }
-                    } label: {
-                        Text(period.label)
-                            .font(.app(size: 13, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                selectedPeriod == period ? accentColor.opacity(0.15) : Color.clear,
-                                in: Capsule()
-                            )
-                            .foregroundStyle(selectedPeriod == period ? accentColor : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            PillPicker(selection: $selectedPeriod, options: TimePeriod.allCases, label: \.label, accent: accentColor)
         }
     }
 

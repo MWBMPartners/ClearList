@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { alice, scanFixture, bob, nextMonthUTC, pending } from "./scan-fixture.mjs";
+import { receiptText, reply } from "./receipt-replies.mjs";
 import { createReceiptHandler, supabaseReceiptStore } from "../functions/parse-receipt/handler.ts";
 
 // Receipt-scan allowance (20261016120000) against the recovered live schema
@@ -156,14 +157,6 @@ test("clients cannot call service RPCs; the balance RPC is the caller's own; del
 
 // ── parse-receipt, end to end: actual handler + store adapter + SQL ─────────
 
-const goodReceipt = { storeName: "Shop", date: "2026-10-16", paymentMethod: null, subtotal: null, tax: null, total: 1.75,
-  items: [{ name: "Milk", normalizedName: "milk", quantity: 1, unitPrice: 1.75, totalPrice: 1.75, confidence: 0.99 }] };
-const reply = (overrides = {}) => ({
-  id: "msg_test", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "end_turn",
-  content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: JSON.stringify(goodReceipt) }],
-  usage: { input_tokens: 1200, output_tokens: 300 }, ...overrides,
-});
-
 test("parse-receipt: every failure gives the scan back, and the 402 contract once the month is used", async () => {
   const f = await scanFixture();
   let provider = () => Response.json(reply());
@@ -204,7 +197,7 @@ test("parse-receipt: every failure gives the scan back, and the 402 contract onc
     assert.deepEqual(await lastUsage(alice), { success: true, error_code: null, model: "claude-sonnet-5-5", input_tokens: 1200, output_tokens: 300 });
 
     // A fallback model that served the reply is the one logged.
-    provider = () => Response.json(reply({ model: "claude-sonnet-5", content: [{ type: "fallback", from: { model: "claude-sonnet-5-5" }, to: { model: "claude-sonnet-5" } }, { type: "text", text: JSON.stringify(goodReceipt) }] }));
+    provider = () => Response.json(reply({ model: "claude-sonnet-5", content: [{ type: "fallback", from: { model: "claude-sonnet-5-5" }, to: { model: "claude-sonnet-5" } }, { type: "text", text: receiptText }] }));
     const last = await scan();
     assert.equal(last.status, 200);
     assert.equal((await last.json()).freeScansRemaining, 0);

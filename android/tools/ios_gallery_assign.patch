@@ -1,0 +1,66 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 09:16:10
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 09:36:36
+@@ -67,12 +67,13 @@
+             ("Wine tasting", "🍷", .other, false),
+             ("Cinema night", "🍿", .other, false),
+         ], minutesAgo: 47)
+-        _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
++        let example = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
+             ("Book the hall", "📅", .other, false),
+             ("Order the cake", "🎂", .bakery, false),
+             ("Send invites", "✉️", .other, false),
+             ("Balloons", "🎈", .other, false),
+         ], minutesAgo: 60 * 24 * 180)
++        AssignGallery.give(example, in: context)
+         let archived = list("Weekend away", "🏕️", .packing, "#5856D6", pinned: false, items: [
+             ("Tent", "⛺️", .other, true),
+         ], minutesAgo: 60 * 24 * 30)
+@@ -88,7 +89,35 @@
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "assign", "assign-filter", "assign-item": return "Example"
+         default: return nil
++        }
++    }
++}
++
++/// The assignments gallery (`-ClearlistGallery assign|assign-filter|assign-item|assign-home`), for reference
++/// screenshots only: the Example list given out in a household of Sam and Jo (no account, so the user is "You").
++/// "Book the hall" is yours, "Order the cake" Sam's, "Send invites" Jo's and collected, "Balloons" nobody's.
++enum AssignGallery {
++    static var isOn: Bool { StyleGallery.screen?.hasPrefix("assign") == true }
++
++    static let sam = AssignablePerson(name: "Sam", userID: nil, colorHex: "#FF6B6B", isMe: false)
++    static let jo = AssignablePerson(name: "Jo", userID: nil, colorHex: "#2DD4BF", isMe: false)
++    static let you = AssignablePerson(name: "You", userID: nil, colorHex: "#5856D6", isMe: true)
++
++    static func give(_ example: ClearList, in context: ModelContext) {
++        guard isOn else { return }
++        context.insert(HouseholdMember(name: sam.name, colorHex: sam.colorHex, createdAt: Date(timeIntervalSinceNow: -120)))
++        context.insert(HouseholdMember(name: jo.name, colorHex: jo.colorHex, createdAt: Date(timeIntervalSinceNow: -60)))
++        for item in example.items {
++            switch item.name {
++            case "Book the hall": item.assign(to: you)
++            case "Order the cake": item.assign(to: sam)
++            case "Send invites":
++                item.assign(to: jo)
++                item.toggleChecked()
++            default: break
++            }
+         }
+     }
+ }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 09:16:10
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 09:35:14
+@@ -301,6 +301,8 @@
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
++            case "assign-filter": personFilter = .person(AssignGallery.sam.id)
++            case "assign-item": detailItem = list.items.first { $0.name == "Order the cake" }
+             default: break
+             }
+         }

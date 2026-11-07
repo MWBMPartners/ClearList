@@ -1,4 +1,5 @@
-import { type Claims, DeletionError, decode, encode, encoder, PROVIDER_TIMEOUT_MS as APPLE_TIMEOUT_MS, sha256, verifyIdToken } from "./oidc.ts";
+import { signES256 } from "../_shared/jwt.ts";
+import { type Claims, DeletionError, decode, decoder, PROVIDER_TIMEOUT_MS as APPLE_TIMEOUT_MS, sha256, verifyIdToken } from "./oidc.ts";
 
 export { DeletionError, sha256 };
 
@@ -22,16 +23,12 @@ async function clientSecret(config: AppleConfig, clientID: string): Promise<stri
   if (!config.privateKey && config.clientSecret) {
     // Trusted server configuration only. Apple verifies its signature during
     // exchange; reject wrong-client/expired secrets before consuming the code.
-    const claims = JSON.parse(new TextDecoder().decode(decode(config.clientSecret.split(".")[1])));
+    const claims = JSON.parse(decoder.decode(decode(config.clientSecret.split(".")[1])));
     if (claims.sub !== clientID || claims.aud !== "https://appleid.apple.com" || !Number.isSafeInteger(claims.exp) || claims.exp <= now + 60) throw new Error();
     return config.clientSecret;
   }
-  const header = encode(encoder.encode(JSON.stringify({ alg: "ES256", kid: config.keyID })));
-  const payload = encode(encoder.encode(JSON.stringify({ iss: config.teamID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: clientID })));
-  const pem = config.privateKey.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const key = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(pem), c => c.charCodeAt(0)), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(`${header}.${payload}`));
-  return `${header}.${payload}.${encode(new Uint8Array(signature))}`;
+  return await signES256({ alg: "ES256", kid: config.keyID },
+    { iss: config.teamID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: clientID }, config.privateKey);
 }
 
 /** Apple grants remain in memory only. A consumed code requires fresh reauth

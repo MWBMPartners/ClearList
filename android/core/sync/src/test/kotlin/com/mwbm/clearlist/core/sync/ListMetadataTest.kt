@@ -223,6 +223,8 @@ class ListMetadataTest {
         assertFalse(shared.isVisible("account-b") || shared.isVisible("guest"))
         assertTrue(ClearList(name = "x", backupAccountScope = "account-a").isEligibleForBackup("account-a"))
         assertFalse(shared.copy(backupAccountScope = "account-a").isEligibleForBackup("account-a"))
-        assertTrue(ClearList(name = "v", shareRole = ShareRole.REVOKED).isSharedViewer)
+        assertTrue(ClearList(name = "v", isSharedRemotely = true, shareRole = ShareRole.REVOKED).isSharedViewer)
+        // A role alone, on a list that isn't shared, writes like any personal list (ModelsList.swift:318-320).
+        assertFalse(ClearList(name = "v", shareRole = ShareRole.REVOKED).isSharedViewer)
     }
 }

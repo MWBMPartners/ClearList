@@ -1,0 +1,223 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.RecurrenceFrequency
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Each list's own notices (iOS `NotificationService.refresh`/`scheduleReminder`, ServicesNotificationService.swift:
+ * 49-122), on the test scheduler's clock over a fake AlarmManager: the reset notice at each next reset of a recurring
+ * list, the completion reminder while something's unticked (repeating with the cycle, or once), each in iOS's words
+ * and request ids; armed again for the time after once one has fired; followed between refreshes (a schedule set, the
+ * last item ticked, one unticked, a list archived, another account); remembered across a restart.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ListRemindersTest {
+    private class FakeAlarms : DueReminderAlarms {
+        val armed = linkedMapOf<String, ListNotifications.DueReminder>()
+        val calls = mutableListOf<String>()
+
+        override fun arm(reminder: ListNotifications.DueReminder) {
+            armed[reminder.id] = reminder
+            calls += "arm ${reminder.id.substringBeforeLast('.')} ${reminder.at}"
+        }
+
+        override fun cancel(id: String) {
+            armed.remove(id)
+            calls += "cancel ${id.substringBeforeLast('.')}"
+        }
+    }
+
+    private val london = ZoneId.of("Europe/London")
+
+    /** Wednesday 28 October 2026, 09:41 in London (GMT since Sunday). */
+    private val t0 = Instant.parse("2026-10-28T09:41:00Z")
+    private val prefs = InMemoryPreferenceStore()
+    private val alarms = FakeAlarms()
+    private val account = MutableStateFlow("guest")
+    private val stored = MutableStateFlow<Map<String, List<Pair<ClearList, List<ListItem>>>>>(emptyMap())
+
+    /** Packing, resetting every Monday at 08:00 and reminding at 07:30. */
+    private val packing =
+        ClearList(
+            name = "Packing",
+            emoji = "🧳",
+            recurrence = RecurrenceFrequency.WEEKLY,
+            recurrenceWeekday = 2,
+            recurrenceHour = 8,
+            recurrenceMinute = 0,
+            reminderEnabled = true,
+            reminderHour = 7,
+            reminderMinute = 30,
+            lastResetAt = t0,
+        )
+    private val party =
+        ClearList(name = "Party", emoji = "🎉", reminderEnabled = true, reminderDate = Instant.parse("2026-11-02T18:00:30Z"))
+    private val passport = ListItem(name = "Passport")
+    private val charger = ListItem(name = "Charger", isChecked = true)
+    private val cake = ListItem(name = "Cake")
+    private val balloons = ListItem(name = "Balloons")
+
+    private fun store(
+        scope: String,
+        vararg lists: Pair<ClearList, List<ListItem>>,
+    ) {
+        stored.value = stored.value + (scope to lists.toList())
+    }
+
+    private fun TestScope.reminders(zone: () -> ZoneId = { london }) =
+        ListReminders(
+            scheduledLists = { scope -> stored.map { it[scope].orEmpty() } },
+            accountScope = account,
+            alarms = alarms,
+            prefs = prefs,
+            clock = { t0.plusMillis(testScheduler.currentTime) },
+            zone = zone,
+        )
+
+    private fun armed(list: ClearList) =
+        listOf(ListNotifications.resetId(list.id), ListNotifications.reminderId(list.id)).mapNotNull { alarms.armed[it] }
+
+    @Test
+    fun `a recurring list's reset and reminder are armed at their next times with iOS's words`() =
+        runTest {
+            store("guest", packing to listOf(passport, charger))
+            reminders().refresh()
+
+            val (reset, reminder) = armed(packing)
+            assertEquals(ListNotifications.resetId(packing.id), reset.id)
+            assertEquals("clearlist.reset.${packing.id.toString().uppercase()}", reset.id)
+            // Next Monday, 2 November, 08:00 and 07:30 in London (GMT).
+            assertEquals(Instant.parse("2026-11-02T08:00:00Z"), reset.at)
+            assertEquals("🧳 Packing", reset.notice.title)
+            assertEquals("Your list has reset — time to get everything ready.", reset.notice.body)
+            assertEquals(Instant.parse("2026-11-02T07:30:00Z"), reminder.at)
+            assertEquals("Check you have everything on your list.", reminder.notice.body)
+            assertEquals(packing.id, reminder.notice.listId)
+        }
+
+    @Test
+    fun `a one-time reminder fires at its minute and names what's left, and one already passed isn't armed`() =
+        runTest {
+            store("guest", party to listOf(cake, balloons))
+            reminders().refresh()
+            val reminder = alarms.armed.getValue(ListNotifications.reminderId(party.id))
+            assertEquals(Instant.parse("2026-11-02T18:00:00Z"), reminder.at)
+            assertEquals("🎉 Party", reminder.notice.title)
+            assertEquals("2 items still unticked — check you have everything.", reminder.notice.body)
+            assertTrue(ListNotifications.resetId(party.id) !in alarms.armed)
+
+            store("guest", party.copy(reminderDate = t0.minusSeconds(60)) to listOf(cake))
+            reminders().refresh()
+            assertEquals(emptyMap(), alarms.armed)
+        }
+
+    @Test
+    fun `once a notice has fired, a refresh arms the next one`() =
+        runTest {
+            store("guest", packing to listOf(passport))
+            val reminders = reminders()
+            reminders.refresh()
+            // Monday 2 November, 08:00 passes: the alarm fired, and its receiver refreshes.
+            advanceTimeBy(Instant.parse("2026-11-02T08:00:00Z").toEpochMilli() - t0.toEpochMilli())
+            reminders.refresh()
+            assertEquals(Instant.parse("2026-11-09T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(packing.id)).at)
+            assertEquals(Instant.parse("2026-11-09T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(packing.id)).at)
+        }
+
+    @Test
+    fun `following the lists, the last item ticked cancels the reminder, unticking re-arms it, archiving cancels both`() =
+        runTest {
+            store("guest", packing to listOf(passport, charger))
+            reminders().follow(backgroundScope)
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            assertEquals(2, alarms.armed.size)
+            alarms.calls.clear()
+
+            // Everything ticked: a finished list never nags (iOS `cancelReminderIfComplete`); the reset stays.
+            store("guest", packing to listOf(passport.copy(isChecked = true), charger))
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            assertEquals(listOf("cancel clearlist.reminder"), alarms.calls)
+            alarms.calls.clear()
+
+            store("guest", packing to listOf(passport, charger))
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            assertEquals(listOf("arm clearlist.reminder 2026-11-02T07:30:00Z"), alarms.calls)
+            alarms.calls.clear()
+
+            // Archived (the store no longer has it among the scheduled lists), or its schedule switched off.
+            store("guest")
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            assertEquals(setOf("cancel clearlist.reset", "cancel clearlist.reminder"), alarms.calls.toSet())
+            assertEquals(emptyMap(), alarms.armed)
+        }
+
+    @Test
+    fun `a schedule changed in the sheet moves its notices, and another account's lists replace the last one's`() =
+        runTest {
+            store("guest", packing to listOf(passport))
+            store("me", party to listOf(cake))
+            reminders().follow(backgroundScope)
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            alarms.calls.clear()
+
+            store("guest", packing.copy(recurrence = RecurrenceFrequency.DAILY) to listOf(passport))
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            // Daily: tomorrow (Thursday 29 October) at 08:00 and 07:30.
+            assertEquals(
+                setOf("arm clearlist.reset 2026-10-29T08:00:00Z", "arm clearlist.reminder 2026-10-29T07:30:00Z"),
+                alarms.calls.toSet(),
+            )
+
+            account.value = "me"
+            advanceTimeBy(DueReminders.SETTLE)
+            runCurrent()
+            assertEquals(listOf(ListNotifications.reminderId(party.id)), alarms.armed.keys.toList())
+        }
+
+    @Test
+    fun `what was armed is remembered, so a later run cancels what's no longer wanted`() =
+        runTest {
+            store("guest", packing to listOf(passport))
+            reminders().refresh()
+            store("guest")
+            alarms.calls.clear()
+            // The app starts again: a new instance over the same record.
+            reminders().refresh()
+            assertEquals(setOf("cancel clearlist.reset", "cancel clearlist.reminder"), alarms.calls.toSet())
+            assertEquals(null, prefs.getString(ListReminders.KEY))
+        }
+
+    @Test
+    fun `a new time zone moves a repeating notice to its time there`() =
+        runTest {
+            store("guest", packing.copy(reminderEnabled = false) to listOf(passport))
+            var zone = london
+            val reminders = reminders { zone }
+            reminders.refresh()
+            zone = ZoneId.of("America/New_York")
+            reminders.refresh()
+            // Monday 2 November 08:00 in New York (EST, 5 h behind).
+            assertEquals(Instant.parse("2026-11-02T13:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(packing.id)).at)
+        }
+}

@@ -123,7 +123,7 @@ Android may name these keys however it likes. They are local only. The **semanti
 5. `ListAlerts.enable(prompting:false)` (`:112`).
 6. `ListAlerts.reportNow()` (`:113`).
 
-`configure` (`ServicesSharedListSyncEngine.swift:231-265`) is idempotent: it returns at once if it has already run. It does the following:
+`configure` (`ServicesSharedListSyncEngine.swift:231-265`) is idempotent: it returns at once if it has already run. (Android's suspends while Room loads the queues; a second call meanwhile waits for the first, so the caller that runs next finds it configured.) It does the following:
 
 1. Configures realtime with the project URL, the anon key, and a token provider that returns the current access JWT.
 2. Sets `realtime.onReconnected` to run `refreshIfNeeded → reconcileAllShared → flushQueues` (`:241-248`).
@@ -299,6 +299,8 @@ Each hook applies only if the list is shared and visible to the current account.
 - `schedulePush` writes the journal entry right away. It records the current fields with baseline `sentFields ?? serverFields` and enqueues the upsert (`:853-862`).
 - `scheduleFlush` runs a single shared task that sleeps **400 ms**, then `flushPendingPushes` calls `pushItem` or `pushListMetadata` for every pending id (`:864-887`). The debounce does not restart: the first scheduled call fixes the flush time and later calls join it.
 
+**Android has no save observer.** `ListRepository` (`:core:data`) makes every screen's local write and then calls the hook iOS would reach: the hot paths above where iOS calls them (`itemAdded`, `itemToggled`, `pushItem` for a chip's quantity bump, `itemWillBeDeleted` before the local delete), `itemEdited` where iOS relies on the observer (any other item edit, each item a reorder moves, a link's items: `ContentView.handleAddItemsLink` only inserts them), and `listEdited` after every list write (the observer records every saved list; an unchanged one sends nothing). A shared list's deletion goes through `deleteList` (§6.4), never item tombstones (STATUS M7a). An item's photo (Item Details, STATUS M7f) is written by `ListRepository.setPhoto` with no hook at all: `photoData` is neither in `contentHash` (`:1631-1648`) nor among the outgoing fields, so iOS's observer has nothing to send for it and photos stay on the device. Shopping mode (STATUS M10a) uses the same hooks: a swipe is `setChecked` (`itemToggled`, and only when the item isn't already in that state, as iOS's `checkItem`/`uncheckItem` guard), and Finish on a permanent list is `archiveTripAndClear` (`itemWillBeDeleted` for each collected item before it's cleared, as `PermanentListCycle.archiveTripAndClear` passes `beforeDelete`; the dated archive is a new personal list, so nothing about it is sent).
+
 **`pushItem(item, listID)`** (`:693-705`):
 
 1. `fields = outgoingFields(item)`, which first fits the item within server bounds.
@@ -316,6 +318,7 @@ Each hook applies only if the list is shared and visible to the current account.
 - `persistQueues()` (synchronous) is used **right before network I/O or a reset**. `schedulePersist()` (coalesced) is used for bookkeeping such as pull results and acknowledgements (`:1405-1414`).
 - A superseded account operation writes nothing (`:1406`, `:1419`).
 - In Kotlin: post to the main `Handler` (or a single-thread dispatcher). For the "now" path, use `SharedPreferences.commit()` or a synchronous DataStore write.
+- **Android does the "now" path this way:** `DataStorePreferenceStore` applies every write in memory at once and saves it in the background, and the engine awaits `PreferenceStore.flush()` before each item, delete and metadata request. So the journal entry is on disk before its request leaves, without blocking the main thread on disk I/O; if it can't be saved, nothing is sent (`EngineOverRoomTest`).
 
 ### 2.10 Reconcile (pull)
 
@@ -403,6 +406,7 @@ Each pass:
   - The queues are persisted first, under the **old** scope.
   - Then every in-memory structure, channel, observer and task is dropped.
   - Unsent work survives on disk and resumes the next time that same account signs in.
+- **Only once the change is complete** (the lease moved, the session set) is the engine configured for the new account. iOS does it from the screens rebuilt for the new `accountGeneration` (`ClearlistApp.swift:200`, `ContentView.swift:91`). Android does it from `AccountTransitions.completed()`, which `AuthClient` calls after publishing `account`. A configure started from the reset itself would, on `Dispatchers.Main.immediate`, run before the lease moves and configure the old account.
 - **Pending account deletion** (`hasPendingAccountDeletion`): `suspendNetworking()` (`:102-111`), and every launched operation becomes a no-op (`:171`).
 - **When deletion completes,** `removeDeletedAccountData(scope)` (`:144-163`):
   - Deletes every local shared list of that scope.
@@ -758,6 +762,7 @@ There are no merge groups: every field merges on its own.
    - `forgetList`.
    - `isSharedRemotely = false`, `sharedAccountScope = nil`, `shareRole = nil`, `shareOwnerId = nil`.
    - **Give the list and every item new UUIDs.** It is now a personal list and the personal backup may upload it under its new id.
+   - iOS changes the ids on the same model, so a screen showing the list stays on it. Android re-keys the Room row (`SharedListStore.rekeyList`) and records old → new (`SharedListSyncEngine.rekeyedId`) before it does; the list screen and the share sheet follow the new id (`observeListFollowingRekeys`) instead of reading the old one going as the list deleted.
 4. The server row and its items stay in place under the old id until a delete removes them.
 
 **What members see:**
@@ -849,7 +854,8 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 
 - Items: name, notes, quantity, price, assignee name (`:72-84`).
 - Lists: name, budget, event place (`:88-96`).
-- It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`) and before sharing. Local and server values therefore match, and a push can never be rejected and retried forever.
+- It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`), before sharing (`:385-386`), on joining (`activateSharedCopy`, `:1137`) and in the personal backup's snapshot (`SupabaseSyncService.Snapshot`, `ServicesSupabaseService.swift:30-32`). Local and server values therefore match, and a push can never be rejected and retried forever. A personal list keeps its full text until a backup takes it; a view-only copy, which sends nothing, is never cut.
+- **Android** (STATUS M8i): `ListRepository` cuts a shared copy's list and items (not view-only) inside the write's transaction, so the row is stored as the engine sends it; `PersonalBackup.syncAll` cuts each backed-up list and its items where they're stored before snapshotting; `shareList` and the engine's sends of stored rows (the 400 ms flush, the first full pull's upload, a queued item without a journal entry) cut a row still out of bounds through `SharedListStore.updateList`/`updateItem`, which read and write in one transaction, so an edit written meanwhile is cut rather than lost.
 
 **JSON:** a body containing NaN or ±∞ fails as an ordinary encoding error rather than crashing (`ServicesSupabaseManager.swift:1280-1286`; `RequestBodyEncodingTests`). kotlinx.serialization rejects these by default; keep `allowSpecialFloatingPointValues = false`.
 
@@ -938,7 +944,7 @@ Bulk assignment (`itemsAssigned`) writes no feed entries.
 
 - **collected:** `baseline != nil && fields.isChecked && !baseline.isChecked`. `listIsDone = all items checked`.
 - **given:** `fields.assigneeID != nil && fields.assigneeID != baseline?.assigneeID && fields.assigneeID != me`. This fires on an insert too.
-- **noted:** `baseline != nil && fields.notes != baseline.notes && fields.assigneeID != nil && fields.assigneeID != me` and the notes aren't blank.
+- **noted:** `baseline != nil && fields.notes != baseline.notes && fields.assigneeID != nil && fields.assigneeID != me` and the notes aren't blank once trimmed of Swift's `.whitespacesAndNewlines` (Android `SwiftText.trimmed`: NEL is blank, the separators U+001C–U+001F aren't, unlike Kotlin's `isBlank`). Only an account's id counts: an item given to someone without the app (a household name) tells nobody.
 
 **Batching** (`ServicesListAlerts.swift:33-41`, `:178-199`, `:245-284`):
 

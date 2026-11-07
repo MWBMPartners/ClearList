@@ -4,9 +4,14 @@
 //
 //  Created by Xavi Manasse on 26/03/2026.
 //
-//  Full-screen barcode scanner using AVCaptureSession + AVCaptureMetadataOutput.
-//  Detects EAN-13 (which includes UPC-A), EAN-8, UPC-E and Code 128 barcodes,
-//  then calls BarcodeScannerService to fetch product info from Open Food Facts.
+//  Full-screen barcode scanner: the shared scanner camera reads EAN-13 (which
+//  includes UPC-A), EAN-8, UPC-E and Code 128 barcodes, then BarcodeScannerService
+//  fetches product info from Open Food Facts.
+//
+//  Closed or open, a product is added the moment it's found and the scanner
+//  closes, as it always did. Half-folded (standing on the counter), the camera
+//  takes the upright top half and the products it reads wait on the flat bottom
+//  half, so you can scan several and add them together.
 //
 //  iOS only — AVCaptureSession requires UIKit.
 
@@ -14,73 +19,203 @@
 import SwiftUI
 import AVFoundation
 
+// MARK: - Flow (pure, unit-tested)
+
+nonisolated enum BarcodeScanFlow {
+    enum Next: Equatable {
+        /// Add it and close, as the scanner always did.
+        case addAndClose
+        /// Keep it with the others found, ready to add together.
+        case keepForAdding
+    }
+
+    /// What happens to a product once it's looked up: half-folded, or with
+    /// others already waiting (found before the phone was opened), it waits.
+    static func afterLookup(isFolded: Bool, waiting: Int) -> Next {
+        isFolded || waiting > 0 ? .keepForAdding : .addAndClose
+    }
+}
+
+/// A product read while half-folded, waiting to be added.
+struct ScannedProduct: Identifiable {
+    let id = UUID()
+    let barcode: String
+    let product: BarcodeProductResult
+}
+
 // MARK: - Barcode Scanner Sheet
 
 struct BarcodeScannerSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    /// Called on the main actor with the resolved product when scan succeeds.
+    /// Called on the main actor with each resolved product to add.
     let onScanned: (BarcodeProductResult) -> Void
 
-    @State private var camera: CameraAccess?   // nil until checked (and asked, the first time)
+    @State private var camera = ScannerCameraModel(mode: .barcodes)
     @State private var isLookingUp   = false
     @State private var errorMessage: String?
     @State private var lastScanned:  String?   // prevents re-triggering on same barcode
     /// The product lookup in flight; cancelled when the scanner closes, so a
     /// Cancel during "Looking up product…" never adds the item afterwards.
     @State private var lookupTask: Task<Void, Never>?
+    /// Products found while half-folded, waiting to be added.
+    @State private var found: [ScannedProduct]
+    @State private var isFolded = false
+
+    init(found: [ScannedProduct] = [], onScanned: @escaping (BarcodeProductResult) -> Void) {
+        _found = State(initialValue: found)
+        self.onScanned = onScanned
+    }
 
     var body: some View {
-        ZStack {
-            if camera == .granted {
-                // Camera feed
-                BarcodeCameraView { code in
-                    guard code != lastScanned, !isLookingUp else { return }
-                    lastScanned = code
-                    lookupTask?.cancel()
-                    lookupTask = Task { await lookup(code) }
-                }
-                .ignoresSafeArea()
-
-                // Viewfinder overlay
-                ScannerOverlay()
-                    .ignoresSafeArea()
-            } else {
-                Color.black.ignoresSafeArea()
-                if let camera { cameraUnavailableView(camera) }
-            }
-
-            // Controls & status
-            VStack {
-                HStack {
-                    Spacer()
-                    Button("Cancel") {
-                        lookupTask?.cancel()
-                        dismiss()
-                    }
-                        .font(.app(size: 17, weight: .medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .background(.ultraThinMaterial.opacity(0.6), in: Capsule())
-                        .padding()
-                }
-
-                Spacer()
-
-                // Status pill at the bottom
-                if camera == .granted {
-                    statusPill
+        // The controls lie over the camera, as always; half-folded the camera
+        // stands on the top half and the controls and products lie flat below.
+        FoldArrangement(showsSecondaryWhenFlat: true, onPostureChange: { isFolded = $0.isFolded }) { posture in
+            if posture.isFolded { foldedControls } else { overlayControls }
+        } secondary: { _ in
+            ZStack {
+                ScannerCameraArea(model: camera, purpose: "scan product barcodes")
+                if camera.access == .granted && camera.hasCameraFacingAway {
+                    ScannerOverlay()
                 }
             }
+            .ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
-        .task { camera = await CameraAccess.check() }
+        .onAppear {
+            camera.onCode = { code in
+                guard code != lastScanned, !isLookingUp else { return }
+                lastScanned = code
+                lookupTask?.cancel()
+                lookupTask = Task { await lookup(code) }
+            }
+        }
         .onDisappear {
             lookupTask?.cancel()
             lookupTask = nil
         }
+    }
+
+    // MARK: Controls over the camera (closed or open)
+
+    private var overlayControls: some View {
+        VStack {
+            HStack {
+                Spacer()
+                cancelButton
+                    .padding()
+            }
+
+            Spacer()
+
+            if !found.isEmpty {
+                addFoundButton
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+                    .readableWidth(420)
+            }
+
+            // Status pill at the bottom
+            if camera.access == .granted {
+                statusPill
+                    .padding(.bottom, 50)
+            }
+        }
+        .keepingClearOfOcclusions()
+    }
+
+    // MARK: Controls on the flat half (half-folded)
+
+    private var foldedControls: some View {
+        let theme = Theme.current
+        return VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Scanned")
+                        .font(.app(.title3, weight: .bold))
+                        .foregroundStyle(theme.text)
+                    Text(found.isEmpty ? "Products appear here, ready to add."
+                                       : "\(found.count) product\(found.count == 1 ? "" : "s") ready to add")
+                        .font(.app(.subheadline))
+                        .foregroundStyle(theme.textSecondary)
+                }
+                Spacer()
+                cancelButton
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+
+            if camera.access == .granted {
+                statusPill
+                    .padding(.top, 12)
+            }
+
+            List {
+                ForEach(found) { scanned in
+                    HStack(spacing: 12) {
+                        Text(scanned.product.category.emoji)
+                            .font(.app(size: 24))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(scanned.product.name)
+                                .font(.app(.body, weight: .semibold))
+                                .lineLimit(2)
+                            Text(scanned.product.category.displayName)
+                                .font(.app(.footnote))
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .swipeActions {
+                        Button("Remove", systemImage: "trash", role: .destructive) {
+                            withAnimation { found.removeAll { $0.id == scanned.id } }
+                        }
+                    }
+                }
+                .styledRow()
+            }
+            .styledList()
+            .overlay {
+                if found.isEmpty {
+                    Label("Point the camera at a barcode", systemImage: "barcode.viewfinder")
+                        .font(.app(.body))
+                        .foregroundStyle(theme.textTertiary)
+                }
+            }
+
+            addFoundButton
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
+        }
+        .readableWidth()
+        .background(theme.canvas.ignoresSafeArea())
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") {
+            lookupTask?.cancel()
+            dismiss()
+        }
+        .font(.app(size: 17, weight: .medium))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(.ultraThinMaterial.opacity(0.6), in: Capsule())
+    }
+
+    private var addFoundButton: some View {
+        Button {
+            addFound()
+        } label: {
+            Label(found.isEmpty ? "Add Products" : "Add \(found.count) Product\(found.count == 1 ? "" : "s")",
+                  systemImage: "plus.circle.fill")
+                .accentButton(color: found.isEmpty ? Color.systemGray3 : Theme.current.cta)
+        }
+        .buttonStyle(.tactile)
+        .disabled(found.isEmpty)
+        .accessibilityIdentifier("barcode-add-found")
     }
 
     private var statusPill: some View {
@@ -111,27 +246,6 @@ struct BarcodeScannerSheet: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.black.opacity(0.55), in: Capsule())
-        .padding(.bottom, 50)
-    }
-
-    @ViewBuilder
-    private func cameraUnavailableView(_ access: CameraAccess) -> some View {
-        if let explanation = access.explanation {
-            ContentUnavailableView {
-                Label(explanation.title, systemImage: "barcode.viewfinder")
-            } description: {
-                Text(explanation.message)
-            } actions: {
-                if access == .denied {
-                    Button("Open Settings") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-        }
     }
 
     // MARK: - Lookup
@@ -143,8 +257,16 @@ struct BarcodeScannerSheet: View {
             let result = try await BarcodeScannerService.lookup(barcode: barcode)
             // Closed (Cancel, swipe, or a newer scan) while the lookup ran: add nothing.
             guard !Task.isCancelled else { return }
-            dismiss()
-            onScanned(result)
+            isLookingUp = false
+            switch BarcodeScanFlow.afterLookup(isFolded: isFolded, waiting: found.count) {
+            case .addAndClose:
+                dismiss()
+                onScanned(result)
+            case .keepForAdding:
+                // The same product scanned again is already waiting.
+                guard !found.contains(where: { $0.barcode == barcode }) else { return }
+                withAnimation { found.append(ScannedProduct(barcode: barcode, product: result)) }
+            }
         } catch {
             guard !Task.isCancelled else { return }
             isLookingUp = false
@@ -157,6 +279,14 @@ struct BarcodeScannerSheet: View {
         }
     }
 
+    private func addFound() {
+        guard !found.isEmpty else { return }
+        lookupTask?.cancel()
+        let products = found.map(\.product)
+        dismiss()
+        products.forEach(onScanned)
+    }
+
     /// The barcode kinds the scanner looks for.
     static let wantedCodeTypes: [AVMetadataObject.ObjectType] = [.ean13, .ean8, .upce, .code128]
 
@@ -164,107 +294,6 @@ struct BarcodeScannerSheet: View {
     /// kind to `metadataObjectTypes` raises an Objective-C exception (a crash).
     static func scanTypes(available: [AVMetadataObject.ObjectType]) -> [AVMetadataObject.ObjectType] {
         wantedCodeTypes.filter(available.contains)
-    }
-}
-
-// MARK: - Camera Access
-
-private enum CameraAccess {
-    case granted, denied, restricted, unavailable
-
-    /// Asks for access the first time; a device without a camera is `unavailable`.
-    static func check() async -> CameraAccess {
-        guard AVCaptureDevice.default(for: .video) != nil else { return .unavailable }
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:    return .granted
-        case .notDetermined: return await AVCaptureDevice.requestAccess(for: .video) ? .granted : .denied
-        case .denied:        return .denied
-        default:             return .restricted
-        }
-    }
-
-    /// What to show in place of the camera feed; nil when access is granted.
-    var explanation: (title: String, message: String)? {
-        switch self {
-        case .granted:     nil
-        case .denied:      ("Camera Access Needed", "Allow camera access in Settings to scan product barcodes.")
-        case .restricted:  ("Camera Restricted", "Camera access is restricted on this device, so barcodes can’t be scanned.")
-        case .unavailable: ("No Camera Available", "This device has no camera for scanning barcodes.")
-        }
-    }
-}
-
-// MARK: - Camera View (UIViewRepresentable)
-
-/// Backed by the preview layer itself, so the camera feed always fills the view.
-private final class CameraPreviewView: UIView {
-    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-    var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-}
-
-private struct BarcodeCameraView: UIViewRepresentable {
-
-    let onCode: (String) -> Void
-
-    /// Serial, so a stop queued as the sheet closes always runs after the start.
-    private static let sessionQueue = DispatchQueue(label: "com.mwbm.Clearlist.barcode-session")
-
-    func makeUIView(context: Context) -> UIView {
-        let view = CameraPreviewView()
-        view.backgroundColor = .black
-
-        guard let device = AVCaptureDevice.default(for: .video),
-              let input  = try? AVCaptureDeviceInput(device: device) else { return view }
-
-        let session = AVCaptureSession()
-        guard session.canAddInput(input) else { return view }
-        session.addInput(input)
-
-        let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else { return view }
-        session.addOutput(output)
-        output.setMetadataObjectsDelegate(context.coordinator, queue: .main)
-        output.metadataObjectTypes = BarcodeScannerSheet.scanTypes(available: output.availableMetadataObjectTypes)
-
-        let preview = view.previewLayer
-        preview.session      = session
-        preview.videoGravity = .resizeAspectFill
-
-        context.coordinator.session = session
-
-        Self.sessionQueue.async { session.startRunning() }
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {}
-
-    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
-        // Detections already queued on main (the session stops asynchronously)
-        // must not start a lookup for a scanner that has closed.
-        coordinator.isActive = false
-        guard let session = coordinator.session else { return }
-        sessionQueue.async { session.stopRunning() }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
-
-    final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
-        let onCode: (String) -> Void
-        var session: AVCaptureSession?
-        var isActive = true
-
-        init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
-
-        func metadataOutput(
-            _ output: AVCaptureMetadataOutput,
-            didOutput objects: [AVMetadataObject],
-            from connection: AVCaptureConnection
-        ) {
-            guard isActive,
-                  let obj   = objects.first as? AVMetadataMachineReadableCodeObject,
-                  let value = obj.stringValue else { return }
-            onCode(value)
-        }
     }
 }
 

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The app's name, set here once for the phone app (owner decision 2026-11-06: "ClearList", which may change; iOS
+        writes "Clearlist"): the launcher label, the sign-in screen's title, Ledger's and Tint's Home title and the
+        widget's name all read it. The Wear OS app, an APK of its own, has its own copy (wear/…/strings.xml).
+    -->
+    <string name="app_name" translatable="false">ClearList</string>
+    <!-- The five styles' names and summaries (iOS AppStyle, UtilitiesStyle.swift:25-43). -->
+    <string name="style_native">Native</string>
+    <string name="style_native_summary">Familiar iOS lists</string>
+    <string name="style_ledger">Ledger</string>
+    <string name="style_ledger_summary">Black and white, editorial</string>
+    <string name="style_tint">Tint</string>
+    <string name="style_tint_summary">Every list in its own colour</string>
+    <string name="style_soft">Soft</string>
+    <string name="style_soft_summary">Warm, rounded cards</string>
+    <string name="style_compact">Compact</string>
+    <string name="style_compact_summary">Dense, more on screen</string>
+    <!-- Components (M6b), verbatim from the iOS views each cites. -->
+    <!--
+        CheckboxButton (ViewsComponentsItemRow.swift:307-309): the value, and the hint after TalkBack's own "Double-tap
+        to" (VoiceOver's hint is "Double-tap to mark collected").
+    -->
+    <string name="checkbox_collected">Collected</string>
+    <string name="checkbox_not_collected">Not collected</string>
+    <string name="checkbox_action_collect">mark collected</string>
+    <string name="checkbox_action_uncollect">mark not collected</string>
+    <!-- ItemRow (ViewsComponentsItemRow.swift:62, :164, :193). -->
+    <string name="item_has_photo">Has a photo</string>
+    <string name="item_yours">Yours</string>
+    <string name="item_collected_by">Collected by %1$s</string>
+    <!--
+        The second line's due date beside who's getting it, and a note on its own or after the due date
+        (ViewsComponentsItemRow.swift:167, :181): texts of their own beside the others, their separators in them.
+    -->
+    <string name="item_due_beside_person">· %1$s</string>
+    <string name="item_note">💬 %1$s</string>
+    <string name="item_note_beside_due">· 💬 %1$s</string>
+    <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:48, 61, 127). -->
+    <string name="chips_suggested">"Suggested: "</string>
+    <string name="chips_more_ellipsis">More…</string>
+    <string name="chips_more">More</string>
+    <!-- StyleTabBar (ViewsComponentsStyleKit.swift:20, 56). -->
+    <string name="tab_lists">Lists</string>
+    <string name="tab_analytics">Analytics</string>
+    <string name="new_list">New list</string>
+    <!-- AddItemBar (ViewsListDetailView.swift:2425, 2434-2435, 2500). -->
+    <string name="add_bar_placeholder">Add an item…</string>
+    <string name="add_bar_placeholder_tint">Add something…</string>
+    <string name="add_bar_camera">Scan text with camera</string>
+    <string name="add_bar_barcode">Scan a barcode</string>
+    <string name="add_bar_voice">Add items by voice</string>
+    <string name="add_bar_stop_voice">Stop voice input</string>
+    <!-- Undo bar and toasts (ViewsComponentsListDeletionUndo.swift:47, 143; ViewsListDetailView.swift:2663). -->
+    <string name="undo">Undo</string>
+    <string name="undo_available">%1$s. Undo available.</string>
+    <string name="item_deleted">%1$s deleted</string>
+    <!-- SwipeableShoppingRow (ViewsComponentsSwipeableRow.swift:34, 81). -->
+    <string name="shopping_collect">Collect</string>
+    <string name="shopping_uncollect">Mark Not Collected</string>
+    <string name="shopping_done">Done</string>
+    <!-- CountdownPill (ViewsListEventSheet.swift:105, 117). -->
+    <string name="countdown_its_time">It\'s time!</string>
+    <string name="countdown_label">Countdown: %1$s</string>
+    <string name="countdown_reached">Event time reached</string>
+    <!--
+        The sheet grabber's label and TalkBack actions, Android only: UIKit's grabber is a VoiceOver element of its
+        own ("Sheet Grabber") with these actions. Without a label TalkBack never focused it, so none could be used.
+    -->
+    <string name="sheet_grabber">Sheet Grabber</string>
+    <string name="sheet_expand">Expand</string>
+    <string name="sheet_collapse">Collapse</string>
+    <!-- And closing it, in the app's own word for that (ViewsHomeView.swift:493). -->
+    <string name="sheet_dismiss">Dismiss</string>
+    <!-- AIHintBanner (ViewsComponentsAIHintBanner.swift:46): the xmark's label. -->
+    <string name="ai_hint_dismiss">Dismiss Tip</string>
+</resources>

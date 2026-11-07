@@ -1,0 +1,423 @@
+package com.mwbm.clearlist.feature.sharing
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.DisplayNamePrompter
+import com.mwbm.clearlist.core.data.InviteSharing
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.SharedListError
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.observeListFollowingRekeys
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.OutgoingShare
+import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.ShareInviteList
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+
+/** An invite link's row (iOS `inviteRow`). */
+public data class InviteRow(
+    val invite: ShareInvite,
+    /** The link to send, when this device made the invite (only it holds the token); else null. */
+    val link: String?,
+    /** When it stops working; null when the server's date can't be read ("Single use"). */
+    val expiresAt: Instant?,
+) {
+    /** "View-only link", else "Editor link". */
+    val isViewOnly: Boolean get() = invite.role == InviteRole.VIEWER.raw
+}
+
+/** Why the "Sharing Error" alert shows: a step's own wording, or a revoke that failed (worded around it). */
+public data class SharingAlert(
+    val message: String,
+    val revokeFailed: Boolean = false,
+)
+
+/** The sheet closes: after Stop Sharing (the list stays open), or after leaving (the list's screen goes too). */
+public enum class ShareListClose { DONE, LEFT }
+
+/** What the Share List sheet draws (iOS `ShareListSheet`'s list, engine state and `@State`). */
+public data class ShareListState(
+    /** False until the list has been read once. */
+    val loaded: Boolean,
+    val list: ClearList?,
+    /** Every item on the list (the first share's footer counts them). */
+    val itemCount: Int,
+    /** The list has gone from this account (deleted, left, revoked away): the sheet closes, and the list's screen. */
+    val isGone: Boolean,
+    val isSignedIn: Boolean,
+    val myUserId: String?,
+    val newInviteRole: InviteRole,
+    /** Sharing or making an invite: Share This List shows a spinner and New Invite Link is off. */
+    val isWorking: Boolean,
+    /** Members or invite links couldn't be fetched: a retry instead of a spinner. */
+    val loadFailed: Boolean,
+    val invites: List<InviteRow>,
+    val members: List<ListShareMember>,
+    val onlineUserIds: Set<String>,
+    /** The feed's newest three. */
+    val recentActivity: List<ActivityEntry>,
+    val alert: SharingAlert?,
+    val close: ShareListClose?,
+) {
+    val isShared: Boolean get() = list?.isSharedRemotely == true
+
+    /** Owns the list, or it isn't shared yet (iOS `isOwner`). */
+    val isOwner: Boolean get() = list?.isOwnedHere == true
+
+    public fun isMe(member: ListShareMember): Boolean = myUserId != null && member.userId.lowercase() == myUserId.lowercase()
+
+    public companion object {
+        public val LOADING: ShareListState =
+            ShareListState(
+                loaded = false,
+                list = null,
+                itemCount = 0,
+                isGone = false,
+                isSignedIn = false,
+                myUserId = null,
+                newInviteRole = InviteRole.EDITOR,
+                isWorking = false,
+                loadFailed = false,
+                invites = emptyList(),
+                members = emptyList(),
+                onlineUserIds = emptySet(),
+                recentActivity = emptyList(),
+                alert = null,
+                close = null,
+            )
+
+        /** iOS shows the three newest entries. */
+        public const val RECENT_ACTIVITY: Int = 3
+    }
+}
+
+/** Owned by this account, or not shared yet (iOS `isOwner`). */
+private val ClearList.isOwnedHere: Boolean get() = shareRole == ShareRole.OWNER || !isSharedRemotely
+
+/** The sheet's own choices and results. */
+private data class Local(
+    val newInviteRole: InviteRole = InviteRole.EDITOR,
+    val isWorking: Boolean = false,
+    val loadFailed: Boolean = false,
+    val invites: List<ShareInvite> = emptyList(),
+    val alert: SharingAlert? = null,
+    val close: ShareListClose? = null,
+)
+
+/** The list as last read: null until read. */
+private data class Read(
+    val list: ClearList?,
+)
+
+/**
+ * Share List (iOS `ShareListSheet`, ViewsShareListSheet.swift) for the list [listId] names, as this account sees it.
+ * Signed out, it offers sign-in; not shared yet, it shares the list (after the name prompt) for members who can add
+ * and check items or only view; shared, it shows the invite links (owners: send, copy, revoke, make another), the
+ * members (owners: change a role, remove someone), who's online, recent activity, and Stop Sharing or Leave List.
+ * Everything goes through the sync engine's sharing flows (J1d). While shown, a shared list holds its realtime
+ * channel. Stop Sharing gives the list new ids (iOS keeps the same model): the sheet, like the list's screen, follows
+ * them. One per sheet: it goes when the sheet closes.
+ *
+ * Server steps run on a scope of their own that closing the sheet doesn't cancel, as iOS's `Task`s outlive the sheet:
+ * a share or Stop Sharing under way finishes.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel(assistedFactory = ShareListViewModel.Factory::class)
+public class ShareListViewModel
+    @AssistedInject
+    constructor(
+        @Assisted private val listId: UUID,
+        private val store: ListStore,
+        private val engine: SharedListSyncEngine,
+        private val auth: AuthClient,
+        prefs: PreferenceStore,
+        private val inviteSharing: InviteSharing,
+    ) : ViewModel() {
+        @AssistedFactory
+        public interface Factory {
+            public fun create(listId: UUID): ShareListViewModel
+        }
+
+        private val scope: String = auth.account.value.lease.scope
+        private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val local = MutableStateFlow(Local())
+        private val read = MutableStateFlow<Read?>(null)
+
+        /** "What should others call you?" before the first share (ViewsShareListSheet.swift:94, :194). */
+        public val namePrompter: DisplayNamePrompter = DisplayNamePrompter(auth, engine, prefs, viewModelScope)
+
+        /** Balances this sheet's own subscribe when it goes. */
+        private var subscribedListId: UUID? = null
+
+        init {
+            viewModelScope.launch {
+                store.observeListFollowingRekeys(listId, scope, engine::rekeyedId).collect { read.value = Read(it) }
+            }
+            // iOS `.task`: a shared list's channel, members, activity and (for its owner) invite links.
+            viewModelScope.launch {
+                val first = read.filterNotNull().first().list ?: return@launch
+                if (!first.isSharedRemotely || !auth.isAuthenticated) return@launch
+                subscribedListId = first.id
+                engine.subscribe(first)
+                loadSharedState()
+            }
+        }
+
+        private val itemCount =
+            read
+                .map { it?.list?.key }
+                .distinctUntilChanged()
+                .flatMapLatest { key -> key?.let { store.observeItems(it).map { items -> items.size } } ?: flowOf(0) }
+
+        public val state: StateFlow<ShareListState> =
+            combine(
+                combine(read, itemCount, auth.account, ::Triple),
+                local,
+                engine.members,
+                engine.onlineUserIds,
+                engine.activity,
+            ) { (stored, count, account), chosen, members, online, activity ->
+                val list = stored?.list
+                val id = list?.id
+                ShareListState(
+                    loaded = stored != null,
+                    list = list,
+                    itemCount = count,
+                    isGone = stored != null && list == null,
+                    isSignedIn = account.isAuthenticated,
+                    myUserId = auth.currentUserId,
+                    newInviteRole = chosen.newInviteRole,
+                    isWorking = chosen.isWorking,
+                    loadFailed = chosen.loadFailed,
+                    invites = chosen.invites.map(::row),
+                    members = id?.let { members[it] }.orEmpty(),
+                    onlineUserIds = id?.let { online[it] }.orEmpty(),
+                    recentActivity = id?.let { activity[it] }.orEmpty().take(ShareListState.RECENT_ACTIVITY),
+                    alert = chosen.alert,
+                    close = chosen.close,
+                )
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, ShareListState.LOADING)
+
+        private val current: ClearList? get() = read.value?.list
+
+        private fun row(invite: ShareInvite): InviteRow =
+            InviteRow(invite, inviteSharing.link(invite), SupabaseTimestamp.parse(invite.expiresAt))
+
+        private fun update(change: (Local) -> Local) {
+            local.value = change(local.value)
+        }
+
+        // Loading (iOS `loadSharedState`)
+
+        /** "Try Again" after the members or links couldn't be fetched. */
+        public fun retry() {
+            viewModelScope.launch { loadSharedState() }
+        }
+
+        private suspend fun loadSharedState() {
+            val list = current ?: return
+            update { it.copy(loadFailed = false) }
+            try {
+                engine.refreshMembers(list.id)
+                current ?: return
+                engine.refreshActivity(list.id)
+                val now = current ?: return
+                if (now.isOwnedHere) {
+                    val refreshed = engine.refreshInvites(now.id)
+                    current ?: return
+                    update { it.copy(invites = ShareInviteList.unique(refreshed)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                update { it.copy(loadFailed = true) }
+            }
+        }
+
+        // First share
+
+        /** "New members can": the role the first invite link grants. */
+        public fun setNewInviteRole(role: InviteRole) {
+            update { it.copy(newInviteRole = role) }
+        }
+
+        /** "Share This List": after the name prompt, when one is needed. */
+        public fun share() {
+            namePrompter.request(::shareNow)
+        }
+
+        private fun shareNow() {
+            val list = current ?: return
+            val role = local.value.newInviteRole
+            update { it.copy(isWorking = true) }
+            work.launch {
+                try {
+                    val invite = engine.shareList(list.id, role)
+                    if (current == null) return@launch
+                    update { it.copy(invites = listOf(invite)) }
+                    try {
+                        engine.refreshMembers(list.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        update { it.copy(loadFailed = true) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    fail(e)
+                } finally {
+                    update { it.copy(isWorking = false) }
+                }
+            }
+        }
+
+        // Invite links
+
+        /** "New Invite Link" ▸ "Can add & check items" or "View only". */
+        public fun createInvite(role: InviteRole) {
+            val list = current ?: return
+            update { it.copy(isWorking = true) }
+            work.launch {
+                try {
+                    val invite = engine.createInvite(list.id, role)
+                    if (current == null) return@launch
+                    // A load or Try Again running meanwhile may already have fetched it.
+                    update { it.copy(invites = ShareInviteList.inserting(invite, it.invites)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    fail(e)
+                } finally {
+                    update { it.copy(isWorking = false) }
+                }
+            }
+        }
+
+        /** Swipe ▸ "Revoke": the link stops working. */
+        public fun revoke(invite: ShareInvite) {
+            current ?: return
+            work.launch {
+                try {
+                    engine.revokeInvite(invite)
+                    update { it.copy(invites = it.invites.filter { kept -> kept.id != invite.id }) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    update { it.copy(alert = SharingAlert(SharedListError.describe(e), revokeFailed = true)) }
+                }
+            }
+        }
+
+        /**
+         * The text to hand the share sheet for [row]'s link ([message] then the link), its token kept from coming back as
+         * a join until shortly after the share sheet closes ([sendFinished]); null without a link.
+         */
+        public fun send(
+            row: InviteRow,
+            message: String,
+        ): OutgoingShare.Prepared? {
+            current ?: return null
+            val link = row.link ?: return null
+            return inviteSharing.prepare(link, message)
+        }
+
+        /** The share sheet closed. */
+        public fun sendFinished(prepared: OutgoingShare.Prepared) {
+            inviteSharing.finished(prepared)
+        }
+
+        // Members
+
+        /** A member's menu ▸ "Can add & check items" or "View only". */
+        public fun setRole(
+            member: ListShareMember,
+            role: InviteRole,
+        ) {
+            val list = current ?: return
+            work.launch { attempt { engine.updateRole(member, role, list.id) } }
+        }
+
+        /** "Remove from List", once confirmed. */
+        public fun remove(member: ListShareMember) {
+            val list = current ?: return
+            work.launch { attempt { engine.removeMember(member, list.id) } }
+        }
+
+        // Stop Sharing / Leave
+
+        /** "Stop Sharing", once confirmed: the list stays here, with new ids, and the sheet closes. */
+        public fun stopSharing() {
+            val list = current ?: return
+            work.launch {
+                attempt {
+                    engine.stopSharing(list.id)
+                    update { it.copy(close = ShareListClose.DONE) }
+                }
+            }
+        }
+
+        /** "Leave List", once confirmed: the list goes from this device, and the sheet and its screen close. */
+        public fun leave() {
+            val list = current ?: return
+            work.launch {
+                attempt {
+                    engine.leaveList(list.id)
+                    update { it.copy(close = ShareListClose.LEFT) }
+                }
+            }
+        }
+
+        /** The alert's OK. */
+        public fun dismissAlert() {
+            update { it.copy(alert = null) }
+        }
+
+        private suspend fun attempt(step: suspend () -> Unit) {
+            try {
+                step()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e)
+            }
+        }
+
+        private fun fail(error: Exception) {
+            update { it.copy(alert = SharingAlert(SharedListError.describe(error))) }
+        }
+
+        override fun onCleared() {
+            subscribedListId?.let(engine::unsubscribe)
+            subscribedListId = null
+        }
+    }

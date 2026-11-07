@@ -33,14 +33,7 @@
  *   500 unexpected internal error
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
+import { serviceAdapter } from "../_shared/supabase.ts";
 import { createReceiptHandler, supabaseReceiptStore } from "./handler.ts";
 
-const client = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
-
-Deno.serve(createReceiptHandler(supabaseReceiptStore({
-  getUser: jwt => client.auth.getUser(jwt),
-  rpc: (fn, args) => client.rpc(fn, args),
-}), { anthropicKey: Deno.env.get("ANTHROPIC_API_KEY") ?? "" }));
+Deno.serve(createReceiptHandler(supabaseReceiptStore(serviceAdapter), { anthropicKey: Deno.env.get("ANTHROPIC_API_KEY") ?? "" }));

@@ -1,0 +1,80 @@
+package com.mwbm.clearlist.core.designsystem.icon
+
+import android.content.Context
+import android.graphics.drawable.VectorDrawable
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.catalog.ListIcon
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.designsystem.R
+import com.mwbm.clearlist.core.designsystem.iosSource
+import com.mwbm.clearlist.core.model.ListType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** SF Symbol names → Android drawables (inventory §3.12; tools/generate_icons.py). */
+@RunWith(AndroidJUnit4::class)
+class ClearlistIconsTest {
+    /** Port of ListIconTests `everyIconExists`: every icon a list can show has a drawable. */
+    @Test
+    fun `every icon a list can show exists`() {
+        val names = ListIcon.byEmoji.values.toSet() + ListType.entries.map { ListIcon.fallback(it) } + ListKind.all.map { it.symbol }
+        val missing = names.filter { ClearlistIcons.forSymbol(it) == null }
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    @Test
+    fun `list kinds keep distinct icons`() {
+        // iOS ListKindTests `everyKindIsDistinct` gives each kind its own symbol; Android keeps them apart too.
+        val drawables = ListKind.all.map { ClearlistIcons.forSymbol(it.symbol) }
+        assertEquals(ListKind.all.size, drawables.toSet().size)
+    }
+
+    @Test
+    fun `a list's icon is its kind's, else its emoji's, else its type's`() {
+        assertEquals(R.drawable.ic_sym_shopping_cart, ClearlistIcons.forList("🛒", ListType.GENERAL))
+        assertEquals(R.drawable.ic_sym_favorite, ClearlistIcons.forList("❤️", ListType.TODO))
+        assertEquals(R.drawable.ic_sym_favorite, ClearlistIcons.forList("💕", ListType.TODO))
+        assertEquals(R.drawable.ic_sym_luggage, ClearlistIcons.forList("🦄", ListType.PACKING))
+        assertEquals(R.drawable.ic_sym_assignment, ClearlistIcons.forList("", ListType.GENERAL))
+    }
+
+    /**
+     * Every SF Symbol an iOS screen names directly (`systemName:`, `systemImage:`, `systemImageName:`, `icon:`)
+     * has a drawable or a stated reason it has none, so a symbol added on iOS fails here until Android maps it.
+     */
+    @Test
+    fun `every symbol the iOS screens name is drawn`() {
+        val pattern = Regex("""(?:systemName|systemImage|systemImageName|icon):\s*"([a-z0-9.]+)"""")
+        val named =
+            listOf("Clearlist", "ClearlistWidget", "ClearlistShare")
+                .flatMap { target -> iosSource("$target/").walk().filter { it.extension == "swift" }.toList() }
+                .flatMap { file -> pattern.findAll(file.readText()).map { it.groupValues[1] }.toList() }
+                .toSet()
+        assertTrue("found only ${named.size} symbols", named.size > 100)
+        val unmapped = named.filter { ClearlistIcons.forSymbol(it) == null && it !in ClearlistIcons.notDrawn }
+        assertEquals(emptyList<String>(), unmapped.sorted())
+    }
+
+    @Test
+    fun `the apple logo isn't drawn, as sign in with apple is iPhone-only`() {
+        assertNull(ClearlistIcons.forSymbol("apple.logo"))
+        assertTrue(ClearlistIcons.notDrawn.getValue("apple.logo").contains("Sign in with Apple"))
+        assertEquals(217, ClearlistIcons.symbols.size)
+    }
+
+    @Test
+    fun `every drawable inflates`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (symbol in ClearlistIcons.symbols) {
+            val drawable = context.getDrawable(ClearlistIcons.forSymbol(symbol)!!)
+            assertNotNull(symbol, drawable)
+            assertTrue(symbol, drawable is VectorDrawable)
+            assertEquals(symbol, 24f * context.resources.displayMetrics.density, drawable!!.intrinsicWidth.toFloat(), 1f)
+        }
+    }
+}
