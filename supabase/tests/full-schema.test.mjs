@@ -600,7 +600,9 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.equal((await db.query("SELECT * FROM list_shares WHERE list_id=$1 ORDER BY joined_at", [list2])).rows.length, 2);
     assert.equal((await db.query("SELECT * FROM grocery_lists WHERE id=$1", [list2])).rows.length, 1);
     assert.equal((await db.query("SELECT * FROM list_items WHERE list_id=$1 ORDER BY updated_at", [list2])).rows.length, 1);
+    assert.deepEqual((await db.query("UPDATE list_items SET crossed_out_at='2026-11-07T10:00:00Z',crossed_out_by='Sam' WHERE id=$1 AND deleted_at IS NULL RETURNING crossed_out_by", [item2])).rows, [{ crossed_out_by: "Sam" }]);
     assert.equal((await db.query("UPDATE list_items SET is_checked=true WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
+    assert.deepEqual((await db.query("SELECT crossed_out_at,crossed_out_by FROM list_items WHERE id=$1", [item2])).rows, [{ crossed_out_at: null, crossed_out_by: null }]);
     assert.equal((await db.query("UPDATE list_items SET link='https://example.com/eggs' WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
     await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name) VALUES($1,$2,'Sam','checked','Eggs')", [list2, stranger]);
     assert.equal((await db.query("SELECT user_name FROM list_activity WHERE list_id=$1 ORDER BY created_at DESC LIMIT 50", [list2])).rows[0].user_name, "Sam");

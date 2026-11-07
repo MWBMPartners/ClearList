@@ -340,3 +340,56 @@ risk is an authenticated server-side fetch of a URL a user chose.
   `full-schema.test.mjs`, and `link-address`, `link-parse` and `link-handler`
   for the function. Their stubbed `Net` makes no connections, so the hosted
   runtime's DNS, socket and TLS permissions are a ROLLOUT.md smoke check.
+
+## 7 November: cross out (local only, not deployed)
+
+Holiday plan M2 (`docs/plans/designs/M2-cross-out.md`): an item can be
+crossed out. It stays on the list, struck through, isn't collected, and
+members read who crossed it out.
+
+- **The columns.** `20261107130000_list_item_cross_out` (step A) adds
+  nullable `list_items.crossed_out_at` and `crossed_out_by`, synced as one
+  pair like the check group (apps send both, only once set, and explicit
+  nulls to restore). Two CHECKs: `crossed_out_by` is at most 200 characters
+  (`list_items_crossed_out_by_length`), and a name needs a time
+  (`list_items_crossed_out_by_needs_time`).
+- **The trigger.** `list_items_cross_out` (BEFORE INSERT, or UPDATE OF
+  `is_checked`, `crossed_out_at`, `crossed_out_by`) clears the cross-out when
+  the row is ticked and clears a name without a time. So a row is never both
+  checked and crossed out, whichever app version wrote it: an older build's
+  tick (which sends `is_checked` alone) clears it, and a cross-out sent for a
+  ticked item, or a name sent alone, is dropped rather than refused, so a
+  stale offline edit can't fail on every retry. Writes that name none of the
+  three columns (an older build's PATCH or merge-duplicates upsert, the
+  account-deletion handover, releasing a leaver's items) leave the pair as it
+  was. The function is SECURITY INVOKER (it reads no table) with
+  `search_path = ''` and EXECUTE revoked from PUBLIC, anon and authenticated.
+  It runs between `list_items_assignee` and `trg_list_items_stamp` in name
+  order, and no other list_items trigger reads or writes these columns. The
+  CHECKs still hold for a writer that gets past the trigger.
+- **`crossed_out_by` is client-supplied**, like `checked_by`, so an editor
+  could write any name there (bounded to 200 characters). That is accepted
+  for parity with `checked_by` (design decision D6). Follow-up: stamp both
+  from the writer's profile, as `list_items_added_by` stamps `added_by`.
+- **Push.** `clearlist_prepare_list_notification` is replaced with the
+  20261106120000 body plus one predicate: `all_done` ("Everything's done 🎉")
+  now ignores crossed-out items, so a list whose only unticked items are
+  crossed out is done. Crossing out isn't a tick, so it never starts a
+  "collected" batch (no feed entry or push, decision D8). Signature, SECURITY
+  DEFINER, `search_path` and grants are unchanged.
+- **Access.** RLS and grants are unchanged: the list_items policies and
+  table-wide grants cover the new columns, so owners and editors cross out
+  and restore, viewers read only, and strangers and accounts being deleted
+  can do neither. Realtime publishes list_items without a column list
+  (`20260611111837_cooperative_lists_hardening.sql:439`), so the columns
+  arrive with no publication change. (The local bootstrap re-creates that
+  publication with the snapshot's 25 columns, so on a bootstrapped local
+  stack realtime leaves out every later list_items column, this pair
+  included. Production isn't affected.)
+- Tests: `cross-out.test.mjs` (the pair by role, the bounds by code point,
+  names without a time, the CHECKs with the trigger disabled, ticks in every
+  order and form clearing it, older builds' edits and server maintenance
+  keeping it, `all_done` both ways, and a catalog diff showing the file adds
+  only the two columns, two CHECKs, the trigger and its function, with only
+  the push function's body changed), and a cross-out and tick in
+  `full-schema.test.mjs`'s every-RPC run.

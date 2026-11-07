@@ -62,12 +62,12 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (eighteen files, no table drops)
+Pending migrations go out in two pushes. Step A (nineteen files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Nine step A files sort after the drop
+file, waits for the legacy-table export. Ten step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
-`20261107120000`), so production applies
+`20261107120000`, `20261107130000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -98,7 +98,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last three (20261027120000 onwards):
+# lists only the last four (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -117,6 +117,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261027120000_android_push_devices
 #   20261106120000_indexed_push_audience_and_scan_window
 #   20261107120000_item_links
+#   20261107130000_list_item_cross_out
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -178,6 +179,18 @@ changes no rows and leaves the receipt-scan allowance alone (that counts only
 link. Older apps never send the column and ignore it in replies, so nothing
 already installed is affected. Then deploy `link-preview` ("Configure Apple and
 deploy" below), which calls the new RPC.
+`20261107130000` adds crossing out: nullable `list_items.crossed_out_at` /
+`crossed_out_by` (a display name of at most 200 characters, which needs a
+time), synced as a pair like the check group. Older builds never send them and
+show a crossed-out item as an ordinary one. The `list_items_cross_out` trigger
+keeps a ticked item from also being crossed out, whichever build ticks it: a
+tick clears a cross-out, and a cross-out sent for a ticked item is dropped. The
+`all_done` flag in `clearlist_prepare_list_notification` ("Everything's done
+🎉") now ignores crossed-out items; its signature and grants are unchanged, so
+list-notify needs no redeploy. It changes no rows, and RLS, grants and the
+realtime publication are unchanged. Push it **before releasing app builds that
+cross out**: until then such a build's crossed-out items fail to sync
+(PGRST204) and stay queued to retry.
 
 ### Step B: legacy-table drop (export-gated)
 

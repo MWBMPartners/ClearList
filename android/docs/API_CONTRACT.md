@@ -2,7 +2,7 @@
 
 > Source of truth: the iOS app in `ios/Clearlist/*.swift`, the live schema snapshot `supabase/bootstrap/public-schema.sql` (exported 2026-09-26; see `supabase/bootstrap/provenance.json`), plus every later file in `supabase/migrations/`, where the latest definition wins. Edge functions are in `supabase/functions/*`.
 > Citations look like `File.swift:line`. All Swift files are in `ios/Clearlist/`.
-> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Four files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them), `20261027120000_android_push_devices` (needed for Android FCM push), `20261106120000_indexed_push_audience_and_scan_window` (query plans only; no request or reply changes) and `20261107120000_item_links` (the `link` column and its RPC; §2.2, §2.9, §3.14). Check that `20261106120000` has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
+> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Five files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them), `20261027120000_android_push_devices` (needed for Android FCM push), `20261106120000_indexed_push_audience_and_scan_window` (query plans only; no request or reply changes), `20261107120000_item_links` (the `link` column and its RPC; §2.2, §2.9, §3.14) and `20261107130000_list_item_cross_out` (the cross-out pair, its trigger and the `all_done` rule; §2.2, §3.12). Check that `20261106120000` has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
 
 ---
 
@@ -220,7 +220,7 @@ Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that re
 
 ### 2.2 `list_items`
 
-Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`.
+Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`, `20261107130000`.
 
 | Column | Type | Null / default / constraint | iOS |
 |---|---|---|---|
@@ -253,8 +253,12 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `assignee_name` | text | CHECK `char_length <= 200` | W/R |
 | `due_at` | timestamptz | null (`20261019120000:10`) | W/R |
 | `link` | text | null; CHECK (`20261107120000_item_links.sql:21-26`): at most 2048 characters, starts with `https://`, no character of the link set S (Unicode White_Space, C0 and C1 controls, U+200B–U+200D, U+2060, U+FEFF) and no backslash. The CHECK tests S by code point, not with a POSIX class. | W/R |
+| `crossed_out_at` | timestamptz | null (`20261107130000_list_item_cross_out.sql:16-21`); cleared by the `list_items_cross_out` trigger whenever the row is checked | W/R (whole seconds) |
+| `crossed_out_by` | text | null; CHECK `char_length <= 200` (`list_items_crossed_out_by_length`) and CHECK `crossed_out_by IS NULL OR crossed_out_at IS NOT NULL` (`list_items_crossed_out_by_needs_time`); a **display name**, like `checked_by`, not stamped by the server | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to an item that carries a link, so the migration must be live before an app that sends links ships (`supabase/ROLLOUT.md`).
+
+An item is crossed out when `crossed_out_at` is set and `is_checked` is false. The pair is sent together, only once set, with explicit nulls to restore. The server never holds a row that is both checked and crossed out (`list_items_cross_out`, below), whichever app version wrote it. RLS, grants and the realtime publication are unchanged: owners and editors write the pair, viewers read it. A server without the columns answers `PGRST204` to a body that carries them, so the migration must be live before an app that crosses out ships (`supabase/ROLLOUT.md`).
 
 Triggers:
 - `trg_list_items_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. Pins `user_id` on end-user UPDATE, increments `version`, sets `last_modified_by = auth.uid()` and `last_modified_at = now()`.
@@ -267,6 +271,10 @@ Triggers:
   - Trims `assignee_name` to 200 characters, and an empty value becomes NULL.
   - If `assignee_id` is a member or the owner, `assignee_name` is **replaced** by that user's profile name. Fallback order: profile name, then the sent name, then `'Member'`.
   - A non-member `assignee_id` is **set to NULL** (the name is kept).
+- `list_items_cross_out` (BEFORE INSERT/UPDATE OF `is_checked`, `crossed_out_at`, `crossed_out_by`; `20261107130000:23-48`):
+  - If the row is checked, `crossed_out_at` becomes NULL. A tick from any app version (even one that sends `is_checked` alone) clears a cross-out, and a cross-out sent for a checked item is **dropped**, not refused. The write still bumps `updated_at`, so the sender's next pull brings the normalised row.
+  - If `crossed_out_at` is NULL, `crossed_out_by` becomes NULL. A name sent without a time is dropped.
+  - Unchecking restores nothing. A write that names none of the three columns (for example a PATCH of `name`, or a merge-duplicates upsert without the keys) leaves the pair as it was.
 - `list_shares_release_assignments` (AFTER DELETE on `list_shares`): clears `assignee_id` and `assignee_name` on that user's items. This bumps `updated_at`, so the change appears in pulls and realtime.
 
 RLS (`public-schema.sql:1765-1777`):
@@ -659,8 +667,8 @@ Responses (`handler.ts:150-201`):
 | 503 | `{"error":"Push notifications aren't set up yet","code":"push_unconfigured"}` | no push secrets |
 | 500 | — | server error |
 
-The server (`clearlist_prepare_list_notification`, `20261027120000:64-150`) decides recipients and counts from the database itself:
-- **collected**: items with `is_checked = true` AND `last_modified_by = actor` AND `updated_at` after the last batch (or the last 12 h). Sent to every other member and the owner, minus muted members and anyone with `items_collected = false`. `all_done` is true when no unchecked live items remain.
+The server (`clearlist_prepare_list_notification`, latest body `20261107130000:56-145`) decides recipients and counts from the database itself:
+- **collected**: items with `is_checked = true` AND `last_modified_by = actor` AND `updated_at` after the last batch (or the last 12 h). Sent to every other member and the owner, minus muted members and anyone with `items_collected = false`. `all_done` is true when no live item is unchecked and not crossed out (`20261107130000`): crossed-out items are ignored, so a list whose only unchecked items are crossed out is done. Crossing out is not a tick, so it never starts a batch.
 - **shopping**: same audience as collected, with no item list.
 - **given / noted**: for the listed items that are unchecked, live, `assignee_id` set and ≠ actor, `last_modified_by = actor` (noted additionally needs non-empty notes). Sent per assignee, if they have `items_given` on and are not muted.
 - Minimum gap per (list, actor, kind): collected 60 s, shopping 10 min, given/noted 30 s.
