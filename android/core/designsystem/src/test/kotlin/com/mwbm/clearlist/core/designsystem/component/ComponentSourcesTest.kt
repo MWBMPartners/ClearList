@@ -114,7 +114,12 @@ class ComponentSourcesTest {
             ".glassPill(accent: accentColor, selected: true)",
             ".snappy(duration: 0.2)",
             "TimelineView(CountdownSchedule(date: date))",
-            "showsSeconds: context.cadence <= .seconds",
+            // Seconds except on the always-on display (`isLuminanceReduced`; Android has no such cadence).
+            "@Environment(\\.isLuminanceReduced) private var luminanceReduced",
+            "let showsSeconds = !luminanceReduced",
+            // Spoken with its units spelled out, "Countdown: 5 hours, 12 minutes, 3 seconds".
+            "EventText.spokenCountdown(to: date, now: context.date, showsSeconds: showsSeconds)",
+            ".map { \"Countdown: \\($0)\" } ?? \"Event time reached\")",
             "if phase != .over {",
         )) {
             assertTrue(text, pill.contains(text))
@@ -133,7 +138,11 @@ class ComponentSourcesTest {
             "static let crossFadeDuration: TimeInterval = 0.25",
             "static let pulseWindow: TimeInterval = 10",
             "static let pulseScale: Double = 1.06",
-            "static let length: TimeInterval = 3_600",
+            // ActivityKit's 8-hour limit; Android's notification keeps its final hour (EventCountdownWindow).
+            "static let length: TimeInterval = 8 * 3_600",
+            "var spokenText: String {",
+            "return \"\\(group.value) \\(noun)\\(group.value == 1 ? \"\" : \"s\")\"",
+            "FlipClockCard(id: \"\\(unit.rawValue).\\(digits.count - 1 - index)\", digit: digit)",
             "return remaining > 0 && remaining <= length",
             "if digits.count < 2 { digits.insert(0, at: 0) }",
         )) {
@@ -146,7 +155,15 @@ class ComponentSourcesTest {
             "HStack(alignment: .top, spacing: 4)",
             "HStack(spacing: 3)",
             "VStack(spacing: fontSize * 0.2)",
-            "Circle().frame(width: 3, height: 3)",
+            "@ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 11",
+            "@ScaledMetric(relativeTo: .title) private var dotSize: CGFloat = 3",
+            ".font(.app(size: captionSize, weight: .medium))",
+            "Circle().frame(width: dotSize, height: dotSize)",
+            "ForEach(group.cards) { card in",
+            "CubicKeyframe(FlipClockMotion.pulseScale, duration: 0.12)",
+            "CubicKeyframe(1, duration: 0.3)",
+            ".environment(\\.layoutDirection, .leftToRight)",
+            "Rectangle().fill(theme.separator).frame(height: 1)",
             ".foregroundStyle(theme.textTertiary)",
             "min(theme.chipRadius, 8)",
             "if theme.style == .ledger { shape.strokeBorder(theme.separator, lineWidth: 1) }",
@@ -166,6 +183,11 @@ class ComponentSourcesTest {
         val view = swift("ViewsFlipClock.swift").substringBefore("private struct FlipClockFaceView")
         for (text in listOf(
             ".accessibilityIdentifier(\"event-countdown\")",
+            "private var accent: Color { Theme.theme(for: style).listColors(accentHex).ink }",
+            "let showsSeconds = !luminanceReduced",
+            "ViewThatFits(in: .horizontal) {",
+            ".accessibilityLabel(\"Countdown: \\(face.spokenText)\")",
+            "CountdownPill(date: date, accentColor: accent)",
             ".accessibilityLabel(\"Event time reached\")",
             "Text(\"It's time!\")",
             "HapticFeedback.notification(.success)",

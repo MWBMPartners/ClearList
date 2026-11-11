@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.settings
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +38,9 @@ class CreditsTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val opened = mutableListOf<String>()
-    private val actions = SettingsActions(openLink = { opened += it })
+    private val temperatures = mutableListOf<String>()
+    private val actions =
+        SettingsActions(openLink = { opened += it }, setTemperatureUnit = { temperatures += it.raw })
 
     private fun show(page: SettingsPage = SettingsPage.MAIN) {
         compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
@@ -55,6 +59,30 @@ class CreditsTest {
     private fun back() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
+    }
+
+    /**
+     * Port of iOS `WeatherUITests.testSettingsHasTemperatureAndTheTimeZoneCredit` (picker `temperature-unit`, credit
+     * `credits-timezone`; ViewsSettingsView.swift:730-735, :894-896) and `WeatherViewTests.theTimeZoneCreditNamesOpenStreetMapAndItsLicence`.
+     */
+    @Test
+    fun testSettingsHasTemperatureAndTheTimeZoneCredit() {
+        show()
+        val picker = compose.onNodeWithTag("temperature-unit").performScrollTo()
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Temperature")))
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Automatic"))
+        picker.performClick()
+        for (name in listOf("Automatic", "Celsius (°C)", "Fahrenheit (°F)")) compose.onNodeWithText(name).assertExists()
+        compose.onNodeWithText("Fahrenheit (°F)").performClick()
+        assertEquals(listOf("fahrenheit"), temperatures)
+
+        compose.onNodeWithText("Credits").performScrollTo().performClick()
+        compose.waitForIdle()
+        val credit = "Time-zone data © OpenStreetMap contributors (ODbL)"
+        compose.onNodeWithTag("credits-timezone").assertExists()
+        compose.onNodeWithText(credit).assertIsDisplayed()
+        compose.onNodeWithText("Weather by Apple Weather.").assertIsDisplayed()
+        assertTrue(credit.contains("© OpenStreetMap contributors (ODbL)"))
     }
 
     @Test

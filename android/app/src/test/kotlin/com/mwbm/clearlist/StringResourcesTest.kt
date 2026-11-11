@@ -382,6 +382,12 @@ class StringResourcesTest {
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
+                "event_place_hint" to ".accessibilityHint(\"Changes the place\")",
+                "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
+                // The percentage is its own string (weather_rain_percent), as "%% " would read as a format flag.
+                "weather_rain_chance" to "\"\\(day.precipChance)% chance of rain\"",
+                "weather_temperatures" to
+                    "\"\\(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit)) / \\(TemperatureText.degrees(day.lowC, fahrenheit: fahrenheit))\"",
                 "item_link_preview_hint" to ".accessibilityHint(\"Opens the page\")",
                 "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
                 "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",

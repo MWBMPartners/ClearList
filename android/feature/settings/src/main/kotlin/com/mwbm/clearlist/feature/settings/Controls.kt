@@ -58,6 +58,7 @@ import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 
 /**
  * "Light & Dark" (iOS `Picker(…).pickerStyle(.segmented)`, ViewsSettingsView.swift:387-392): iOS 26's segmented
@@ -300,17 +301,63 @@ internal fun CrossOutGesturePicker(
     selection: CrossOutGesture,
     onPick: (CrossOutGesture) -> Unit,
 ) {
+    val title = stringResource(R.string.settings_cross_out_with)
+    MenuPickerRow(position, title, "cross-out-gesture", null, CrossOutGesture.entries, selection, { crossOutGestureName(it) }, onPick)
+}
+
+/**
+ * "Temperature" (ViewsSettingsView.swift:730-735): a menu `Picker` whose label is `thermometer.medium` and the word,
+ * Automatic, Celsius (°C) or Fahrenheit (°F), tagged `temperature-unit`.
+ */
+@Composable
+internal fun TemperatureUnitPicker(
+    position: RowPosition,
+    selection: TemperatureUnit,
+    onPick: (TemperatureUnit) -> Unit,
+) {
+    val title = stringResource(R.string.settings_temperature)
+    MenuPickerRow(position, title, "temperature-unit", "thermometer.medium", TemperatureUnit.entries, selection, {
+        temperatureUnitName(it)
+    }, onPick)
+}
+
+/** A temperature unit's name (iOS `TemperatureUnit.label`, UtilitiesWeather.swift:85-91). */
+@Composable
+internal fun temperatureUnitName(unit: TemperatureUnit): String =
+    stringResource(
+        when (unit) {
+            TemperatureUnit.AUTO -> R.string.settings_temperature_auto
+            TemperatureUnit.CELSIUS -> R.string.settings_temperature_celsius
+            TemperatureUnit.FAHRENHEIT -> R.string.settings_temperature_fahrenheit
+        },
+    )
+
+/**
+ * A menu `Picker` row (iOS `Picker` in a Form, iOS 26's menu style): the [title], with [symbol] before it as a `Label`
+ * draws it, and the chosen name in the accent with `chevron.up.chevron.down`, or under the title when the two don't fit
+ * side by side; a tap opens [entries] with the chosen one ticked.
+ */
+@Composable
+private fun <T> MenuPickerRow(
+    position: RowPosition,
+    title: String,
+    tag: String,
+    symbol: String?,
+    entries: List<T>,
+    selection: T,
+    name: @Composable (T) -> String,
+    onPick: (T) -> Unit,
+) {
     val colors = ClearlistTheme.colors
     var open by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.settings_cross_out_with)
-    val chosen = crossOutGestureName(selection)
+    val chosen = name(selection)
     Box {
         FormRow(
             position,
             Modifier
                 .clickable(role = Role.DropdownList) { open = true }
                 .clearAndSetSemantics {
-                    testTag = "cross-out-gesture"
+                    testTag = tag
                     contentDescription = title
                     stateDescription = chosen
                     role = Role.DropdownList
@@ -319,7 +366,15 @@ internal fun CrossOutGesturePicker(
         ) {
             Layout(
                 content = {
-                    BasicText(title, style = formBody(colors.text))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (symbol != null) {
+                            Box(
+                                Modifier.width(PICKER_ICON_WIDTH),
+                                contentAlignment = Alignment.CenterStart,
+                            ) { Symbol(symbol, 17f, colors.text) }
+                        }
+                        BasicText(title, style = formBody(colors.text))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicText(
                             chosen,
@@ -361,25 +416,20 @@ internal fun CrossOutGesturePicker(
             shape = RoundedCornerShape(MENU_RADIUS),
             containerColor = colors.surface,
         ) {
-            for (gesture in CrossOutGesture.entries) {
-                val picked = gesture == selection
+            for (entry in entries) {
+                val picked = entry == selection
                 DropdownMenuItem(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
                                 if (picked) Symbol("checkmark", 14f, colors.text)
                             }
-                            BasicText(
-                                crossOutGestureName(gesture),
-                                style = appText(17f, colors.text),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            BasicText(name(entry), style = appText(17f, colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     onClick = {
                         open = false
-                        onPick(gesture)
+                        onPick(entry)
                     },
                     modifier = Modifier.semantics { selected = picked },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),

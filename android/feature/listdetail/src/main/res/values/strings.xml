@@ -80,6 +80,38 @@
     <string name="event_reply_failed">Couldn\'t save your reply. Check your connection.</string>
     <string name="event_remove">Remove Event Details</string>
 
+    <!-- The Event sheet's M4 rows (ViewsListEventSheet.swift:298-427). -->
+    <string name="event_end_date">End Date</string>
+    <string name="event_ends">Ends</string>
+    <string name="event_find_on_map">Find on Map</string>
+    <string name="event_remove_place">Remove Place</string>
+    <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Changes the place" (ViewsListEventSheet.swift:401). -->
+    <string name="event_place_hint">change the place</string>
+
+    <!-- Find a Place (ViewsPlaceSearchView.swift:25-81). -->
+    <string name="place_search_title">Find a Place</string>
+    <string name="place_search_prompt">Search for a place</string>
+    <string name="place_search_error">Place search isn\'t available right now.</string>
+    <string name="place_search_empty">No places found</string>
+    <string name="place_resolve_failed">Couldn\'t find that place. Try another.</string>
+
+    <!-- The weather strip and the day sheet (ViewsWeatherStrip.swift:60-315). -->
+    <string name="weather_strip_label">Weather for %1$s</string>
+    <string name="weather_typical">Typical</string>
+    <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Shows the day's weather" (ViewsWeatherStrip.swift:131). -->
+    <string name="weather_day_hint">show the day\'s weather</string>
+    <string name="weather_other_sources">Other data sources</string>
+    <string name="weather_attribution_label">%1$s. Other data sources</string>
+    <!-- A chip's high and low: iOS builds "\(high) / \(low)" inline (ViewsWeatherStrip.swift:98). -->
+    <string name="weather_temperatures">%1$s / %2$s</string>
+    <string name="weather_rain_percent">%1$d%%</string>
+    <string name="weather_high_low">High %1$s · Low %2$s</string>
+    <!-- "\(day.precipChance)% chance of rain" (ViewsWeatherStrip.swift:255), the percentage as weather_rain_percent. -->
+    <string name="weather_rain_chance">%1$s chance of rain</string>
+    <string name="weather_typical_note" tools:ignore="PluralsCandidate">Typical for this time of year, from the same dates in the last %1$d years.</string>
+    <string name="weather_hourly">Hourly</string>
+    <string name="weather_hours_unavailable">Hourly forecast isn\'t available for this day yet.</string>
+
     <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
     <string name="empty_title">Your list is empty</string>
     <string name="empty_message">Tap below to start adding items</string>

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -167,7 +168,9 @@ private fun LiveCountdown(
             if (flipClock && face != null && fits) {
                 FlipClock(face, accentColor, secondsLeft(date, now))
             } else {
-                CountdownPill(EventText.liveCountdown(date, now, showsSeconds = true), accentColor, spoken = spoken)
+                // iOS's `ViewThatFits` fallback is drawn in the clock's ink (ViewsFlipClock.swift:23, :57), not the raw accent.
+                val pillAccent = if (flipClock) FlipClockInk.legible(accentColor, ClearlistTheme.colors.surface) else accentColor
+                CountdownPill(EventText.liveCountdown(date, now, showsSeconds = true), pillAccent, spoken = spoken)
             }
             if (confetti) AnimatedConfetti(accentColor)
         }

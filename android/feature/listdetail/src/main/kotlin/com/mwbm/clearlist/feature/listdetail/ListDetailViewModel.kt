@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
@@ -25,6 +26,7 @@ import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SpeechRecognition
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
 import com.mwbm.clearlist.core.featureslogic.AddBarPaste
@@ -35,6 +37,7 @@ import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
@@ -43,10 +46,15 @@ import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.PackingWeather
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
+import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
+import com.mwbm.clearlist.core.featureslogic.UserCustomItem
+import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -54,7 +62,10 @@ import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.model.WeatherForecast
+import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.LinkPreview
 import dagger.assisted.Assisted
@@ -67,6 +78,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -126,6 +138,12 @@ public data class ListDetailState(
     val linkPreviews: Map<String, LinkPreview> = emptyMap(),
     /** Settings ▸ Lists ▸ Cross Out With (iOS `crossOutGestureRaw`): Double Tap makes a row's second tap cross it out. */
     val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
+    /** The weather under the event card (iOS `WeatherStrip`'s inputs); null on a list with no place, or no event. */
+    val weather: WeatherUi? = null,
+    /** Find a Place's page (iOS `PlaceSearch`'s observed properties). */
+    val placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    /** Whether Find on Map is offered: signed in, and the `places` function not known to be unavailable. */
+    val canFindPlace: Boolean = false,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -252,7 +270,39 @@ private data class Live(
     val event: EventReplyState,
     val linkPreviews: Map<String, LinkPreview> = emptyMap(),
     val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
+    val weather: WeatherUi? = null,
+    val placeSearch: PlaceSearch.State = PlaceSearch.State(),
 )
+
+/**
+ * What the weather strip needs of the store (iOS `WeatherStrip`'s reads of `WeatherStore.shared`, ViewsWeatherStrip.swift:
+ * 31-47): the [request] for the list's place and trip, the [forecast] held for it, [today] in the place's zone, Apple's
+ * mark for each appearance once loaded, and whether Settings ▸ Temperature reads Fahrenheit.
+ */
+public class WeatherUi(
+    public val request: WeatherRequest,
+    public val placeName: String,
+    public val forecast: WeatherForecast?,
+    public val today: String,
+    public val lightMark: ByteArray?,
+    public val darkMark: ByteArray?,
+    public val fahrenheit: Boolean,
+) {
+    /** The mark for this appearance. */
+    public fun mark(dark: Boolean): ByteArray? = if (dark) darkMark else lightMark
+
+    override fun equals(other: Any?): Boolean =
+        other is WeatherUi &&
+            request == other.request &&
+            placeName == other.placeName &&
+            forecast == other.forecast &&
+            today == other.today &&
+            lightMark.contentEquals(other.lightMark) &&
+            darkMark.contentEquals(other.darkMark) &&
+            fahrenheit == other.fahrenheit
+
+    override fun hashCode(): Int = request.hashCode() * 31 + (forecast?.hashCode() ?: 0)
+}
 
 /** The event's replies as last read or shown, and whether the user's last reply failed. */
 private data class EventReplyState(
@@ -322,6 +372,8 @@ public class ListDetailViewModel
         private val customItems: UserCustomItemStore,
         private val receipts: ReceiptSuggestionStore,
         private val linkPreviews: LinkPreviews,
+        private val weather: WeatherStore,
+        private val places: PlaceSearch,
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
         speech: SpeechRecognition,
@@ -352,6 +404,48 @@ public class ListDetailViewModel
 
         /** The chips loaded once for this screen, and the ones retired since (lowercased). */
         private val chipPool = MutableStateFlow<List<QuickAddChip>>(emptyList())
+
+        /** What the pool is built from, read once; it is rebuilt when the forecast's items change (iOS `rebuildChips`). */
+        private class ChipInputs(
+            val listType: ListType,
+            val items: List<ListItem>,
+            val learned: List<UserCustomItem>,
+            val history: List<PurchaseRecord>,
+        )
+
+        private val chipInputs = MutableStateFlow<ChipInputs?>(null)
+
+        /** The list's weather request (iOS `WeatherRequest.forList`), null without a place and an event. */
+        private val weatherRequest: Flow<WeatherRequest?> =
+            list.map { stored -> stored?.list?.let { WeatherRequest.forList(it, clock.instant(), clock.zone) } }.distinctUntilChanged()
+
+        private val weatherUi: Flow<WeatherUi?> =
+            combine(
+                list.map { it?.list }.distinctUntilChanged(),
+                weatherRequest,
+                weather.replies,
+                weather.marks,
+                settings.flow(AppSetting.TEMPERATURE_UNIT),
+            ) { current, request, _, _, unit ->
+                if (current == null || request == null) return@combine null
+                val forecast = weather.forecast(request)
+                val attribution = forecast?.attribution
+                WeatherUi(
+                    request,
+                    EventPlace.effective(current)?.name.orEmpty(),
+                    forecast,
+                    weather.today(request),
+                    attribution?.let { weather.mark(it, dark = false) },
+                    attribution?.let { weather.mark(it, dark = true) },
+                    unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                )
+            }.distinctUntilChanged()
+
+        /** A packing list with weather: its forecast items (iOS `PackingWeather.suggestions(for:)`), else null. */
+        private val seasonalOverride: Flow<List<SuggestionBankItem>?> =
+            combine(list.map { it?.list?.listType }.distinctUntilChanged(), weatherUi) { type, ui ->
+                type?.let { PackingWeather.suggestions(it, ui?.forecast?.days) }
+            }.distinctUntilChanged()
         private val usedChips = MutableStateFlow<Set<String>>(emptySet())
         private val panel = MutableStateFlow(Panel())
 
@@ -438,8 +532,14 @@ public class ListDetailViewModel
             viewModelScope.launch {
                 val first = list.filterNotNull().first().list ?: return@launch
                 val history = if (first.listType == ListType.GROCERY) purchases.all() else emptyList()
-                chipPool.value =
-                    AddPanel.chipPool(first.listType, store.items(first.key), customItems.forListType(first.listType), history, month())
+                chipInputs.value = ChipInputs(first.listType, store.items(first.key), customItems.forListType(first.listType), history)
+            }
+            // A packing list's forecast items stand in for the month's seasonal ones, in the chips and the More sheet (iOS
+            // `weatherChipOverride`, `.onChange(of: weatherChipOverride?.map(\.name))`, ViewsListDetailView.swift).
+            viewModelScope.launch {
+                combine(chipInputs.filterNotNull(), seasonalOverride) { inputs, override ->
+                    AddPanel.chipPool(inputs.listType, inputs.items, inputs.learned, inputs.history, month(), override)
+                }.collect { chipPool.value = it }
             }
             // The cached icons of the links on the list (iOS `.task(id: Set(list.items.compactMap(\.link)))`,
             // ViewsListDetailView.swift:442-444): read from disk, never the network.
@@ -485,7 +585,11 @@ public class ListDetailViewModel
                     ),
                     linkPreviews.previews,
                     settings.flow(AppSetting.CROSS_OUT_GESTURE),
-                ) { live, previews, gesture -> live.copy(linkPreviews = previews, crossOutGesture = gesture) },
+                    weatherUi,
+                    places.state,
+                ) { live, previews, gesture, forecast, place ->
+                    live.copy(linkPreviews = previews, crossOutGesture = gesture, weather = forecast, placeSearch = place)
+                },
             ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
                 val pending = read.pending
@@ -523,6 +627,9 @@ public class ListDetailViewModel
                     eventReplyFailed = live.event.failed,
                     linkPreviews = live.linkPreviews,
                     crossOutGesture = live.crossOutGesture,
+                    weather = live.weather,
+                    placeSearch = live.placeSearch,
+                    canFindPlace = places.isAvailable,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 
@@ -592,8 +699,11 @@ public class ListDetailViewModel
                 .map { it?.list?.listType }
                 .distinctUntilChanged()
                 .flatMapLatest { type ->
-                    type?.let { customItems.observeForListType(it).map { learned -> SuggestionBank.allItems(type, learned, month()) } }
-                        ?: flowOf(emptyList())
+                    type?.let {
+                        combine(customItems.observeForListType(it), seasonalOverride) { learned, override ->
+                            SuggestionBank.allItems(type, learned, month(), override)
+                        }
+                    } ?: flowOf(emptyList())
                 }
 
         public val addPanel: StateFlow<AddPanelState> =
@@ -867,8 +977,33 @@ public class ListDetailViewModel
         public fun saveEvent(form: EventForm) {
             val list = currentList?.takeIf { !it.isSharedViewer } ?: return
             val details = form.changes(list) ?: return
-            work.launch { repository.setEvent(list, details.date, details.place) }
+            work.launch { repository.setEvent(list, details.date, details.end, details.place, details.structured) }
         }
+
+        // Places and weather (holiday plan M4; iOS `PlaceSearchView`, `WeatherStrip` and `WeatherDaySheet`)
+
+        /** Find a Place's text changed (iOS `search.query`): searched after the pause, through `places`. */
+        public fun placeQuery(text: String) {
+            places.setQuery(text)
+        }
+
+        /** The tapped suggestion's place, or null (the page says why); iOS `search.resolve`. */
+        public suspend fun resolvePlace(suggestion: PlaceSearch.Suggestion): Place? = places.resolve(suggestion)
+
+        /** The strip (or its hidden loader) is on screen for [request] in this appearance: the forecast, then Apple's mark. */
+        public suspend fun loadWeather(
+            request: WeatherRequest,
+            dark: Boolean,
+        ) {
+            weather.load(request)
+            weather.forecast(request)?.attribution?.let { weather.loadMark(it, dark) }
+        }
+
+        /** One forecast day's hours for the day sheet, or null when they can't be had now. */
+        public suspend fun weatherHours(
+            request: WeatherRequest,
+            date: String,
+        ): List<WeatherHour>? = weather.hours(request, date)
 
         /**
          * "Your reply" on a shared list (iOS `reply(_:)`): shown at once, then sent; if it couldn't be saved the user's

@@ -65,6 +65,7 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
@@ -83,12 +84,16 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
+import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.platform.AskForNotifications
 import com.mwbm.clearlist.core.platform.ListenForShakes
+import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
 import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
@@ -173,6 +178,18 @@ public class ListDetailActions(
     public val replyToEvent: (RsvpStatus?) -> Unit = {},
     /** "Open in Maps": the place, in a maps app. */
     public val openMaps: (place: String) -> Unit = {},
+    /** "Open in Maps" for a place picked on the map: its coordinate and name. */
+    public val openPlaceInMaps: (Place) -> Unit = {},
+    /** Find a Place's text changed: searched after the pause. */
+    public val placeQuery: (String) -> Unit = {},
+    /** A suggestion tapped in Find a Place: the place it resolves to, or null. */
+    public val resolvePlace: suspend (PlaceSearch.Suggestion) -> Place? = { null },
+    /** The weather strip is on screen for this request in this appearance (true: dark): the forecast, then Apple's mark. */
+    public val loadWeather: suspend (WeatherRequest, Boolean) -> Unit = { _, _ -> },
+    /** One forecast day's hours for the day sheet. */
+    public val weatherHours: suspend (WeatherRequest, String) -> List<WeatherHour>? = { _, _ -> null },
+    /** "Other data sources": Apple's legal page (https only). */
+    public val openLink: (String) -> Unit = {},
     /** More ▸ "Activity" on a shared list: the activity feed. */
     public val onOpenActivity: (() -> Unit)? = null,
     /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
@@ -337,6 +354,12 @@ public fun ListDetailScreen(
                 saveEvent = viewModel::saveEvent,
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
+                openPlaceInMaps = { place -> context.openPlaceInMaps(place) },
+                placeQuery = viewModel::placeQuery,
+                resolvePlace = viewModel::resolvePlace,
+                loadWeather = viewModel::loadWeather,
+                weatherHours = viewModel::weatherHours,
+                openLink = { url -> context.openLink(url) },
                 onVoiceInput = viewModel::toggleDictation,
                 shaken = viewModel::shaken,
                 addShakeSuggestion = viewModel::addShakeSuggestion,
@@ -442,6 +465,10 @@ internal fun ListDetailScreen(
     initialShareOut: ShareOutChoices? = null,
     /** The Event sheet open at once, at this detent. */
     initialEventSheet: SheetDetent? = null,
+    /** The Event sheet opens on Find a Place. */
+    initialPlaceSearch: Boolean = false,
+    /** The day sheet of this weather date opens at once. */
+    initialWeatherDay: String? = null,
     /** "Microphone Access Required" up at once. */
     initialMicAlert: Boolean = false,
     /** Schedule & Reminders open at once. */
@@ -469,6 +496,8 @@ internal fun ListDetailScreen(
     var sharingOut by remember { mutableStateOf(initialShareOut) }
     // The event card's tap, or More ▸ Add Event Details / Event Details (iOS `showEventSheet`).
     var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
+    // The weather day whose sheet is open (iOS `weatherDay`), by its date.
+    var weatherDay by rememberSaveable { mutableStateOf<String?>(initialWeatherDay) }
     // More ▸ Schedule & Reminders (iOS `showScheduleSheet`).
     var showingSchedule by rememberSaveable { mutableStateOf(initialSchedule) }
     // More ▸ Icon & Colour (iOS `showLookSheet`).
@@ -535,6 +564,7 @@ internal fun ListDetailScreen(
             sheet != null ||
             sharingOut != null ||
             showingEvent ||
+            weatherDay != null ||
             showingSchedule ||
             showingLook ||
             askingBudget ||
@@ -586,6 +616,12 @@ internal fun ListDetailScreen(
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
             if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
+            // The weather under the event card (iOS `WeatherStrip`, ViewsListDetailView.swift:423-425).
+            state.weather?.let { weather ->
+                WeatherStrip(weather, listAccent(content.list), tokens.darkMode, actions.loadWeather, actions.openLink) {
+                    weatherDay = it.date
+                }
+            }
             if (content.showsPeopleFilter) PeopleFilterBar(content, actions.setFilter)
             val body: @Composable (Modifier) -> Unit = { bodyModifier ->
                 if (content.isEmpty) {
@@ -663,6 +699,21 @@ internal fun ListDetailScreen(
                 actions,
                 onDismiss = { showingEvent = false },
                 initialDetent = initialEventSheet ?: SheetDetent.Medium,
+                placeSearch = state.placeSearch,
+                canFindPlace = state.canFindPlace,
+                initialPlaceSearch = initialPlaceSearch,
+            )
+        }
+        val weather = state.weather
+        val pickedDay = weather?.forecast?.days?.firstOrNull { it.date == weatherDay }
+        if (weather != null && pickedDay != null) {
+            WeatherDaySheet(
+                pickedDay,
+                weather,
+                tokens.darkMode,
+                actions.weatherHours,
+                actions.openLink,
+                onDismiss = { weatherDay = null },
             )
         }
         if (showingSchedule) {

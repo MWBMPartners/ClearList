@@ -158,6 +158,12 @@ internal fun CreditsPage(
                             line(R.string.credits_ocr),
                             line(R.string.credits_voice),
                             line(R.string.credits_live_updates),
+                            line(R.string.credits_weather),
+                            { position ->
+                                FormRow(position, Modifier.testTag("credits-timezone")) {
+                                    BasicText(stringResource(R.string.credits_timezone), style = formBody(text))
+                                }
+                            },
                         ),
                     ),
                     FormSection(

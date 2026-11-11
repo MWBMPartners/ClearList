@@ -39,6 +39,8 @@ class EventSourcesTest {
 
     private val sheet = "ViewsListEventSheet.swift"
     private val screen = "ViewsListDetailView.swift"
+    private val search = "ViewsPlaceSearchView.swift"
+    private val weather = "ViewsWeatherStrip.swift"
 
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =
@@ -68,6 +70,53 @@ class EventSourcesTest {
                 "Couldn't save your reply. Check your connection.",
             ),
             listOf("event_remove", sheet, "Button(\"Remove Event Details\", role: .destructive)", "Remove Event Details"),
+            // M4 (3029dfd2): the end, and the structured place.
+            listOf("event_end_date", sheet, "Toggle(\"End Date\", isOn: \$hasEnd)", "End Date"),
+            listOf("event_ends", sheet, "DatePicker(\"Ends\", selection: \$endDate, in: EventRangeInput.endRange(start: date))", "Ends"),
+            listOf("event_find_on_map", sheet, "Label(\"Find on Map\", systemImage: \"magnifyingglass\")", "Find on Map"),
+            listOf("event_remove_place", sheet, "Button(\"Remove Place\", role: .destructive)", "Remove Place"),
+            listOf("event_place_hint", sheet, ".accessibilityHint(\"Changes the place\")", "change the place"),
+            listOf("place_search_title", search, ".navigationTitle(\"Find a Place\")", "Find a Place"),
+            listOf("place_search_prompt", search, "prompt: \"Search for a place\")", "Search for a place"),
+            listOf(
+                "place_search_error",
+                search,
+                "Text(\"Place search isn't available right now.\")",
+                "Place search isn't available right now.",
+            ),
+            listOf("place_search_empty", search, "Text(\"No places found\")", "No places found"),
+            listOf(
+                "place_resolve_failed",
+                search,
+                "Text(\"Couldn't find that place. Try another.\")",
+                "Couldn't find that place. Try another.",
+            ),
+            listOf("weather_strip_label", weather, ".accessibilityLabel(\"Weather for \\(placeName)\")", "Weather for %1\$s"),
+            listOf("weather_typical", weather, "Text(\"Typical\")", "Typical"),
+            listOf("weather_day_hint", weather, ".accessibilityHint(\"Shows the day's weather\")", "show the day's weather"),
+            listOf("weather_other_sources", weather, "Text(\"Other data sources\")", "Other data sources"),
+            listOf(
+                "weather_attribution_label",
+                weather,
+                ".accessibilityLabel(\"\\(attribution.serviceName). Other data sources\")",
+                "%1\$s. Other data sources",
+            ),
+            listOf("weather_rain_percent", weather, "Text(\"\\(day.precipChance)%\")", "%1\$d%%"),
+            listOf("weather_rain_chance", weather, "Text(\"\\(day.precipChance)% chance of rain\")", "%1\$s chance of rain"),
+            listOf("weather_hourly", weather, "Section(\"Hourly\")", "Hourly"),
+            listOf(
+                "weather_hours_unavailable",
+                weather,
+                "Text(\"Hourly forecast isn't available for this day yet.\")",
+                "Hourly forecast isn't available for this day yet.",
+            ),
+            listOf(
+                "weather_typical_note",
+                weather,
+                "Text(\"Typical for this time of year, from the same dates in the last \\(day.samples ?? 3) years.\")",
+                "Typical for this time of year, from the same dates in the last %1\$d years.",
+            ),
+            listOf("weather_high_low", weather, "\"High \\(TemperatureText.degrees(day.highC", "High %1\$s · Low %2\$s"),
         )
 
     @Test
@@ -83,7 +132,135 @@ class EventSourcesTest {
         val source = swift(sheet)
         // Done trims spaces and line breaks and cuts to the display-name bound; Open in Maps shows past spaces alone.
         assertTrue("ServerBounds.text(trimmed, limit: ServerBounds.displayNameLength)" in source)
-        assertTrue("!place.trimmingCharacters(in: .whitespaces).isEmpty" in source)
+        assertTrue("guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }" in source)
         assertTrue("let trimmed = place.trimmingCharacters(in: .whitespacesAndNewlines)" in source)
+    }
+
+    /** `EventForm.changes` is iOS's `save()` (ViewsListEventSheet.swift:469-483), line for line. */
+    @Test
+    fun `Done saves what the iOS save() saves`() {
+        val source = swift(sheet).substringAfter("private func save()").substringBefore("private func reply")
+        for (line in listOf(
+            "guard canEdit, ListViewSafety.isAvailable(list, in: modelContext) else { return }",
+            "let newDate = hasDate ? date : nil",
+            "let newEnd = newDate.flatMap { start in hasEnd ? max(endDate, start) : nil }",
+            "let newPlace = ServerBounds.place(pickedPlace)",
+            "let newText = newPlace?.name ?? (trimmed.isEmpty ? nil : ServerBounds.text(trimmed, limit: ServerBounds.displayNameLength))",
+            "guard newDate != list.eventDate || newEnd != list.eventEndDate || newText != list.eventPlace",
+            "|| newPlace != list.place else { return }",
+            "list.eventDate = newDate",
+            "list.eventEndDate = newEnd",
+            "list.eventPlace = newText",
+            "list.place = newPlace",
+            "list.markAsUpdated()",
+        )) {
+            assertTrue(line, line in source)
+        }
+        // The sheet opens on the effective end and place, a week (a trip) or three hours for a new end, and keeps the
+        // pick when it comes back from Find a Place.
+        val opened = swift(sheet).substringAfter(".onAppear {").substringBefore(".task { await loadReplies() }")
+        for (line in listOf(
+            "guard !loadedFields else { return }",
+            "hasEnd = list.effectiveEventEnd != nil",
+            "endDate = list.effectiveEventEnd ?? EventRange.defaultEnd(start: date, tripLike: EventRange.isTripLike(list))",
+            "pickedPlace = list.effectivePlace",
+        )) {
+            assertTrue(line, line in opened)
+        }
+        val body = swift(sheet).substringAfter("Section(\"When\")").substringBefore("whereSection")
+        assertTrue("endDate = EventRangeInput.clampedEnd(endDate, start: start)" in body)
+        assertTrue("if on && endDate < date {" in body)
+        assertTrue("endDate = EventRange.defaultEnd(start: date, tripLike: EventRange.isTripLike(list))" in body)
+        assertTrue("if canEdit && (list.eventDate != nil || list.eventPlace != nil || list.place != nil) {" in swift(sheet))
+        assertTrue("start...start.addingTimeInterval(TimeInterval(ServerBounds.maxEventSpanSeconds))" in swift(sheet))
+    }
+
+    private fun kotlinSources(): String =
+        File("src/main/kotlin")
+            .walkTopDown()
+            .filter { it.extension == "kt" }
+            .joinToString("\n") { it.readText() }
+
+    /** Every M4 accessibility identifier iOS sets is a testTag here (and the weather chips' and hours' are built the same way). */
+    @Test
+    fun `the M4 identifiers are iOS's`() {
+        val ios = swift(sheet) + swift(search) + swift(weather)
+        val android = kotlinSources()
+        val tags =
+            listOf(
+                "event-end-toggle",
+                "event-ends",
+                "event-place",
+                "event-place-remove",
+                "event-place-field",
+                "event-place-search",
+                "place-search-field",
+                "place-search-error",
+                "place-search-empty",
+                "place-search-progress",
+                "weather-strip",
+                "weather-attribution",
+                "weather-day-sheet",
+                "weather-hours-unavailable",
+            )
+        for (tag in tags) {
+            assertTrue("iOS: $tag", "accessibilityIdentifier(\"$tag\")" in ios)
+            assertTrue("Android: $tag", "\"$tag\"" in android)
+        }
+        assertTrue("accessibilityIdentifier(\"place-result-\\(suggestion.id)\")" in ios)
+        assertTrue("\"place-result-\${suggestion.id}\"" in android)
+        assertTrue("accessibilityIdentifier(\"weather-day-\\(day.date)\")" in ios)
+        assertTrue("\"weather-day-\${day.date}\"" in android)
+        assertTrue("accessibilityIdentifier(\"weather-hour-\\(WeatherText.hourID(hour.time, in: zone))\")" in ios)
+        assertTrue("\"weather-hour-\${WeatherText.hourId(hour.time, zone)}\"" in android)
+    }
+
+    /** The strip's metrics (ViewsWeatherStrip.swift:79-134, :138-170, :194-300), as Android draws them. */
+    @Test
+    fun `the strip keeps iOS's metrics`() {
+        val ios = swift(weather)
+        for (line in listOf(
+            "@ScaledMetric(relativeTo: .caption) private var dayFont: CGFloat = 12",
+            "@ScaledMetric(relativeTo: .title3) private var symbolFont: CGFloat = 22",
+            "@ScaledMetric(relativeTo: .footnote) private var tempFont: CGFloat = 13",
+            "@ScaledMetric(relativeTo: .caption2) private var rainFont: CGFloat = 11",
+            "@ScaledMetric(relativeTo: .caption2) private var dropFont: CGFloat = 9",
+            "@ScaledMetric(relativeTo: .caption2) private var badgeFont: CGFloat = 10",
+            "@ScaledMetric(relativeTo: .body) private var minWidth: CGFloat = 64",
+            "@ScaledMetric(relativeTo: .caption2) private var markHeight: CGFloat = 14",
+            "@ScaledMetric(relativeTo: .largeTitle) private var symbolFont: CGFloat = 44",
+            "VStack(spacing: 4) {",
+            "HStack(alignment: .top, spacing: 8) {",
+            ".frame(height: symbolFont * 1.3)",
+            ".padding(.horizontal, 6)",
+            ".padding(.vertical, 2)",
+            ".padding(8)",
+            "RoundedRectangle(cornerRadius: 12, style: .continuous)",
+            "accentColor.opacity(0.10)",
+            ".easeOut(duration: 0.25)",
+            "VStack(alignment: .leading, spacing: 6) {",
+            ".padding(.top, 8)",
+            "return Image(decorative: cgImage, scale: 3)",
+            "static let timeZoneData = \"Time-zone data © OpenStreetMap contributors (ODbL)\"",
+        )) {
+            assertTrue(line, line in ios)
+        }
+        val chip = File("src/main/kotlin/com/mwbm/clearlist/feature/listdetail/WeatherStrip.kt").readText()
+        for (text in listOf(
+            "64.sp",
+            "(22 * 1.3f).sp",
+            "12f, FontWeight.SemiBold",
+            "13f, FontWeight.SemiBold",
+            "Symbol(WeatherConditions.RAIN_SYMBOL, 9f",
+            "AppFont.app(11f)",
+            "AppFont.app(10f, FontWeight.Medium)",
+            "RoundedCornerShape(12.dp)",
+            "alpha = 0.10f",
+            "STRIP_FADE_MILLIS = 250",
+            "14.sp",
+            "Symbol(symbol, 44f",
+        )) {
+            assertTrue(text, text in chip)
+        }
     }
 }

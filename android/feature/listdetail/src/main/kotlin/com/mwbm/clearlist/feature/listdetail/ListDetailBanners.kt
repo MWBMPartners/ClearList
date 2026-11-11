@@ -42,6 +42,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BudgetBanner
 import com.mwbm.clearlist.core.featureslogic.BudgetTrailing
+import com.mwbm.clearlist.core.featureslogic.EventRange
 import com.mwbm.clearlist.core.featureslogic.EventText
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.ClearList
@@ -223,7 +224,7 @@ internal fun EventCard(
                 Symbol("calendar", style.fontSize.value, colors.text)
                 // The face of that weight: a copy with another weight would keep the regular face.
                 BasicText(
-                    EventText.whenText(date, locale, zone, datePattern, use24Hour),
+                    EventText.range(date, EventRange.effectiveEnd(list), locale, zone, datePattern, use24Hour),
                     style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = colors.text),
                 )
             }

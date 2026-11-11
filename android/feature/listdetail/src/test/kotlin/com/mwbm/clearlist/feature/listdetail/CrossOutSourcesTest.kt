@@ -98,9 +98,9 @@ class CrossOutSourcesTest {
     @Test
     fun `the cross out identifier, symbols and values are iOS's`() {
         assertTrue("accessibilityIdentifier(\"cross-out-gesture\")" in swift(settings))
-        assertTrue(
-            "testTag = \"cross-out-gesture\"" in kotlin("feature/settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/Controls.kt"),
-        )
+        // The picker row tags itself with the identifier it is given (the Temperature row shares it, M4).
+        val controls = kotlin("feature/settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/Controls.kt")
+        assertTrue("MenuPickerRow(position, title, \"cross-out-gesture\"" in controls && "testTag = tag" in controls)
         // The menu's symbols, in the menu's order: details, collected, cross out, link, who's getting it, delete.
         val menu = swift(list).substringAfter(".contextMenu {").substringBefore("// MARK: Toolbar")
         val order =

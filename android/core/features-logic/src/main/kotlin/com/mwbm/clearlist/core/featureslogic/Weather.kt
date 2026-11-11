@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.WeatherCategory
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherForecast
+import com.mwbm.clearlist.core.model.WeatherHour
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -204,6 +205,38 @@ public object WeatherText {
     ): String {
         val date = LocalDay.parse(day) ?: return day
         return DateTimeFormatter.ofPattern(pattern, locale).format(date)
+    }
+}
+
+/**
+ * The day sheet's sentences, pure so tests pin them (iOS `WeatherSheetText`, ViewsWeatherStrip.swift:304-317). English,
+ * like [WeatherText.dayLabel].
+ */
+public object WeatherSheetText {
+    /** "High 18° · Low 11°". */
+    public fun highLow(
+        day: WeatherDay,
+        fahrenheit: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): String =
+        "High ${TemperatureText.degrees(day.highC, fahrenheit, locale)} · Low ${TemperatureText.degrees(day.lowC, fahrenheit, locale)}"
+
+    /** An hourly row read aloud: "14:00, Partly Cloudy, 15°, 40% chance of rain". */
+    public fun hourLabel(
+        hour: WeatherHour,
+        zone: ZoneId,
+        fahrenheit: Boolean,
+        locale: Locale = Locale.getDefault(),
+        use24Hour: Boolean? = null,
+    ): String {
+        val parts =
+            mutableListOf(
+                WeatherText.hour(hour.time, zone, locale, use24Hour),
+                WeatherConditions.name(hour.condition),
+                TemperatureText.degrees(hour.tempC, fahrenheit, locale),
+            )
+        if (WeatherText.showsRain(hour.precipChance)) parts += "${hour.precipChance}% chance of rain"
+        return parts.joinToString(", ")
     }
 }
 

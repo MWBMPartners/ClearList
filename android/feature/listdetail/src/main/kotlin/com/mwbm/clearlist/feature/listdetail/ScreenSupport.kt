@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
@@ -7,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -96,3 +98,9 @@ internal val LocalNow: ProvidableCompositionLocal<() -> Instant> = staticComposi
 
 /** The zone due dates are read in ("Due today, 18:00"): the device's; fixed in screenshots. */
 internal val LocalZone: ProvidableCompositionLocal<() -> ZoneId> = staticCompositionLocalOf { ZoneId::systemDefault }
+
+/** A tap that does nothing while [disabled] (iOS `.disabled`), as a button for TalkBack. */
+internal fun Modifier.clickableUnless(
+    disabled: Boolean,
+    onClick: () -> Unit,
+): Modifier = clickable(enabled = !disabled, role = Role.Button, onClick = onClick)

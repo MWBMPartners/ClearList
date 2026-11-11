@@ -22,11 +22,18 @@ class EventDetailsTest {
 
     @Test
     fun `the sheet opens on the list's event, or 7 pm today for a new one`() {
-        assertEquals(EventForm(false, Instant.parse("2026-10-29T19:00:00Z"), ""), EventForm.of(ClearList(name = "Plain"), now, london))
+        // A new end defaults to three hours (a week on a trip, EventRangeTest).
+        assertEquals(
+            EventForm(false, Instant.parse("2026-10-29T19:00:00Z"), "", end = Instant.parse("2026-10-29T22:00:00Z")),
+            EventForm.of(ClearList(name = "Plain"), now, london),
+        )
         val evening = Instant.parse("2026-10-29T20:00:00Z")
         assertEquals(Instant.parse("2026-10-30T19:00:00Z"), EventForm.of(ClearList(), evening, london).date)
         val planned = ClearList(eventDate = party, eventPlace = "Southbank Centre")
-        assertEquals(EventForm(true, party, "Southbank Centre"), EventForm.of(planned, now, london))
+        assertEquals(
+            EventForm(true, party, "Southbank Centre", end = party.plusSeconds(3 * 3_600)),
+            EventForm.of(planned, now, london),
+        )
         // A place with no date opens with the switch off.
         assertFalse(EventForm.of(ClearList(eventPlace = "Home"), now, london).hasDate)
     }

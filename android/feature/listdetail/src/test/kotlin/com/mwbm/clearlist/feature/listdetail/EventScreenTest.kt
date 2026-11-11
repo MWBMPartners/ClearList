@@ -179,10 +179,15 @@ class EventScreenTest {
         compose.onNodeWithText("19:00").assert(role(Role.Button))
 
         placeField.performTextReplacement("Southbank Centre")
-        compose.onNodeWithText("Open in Maps").performClick()
+        // Find on Map (M4) pushes Open in Maps below the medium detent: scrolled to, as a finger would.
+        compose.onNodeWithText("Open in Maps").performScrollTo().performClick()
         compose.onNodeWithText("Done").performClick()
         assertEquals(listOf("shown", "maps Southbank Centre", "save"), calls)
-        assertEquals(EventForm(true, Instant.parse("2026-10-28T19:00:00Z"), "Southbank Centre"), saved.single())
+        // The end waits at three hours after the start, off.
+        assertEquals(
+            EventForm(true, Instant.parse("2026-10-28T19:00:00Z"), "Southbank Centre", end = Instant.parse("2026-10-28T22:00:00Z")),
+            saved.single(),
+        )
         compose.waitUntil(5_000) { !shows("When") }
     }
 
@@ -197,7 +202,7 @@ class EventScreenTest {
             .performScrollTo()
             .assert(role(Role.Button))
             .performClick()
-        assertEquals(EventForm(false, Gallery.EVENT, ""), saved.single())
+        assertEquals(EventForm(false, Gallery.EVENT, "", end = Gallery.EVENT.plusSeconds(3 * 3_600)), saved.single())
         compose.waitUntil(5_000) { !shows("When") }
     }
 

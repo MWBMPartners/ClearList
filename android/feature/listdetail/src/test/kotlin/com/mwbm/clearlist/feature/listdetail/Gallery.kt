@@ -412,6 +412,8 @@ object Gallery {
             itemIdsWithPhotos = emptySet(),
             currencyCode = "GBP",
             rememberedEmoji = remembered,
+            // Signed in, as the iOS captures are: the Where section offers Find on Map.
+            canFindPlace = true,
         )
 }
 

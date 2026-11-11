@@ -415,7 +415,7 @@ private fun aiSection(
     )
 }
 
-// Travel (:697-733)
+// Travel (:697-742)
 
 @Composable
 private fun travelSection(
@@ -443,6 +443,7 @@ private fun travelSection(
                     enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
                 )
             },
+            { position -> TemperatureUnitPicker(position, state.temperatureUnit, actions.setTemperatureUnit) },
         ),
         headerSymbol = "airplane",
         footer = stringResource(R.string.settings_travel_footer),

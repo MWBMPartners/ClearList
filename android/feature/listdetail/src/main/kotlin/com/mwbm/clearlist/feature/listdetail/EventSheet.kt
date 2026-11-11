@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -49,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,10 +67,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -75,6 +82,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
@@ -91,6 +99,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -98,9 +107,13 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.EventPlaceLink
+import com.mwbm.clearlist.core.featureslogic.EventRange
+import com.mwbm.clearlist.core.featureslogic.EventRangeInput
 import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -127,6 +140,9 @@ internal fun EventSheet(
     actions: ListDetailActions,
     onDismiss: () -> Unit,
     initialDetent: SheetDetent = SheetDetent.Medium,
+    placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    canFindPlace: Boolean = false,
+    initialPlaceSearch: Boolean = false,
 ) {
     val zone = LocalZone.current()
     val now = LocalNow.current()
@@ -137,7 +153,12 @@ internal fun EventSheet(
     var hasDate by rememberSaveable { mutableStateOf(opened.hasDate) }
     var dateMillis by rememberSaveable { mutableLongStateOf(opened.date.toEpochMilli()) }
     var place by rememberSaveable { mutableStateOf(opened.place) }
-    val form = EventForm(hasDate, Instant.ofEpochMilli(dateMillis), place)
+    var hasEnd by rememberSaveable { mutableStateOf(opened.hasEnd) }
+    var endMillis by rememberSaveable { mutableLongStateOf(opened.end.toEpochMilli()) }
+    var picked by rememberSaveable(stateSaver = PlaceSaver) { mutableStateOf(opened.picked) }
+    // Find a Place is a page of the sheet (iOS pushes it); coming back keeps what was picked (`loadedFields`).
+    var searching by rememberSaveable { mutableStateOf(initialPlaceSearch) }
+    val form = EventForm(hasDate, Instant.ofEpochMilli(dateMillis), place, hasEnd, Instant.ofEpochMilli(endMillis), picked)
     val canEdit = !list.isSharedViewer
 
     val sheet = rememberClearlistSheetState(EVENT_DETENTS, initialDetent)
@@ -156,43 +177,77 @@ internal fun EventSheet(
         // However it closes (Done, a drag, Back), the keyboard goes with it: the place field leaves with the sheet.
         val keyboard = LocalSoftwareKeyboardController.current
         DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
-        Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-            SheetBar(title, height = FORM_BAR_HEIGHT, centre = FORM_BAR_CENTRE, trailing = {
-                SheetButton(stringResource(R.string.list_done), appText(17f, colors.text, FontWeight.SemiBold)) {
-                    save(form)
-                    close()
-                }
-            })
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()) {
-                FormSections(
-                    eventSections(
-                        list,
-                        form,
-                        canEdit,
-                        people,
-                        replies,
-                        replyFailed,
-                        zone,
-                        onDateToggled = { hasDate = it },
-                        onDateChanged = { dateMillis = it.date.toEpochMilli() },
-                        onPlaceChanged = { place = it },
-                        onOpenMaps = actions.openMaps,
-                        onReply = actions.replyToEvent,
-                        onRemove = {
-                            val removed = form.removed()
-                            hasDate = removed.hasDate
-                            place = removed.place
-                            save(removed)
-                            close()
-                        },
-                    ),
-                )
-                Spacer(Modifier.height(32.dp))
-                val inPlace = LocalSheetsInPlace.current
-                if (inPlace != null) {
-                    Spacer(Modifier.height(inPlace.bottomInset))
-                } else {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        BackHandler(enabled = searching) { searching = false }
+        if (searching) {
+            PlaceSearchPage(
+                placeSearch,
+                initialQuery = form.picked?.name ?: form.place,
+                onQuery = actions.placeQuery,
+                onResolve = actions.resolvePlace,
+                onPicked = { found ->
+                    picked = found
+                    place = found.name
+                    searching = false
+                },
+                onBack = { searching = false },
+            )
+        } else {
+            Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
+                SheetBar(title, height = FORM_BAR_HEIGHT, centre = FORM_BAR_CENTRE, trailing = {
+                    SheetButton(stringResource(R.string.list_done), appText(17f, colors.text, FontWeight.SemiBold)) {
+                        save(form)
+                        close()
+                    }
+                })
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()) {
+                    FormSections(
+                        eventSections(
+                            list,
+                            form,
+                            canEdit,
+                            canFindPlace,
+                            people,
+                            replies,
+                            replyFailed,
+                            zone,
+                            onDateToggled = { hasDate = it },
+                            onDateChanged = {
+                                dateMillis = it.date.toEpochMilli()
+                                endMillis = it.end.toEpochMilli()
+                            },
+                            onEndToggled = {
+                                val changed = form.withEnd(it, EventRange.isTripLike(list), zone)
+                                hasEnd = changed.hasEnd
+                                endMillis = changed.end.toEpochMilli()
+                            },
+                            onEndChanged = { endMillis = it.end.toEpochMilli() },
+                            onPlaceChanged = { place = it },
+                            onFindPlace = { searching = true },
+                            onRemovePlace = {
+                                picked = null
+                                place = ""
+                            },
+                            onOpenMaps = actions.openMaps,
+                            onOpenPlace = actions.openPlaceInMaps,
+                            onReply = actions.replyToEvent,
+                            onRemove = {
+                                val removed = form.removed()
+                                hasDate = removed.hasDate
+                                hasEnd = removed.hasEnd
+                                picked = removed.picked
+                                place = removed.place
+                                save(removed)
+                                close()
+                            },
+                        ),
+                    )
+                    Spacer(Modifier.height(32.dp))
+                    val inPlace = LocalSheetsInPlace.current
+                    if (inPlace != null) {
+                        Spacer(Modifier.height(inPlace.bottomInset))
+                    } else {
+                        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                    }
                 }
             }
         }
@@ -205,19 +260,25 @@ private fun eventSections(
     list: ClearList,
     form: EventForm,
     canEdit: Boolean,
+    canFindPlace: Boolean,
     people: List<AssignablePerson>,
     replies: Map<String, String>,
     replyFailed: Boolean,
     zone: ZoneId,
     onDateToggled: (Boolean) -> Unit,
     onDateChanged: (EventForm) -> Unit,
+    onEndToggled: (Boolean) -> Unit,
+    onEndChanged: (EventForm) -> Unit,
     onPlaceChanged: (String) -> Unit,
+    onFindPlace: () -> Unit,
+    onRemovePlace: () -> Unit,
     onOpenMaps: (String) -> Unit,
+    onOpenPlace: (Place) -> Unit,
     onReply: (RsvpStatus?) -> Unit,
     onRemove: () -> Unit,
 ): List<FormSection> {
     val dateAndTime = stringResource(R.string.event_date_and_time)
-    val openInMaps = stringResource(R.string.event_open_in_maps)
+    val endDate = stringResource(R.string.event_end_date)
     val remove = stringResource(R.string.event_remove)
     val red = ClearlistTheme.tokens.system.red
     return buildList {
@@ -228,19 +289,53 @@ private fun eventSections(
                     add { position ->
                         FormToggleRow(position, dateAndTime, form.hasDate, onDateToggled, enabled = canEdit)
                     }
-                    if (form.hasDate) add { position -> StartsRow(position, form, canEdit, zone, onDateChanged) }
+                    if (form.hasDate) {
+                        add { position ->
+                            DateTimeRow(
+                                position,
+                                stringResource(R.string.event_starts),
+                                form.date,
+                                canEdit,
+                                zone,
+                                onDay = { onDateChanged(form.on(it, zone)) },
+                                onTime = { hour, minute -> onDateChanged(form.at(hour, minute, zone)) },
+                            )
+                        }
+                        add { position ->
+                            FormToggleRow(
+                                position,
+                                endDate,
+                                form.hasEnd,
+                                onEndToggled,
+                                Modifier.testTag("event-end-toggle"),
+                                enabled = canEdit,
+                            )
+                        }
+                        if (form.hasEnd) {
+                            add { position ->
+                                // The end can't be before the start or more than 366 days after it (`EventRangeInput.endRange`).
+                                val range = EventRangeInput.endRange(form.date)
+                                DateTimeRow(
+                                    position,
+                                    stringResource(R.string.event_ends),
+                                    form.end,
+                                    canEdit,
+                                    zone,
+                                    onDay = { onEndChanged(form.endOn(it, zone)) },
+                                    onTime = { hour, minute -> onEndChanged(form.endAt(hour, minute, zone)) },
+                                    selectable = range.start.atZone(zone).toLocalDate()..range.endInclusive.atZone(zone).toLocalDate(),
+                                    modifier = Modifier.testTag("event-ends"),
+                                )
+                            }
+                        }
+                    }
                 },
             ),
         )
         add(
             FormSection(
                 stringResource(R.string.event_where),
-                buildList {
-                    add { position -> PlaceRow(position, form.place, canEdit, onPlaceChanged) }
-                    form.mapsQuery?.let { query ->
-                        add { position -> FormActionRow(position, openInMaps, onClick = { onOpenMaps(query) }, symbol = "map") }
-                    }
-                },
+                whereRows(form, canEdit, canFindPlace, onPlaceChanged, onFindPlace, onRemovePlace, onOpenMaps, onOpenPlace),
             ),
         )
         if (list.isSharedRemotely) {
@@ -264,38 +359,140 @@ private fun eventSections(
 }
 
 /**
- * "Starts" (iOS `DatePicker("Starts", selection: $date)`, compact): the date ("1 Nov 2026") and the time ("19:00") in
- * the capsules of iOS 26's compact picker, as Item Details' "Due by" draws them, each opening Android's picker.
+ * The Where rows (iOS `whereSection`, ViewsListEventSheet.swift:374-432). A place picked on the map is a row (its name
+ * and address, `event-place`, "Changes the place") with Open in Maps and Remove Place (`event-place-remove`); a place
+ * typed by hand keeps its text field (`event-place-field`), with Find on Map (`event-place-search`, only where place
+ * search is offered) to upgrade it, and Open in Maps once there's text.
  */
 @Composable
-private fun StartsRow(
-    position: FormRowPosition,
+private fun whereRows(
     form: EventForm,
+    canEdit: Boolean,
+    canFindPlace: Boolean,
+    onPlaceChanged: (String) -> Unit,
+    onFindPlace: () -> Unit,
+    onRemovePlace: () -> Unit,
+    onOpenMaps: (String) -> Unit,
+    onOpenPlace: (Place) -> Unit,
+): List<@Composable (FormRowPosition) -> Unit> {
+    val openInMaps = stringResource(R.string.event_open_in_maps)
+    val picked = form.picked
+    return buildList {
+        if (picked != null) {
+            add { position -> PickedPlaceRow(position, picked, canEdit, onFindPlace) }
+            add { position -> FormActionRow(position, openInMaps, onClick = { onOpenPlace(picked) }, symbol = "map") }
+            if (canEdit) {
+                add { position ->
+                    FormActionRow(
+                        position,
+                        stringResource(R.string.event_remove_place),
+                        onClick = onRemovePlace,
+                        modifier = Modifier.testTag("event-place-remove"),
+                    )
+                }
+            }
+        } else {
+            add { position -> PlaceRow(position, form.place, canEdit, onPlaceChanged) }
+            if (canEdit && canFindPlace) {
+                add { position ->
+                    FormActionRow(
+                        position,
+                        stringResource(R.string.event_find_on_map),
+                        onClick = onFindPlace,
+                        modifier = Modifier.testTag("event-place-search"),
+                        symbol = "magnifyingglass",
+                    )
+                }
+            }
+            form.mapsQuery?.let { query ->
+                add { position -> FormActionRow(position, openInMaps, onClick = { onOpenMaps(query) }, symbol = "map") }
+            }
+        }
+    }
+}
+
+/** The picked place's row: `mappin.and.ellipse`, the name and, under it, the address in two lines at most. */
+@Composable
+private fun PickedPlaceRow(
+    position: FormRowPosition,
+    place: Place,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val label = listOfNotNull(place.name, place.address).filter { it.isNotEmpty() }.joinToString(", ")
+    val hint = stringResource(R.string.event_place_hint)
+    FormRow(
+        position,
+        Modifier
+            .testTag("event-place")
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = hint, onClick = onOpen)
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                if (enabled) {
+                    onClick(hint) {
+                        onOpen()
+                        true
+                    }
+                }
+            },
+    ) {
+        Symbol("mappin.and.ellipse", 17f, formSecondaryText())
+        Spacer(Modifier.width(PLACE_ICON_GAP))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(place.name, style = formBody(colors.text))
+            place.address?.takeIf { it.isNotEmpty() }?.let {
+                BasicText(
+                    it,
+                    style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A date row (iOS `DatePicker`, compact): the title, then the date ("1 Nov 2026") and the time ("19:00") in the
+ * capsules of iOS 26's compact picker, as Item Details' "Due by" draws them, each opening Android's picker. [selectable]
+ * limits the days the date picker allows (the end's: the start to 366 days on).
+ */
+@Composable
+private fun DateTimeRow(
+    position: FormRowPosition,
+    title: String,
+    value: Instant,
     enabled: Boolean,
     zone: ZoneId,
-    onChange: (EventForm) -> Unit,
+    onDay: (LocalDate) -> Unit,
+    onTime: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+    selectable: ClosedRange<LocalDate>? = null,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val accent = ClearlistTheme.colors.accent
     var picking by remember { mutableStateOf<StartsPart?>(null) }
-    FormRow(position, Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA), vertical = STARTS_ROW_PADDING) {
-        BasicText(stringResource(R.string.event_starts), Modifier.weight(1f), style = formBody(ClearlistTheme.colors.text))
+    FormRow(position, modifier.alpha(if (enabled) 1f else DISABLED_ALPHA), vertical = STARTS_ROW_PADDING) {
+        BasicText(title, Modifier.weight(1f), style = formBody(ClearlistTheme.colors.text))
         Row(horizontalArrangement = Arrangement.spacedBy(PICKER_GAP), verticalAlignment = Alignment.CenterVertically) {
-            PickerCapsule(ItemDetail.dueDateText(form.date, zone, locale), enabled) { picking = StartsPart.DATE }
-            PickerCapsule(ItemDetail.dueTimeText(form.date, zone, locale, use24Hour), enabled) { picking = StartsPart.TIME }
+            PickerCapsule(ItemDetail.dueDateText(value, zone, locale), enabled) { picking = StartsPart.DATE }
+            PickerCapsule(ItemDetail.dueTimeText(value, zone, locale, use24Hour), enabled) { picking = StartsPart.TIME }
         }
     }
     when (picking) {
         StartsPart.DATE ->
-            EventDateDialog(form.date, zone, accent, onDismiss = { picking = null }) { day ->
+            EventDateDialog(value, zone, accent, onDismiss = { picking = null }, selectable = selectable) { day ->
                 picking = null
-                onChange(form.on(day, zone))
+                onDay(day)
             }
         StartsPart.TIME ->
-            EventTimeDialog(form.date, zone, accent, use24Hour, onDismiss = { picking = null }) { hour, minute ->
+            EventTimeDialog(value, zone, accent, use24Hour, onDismiss = { picking = null }) { hour, minute ->
                 picking = null
-                onChange(form.at(hour, minute, zone))
+                onTime(hour, minute)
             }
         null -> Unit
     }
@@ -325,7 +522,7 @@ internal fun PickerCapsule(
     }
 }
 
-/** Android's date picker for "Starts", in the style's accent: the day picked keeps the time. */
+/** Android's date picker for "Starts" and "Ends", in the style's accent: the day picked keeps the time. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EventDateDialog(
@@ -333,10 +530,19 @@ internal fun EventDateDialog(
     zone: ZoneId,
     accent: Color,
     onDismiss: () -> Unit,
+    selectable: ClosedRange<LocalDate>? = null,
     onPick: (LocalDate) -> Unit,
 ) {
     val day = date.atZone(zone).toLocalDate()
-    val state = rememberDatePickerState(initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val state =
+        rememberDatePickerState(
+            initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates =
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                        selectable == null || Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() in selectable
+                },
+        )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -403,7 +609,7 @@ private fun PlaceRow(
     val prompt = stringResource(R.string.event_place)
     val focus = LocalFocusManager.current
     FormRow(position) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).testTag("event-place-field"), contentAlignment = Alignment.CenterStart) {
             if (place.isEmpty()) BasicText(prompt, style = formBody(formTertiaryLabel()), maxLines = 1)
             BasicTextField(
                 place,
@@ -564,9 +770,43 @@ internal fun Context.openMaps(place: String) {
     }
 }
 
+/**
+ * "Open in Maps" for a picked place (iOS `EventPlaceLink.url(for:)`: Apple Maps at the coordinate, named): a `geo:` pin
+ * at the coordinate labelled with the name; with no maps app, Google Maps in the browser at the coordinate.
+ */
+internal fun Context.openPlaceInMaps(place: Place) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(EventPlaceLink.geoUri(place))))
+    } catch (_: ActivityNotFoundException) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(EventPlaceLink.webUri(place))))
+        } catch (_: ActivityNotFoundException) {
+            // No browser either: nothing to open it in.
+        }
+    }
+}
+
 /** Google Maps' cross-platform search link (developers.google.com/maps/documentation/urls). */
 internal const val WEB_MAPS_SEARCH: String = "https://www.google.com/maps/search/?api=1&query="
 
+/** The picked place across a configuration change: its six fields in a list. */
+private val PlaceSaver: Saver<Place?, Any> =
+    Saver(
+        save = { place -> place?.let { listOf(it.name, it.address, it.latitude, it.longitude, it.appleMapsId, it.timeZoneId) } },
+        restore = { saved ->
+            val fields = saved as List<*>
+            Place(
+                fields[0] as String,
+                fields[1] as String?,
+                fields[2] as Double,
+                fields[3] as Double,
+                fields[4] as String?,
+                fields[5] as String?,
+            )
+        },
+    )
+
+private val PLACE_ICON_GAP = 10.dp
 private val EVENT_DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** iOS 26's bar over a Form: the content 66 below the sheet's top, the title and Done 37 down (event-*.png, as settings-*.png). */

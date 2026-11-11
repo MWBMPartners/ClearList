@@ -122,8 +122,10 @@ public enum class FlipClockMotion {
 }
 
 /**
- * When the event's final-hour notification runs (iOS `EventCountdownWindow`, :115-131, its Live Activity): the hour
- * before the event, until the moment arrives.
+ * When the event's final-hour notification runs (iOS `EventCountdownWindow`, UtilitiesFlipClock.swift:131-148, its Live
+ * Activity): the hour before the event, until the moment arrives. Platform difference: iOS's window is 8 hours
+ * (ActivityKit's limit, `length = 8 * 3_600`, since c754a111); a notification that early would only be noise, so
+ * Android keeps the final hour.
  */
 public object EventCountdownWindow {
     public val length: Duration = Duration.ofSeconds(3_600)

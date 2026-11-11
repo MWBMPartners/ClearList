@@ -27,6 +27,8 @@ dependencies {
     implementation(project(":feature:barcode"))
     // The add bar's Scan text with camera (Scan List: the receipt scanner's camera and on-device text recognition).
     implementation(project(":feature:receipts"))
+    // Back leaves Find a Place for the Event sheet.
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     // The More menu and the alerts.
     implementation(libs.androidx.compose.material3)
@@ -51,6 +53,8 @@ tasks.withType<Test>().configureEach {
             fileTree(iosSources) {
                 include(
                     "ViewsListEventSheet.swift",
+                    "ViewsPlaceSearchView.swift",
+                    "ViewsWeatherStrip.swift",
                     "ViewsListDetailView.swift",
                     "ViewsRecipeImportSheet.swift",
                     "ViewsComponentsListKinds.swift",

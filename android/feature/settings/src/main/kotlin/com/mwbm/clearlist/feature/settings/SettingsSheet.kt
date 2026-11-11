@@ -72,6 +72,7 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.AndroidCalendarEvents
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
@@ -91,6 +92,7 @@ public class SettingsActions(
     public val setSwitch: (AppSetting<Boolean>, Boolean) -> Unit = { _, _ -> },
     public val setDefaultListType: (ListType) -> Unit = {},
     public val setCrossOutGesture: (CrossOutGesture) -> Unit = {},
+    public val setTemperatureUnit: (TemperatureUnit) -> Unit = {},
     public val editName: (String) -> Unit = {},
     public val saveName: () -> Unit = {},
     /** Sign Out, once confirmed. */
@@ -294,6 +296,7 @@ public fun SettingsSheet(
                 },
                 setDefaultListType = viewModel::setDefaultListType,
                 setCrossOutGesture = viewModel::setCrossOutGesture,
+                setTemperatureUnit = viewModel::setTemperatureUnit,
                 editName = viewModel::editName,
                 saveName = viewModel::saveName,
                 signOut = viewModel::signOut,

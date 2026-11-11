@@ -12,8 +12,11 @@ import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -150,6 +153,9 @@ abstract class ViewModelTestBase {
         list: ClearList = groceries,
         /** What the view model reads through, if not the Room store itself (to hold a read back, say). */
         reads: (RoomListStore) -> ListStore = { it },
+        /** The forecasts and the place search the screen reads: signed out (nothing is asked) unless given. */
+        weather: WeatherStore? = null,
+        places: PlaceSearch? = null,
         seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {},
     ): Screen {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -204,6 +210,8 @@ abstract class ViewModelTestBase {
                 RoomUserCustomItemStore(db),
                 RoomReceiptSuggestionStore(db),
                 linkPreviews(backgroundScope),
+                weather ?: signedOutWeather(backgroundScope),
+                places ?: signedOutPlaces(backgroundScope),
                 ItemDeleteUndoFactory(repository, PendingItemDelete(prefs), backgroundScope),
                 Clock.fixed(now, ZoneOffset.UTC),
                 speech,
@@ -238,4 +246,22 @@ abstract class ViewModelTestBase {
             .map { Json.parseToJsonElement(it).jsonObject }
             .filter { it.getValue("topic").jsonPrimitive.content == topic }
             .map { it.getValue("event").jsonPrimitive.content }
+
+    private fun signedOutWeather(scope: kotlinx.coroutines.CoroutineScope): WeatherStore =
+        WeatherStore(
+            scope,
+            { HttpResponse(500, "") },
+            { false },
+            ServiceGate(InMemoryPreferenceStore(), WeatherStore.GATE_KEY) { Instant.EPOCH },
+            null,
+            { null },
+        )
+
+    private fun signedOutPlaces(scope: kotlinx.coroutines.CoroutineScope): PlaceSearch =
+        PlaceSearch(
+            scope,
+            { HttpResponse(500, "") },
+            { false },
+            ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { Instant.EPOCH },
+        )
 }

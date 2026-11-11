@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.sync.ItemAttribution
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
@@ -26,8 +27,7 @@ import kotlin.test.assertTrue
  * the personal backup and the first share (API_CONTRACT §5.2, §8, invariant 15; SYNC_SPEC §2.4), share ids, so each sends
  * every optional column, null when unset, and a value cleared after a backup can't survive on the server and come back
  * once the list is shared. A shared list's other full rows still leave unset columns out. No network: [Server] is
- * PostgREST's merge-duplicates upsert over a map. Android has no places or event ends yet (M4), so the list rows here carry
- * `event_at` and `event_place` only.
+ * PostgREST's merge-duplicates upsert over a map.
  */
 class SoleWriterRowsTest {
     /**
@@ -112,7 +112,7 @@ class SoleWriterRowsTest {
 
         // The list row: every event column, null when unset; the shared row none.
         val listRow = SupabaseRows.list(list, "user-1", soleWriter = true)
-        for (column in listOf("event_at", "event_place")) {
+        for (column in EVENT_COLUMNS) {
             assertEquals(JsonNull, listRow[column], column)
             assertFalse(column in SupabaseRows.list(list, "user-1"), column)
         }
@@ -187,18 +187,28 @@ class SoleWriterRowsTest {
         assertEquals(baseline, merged)
     }
 
-    /** iOS `anEventClearedBeforeSharingIsClearedOnTheServer` (SoleWriterRowsTests.swift:189-219), without M4's end and place. */
+    /** iOS `anEventClearedBeforeSharingIsClearedOnTheServer` (SoleWriterRowsTests.swift:189-219). */
     @Test
     fun `an event cleared before sharing is cleared on the server`() {
-        val list = ClearList(name = "Barcelona", eventDate = NINE_AM, eventPlace = "Sagrada Família")
+        val sagrada = Place("Sagrada Família", "C/ de Mallorca, 401", 41.403629, 2.174356, "I6FD7682FE7B8E2F2", "Europe/Madrid")
+        val list =
+            ClearList(
+                name = "Barcelona",
+                eventDate = NINE_AM,
+                eventEndDate = NINE_AM.plusSeconds(3 * 86_400),
+                eventPlace = sagrada.name,
+                place = sagrada,
+            )
         val server = Server()
         server.backUp(list, emptyList())
         assertEquals(JsonPrimitive("Sagrada Família"), server.list(list)["event_place"])
+        assertEquals(JsonPrimitive("Sagrada Família"), server.list(list)["place_name"])
         assertEquals(JsonPrimitive("2026-11-07T09:00:00Z"), server.list(list)["event_at"])
+        assertEquals(JsonPrimitive("2026-11-10T09:00:00Z"), server.list(list)["event_end_at"])
 
-        val cleared = list.copy(eventDate = null, eventPlace = null)
+        val cleared = list.copy(eventDate = null, eventEndDate = null, eventPlace = null, place = null)
         server.share(cleared, emptyList())
-        for (column in listOf("event_at", "event_place")) {
+        for (column in EVENT_COLUMNS) {
             assertEquals(JsonNull, server.list(list)[column], column)
         }
         // The sharer's baseline is what it sent (`shareList`); the next pull keeps it cleared.
@@ -208,7 +218,46 @@ class SoleWriterRowsTest {
         assertEquals(sent, pulled.merging(SyncedListMetadata.from(cleared), sent))
     }
 
+    /** A cleared end date alone (M4): the start stays, so only `event_end_at` goes null on the server. */
+    @Test
+    fun `an end date cleared before sharing is cleared on the server`() {
+        val list = ClearList(name = "Barcelona", eventDate = NINE_AM, eventEndDate = NINE_AM.plusSeconds(3 * 86_400))
+        val server = Server()
+        server.backUp(list, emptyList())
+        server.share(list.copy(eventEndDate = null), emptyList())
+        assertEquals(JsonNull, server.list(list)["event_end_at"])
+        assertEquals(JsonPrimitive("2026-11-07T09:00:00Z"), server.list(list)["event_at"])
+    }
+
+    /** A cleared place alone (M4): all six `place_*` go null together, the text with them. */
+    @Test
+    fun `a place cleared before sharing is cleared on the server`() {
+        val place = Place("Tate Modern", null, 51.5076, -0.0994, null, "Europe/London")
+        val list = ClearList(name = "London", eventDate = NINE_AM, eventPlace = place.name, place = place)
+        val server = Server()
+        server.backUp(list, emptyList())
+        assertEquals(JsonPrimitive("Europe/London"), server.list(list)["place_tz"])
+        server.share(list.copy(eventPlace = null, place = null), emptyList())
+        for (column in listOf("event_place", "place_name", "place_address", "place_lat", "place_lng", "place_maps_id", "place_tz")) {
+            assertEquals(JsonNull, server.list(list)[column], column)
+        }
+    }
+
     private companion object {
+        /** Every event column a sole-writer list row carries (ServicesListMetadataJournal.swift:62-73). */
+        val EVENT_COLUMNS =
+            listOf(
+                "event_at",
+                "event_end_at",
+                "event_place",
+                "place_name",
+                "place_address",
+                "place_lat",
+                "place_lng",
+                "place_maps_id",
+                "place_tz",
+            )
+
         const val KETTLE = "https://www.johnlewis.com/kettle/p123"
 
         /** 2026-11-07T09:00:00Z. */

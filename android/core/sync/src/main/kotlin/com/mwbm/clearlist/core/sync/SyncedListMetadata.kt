@@ -49,12 +49,14 @@ public data class SyncedListMetadata(
 
     /**
      * [eventFields] with every event column, null when unset, for a list row only its owner writes
-     * (`SupabaseRows.list(soleWriter = true)`: the first share and the personal backup): `event_at` and `event_place`
-     * (20261019120000, live). An event removed after a backup is then removed on the server too, before anyone joins
-     * (iOS `soleWriterEventFields`, ServicesListMetadataJournal.swift:62-73, which also sends M4's `event_end_at` and six
-     * `place_*`: the M4 port adds them here).
+     * (`SupabaseRows.list(soleWriter = true)`: the first share and the personal backup). An event, end or place removed
+     * after a backup is then removed on the server too, before anyone joins
+     * (iOS `soleWriterEventFields`, ServicesListMetadataJournal.swift:62-73): `event_at`, M4's `event_end_at`, `event_place`
+     * and the six `place_*` columns (20261107140000, which ROLLOUT requires before the apps ship), a set value winning.
      */
-    public fun soleWriterEventFields(): Map<String, JsonElement> = mapOf("event_at" to JsonNull, "event_place" to JsonNull) + eventFields()
+    public fun soleWriterEventFields(): Map<String, JsonElement> =
+        mapOf("event_at" to JsonNull, "event_end_at" to JsonNull, "event_place" to JsonNull) +
+            SyncedPlace.CLEARED_COLUMNS + eventFields()
 
     /**
      * The server's copy (this) with every field the user changed since

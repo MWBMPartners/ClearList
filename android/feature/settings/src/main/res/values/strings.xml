@@ -218,6 +218,11 @@
     <string name="settings_travel">Travel</string>
     <string name="settings_calendar_scanning">Calendar Scanning</string>
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
+    <!-- Travel ▸ Temperature (ViewsSettingsView.swift:730-735; the options UtilitiesWeather.swift:85-91). -->
+    <string name="settings_temperature">Temperature</string>
+    <string name="settings_temperature_auto">Automatic</string>
+    <string name="settings_temperature_celsius">Celsius (°C)</string>
+    <string name="settings_temperature_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
     <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:728-732). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
     <string name="settings_travel_scan_title">Calendar Scan Complete</string>
@@ -288,6 +293,9 @@
     <!-- iOS "Voice input powered by Apple Speech framework.": Android's recogniser (M12l). -->
     <string name="credits_voice">Voice input powered by Android speech recognition.</string>
     <string name="credits_live_updates">Live Updates powered by Android\'s ongoing notifications.</string>
+    <!-- Weather (M4): "Weather by Apple Weather." (ViewsSettingsView.swift:894) and the OpenStreetMap credit (ViewsWeatherStrip.swift:181). -->
+    <string name="credits_weather">Weather by Apple Weather.</string>
+    <string name="credits_timezone">Time-zone data © OpenStreetMap contributors (ODbL)</string>
     <!-- The typefaces, word for word (ViewsSettingsView.swift:873-878). -->
     <string name="credits_typefaces">Typefaces</string>
     <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
