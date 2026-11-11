@@ -637,3 +637,198 @@ are the fixed files'.
   reads `"infinity"`; with the CHECKs no new row can carry it, and the
   pre-check finds old ones. `ServerBounds.eventEnd` on both platforms doesn't
   apply the 366-day rule yet (`android/docs/API_CONTRACT.md` §2.1).
+
+## 7 November: trips and nested sharing (local only, not deployed)
+
+Holiday plan M5 (`docs/plans/designs/M5-trips.md`): a list can be a trip
+holding stops and sub-stops, and sharing a trip shares the whole tree. The new
+risk is data exposure across a shared tree: one wrong root, owner or policy
+and a member of one trip reads another's stops, or a stranger's list is pulled
+into a group. `20261107150000_trips` (step A) is the whole server side.
+
+- **The access model.** Memberships (`list_shares`) and invites exist only on
+  a tree's root, and every list in a tree has the root's owner. Each policy on
+  list content asks one helper, `clearlist_tree_role(list)` (SECURITY DEFINER,
+  `search_path = ''`, `authenticated` and `service_role` only): 'owner' for the
+  list's owner, else the caller's `list_shares` role on `COALESCE(root_list_id,
+  id)`, else NULL; one primary-key and one unique-index lookup per row, as
+  `is_list_owner` + `is_list_member` cost before. It answers only for
+  `auth.uid()` and gives NULL both for a list the caller isn't on and for one
+  that doesn't exist. `grocery_lists` reads the row's own root
+  (`is_list_member(COALESCE(root_list_id, id), …)`). Denormalised share rows
+  (each root membership copied onto every stop) were rejected: every join,
+  leave, role change, Stop Sharing and re-parent would have to rewrite them,
+  and one missed row leaks or loses access; older apps would also list every
+  stop as a separate shared list. With the helper, the `DELETE
+  list_shares?list_id=eq.<root>` every app version sends for Stop Sharing cuts
+  the whole tree in one statement. The internal `clearlist_list_role(list,
+  user)` is the same for any user, EXECUTE for `service_role` only (definer
+  code runs it as the owner), so clients can't probe others' memberships; M7's
+  `clearlist_bill_list_role` delegates to it.
+- **Policies rewritten with the same meaning for every existing list.** The
+  eight policies on `grocery_lists` (read, update), `list_items` (read,
+  insert, update, delete) and `list_activity` (read, insert) keep their names,
+  roles, commands and PERMISSIVE flag; only the expressions change, and
+  `root_list_id` is NULL everywhere until an app makes a tree. Proved two
+  ways: `trips-rls.test.mjs` runs every SELECT, UPDATE, DELETE and INSERT
+  (each list × own and someone else's `user_id`) as owners, editors, viewers,
+  a member promoted to the 'owner' role, strangers, another owner, an account
+  being deleted, anon and the service role, on a schema with and without the
+  file, over shared, personal, owner-row-only, deleted and co-owned lists,
+  and requires identical results (anon's `42501 permission denied for
+  function` included); and it evaluates the old policies' expressions (read
+  from the schema before the file) beside the new ones, row by row for every
+  actor's claims, finding differences only on a trip's stop, its plan and its
+  feed, and only granting a member of the trip's root what the old expression
+  refused (readers for reads and the feed, editors for writes, inserts only
+  in the caller's own name). The restrictive active-account policy is
+  untouched, so accounts being deleted still reach nothing.
+- **Only the owner shapes a tree.** `grocery_lists_tree_guard` (BEFORE INSERT
+  or UPDATE OF the four tree columns, SECURITY DEFINER) restores a non-owner's
+  writes of `layout`, `parent_list_id`, `root_list_id` and
+  `sort_order_in_parent` (as `grocery_lists_guard_owner_columns` does for
+  pin, archive and delete), and for the owner computes `root_list_id` from the
+  parent and refuses (23514, `clearlist_tree:` + hint) a parent of another
+  owner, a parent that isn't a trip, a fourth level, a move of a list that
+  has children (live or deleted: so no cycles and no subtree rewrites), a
+  shared list joining a tree, and a 51st list. FK checks bypass RLS, so the
+  guard checks the parent's owner itself, and it locks the parent `FOR SHARE`
+  so a concurrent move of that parent waits and the depth check reads
+  committed shape. `UPDATE OF root_list_id` matters: without it an editor
+  could point a stop at another trip they edit and show it to that trip's
+  members (mutation M4 below).
+- **Found while building (design fix): the owner check judged the `user_id`
+  the client sent.** The design compared the parent's owner with
+  `NEW.user_id`, but this trigger sorts before `trg_grocery_lists_stamp`,
+  which only then pins `user_id` back to its stored value for end users. So
+  `PATCH grocery_lists?id=eq.<my list> {"user_id":"<Xavi>","parent_list_id":
+  "<Xavi's trip>"}` passed the guard and left Olive's list inside Xavi's tree
+  with Olive still its owner: Xavi's members would have read it and every
+  plan later added to it, and Xavi's 'owner' row would have given him the
+  owner role on it. The guard now compares the stored owner (`OLD.user_id`
+  for an end user's UPDATE, `NEW.user_id` on INSERT, where RLS requires it to
+  be the caller, and for the service role, whose `user_id` isn't pinned).
+  Tested by update, insert and both passes of a merge-duplicates upsert
+  ("a list can't join another owner's tree, even by naming that owner");
+  mutation M11 restores the design's comparison and that test fails.
+- **No memberships or invites on stops.** `list_shares_tree_root` (BEFORE
+  INSERT or UPDATE OF `list_id` on `list_shares` and `share_invites`, SECURITY
+  DEFINER) refuses them with 42501 "Share the whole trip instead.", for every
+  caller including the service role. It locks the list row `FOR SHARE`, so a
+  share racing that list's move into a tree is refused one way or the other
+  (an addition to the design, which read the row unlocked). `accept_invite`
+  and `preview_invite` need no change: an invite can't be created on a stop,
+  and one left on a list that later moved in can't be used (both require the
+  inviter's owner row on that list).
+- **Deletes.** Soft-deleting a list (owner-only `deleted_at`) soft-deletes its
+  live children with the same instant, and a deleted stop's plans are
+  tombstoned (bumped, so members' delta pulls and realtime carry them), by
+  `grocery_lists_tree_delete` (AFTER UPDATE OF `deleted_at`, invoker rights:
+  the owner may update the whole tree). A child inserted under a deleted
+  parent arrives deleted; nothing moves under one. Hard deletes and the
+  owner's account deletion cascade through both tree FKs.
+- **Bodies that now resolve the root.** `list_items_assignee` (a stop's
+  assignee must be on the trip), `list_shares_release_assignments` (leaving a
+  trip releases the leaver's plans in every stop) and
+  `clearlist_prepare_list_notification` (the actor's role, the audience and
+  mutes on the root; items, rate limit and batch rows stay the stop's). The
+  push body is 20261107130000's (crossed-out items don't block
+  "Everything's done"), not 20261106120000's as the design said: copying the
+  older body would have undone M2. Signatures, SECURITY DEFINER,
+  `search_path` and grants are unchanged.
+- **Every SECURITY DEFINER function that checks membership** (`list_shares`,
+  or the helpers, in the schema after every pending file), and what M5 does:
+
+  | Function | Decision |
+  | --- | --- |
+  | `is_list_member`, `is_list_owner`, `has_list_role` | Unchanged. Still used by `list_shares`, `share_invites` and `list_rsvps` policies (rows only on roots) and, with the row's root, by the `grocery_lists` policies. |
+  | `list_items_assignee` | Through `clearlist_list_role` (root). |
+  | `list_shares_release_assignments` | Root and every list with that root. |
+  | `clearlist_prepare_list_notification` | Role, audience and mutes on the root. |
+  | `accept_invite`, `preview_invite` | Unchanged: invites exist only on roots (above). |
+  | `set_display_name` | Unchanged: renames the caller's own memberships, all on roots. |
+  | `clearlist_set_list_muted` | Unchanged: mutes live on the root membership; a stop's id matches no row and returns false, and the apps mute the trip. |
+  | `clearlist_set_rsvp`, `list_shares_release_extras` | Unchanged: RSVPs are the trip's. On a stop members get "Not a member of this list"; the owner could reply there and only the owner reads it. No exposure. |
+  | `clearlist_handover_shared_items` | Unchanged: a stop's `user_id` is the trip owner's, so a deleted member's plans go to the owner (tested). |
+
+  No view reads `grocery_lists` or `list_items` any more (the legacy views
+  go in step B), and `recipe_imports.list_id` is own-rows only.
+- **Plan columns.** Fourteen nullable `list_items` columns with CHECKs: times
+  (finite; the end dropped without a start, before it or past a week, and a
+  duration dropped beside an end, by `list_items_plan_times`, so a stale edit
+  never fails on retry), a local day (1970-9999), the place (lists' CHECKs
+  word for word under `list_items_` names), a booking reference (1-200 code
+  points, no C0/C1 control), a cost in minor units 0-10⁹ with an ISO code as
+  a pair, and M6's travel mode. The `isfinite` CHECKs on `start_at`/`end_at`
+  are an addition to the design, following 20261107140100's (no app reads
+  `infinity`; an infinite end is dropped by the times rule first). Grants are
+  table-wide; owners and editors write them, viewers read them.
+- **Older apps** (no capability header: design §3.2). They never send the new
+  columns; merge-duplicates upserts and PATCHes touch only the columns they
+  name, so their full rows keep a stop's shape and a plan's fields (tested
+  for lists, items and an older editor's full item row). An older member app
+  lists shared lists through its own memberships, so it sees a trip and never
+  its stops.
+- **Realtime** publishes the tables without a column list, so the new columns
+  arrive with no publication change (tested against a publication created as
+  production's), and authorizes each event with the SELECT policy as the
+  subscriber, which now resolves the root.
+- **Residual risks.**
+  1. The concurrency guarantees (the parent's and the list's `FOR SHARE`
+     locks, leaf-only moves under races) can't be shown on PGlite, which
+     serialises connections; ROLLOUT.md smoke check 6 runs them on two real
+     connections.
+  2. The 50-list cap counts committed rows, so two inserts racing for the
+     last place can both pass. The overshoot is bounded by the owner's
+     concurrent requests (only the owner adds stops), and hosted Realtime's
+     `in` filter takes 100 values. Accepted.
+  3. The guard's errors distinguish a missing parent from another owner's, so
+     someone who already knows a list's UUID learns that it exists. Every FK
+     does the same (and UUIDs aren't guessable).
+  4. The guard doesn't fire on `user_id` alone, so a service-role change of a
+     root's owner wouldn't follow into its stops. Nothing does that; end
+     users can't change `user_id`.
+  5. The parent's `FOR SHARE` lock makes a concurrent edit of the parent row
+     (an editor renaming the trip) wait for an owner's stop insert to commit.
+  6. Hard-deleted rows' realtime events carry only the key (default replica
+     identity), so they don't match `root_list_id`/`list_id` filters; stops
+     are soft-deleted and a tree pull removes anything gone. A bootstrapped
+     local stack's publication has the snapshot's columns (as noted for cross
+     out); production isn't affected.
+  7. A stop restored and shared on an older iPhone before the server had it
+     becomes a separate top-level shared list (design §3.4); one the server
+     already has is refused with "Share the whole trip instead.".
+  8. Hosted Realtime must accept `in.(…)` filters (ROLLOUT.md smoke check 1).
+  9. The owner may move a childless stop from one of her shared trips to
+     another: the first trip's members lose it at once and the second's gain
+     it with every plan in it, including those the first trip's members
+     added. That is the owner's choice over her own lists, as when she shares
+     a list with new people today.
+- **Tests.** `trips-rls.test.mjs` (members of the root reach every list and
+  plan with their role; strangers, other owners, accounts being deleted and
+  anon reach nothing; one Stop Sharing DELETE cuts the tree; removing a member
+  releases their plans in every stop; assignees must be on the trip; no
+  memberships or invites on stops; the helpers' answers and EXECUTE grants;
+  list-notify's roles, audience and mutes through the root; realtime
+  publishes the columns; and the two existing-list equivalence proofs),
+  `trips-structure.test.mjs` (owner-only shape, the forged-owner case, every
+  refusal and its hint, cycles, depth, the 50-list cap, root/layout/order
+  consistency and the shape CHECK past the guard, delete cascades, parents
+  first, older apps' rows, the plan CHECKs at and past their edges, the times
+  rule, plan fields by role, and a catalog diff showing the file adds only
+  its columns, constraints, two indexes, six functions and five triggers,
+  rewrites only the eight policy expressions and three bodies, and changes no
+  grant or publication), and `account-deletion.test.mjs` (a member's plans in
+  stops go to the owner; the owner's deletion removes the whole tree). 28
+  weakenings of the file in a scratch copy (policies without the root, the
+  helper ignoring whose membership it reads, the guard without `UPDATE OF
+  root_list_id`, the depth check off by one both ways, the cap off by one,
+  shared lists and parents with children allowed to move, the non-owner
+  branch removed, the owner check on the sent `user_id`, either share
+  trigger missing or without `UPDATE OF list_id`, stop plans not tombstoned,
+  the assignee, release and push bodies reading the stop, the internal
+  helper granted to clients, the times trigger without `UPDATE OF
+  duration_minutes`, viewers allowed to insert or delete, feed entries in
+  another's name, a stop keeping any layout, the booking CHECK without C1, no
+  cost pair, a stop under a deleted one arriving live) each made a test fail,
+  and the file was restored (`cmp`).

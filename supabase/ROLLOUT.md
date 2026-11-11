@@ -62,12 +62,13 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-one files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-two files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Twelve step A files sort after the drop
+file, waits for the legacy-table export. Thirteen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
-`20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`), so production applies
+`20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
+`20261107150000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -98,7 +99,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last six (20261027120000 onwards):
+# lists only the last seven (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -120,6 +121,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107130000_list_item_cross_out
 #   20261107140000_list_places_and_weather
 #   20261107140100_apple_call_budget
+#   20261107150000_trips
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -241,6 +243,38 @@ pre-check), and the event trigger also drops an end more than 366 days after
 the start. Nothing calls the replaced functions before `places` and `weather`
 are deployed, so the new signature and reply shape break no deployed caller;
 it changes no rows.
+`20261107150000` adds trips (holiday plan M5): a list can be a trip
+(`grocery_lists.layout = 'itinerary'`) holding stops and sub-stops
+(`parent_list_id`, `root_list_id`, `sort_order_in_parent`), at most three
+levels and 50 lists, one owner per tree; and items gain plan fields
+(`start_at`, `end_at`, `duration_minutes`, `day_date`, the six `place_*` columns
+as on lists, `booking_ref`, `cost_minor` + `currency`, `travel_mode_to_next`),
+each with a CHECK. Sharing a trip shares the whole tree: memberships and
+invites exist only on the root (a `list_shares` or `share_invites` row on a
+stop is refused, 42501 "Share the whole trip instead."), and the policies on
+`grocery_lists`, `list_items` and `list_activity` now ask for the caller's role
+on the list's root (`clearlist_tree_role`). **The policy change applies at
+once and gives the same answer for every existing list**: `root_list_id` is
+NULL everywhere until an app makes a tree, and `trips-rls.test.mjs` compares
+every read, update, delete and insert of owners, editors, viewers, strangers,
+anon and accounts being deleted before and after the file. Only the owner
+shapes a tree (`grocery_lists_tree_guard`: a non-owner's write keeps the old
+shape; impossible shapes are refused with SQLSTATE 23514, a `clearlist_tree:`
+message and a hint the apps read), deleting a stop deletes its sub-stops and
+tombstones their plans, and the assignee, release and push functions read
+memberships on the root. It changes no rows, grants or the realtime
+publication. Push it **before either app ships trips**: an app that sends the
+tree or plan columns to a server without them gets PGRST204 for every list or
+item that uses them. Older apps are unaffected: they never send the new
+columns, and their full rows and PATCHes leave them as they are (merge-duplicates
+upserts and PATCHes touch only the columns they name). An older member app
+lists shared lists through its own `list_shares` rows, so it sees a trip as a
+plain shared list with the trip's own items and never sees its stops. An older
+iPhone of the trip's owner gets the stops through iCloud, filed in Archive
+("In a trip"); sharing one from there is refused with the message above once
+the server has the stop, and deleting one there deletes its sub-stops and
+plans for members too. No Edge function needs redeploying: list-notify calls
+the same function, whose body now reads the root.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -711,6 +745,44 @@ before a launch spike.
     `rate_limited` with `retryAfter`; the function logs show no URLs.
 - Places and weather (`20261107140000`, `places`, `weather`): the smoke checks
   in "Apple Maps and WeatherKit (places, weather)" above.
+- Trips (`20261107150000`), with three disposable staging accounts (owner,
+  editor, viewer) and one shared trip with a stop and a sub-stop:
+  1. **Realtime `in` filters.** A member's channel joins with
+     `list_items` `list_id=in.(<root>,<stop>,<sub-stop>)` (lowercase),
+     `grocery_lists` `id=eq.<root>` and `root_list_id=eq.<root>`, and
+     `list_activity` `list_id=in.(…)`: the join is acknowledged (`phx_reply`
+     `ok`), a plan inserted in the sub-stop and a new stop row arrive, and after
+     the owner removes the member nothing more arrives. Hosted Realtime takes
+     up to 100 values in an `in` filter; a trip holds at most 50 lists. If the
+     join is refused, the apps must keep single-list bindings until Realtime is
+     upgraded.
+  2. **Refusals over PostgREST.** The owner's `PATCH grocery_lists?id=eq.<stop>`
+     with `{"parent_list_id":"<its own sub-stop>"}` answers **HTTP 400** with
+     `code` `23514`, a message starting `clearlist_tree:` and `hint`
+     `has_children`; both apps detect it as a tree refusal. A
+     `POST list_shares` (owner bootstrap) for the stop answers **403** with
+     `message` "Share the whole trip instead." and `hint` `share_root`.
+  3. `cost_minor` (`bigint`) comes back as a JSON number and `day_date` as
+     `"yyyy-MM-dd"` in `GET list_items`.
+  4. An editor's `PATCH` of a stop's `parent_list_id` / `root_list_id` /
+     `sort_order_in_parent` / `layout` answers 200 (or 204) and leaves them as
+     they were; the viewer's `PATCH` of a plan matches nothing.
+  5. `EXPLAIN (ANALYZE, BUFFERS)` of the editor's pull of a 500-plan stop
+     (`list_items?list_id=eq.<stop>&order=updated_at.asc,id.asc&limit=500`, run
+     as the editor with `SET ROLE authenticated` and the JWT claims set): index
+     scans only, and `clearlist_tree_role` costs about what `is_list_owner` +
+     `is_list_member` cost on a plain shared list of the same size.
+  6. **Two real connections** (PGlite serialises them, so the local tests can't
+     show it): moving a stop under another while a sub-stop is inserted under
+     it ends with one of them refused (`has_children` or `too_deep`); a
+     `list_shares` insert for a list racing that list's move into a trip ends
+     with one of them refused (`shared` or "Share the whole trip instead.").
+     Two inserts racing the 50th place can both pass (the cap counts committed
+     rows); that overshoot is bounded by the owner's concurrent requests and is
+     accepted (Realtime's limit is 100).
+  7. With the current App Store build on a second iPhone (same iCloud as the
+     owner): stops appear only in Archive with "In a trip", and an older
+     Android build as a member sees the trip and its own plans only.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

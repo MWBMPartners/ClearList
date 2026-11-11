@@ -175,7 +175,7 @@ All `public` tables carry a **RESTRICTIVE** policy `"clearlist: active account"`
 
 ### 2.1 `grocery_lists`
 
-Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound), `20261019120000` (event columns) and `20261107140000` (event end and place).
+Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound), `20261019120000` (event columns), `20261107140000` (event end and place) and `20261107150000` (trips: the four tree columns).
 
 | Column | Type | Null / default / constraint | iOS |
 |---|---|---|---|
@@ -208,6 +208,28 @@ Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound),
 | `place_lng` | double precision | null; CHECK `BETWEEN -180 AND 180` (`grocery_lists_place_lng_range`) | W/R (6 decimals) |
 | `place_maps_id` | text | null; CHECK `~ '^[!-~]{1,200}$'` (printable ASCII, `grocery_lists_place_maps_id_format`) | W/R |
 | `place_tz` | text | null; CHECK `char_length <= 64 AND ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$'` (`grocery_lists_place_tz_format`) | W/R |
+| `layout` | text | null; CHECK `~ '^[a-z]{1,32}$'` (`grocery_lists_layout_format`, `20261107150000_trips.sql:25`). `'itinerary'` = a trip or a stop; any other value reads as a plain list. Forced to `'itinerary'` on every child, and kept `'itinerary'` on a root with live children (guard) | W/R (owner only) |
+| `parent_list_id` | uuid | null = top level; FK `grocery_lists(id)` ON DELETE CASCADE (`grocery_lists_parent_fk`, `:26-27`) | W/R (owner only) |
+| `root_list_id` | uuid | null exactly when `parent_list_id` is null; FK `grocery_lists(id)` ON DELETE CASCADE (`grocery_lists_root_fk`, `:28-29`). **Set by the server** from the parent (the parent's root, or the parent when it is a root), whatever is sent | W (sent with the group, ignored) / R |
+| `sort_order_in_parent` | integer | null (reads as 0); CHECK `BETWEEN -1000000 AND 1000000` (`:30-31`); NULL on a top-level list (guard) | W/R (owner only) |
+
+Table CHECK `grocery_lists_tree_shape` (`20261107150000:33-37`): `parent_list_id` and `root_list_id` are both null or both set, a top-level list has no `sort_order_in_parent`, and neither id is the row's own. Indexes `idx_grocery_lists_root` and `idx_grocery_lists_parent` (partial, non-null only; `:40-41`).
+
+**Trees (trips).** A trip is a list with `layout = 'itinerary'`; its stops have `parent_list_id` = the trip, and sub-stops have a stop as parent. The server enforces (guard trigger below): (1) a child's parent is a trip node (`layout = 'itinerary'`) **of the same owner** (the row's stored `user_id`, not a `user_id` sent with the write); (2) at most 3 levels (root, stop, sub-stop); (3) `root_list_id` is the parent's root; (4) only a list **without children** (live or deleted) changes parent, so there are no cycles and no subtree rewrites; (5) a list with `list_shares` rows can't move into a tree, and a stop can never have `list_shares` or `share_invites` rows (§2.3, §2.4); (6) at most 50 live lists per tree (the root and 49). Apps keep (7) children stored filed (`is_archived = true`, `archive_reason = 'In a trip'`) and never read a child's archive flags, and (8) send the four columns as one group, owner only. Only the owner shapes a tree: a non-owner's write of the four columns keeps the old values. **Parents first:** the guard reads a child's parent as the earlier rows of the same statement left it, so a child that comes before its parent in one bulk body is refused (`parent_missing`); send parents before children, in separate POSTs or in order within one (`trips-structure.test.mjs` "rows go parents first").
+
+**Refusals** raise SQLSTATE `23514` with a message starting `clearlist_tree: ` and one of these `hint`s (PostgREST: HTTP 400 `{"code":"23514","message":"clearlist_tree: …","hint":"…"}`):
+
+| `hint` | When |
+|---|---|
+| `has_children` | an UPDATE that changes `parent_list_id` (in, out or across) of a list that has children |
+| `parent_missing` | the parent doesn't exist (or isn't yet written in this statement), or is soft-deleted and the list is moving under it |
+| `other_owner` | the parent's owner isn't the list's owner |
+| `not_a_trip` | the parent's `layout` isn't `'itinerary'` |
+| `too_deep` | the parent is a sub-stop (a 4th level) |
+| `shared` | the list has `list_shares` rows and is moving into a tree |
+| `too_many` | the tree already holds 50 live lists |
+
+A plain CHECK violation (also 23514, `constraint` named, no `clearlist_tree:` message) means a malformed value: `layout` not 1-32 lowercase letters, an order out of range, or `parent_list_id = id`.
 
 Table CHECK `grocery_lists_place_complete` (`20261107140000:39-42`): `place_name`, `place_lat` and `place_lng` are all set or all null, and `place_address`, `place_maps_id` and `place_tz` need them. A **place** is the six `place_*` columns; it counts only while `event_place` equals `place_name` (iOS `ClearList.effectivePlace`). The apps send the dates group (`event_at`, `event_end_at`) and the place group (`event_place` and all six `place_*`, with explicit nulls for the missing optionals) each whole, and only once a list has ever had an end or a place. RLS, grants and the realtime publication are unchanged: owners and editors write the columns, viewers read them. A server without the columns answers `PGRST204` to a body that carries them, so the migration must be live before an app that sends an end or a place ships (`supabase/ROLLOUT.md`). No server function copies list columns: join and invite replies carry no event (§3.1), and the first pull brings it.
 
@@ -220,21 +242,23 @@ Triggers:
   - An infinite `event_at` is refused by its CHECK (no app sends one; both apps' timestamp parsers read `infinity`, which PostgREST would return as the JSON string `"infinity"`, as absent).
   - If `place_name` is set and `event_place` is not exactly equal to it (no trimming or case folding), all six `place_*` become NULL. An older app that edits or clears `event_place`, or removes the event, therefore drops the place.
   - A write that names none of the nine columns (for example a PATCH of `name`, or a merge-duplicates upsert without them) leaves them as they were.
+- `grocery_lists_tree_guard` (BEFORE INSERT/UPDATE OF `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent`; SECURITY DEFINER; `20261107150000:190-255`). It sorts after `grocery_lists_guard_owner_columns` and before `trg_grocery_lists_stamp`. For a non-owner's UPDATE it restores all four old values (the rest of the write goes through), so an editor's or an older app's stale row never reshapes a tree. For the owner (or the service role) it enforces the tree rules above, sets `root_list_id` from the parent, forces `layout = 'itinerary'` on a child, clears `root_list_id`/`sort_order_in_parent` on a top-level list, keeps `'itinerary'` on a root with live children, and gives a child inserted under a deleted parent that parent's `deleted_at`. The parent row is locked `FOR SHARE`, so a concurrent move of the parent waits. A merge-duplicates upsert without the four keys fires it only for the proposed row (which it treats as top level, harmlessly) and never for the update, so an older app's full row keeps the shape.
+- `grocery_lists_tree_delete` (AFTER UPDATE OF `deleted_at`, when it goes from null to set; invoker rights; `:262-276`): soft-deletes the list's live children with the same `deleted_at` (recursively, at most 3 levels), and when the list is a stop also tombstones its live items (`deleted_at` set, `updated_at` bumped, `last_modified_by` the owner) so every member's delta pull and realtime see them. A top-level list's own items are left to the client, as before (§5.10). A hard delete cascades through both tree FKs.
 
-RLS (`public-schema.sql:1689-1701`):
+RLS (`public-schema.sql:1689-1701`; SELECT and UPDATE rewritten by `20261107150000:146-153`). Membership is read on the list's **root** (`COALESCE(root_list_id, id)`), so a member of a trip reaches every stop with their role on the trip; for a list outside a tree this is the list itself, and the answers are exactly the old ones (`trips-rls.test.mjs` "existing lists").
 
 | Operation | Allowed when |
 |---|---|
-| SELECT | owner, or the caller has a `list_shares` row for the list |
-| INSERT | `user_id = auth.uid()` |
-| UPDATE | owner, or `list_shares` role in (`owner`, `editor`) |
+| SELECT | owner, or the caller has a `list_shares` row for the list's root |
+| INSERT | `user_id = auth.uid()` (only the owner creates lists, stops included: the guard requires the parent's owner) |
+| UPDATE | owner, or `list_shares` role in (`owner`, `editor`) on the list's root (the tree columns stay the owner's, guard above) |
 | DELETE | owner (iOS never hard-deletes) |
 
 Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that receives a list with `deleted_at` set treats it as revocation (`ServicesSharedListSyncEngine.swift:1019-1023`).
 
 ### 2.2 `list_items`
 
-Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`, `20261107130000`.
+Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`, `20261107130000`, `20261107150000` (plan fields).
 
 | Column | Type | Null / default / constraint | iOS |
 |---|---|---|---|
@@ -269,6 +293,15 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `link` | text | null; CHECK (`20261107120000_item_links.sql:21-26`): at most 2048 characters, starts with `https://`, no character of the link set S (Unicode White_Space, C0 and C1 controls, U+200B–U+200D, U+2060, U+FEFF) and no backslash. The CHECK tests S by code point, not with a POSIX class. | W/R |
 | `crossed_out_at` | timestamptz | null (`20261107130000_list_item_cross_out.sql:16-21`); cleared by the `list_items_cross_out` trigger whenever the row is checked | W/R (whole seconds) |
 | `crossed_out_by` | text | null; CHECK `char_length <= 200` (`list_items_crossed_out_by_length`) and CHECK `crossed_out_by IS NULL OR crossed_out_at IS NOT NULL` (`list_items_crossed_out_by_needs_time`); a **display name**, like `checked_by`, not stamped by the server | W/R |
+| `start_at` | timestamptz | null (`20261107150000_trips.sql:48-50`); CHECK `isfinite(start_at)` (`list_items_start_at_finite`) | W/R (whole seconds) |
+| `end_at` | timestamptz | null; CHECK `isfinite(end_at)` (`list_items_end_at_finite`); **dropped** by `list_items_plan_times` without a start, before it, or more than 7 days after it | W/R (whole seconds) |
+| `duration_minutes` | integer | null; CHECK `BETWEEN 1 AND 10080` (`list_items_duration_range`); **dropped** when `end_at` is set | W/R |
+| `day_date` | date | null = Ideas; CHECK `BETWEEN '1970-01-01' AND '9999-12-31'` (`list_items_day_date_range`; `infinity` fails it); sent and returned as `"yyyy-MM-dd"`, an impossible date is a 400 (22008) | W/R |
+| `place_name`, `place_address`, `place_lat`, `place_lng`, `place_maps_id`, `place_tz` | as `grocery_lists` (§2.1) | null; the same CHECKs under `list_items_` names (`:57-69`), and `list_items_place_complete` (`:80-83`): a name and both coordinates, or nothing. No `event_place` rule: items have no legacy text | W/R |
+| `booking_ref` | text | null; CHECK `char_length BETWEEN 1 AND 200` and no C0/C1 control (U+0001-U+001F, U+007F-U+009F; `list_items_booking_ref_format`, `:70-72`) | W/R |
+| `cost_minor` | bigint | null; CHECK `BETWEEN 0 AND 1000000000` (`list_items_cost_range`); integer minor units, returned as a JSON number | W/R |
+| `currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_currency_format`); CHECK `(cost_minor IS NULL) = (currency IS NULL)` (`list_items_cost_pair`, `:84`) | W/R |
+| `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6), others read as the trip's default | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to an item that carries a link, so the migration must be live before an app that sends links ships (`supabase/ROLLOUT.md`).
 
@@ -283,22 +316,25 @@ Triggers:
   - The client value only matters when the profile has no name.
 - `list_items_assignee` (BEFORE INSERT/UPDATE OF `assignee_id`, `assignee_name`; `20261017120000:20-45`):
   - Trims `assignee_name` to 200 characters, and an empty value becomes NULL.
-  - If `assignee_id` is a member or the owner, `assignee_name` is **replaced** by that user's profile name. Fallback order: profile name, then the sent name, then `'Member'`.
+  - If `assignee_id` is a member or the owner (of the list's tree, through its root: `clearlist_list_role`, body `20261107150000:306-327`), `assignee_name` is **replaced** by that user's profile name. Fallback order: profile name, then the sent name, then `'Member'`.
   - A non-member `assignee_id` is **set to NULL** (the name is kept).
 - `list_items_cross_out` (BEFORE INSERT/UPDATE OF `is_checked`, `crossed_out_at`, `crossed_out_by`; `20261107130000:23-48`):
   - If the row is checked, `crossed_out_at` becomes NULL. A tick from any app version (even one that sends `is_checked` alone) clears a cross-out, and a cross-out sent for a checked item is **dropped**, not refused. The write still bumps `updated_at`, so the sender's next pull brings the normalised row.
   - If `crossed_out_at` is NULL, `crossed_out_by` becomes NULL. A name sent without a time is dropped.
   - Unchecking restores nothing. A write that names none of the three columns (for example a PATCH of `name`, or a merge-duplicates upsert without the keys) leaves the pair as it was.
-- `list_shares_release_assignments` (AFTER DELETE on `list_shares`): clears `assignee_id` and `assignee_name` on that user's items. This bumps `updated_at`, so the change appears in pulls and realtime.
+- `list_shares_release_assignments` (AFTER DELETE on `list_shares`; body `20261107150000:331-341`): clears `assignee_id` and `assignee_name` on that user's items in the list and, for a trip's root, in every list of its tree. This bumps `updated_at`, so the change appears in pulls and realtime.
+- `list_items_plan_times` (BEFORE INSERT/UPDATE OF `start_at`, `end_at`, `duration_minutes`; `20261107150000:94-109`; it fires after `list_items_cross_out`, in name order). Values are **dropped**, not refused: `end_at` becomes NULL without a `start_at`, before it, or more than 7 days (`interval '7 days'`) after it (an end equal to the start, or exactly a week later, is kept; an infinite end is dropped too); then `duration_minutes` becomes NULL when `end_at` is set. Each of the three columns alone fires it (a duration sent beside a stored end is dropped; an older app can't send them). A write that names none of them leaves them, and `day_date` is independent of the times. The apps apply the same rule first (`ServerBounds.planTimes`, §2.10).
 
-RLS (`public-schema.sql:1765-1777`):
+The plan fields (`start_at` … `travel_mode_to_next`) are sent only once an item uses them, in groups (times: `start_at`, `end_at`, `duration_minutes`, `day_date`; place: the six `place_*`; cost: `cost_minor`, `currency`; `booking_ref`; `travel_mode_to_next`), with explicit nulls to clear; older apps never send them, and their full rows and PATCHes leave them as stored. A server without the columns answers `PGRST204` to a body that carries one, so the migration must be live before an app that plans ships (`supabase/ROLLOUT.md`).
+
+RLS (`public-schema.sql:1765-1777`; rewritten by `20261107150000:156-164`). Every policy asks `clearlist_tree_role(list_id)` (§2.9): `'owner'` for the list's owner (a whole tree has one), else the caller's `list_shares` role on the list's **root**, else NULL. For a list outside a tree that is exactly the old answer (`trips-rls.test.mjs` "existing lists").
 
 | Operation | Allowed when |
 |---|---|
-| SELECT | owner or member (viewers included) |
-| INSERT | `user_id = auth.uid()` AND (owner or role in `owner`/`editor`) |
-| UPDATE | owner or `owner`/`editor` |
-| DELETE | owner or `owner`/`editor` (iOS never hard-deletes) |
+| SELECT | the caller has any role on the list's tree (owner or member, viewers included) |
+| INSERT | `user_id = auth.uid()` AND role `owner`/`editor` on the list's tree |
+| UPDATE | role `owner`/`editor` on the list's tree |
+| DELETE | role `owner`/`editor` on the list's tree (iOS never hard-deletes) |
 
 Soft delete: PATCH `deleted_at`. Pulls include tombstones (§5.6). Upserts deliberately **omit** `deleted_at`, so a stale upsert cannot revive an item a collaborator deleted (`ServicesSupabaseManager.swift:411-415`).
 
@@ -318,6 +354,7 @@ Soft delete: PATCH `deleted_at`. Pulls include tombstones (§5.6). Upserts delib
 
 - `REPLICA IDENTITY FULL` is set, but realtime DELETE events under RLS carry only the PK (`ServicesSharedListSyncEngine.swift:919-925`).
 - The **owner also has a row**, with `role = 'owner'`. It is created by the client's owner bootstrap (§5.11) or by `accept_invite`.
+- **Rows exist only on roots** (M5): a trip's memberships are on the trip, and give the same role on every stop and sub-stop (§2.1, §2.2). Trigger `list_shares_tree_root` (BEFORE INSERT/UPDATE OF `list_id`; SECURITY DEFINER; `20261107150000:284-299`) refuses a row for a stop, from anyone including the service role, with SQLSTATE `42501`, message **"Share the whole trip instead."** and `hint` `share_root` (PostgREST: 403 for a signed-in caller). It locks the list row `FOR SHARE`, so a concurrent move of that list into a tree is refused one way or the other (`shared`, §2.1). Unsharing the trip (one `DELETE list_shares?list_id=eq.<root>`) therefore cuts the whole tree. An older app lists its shared lists through `list_shares?user_id=eq.me`, so it sees a trip, never its stops.
 
 RLS (`public-schema.sql:1784-1796`):
 
@@ -328,7 +365,7 @@ RLS (`public-schema.sql:1784-1796`):
 | UPDATE | the caller holds the `owner` role |
 | DELETE | the row is the caller's own (leave), or the caller is owner (remove) |
 
-AFTER DELETE triggers: `list_shares_release_assignments` and `list_shares_release_extras` (deletes the leaver's `list_rsvps`).
+AFTER DELETE triggers: `list_shares_release_assignments` (for a trip, in every list of the tree) and `list_shares_release_extras` (deletes the leaver's `list_rsvps`).
 
 ### 2.4 `share_invites`
 
@@ -353,6 +390,7 @@ AFTER DELETE triggers: `list_shares_release_assignments` and `list_shares_releas
 Triggers:
 - `share_invites_before_write` (BEFORE INSERT/UPDATE OF `token`, `max_uses`, `use_count`): clamps `max_uses`/`use_count`, computes `token_hash`, then **sets `token := NULL`**. Raises `Invite token is required` if an INSERT has no token (`public-schema.sql:468-489`).
 - `share_invites_server_expiry` (BEFORE INSERT): for roles `anon`/`authenticated`, `expires_at := now() + 7 days` (`20260927100400:14-33`).
+- `share_invites_tree_root` (BEFORE INSERT/UPDATE OF `list_id`; `20261107150000:300-301`): the same function as `list_shares_tree_root` (§2.3). An invite for a stop is refused with `42501` "Share the whole trip instead."; invites, like memberships, exist only on roots, so `accept_invite` and `preview_invite` need no change (an invite left on a list that later moved into a tree can't be used: both need the inviter's owner row on that list, which a stop can't have).
 
 RLS (`public-schema.sql:1936-1948`): INSERT requires `invited_by = auth.uid()` and the caller to hold `list_shares` role `owner`. SELECT, UPDATE and DELETE require role `owner`.
 
@@ -373,7 +411,7 @@ RLS (`public-schema.sql:1936-1948`): INSERT requires `invited_by = auth.uid()` a
 | `target_name` | text | CHECK `<= 200` | W/R |
 
 - Trigger `list_activity_author_name` (BEFORE INSERT) replaces `user_name` for end users with `left(trim(profile.display_name), 60)`, or `'Someone'` (`20260927100200:24-38`).
-- RLS: INSERT requires `user_id = auth.uid()` and the caller to be owner or member (viewers included). SELECT requires owner or member (`public-schema.sql:1754-1758`).
+- RLS: INSERT requires `user_id = auth.uid()` and the caller to be owner or member (viewers included). SELECT requires owner or member (`public-schema.sql:1754-1758`). Both ask `clearlist_tree_role(list_id) IS NOT NULL` since `20261107150000:165-168`, so a trip's members read and post the feed of every stop with their role on the trip (the same answers as before for lists outside a tree).
 
 ### 2.6 `list_rsvps`
 
@@ -386,7 +424,7 @@ RLS (`public-schema.sql:1936-1948`): INSERT requires `invited_by = auth.uid()` a
 | `status` | text | NOT NULL CHECK in (`going`, `maybe`, `not_going`) |
 | `updated_at` | timestamptz | NOT NULL default now() |
 
-`authenticated` has **SELECT only**, and only for the list's owner and members. Writes go only through `clearlist_set_rsvp` (§3.8). The table is **not** in the realtime publication.
+`authenticated` has **SELECT only**, and only for the list's owner and members. Writes go only through `clearlist_set_rsvp` (§3.8). The table is **not** in the realtime publication. Its policy and RPC check membership on the list itself (unchanged by M5): RSVPs are the trip's, so members reply on the root; on a stop only its owner could, and only the owner reads it.
 
 ### 2.7 `clearlist_profiles`
 
@@ -435,6 +473,10 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_apple_budget(product, day, calls)` | Apple calls per UTC day by every account together, for the global budget: `product` is `maps` (places, eta) or `weatherkit` (weather, weather-history). No user. Rows older than 60 days are pruned. RLS on, only the restrictive active-account policy, no privilege for anon, authenticated or service_role (only the reservation writes it). | `20261107140100:31-41` |
 | `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
 
+Tree helpers (`20261107150000_trips.sql:111-142`), both SECURITY DEFINER with `search_path = ''`:
+- **`clearlist_tree_role(p_list uuid) → text`**: the caller's role on the tree `p_list` belongs to: `'owner'` when the caller owns the list (a whole tree has one owner), else their `list_shares.role` on `COALESCE(root_list_id, id)`, else NULL (also for a list that doesn't exist, and for no caller). The `list_items` and `list_activity` policies call it per row. `EXECUTE` for `authenticated` and `service_role` (policies run as the caller); it answers only for `auth.uid()`, so it reveals nothing about anyone else. Apps don't need to call it.
+- **`clearlist_list_role(p_list uuid, p_user uuid) → text`**: the same for any user; it doesn't look at `deleted_at`. **Service only** (`EXECUTE` for `service_role`; definer code runs it as the owner): the assignee and release triggers, `clearlist_prepare_list_notification` and M7's `clearlist_bill_list_role` call it, and clients can't probe others' memberships.
+
 Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`20261107120000_item_links.sql:37-74`). `EXECUTE` is granted to `service_role` only, and `p_user` comes from the `link-preview` function's server-side user check (§3.14). It counts `clearlist_api_usage` rows with `endpoint = 'link-preview'` (no URL is stored) and allows at most 60 per rolling hour and 300 per rolling 24 hours per account. Each allowed call inserts one row. The scan allowance (§3.9) counts only `parse-receipt`, so these rows don't touch it. It returns:
 ```json
 {"allowed":true,"reason":null,"retry_after":null}
@@ -472,6 +514,14 @@ Legacy tables still exist in production until Step B but are unused: `shared_lis
 | `linkLength` | 2048 | `list_items.link` (§2.2). A link that fails the link rules, or is longer, is dropped, never cut. The rules are in `docs/plans/designs/M1-links.md` §2. Android: `ServerBounds.link` (`core/common/…/ServerBounds.kt:31-48`, code point by code point, no regex), applied in `fitServerBounds` (`core/sync/…/ServerBoundsFitting.kt:15-16`) and both `SyncedItemFields.from` (`SyncedItemFields.kt:187, 216`); the link rules are `LinkUrl` (`core/common/…/LinkUrl.kt:12-212`). |
 | `place` (M4) | field by field | `grocery_lists.place_*` (§2.1): the name trimmed, cut to 200 and trimmed again (empty → no place); the address on one line (lines split at `\n`/`\r`, trimmed, empty ones dropped, joined with ", "), cut to 500; latitude and longitude finite and in range (else no place), rounded to 6 decimals half away from zero, −0 → 0; the Maps ID (1–200 printable ASCII) and the zone (≤ 64, the `place_tz` pattern, checked by character) **dropped** when invalid, never cut. Idempotent. iOS `ServicesSharedListItemMerge.swift:86-159`; Android `ServerBounds.place`/`coordinate`/`address`/`mapsId`/`timeZoneId`, `core/common/…/ServerBounds.kt:97-158` |
 | `eventEnd` (M4) | whole seconds | `event_end_at`: null without a start, before it, or more than 366 days after it (`MAX_EVENT_SPAN_SECONDS`); a kept end is unchanged. iOS `:161-174`; Android `ServerBounds.kt:161-176` |
+| `bookingRefLength` (M5) | 200 | `list_items.booking_ref`: trimmed, runs of whitespace and line breaks become one space, C0/C1 controls removed, cut to 200 scalars at a grapheme, empty → nil (server CHECK `list_items_booking_ref_format`, §2.2) |
+| `cost` / `maxMinor` (M5) | 0…1,000,000,000 + 3 ASCII letters | `cost_minor` + `currency`: nil unless both are set, the amount is in range and the code is 3 letters (uppercased); never cut (CHECKs `list_items_cost_range`, `_currency_format`, `_cost_pair`) |
+| `duration` / `maxDurationMinutes` (M5) | 1…10,080 | `duration_minutes`, else nil (`list_items_duration_range`) |
+| `dayDate` (M5) | `yyyy-MM-dd`, 1970…9999 | `day_date`: ASCII digits, a real Gregorian date, else nil (Ideas) (`list_items_day_date_range`) |
+| `planTimes` (M5) | whole seconds | `start_at`, `end_at`, `duration_minutes`: end nil unless the start is set and `start ≤ end ≤ start + 604800`; duration nil when the end is set (the server's `list_items_plan_times`, §2.2) |
+| `layout` (M5) | 1…32 ASCII lowercase letters | `grocery_lists.layout`, else nil (`grocery_lists_layout_format`) |
+| `travelMode` (M5) | 1…16 ASCII lowercase letters | `list_items.travel_mode_to_next`, else nil (`list_items_travel_mode_format`) |
+| `place` on items (M5) | as lists' (M4) | `list_items.place_*`, with the same rules as the list place above |
 | `set_display_name` | 1–60 after trim | server and client |
 
 Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Truncation happens at a grapheme (Character) boundary (`:55-67`). Bounds are applied before every push (`fitServerBounds`, `:72-96`; `crossedOutBy` is cut to 200 at `:102-103`, and `SyncedItemFields` cuts it again at `:169`; Android `core/sync/…/ServerBoundsFitting.kt:18` and `SyncedItemFields.kt:222`), so local data equals server data and the server never refuses a push.
@@ -486,6 +536,7 @@ PostgREST error mapping:
 - `RAISE EXCEPTION` with no ERRCODE: 400, message is the exception text.
 - ERRCODE `42501`: 403 for an authenticated caller.
 - ERRCODE `22023`: 400.
+- ERRCODE `23514` (check violation): 400 with `code`, `message` and `hint`. A tree refusal has a message starting `clearlist_tree: ` and one of the hints in §2.1; any other 23514 is a CHECK naming its constraint.
 
 iOS recognises the account-deletion state by HTTP 403 with message `"Account unavailable"` (`ServicesSupabaseManager.swift:477-478,485`).
 
@@ -554,7 +605,7 @@ Request `{"p_items_given":true,"p_items_collected":false}`. Returns the same obj
 
 ### 3.7 `clearlist_set_list_muted(p_list uuid, p_muted bool) → boolean`
 
-Request `{"p_list":"<lowercase uuid>","p_muted":true}`. Sets `list_shares.alerts_muted` on the caller's own row and returns whether a row matched (`20261018120000:124-140`; `ServicesSupabaseManager.swift:799-802`). iOS then refreshes members to read `alerts_muted` (`ViewsListDetailView.swift:1420-1432`).
+Request `{"p_list":"<lowercase uuid>","p_muted":true}`. Sets `list_shares.alerts_muted` on the caller's own row and returns whether a row matched (`20261018120000:124-140`; `ServicesSupabaseManager.swift:799-802`). For a trip, mute the **root**: memberships exist only there, so a stop's id matches no row and returns `false`, and list-notify reads mutes on the root for every stop (§3.12). iOS then refreshes members to read `alerts_muted` (`ViewsListDetailView.swift:1420-1432`).
 
 ### 3.8 `clearlist_set_rsvp(p_list uuid, p_status text|null) → void`
 
@@ -562,7 +613,7 @@ Request `{"p_list":"<lowercase uuid>","p_status":"going"|"maybe"|"not_going"|nul
 
 Errors:
 - `Invalid reply` (22023)
-- `Not a member of this list` (42501)
+- `Not a member of this list` (42501). It checks the list itself, so a trip's members reply on the trip; on a stop they get this error.
 
 Reading replies: see §5.14.
 
@@ -699,7 +750,7 @@ Responses (`handler.ts:150-201`):
 | 503 | `{"error":"Push notifications aren't set up yet","code":"push_unconfigured"}` | no push secrets |
 | 500 | — | server error |
 
-The server (`clearlist_prepare_list_notification`, latest body `20261107130000:56-145`) decides recipients and counts from the database itself:
+The server (`clearlist_prepare_list_notification`, latest body `20261107150000_trips.sql:349-440`) decides recipients and counts from the database itself. For a stop or sub-stop, the actor's role, the audience and the mutes are read on the trip's **root** (its owner and `list_shares`), while the items, the rate limit and the batch record stay the stop's own; `listId` is the stop's id and the alert's title is the stop's name.
 - **collected**: items with `is_checked = true` AND `last_modified_by = actor` AND `updated_at` after the last batch (or the last 12 h). Sent to every other member and the owner, minus muted members and anyone with `items_collected = false`. `all_done` is true when no live item is unchecked and not crossed out (`20261107130000`): crossed-out items are ignored, so a list whose only unchecked items are crossed out is done. Crossing out is not a tick, so it never starts a batch.
 - **shopping**: same audience as collected, with no item list.
 - **given / noted**: for the listed items that are unchecked, live, `assignee_id` set and ≠ actor, `last_modified_by = actor` (noted additionally needs non-empty notes). Sent per assignee, if they have `items_given` on and are not muted.
@@ -962,7 +1013,7 @@ The first meta per key is used (`ServicesRealtimeClient.swift:404-413,436-444`).
 
 ### 4.7 Publication
 
-`supabase_realtime` includes `grocery_lists`, `list_items`, `list_shares` and `list_activity` (`20260611111837_cooperative_lists_hardening.sql:432-451`; `platform-bindings.json`). Delivery is filtered by RLS using the joined JWT. `list_rsvps` is **not** published; refetch it instead (§5.14).
+`supabase_realtime` includes `grocery_lists`, `list_items`, `list_shares` and `list_activity` (`20260611111837_cooperative_lists_hardening.sql:432-451`; `platform-bindings.json`). Delivery is filtered by RLS using the joined JWT. The tables are published without a column list, so later columns (the tree columns on `grocery_lists`, the plan columns on `list_items`) arrive with no publication change (`trips-rls.test.mjs` "realtime publishes the new columns"); since `20261107150000` the SELECT policies resolve a stop to its trip, so a trip's member receives its stops' rows and plans, and stops receiving them when removed. Filters on `root_list_id=eq.<root>` and `list_id=in.(…)` (up to 100 values on hosted Realtime; a tree has at most 50 lists) are a ROLLOUT.md smoke check. `grocery_lists` and `list_items` keep the default replica identity, so a hard DELETE's event carries only the key and doesn't match a `root_list_id`/`list_id` filter; stops are soft-deleted (`deleted_at`, an UPDATE), and a tree pull removes anything gone. `list_rsvps` is **not** published; refetch it instead (§5.14).
 
 ---
 

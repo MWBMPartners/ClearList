@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDeletionHandler, supabaseDeletionStore } from "../functions/delete-account/handler.ts";
 import { DeletionError, sha256, verifyAppleToken } from "../functions/delete-account/apple.ts";
+import { editor, id, other, owner, p1, pR, pT, R, S1, T1, TREE, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
 
 const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
 const jwk = { ...await crypto.subtle.exportKey("jwk", rsa.publicKey), kid: "test-key", alg: "RS256" };
@@ -295,4 +296,32 @@ test("delete-account store: storage goes in batches per bucket, any failure thro
   assert.deepEqual(await response.json(), { error: "Your photos are still being removed. Please try again to finish deletion.", retryWithFreshAppleAuthorization: false });
   assert.equal(retry.names().includes("deleteUser"), false);
   assert.equal(retry.names().includes("clearlist_handover_shared_items"), false);
+});
+
+// Trips (20261107150000): what delete-account's SQL steps do to a shared tree,
+// in the handler's order (handover, then the Auth delete and its cascades).
+test("an owner's deletion removes their trips and a member's plans in stops go to the owner", async () => {
+  const f = await tripFixture();
+  try {
+    const eddiesPlans = [id(40), id(41)];
+    await f.as(editor, "INSERT INTO list_items(id,list_id,user_id,name) VALUES($1,$3,$5,'Vatican'),($2,$4,$5,'Supplì')", [...eddiesPlans, S1, T1, editor]);
+    await f.as(owner, "UPDATE list_items SET assignee_id=$1 WHERE id=$2", [editor, pT]);
+    await f.db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked'),($3,$4,'apple_revoked')",
+      ["e".repeat(64), editor, "f".repeat(64), owner]);
+    // A member: his plans in the stops are handed to the trip's owner (bumped for delta pulls), then his membership goes.
+    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [editor]), [{ n: 2 }]);
+    for (const plan of eddiesPlans) assert.equal((await f.row("list_items", plan, "user_id")).user_id, owner, plan);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [editor]);
+    assert.deepEqual(await f.visible(viewer, "list_items", "id = ANY($1)", [eddiesPlans]), [...eddiesPlans].sort());
+    assert.deepEqual(await f.row("list_items", pT, "assignee_id, assignee_name"), { assignee_id: null, assignee_name: null });
+    // The owner: the whole tree goes with her account, by user_id and the tree's foreign keys, members' plans included.
+    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [owner]), [{ n: 0 }]);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [owner]);
+    assert.deepEqual((await f.db.query("SELECT id FROM grocery_lists WHERE id = ANY($1) OR root_list_id = $2", [TREE, R])).rows, []);
+    assert.deepEqual((await f.db.query("SELECT id FROM list_items WHERE id = ANY($1)", [[pR, p1, pT, ...eddiesPlans]])).rows, []);
+    assert.deepEqual((await f.db.query("SELECT id FROM list_shares WHERE list_id=$1", [R])).rows, []);
+    assert.deepEqual(await f.visible(viewer, "grocery_lists"), []);
+    // Another owner's trip is untouched.
+    assert.deepEqual(await f.visible(other, "grocery_lists"), [XR, XS].sort());
+  } finally { await f.db.close(); }
 });
