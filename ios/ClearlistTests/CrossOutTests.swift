@@ -620,6 +620,36 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         try await Task.sleep(for: .milliseconds(500))
         #expect(singles == 0 && doubles == 1)
     }
+
+    @Test func aTapOnAnotherRowOpensTheWaitingRowAtOnce() async throws {
+        let a = UUID(), b = UUID()
+        let gate = RowTapGate()
+        var opened: [UUID] = []
+        let now = Date()
+        gate.tap(a, now: now, single: { opened.append(a) }, double: {})
+        gate.tap(b, now: now.addingTimeInterval(0.1), single: { opened.append(b) }, double: {})
+        #expect(opened == [a], "A's open fires when B is tapped, not dropped")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(opened == [a, b])
+    }
+}
+
+@Suite struct RowActivationTests {
+    @Test func onlyAnUncheckedEditableRowInDoubleTapModeOpensDirectly() {
+        for gesture in CrossOutGesture.allCases {
+            for isChecked in [false, true] {
+                for isViewer in [false, true] {
+                    for isEditing in [false, true] {
+                        let expected: RowActivation =
+                            gesture == .doubleTap && !isChecked && !isViewer && !isEditing ? .opensDirectly : .buttonDefault
+                        #expect(RowActivation.forRow(gesture: gesture, isChecked: isChecked,
+                                                     isViewer: isViewer, isEditing: isEditing) == expected)
+                    }
+                }
+            }
+        }
+        #expect(RowActivation.forRow(gesture: .longPress, isChecked: false, isViewer: false, isEditing: false) == .buttonDefault)
+    }
 }
 
 // MARK: - Counts (design §7, D3, D4, D7)
@@ -839,5 +869,13 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         #expect(RowFade.opacity(isCrossedOut: false, highContrast: true) == 1)
         #expect(RowFade.opacity(isCrossedOut: true, highContrast: false) == 0.45)
         #expect(RowFade.opacity(isCrossedOut: true, highContrast: true) == 0.7)
+    }
+
+    @MainActor @Test func theRowReadsTheFadeFromTheItem() {
+        let item = ListItem(name: "Milk")
+        #expect(RowFade.opacity(for: item, highContrast: false) == 1)
+        item.setCrossedOut(true, by: nil, at: Date())
+        #expect(RowFade.opacity(for: item, highContrast: false) == 0.45)
+        #expect(RowFade.opacity(for: item, highContrast: true) == 0.7)
     }
 }

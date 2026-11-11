@@ -57,10 +57,19 @@ final class CrossOutUITests: XCTestCase {
         crossOut.tap()
         XCTAssertTrue(waitUntil { (milk.value as? String) == "Crossed out" })
 
+        // The gate is widened to 2.5 s in this suite, so opening inside 1 s proves the tap isn't deferred.
         let bread = app.buttons["Bread, details"]
-        bread.doubleTap()
-        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5), "Taps open the item at once")
-        XCTAssertNotEqual(bread.value as? String, "Crossed out", "A double tap doesn't cross out in Long-Press Menu mode")
+        bread.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 1), "One tap opens the item at once")
+        closeDetails(in: app)
+        // Two separate taps open twice and never cross out.
+        bread.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 1))
+        closeDetails(in: app)
+        bread.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 1))
+        closeDetails(in: app)
+        XCTAssertNotEqual(bread.value as? String, "Crossed out", "Taps never cross out in Long-Press Menu mode")
     }
 
     @MainActor

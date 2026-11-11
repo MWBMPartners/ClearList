@@ -35,7 +35,7 @@ struct ItemRow<AssignControl: View>: View {
     /// A crossed-out row fades (0.45, or 0.7 under Increase Contrast / Reduce
     /// Transparency); the strike carries the meaning. The checkbox and assign
     /// control stay opaque: they're live controls.
-    private var fade: Double { RowFade.opacity(isCrossedOut: item.isCrossedOut, highContrast: reduceTransparency || contrast == .increased) }
+    private var fade: Double { RowFade.opacity(for: item, highContrast: reduceTransparency || contrast == .increased) }
 
     @State private var glowOpacity: Double = 0
 

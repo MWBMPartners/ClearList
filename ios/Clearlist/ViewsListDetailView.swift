@@ -1628,7 +1628,8 @@ struct ListDetailView: View {
 
     /// Double Tap mode defers the row's single tap; collected rows, viewers and edit mode stay instant.
     private func usesDoubleTap(_ item: ListItem) -> Bool {
-        crossOutGesture == .doubleTap && canCrossOut(item) && editMode != .active
+        RowActivation.usesDoubleTap(gesture: crossOutGesture, isChecked: item.isChecked,
+                                    isViewer: isReadOnlyShare, isEditing: editMode == .active)
     }
 
     /// Crosses an item out or restores it (Settings ▸ Lists ▸ Cross Out With).
@@ -1944,9 +1945,23 @@ private struct CrossOutRowAccessibility: ViewModifier {
                     Button("Open Link", action: openLink)
                 }
             }
-            .accessibilityAction(.default) {
-                if opensDirectly { open() }
-            }
+            .modifier(OpensDirectlyAction(opensDirectly: opensDirectly, open: open))
+    }
+}
+
+/// Adds the activate-opens action only when the tap is deferred: an
+/// `.accessibilityAction(.default)` replaces the Button's own activation, so
+/// every other row must not carry one.
+private struct OpensDirectlyAction: ViewModifier {
+    let opensDirectly: Bool
+    let open: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if opensDirectly {
+            content.accessibilityAction(.default) { open() }
+        } else {
+            content
+        }
     }
 }
 
