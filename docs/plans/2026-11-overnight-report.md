@@ -160,7 +160,68 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - Android's `VoiceInputFlowTest` had a real race, which is fixed. Its rare timeout didn't reproduce in
     about 20 runs.
 
-### M5. Trips and itineraries: backend done (d9cf7714); clients not started
+### Late fix found by a loaded test run (ef4bad97)
+- **The bug:** in iOS `LinkPreviews.within`, the preview's task cancelled the timer and then answered. A
+  cancelled timer's sleep throws at once, and it then answered `nil`. Under load the add bar could
+  therefore name a page after its host although its preview had arrived.
+- **Fix:** the preview now answers first, and a cancelled timer stays silent.
+- **Test:** a stress test couldn't force the ordering on an idle machine, so none is kept as a guard. The
+  bug showed up in `concurrentLoadsOfOneLinkFetchOnce` during a loaded run.
+- **Android:** uses `withTimeoutOrNull` on the shared load, so it never had this bug.
+
+### M5. Trips and itineraries: done, pushed with M6
+- **Commits:**
+  - backend d9cf7714;
+  - pure logic: iOS 9241c1c6, Android 8891cc37;
+  - iOS model and tree sync f54b12b6, with fixes 8472ae8d, 911a6a50 and 5d73a191;
+  - iOS screens bb7d6cb1, with fix af1ccc2a;
+  - Android model and sync 94fe2a5c, with fix a4b510bc;
+  - Android screens 888935b9.
+- **First sync review: two data-loss blockers, fixed.**
+  - An owner's other device could delete a sub-stop whose parent iCloud hadn't delivered yet.
+  - Tree pulls were capped at 100 rows with tombstones included, so live stops dropped out after about 51
+    deletions.
+  - Six should-fixes were fixed too: share clean-up, pull/upload races, new stops reaching members empty,
+    zombie stops, an upload pulling a moved-out stop back in, and stale backups.
+- **Second review:**
+  - The engine glue had no tests. An engine harness now covers it, and a mutation table shows each of
+    23 lines and branches is caught by a test.
+  - UI: the add bar could file plans on the wrong day; a late place lookup could overwrite the person's
+    pick; rezoning picked the wrong sub-stops; VoiceOver couldn't reorder plans; a white cloud didn't show
+    on white cards.
+  - All fixed on both platforms.
+- **Gate on 888935b9:**
+  - Green: backend 215, Android 5689, iOS unit 809, release and Watch builds.
+  - Three iOS UI tests failed on the iPhone 17 Pro but passed on the Pro Max: the kind picker, an idea drag
+    and weather hours. They were fixed in d619c17a, test-only.
+  - The drag's stalls came from the card's context menu winning the long press. While the menu was open,
+    XCUITest never saw the app idle. A 0.45 s press fixes it. No app change: instrumenting the agenda showed
+    no render loop.
+
+### M6. Travel time and leave by: done, pushed
+- **Commits:** iOS 19781eee, with review fix 525465b1; Android 844b4b38.
+- **iOS:** MKDirections at the earlier plan's end.
+- **Android:** the places function's eta op, batched up to 10 destinations per call.
+- **Shared rules and vectors:** `TravelVectors.json`, identical on both platforms. Cache keys use 4 dp
+  coordinates and the hour of week, and walking has one key all week.
+- **Quotas:** a 1 s dwell per row, with requests taken back when a row leaves the screen. iOS makes at most
+  20 MKDirections calls a minute. Android makes at most 15/100/500 eta calls (per minute, hour and day),
+  honours 429s and the 503 gate, and never prefetches.
+- **Decision:** the default travel mode is per device (Settings ▸ Lists), because the M5 schema has no
+  trip-level default.
+- **Not verified:** real MKDirections, especially transit with a departure time, and the real eta op. Both
+  are device and smoke checks.
+
+### Gate for M5 and M6 (d619c17a)
+| Check | Result |
+|---|---|
+| Backend | 215 pass; deno check OK |
+| Android | 5829 tests, 0 failures |
+| iOS unit | 836 |
+| iOS UI | all suites (the original ones, cross out, trips, travel, weather, flip clock) |
+| iOS release and Watch builds | OK |
+
+### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
   every list outside a tree are proven unchanged.
 - **The build found a hole in the design's guard:** it judged the owner from the request, so another owner
@@ -269,6 +330,11 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 - **Hung test worker:** an `:app` test worker JVM hung at start-up (0% CPU, 10 MB resident, couldn't
   attach), as it had once in the earlier build loop. It was my own gate's worker, so I stopped it and
   reran `:app`.
+- **Xcode update:** Xcode updated itself from 27.1 to 27.2 at 10:19 on 12 November, mid-run (the system did
+  this, not anything this run started).
+  - Until `xcodebuild -runFirstLaunch` finished, simulators failed with "CoreSimulator is out of date" and
+    `simctl` hung.
+  - The UI-test fixes from that window were re-verified on 27.2.
 - **Stale screenshots:** Gradle's build cache restored screenshots from tests deleted on main
   (`receipt-detected-*`, `settings-delete-apple-*`) into `src/test/screenshots`. They're untracked, and
   `.git/info/exclude` keeps them out of commits.
