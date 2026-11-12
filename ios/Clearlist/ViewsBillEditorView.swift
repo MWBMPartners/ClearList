@@ -36,6 +36,8 @@ struct BillEditorView: View {
     @State private var guestName = ""
     @State private var removal: BillEditorForm.Person.Key?
     @State private var errorMessage: String?
+    /// What a save left out (someone else's change got there first); shown once, then the editor closes.
+    @State private var skippedNote: String?
 
     init(mode: Mode, aiFallbackMessage: String? = nil, onSaved: @escaping (BillRef) -> Void) {
         self.mode = mode
@@ -54,6 +56,7 @@ struct BillEditorView: View {
         case .edit(let ref): ref.listID
         }
     }
+    private var editedBillID: UUID? { if case .edit(let ref) = mode { ref.id } else { nil } }
     private var isShared: Bool {
         switch mode {
         case .new(_, let list): list?.isSharedRemotely == true
@@ -108,6 +111,13 @@ struct BillEditorView: View {
             }
         }
         .onAppear(perform: loadIfNeeded)
+        .onChange(of: form) { _, new in
+            // An amount past the bound shows the bound it is stored as, not what was typed.
+            var clamped = new
+            clamped.clampOversizedAmounts()
+            if clamped != new { form = clamped }
+        }
+        .billRefusals(listID: listID, billID: isNew ? nil : editedBillID, enabled: !isNew) { errorMessage = $0 }
         .alert("Add Guest", isPresented: $showAddGuest) {
             TextField("Name", text: $guestName)
             Button("Add") {
@@ -124,6 +134,13 @@ struct BillEditorView: View {
                 removal = nil
             }
             Button("Cancel", role: .cancel) { removal = nil }
+        }
+        .alert("Saved, With a Note", isPresented: Binding(
+            get: { skippedNote != nil }, set: { if !$0 { skippedNote = nil } })
+        ) {
+            Button("OK", role: .cancel) { dismiss() }
+        } message: {
+            Text(skippedNote ?? "")
         }
         .alert("Couldn't Save This Bill", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
@@ -142,7 +159,8 @@ struct BillEditorView: View {
                 .accessibilityIdentifier("bill-merchant")
             if let date = form.date {
                 HStack {
-                    DatePicker("Date", selection: Binding(get: { date }, set: { form.date = $0 }), displayedComponents: .date)
+                    DatePicker("Date", selection: Binding(get: { date }, set: { form.date = $0 }),
+                               in: BillDates.earliest..., displayedComponents: .date)
                         .accessibilityIdentifier("bill-date")
                     Button { form.date = nil } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.borderless)
@@ -182,6 +200,12 @@ struct BillEditorView: View {
             }
             Button { form.lines.append(.init()) } label: { Label("Add Line", systemImage: "plus.circle.fill") }
                 .accessibilityIdentifier("bill-add-line")
+            if form.hasTooManyLines {
+                Text(BillStoreError.tooManyLines.errorDescription ?? "")
+                    .font(.app(.footnote))
+                    .foregroundStyle(Color.red)
+                    .accessibilityIdentifier("bill-too-many-lines")
+            }
         }
         .styledRow()
     }
@@ -289,12 +313,12 @@ struct BillEditorView: View {
                 case .totalMismatch(let printed, _):
                     Text("The receipt says \(MinorUnits.text(printed, code: form.currency)). Check the lines and extras.")
                         .font(.app(.footnote))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(Color.warningText)
                         .accessibilityIdentifier("bill-total-mismatch")
                 case .discountExceedsItems:
                     Text("The discount can't be more than the lines.")
                         .font(.app(.footnote))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(Color.warningText)
                         .accessibilityIdentifier("bill-discount-too-big")
                 case .tooLarge:
                     Text(BillStoreError.tooLarge.errorDescription ?? "")
@@ -441,54 +465,16 @@ struct BillEditorView: View {
                                             payer: payer, mode: form.mode)
                 onSaved(BillRef(id: bill.id, listID: list?.id, isShared: list?.isSharedRemotely == true))
             case .edit(let ref):
-                try saveEdit(ref)
+                let outcome = try form.save(through: ref.store(in: modelContext), bill: ref.id)
                 onSaved(ref)
-                dismiss()
+                if outcome.skipped.isEmpty {
+                    dismiss()
+                } else {
+                    skippedNote = outcome.skipped.joined(separator: "\n")
+                }
             }
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-
-    /// Applies the form to a saved bill: people added, lines removed, changed and added, the bill's own fields
-    /// (with the payer), then people removed (so the payer can change first).
-    private func saveEdit(_ ref: BillRef) throws {
-        let store = ref.store(in: modelContext)
-        guard let bill = store.bill(id: ref.id) else { throw BillStoreError.notFound }
-        let draft = form.draft()
-        var places: [BillEditorForm.Person.Key: UUID] = [:]
-        for person in form.people { if let id = person.participantID { places[person.key] = id } }
-        for person in form.people where person.included && person.participantID == nil {
-            if let who = person.person { places[person.key] = try store.addParticipant(who, bill: ref.id) }
-        }
-
-        let wanted = Set(draft.lines.map(\.id))
-        for line in bill.lines where !wanted.contains(line.id) { try store.removeLine(line.id, bill: ref.id) }
-        for line in draft.lines {
-            if let old = bill.line(line.id) {
-                let new = BillSnapshot.Line(id: old.id, name: line.name, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor,
-                                            totalMinor: line.totalMinor, position: old.position)
-                if new != old { try store.updateLine(new, bill: ref.id) }
-            } else {
-                try store.addLine(line, bill: ref.id)
-            }
-        }
-
-        guard var edited = store.bill(id: ref.id) else { throw BillStoreError.notFound }
-        edited.merchant = draft.merchant
-        edited.billDate = draft.billDate
-        edited.currency = draft.currency
-        edited.mode = form.mode
-        edited.payerParticipantID = form.mode == .onePaid ? places[form.effectivePayer] : nil
-        edited.service = draft.service
-        edited.tip = draft.tip
-        edited.tax = draft.tax
-        edited.discount = draft.discount
-        edited.receiptTotalMinor = draft.receiptTotalMinor
-        try store.update(bill: edited)
-
-        for person in form.people where !person.included {
-            if let id = person.participantID { try store.removeParticipant(id, bill: ref.id) }
         }
     }
 }

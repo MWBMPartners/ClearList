@@ -515,6 +515,11 @@ extension MinorUnits {
     /// - Only ASCII digits; no sign, symbol or exponent. Extra decimals round half up, and the
     ///   result is clamped to 0…`BillMath.maxMinor`, as the editor clamps.
     static func parse(_ text: String, code: String, locale: Locale = .current) -> Int64? {
+        parseChecked(text, code: code, locale: locale)?.minor
+    }
+
+    /// `parse`, and whether the amount typed was past `BillMath.maxMinor` and so was clamped to it.
+    static func parseChecked(_ text: String, code: String, locale: Locale = .current) -> (minor: Int64, clamped: Bool)? {
         let spaces: Set<Character> = [" ", "\u{00A0}", "\u{202F}"]
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let decimal = locale.decimalSeparator?.first ?? "."
@@ -547,14 +552,14 @@ extension MinorUnits {
         var minor: Int64 = 0
         for digit in Array(digits.drop(while: { $0 == "0" })) + decimals.prefix(places) {
             minor = minor * 10 + Int64(digit.wholeNumberValue ?? 0)
-            if minor > BillMath.maxMinor { return BillMath.maxMinor }
+            if minor > BillMath.maxMinor { return (BillMath.maxMinor, true) }
         }
         for _ in decimals.count..<max(decimals.count, places) {
             minor *= 10
-            if minor > BillMath.maxMinor { return BillMath.maxMinor }
+            if minor > BillMath.maxMinor { return (BillMath.maxMinor, true) }
         }
         if decimals.count > places, (decimals[places].wholeNumberValue ?? 0) >= 5 { minor += 1 }
-        return min(minor, BillMath.maxMinor)
+        return (min(minor, BillMath.maxMinor), minor > BillMath.maxMinor)
     }
 }
 

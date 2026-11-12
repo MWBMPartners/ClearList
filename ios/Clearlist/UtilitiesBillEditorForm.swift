@@ -49,8 +49,10 @@ struct BillEditorForm: Equatable {
         /// The place on the bill, when it is already saved.
         var participantID: UUID?
         var hasClaims = false
+        /// A guest already on the bill: keyed by its place, so two guests with one name stay two people.
+        var isSavedGuest = false
         var id: Key { key }
-        var isGuest: Bool { if case .guest = key { true } else { false } }
+        var isGuest: Bool { if case .guest = key { true } else { isSavedGuest } }
         var isMe: Bool { key == .me }
 
         /// The store's name for this person; nil for a place that no longer has an account.
@@ -83,6 +85,16 @@ struct BillEditorForm: Equatable {
     var mode = BillMode.onePaid
     var payer: Person.Key = .me
     var people: [Person] = []
+    /// A saved bill as this form was loaded from it: what "the user's own changes" are measured against.
+    var baseline: Baseline?
+
+    struct Baseline: Equatable {
+        var bill: BillSnapshot
+        /// The key each of the bill's places has in `people`.
+        var keys: [UUID: Person.Key]
+        /// Who the form showed as the payer when it was loaded (nil: everyone pays at the table).
+        var payerKey: Person.Key?
+    }
 
     init() {}
 
@@ -138,11 +150,12 @@ struct BillEditorForm: Equatable {
             switch place.kind {
             case .me: key = .me
             case .member(let id): key = names.isMe(place) ? .me : .member(id)
-            case .guest: key = .guest(names.name(place))
+            case .guest: key = .place(place.id)
             case .former: key = .place(place.id)
             }
             return Person(key: key, name: names.name(place), included: true, participantID: place.id,
-                          hasClaims: bill.claims.contains { $0.participantID == place.id && $0.parts > 0 })
+                          hasClaims: bill.claims.contains { $0.participantID == place.id && $0.parts > 0 },
+                          isSavedGuest: place.kind == .guest)
         }
         let present = Set(existing.map(\.key))
         existing += others.filter { !present.contains($0.key) }.map { person in
@@ -152,6 +165,9 @@ struct BillEditorForm: Equatable {
         }
         people = existing
         payer = bill.payerParticipantID.flatMap { id in existing.first { $0.participantID == id }?.key } ?? .me
+        var keys: [UUID: Person.Key] = [:]
+        for person in existing { if let id = person.participantID { keys[id] = person.key } }
+        baseline = Baseline(bill: bill, keys: keys, payerKey: mode == .onePaid ? effectivePayer : nil)
     }
 
     // MARK: Amounts
@@ -199,7 +215,21 @@ struct BillEditorForm: Equatable {
 
     /// Whether Save Bill is on: at least one named line, every amount an amount, nothing too large.
     func canSave(locale: Locale = .current) -> Bool {
-        !namedLines.isEmpty && amountsParse(locale: locale) && !problems(locale: locale).contains(.tooLarge)
+        !namedLines.isEmpty && !hasTooManyLines && amountsParse(locale: locale) && !problems(locale: locale).contains(.tooLarge)
+    }
+
+    /// More named lines than a bill can have (typing never cuts them silently; the editor says so).
+    var hasTooManyLines: Bool { namedLines.count > ServerBounds.billMaxLines }
+
+    /// Replaces any amount typed past the bound by the bound itself, so the field shows what is used.
+    mutating func clampOversizedAmounts(locale: Locale = .current) {
+        func clamp(_ text: inout String) {
+            guard let parsed = MinorUnits.parseChecked(text.trimmingCharacters(in: .whitespacesAndNewlines), code: currency, locale: locale),
+                  parsed.clamped else { return }
+            text = BillAmountText.plain(parsed.minor, code: currency, locale: locale)
+        }
+        clamp(&serviceText); clamp(&tipText); clamp(&taxText); clamp(&discountText)
+        for index in lines.indices { clamp(&lines[index].totalText) }
     }
 
     // MARK: Out

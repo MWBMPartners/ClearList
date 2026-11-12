@@ -118,7 +118,10 @@ import Testing
         let result = try #require(bill.result)
         #expect(BillText.oweLine(bill, result: result, person: me, names: names, locale: gb) == "You owe Sam £10.00")
         #expect(BillText.oweLine(bill, result: result, person: jo, names: names, locale: gb) == nil, "owing nothing says nothing")
-        #expect(BillText.oweLine(bill, result: result, person: sam, names: names, locale: gb) == "Everyone else owes you £10.00")
+        #expect(BillText.oweLine(bill, result: result, person: sam, names: names, locale: gb) == "Everyone else owes Sam £10.00",
+                "Sam isn't the device's user, so the payer's card is about Sam")
+        let mineToo = BillNames(members: ["SAM-ID": "Sam"], myUserID: "sam-id")
+        #expect(BillText.oweLine(bill, result: result, person: sam, names: mineToo, locale: gb) == "Everyone else owes you £10.00")
         var another = bill
         another.claims.append(.init(lineID: cake, participantID: jo, parts: unit))
         let more = try #require(another.result)

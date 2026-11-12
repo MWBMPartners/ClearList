@@ -50,6 +50,7 @@ struct BillTotalsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .billRefusalAlert(listID: bill.listID, billID: bill.id)
     }
 
     private func personRow(_ person: BillSnapshot.Participant, amount: Int64) -> some View {

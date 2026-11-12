@@ -112,35 +112,19 @@ extension BillText {
 
     /// The parts of `line` nobody has claimed (all of it for an overclaimed line, as the maths treats it).
     static func unclaimedParts(_ bill: BillSnapshot, line: UUID) -> Int64 {
-        if bill.problems.contains(.overclaimed(lineID: line)) {
-            return bill.line(line).map { $0.quantity * BillMath.partsPerUnit } ?? 0
-        }
-        // A person who isn't on the bill has nothing, so what's available to them is what nobody has.
-        return BillMath.available(for: UUID(), line: line, in: bill.input)
+        BillClaimIndex(bill).unclaimedParts(line: line)
     }
 
     /// Who has what of a line, in position order: "You 2 · Sam 1".
     static func claimers(_ bill: BillSnapshot, line: UUID, names: BillNames) -> String {
-        names.ordered(bill).compactMap { person -> String? in
-            let parts = bill.parts(of: person.id, line: line)
-            return parts > 0 ? "\(names.name(person)) \(units(parts))" : nil
-        }.joined(separator: " · ")
+        BillRowContext(bill, names: names).claimers(line: line)
     }
 
     @MainActor static func unclaimed(_ parts: Int64) -> String { "\(units(parts)) unclaimed" }
 
     /// VoiceOver's value for a line (M7 §5.7): "You have 1 of 3, 2 unclaimed".
     static func lineValue(_ bill: BillSnapshot, line: BillSnapshot.Line, for participant: UUID?, names: BillNames) -> String {
-        let parts = participant.map { bill.parts(of: $0, line: line.id) } ?? 0
-        var value: String
-        if let participant, let person = bill.participant(participant), !names.isMe(person) {
-            value = "\(names.name(person)) has \(units(parts)) of \(line.quantity)"
-        } else {
-            value = "You have \(units(parts)) of \(line.quantity)"
-        }
-        let rest = unclaimedParts(bill, line: line.id)
-        if rest > 0 { value += ", \(units(rest)) unclaimed" }
-        return value
+        BillRowContext(bill, names: names).lineValue(line: line, for: participant)
     }
 
     /// "£84.00 of £118.00 claimed".
@@ -170,7 +154,10 @@ extension BillText {
         let currency = bill.currency
         if payer.id == person {
             let others = result.owed(to: payer.id)
-            return others > 0 ? "Everyone else owes you \(money(others, currency, locale))" : nil
+            guard others > 0 else { return nil }
+            // "you" only when the payer is the device's user; a manager looking at Sam's card reads it about Sam.
+            return names.isMe(payer) ? "Everyone else owes you \(money(others, currency, locale))"
+                : "Everyone else owes \(names.name(payer)) \(money(others, currency, locale))"
         }
         guard share.total > 0 else { return nil }
         let amount = money(share.total, currency, locale)
@@ -237,6 +224,11 @@ nonisolated enum BillDates {
         return calendar
     }
 
+    /// The first day a bill can have (`bills_bill_date_range`): 1 January 1970, in the device's zone.
+    static var earliest: Date {
+        calendar.date(from: DateComponents(year: 1970, month: 1, day: 1)) ?? Date(timeIntervalSince1970: 0)
+    }
+
     /// Noon of the stored day in the device's zone, or nil when it isn't a real day.
     static func date(from stored: String) -> Date? {
         guard BillDraft.validDate(stored) != nil else { return nil }
@@ -270,5 +262,86 @@ extension BillText {
     static func pickText(merchant: String?) -> String {
         guard let merchant, !merchant.isEmpty else { return "Pick what you had" }
         return "Pick what you had at \(merchant)"
+    }
+}
+
+// MARK: - The claim screen's rows, from one pass over the claims
+
+/// The bill's counted claims, indexed once: parts by (line, participant), and each line's claimed total.
+/// Same rules as `BillMath.countedClaims` (parts > 0, a known line, a known person, the largest of a
+/// repeated pair), so a row costs a dictionary lookup instead of a pass over every claim.
+nonisolated struct BillClaimIndex {
+    private var parts: [UUID: [UUID: Int64]] = [:]
+    private var claimed: [UUID: Int64] = [:]
+    private var capacity: [UUID: Int64] = [:]
+    private var overclaimed: Set<UUID> = []
+
+    init(_ bill: BillSnapshot) {
+        let people = Set(bill.participants.map(\.id))
+        var known: Set<UUID> = []
+        for line in bill.lines {
+            known.insert(line.id)
+            if (1...BillMath.maxQuantity).contains(line.quantity) { capacity[line.id] = line.quantity * BillMath.partsPerUnit }
+        }
+        for claim in bill.claims where claim.parts > 0 && known.contains(claim.lineID) && people.contains(claim.participantID) {
+            parts[claim.lineID, default: [:]][claim.participantID] = max(parts[claim.lineID]?[claim.participantID] ?? 0, claim.parts)
+        }
+        for (line, byPerson) in parts {
+            claimed[line] = byPerson.values.reduce(Int64(0)) { sum, value in
+                let (added, overflow) = sum.addingReportingOverflow(value)
+                return overflow ? .max : added
+            }
+            if let capacity = capacity[line], claimed[line, default: 0] > capacity { overclaimed.insert(line) }
+        }
+    }
+
+    func parts(of participant: UUID, line: UUID) -> Int64 { parts[line]?[participant] ?? 0 }
+
+    /// What nobody has claimed of `line`: all of it when overclaimed, 0 for a line with no valid quantity.
+    func unclaimedParts(line: UUID) -> Int64 {
+        guard let capacity = capacity[line] else { return 0 }
+        if overclaimed.contains(line) { return capacity }
+        return max(0, capacity - claimed[line, default: 0])
+    }
+}
+
+/// What the claim screen's rows say, worked out once per redraw: the claims index, the people in order with
+/// their names, and the sentences built from them.
+nonisolated struct BillRowContext {
+    let bill: BillSnapshot
+    let names: BillNames
+    let index: BillClaimIndex
+    let people: [(id: UUID, name: String, isMe: Bool)]
+
+    init(_ bill: BillSnapshot, names: BillNames) {
+        self.bill = bill
+        self.names = names
+        index = BillClaimIndex(bill)
+        people = names.ordered(bill).map { (id: $0.id, name: names.name($0), isMe: names.isMe($0)) }
+    }
+
+    func parts(of participant: UUID, line: UUID) -> Int64 { index.parts(of: participant, line: line) }
+    func unclaimedParts(line: UUID) -> Int64 { index.unclaimedParts(line: line) }
+
+    /// "You 2 · Sam 1".
+    func claimers(line: UUID) -> String {
+        people.compactMap { person -> String? in
+            let parts = index.parts(of: person.id, line: line)
+            return parts > 0 ? "\(person.name) \(BillText.units(parts))" : nil
+        }.joined(separator: " · ")
+    }
+
+    /// VoiceOver's value for a line: "You have 1 of 3, 2 unclaimed".
+    func lineValue(line: BillSnapshot.Line, for participant: UUID?) -> String {
+        let parts = participant.map { index.parts(of: $0, line: line.id) } ?? 0
+        var value: String
+        if let participant, let person = people.first(where: { $0.id == participant }), !person.isMe {
+            value = "\(person.name) has \(BillText.units(parts)) of \(line.quantity)"
+        } else {
+            value = "You have \(BillText.units(parts)) of \(line.quantity)"
+        }
+        let rest = index.unclaimedParts(line: line.id)
+        if rest > 0 { value += ", \(BillText.units(rest)) unclaimed" }
+        return value
     }
 }

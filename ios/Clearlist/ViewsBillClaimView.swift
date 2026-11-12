@@ -37,6 +37,15 @@ extension BillNames {
     }
 }
 
+/// Who a tap claims for: the device's user, or the person a manager chose. Someone who isn't (or is no longer)
+/// a manager always claims for themselves.
+enum BillClaimTarget {
+    static func resolve(claimingFor: UUID?, manages: Bool, in bill: BillSnapshot, myID: UUID?) -> UUID? {
+        guard manages, let claimingFor, bill.participant(claimingFor) != nil else { return myID }
+        return claimingFor
+    }
+}
+
 struct BillClaimView: View {
     let ref: BillRef
     /// True when a navigation stack already holds this screen (the bills list); false as a sheet of its own.
@@ -75,6 +84,8 @@ struct BillClaimView: View {
     }
 
     private var store: BillStore { ref.store(in: modelContext) }
+    /// Whether the device's user manages this bill now (it can change while the screen is open).
+    private var manages: Bool { store.bill(id: ref.id).map(store.canManage) ?? false }
     private var names: BillNames { BillNames.forList(ref.listID, engine: engine) }
 
     var body: some View {
@@ -98,11 +109,10 @@ struct BillClaimView: View {
         .task {
             if ref.isShared, let listID = ref.listID { SharedBills.shared.open(listID: listID) }
         }
-        .onChange(of: SharedBills.shared.lastError) { _, error in
-            guard let error, error.billID == ref.id || error.billID == nil, error.listID == ref.listID else { return }
-            show(error.message)
-            SharedBills.shared.clearError(error)
-        }
+        // A sheet over this screen explains its own refusals; the toast would be hidden under it.
+        .billRefusals(listID: ref.listID, billID: ref.id,
+                      enabled: !(showTotals || showEditor || shareAmongLine != nil || editingLine != nil)) { show($0) }
+        .onChange(of: manages) { _, now in if !now { claimingFor = nil } }
         .sensoryFeedback(.selection, trigger: revision)
     }
 
@@ -126,13 +136,14 @@ struct BillClaimView: View {
         let result = bill.result
         let manages = store.canManage(bill)
         let myID = store.myParticipantID(in: bill)
-        let target = claimingFor.flatMap { bill.participant($0) != nil ? $0 : nil } ?? myID
+        let target = BillClaimTarget.resolve(claimingFor: claimingFor, manages: manages, in: bill, myID: myID)
+        let context = BillRowContext(bill, names: names)
         return ScrollView {
             VStack(spacing: 14) {
                 header(bill)
                 if let result { progress(bill, result: result) }
                 if manages, bill.isOpen { claimingForChips(bill, names: names, myID: myID, target: target) }
-                lines(bill, names: names, manages: manages, target: target)
+                lines(bill, context: context, manages: manages, target: target)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -152,7 +163,8 @@ struct BillClaimView: View {
                 BillShareAmongSheet(
                     lineName: model.name,
                     people: names.ordered(current).map { (id: $0.id, name: names.name($0), isGuest: $0.isGuest) },
-                    preselected: claimingFor ?? store.myParticipantID(in: current)
+                    preselected: claimingFor ?? store.myParticipantID(in: current),
+                    refusals: (listID: current.listID, billID: current.id)
                 ) { group in
                     act { store in
                         let input = current.input
@@ -164,7 +176,8 @@ struct BillClaimView: View {
         .sheet(item: $editingLine) { line in
             if let current = store.bill(id: ref.id), let model = current.line(line.id) {
                 BillEditLineSheet(line: model, currency: current.currency) { edited in
-                    act { store in try store.updateLine(edited, bill: current.id) }
+                    // Only what was changed here, onto the line as it is now.
+                    act { store in try BillLineChange.save(original: model, edited: edited, bill: current.id, through: store) }
                 }
             }
         }
@@ -297,21 +310,21 @@ struct BillClaimView: View {
 
     // MARK: Lines
 
-    private func lines(_ bill: BillSnapshot, names: BillNames, manages: Bool, target: UUID?) -> some View {
-        VStack(spacing: 8) {
+    private func lines(_ bill: BillSnapshot, context: BillRowContext, manages: Bool, target: UUID?) -> some View {
+        LazyVStack(spacing: 8) {
             ForEach(bill.lines) { line in
-                let unclaimed = BillText.unclaimedParts(bill, line: line.id)
-                let mine = target.map { bill.parts(of: $0, line: line.id) } ?? 0
+                let unclaimed = context.unclaimedParts(line: line.id)
+                let mine = target.map { context.parts(of: $0, line: line.id) } ?? 0
                 let title = BillText.lineTitle(line, currency: bill.currency)
                 let total = MinorUnits.text(line.totalMinor, code: bill.currency)
                 let highlights = bill.isOpen && unclaimed > 0
                 BillLineRow(
                     content: .init(
                         title: title, total: total,
-                        claimers: BillText.claimers(bill, line: line.id, names: names),
+                        claimers: context.claimers(line: line.id),
                         unclaimed: unclaimed > 0 ? BillText.unclaimed(unclaimed) : nil,
                         accessibilityLabel: "\(title), \(total)",
-                        accessibilityValue: BillText.lineValue(bill, line: line, for: target, names: names),
+                        accessibilityValue: context.lineValue(line: line, for: target),
                         identifier: "bill-line-\(line.name)"),
                     isInteractive: bill.isOpen,
                     highlightsUnclaimed: highlights,
@@ -360,7 +373,7 @@ struct BillClaimView: View {
                 if result.unclaimed.total > 0 {
                     Text("\(MinorUnits.text(result.unclaimed.total, code: currency)) still unclaimed")
                         .font(.app(.subheadline, weight: .semibold))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(Color.warningText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("bill-unclaimed")
                 }
@@ -468,7 +481,8 @@ struct BillClaimView: View {
     private func claim(_ line: UUID, _ parts: (ClaimState) -> Int64) {
         act { store in
             guard var bill = store.bill(id: ref.id) else { throw BillStoreError.notFound }
-            var who = claimingFor.flatMap { bill.participant($0) != nil ? $0 : nil } ?? store.myParticipantID(in: bill)
+            var who = BillClaimTarget.resolve(claimingFor: claimingFor, manages: store.canManage(bill), in: bill,
+                                              myID: store.myParticipantID(in: bill))
             if who == nil {
                 guard bill.isOpen else { throw BillStoreError.closed }
                 who = try store.addParticipant(.me, bill: bill.id)

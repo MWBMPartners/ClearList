@@ -13,6 +13,8 @@ struct BillShareAmongSheet: View {
     /// Everyone on the bill, with their names.
     let people: [(id: UUID, name: String, isGuest: Bool)]
     let preselected: UUID?
+    /// Where a refusal that arrives while the sheet is up is explained.
+    var refusals: (listID: UUID?, billID: UUID?) = (nil, nil)
     let onShare: ([UUID]) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -72,6 +74,7 @@ struct BillShareAmongSheet: View {
             .onAppear { if chosen.isEmpty, let preselected { chosen = [preselected] } }
         }
         .presentationDetents([.medium, .large])
+        .billRefusalAlert(listID: refusals.listID, billID: refusals.billID)
     }
 }
 

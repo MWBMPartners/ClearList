@@ -1339,7 +1339,7 @@ struct ListDetailView: View {
             Button {
                 withAnimation {
                     dismissedBillBanners.insert(bill.id)
-                    BillBannerStore.save(dismissedBillBanners)
+                    BillBannerStore.dismiss(bill.id)
                 }
             } label: {
                 Image(systemName: "xmark")

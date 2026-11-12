@@ -101,7 +101,7 @@ struct BillLineRow: View {
                 if let unclaimed = content.unclaimed {
                     Text(unclaimed)
                         .font(.app(.subheadline, weight: .semibold))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(Color.warningText)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }

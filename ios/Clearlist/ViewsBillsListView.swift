@@ -129,12 +129,25 @@ struct BillsListView: View {
         }
         .alert("Delete this bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete Bill", role: .destructive) {
-                if let deleting { try? store.delete(bill: deleting.id) }
+                if let deleting {
+                    do { try store.delete(bill: deleting.id) } catch {
+                        errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    }
+                }
                 deleting = nil
             }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
             Text(isShared ? "It's removed for everyone on the list." : "This can't be undone.")
+        }
+        .alert("Couldn't Change This Bill", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        // Refusals of changes made from here (a swipe-delete), or that arrive while the list is showing.
+        .billRefusals(listID: list?.id, billID: nil, enabled: pushed == nil && opened == nil && !showManual && !showScanner) {
+            errorMessage = $0
         }
         .task {
             if let list, list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
@@ -215,16 +228,32 @@ struct BillSheets: ViewModifier {
     }
 }
 
-/// The pick banners the user dismissed, by bill id (`UserDefaults`, key `clearlist.dismissedBillBanners`).
+/// The pick banners the user dismissed, by bill id, oldest first (`UserDefaults`, key `clearlist.dismissedBillBanners`).
+/// Only the newest `limit` dismissals are kept: a banner only matters while its bill is open.
 enum BillBannerStore {
     static let key = "clearlist.dismissedBillBanners"
+    static let limit = 300
 
     static func dismissed(_ defaults: UserDefaults = .standard) -> Set<UUID> {
-        Set((defaults.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:)))
+        Set(ordered(defaults))
     }
 
+    /// The dismissed ids, oldest dismissal first.
+    static func ordered(_ defaults: UserDefaults = .standard) -> [UUID] {
+        (defaults.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:))
+    }
+
+    /// Remembers `id` as the newest dismissal.
+    static func dismiss(_ id: UUID, _ defaults: UserDefaults = .standard) {
+        var ids = ordered(defaults).filter { $0 != id }
+        ids.append(id)
+        defaults.set(ids.suffix(limit).map(\.uuidString), forKey: key)
+    }
+
+    /// Stores `ids`: the ones already remembered keep their order, new ones count as the newest dismissals.
     static func save(_ ids: Set<UUID>, _ defaults: UserDefaults = .standard) {
-        // Newest few hundred are plenty: a banner only matters while its bill is open.
-        defaults.set(ids.map(\.uuidString).sorted().suffix(300).map { $0 }, forKey: key)
+        let known = ordered(defaults).filter(ids.contains)
+        let fresh = ids.subtracting(known).sorted { $0.uuidString < $1.uuidString }
+        defaults.set((known + fresh).suffix(limit).map(\.uuidString), forKey: key)
     }
 }

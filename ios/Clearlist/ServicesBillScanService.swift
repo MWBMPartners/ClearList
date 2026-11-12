@@ -54,6 +54,10 @@ enum BillScanService {
     @MainActor static func fallbackMessage(for error: Error) -> String {
         switch error {
         case let limit as ScanLimitError: return limit.errorDescription ?? limit.message
+        // A refusal of the bill reader (too large, no lines, declined) is already written for people.
+        case SupabaseError.httpError(_, let message)
+            where message != SupabaseError.accountUnavailable && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+            return message
         case let error as SupabaseError: return error.errorDescription ?? error.localizedDescription
         case let error as BillScanError: return error.errorDescription ?? error.localizedDescription
         default: return error.localizedDescription
