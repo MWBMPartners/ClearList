@@ -22,7 +22,18 @@ struct ArchivedListDetailView: View {
         // The archive pops this screen once the list leaves it (restored or
         // deleted, here or elsewhere); until then a saved deletion must not be read.
         if ListViewSafety.isAvailable(list, in: modelContext) {
-            content
+            if list.isItinerary {
+                // A trip reads as its screens, with nothing to change (M5 design 6.3).
+                TripRootView(rootID: list.id, readOnly: true)
+                    .toolbar {
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+                            BarButton("Restore", systemImage: "arrow.uturn.backward", action: onRestore)
+                        }
+                    }
+            } else {
+                content
+            }
         } else {
             Color.clear
         }

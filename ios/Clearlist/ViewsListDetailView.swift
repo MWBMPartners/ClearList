@@ -171,6 +171,7 @@ struct ListDetailView: View {
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
     @State private var showLookSheet = false
+    @State private var showAddToTrip = false
 
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
@@ -310,6 +311,9 @@ struct ListDetailView: View {
         }
         .sheet(isPresented: $showLookSheet) {
             ListLookSheet(list: list)
+        }
+        .sheet(isPresented: $showAddToTrip) {
+            AddToTripSheet(list: list)
         }
         #if DEBUG
         .task {
@@ -1206,6 +1210,21 @@ struct ListDetailView: View {
                 }
             }
 
+            if tripActionsShown {
+                Section {
+                    Button { makeTrip() } label: {
+                        Label("Make This a Trip", systemImage: "signpost.right.and.left")
+                    }
+                    .accessibilityIdentifier("list-make-trip")
+                    if addToTripShown {
+                        Button { showAddToTrip = true } label: {
+                            Label("Add to Trip…", systemImage: "suitcase")
+                        }
+                        .accessibilityIdentifier("list-add-to-trip")
+                    }
+                }
+            }
+
             Section {
                 if list.isTemplate {
                     Button { templateStart = TemplateStartRequest(list) } label: {
@@ -1234,6 +1253,26 @@ struct ListDetailView: View {
             label()
         }
         .accessibilityLabel("More options")
+    }
+
+    // MARK: Trips (M5 design 6.2)
+
+    /// "Make This a Trip": personal lists and the owner's shared lists that aren't templates, archived,
+    /// permanent or recurring.
+    private var tripActionsShown: Bool {
+        !isReadOnlyShare && !list.isTemplate && !list.isArchived && !list.isPermanent && list.recurrenceFrequency == 0
+            && list.canShapeTree && !list.isTripNode
+    }
+
+    /// "Add to Trip…": personal, childless lists only.
+    private var addToTripShown: Bool { !list.isSharedRemotely }
+
+    private func makeTrip() {
+        guard TripTreeEdits.makeTrip(list) else { return }
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        try? modelContext.save()
     }
 
     private func showTemplateToast(_ message: String) {

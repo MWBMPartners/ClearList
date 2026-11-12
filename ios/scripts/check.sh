@@ -63,6 +63,10 @@ run_check ios-tests xcodebuild \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
     -maximum-test-execution-time-allowance 180 \
     -only-testing:ClearlistTests -only-testing:ClearlistUITests/ClearlistUITests \
+    -only-testing:ClearlistUITests/CrossOutUITests -only-testing:ClearlistUITests/WeatherUITests \
+    -only-testing:ClearlistUITests/TripUITests \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/ios-tests.xcresult" \
     test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES

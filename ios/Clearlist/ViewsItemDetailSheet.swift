@@ -100,10 +100,15 @@ struct ItemDetailSheet: View {
                         ItemLinkSection(link: editableBinding(\.link), accentColor: accentColor, isReadOnly: isReadOnly) {
                             linkTarget = LinkTarget(url: $0)
                         }
-                        quickDetailsSection
-                            .disabled(isReadOnly)
-                        if let stats = itemStats {
-                            purchaseIntelligenceSection(stats)
+                        if item.isPlan {
+                            PlanDetailsSection(item: item)
+                                .disabled(isReadOnly)
+                        } else {
+                            quickDetailsSection
+                                .disabled(isReadOnly)
+                            if let stats = itemStats {
+                                purchaseIntelligenceSection(stats)
+                            }
                         }
                         notesSection
                             .disabled(isReadOnly)

@@ -1,0 +1,209 @@
+//
+//  ViewsPlanCard.swift
+//  Clearlist
+//
+//  A plan as a card (holiday plan M5, docs/plans/designs/M5-trips.md §6.3), shared by the stop agenda and the Day
+//  screen: a check button, the time, the name, one secondary line (place, booking, cost) and the link chip.
+//  Checks and crosses out like a list row (M2); tapping opens Item Details.
+//
+
+import SwiftData
+import SwiftUI
+
+/// What a plan card's menu, swipes and VoiceOver actions do. The screen supplies them.
+struct PlanActions {
+    var open: () -> Void
+    var toggleCheck: () -> Void
+    var toggleCrossOut: () -> Void
+    var moveToDay: (String) -> Void
+    var moveToIdeas: () -> Void
+    var moveToStop: (ClearList) -> Void
+    var delete: () -> Void
+    /// The stop's days (for "Move to Day…") with their "Sun 2 Jun" titles.
+    var days: [String]
+    /// The other stops of the trip (for "Move to Stop…").
+    var stops: [ClearList]
+}
+
+struct PlanCard: View {
+    let item: ListItem
+    let zone: TimeZone
+    let accent: Color
+    let access: TripAccess
+    let actions: PlanActions
+    /// Ideas show a remembered time muted.
+    var isIdea = false
+    let tapGate: RowTapGate
+
+    @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.modelContext) private var modelContext
+
+    private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
+    private var canCrossOut: Bool { access.canEdit && !item.isChecked }
+    private var usesDoubleTap: Bool {
+        RowActivation.usesDoubleTap(gesture: crossOutGesture, isChecked: item.isChecked, isViewer: !access.canEdit, isEditing: false)
+    }
+    private var fade: Double { RowFade.opacity(for: item, highContrast: reduceTransparency || contrast == .increased) }
+    private var uuid: String { item.id.uuidString.lowercased() }
+
+    var body: some View {
+        let theme = Theme.current
+        HStack(alignment: .top, spacing: 10) {
+            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: accent) {
+                guard access.canEdit else { return }
+                actions.toggleCheck()
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.isChecked ? "Done" : "Not done")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("plan-check-\(uuid)")
+
+            Button {
+                if usesDoubleTap {
+                    tapGate.tap(item.id, single: {
+                        if ListViewSafety.isAvailable(item, in: modelContext) { actions.open() }
+                    }, double: { actions.toggleCrossOut() })
+                } else {
+                    actions.open()
+                }
+            } label: {
+                content(theme)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("plan-\(uuid)")
+            .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
+                                               opensDirectly: usesDoubleTap, actions: actions))
+        }
+        .padding(.vertical, 6)
+        .padding(.leading, 6)
+        .padding(.trailing, 12)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contextMenu { menu }
+    }
+
+    private func content(_ theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let time = TripText.planTime(start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes,
+                                            zone: zone) {
+                Text(time)
+                    .font(.app(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(isIdea || item.isChecked ? theme.textTertiary : theme.textSecondary)
+                    .opacity(fade)
+            }
+            Text(item.name)
+                .font(.app(size: 17))
+                .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
+                .strikethrough(item.isChecked || item.isCrossedOut, color: item.isCrossedOut ? theme.text : theme.textSecondary)
+                .lineLimit(2)
+                .opacity(fade)
+            if let details = TripText.planDetails(placeName: item.placeName, bookingRef: item.bookingRef,
+                                                  costMinor: item.costMinor, currency: item.currency) {
+                Text(details)
+                    .font(.app(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(2)
+                    .opacity(fade)
+            }
+            if let link = item.link, let url = LinkURL.openURL(link), let host = LinkURL.displayHost(link) {
+                LinkChip(link: link, host: host, itemName: item.name, isChecked: item.isChecked) { openURL(url) }
+                    .opacity(fade)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var label: String {
+        TripText.planLabel(name: item.name, start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes,
+                           zone: zone, placeName: item.placeName, bookingRef: item.bookingRef, costMinor: item.costMinor,
+                           currency: item.currency, isChecked: item.isChecked, isCrossedOut: item.isCrossedOut)
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        Button { actions.open() } label: { Label("View Details", systemImage: "info.circle") }
+        if access.canEdit {
+            if canCrossOut {
+                Button { actions.toggleCrossOut() } label: {
+                    Label(item.isCrossedOut ? "Restore" : "Cross Out",
+                          systemImage: item.isCrossedOut ? "arrow.uturn.backward" : "strikethrough")
+                }
+            }
+            PlanMoveMenus(actions: actions, currentDay: item.dayDate)
+            Divider()
+            Button(role: .destructive) { actions.delete() } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+}
+
+/// "Move to Day…", "Move to Ideas" and "Move to Stop…": the menu and VoiceOver equivalents of dragging.
+struct PlanMoveMenus: View {
+    let actions: PlanActions
+    let currentDay: String?
+
+    var body: some View {
+        if !actions.days.isEmpty {
+            Menu {
+                ForEach(actions.days, id: \.self) { day in
+                    Button(TripText.headerDate(day)) { actions.moveToDay(day) }
+                        .disabled(day == currentDay)
+                }
+            } label: { Label("Move to Day…", systemImage: "calendar") }
+        }
+        if currentDay != nil {
+            Button { actions.moveToIdeas() } label: { Label("Move to Ideas", systemImage: "lightbulb") }
+        }
+        if !actions.stops.isEmpty {
+            Menu {
+                ForEach(actions.stops, id: \.id) { stop in
+                    Button(stop.name) { actions.moveToStop(stop) }
+                }
+            } label: { Label("Move to Stop…", systemImage: "arrow.right.circle") }
+        }
+    }
+}
+
+private struct PlanAccessibilityActions: ViewModifier {
+    let item: ListItem
+    let canEdit: Bool
+    let canCrossOut: Bool
+    let opensDirectly: Bool
+    let actions: PlanActions
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityActions {
+                if canEdit {
+                    Button(item.isChecked ? "Not done" : "Done") { actions.toggleCheck() }
+                    if canCrossOut { Button(item.isCrossedOut ? "Restore" : "Cross Out") { actions.toggleCrossOut() } }
+                    ForEach(actions.days, id: \.self) { day in
+                        Button("Move to \(TripText.headerDate(day))") { actions.moveToDay(day) }
+                    }
+                    if item.dayDate != nil { Button("Move to Ideas") { actions.moveToIdeas() } }
+                    ForEach(actions.stops, id: \.id) { stop in
+                        Button("Move to \(stop.name)") { actions.moveToStop(stop) }
+                    }
+                    Button("Delete") { actions.delete() }
+                }
+            }
+            .modifier(PlanOpensDirectly(opensDirectly: opensDirectly, open: actions.open))
+    }
+}
+
+private struct PlanOpensDirectly: ViewModifier {
+    let opensDirectly: Bool
+    let open: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if opensDirectly { content.accessibilityAction(.default) { open() } } else { content }
+    }
+}

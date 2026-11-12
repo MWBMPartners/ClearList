@@ -1,0 +1,492 @@
+//
+//  ViewsStopAgendaView.swift
+//  Clearlist
+//
+//  A stop's screen (holiday plan M5, docs/plans/designs/M5-trips.md §6.3): a day strip pinned above one continuous
+//  agenda, Ideas first, then a sticky header per day. Plans drag onto a day header, a chip or the Ideas header to
+//  move there (every drag has the menu equivalents on the card), and the add bar adds to the day in view.
+//
+
+import SwiftData
+import SwiftUI
+
+/// Where an add bar's text goes: the parser, the plan, and the place lookup that follows without holding the bar up.
+@MainActor
+enum TripAddPlan {
+    @discardableResult
+    static func submit(_ text: String, day: String?, fallbackMinute: Int? = nil, stop: ClearList, days: [String], zone: TimeZone,
+                       context: ModelContext) -> Bool {
+        guard let draft = PlanTextParser.parse(text, locale: .current),
+              let item = TripPlanEdits.addPlan(draft, fallbackMinute: fallbackMinute, day: day, to: stop, days: days, zone: zone,
+                                               in: context) else { return false }
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        if let query = draft.placeQuery {
+            let near = stop.effectivePlace
+            Task { @MainActor in
+                guard let place = await PlanPlaceResolver.resolve(query, near: near),
+                      ListViewSafety.isAvailable(item, in: context) else { return }
+                item.place = place
+                if item.notes == "📍 \(query)" { item.notes = nil }
+            }
+        }
+        return true
+    }
+}
+
+/// The add bar's field in the lists' style, for plans.
+struct PlanAddBar<Trailing: View>: View {
+    @Binding var text: String
+    let placeholder: String
+    let identifier: String
+    let accentHex: String
+    let onSubmit: () -> Void
+    @ViewBuilder var trailing: Trailing
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let theme = Theme.current
+        let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 12 : 100, style: .continuous)
+        HStack(spacing: 6) {
+            Image(systemName: "plus")
+                .font(.app(size: 17, weight: .semibold))
+                .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(accentHex))
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .font(.app(size: theme.style == .compact ? 15 : 16))
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(onSubmit)
+                .accessibilityIdentifier(identifier)
+            trailing
+        }
+        .padding(.leading, theme.style == .ledger ? 0 : 12)
+        .padding(.trailing, theme.style == .ledger ? 0 : 8)
+        .frame(minHeight: 48)
+        .background {
+            switch theme.style {
+            case .ledger: EmptyView()
+            case .compact: shape.fill(theme.addBar)
+            default: shape.fill(theme.style == .native ? theme.field : theme.addBar)
+            }
+        }
+        .overlay(alignment: .top) {
+            if theme.style == .ledger { Rectangle().fill(theme.rule).frame(height: 1) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(theme.canvas)
+    }
+}
+
+/// Lifts a card by long press when the person may move plans.
+struct PlanDraggable: ViewModifier {
+    let id: UUID
+    let enabled: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled { content.draggable(PlanDrag.payload(id)) } else { content }
+    }
+}
+
+struct DayRoute: Hashable, Identifiable {
+    let stop: UUID
+    let day: String
+    var id: String { "\(stop)|\(day)" }
+}
+
+/// The forecast of a node as the agenda reads it, day by day.
+struct StopWeather {
+    var byDay: [String: TripText.DayWeather] = [:]
+    var symbols: [String: String] = [:]
+    var attribution: WeatherAttribution?
+
+    @MainActor
+    init(node: ClearList) {
+        guard let request = WeatherRequest.forList(node), let forecast = WeatherStore.shared.forecast(request) else { return }
+        let fahrenheit = TemperatureUnit.from(UserDefaults.standard.string(forKey: TemperatureUnit.defaultsKey) ?? "auto").resolved()
+        for day in forecast.days {
+            let name = WeatherConditions.table[day.condition]?.name ?? day.condition
+            let symbol = WeatherConditions.symbol(day.condition)
+            byDay[day.date] = TripText.DayWeather(conditionName: name, symbol: symbol,
+                                                  high: TemperatureText.degrees(day.highC, fahrenheit: fahrenheit))
+            symbols[day.date] = symbol
+        }
+        attribution = byDay.isEmpty ? nil : forecast.attribution
+    }
+}
+
+struct StopAgendaView: View {
+    let node: ClearList
+    let lists: [ClearList]
+    let access: TripAccess
+    let actions: TripNodeActions
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var selectedDay: String?
+    @State private var ideasAtTop = true
+    @State private var text = ""
+    @State private var detailItem: ListItem?
+    @State private var openDay: DayRoute?
+    @State private var dropTarget: String?
+    @State private var tapGate = RowTapGate()
+    @State private var scrollRequest: String?
+
+    private var days: [String] { TripTree.days(of: node, in: lists) }
+    private var tripDays: [String] { TripTree.tripDays(rootID: node.treeRootID, in: lists) }
+    private var zone: TimeZone { TripTree.zone(of: node, in: lists) }
+    private var accent: Color { Theme.current.listBaseColor(node.accentColorHex) }
+    private var ops: TripPlanOps { TripPlanOps(context: modelContext, stop: node, lists: lists) }
+
+    var body: some View {
+        let weather = StopWeather(node: node)
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                if !days.isEmpty {
+                    DayStrip(days: days, selected: selectedDay ?? days.first, weather: weather, dropTarget: $dropTarget,
+                             canDrop: access.allowsDrag, onSelect: { select($0, proxy) }, onOpen: { openDay = DayRoute(stop: node.id, day: $0) },
+                             onDrop: drop)
+                }
+                agenda(weather, proxy)
+            }
+        }
+        .accessibilityIdentifier("stop-agenda")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if access.showsAddBar {
+                PlanAddBar(text: $text, placeholder: placeholder, identifier: "add-plan", accentHex: node.accentColorHex,
+                           onSubmit: submit) { EmptyView() }
+            }
+        }
+        .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent) }
+        .navigationDestination(item: $openDay) { route in
+            TripDayView(stopID: route.stop, rootID: node.treeRootID, initialDay: route.day, readOnly: !access.canEdit)
+        }
+        .task(id: WeatherRequest.forList(node)?.cacheKey) {
+            if let request = WeatherRequest.forList(node) { await WeatherStore.shared.load(request) }
+        }
+    }
+
+    private var placeholder: String {
+        TripAddBar.placeholder(selected: selectedDay, days: days, ideasAtTop: ideasAtTop)
+    }
+
+    // MARK: Agenda
+
+    private func agenda(_ weather: StopWeather, _ proxy: ScrollViewProxy) -> some View {
+        let ideas = TripPlanEdits.ideas(of: node, days: days)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
+                if days.isEmpty { noDatesCard }
+                if isEmptyTrip { emptyCard }
+                Section {
+                    if ideas.isEmpty {
+                        Text("Ideas without a day go here. Drag one onto a day to plan it.")
+                            .font(.app(.footnote))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                    }
+                    ForEach(ideas, id: \.id) { card($0, idea: true) }
+                } header: {
+                    ideasHeader(count: ideas.count).id("ideas")
+                }
+                ForEach(days, id: \.self) { day in
+                    let plans = TripPlanEdits.plans(of: node, on: day)
+                    Section {
+                        if plans.isEmpty {
+                            Text("Nothing planned")
+                                .font(.app(.footnote))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
+                                .accessibilityIdentifier("day-empty-\(day)")
+                        }
+                        ForEach(plans, id: \.id) { plan in
+                            card(plan, idea: false)
+                            if let next = plans.firstIndex(where: { $0.id == plan.id }).flatMap({ plans.indices.contains($0 + 1) ? plans[$0 + 1] : nil }),
+                               plan.placeName != nil, next.placeName != nil {
+                                TravelGapSlot(from: plan, to: next)
+                            }
+                        }
+                    } header: {
+                        let header = DayHeader(number: TripTime.dayNumber(day, in: tripDays) ?? 1, day: day, weather: weather.byDay[day],
+                                  canDrop: access.allowsDrag,
+                                  onOpen: { openDay = DayRoute(stop: node.id, day: day) }, onDrop: drop)
+                        if day == days.first {
+                            // Ideas are at the top until the first day's header reaches the top and sticks.
+                            header.id("day-\(day)")
+                                .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { ideasAtTop = $0 }
+                        } else {
+                            header.id("day-\(day)")
+                        }
+                    }
+                }
+                if let attribution = weather.attribution {
+                    WeatherAttributionRow(attribution: attribution).padding(.top, 8)
+                }
+                Color.clear.frame(height: 8)
+            }
+            .scrollTargetLayout()
+        }
+        .coordinateSpace(name: "agenda")
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
+            let visibleDays = ids.compactMap { $0.hasPrefix("day-") ? String($0.dropFirst(4)) : nil }.sorted()
+            if let first = visibleDays.first { selectedDay = first }
+        }
+        .scrollIndicators(.hidden)
+        .onChange(of: scrollRequest) { _, id in
+            guard let id else { return }
+            if reduceMotion { proxy.scrollTo(id, anchor: .top) } else { withAnimation { proxy.scrollTo(id, anchor: .top) } }
+            scrollRequest = nil
+        }
+    }
+
+    private var isEmptyTrip: Bool {
+        !node.isStop && TripTree.children(of: node.id, in: lists).isEmpty && days.isEmpty && node.effectivePlace == nil
+            && TripPlanEdits.plans(of: node).isEmpty
+    }
+
+    private func card(_ item: ListItem, idea: Bool) -> some View {
+        PlanCard(item: item, zone: zone, accent: accent, access: access,
+                 actions: ops.actions(for: item, days: days) { detailItem = item }, isIdea: idea, tapGate: tapGate)
+            .modifier(PlanDraggable(id: item.id, enabled: access.allowsDrag))
+            .padding(.horizontal, 16)
+    }
+
+    private func ideasHeader(count: Int) -> some View {
+        let theme = Theme.current
+        return HStack {
+            Text("Ideas").font(.app(size: 15, weight: .semibold))
+            Text("\(count)").font(.app(size: 15)).foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(dropTarget == "ideas" ? accent.opacity(0.2) : theme.canvas)
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { items, _ in drop(items, toDay: nil) } isTargeted: { dropTarget = $0 ? "ideas" : (dropTarget == "ideas" ? nil : dropTarget) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Ideas, \(count)")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("stop-ideas")
+    }
+
+    private var noDatesCard: some View {
+        HStack {
+            Text("Add dates to plan by day").font(.app(.subheadline))
+            Spacer()
+            if access.canShape {
+                Button("Add Dates") { actions.editStop(node) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("stop-add-dates")
+            }
+        }
+        .padding(12)
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+    }
+
+    private var emptyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Where and when?").font(.app(.headline))
+            Text("Add the trip's place and dates, then plan by day or add stops.")
+                .font(.app(.subheadline))
+                .foregroundStyle(.secondary)
+            if access.canShape {
+                HStack {
+                    Button("Add Dates and Place") { actions.editStop(node) }
+                        .accessibilityIdentifier("trip-add-details")
+                    Button("Add Stop") { actions.addStop(node) }
+                        .accessibilityIdentifier("trip-add-stop")
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("trip-empty")
+    }
+
+    // MARK: Actions
+
+    private func select(_ day: String, _ proxy: ScrollViewProxy) {
+        selectedDay = day
+        ideasAtTop = false
+        scrollRequest = "day-\(day)"
+    }
+
+    private func submit() {
+        let target = TripAddBar.targetDay(selected: selectedDay, days: days, ideasAtTop: ideasAtTop)
+        if TripAddPlan.submit(text, day: target, stop: node, days: days, zone: zone, context: modelContext) { text = "" }
+    }
+
+    private func drop(_ payloads: [String], toDay day: String?) -> Bool {
+        dropTarget = nil
+        guard access.allowsDrag else { return false }
+        var moved = false
+        for payload in payloads {
+            guard let id = PlanDrag.plan(in: payload), let plan = node.items.first(where: { $0.id == id }) else { continue }
+            ops.moveToDay(plan, day)
+            moved = true
+        }
+        if moved { try? modelContext.save() }
+        return moved
+    }
+}
+
+// MARK: - Day strip
+
+struct DayStrip: View {
+    let days: [String]
+    let selected: String?
+    let weather: StopWeather
+    @Binding var dropTarget: String?
+    let canDrop: Bool
+    let onSelect: (String) -> Void
+    let onOpen: (String) -> Void
+    let onDrop: ([String], String?) -> Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(days, id: \.self) { day in
+                        DayChip(day: day, isSelected: day == selected, weather: weather.byDay[day], symbol: weather.symbols[day],
+                                isTargeted: dropTarget == day, canDrop: canDrop, onSelect: { onSelect(day) },
+                                onOpen: { onOpen(day) }, onDrop: { onDrop($0, day) },
+                                onTarget: { dropTarget = $0 ? day : (dropTarget == day ? nil : dropTarget) })
+                            .id(day)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+            .onChange(of: selected) { _, day in
+                guard let day else { return }
+                if reduceMotion { proxy.scrollTo(day, anchor: .center) } else { withAnimation { proxy.scrollTo(day, anchor: .center) } }
+            }
+        }
+        .background(Theme.current.canvas)
+        .accessibilityIdentifier("day-strip")
+    }
+}
+
+struct DayChip: View {
+    let day: String
+    let isSelected: Bool
+    let weather: TripText.DayWeather?
+    let symbol: String?
+    let isTargeted: Bool
+    let canDrop: Bool
+    let onSelect: () -> Void
+    let onOpen: () -> Void
+    let onDrop: ([String]) -> Bool
+    let onTarget: (Bool) -> Void
+
+    @ScaledMetric(relativeTo: .caption) private var weekdaySize: CGFloat = 12
+    @ScaledMetric(relativeTo: .title3) private var numberSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .body) private var symbolSize: CGFloat = 16
+
+    var body: some View {
+        let accent = Theme.current.accent
+        VStack(spacing: 2) {
+            Text(TripText.weekday(day))
+                .font(.app(size: weekdaySize, weight: .semibold))
+                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+            Text(TripText.dayOfMonth(day))
+                .font(.app(size: numberSize, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+            if let symbol {
+                Image(systemName: symbol)
+                    .symbolRenderingMode(.multicolor)
+                    .font(.app(size: symbolSize))
+            } else {
+                Color.clear.frame(width: 1, height: symbolSize)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minWidth: 44, minHeight: 44)
+        .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .fixedSize()
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+        .onLongPressGesture(minimumDuration: 0.4, perform: onOpen)
+        .dropDestination(for: String.self) { items, _ in canDrop ? onDrop(items) : false } isTargeted: { onTarget($0) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(TripText.dayLabel(day, weather: weather))
+        .accessibilityHint("Scrolls to the day")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Open Day", onOpen)
+        .accessibilityAction(.default, onSelect)
+        .accessibilityIdentifier("day-chip-\(day)")
+    }
+}
+
+// MARK: - Day header
+
+struct DayHeader: View {
+    let number: Int
+    let day: String
+    let weather: TripText.DayWeather?
+    let canDrop: Bool
+    let onOpen: () -> Void
+    let onDrop: ([String], String?) -> Bool
+    @State private var isTargeted = false
+
+    var body: some View {
+        let theme = Theme.current
+        HStack(spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { title; weatherText }
+                VStack(alignment: .leading, spacing: 2) { title; weatherText }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(TripText.dayHeaderLabel(number: number, day: day, weather: weather))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("day-header-\(day)")
+            Spacer(minLength: 0)
+            Button(action: onOpen) {
+                Image(systemName: "chevron.right.circle")
+                    .font(.app(size: 22))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Day \(number)")
+            .accessibilityIdentifier("day-open-\(day)")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isTargeted ? theme.accent.opacity(0.25) : theme.surface)
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { items, _ in canDrop ? onDrop(items, day) : false } isTargeted: { isTargeted = $0 }
+    }
+
+    private var title: some View {
+        Text(TripText.dayTitle(number: number, day: day)).font(.app(size: 15, weight: .semibold))
+    }
+
+    @ViewBuilder private var weatherText: some View {
+        if let weather {
+            HStack(spacing: 3) {
+                Text("·")
+                Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
+                Text(weather.high).monospacedDigit()
+            }
+            .font(.app(size: 15))
+            .foregroundStyle(.secondary)
+        }
+    }
+}

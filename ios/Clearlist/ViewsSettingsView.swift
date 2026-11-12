@@ -30,6 +30,7 @@ struct SettingsView: View {
     @AppStorage("clearlist.defaultListType")  private var defaultListTypeRaw = "grocery"
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions   = true
     @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
+    @AppStorage("clearlist.trip.shiftLaterPlans") private var shiftLaterPlans = true
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -763,10 +764,13 @@ struct SettingsView: View {
                 ForEach(CrossOutGesture.allCases) { Text($0.label).tag($0.rawValue) }
             }
             .accessibilityIdentifier("cross-out-gesture")
+
+            Toggle("Shift Later Plans", isOn: $shiftLaterPlans)
+                .accessibilityIdentifier("settings-shift-later")
         } header: {
             Text("Lists")
         } footer: {
-            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.")
+            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.")
         }
     }
 

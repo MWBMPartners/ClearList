@@ -1,0 +1,89 @@
+//
+//  ServicesTripSeed.swift
+//  Clearlist
+//
+//  Debug builds only (holiday plan M5, docs/plans/designs/M5-trips.md §6.1): `-clearlist.uiTestSeedTrip YES` seeds a
+//  trip for the UI tests, so they never reach the network: "Spring tour" with a London stop (three days) and a
+//  Paris stop (two days), plans across the days and two ideas. Days count from today, so the tests read ids
+//  (`day-header-<date>`) from the same helper. `-ClearlistGallery trip` opens the trip on launch (seeding it too).
+//
+
+#if DEBUG
+import Foundation
+import SwiftData
+
+enum UITestTripSeed {
+    static let launchKey = "clearlist.uiTestSeedTrip"
+    static let tripName = "Spring tour"
+    static let londonName = "London"
+    static let parisName = "Paris"
+
+    static var isOn: Bool {
+        UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip"
+    }
+
+    /// The tests derive the same days from "today" in London.
+    static let londonDays = 3
+    static let parisDays = 2
+    static let firstDayOffset = 3
+
+    @MainActor
+    static func seedIfRequested(in context: ModelContext) {
+        guard isOn else { return }
+        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        // Every launch starts from the same trip: an earlier test's edits must not leak into the next.
+        for old in existing where old.name == tripName && old.parentListID == nil {
+            for member in TripTreeEdits.subtree(of: old, in: existing) { context.delete(member) }
+        }
+        try? context.save()
+        let london = Place(name: "London", address: "England, United Kingdom", latitude: 51.5074, longitude: -0.1278,
+                           appleMapsID: nil, timeZoneID: "Europe/London")
+        let paris = Place(name: "Paris", address: "France", latitude: 48.8566, longitude: 2.3522,
+                          appleMapsID: nil, timeZoneID: "Europe/Paris")
+        let zone = TimeZone(identifier: "Europe/London") ?? .current
+        let today = TripTime.localDate(Date(), zone: zone)
+        func dayAt(_ offset: Int) -> String { TripTime.addingDays(firstDayOffset + offset, to: today) ?? today }
+
+        let root = ClearList(name: tripName, emoji: "🧭", listType: .general, accentColorHex: "#2DD4BF")
+        AccountDataMigration.bindNewPersonalList(root)
+        root.layout = TripLayout.itinerary
+        root.eventDate = TripTime.noon(day: dayAt(0), zone: zone)
+        root.eventEndDate = TripTime.noon(day: dayAt(londonDays + parisDays - 1), zone: zone)
+        context.insert(root)
+
+        var lists = [root]
+        let stopLondon = TripTreeEdits.addStop(named: londonName, place: london, firstDay: dayAt(0), lastDay: dayAt(londonDays - 1),
+                                               under: root, lists: lists, in: context)
+        if let stopLondon { lists.append(stopLondon) }
+        let stopParis = TripTreeEdits.addStop(named: parisName, place: paris, firstDay: dayAt(londonDays),
+                                              lastDay: dayAt(londonDays + parisDays - 1), under: root, lists: lists, in: context)
+        if let stopParis { lists.append(stopParis) }
+
+        func plan(_ name: String, in stop: ClearList?, day: String?, minute: Int?, duration: Int?, zone: TimeZone, order: Int,
+                  place: Place? = nil, ref: String? = nil, cost: Int? = nil) {
+            guard let stop else { return }
+            let item = ListItem(name: name, emoji: "", category: .other, sortOrder: order)
+            item.dayDate = day
+            if let minute { item.startAt = TripTime.instant(day: day ?? dayAt(0), minute: minute, zone: zone) }
+            item.durationMinutes = duration
+            item.place = place
+            item.bookingRef = ref
+            if let cost { item.costMinor = cost; item.currency = "GBP" }
+            context.insert(item)
+            stop.items.append(item)
+        }
+        let paZone = TimeZone(identifier: "Europe/Paris") ?? zone
+        plan("British Museum", in: stopLondon, day: dayAt(0), minute: 630, duration: 90, zone: zone, order: 0,
+             place: Place(name: "British Museum", address: "Great Russell Street", latitude: 51.5194, longitude: -0.127,
+                          appleMapsID: nil, timeZoneID: "Europe/London"), ref: "ABC123", cost: 2400)
+        plan("Lunch at Dishoom", in: stopLondon, day: dayAt(0), minute: 780, duration: 60, zone: zone, order: 1)
+        plan("Tower of London", in: stopLondon, day: dayAt(0), minute: 900, duration: 120, zone: zone, order: 2)
+        plan("West End show", in: stopLondon, day: dayAt(1), minute: 1170, duration: 150, zone: zone, order: 0)
+        plan("Borough Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 0)
+        plan("Thames walk", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 1)
+        plan("Eiffel Tower", in: stopParis, day: dayAt(londonDays), minute: 660, duration: 120, zone: paZone, order: 0)
+        for list in lists { list.markAsUpdated() }
+        try? context.save()
+    }
+}
+#endif

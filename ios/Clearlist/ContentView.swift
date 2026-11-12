@@ -84,6 +84,7 @@ struct ContentView: View {
             RememberedEmoji.shared.reload(from: modelContext)
             #if DEBUG
             StyleGallery.seedIfNeeded(in: modelContext)
+            UITestTripSeed.seedIfRequested(in: modelContext)
             if StyleGallery.screen == "analytics" { selectedTab = 1 }
             #endif
             activateAccountData(reportingFailure: true)

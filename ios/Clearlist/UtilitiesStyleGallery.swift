@@ -110,6 +110,7 @@ enum StyleGallery {
         switch screen {
         case "list", "item", "emoji", "schedule", "event", "countdown", "weather", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+        case "trip": return UITestTripSeed.tripName
         default: return nil
         }
     }

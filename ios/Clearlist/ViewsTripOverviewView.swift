@@ -1,0 +1,315 @@
+//
+//  ViewsTripOverviewView.swift
+//  Clearlist
+//
+//  The trip overview (holiday plan M5, docs/plans/designs/M5-trips.md §6.3): the header with the flip-clock countdown
+//  and the weather, then a vertical timeline of stop cards, "Add Stop", and the plans that sit in no stop.
+//
+
+import SwiftData
+import SwiftUI
+
+struct TripOverviewView: View {
+    let node: ClearList
+    let lists: [ClearList]
+    let access: TripAccess
+    let actions: TripNodeActions
+    @Binding var reordering: Bool
+
+    @Environment(\.modelContext) private var modelContext
+    @State private var detailItem: ListItem?
+    @State private var tapGate = RowTapGate()
+
+    private var accent: Color { Theme.current.listBaseColor(node.accentColorHex) }
+    private var stops: [ClearList] { TripTree.children(of: node.id, in: lists) }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                TripHeader(node: node, lists: lists, accent: accent)
+                    .padding(.bottom, 12)
+                ForEach(stops, id: \.id) { stop in
+                    timelineRow(stop, indent: 0)
+                    ForEach(TripTree.children(of: stop.id, in: lists), id: \.id) { sub in
+                        timelineRow(sub, indent: 24)
+                    }
+                }
+                if access.showsAddStop, !reordering, TripTree.canAddChild(to: node, in: lists) {
+                    Button { actions.addStop(node) } label: {
+                        Label("Add Stop", systemImage: "plus.circle.fill")
+                            .font(.app(size: 17, weight: .semibold))
+                            .frame(minHeight: 44)
+                    }
+                    .tint(accent)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("trip-add-stop")
+                } else if access.showsOwnerOnlyNote {
+                    Text("Only the trip's owner can add stops.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                        .accessibilityIdentifier("trip-owner-only")
+                }
+                notInAStop
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+        }
+        .accessibilityIdentifier("trip-overview")
+        .sheet(item: $detailItem) { item in
+            ItemDetailSheet(item: item, accentColor: accent)
+        }
+    }
+
+    // MARK: Timeline
+
+    private func timelineRow(_ stop: ClearList, indent: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Circle().fill(accent).frame(width: 10, height: 10).padding(.top, 20)
+                Rectangle().fill(accent.opacity(0.3)).frame(width: 2).frame(maxHeight: .infinity)
+            }
+            .frame(width: 10)
+            .accessibilityHidden(true)
+            StopCard(stop: stop, lists: lists, accent: accent, access: access, reordering: reordering,
+                     isFirst: stops.first?.id == stop.id, isLast: stops.last?.id == stop.id, actions: actions) { up in
+                TripTreeEdits.move(stop, up: up, in: lists)
+                try? modelContext.save()
+            }
+        }
+        .padding(.leading, indent)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: Plans in no stop
+
+    @ViewBuilder
+    private var notInAStop: some View {
+        let plans = TripPlanEdits.plans(of: node).sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        if !plans.isEmpty {
+            let ops = TripPlanOps(context: modelContext, stop: node, lists: lists)
+            Text("Not in a Stop")
+                .font(.app(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 20)
+                .padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("trip-not-in-stop")
+            ForEach(plans, id: \.id) { item in
+                PlanCard(item: item, zone: ops.zone, accent: accent, access: access,
+                         actions: ops.actions(for: item, days: []) { detailItem = item }, tapGate: tapGate)
+                    .padding(.bottom, 8)
+            }
+        }
+    }
+}
+
+// MARK: - Header
+
+struct TripHeader: View {
+    let node: ClearList
+    let lists: [ClearList]
+    let accent: Color
+
+    @State private var weatherDay: WeatherDay?
+
+    private var tripDays: [String] { TripTree.tripDays(rootID: node.id, in: lists) }
+
+    var body: some View {
+        let zone = TripTree.zone(of: node, in: lists)
+        let nodes = TripTree.tree(rootID: node.id, in: lists)
+        let first = tripDays.first
+        let starts = nodes.flatMap { list in list.items.filter { $0.dayDate == first }.compactMap(\.startAt) }
+        let target = TripCountdown.target(firstDay: first, startsOnFirstDay: starts, zone: zone)
+        let phase = TripCountdown.phase(target: target, days: tripDays, today: TripTime.localDate(Date(), zone: zone), now: Date())
+        VStack(alignment: .leading, spacing: 8) {
+            Text(node.name)
+                .font(.app(size: 28, weight: .bold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let first {
+                Text(TripText.dayRange(first: first, last: tripDays.last))
+                    .font(.app(size: 15))
+                    .foregroundStyle(.secondary)
+            }
+            switch phase {
+            case .before(let date):
+                VStack(alignment: .leading, spacing: 4) {
+                    FlipClockView(date: date, accentHex: node.accentColorHex)
+                    Text("until the trip")
+                        .font(.app(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("trip-countdown")
+            case .during(let day, let total):
+                Text("Day \(day) of \(total)")
+                    .font(.app(size: 17, weight: .semibold))
+                    .accessibilityIdentifier("trip-progress")
+            case .after:
+                EmptyView()
+            }
+            if let request = WeatherRequest.forList(node) {
+                WeatherStrip(request: request, placeName: node.effectivePlace?.name ?? "", accentColor: accent) { weatherDay = $0 }
+                    .padding(.horizontal, -16)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("trip-weather")
+            }
+        }
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("trip-header")
+        .sheet(item: $weatherDay) { day in
+            if let request = WeatherRequest.forList(node) {
+                WeatherDaySheet(day: day, request: request, placeName: node.effectivePlace?.name ?? "")
+            }
+        }
+    }
+}
+
+// MARK: - Stop card
+
+struct StopCard: View {
+    let stop: ClearList
+    let lists: [ClearList]
+    let accent: Color
+    let access: TripAccess
+    let reordering: Bool
+    let isFirst: Bool
+    let isLast: Bool
+    let actions: TripNodeActions
+    let move: (Bool) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("clearlist.temperatureUnit") private var temperatureUnitRaw = "auto"
+
+    private var days: [String] { TripTree.days(of: stop, in: lists) }
+    private var planCount: Int { TripTree.tree(rootID: stop.id, in: lists).reduce(0) { $0 + $1.items.count } }
+    private var subStops: Int { TripTree.children(of: stop.id, in: lists).count }
+    private var uuid: String { stop.id.uuidString.lowercased() }
+
+    /// Weather is loaded only for stops under way or starting within 14 days.
+    private var request: WeatherRequest? {
+        guard let first = days.first, let last = days.last else { return nil }
+        let zone = TripTree.zone(of: stop, in: lists)
+        let today = TripTime.localDate(Date(), zone: zone)
+        let soon = TripTime.addingDays(14, to: today) ?? today
+        guard last >= today, first <= soon else { return nil }
+        return WeatherRequest.forList(stop)
+    }
+
+    var body: some View {
+        let card = cardContent
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        Group {
+            if reordering {
+                HStack {
+                    card
+                    VStack {
+                        Button { move(true) } label: { Image(systemName: "arrow.up").frame(width: 44, height: 44) }
+                            .disabled(isFirst)
+                            .accessibilityLabel("Move Up")
+                        Button { move(false) } label: { Image(systemName: "arrow.down").frame(width: 44, height: 44) }
+                            .disabled(isLast)
+                            .accessibilityLabel("Move Down")
+                    }
+                }
+                .accessibilityIdentifier("stop-card-\(uuid)")
+            } else {
+                NavigationLink(value: TripRoute.node(stop.id)) {
+                    card
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(label)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the stop")
+                .accessibilityIdentifier("stop-card-\(uuid)")
+                .contextMenu { if access.showsStopMenu { menu } }
+            }
+        }
+    }
+
+    private var cardContent: some View {
+        let weather = weatherDays
+        let dates = datesText
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(stop.name)
+                .font(.app(size: 17, weight: .semibold))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+            if typeSize.isAccessibilitySize {
+                if let dates { Text(dates).font(.app(size: 15)).foregroundStyle(.secondary) }
+                weatherRow(weather)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    if let dates { Text(dates).font(.app(size: 15)).foregroundStyle(.secondary) }
+                    Spacer(minLength: 8)
+                    weatherRow(weather)
+                }
+            }
+            HStack(spacing: 8) {
+                Text(TripText.planCount(planCount))
+                if subStops > 0 { Text("·"); Text(TripText.stopCount(subStops)) }
+            }
+            .font(.app(size: 13))
+            .foregroundStyle(.secondary)
+        }
+        .task(id: request?.cacheKey) {
+            if let request { await WeatherStore.shared.load(request) }
+        }
+    }
+
+    private var datesText: String? {
+        days.first.map { TripText.dayRange(first: $0, last: days.last) }
+    }
+
+    private var weatherDays: [WeatherDay] {
+        guard let request, let forecast = WeatherStore.shared.forecast(request) else { return [] }
+        let set = Set(days)
+        return Array(forecast.days.filter { set.contains($0.date) }.prefix(4))
+    }
+
+    @ViewBuilder
+    private func weatherRow(_ weather: [WeatherDay]) -> some View {
+        let fahrenheit = TemperatureUnit.from(temperatureUnitRaw).resolved()
+        if !weather.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(weather) { day in
+                    HStack(spacing: 2) {
+                        Image(systemName: WeatherConditions.symbol(day.condition))
+                            .symbolRenderingMode(.multicolor)
+                            .font(.app(size: 14))
+                        Text(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit))
+                            .font(.app(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private var label: String {
+        var parts = [stop.name]
+        if let datesText { parts.append(datesText) }
+        parts.append(TripText.planCount(planCount))
+        if subStops > 0 { parts.append(TripText.stopCount(subStops)) }
+        return parts.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        Button { actions.editStop(stop) } label: { Label("Edit Stop", systemImage: "pencil") }
+        if TripTree.canAddChild(to: stop, in: lists) {
+            Button { actions.addStop(stop) } label: { Label("Add Sub-stop", systemImage: "plus") }
+        }
+        if !isFirst { Button { move(true) } label: { Label("Move Up", systemImage: "arrow.up") } }
+        if !isLast { Button { move(false) } label: { Label("Move Down", systemImage: "arrow.down") } }
+        if subStops == 0 {
+            Button { actions.moveOut(stop) } label: { Label("Move Out of Trip", systemImage: "rectangle.portrait.and.arrow.right") }
+        }
+        Button(role: .destructive) { actions.deleteStop(stop) } label: { Label("Delete Stop", systemImage: "trash") }
+    }
+}

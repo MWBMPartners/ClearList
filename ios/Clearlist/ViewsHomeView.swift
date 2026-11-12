@@ -16,13 +16,13 @@ struct HomeView: View {
 
     // Two queries avoid Bool SortDescriptor (Bool is not Comparable in Swift)
     private static let pinnedFilter: Predicate<ClearList> = #Predicate { list in
-        !list.isArchived && !list.isTemplate && list.isPinned
+        !list.isArchived && !list.isTemplate && list.isPinned && list.parentListID == nil
     }
     private static let regularFilter: Predicate<ClearList> = #Predicate { list in
-        !list.isArchived && !list.isTemplate && !list.isPinned
+        !list.isArchived && !list.isTemplate && !list.isPinned && list.parentListID == nil
     }
     private static let templateFilter: Predicate<ClearList> = #Predicate { list in
-        !list.isArchived && list.isTemplate
+        !list.isArchived && list.isTemplate && list.parentListID == nil
     }
 
     @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
@@ -97,7 +97,12 @@ struct HomeView: View {
     @Query(filter: #Predicate<ClearList> { $0.isArchived == true },
            sort: \ClearList.updatedAt, order: .reverse)
     private var storedArchivedLists: [ClearList]
-    private var archivedLists: [ClearList] { storedArchivedLists.filter(isShown) }
+    /// Stops are filed in the archive by convention but never listed there (§3.3); orphaned ones are.
+    @Query private var everyList: [ClearList]
+    private var archivedLists: [ClearList] {
+        TripTree.archiveShown(storedArchivedLists.filter(isShown), allLists: everyList).filter(isShown)
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
 
     /// This account's lists, less any being deleted (see `ListDeleter`).
     private func isShown(_ list: ClearList) -> Bool {
@@ -221,8 +226,13 @@ struct HomeView: View {
         if let list = selectedList {
             // A new identity per list, so opening another list over this one
             // (template start, widget) never inherits its state.
-            ListDetailView(list: list)
-                .id(list.id)
+            if list.isTripNode {
+                TripRootView(rootID: list.treeRootID)
+                    .id(list.treeRootID)
+            } else {
+                ListDetailView(list: list)
+                    .id(list.id)
+            }
         } else {
             ListsEmptyDetail(hasLists: hasAnyLists) { showNewListSheet = true }
                 .styleRail(tabs: tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil) { EmptyView() }
@@ -1507,7 +1517,10 @@ enum ListDeletion {
                        failed: @escaping (String) -> Void) -> Task<Void, Never>? {
         guard ListViewSafety.isAvailable(list, in: context) else { return nil }
         guard list.isSharedRemotely else {
-            withAnimation { context.delete(list) }
+            // A personal trip takes its stops and their plans with it (M5 design 4.7).
+            let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]
+            withAnimation { for member in doomed { context.delete(member) } }
             return nil
         }
         let name = list.name

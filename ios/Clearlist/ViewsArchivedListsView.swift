@@ -203,6 +203,16 @@ struct ArchivedListsView: View {
     /// The one restore action: the row's button and swipe, and the read-only view.
     private func restore(_ list: ClearList) {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        // An orphaned stop (its trip isn't on this device) is restored as a list of its own (M5 design 3.3).
+        if list.parentListID != nil {
+            let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+            if !TripTreeEdits.moveOutOfTrip(list, lists: all) {
+                list.parentListID = nil
+                list.rootListID = nil
+                list.sortOrderInParent = nil
+                list.markAsUpdated()
+            }
+        }
         list.restoreFromArchive()
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
