@@ -49,6 +49,10 @@ struct ImageSourcePicker: View {
     let libraryTitle: String
     /// Adds an "Import from Files" option when set.
     var onFiles: (() -> Void)? = nil
+    /// A fourth way in that needs no photo (Enter Bill Manually), with its identifier.
+    var manualTitle: String? = nil
+    var manualIdentifier: String? = nil
+    var onManual: (() -> Void)? = nil
     let onPick: (UIImagePickerController.SourceType) -> Void
 
     var body: some View {
@@ -78,6 +82,10 @@ struct ImageSourcePicker: View {
                 if let onFiles {
                     ImageSourceButton("Import from Files", systemImage: "folder.fill", accentColor: accentColor,
                                       action: onFiles)
+                }
+                if let manualTitle, let onManual {
+                    ImageSourceButton(manualTitle, systemImage: "square.and.pencil", accentColor: accentColor, action: onManual)
+                        .accessibilityIdentifier(manualIdentifier ?? "scanner-manual")
                 }
             }
             .padding(.horizontal, 32)

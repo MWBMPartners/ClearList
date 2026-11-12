@@ -474,6 +474,10 @@ struct ScannerCaptureControls: View {
     let onCapture: () -> Void
     let onLibrary: () -> Void
     var onFiles: (() -> Void)? = nil
+    /// A fourth way in that needs no photo (Enter Bill Manually), with its identifier.
+    var manualTitle: String? = nil
+    var manualIdentifier: String? = nil
+    var onManual: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 20) {
@@ -498,6 +502,10 @@ struct ScannerCaptureControls: View {
                 if let onFiles {
                     ImageSourceButton("Import from Files", systemImage: "folder.fill", accentColor: accentColor,
                                       action: onFiles)
+                }
+                if let manualTitle, let onManual {
+                    ImageSourceButton(manualTitle, systemImage: "square.and.pencil", accentColor: accentColor, action: onManual)
+                        .accessibilityIdentifier(manualIdentifier ?? "scanner-manual")
                 }
             }
             .padding(.horizontal, 32)

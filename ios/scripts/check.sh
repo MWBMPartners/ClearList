@@ -64,7 +64,7 @@ run_check ios-tests xcodebuild \
     -maximum-test-execution-time-allowance 180 \
     -only-testing:ClearlistTests -only-testing:ClearlistUITests/ClearlistUITests \
     -only-testing:ClearlistUITests/CrossOutUITests -only-testing:ClearlistUITests/WeatherUITests \
-    -only-testing:ClearlistUITests/TripUITests \
+    -only-testing:ClearlistUITests/TripUITests -only-testing:ClearlistUITests/BillUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -derivedDataPath "$check_output/DerivedData" \

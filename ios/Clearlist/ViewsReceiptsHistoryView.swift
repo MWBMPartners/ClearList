@@ -21,6 +21,11 @@ struct ReceiptsHistoryView: View {
     @State private var selectedSort: ReceiptSort = .dateNewest
     @State private var showScanner = false
     @State private var openedReceipt: Receipt?
+    /// Personal bills (Split a Bill, M7): their count shows the Bills row.
+    @Query private var personalBills: [Bill]
+    @State private var showBillScanner = false
+    @State private var pendingBill: BillRef?
+    @State private var openBill: BillRef?
 
     private let accentColor = AppTheme.brand
 
@@ -79,6 +84,13 @@ struct ReceiptsHistoryView: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
+                Button { showBillScanner = true } label: {
+                    BarIcon("Split a Bill", systemImage: "person.2")
+                }
+                .accessibilityIdentifier("receipts-split-bill")
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showScanner = true } label: {
                     BarIcon("Scan Receipt", systemImage: "camera.fill")
                 }
@@ -95,6 +107,12 @@ struct ReceiptsHistoryView: View {
                     Image(systemName: "arrow.up.arrow.down.circle")
                 }
             }
+
+            ToolbarItem(placement: .automatic) {
+                Button { showBillScanner = true } label: { Image(systemName: "person.2") }
+                    .accessibilityLabel("Split a Bill")
+                    .accessibilityIdentifier("receipts-split-bill")
+            }
             #endif
         }
         .sheet(isPresented: $showScanner) {
@@ -102,6 +120,16 @@ struct ReceiptsHistoryView: View {
             ReceiptScannerView()
             #endif
         }
+        .sheet(isPresented: $showBillScanner, onDismiss: {
+            guard let ref = pendingBill else { return }
+            pendingBill = nil
+            openBill = ref
+        }) {
+            #if canImport(UIKit)
+            ReceiptScannerView(purpose: .bill, onBillSaved: { pendingBill = $0 })
+            #endif
+        }
+        .sheet(item: $openBill) { BillClaimView(ref: $0) }
     }
 
     // MARK: Receipt List
@@ -109,6 +137,8 @@ struct ReceiptsHistoryView: View {
     private var receiptList: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
+                billsRow
+
                 // Monthly summary
                 monthlySummaryCard
 
@@ -124,6 +154,37 @@ struct ReceiptsHistoryView: View {
             .padding(.bottom, 20)
         }
         .background(Theme.current.canvas)
+    }
+
+    // MARK: Bills row (M7)
+
+    /// Personal bills, while there are any: the first row, before the receipts.
+    @ViewBuilder private var billsRow: some View {
+        if !personalBills.isEmpty {
+            NavigationLink {
+                BillsListView(scope: .personal).styleTabBarVisibility()
+            } label: {
+                HStack(spacing: 12) {
+                    Label("Bills", systemImage: "person.2")
+                        .font(.app(.body, weight: .semibold))
+                        .foregroundStyle(Theme.current.text)
+                    Spacer()
+                    Text("\(personalBills.count)")
+                        .font(.app(.body))
+                        .foregroundStyle(Theme.current.textSecondary)
+                    Image(systemName: "chevron.forward")
+                        .font(.app(.footnote, weight: .semibold))
+                        .foregroundStyle(Theme.current.textTertiary)
+                }
+                .padding(16)
+                .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: Theme.current.cardRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Bills, \(personalBills.count)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("receipts-bills")
+        }
     }
 
     // MARK: Monthly Summary Card
@@ -164,6 +225,10 @@ struct ReceiptsHistoryView: View {
 
     private var emptyState: some View {
         VStack(spacing: 20) {
+            billsRow
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
             Spacer()
 
             Image(systemName: "doc.text.viewfinder")

@@ -117,6 +117,7 @@ struct ListDetailView: View {
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showLookSheet,
+            showBillScanner, showBills, openBill != nil,
         ].contains(true)
     }
 
@@ -163,6 +164,16 @@ struct ListDetailView: View {
     @AppStorage("clearlist.shakeLastTrigger")  private var shakeLastTrigger: Double = 0
     @AppStorage("clearlist.shakeDismissNoAdd") private var shakeDismissNoAdd: Int   = 0
     @AppStorage("clearlist.shakeEnabled")      private var shakeEnabled: Bool        = true
+
+    // ── Bills (M7) ────────────────────────────────────────────────────
+    @State private var showBillScanner = false
+    @State private var showBills = false
+    /// The bill whose claim screen is open, and the one just saved that opens when the scanner has closed.
+    @State private var openBill: BillRef?
+    @State private var pendingBill: BillRef?
+    @State private var personalBillCount = 0
+    @AppStorage("clearlist.openBillID") private var openBillID: String = ""
+    @State private var dismissedBillBanners = BillBannerStore.dismissed()
 
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
@@ -315,6 +326,13 @@ struct ListDetailView: View {
         .sheet(isPresented: $showAddToTrip) {
             AddToTripSheet(list: list)
         }
+        .modifier(BillSheets(list: list, showScanner: $showBillScanner, showBills: $showBills, openBill: $openBill,
+                             pendingBill: $pendingBill, onDismiss: refreshPersonalBillCount))
+        .task(id: list.id) {
+            refreshPersonalBillCount()
+            if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
+        }
+        .task(id: openBillID) { await openRequestedBill() }
         #if DEBUG
         .task {
             guard StyleGallery.screen != nil else { return }
@@ -418,6 +436,11 @@ struct ListDetailView: View {
 
             if let shoppers = syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
                 ShoppingNowBanner(names: shoppers)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if let bill = billToPick {
+                billPickBanner(bill)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -1178,6 +1201,23 @@ struct ListDetailView: View {
                 }
             }
 
+            if (billScanShown || billCount > 0) && !list.isTemplate {
+                Section {
+                    if billScanShown {
+                        Button { showBillScanner = true } label: {
+                            Label("Scan Bill", systemImage: "person.2.crop.square.stack")
+                        }
+                        .accessibilityIdentifier("list-scan-bill")
+                    }
+                    if billCount > 0 {
+                        Button { showBills = true } label: {
+                            Label("Bills (\(billCount))", systemImage: "list.bullet.rectangle")
+                        }
+                        .accessibilityIdentifier("list-bills")
+                    }
+                }
+            }
+
             if !list.isTemplate && !isReadOnlyShare {
                 Section {
                     Button { showScheduleSheet = true } label: {
@@ -1253,6 +1293,85 @@ struct ListDetailView: View {
             label()
         }
         .accessibilityLabel("More options")
+    }
+
+    // MARK: Bills (M7 design 5.2)
+
+    /// Bills can be made here: a personal list always (signed in or not), a shared list once the server has
+    /// bills, for its owners and editors.
+    private var billScanShown: Bool {
+        guard !isReadOnlyShare, !list.isTemplate else { return false }
+        return list.isSharedRemotely ? SharedBills.shared.canCreate(listID: list.id) : true
+    }
+
+    private var billCount: Int {
+        list.isSharedRemotely ? SharedBills.shared.bills(listID: list.id).count : personalBillCount
+    }
+
+    private func refreshPersonalBillCount() {
+        let id = list.id
+        personalBillCount = (try? modelContext.fetchCount(FetchDescriptor<Bill>(predicate: #Predicate { $0.listID == id }))) ?? 0
+    }
+
+    /// The newest open bill of this shared list that the device's user is on and has picked nothing of.
+    private var billToPick: BillSnapshot? {
+        guard list.isSharedRemotely else { return nil }
+        return BillText.billToPick(in: SharedBills.shared.bills(listID: list.id), myUserID: SupabaseManager.shared.currentUserId,
+                                   dismissed: dismissedBillBanners)
+    }
+
+    private func billPickBanner(_ bill: BillSnapshot) -> some View {
+        let theme = Theme.current
+        return HStack(spacing: 10) {
+            Image(systemName: "person.2.crop.square.stack")
+                .foregroundStyle(accentColor)
+            Text(BillText.pickText(merchant: bill.merchant))
+                .font(.app(.subheadline, weight: .semibold))
+                .foregroundStyle(theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Pick") {
+                openBill = BillRef(id: bill.id, listID: list.id, isShared: true)
+            }
+            .font(.app(.subheadline, weight: .semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(accentColor)
+            Button {
+                withAnimation {
+                    dismissedBillBanners.insert(bill.id)
+                    BillBannerStore.save(dismissedBillBanners)
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.app(.footnote, weight: .semibold))
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textSecondary)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(theme.surface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bill-pick-banner")
+    }
+
+    /// A notification tap stored the bill to open (`clearlist.openBillID`): open it once this list's bills have
+    /// loaded, or forget it after a while.
+    private func openRequestedBill() async {
+        guard list.isSharedRemotely, !openBillID.isEmpty, let id = UUID(uuidString: openBillID) else { return }
+        for _ in 0..<40 {
+            if let bill = SharedBills.shared.bill(id: id) {
+                guard bill.listID == list.id else { return }
+                openBillID = ""
+                openBill = BillRef(id: id, listID: list.id, isShared: true)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            if Task.isCancelled { return }
+        }
+        if SharedBills.shared.bill(id: id) == nil { openBillID = "" }
     }
 
     // MARK: Trips (M5 design 6.2)
