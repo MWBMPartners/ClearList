@@ -73,6 +73,47 @@ public object ServerBounds {
     /** The instant for stored whole seconds, brought into the same range. */
     public fun instant(epochSeconds: Long): Instant = Instant.ofEpochSecond(epochSeconds.coerceIn(0L, LATEST_EPOCH_SECOND))
 
+    // Bills (20261107160000, M7 §1.7; personal bills too, so a bill behaves the same anywhere). iOS
+    // ServicesSharedListItemMerge.swift:86-114.
+
+    /** `bills.merchant`'s CHECK: 1-200 characters (iOS `billMerchantLength`). */
+    public const val BILL_MERCHANT_LENGTH: Int = 200
+
+    /** `bill_lines.name`: 1-200 characters (iOS `billLineNameLength`). */
+    public const val BILL_LINE_NAME_LENGTH: Int = 200
+
+    /** A guest's name (`bill_participants.name`) and a settlement's guest names: 1-60 characters (iOS `billGuestNameLength`). */
+    public const val BILL_GUEST_NAME_LENGTH: Int = 60
+
+    /** Each amount, and a bill's lines together: at most 1,000,000,000 minor units (iOS `billMaxMinor`, `BillMath.maxMinor`). */
+    public const val BILL_MAX_MINOR: Long = 1_000_000_000L
+
+    /** `bill_lines.quantity`: 1-999 (iOS `billMaxQuantity`, `BillMath.maxQuantity`). */
+    public const val BILL_MAX_QUANTITY: Long = 999L
+
+    /** The editor's limits, as `bill_lines_guard` and `bill_participants_guard` enforce them (iOS `billMaxLines`, `billMaxPeople`). */
+    public const val BILL_MAX_LINES: Int = 300
+    public const val BILL_MAX_PEOPLE: Int = 50
+
+    /**
+     * A bill's text (merchant, line name, guest name): trimmed, cut to [limit] scalars at a grapheme boundary ([text]) and
+     * trimmed again; null when nothing is left (iOS `billText`, :104-108).
+     */
+    public fun billText(
+        value: String?,
+        limit: Int,
+    ): String? {
+        value ?: return null
+        val cut = SwiftText.trimmed(text(SwiftText.trimmed(value), limit))
+        return cut.ifEmpty { null }
+    }
+
+    /** An amount clamped to 0…[BILL_MAX_MINOR] (iOS `billAmount`, :111). */
+    public fun billAmount(minor: Long): Long = minor.coerceIn(0L, BILL_MAX_MINOR)
+
+    /** A quantity clamped to 1…[BILL_MAX_QUANTITY] (iOS `billQuantity`, :114). */
+    public fun billQuantity(quantity: Long): Long = quantity.coerceIn(1L, BILL_MAX_QUANTITY)
+
     // Places and date ranges (20261107140000, 20261107140100; iOS ServicesSharedListItemMerge.swift:86-184)
 
     /** `grocery_lists.place_address`'s CHECK: 1-500 characters (iOS `addressLength`). */

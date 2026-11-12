@@ -150,8 +150,12 @@ public class AppLinkRouter(
     ) {
         when (val route = DeepLink.parse(link) ?: return) {
             is DeepLink.Join -> outgoingShare.incomingToken(link)?.let { invites.handleJoinToken(it) }
-            // Home opens it once it's there, on the Lists tab (ContentView.swift:188-191, :760-766).
-            is DeepLink.OpenList -> settings.set(AppSetting.OPEN_LIST_ID, route.listId)
+            // Home opens it once it's there, on the Lists tab (ContentView.swift:188-191, :760-766); a bill alert's bill is
+            // stored first, for the list's screen (ClearlistApp.swift:47-51).
+            is DeepLink.OpenList -> {
+                route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
+                settings.set(AppSetting.OPEN_LIST_ID, route.listId)
+            }
             is DeepLink.AddItems -> imports.addItems(route)
             is DeepLink.Recipe -> imports.importRecipe(route)
             is DeepLink.Shortcut -> if (!fromBrowser) shortcuts.run(route)

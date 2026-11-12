@@ -1,0 +1,382 @@
+package com.mwbm.clearlist.core.database
+
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.BillPerson
+import com.mwbm.clearlist.core.data.BillRules
+import com.mwbm.clearlist.core.data.BillStoreError
+import com.mwbm.clearlist.core.data.PersonalBillStore
+import com.mwbm.clearlist.core.database.entity.BillClaimEntity
+import com.mwbm.clearlist.core.database.entity.BillEntity
+import com.mwbm.clearlist.core.database.entity.BillLineEntity
+import com.mwbm.clearlist.core.database.entity.BillParticipantEntity
+import com.mwbm.clearlist.core.database.entity.BillSettlementEntity
+import com.mwbm.clearlist.core.database.entity.BillWithRows
+import com.mwbm.clearlist.core.database.entity.snapshot
+import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillMath
+import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillStatus
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Personal bills on Room (iOS `LocalBillStore`, ServicesBillStore.swift:188-452; M7 §1.6): written at once, never sent
+ * to our server, kept when their list is deleted (decision D14). The device's user manages every one of them. Each change
+ * reads the bill, lets [BillRules] refuse or apply it to its snapshot, and writes the snapshot back in one transaction
+ * ([BillDao.save]), as iOS's `edit` does.
+ */
+public class RoomBillStore(
+    db: ClearlistDatabase,
+    private val now: () -> Instant = Instant::now,
+) : PersonalBillStore {
+    private val dao = db.billDao()
+
+    override fun observeBills(listId: UUID): Flow<List<BillSnapshot>> =
+        dao.observeBills(listId).map { bills -> bills.map { it.snapshot() } }
+
+    override fun observeBill(id: UUID): Flow<BillSnapshot?> = dao.observeBill(id).map { it?.snapshot() }
+
+    override fun observeAllBills(): Flow<List<BillSnapshot>> = dao.observeAllBills().map { bills -> bills.map { it.snapshot() } }
+
+    override suspend fun bills(listId: UUID): List<BillSnapshot> = dao.bills(listId).map { it.snapshot() }
+
+    override suspend fun allBills(): List<BillSnapshot> = dao.allBills().map { it.snapshot() }
+
+    override suspend fun bill(id: UUID): BillSnapshot? = dao.bill(id)?.snapshot()
+
+    override suspend fun canManage(bill: BillSnapshot): Boolean = true
+
+    override suspend fun canClaim(
+        participant: UUID,
+        bill: BillSnapshot,
+    ): Boolean = bill.isOpen && bill.participant(participant) != null
+
+    override fun myParticipantId(bill: BillSnapshot): UUID? =
+        bill.participants.firstOrNull { it.kind == BillSnapshot.Participant.Kind.Me }?.id
+
+    override suspend fun create(
+        draft: BillDraft,
+        listId: UUID?,
+        people: List<BillPerson>,
+        payer: BillPerson?,
+        mode: BillMode,
+    ): BillSnapshot {
+        val bounded = draft.bounded()
+        // "You" first and exactly once; then each guest once by name, as typed.
+        val me = BillSnapshot.Participant(UUID.randomUUID(), BillSnapshot.Participant.Kind.Me, null, 0)
+        val participants = mutableListOf(me)
+        val guests = HashMap<String, UUID>()
+        for (person in people) {
+            when (person) {
+                // Members exist only on shared bills.
+                is BillPerson.Member -> throw BillStoreError.Forbidden()
+                BillPerson.Me -> continue
+                is BillPerson.Guest -> {
+                    val name = BillRules.guestName(person.name) ?: continue
+                    if (name in guests) continue
+                    val guest = BillSnapshot.Participant(UUID.randomUUID(), BillSnapshot.Participant.Kind.Guest, name, participants.size)
+                    participants += guest
+                    guests[name] = guest.id
+                }
+            }
+        }
+        val payerId =
+            when (payer) {
+                is BillPerson.Guest -> BillRules.guestName(payer.name)?.let(guests::get)
+                null -> null
+                else -> me.id
+            }
+        val created = now()
+        val bill =
+            BillSnapshot(
+                id = UUID.randomUUID(),
+                listId = listId,
+                source = bounded.source,
+                mode = mode,
+                payerParticipantId = payerId,
+                currency = bounded.currency,
+                merchant = bounded.merchant,
+                billDate = bounded.billDate,
+                service = bounded.service,
+                tip = bounded.tip,
+                tax = bounded.tax,
+                discount = bounded.discount,
+                receiptTotalMinor = bounded.receiptTotalMinor,
+                createdAt = created,
+                lines =
+                    bounded.lines.mapIndexed { index, line ->
+                        BillSnapshot.Line(line.id, line.name, line.quantity, line.unitPriceMinor, line.totalMinor, index)
+                    },
+                participants = participants,
+            )
+        BillRules.requireWithinBounds(bill)
+        write(bill, stored = null, createdAt = created)
+        return dao.bill(bill.id)?.snapshot() ?: bill
+    }
+
+    override suspend fun setClaims(
+        claims: List<BillMath.Claim>,
+        bill: UUID,
+    ) {
+        edit(bill) { current ->
+            BillRules.requireOpen(current)
+            BillRules.applyingClaims(claims, current)
+        }
+    }
+
+    override suspend fun update(bill: BillSnapshot) {
+        edit(bill.id) { current ->
+            BillRules.requireOpen(current)
+            var updated = BillRules.header(bill, current)
+            val payer = updated.payerParticipantId
+            if (payer != null && updated.participant(payer) == null) updated = updated.copy(payerParticipantId = current.payerParticipantId)
+            BillRules.requireWithinBounds(updated)
+            updated
+        }
+    }
+
+    override suspend fun addParticipant(
+        person: BillPerson,
+        bill: UUID,
+    ): UUID {
+        var added = UUID.randomUUID()
+        edit(bill) { current ->
+            BillRules.requireOpen(current)
+            val position = BillRules.nextPosition(current.participants.map { it.position })
+            val updated =
+                when (person) {
+                    BillPerson.Me -> {
+                        current.participants.firstOrNull { it.kind == BillSnapshot.Participant.Kind.Me }?.let {
+                            added = it.id
+                            return@edit current
+                        }
+                        current.copy(
+                            participants =
+                                current.participants + BillSnapshot.Participant(added, BillSnapshot.Participant.Kind.Me, null, position),
+                        )
+                    }
+                    is BillPerson.Guest -> {
+                        val name = BillRules.guestName(person.name) ?: throw BillStoreError.NotFound()
+                        current.copy(
+                            participants =
+                                current.participants + BillSnapshot.Participant(added, BillSnapshot.Participant.Kind.Guest, name, position),
+                        )
+                    }
+                    is BillPerson.Member -> throw BillStoreError.Forbidden()
+                }
+            BillRules.requireWithinBounds(updated)
+            updated
+        }
+        return added
+    }
+
+    override suspend fun removeParticipant(
+        participant: UUID,
+        bill: UUID,
+    ) {
+        edit(bill) { current ->
+            BillRules.requireOpen(current)
+            val person = current.participant(participant) ?: throw BillStoreError.NotFound()
+            // "You" stays on a personal bill.
+            if (person.kind == BillSnapshot.Participant.Kind.Me) throw BillStoreError.Forbidden()
+            if (current.payerParticipantId == participant) throw BillStoreError.ChoosePayerFirst()
+            current.copy(
+                participants = current.participants.filter { it.id != participant },
+                claims = current.claims.filter { it.participantId != participant },
+            )
+        }
+    }
+
+    override suspend fun addLine(
+        line: BillDraft.Line,
+        bill: UUID,
+    ): UUID {
+        edit(bill) { current ->
+            BillRules.requireOpen(current)
+            val new =
+                BillSnapshot.Line(
+                    line.id,
+                    line.name,
+                    line.quantity,
+                    line.unitPriceMinor,
+                    line.totalMinor,
+                    BillRules.nextPosition(current.lines.map { it.position }),
+                )
+            val bounded = BillRules.boundedLine(new) ?: throw BillStoreError.NotFound()
+            val updated = current.copy(lines = current.lines + bounded)
+            BillRules.requireWithinBounds(updated)
+            updated
+        }
+        return line.id
+    }
+
+    override suspend fun updateLine(
+        line: BillSnapshot.Line,
+        bill: UUID,
+    ) {
+        edit(bill) { current ->
+            BillRules.requireOpen(current)
+            if (current.line(line.id) == null) throw BillStoreError.NotFound()
+            val bounded = BillRules.boundedLine(line) ?: throw BillStoreError.NotFound()
+            BillRules.requireQuantityHoldsClaims(bounded, current)
+            val updated = current.copy(lines = BillSnapshot.sortedLines(current.lines.map { if (it.id == line.id) bounded else it }))
+            BillRules.requireWithinBounds(updated)
+            updated
+        }
+    }
+
+    override suspend fun removeLine(
+        line: UUID,
+        bill: UUID,
+    ) {
+        edit(bill) { current ->
+            BillRules.requireOpen(current)
+            if (current.line(line) == null) throw BillStoreError.NotFound()
+            current.copy(lines = current.lines.filter { it.id != line }, claims = current.claims.filter { it.lineId != line })
+        }
+    }
+
+    override suspend fun close(bill: UUID) {
+        edit(bill) { current ->
+            if (!current.isOpen) current else current.copy(status = BillStatus.CLOSED, closedAt = now())
+        }
+    }
+
+    override suspend fun reopen(bill: UUID) {
+        val stored = dao.bill(bill) ?: throw BillStoreError.NotFound()
+        // An unknown stored status (a newer build's) isn't this build's to reopen.
+        if (BillStatus.entries.none { it.raw == stored.bill.status }) throw BillStoreError.Forbidden()
+        edit(bill) { current -> current.copy(status = BillStatus.OPEN, closedAt = null) }
+    }
+
+    /** Hard-deleted, with its lines, people and claims. */
+    override suspend fun delete(bill: UUID) {
+        dao.deleteBill(bill)
+    }
+
+    // Settlements (M8 builds the UI)
+
+    override suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot> =
+        dao.settlements().filter { it.listId == listId }.map { it.snapshot() }
+
+    override suspend fun addSettlement(
+        from: BillSettlementSnapshot.Party,
+        to: BillSettlementSnapshot.Party,
+        amountMinor: Long,
+        currency: String,
+        listId: UUID?,
+        billId: UUID?,
+        settledAt: Instant?,
+    ): UUID {
+        if (amountMinor !in 1..ServerBounds.BILL_MAX_MINOR || from == to) throw BillStoreError.TooLarge()
+
+        fun side(party: BillSettlementSnapshot.Party): Pair<Boolean, String?> =
+            when (party) {
+                BillSettlementSnapshot.Party.Me -> true to null
+                is BillSettlementSnapshot.Party.Guest -> false to BillRules.guestName(party.name)
+                BillSettlementSnapshot.Party.Former -> false to null
+                is BillSettlementSnapshot.Party.Member -> throw BillStoreError.Forbidden()
+            }
+        val (fromIsMe, fromName) = side(from)
+        val (toIsMe, toName) = side(to)
+        val record =
+            BillSettlementEntity(
+                id = UUID.randomUUID(),
+                listId = listId,
+                billId = billId,
+                fromIsMe = fromIsMe,
+                fromName = fromName,
+                toIsMe = toIsMe,
+                toName = toName,
+                amountMinor = amountMinor,
+                currency = BillDraft.validCurrency(currency) ?: "GBP",
+                settledAt = settledAt,
+                createdAt = now(),
+            )
+        dao.upsertSettlement(record)
+        return record.id
+    }
+
+    override suspend fun deleteSettlement(id: UUID) {
+        dao.deleteSettlement(id)
+    }
+
+    // Internals
+
+    /** Reads the bill, lets [change] edit (or refuse) its snapshot, and writes it back (iOS `edit`, :439-446). */
+    private suspend fun edit(
+        id: UUID,
+        change: suspend (BillSnapshot) -> BillSnapshot,
+    ) {
+        val stored = dao.bill(id) ?: throw BillStoreError.NotFound()
+        write(change(stored.snapshot()), stored, stored.bill.createdAt)
+    }
+
+    /**
+     * Writes [bill] over [stored] (iOS `Bill.apply(_:in:now:)`, ModelsBill.swift:139-216): its fields, lines, people and
+     * claims, one row per pair; rows not in the snapshot go, and so do orphaned and empty claims. A claim keeps its
+     * `updatedAt` unless its parts changed. A status this build doesn't know stays as it was stored.
+     */
+    private suspend fun write(
+        bill: BillSnapshot,
+        stored: BillWithRows?,
+        createdAt: Instant,
+    ) {
+        val time = now()
+        val storedStatus = stored?.bill?.status
+        val status = if (storedStatus == null || BillStatus.entries.any { it.raw == storedStatus }) bill.status.raw else storedStatus
+        val record =
+            BillEntity(
+                id = bill.id,
+                listId = bill.listId,
+                source = bill.source.raw,
+                mode = bill.mode.raw,
+                payerParticipantId = bill.payerParticipantId,
+                currency = bill.currency,
+                merchant = bill.merchant,
+                billDate = bill.billDate,
+                serviceMinor = bill.service.amountMinor,
+                serviceSplit = bill.service.split.raw,
+                tipMinor = bill.tip.amountMinor,
+                tipSplit = bill.tip.split.raw,
+                taxMinor = bill.tax.amountMinor,
+                taxSplit = bill.tax.split.raw,
+                discountMinor = bill.discount.amountMinor,
+                discountSplit = bill.discount.split.raw,
+                receiptTotalMinor = bill.receiptTotalMinor,
+                status = status,
+                closedAt = bill.closedAt,
+                createdAt = createdAt,
+                updatedAt = time,
+            )
+        val lines = bill.lines.map { BillLineEntity(it.id, bill.id, it.name, it.quantity, it.unitPriceMinor, it.totalMinor, it.position) }
+        val people =
+            bill.participants.map {
+                val isMe = it.kind == BillSnapshot.Participant.Kind.Me
+                BillParticipantEntity(it.id, bill.id, isMe, if (isMe) null else it.name, it.position)
+            }
+        val lineIds = lines.mapTo(HashSet()) { it.id }
+        val personIds = people.mapTo(HashSet()) { it.id }
+        val before = stored?.claims.orEmpty().associateBy { it.lineId to it.participantId }
+        val claims =
+            bill.claims
+                .filter { it.parts > 0 && it.lineId in lineIds && it.participantId in personIds }
+                .distinctBy { it.lineId to it.participantId }
+                .map { claim ->
+                    val parts = claim.parts.toInt()
+                    val previous = before[claim.lineId to claim.participantId]
+                    BillClaimEntity(
+                        lineId = claim.lineId,
+                        participantId = claim.participantId,
+                        billId = bill.id,
+                        parts = parts,
+                        updatedAt = if (previous != null && previous.parts == parts) previous.updatedAt else time,
+                    )
+                }
+        dao.save(record, lines, people, claims)
+    }
+}

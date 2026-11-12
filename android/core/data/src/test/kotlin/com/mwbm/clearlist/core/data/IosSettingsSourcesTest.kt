@@ -137,8 +137,9 @@ class IosSettingsSourcesTest {
         // Temperature (M4) likewise: UtilitiesWeather.swift names its key, and the strip and Settings declare it once their
         // UI lands (docs/plans/designs/M4-places-weather.md §4.4-§4.5).
         val declared = declarations.map { it.second }.toSet() - AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key
-        // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33).
-        assertEquals(23, declared.size, declarations.joinToString { it.first })
+        // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
+        // ViewsListDetailView.swift:175, `clearlist.openBillID`).
+        assertEquals(24, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue

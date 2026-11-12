@@ -173,6 +173,19 @@ public class AppSetting<T> private constructor(
         public val OPEN_LIST_ID: AppSetting<String> = text("clearlist.openListID", "", backedUp = false)
 
         /**
+         * The bill a bill alert's tap opens (holiday plan M7 §4.3; ClearlistApp.swift:41-52): its lowercase id, written before
+         * [OPEN_LIST_ID]; the list's screen opens it once that list's bills are loaded, then clears it. One-shot, this device only.
+         */
+        public val OPEN_BILL_ID: AppSetting<String> = text("clearlist.openBillID", "", backedUp = false)
+
+        /**
+         * The bill pick banners dismissed on this device (holiday plan M7 §5.2; iOS `BillBannerStore`,
+         * ViewsBillsListView.swift:218-230): read and written through [BillBannerStore]. iOS keeps a string array in
+         * `UserDefaults` (restored with the device); here one text of comma-separated lowercase ids, backed up likewise.
+         */
+        public val DISMISSED_BILL_BANNERS: AppSetting<String> = text(BillBannerStore.KEY, "")
+
+        /**
          * The starter Groceries list, seeded once per install: its id, or "none" when the store wasn't empty
          * (ContentView.swift:19, :233-234; ModelsList.swift:474). Restored with the lists, so a restore never seeds a second one.
          */
@@ -238,6 +251,8 @@ public class AppSetting<T> private constructor(
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,
+                OPEN_BILL_ID,
+                DISMISSED_BILL_BANNERS,
                 NATIVE_GROCERY_LIST_ID,
                 BUY_AGAIN_DISMISSED_RECEIPT_ID,
                 TIP_SHOWN_COUNT,

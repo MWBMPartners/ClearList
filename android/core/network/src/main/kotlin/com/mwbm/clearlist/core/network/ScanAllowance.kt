@@ -5,8 +5,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -133,3 +136,83 @@ public data class SupabaseReceiptItem(
     val totalPrice: Double,
     val confidence: Double,
 )
+
+/**
+ * `parse-receipt`'s `mode: "bill"` success (M7 §3.4; iOS `SupabaseBillResponse`, ServicesSupabaseManager.swift:152-166).
+ * The allowance fields read exactly as a receipt's ([balance] is null from a server that sends none).
+ */
+public data class BillResponse(
+    val bill: SupabaseBill,
+    val balance: ScanBalance?,
+)
+
+/** The bill reader isn't on this server yet: it answered a bill scan with a grocery receipt (iOS `BillScanError`, ServicesBillScanService.swift:14-22). */
+public sealed class BillScanError(
+    message: String,
+) : Exception(message) {
+    public class Unavailable : BillScanError("Bill reading isn't available yet.")
+}
+
+/**
+ * A scanned bill in integer minor units of [currency] (the server's `parseBillJson`; iOS `SupabaseBill`,
+ * ServicesSupabaseManager.swift:168-210). Read leniently, as iOS decodes it: a field of the wrong type reads as missing,
+ * and a line that doesn't decode (no name, a total that isn't a whole number) is skipped rather than failing the scan.
+ * `BillScanner.draft` bounds the rest.
+ */
+public data class SupabaseBill(
+    val merchant: String? = null,
+    val date: String? = null,
+    val currency: String? = null,
+    val currencyFromReceipt: Boolean? = null,
+    val lines: List<SupabaseBillLine> = emptyList(),
+    val subtotalMinor: Long? = null,
+    val serviceMinor: Long? = null,
+    val tipMinor: Long? = null,
+    val taxMinor: Long? = null,
+    val taxIncludedMinor: Long? = null,
+    val discountMinor: Long? = null,
+    val totalMinor: Long? = null,
+) {
+    public companion object {
+        /** [json] as a bill; a bill without a `lines` array doesn't decode ([SupabaseError.DecodingFailed]). */
+        public fun from(json: JsonObject): SupabaseBill {
+            val lines = json["lines"] as? JsonArray ?: throw SupabaseError.DecodingFailed("parse-receipt's bill has no lines")
+            return SupabaseBill(
+                merchant = json.string("merchant"),
+                date = json.string("date"),
+                currency = json.string("currency"),
+                currencyFromReceipt = json.bool("currencyFromReceipt"),
+                lines = lines.mapNotNull { (it as? JsonObject)?.let(SupabaseBillLine::from) },
+                subtotalMinor = json.whole("subtotalMinor"),
+                serviceMinor = json.whole("serviceMinor"),
+                tipMinor = json.whole("tipMinor"),
+                taxMinor = json.whole("taxMinor"),
+                taxIncludedMinor = json.whole("taxIncludedMinor"),
+                discountMinor = json.whole("discountMinor"),
+                totalMinor = json.whole("totalMinor"),
+            )
+        }
+    }
+}
+
+/** One line of a scanned bill (iOS `SupabaseBillLine`, ServicesSupabaseManager.swift:212-217). */
+public data class SupabaseBillLine(
+    val name: String,
+    val quantity: Long? = null,
+    val unitPriceMinor: Long? = null,
+    val totalMinor: Long,
+) {
+    public companion object {
+        /** Null when it has no name or no whole total (iOS skips it: `Lossy`). */
+        public fun from(json: JsonObject): SupabaseBillLine? {
+            val name = json.string("name") ?: return null
+            val total = json.whole("totalMinor") ?: return null
+            return SupabaseBillLine(name, json.whole("quantity"), json.whole("unitPriceMinor"), total)
+        }
+    }
+}
+
+/** A whole JSON number (never a boolean or a string), as Swift's `decodeIfPresent(Int64.self)` reads one. */
+private fun JsonObject.whole(key: String): Long? = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+
+private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull

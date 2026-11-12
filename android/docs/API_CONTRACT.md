@@ -547,20 +547,20 @@ iOS: the constants and `ServerBounds.billText(_:limit:)` (trimmed, cut to the li
 
 ### 2.11 Bills (M7)
 
-`20261107160000_bills.sql`. Shared-list bills only: personal bills never reach the server (design §1.2). Money is **integer minor units** of the bill's ISO 4217 `currency`; a claim is integer **parts**, where one unit of a line is **720,720** parts (`lcm(1…16)`). Every row carries `list_id`, so the list's realtime channel filters on it (§4.2). Clients have `SELECT`, `INSERT` and `UPDATE` on the five tables (no `DELETE`: rows are soft-deleted with `deleted_at`, and a claim is withdrawn as `parts = 0`); anon has nothing. Each table has the restrictive active-account policy and one `BEFORE INSERT OR UPDATE` trigger, `<table>_guard` (SECURITY DEFINER, `search_path = ''`), which stamps the server-owned columns: **never send `created_by`, `created_at`, `updated_at`, `last_modified_by`, `closed_at`, `closed_by`, `notified_at`, `kind`, the children's `list_id`, or `bill_id` on claims** — whatever is sent is replaced. Refusals are SQLSTATE `23514` (HTTP 400) with the messages below, or `42501` (HTTP 403: RLS, or "Not a member of this list" from a guard before any check that reads the bill, so refusals never reveal a bill's contents to someone off the list).
+`20261107160000_bills.sql`. Shared-list bills only: personal bills never reach the server (design §1.2). Money is **integer minor units** of the bill's ISO 4217 `currency`; a claim is integer **parts**, where one unit of a line is **720,720** parts (`lcm(1…16)`). Every row carries `list_id`, so the list's realtime channel filters on it (§4.2). Clients have `SELECT`, `INSERT` and `UPDATE` on the five tables (no `DELETE`: rows are soft-deleted with `deleted_at`, and a claim is withdrawn as `parts = 0`); anon has nothing. Each table has the restrictive active-account policy and one `BEFORE INSERT OR UPDATE` trigger, `<table>_guard` (SECURITY DEFINER, `search_path = ''`), which stamps the server-owned columns: **never send `created_by`, `created_at`, `updated_at`, `last_modified_by`, `closed_at`, `closed_by`, `notified_at`, `kind`, the children's `list_id`, or `bill_id` on claims** — whatever is sent is replaced. Refusals are SQLSTATE `23514` (HTTP 400) with the messages below, or `42501` (HTTP 403): RLS; "Not a member of this list" from a guard before any check that reads the bill, so refusals never reveal a bill's contents to someone off the list; then, still before any row lock, "Only the bill's managers change its lines" (a line insert) or "Only the bill's managers claim for someone else" (a claim insert for another place), where RLS would refuse the same write after the guard; and **"Reopen the bill to change it"** or **"The bill was deleted"** when a line, claim or place write finds the bill closed or deleted after waiting for its lock (a manager's close or delete committed while it waited; RLS had judged the bill open on the statement's snapshot). The apps treat every one of these as "drop, pull, explain" (§5.20): a closed-bill refusal is `42501`, never `23514`, so a claim refused this way never reads as "Someone already claimed the rest".
 
 **Who may do what** (every policy asks one function, `clearlist_bill_list_role`, which reads M5's `clearlist_list_role`: a stop answers with the caller's role on its trip's root, and a deleted list, or a stop of a deleted trip, answers NULL for everyone, its owner included):
 
 | Actor | Read | Create a bill | Edit the bill, lines, people | Own claim | Others' claims | Join | Close, reopen, delete |
 |---|---|---|---|---|---|---|---|
 | list owner | ✓ | ✓ | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
-| editor who created the bill, or whose place pays it | ✓ | ✓ | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
+| the bill's creator, or the member whose place pays it, **in any role (a viewer included)** | ✓ | owner or editor | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
 | other editor | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✗ |
-| viewer | ✓ | ✗ | ✗ | ✓ | ✗ | ✓ | ✗ |
+| other viewer | ✓ | ✗ | ✗ | ✓ | ✗ | ✓ | ✗ |
 | not a member, list deleted, account being deleted, anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | anyone, on a closed bill | ✓ | – | only reopen or delete | ✗ | ✗ | ✗ | managers |
 
-A bill's **managers** are its creator, the member whose place is the payer, and the list's owner (`list_shares.role = 'owner'` included), each only while still on the list. Guests have no account: only managers write their claims. A deleted bill has no managers, so it can't be undeleted or changed.
+A bill's **managers** are its creator, the member whose place is the payer, and the list's owner (`list_shares.role = 'owner'` included), each only while still on the list. The list role doesn't matter for the creator or the payer: **a viewer whose place a manager makes the payer manages the bill** (edits it and its lines and people, claims for guests and others, closes, reopens and deletes it) until the payer changes, as does a creator later made a viewer (design §1.1, §1.4; `clearlist_bill_manager`). Guests have no account: only managers write their claims. A deleted bill has no managers, so it can't be undeleted or changed.
 
 **`bills`**
 
@@ -580,11 +580,11 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `receipt_total_minor` | bigint | 0–10⁹, null | W/R (only when set) |
 | `status` | text | `open` / `closed` (default `open`) | W/R |
 | `closed_at`, `closed_by` | timestamptz, uuid | stamped when `status` changes (set on close, cleared on reopen); `closed_by` FK SET NULL | S/R |
-| `notified_at` | timestamptz | set by `clearlist_prepare_bill_notification` only | S |
+| `notified_at` | timestamptz | set by `clearlist_prepare_bill_notification` only; the apps read it to decide whether to announce (§3.12) | S/R |
 | `created_at`, `updated_at`, `last_modified_by` | | stamped (`last_modified_by` = the caller: echo suppression) | S/R |
 | `deleted_at` | timestamptz | tombstone | W (soft delete) / R |
 
-`bills_guard`: on a **closed** bill an end user's write that changes any of `source`, `mode`, `payer_participant_id`, `currency`, `merchant`, `bill_date`, the four amounts and splits, or `receipt_total_minor` (without changing `status` or `deleted_at`) raises **"Reopen the bill to change it"**. Reopening and editing in one PATCH is allowed (a reopen, then an edit). The payer row is locked `FOR SHARE` while it's checked. RLS: SELECT any member; INSERT owners and editors (`created_by` is checked after the stamp, so an omitted one passes); UPDATE managers.
+`bills_guard`: on a **closed** bill an end user's write that changes any of `source`, `mode`, `payer_participant_id`, `currency`, `merchant`, `bill_date`, the four amounts and splits, or `receipt_total_minor` (without changing `status`) raises **"Reopen the bill to change it"** — the PATCH that soft-deletes a closed bill included: it may change only `deleted_at` (and the server-stamped columns), so a closed bill stays as it was closed, deleted or not. Reopening and editing in one PATCH is allowed (a reopen, then an edit). The payer row is locked `FOR SHARE` while it's checked. RLS: SELECT any member; INSERT owners and editors (`created_by` is checked after the stamp, so an omitted one passes); UPDATE managers.
 
 **`bill_lines`**
 
@@ -600,7 +600,7 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `position` | integer | 0–10000, default 0 | W/R |
 | `created_at`, `updated_at`, `last_modified_by`, `deleted_at` | | as `bills` | S/R, W (tombstone) |
 
-`bill_lines_guard` locks the bill row (`FOR UPDATE`; line edits on one bill queue) and, for a live line, refuses: the live lines adding up to more than 10⁹ ("The bill is too large to split"), a 301st live line ("The bill has too many lines"), and a `quantity` below what live participants have claimed ("More of this line is claimed than its quantity"; the editor says "Unclaim first"). RLS: SELECT any member; INSERT and UPDATE managers of an **open** bill.
+`bill_lines_guard` refuses an insert by a member who doesn't manage the bill before any lock (`42501` "Only the bill's managers change its lines"), then locks the bill row (`FOR NO KEY UPDATE`: line edits and a close of one bill queue, while the foreign-key checks of new places, claims and settlements don't wait) and re-reads it: for an end user a bill closed or deleted meanwhile is `42501` "Reopen the bill to change it" / "The bill was deleted". For a live line it then refuses: the live lines adding up to more than 10⁹ ("The bill is too large to split"), a 301st live line ("The bill has too many lines"), and a `quantity` below what live participants have claimed ("More of this line is claimed than its quantity"; the editor says "Unclaim first"). RLS: SELECT any member; INSERT and UPDATE managers of an **open** bill.
 
 **`bill_participants`**
 
@@ -615,7 +615,7 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `position` | integer | 0–10000 | W/R |
 | `created_at`, `updated_at`, `last_modified_by`, `deleted_at` | | as `bills` | S/R, W (tombstone) |
 
-`bill_participants_guard` refuses a member who isn't on the list ("Only members of the list can be on its bills"), a 51st live place ("The bill has too many people") and removing the payer's place ("Choose another payer first"). A place that comes back (`deleted_at` back to null: a member re-joining, a manager undoing a removal) passes the same checks as joining, and its claims on live lines are **cut to what nobody else claimed meanwhile** (removed places' claims don't count, so others may have taken those units); the cut claims arrive as `bill_claims` UPDATEs. RLS: SELECT any member; INSERT a manager of an open bill (anyone on the list, or a guest), or a member adding **themselves** (`user_id = auth.uid()`) to an open bill; UPDATE the same (a member may update, leave or re-join only their own place).
+`bill_participants_guard` refuses a member who isn't on the list ("Only members of the list can be on its bills"), a 51st live place ("The bill has too many people") and removing the payer's place ("Choose another payer first"). A place that comes back (`deleted_at` back to null: a member re-joining, a manager undoing a removal) passes the same checks as joining, and its claims on **every line, removed ones included**, are **cut to what nobody else claimed meanwhile** (removed places' claims don't count, so others may have taken those units; a removed line's other claims can't grow, so it can always be restored); the cut claims arrive as `bill_claims` UPDATEs. For an end user the guard re-reads the bill (without a lock): closed or deleted since the statement began is `42501` "Reopen the bill to change it" / "The bill was deleted". RLS: SELECT any member; INSERT a manager of an open bill (anyone on the list, or a guest), or a member adding **themselves** (`user_id = auth.uid()`) to an open bill; UPDATE the same (a member may update, leave or re-join only their own place).
 
 **`bill_claims`**
 
@@ -626,7 +626,7 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `parts` | integer | NOT NULL 0–719,999,280 (999 × 720720); 0 = no claim | W/R |
 | `created_at`, `updated_at`, `last_modified_by` | | stamped | S/R |
 
-`bill_claims_guard` locks the **line** row `FOR UPDATE`, then refuses a line and place of different bills ("The claim is for another bill") and, when the claim grows, a removed line ("The line was removed") and live claims adding up past `quantity × 720720` (**"Someone already claimed the rest of this line"**). Two people taking the last unit at once queue on the line lock and the second is refused. Withdrawing or lowering a claim always passes. RLS: SELECT any member; INSERT and UPDATE for **the place's own member** or a **manager**, on a live place of an open, live bill.
+`bill_claims_guard` refuses a line and place of different bills ("The claim is for another bill"), and an insert for someone else's place by a member who doesn't manage the bill (`42501` "Only the bill's managers claim for someone else"), before any lock. It then locks the **line** row `FOR UPDATE` and, for an end user, the bill `FOR SHARE`, which needs it open and live (`42501` "Reopen the bill to change it" / "The bill was deleted"): a claim and a close of its bill queue, so a claim queued behind a close is refused, and a close queued behind a claim waits for it. The lock order is line, then bill, as for a line edit. When the claim grows it refuses a removed line ("The line was removed") and live claims adding up past `quantity × 720720` (**"Someone already claimed the rest of this line"**). Two people taking the last unit at once queue on the line lock and the second is refused. Withdrawing or lowering a claim on an open bill always passes (the service role's writes, such as account deletion's, are never refused by these checks). RLS: SELECT any member; INSERT and UPDATE for **the place's own member** or a **manager**, on a live place of an open, live bill.
 
 **`bill_settlements`** (no UI before M8)
 
@@ -642,7 +642,7 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `created_by` | uuid | the caller, stamped; FK SET NULL | S/R |
 | `created_at`, `updated_at`, `last_modified_by`, `deleted_at` | | as `bills` | S/R, W (tombstone) |
 
-`bill_settlements_guard` refuses (at insert) a missing party, the same party twice (the same account, or guest names equal ignoring case), a member party who isn't on the list and a bill on another list ("A settlement is between two people on the list"). After insert an end user's UPDATE changes only `settled_at` and `deleted_at`; the rest is kept. RLS: SELECT any member; INSERT a member who is a party, or the list's owner, or a manager of `bill_id`; UPDATE a member who is a party, its recorder, or the list's owner.
+`bill_settlements_guard` refuses (at insert) a missing party, the same party twice (the same account, or guest names equal ignoring case), a member party who isn't on the list and a bill on another list ("A settlement is between two people on the list"). After insert an end user's UPDATE changes only `settled_at` and `deleted_at`; the rest is kept. A referential action is let through: when a bill is hard-deleted (only with its list, or by the service role) its settlements keep their amounts with `bill_id` null. RLS: SELECT any member; INSERT a member who is a party, or the list's owner, or a manager of `bill_id`; UPDATE a member who is a party, its recorder, or the list's owner.
 
 **Account deletion** (§1.6, §3.11): `delete-account` calls `clearlist_release_bills` before the Auth delete. The person's places on other people's bills become `former` (no account, no name) with their claims, so everyone else's amounts don't change; their settlements keep the amount without naming them; every `created_by`, `closed_by` and `last_modified_by` naming them is cleared. Bills on lists they own go with those lists (`list_id` cascades). The foreign keys (`SET NULL`) and `bill_participants_guard` give the same result at the Auth delete without the RPC, except the bare `last_modified_by` ids.
 
@@ -814,6 +814,63 @@ Only a 200 with `stop_reason` `end_turn` is read, by its first `text` block (wit
 - **Reply** (`SupabaseBillResponse` / `SupabaseBill`, `:154-209`; `billResponse(status:data:)`, `:1009-1027`): the same mapping as `receiptResponse` — 402 `scan_limit` → `ScanLimitError` (its balance recorded by `ScanAllowance`), 429 → `rateLimited`, any other non-200 → `httpError(status, error text)`. A 200 whose `bill` is missing (an older server's grocery `receipt`) is `BillScanError.unavailable`, "Bill reading isn't available yet.". A line that doesn't decode is skipped, not fatal. The allowance fields are read exactly as a receipt's (`balance`).
 - **Draft** (`BillScanService.draft(from:hint:)`, `ServicesBillScanService.swift:34-50`): the device re-bounds what it's given (`BillDraft.bounded()`, §2.10): the printed currency when it's valid, else the hint, else GBP (`currencyFromReceipt` false); quantities clamped to 1…999 (missing → 1); a negative unit price dropped; the discount taken as its absolute value; `taxIncludedMinor` kept for information only; `totalMinor` becomes `receiptTotalMinor` (the editor's mismatch warning).
 - **Fallback** (`BillScanService.outcome`, `:65-73`; `scan(image:)`, `:93-117`): signed in, the AI path first; any failure (`ScanLimitError`, `SupabaseError`, `BillScanError`, an encoding failure) becomes `aiFallbackMessage` (its `errorDescription`) and on-device OCR reads the bill (`ReceiptScannerService.recogniseText` + `parse`; `draft(fromOCR:currency:)`, `:122-140`: each item a line with its total rounded half up at the ISO exponent (`ocrMinor`, `NSDecimalNumber` `.plain`), a negative item added to the discount, `"Unknown Store"` → no merchant, the device's currency, `currencyFromReceipt` false). Signed out: OCR only, no message. **Never the personal Anthropic key** (design D12).
+- **Android** (the same rules): `SupabaseRpc.parseBill(imageBase64, currencyHint)`, `billScanBody` and `billResponse` (`core/network` `SupabaseRpc.kt`; `BillResponse`, `SupabaseBill`, `BillScanError` in `ScanAllowance.kt`, read as leniently as iOS's decoders); `BillScanner.draft`, `outcome`, `ocrMinor` (BigDecimal half up on the double's shortest text) and `draft(receipt, currency)` port `BillScanService` (`core/data` `BillScanner.kt`), with the device's text through `ReceiptParser`.
+
+**Bill mode (M7): the server** (`parse-receipt/validation.ts`, `bill.ts`, `bill-scan.ts`, `bill-validation.ts`; `_shared/money.ts`, `_shared/notice-text.ts`; design §3).
+- **Request:** `{"mode":"bill","imageBase64":"…"}` or `{"mode":"bill","ocrText":"…"}` (or both), plus an optional `"currencyHint":"<ISO code>"`.
+  - The image and OCR rules and the body cap are those of a grocery scan.
+  - Without `mode` the request is a grocery scan, byte for byte as before (`receipt-snapshots.mjs`), and `currencyHint` is ignored.
+  - Any other value of `mode`, including `null`, `"Bill"` and `"grocery"`, is **422 `{"error":"Unsupported mode"}`**. This is checked right after the object check, before any other validation and before any reservation.
+  - `currencyHint` is kept only when it matches `^[A-Z]{3}$`; otherwise it's dropped silently.
+- **Order:** 401 (JWT) → 400/413/422 (body) → 500 `ANTHROPIC_API_KEY is not configured on the server` → reservation (500 `Could not check rate limit` on failure) → 402/403/429 denials, exactly as for grocery → one Anthropic call. The call uses the grocery request's model, max_tokens, headers, fallback and effort, with the bill prompt and `BILL_SCHEMA`.
+- **Allowance:** the same `clearlist_reserve_receipt_scan` with endpoint `'parse-receipt'`. Bill and grocery scans share the 4 free scans a month and the 20 failed or in-flight attempts per rolling 24 h.
+- **Success (200):**
+```json
+{"bill":{"merchant":"…"|null,"date":"YYYY-MM-DD"|null,"currency":"GBP","currencyFromReceipt":true|false,
+         "lines":[{"name":"…","quantity":1..999,"unitPriceMinor":n|null,"totalMinor":n}],
+         "subtotalMinor":n|null,"serviceMinor":n|null,"tipMinor":n|null,"taxMinor":n|null,"taxIncludedMinor":n|null,
+         "discountMinor":n|null,"totalMinor":n|null},
+ "freeScansRemaining":<n>,"freeScansPerMonth":4,"resetsAt":"…Z"}
+```
+  There's no `scansUsedToday` or `scansRemaining`. Every amount is an integer of minor units, 0…1,000,000,000.
+- **What the server guarantees** (`parseBillJson`). Every value fits the bill tables as it is (§2.11: text in 200 code points, dates from 1970, amounts up to 10⁹, at most 300 lines); the apps still re-bound it.
+  - **Exponent:** ISO 4217 (`_shared/money.ts`, the same table as iOS `MinorUnits`):
+    - 0 for BIF, CLP, DJF, GNF, ISK, JPY, KMF, KRW, PYG, RWF, UGX, UYI, VND, VUV, XAF, XOF, XPF;
+    - 3 for BHD, IQD, JOD, KWD, LYD, OMR, TND;
+    - 4 for CLF, UYW;
+    - otherwise 2.
+
+    The printed decimal is converted exactly and rounded half up beyond the exponent: `12.3456` KWD → `12346`, `16.5` GBP → `1650`, `1500` JPY → `1500`.
+  - **`currency`:** the printed code, trimmed and uppercased, when it is 3 letters, known to the runtime (`Intl.supportedValuesOf("currency")`) and not one of XAG, XAU, XBA, XBB, XBC, XBD, XDR, XPD, XPT, XSU, XTS, XUA, XXX; `currencyFromReceipt` is then `true`. Otherwise the hint (by the same test), else `"GBP"`, with `currencyFromReceipt` `false`.
+  - **Text** (`cleanText`, `_shared/notice-text.ts`; names and the merchant): line breaks become spaces, then these are removed: unpaired UTF-16 surrogates (Swift's `JSONDecoder` refuses them); C0 and C1 controls; the bidi marks U+061C, U+200E, U+200F, U+202A–202E and U+2066–2069; U+200B, the word joiner and invisible operators U+2060–2064, the deprecated format controls U+206A–206F and U+FEFF; the soft hyphen U+00AD, U+180E, the interlinear annotation characters U+FFF9–FFFB and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; the tag characters U+E0000–E007F, except in an emoji tag sequence (U+1F3F4, tag letters or digits, U+E007F: the flags of England, Scotland and Wales); and ZWNJ U+200C and ZWJ U+200D at either end, beside a space or beside another joiner (between two characters they stay: emoji sequences, Persian and Indic spelling). Whitespace is then collapsed and the text trimmed.
+  - **`lines`** (in printed order):
+    - **name:** cleaned, cut to **200 code points** at a grapheme boundary, trimmed again. A line whose name ends up empty is dropped.
+    - **quantity:** an integer from 1 to 999 is kept; one above 999 becomes 999; anything else becomes 1.
+    - A **negative** `totalPrice` drops the line and adds its absolute value to the discount.
+    - **unitPriceMinor** (display only, never checked against the total): the printed unit price when 0…10⁹; otherwise, when the total divides evenly by the quantity, total ÷ quantity; else `null`. A printed unit price over 10⁹ never fails the scan.
+    - More than **300 lines left** once promotions and nameless lines are dropped (`bill_lines_guard`'s cap) is **422 `TOO_LARGE`**.
+  - **Extras:**
+    - `serviceMinor` and `tipMinor`: the amount when ≥ 0, else `null`.
+    - Tax: with `taxIncluded`, it goes to **`taxIncludedMinor`** (information only, already inside the line prices; `null` when negative or over 10⁹) and `taxMinor` is `null`. Otherwise it goes to **`taxMinor`** (added on top) and `taxIncludedMinor` is `null`. Never both.
+    - `discountMinor`: the absolute value of the printed discount plus the negative lines, clamped to the sum of the line totals; `null` when 0.
+  - **`subtotalMinor` and `totalMinor`** (display only): the printed value when 0…10⁹, else `null`; over 10⁹ never fails the scan. They're passed through, never corrected: the editor's mismatch warning compares `totalMinor` (stored as `receipt_total_minor`).
+  - **`merchant`:** cleaned as names are, cut to **200 code points** at a grapheme boundary (`bills_merchant_length`), trimmed. Empty → `null`.
+  - **`date`:** a real calendar date `YYYY-MM-DD` from **1970-01-01** on (`bills_bill_date_range`), else `null`.
+- **Errors.** After the reservation, every failure gives the scan back exactly once, recorded under the reservation with its `errorCode`:
+
+| Status | `error` | `errorCode` (recorded) |
+|---|---|---|
+| 422 | `Unsupported mode` | — (no reservation) |
+| 504 | `Receipt parsing timed out. Please try again.` | `NETWORK` |
+| 502 | `Receipt parsing temporarily unavailable` | `HTTP_<status>` |
+| 502 | `Receipt parsing returned an unexpected format. Please try a clearer photo.` | `JSON_PARSE_ERROR` (bad envelope, bad JSON, no text, more than 100,000 characters, `lines` not an array, a line that isn't an object or whose `totalPrice` isn't a number) or `UNEXPECTED_STOP` |
+| 422 | `Couldn't read this bill.` | `REFUSAL` |
+| 502 | `This bill is too long to read in one scan.` | `MAX_TOKENS` |
+| 422 | `Couldn't find any items on this bill.` | `NO_LINES` (no line left after cleaning) |
+| 422 | `This bill is too large to split.` | `TOO_LARGE`: a line, the service charge, the tip, tax added on top or the discount above 1,000,000,000 minor units; the line totals + service + tip + tax added on top above 1,000,000,000 (included VAT doesn't count: it's inside the lines); or more than 300 lines left after cleaning |
+| 500 | `Internal server error` | `INTERNAL` (refunded by the `finally`) |
+
+- **An older server** (before `e4c18791`) ignores `mode` and answers a grocery `receipt`; when that grocery read succeeds it **uses up one of the month's scans**. A 200 without `bill` therefore means "Bill reading isn't available yet." (the clients fall back to on-device OCR). ROLLOUT deploys `parse-receipt` before the apps ship.
 
 ### 3.11 Edge function `delete-account`
 
@@ -871,7 +928,7 @@ Responses (`handler.ts:150-201`):
 | 200 | `{"sent":N}` | N may be 0 |
 | 400 | — | bad body |
 | 401 | — | JWT |
-| 403 | — | not owner/editor |
+| 403 | `{"error":"Not a member who can edit this list"}` (kind `bill`: `{"error":"Not allowed to announce this bill"}`) | not owner/editor; for `bill`, not the bill's creator, or the bill isn't live on `listId` |
 | 429 | `{"error":"Too soon","retryAfter":<s>}` | rate limited |
 | 503 | `{"error":"Push notifications aren't set up yet","code":"push_unconfigured"}` | no push secrets |
 | 500 | — | server error |
@@ -899,7 +956,7 @@ The server (`clearlist_prepare_list_notification`, latest body `20261107150000_t
 | other or network | keep for later |
 
 Notifications delivered:
-- **Title**: `"<list emoji> <list name>"`.
+- **Title**: `"<list emoji> <list name>"`, trimmed. For every kind the emoji, the list's name and the actor's display name go through `cleanText` first (§3.10's text rules: no controls, bidi or invisible marks, line breaks as spaces, whitespace collapsed), and an actor with nothing left is "Someone" (`message`, `list-notify/handler.ts`). Item names and notes are sent as stored.
 - **Bodies** (`handler.ts:114-130`):
   - `"<Actor> gave you <items>"`
   - `"<Actor> collected|ticked off <items>[. Everything's done 🎉]"` ("ticked off" when `list_type == 'todo'`)
@@ -913,11 +970,43 @@ Notifications delivered:
   **Android must create the notification channel `shared_lists`** and open the list from `data.listID` when tapped. iOS does the same with `userInfo.listID` (`ClearlistApp.swift:41-45`). APNs payload: `{"aps":{"alert":{title,body},"sound":"default","thread-id":"<listID>"},"listID":"<listID>"}`.
 - Dead tokens (FCM 404 or `UNREGISTERED`; APNs 410 or `BadDeviceToken`) are deleted server-side.
 
+**Kind `bill`: the server** (`list-notify/handler.ts`; `clearlist_prepare_bill_notification` in `20261107160000_bills.sql`, service role only).
+- **Request:** `{"listId":"<uuid>","kind":"bill","billId":"<uuid>"}`.
+  - `billId` is required and must be a UUID.
+  - `itemIds` must be absent, `null` or `[]`.
+  - Anything else is 400 `Invalid notification request`.
+  - Both ids are lowercased.
+  - 503 `push_unconfigured` is answered before the body is read, as for the other kinds.
+- **403 `{"error":"Not allowed to announce this bill"}`** when any of these holds:
+  - the caller isn't the bill's `created_by`;
+  - the bill is deleted, unknown or on another list than `listId` (a stop's bill is announced with the stop's id);
+  - the caller's account isn't active;
+  - the caller is no longer on the list (on a stop, the trip's root). Any role passes: a creator later made a viewer may still announce.
+
+  The caller is checked before the bill row is locked (and again under the lock), so nobody but the creator can make the call lock a bill.
+- **`{"sent":0}` with nothing recorded** (a later call can still announce) when the bill is closed, has no live line, or has no live member place other than the creator's. Guest and former-member places don't count.
+- **`{"sent":0}`** once the bill has been announced.
+- **Once per bill:** the first send sets `bills.notified_at`, under the bill's row lock, so a concurrent second call answers `{"sent":0}`. It's set even when no device is reached.
+- **Throttle:** one bill announcement per (list, creator) per **60 s**, kept in `clearlist_list_notifications` under kind `bill`, separately from the other kinds' gaps. Otherwise **429** `{"error":"Too soon","retryAfter":<s>}`.
+- **Audience:** every registered device of each live **member** place on the bill except the creator, when that member is:
+  - still on the list (a stop's members are its trip's);
+  - on an active account;
+  - not muting the list (`list_shares.alerts_muted`, read on the trip's root for a stop).
+
+  No notification preference applies (`items_given` and `items_collected` don't). Guests and former members never receive it.
+- **Title:** `"<list emoji> <list name>"`, cleaned and trimmed as for every kind (above); the stop's own name for a stop.
+- **Body:** `"<Actor> scanned a receipt at <Merchant> — pick what you had"` when `source` is `scan`, `"<Actor> added a bill at <Merchant> — pick what you had"` when it's `manual`. Without a merchant, ` at <Merchant>` is left out. The dash is U+2014 with spaces.
+  - **Actor:** the profile display name, trimmed and cut to 60 by the RPC, then cleaned as for every kind; "Someone" without one or with nothing left.
+  - **Merchant** (`noticeMerchant`): `cleanText` (§3.10's text rules), whitespace collapsed, trimmed. Empty means no merchant. More than **40 graphemes** becomes the first 39, trimmed, + `…`.
+- **APNs payload:** `{"aps":{"alert":{"title","body"},"sound":"default","thread-id":"<listID>"},"listID":"<listID>","billID":"<billID>"}`.
+- **FCM:** `data: {"listID":"<listID>","billID":"<billID>"}`; the other kinds keep `{"listID"}` only, byte for byte. Dead tokens are forgotten as for the other kinds.
+
 **Kind `bill`: when iOS calls it** (design §4.3; `SharedBills`, `ServicesSharedBills.swift`).
 - Request (`SupabaseManager.notifyBill(listID:billID:)`, `ServicesSupabaseManager.swift:1089-1092`): `{"listId":"<lowercase>","kind":"bill","billId":"<lowercase>"}`, 20 s, no `itemIds`.
 - Trigger (`SharedBills.needsAnnouncement`, `:723-729`; `announceIfNeeded`, `:731-739`): after creating a shared bill, adding a person or adding a line, when **this account created the bill**, it's open, the row's `notified_at` is null, it has at least one line and **at least one other member participant** (guests and former members never count). The outbox queues a `notify` op **after** the bill's inserts, once per bill per session (a pending `notify` in the persisted outbox counts), so it's sent only once the rows have reached the server, and survives a restart. Personal bills never call it.
 - Replies (`sendNotify`, `:952-965`): 2xx done; **429** waits `retryAfter` clamped to 1…120 s (60 when missing) **once** — the op stays queued with `notBefore` (persisted as epoch seconds) and later ops are sent meanwhile — and a second 429 drops it; 403, 503 `push_unconfigured` and every other status drop it **silently** (no error shown, no refresh). A network error keeps it queued, like any op.
 - Opening from the alert (`ClearlistApp.swift:41-52`): `userInfo["billID"]` is stored, lowercase, under `clearlist.openBillID` before `clearlist.openListID`; the list's screen opens the bill once its bills are loaded (M7 §5.2).
+- **Android** (the same rules): `SupabaseRpc.notifyBill(listId, billId)` sends the same body in 20 s; the outbox's `notify` op is `SharedBills.sendNotify` (`core/data` `SharedBills.kt`). FCM's `data` `{listID, billID}` is read by `SharedListPush.of` (`billId`); a tap opens `clearlist://list?id=<LIST>&bill=<bill lowercase>` (`SharedListPush.link`/`openLink`, also the foreground notice's intent), and `AppLinkRouter` stores `AppSetting.OPEN_BILL_ID` (`clearlist.openBillID`) before `OPEN_LIST_ID`.
 
 ### 3.13 Retired or legacy functions
 
@@ -1120,7 +1209,7 @@ Leaving: `{"topic":"…","event":"phx_leave","payload":{},"ref":"…"}`. The soc
 | `INSERT` | `list_activity` | `list_id=in.(<same ids>)` |
 | `*` | `list_shares` | `list_id=eq.<root>` |
 
-**Bills (M7, design §7.1, §7.4).** Once per signed-in session the app probes `GET /rest/v1/bills?select=id&limit=1`: 200 means the server has bills; `404 PGRST205` or `400 42P01` means it doesn't (no bindings, no "Scan Bill" on shared lists); any other error is retried at the next reconnect. Only when bills are available, the list's channel (a plain list's, or a tree's for each of its lists) also binds, with the list's own id lowercase:
+**Bills (M7, design §7.1, §7.4).** Once per signed-in session the app probes `GET /rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000`, a primary-key lookup that matches nothing, so the server answers from the index whatever the caller can see (`select=id&limit=1` scanned every bill through the RLS helpers for someone who sees none; M7 backend review S2): 200 means the server has bills; `404 PGRST205` or `400 42P01` means it doesn't (no bindings, no "Scan Bill" on shared lists); any other error is retried at the next reconnect. Only when bills are available, the list's channel (a plain list's, or a tree's for each of its lists) also binds, with the list's own id lowercase:
 
 | event | table | filter |
 |---|---|---|
@@ -1177,7 +1266,7 @@ The first meta per key is used (`ServicesRealtimeClient.swift:404-413,436-444`).
 
 `supabase_realtime` includes `grocery_lists`, `list_items`, `list_shares` and `list_activity` (`20260611111837_cooperative_lists_hardening.sql:432-451`; `platform-bindings.json`). Delivery is filtered by RLS using the joined JWT. The tables are published without a column list, so later columns (the tree columns on `grocery_lists`, the plan columns on `list_items`) arrive with no publication change (`trips-rls.test.mjs` "realtime publishes the new columns"); since `20261107150000` the SELECT policies resolve a stop to its trip, so a trip's member receives its stops' rows and plans, and stops receiving them when removed. Filters on `root_list_id=eq.<root>` and `list_id=in.(…)` (up to 100 values on hosted Realtime; a tree has at most 50 lists) are a ROLLOUT.md smoke check. `grocery_lists` and `list_items` keep the default replica identity, so a hard DELETE's event carries only the key and doesn't match a `root_list_id`/`list_id` filter; stops are soft-deleted (`deleted_at`, an UPDATE), and a tree pull removes anything gone. `list_rsvps` is **not** published; refetch it instead (§5.14).
 
-Since `20261107160000` the publication also has `bills`, `bill_lines`, `bill_participants`, `bill_claims` and `bill_settlements`, without a column list (the migration adds them only where `supabase_realtime` exists; `bills-schema.test.mjs`). Each has default replica identity; clients never hard-delete them (soft delete, `parts = 0`), so every change is an INSERT or UPDATE carrying `list_id`. A server without the migration has no bill tables: the probe (§4.2) keeps their bindings out of the join.
+Since `20261107160000` the publication also has `bills`, `bill_lines`, `bill_participants`, `bill_claims` and `bill_settlements`, without a column list (the migration adds them only where `supabase_realtime` exists; `bills-schema.test.mjs`). Each has default replica identity. Clients never delete their rows directly (soft delete, `parts = 0`), so the changes they cause are INSERTs and UPDATEs carrying `list_id`. Two things do hard-delete them, through the foreign keys' cascades: an owner's `DELETE` of a list (its policy allows it) and an account deletion. Realtime can't filter or authorise a DELETE, so those arrive as **key-only DELETE events** (the primary key, no `list_id`) that can reach any subscriber of the table, from any list: only UUIDs leak. Clients remove a deleted key they hold and **ignore keys they don't hold** (iOS does, `SharedBills.apply`). A server without the migration has no bill tables: the probe (§4.2) keeps their bindings out of the join.
 
 ---
 
@@ -1520,6 +1609,8 @@ PATCH /rest/v1/bills?id=eq.<B>     Prefer: return=representation   {"status":"cl
 - **Duplicate member** (`remapDuplicateMembers`, `:967-1012`): on a participants insert's `409 23505`, `GET bill_participants?bill_id=eq.<B>&select=id,user_id,deleted_at`; each row whose member already has a place is dropped from the insert, and its local id is replaced by the server's in every later op of the bill (claims, a payer PATCH, a participant PATCH). A server place that was removed comes back with `PATCH {"deleted_at": null}` in the insert's place. The rest of the insert is sent; then the list is pulled.
 - **Before a change** (`BillRules`, `ServicesBillStore.swift`; `SharedBills.canManage` / `canClaim` / `canCreate`, `:414-436`): owners and editors create; the bill's creator, its member payer and the list's owner manage it (the role is the local copy's `shareRole`, a stop's being its trip's); anyone on the list joins and claims for themselves; a closed bill refuses everything but reopen and delete (`BillStoreError.closed`); claims past a line's capacity (`claimed`), a quantity below its claims (`unclaimFirst`) and removing the payer (`choosePayerFirst`) are refused locally. Known bills may change offline before the session's probe answers; only a server known to lack bills refuses (`unavailable`).
 - **Sign-out and account switch** (`resetForAccountTransition`, `:1331-1341`, called from `SharedListSyncEngine.resetForAccountTransition`) delete the cache directory and the outbox; account deletion (`removeDeletedAccountData`, from the engine's) does the same for that account. Personal bills are untouched (§1.8 of the design).
+
+**Android client** (`core/data` `SharedBills.kt`, a port of `SharedBills` under the same names; SYNC_SPEC §12.8): the rows are `core/network` `BillRows.kt` (`@Serializable`, snake_case, encoded without nulls so optional columns stay out until set); the calls are `SupabaseRest.billRequest` (status and body whatever the status, a 401 refreshing the session once), `insertBillRow`, `insertBillRows` (one POST per `SupabaseRows.columnGroups` group), `patchBillRow`, `upsertBillClaim`, `probeBills` (`BILLS_PROBE_PATH`), `fetchBillParticipants` and `fetchBillRows` (500-row keyset pages); a close, reopen or tombstone PATCH is never coalesced with another (it carries `status` or `deleted_at` alone, so a delete of a closed bill sends only `deleted_at`); the outbox is `filesDir/bill-outbox.json` (`BillOutbox`) and the cache `cacheDir/bills/<list>.json` (`BillCache`), neither in Android's backup rules. Personal bills are Room tables (`bills`, `bill_lines`, `bill_participants`, `bill_claims`, `bill_settlements`, Room version 6) and never reach the server.
 
 ### 5.16 Summary of Prefer headers
 

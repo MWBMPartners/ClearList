@@ -99,6 +99,12 @@ public class SharedListSyncEngine(
     private val realtime: RealtimeClient? = null,
     /** Now, for the instants the engine stamps (a stop delete's `deleted_at`, a detach's `updatedAt`). */
     private val clock: () -> Instant = Instant::now,
+    /**
+     * Shared-list bills (holiday plan M7 §7): their bindings ride on each list's channel once the server has bills, and
+     * their rows go to [SharedBills.apply]. Null for an engine that doesn't exercise them (iOS `bills`,
+     * ServicesSharedListSyncEngine.swift:89-91).
+     */
+    private val bills: SharedBills? = null,
 ) {
     private var configuredLease: AccountLease? = null
 
@@ -248,8 +254,12 @@ public class SharedListSyncEngine(
                 auth.refreshIfNeeded()
                 reconcileAllShared()
                 flushQueues()
+                catchUpBills()
             }
         }
+        // A list's role as its local copy has it (a stop's is its trip's); the probe's yes rebinds the open channels.
+        bills?.listRole = { listId -> store.list(listId, accountScope)?.shareRole }
+        bills?.onAvailable = { billsBecameAvailable() }
         // Joined channels hold the JWT they joined with: hand them every new one.
         refreshCollector = scope.launch { auth.sessionRefreshed.collect { realtime?.refreshAccessToken() } }
         try {
@@ -264,6 +274,7 @@ public class SharedListSyncEngine(
             loadMyDisplayName()
             reconcileAllShared()
             flushQueues()
+            bills?.probeIfNeeded()
         }
     }
 
@@ -275,6 +286,7 @@ public class SharedListSyncEngine(
             realtime?.refreshAccessToken()
             reconcileAllShared()
             flushQueues()
+            bills?.flush()
         }
     }
 
@@ -307,6 +319,8 @@ public class SharedListSyncEngine(
         sharedRootIds.clear()
         pendingTreeUploads.clear()
         treeEvents.clear()
+        // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
+        bills?.removeDeletedAccountData(scope)
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
         queueWriter.now()
         for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
@@ -328,6 +342,7 @@ public class SharedListSyncEngine(
         realtime?.disconnect()
         pushFlushJob?.cancel()
         pushFlushJob = null
+        bills?.suspend()
     }
 
     /**
@@ -379,6 +394,8 @@ public class SharedListSyncEngine(
         treeEvents.clear()
         treePullsRunning.clear()
         treePullsOwed.clear()
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1).
+        bills?.resetForAccountTransition()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -1563,7 +1580,10 @@ public class SharedListSyncEngine(
         // A join after a rebind owes the tree a pull (M5 §4.5): events during the switch are only in a pull.
         channel.onJoined = {
             if (configuredLease == auth.accountLease && !auth.hasPendingAccountDeletion && treeCatchUps.joined(listId)) {
-                launch { reconcileUnit(listId) }
+                launch {
+                    reconcileUnit(listId)
+                    refreshBills(listId)
+                }
             }
         }
         // One channel per tree (M5 §4.5): a plain list keeps the single-list bindings; a trip, even without stops, binds the
@@ -1573,6 +1593,7 @@ public class SharedListSyncEngine(
         realtime.join(channel, bindings, myUserId, presencePayload(listId))
         launch {
             reconcileUnit(listId)
+            refreshBills(listId)
             refreshMembersQuietly(listId)
             refreshActivity(listId)
             flushQueues()
@@ -1593,8 +1614,41 @@ public class SharedListSyncEngine(
      * The live lists are the synced copies [treeOf] files under the root (iOS reads them from the store; [treeOf] holds the
      * same lists, kept with every adopt, upload, remove and detach), so a join is built without a database read.
      */
-    private fun treeBindings(root: ClearList): List<RealtimePostgresBinding> =
-        TripTreeSync.bindings(root.id, liveTreeIdsNow(root.id), isTreeRoot(root))
+    private fun treeBindings(root: ClearList): List<RealtimePostgresBinding> {
+        val ids = liveTreeIdsNow(root.id)
+        val bindings = TripTreeSync.bindings(root.id, ids, isTreeRoot(root))
+        // Bills once the server is known to have them (M7 §7.4: a server without the tables could refuse the join;
+        // ServicesSharedListSyncEngine.swift:448-455).
+        if (bills?.isAvailable?.value != true) return bindings
+        return bindings + CoopChannel.billBindings(ids + root.id)
+    }
+
+    // Bills (M7 §7; ServicesSharedListSyncEngine.swift:457-480)
+
+    /** Pulls the bills of a channel's lists (a trip's stops ride on its root's channel). */
+    private suspend fun refreshBills(rootId: UUID) {
+        val bills = bills ?: return
+        if (bills.isAvailable.value != true || !isCurrentOperation() || rootId !in subscribedLists) return
+        bills.refresh(liveTreeIds(rootId))
+    }
+
+    /** Reconnect: ask again whether the server has bills if that's unknown, pull every open channel's bills, and send the outbox. */
+    private suspend fun catchUpBills() {
+        val bills = bills ?: return
+        bills.probeIfNeeded()
+        for (rootId in subscribedLists.toList()) refreshBills(rootId)
+        bills.flush()
+    }
+
+    /** The probe found bills: open channels join again with the bill bindings, then pull their bills. */
+    private fun billsBecameAvailable() {
+        for (rootId in subscribedLists.toList()) {
+            launch {
+                rebindTreeChannelIfNeeded(rootId)
+                refreshBills(rootId)
+            }
+        }
+    }
 
     /** The live (not revoked) lists [treeOf] files under [rootId], root first. */
     private fun liveTreeIdsNow(rootId: UUID): List<UUID> =
@@ -1673,6 +1727,10 @@ public class SharedListSyncEngine(
         change: RealtimePostgresChange,
         listId: UUID,
     ) {
+        if (change.table in BillTables.NAMES) {
+            bills?.apply(change) // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
+            return
+        }
         when (val route = TripTreeSync.route(change.table, change.record, listId) { treeOf[it] }) {
             is TreeRoute.Item -> {
                 val remote = decodeRecord(change.record, RemoteListItem.serializer()) ?: return

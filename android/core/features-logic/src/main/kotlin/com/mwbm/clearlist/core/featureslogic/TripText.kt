@@ -447,14 +447,15 @@ public object TripFeatures {
     public const val DAY_MAP: Boolean = false
 }
 
-/** Whole-string money parsing for the plan's cost (iOS `MinorUnits.parse` / `plain`, ViewsPlanDetailsSection.swift:14-47). */
+/** Whole-string money parsing for the plan's cost (iOS `MinorUnits.parseExact` / `plain`, ViewsPlanDetailsSection.swift:14-48). */
 public object MinorUnitsText {
     /**
      * "24.50" → 2450 in the currency's minor units; null for text that isn't an amount or has more decimals than the
-     * currency has. Whole text, no floating point.
+     * currency has. Whole text, no floating point. (A plan's cost refuses extra decimals; a bill's amounts round them half
+     * up instead, `MinorUnits.parse` in `:core:common`; iOS d33cb900.)
      */
     @Suppress("ReturnCount")
-    public fun parse(
+    public fun parseExact(
         text: String,
         code: String,
         locale: Locale = Locale.getDefault(),

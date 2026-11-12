@@ -144,7 +144,7 @@ internal class PlanEditing(
         ): ListItem {
             val trimmed = text.trim()
             if (trimmed.isEmpty()) return item.copy(costMinor = null, currency = null)
-            val minor = MinorUnitsText.parse(trimmed, currency, locale) ?: return item
+            val minor = MinorUnitsText.parseExact(trimmed, currency, locale) ?: return item
             val cost = ServerBounds.cost(minor, currency) ?: return item
             return item.copy(costMinor = cost.first, currency = cost.second)
         }

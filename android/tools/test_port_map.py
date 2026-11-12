@@ -41,23 +41,6 @@ MANUAL = {
     "retainedEditorRejectsDeletedModelsBeforeAndAfterSave": "ios:SwiftData model lifetime; Android models are immutable snapshots re-read from Room",
     "undoOrphanRemainsUsableUntilActuallyDeleted": "ios:SwiftData model lifetime",
     "inboxReceiptSharesTransactionAndSurvivesReload": "ios:App Group inbox (widget/extension writes); Android writes in-process",
-    # Holiday plan M7 (§9.17): the Android port of SharedBills (core/data SharedBillsTest) follows the iOS build.
-    "insertsSendOnlySetColumnsAndNeverServerOwnedOnes": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "editsPatchChangedFieldsAndClearWithNull": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "claimsUpsertOnLineAndParticipant": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "outboxCoalescesAndKeepsOrder": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "offlineClaimsSurviveARestartAndReplayInOrder": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "refreshReappliesPendingOps": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "aStaleCopyReconcilesWithTheServer": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "aClosedBillRefusesEdits": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "aRefusedClaimIsDroppedRefreshedAndExplained": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "aDuplicateMemberIsRemapped": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "realtimeRowsApplyPerTableAndEchoesAreIgnored": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "bindingsWaitForAvailability": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "notifyRunsAfterTheInsertsAndRetriesOnce": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "signOutClearsCacheAndOutbox": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "offlineCacheRoundTrips": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
-    "settlementsAreStoredWithoutUI": "later:M7 Android port, core/data SharedBillsTest (design §8.3)",
 }
 
 

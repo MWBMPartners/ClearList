@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.common
 
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
@@ -23,6 +24,86 @@ public object MinorUnits {
             in four -> 4
             else -> 2
         }
+    }
+
+    /**
+     * [text] as minor units of [code], or null when it isn't an amount: a bill's typed amounts (holiday plan M7; iOS
+     * `MinorUnits.parse`, UtilitiesBillMath.swift:507-557). A plan's cost refuses extra decimals instead
+     * (`MinorUnitsText.parseExact` in `:core:features-logic`).
+     *
+     * - The decimal mark is [locale]'s. Where that isn't ".", a "." is read as the decimal mark too, when the locale's mark
+     *   isn't in the text and "." isn't the locale's grouping separator (plain-dot drafts).
+     * - The locale's grouping separator is accepted in the whole part, in groups of three ("1,500"); spaces (U+0020,
+     *   U+00A0, U+202F) count as one where the locale groups with a space.
+     * - Only ASCII digits; no sign, symbol or exponent. Extra decimals round half up, and the result is clamped to
+     *   0…[ServerBounds.BILL_MAX_MINOR], as the editor clamps. Digit by digit, never through a Double.
+     *
+     * The separators are [DecimalFormatSymbols]' (the JDK's and ART's CLDR data); [MinorUnitsTest] pins en-GB, de-DE and
+     * fr-FR on both.
+     */
+    @Suppress("ReturnCount")
+    public fun parse(
+        text: String,
+        code: String,
+        locale: Locale = Locale.getDefault(),
+    ): Long? {
+        val input = SwiftText.trimmed(text)
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        val decimal = symbols.decimalSeparator
+        val grouping: Char? = symbols.groupingSeparator.takeIf { it != decimal }
+
+        fun isGrouping(char: Char): Boolean {
+            grouping ?: return false
+            return char == grouping || (grouping in SPACES && char in SPACES)
+        }
+        var mark = decimal
+        if (decimal != '.' && decimal !in input && grouping != '.') mark = '.'
+
+        val pieces = input.split(mark)
+        if (input.isEmpty() || pieces.size > 2) return null
+        val whole = pieces[0]
+        val fraction = if (pieces.size == 2) pieces[1] else ""
+        if (!fraction.all(::isAsciiDigit)) return null
+        val groups = splitWhere(whole, ::isGrouping)
+        if (!groups.all { group -> group.all(::isAsciiDigit) }) return null
+        if (groups.size > 1 && (groups[0].length !in 1..3 || groups.drop(1).any { it.length != 3 })) return null
+        val digits = groups.joinToString("")
+        if (digits.isEmpty() && fraction.isEmpty()) return null
+
+        // Whole × 10^e + the first e decimals, half up on the next; at most 10⁹.
+        val places = exponent(code)
+        var minor = 0L
+        for (digit in digits.trimStart('0') + fraction.take(places)) {
+            minor = minor * 10 + (digit - '0')
+            if (minor > ServerBounds.BILL_MAX_MINOR) return ServerBounds.BILL_MAX_MINOR
+        }
+        repeat(maxOf(0, places - fraction.length)) {
+            minor *= 10
+            if (minor > ServerBounds.BILL_MAX_MINOR) return ServerBounds.BILL_MAX_MINOR
+        }
+        if (fraction.length > places && fraction[places] >= '5') minor += 1
+        return minOf(minor, ServerBounds.BILL_MAX_MINOR)
+    }
+
+    private val SPACES = setOf(' ', ' ', ' ')
+
+    private fun isAsciiDigit(char: Char): Boolean = char in '0'..'9'
+
+    /** Swift `split(omittingEmptySubsequences: false, whereSeparator:)`: every piece, empty ones included. */
+    private fun splitWhere(
+        text: String,
+        separator: (Char) -> Boolean,
+    ): List<String> {
+        val pieces = mutableListOf<String>()
+        var start = 0
+        for (index in text.indices) {
+            if (separator(text[index])) {
+                pieces += text.substring(start, index)
+                start = index + 1
+            }
+        }
+        pieces += text.substring(start)
+        return pieces
     }
 
     /**

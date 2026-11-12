@@ -195,6 +195,39 @@ public class SupabaseRpc(
         return receiptResponse(reply.status, reply.body)
     }
 
+    /**
+     * Reads a restaurant bill (`parse-receipt` `mode: "bill"`, M7 §3.1; iOS `parseBill`, ServicesSupabaseManager.swift:989-999).
+     * It reserves one of the same monthly AI scans as a receipt, and the server gives it back on any failure.
+     * [currencyHint] (the device's currency) is sent only when it's three letters A-Z ([billScanBody]). Throws as
+     * [parseReceipt] does, and [BillScanError.Unavailable] when the server has no bill mode yet.
+     */
+    public suspend fun parseBill(
+        imageBase64: String,
+        currencyHint: String?,
+    ): BillResponse {
+        val reply = edgeFunction("parse-receipt", billScanBody(imageBase64, currencyHint), RECEIPT_TIMEOUT)
+        return billResponse(reply.status, reply.body)
+    }
+
+    /**
+     * Asks `list-notify` to announce a shared bill to its other members (kind `bill`, M7 §4.1; iOS `notifyBill`,
+     * ServicesSupabaseManager.swift:1087-1093): `{listId, kind: "bill", billId}`, lowercase, 20 s. The raw reply comes back;
+     * the bill outbox reads it. The server sends it once per bill, for its creator only.
+     */
+    public suspend fun notifyBill(
+        listId: UUID,
+        billId: UUID,
+    ): HttpResponse =
+        edgeFunction(
+            "list-notify",
+            buildJsonObject {
+                put("listId", Ids.wire(listId))
+                put("kind", "bill")
+                put("billId", Ids.wire(billId))
+            },
+            NOTIFY_TIMEOUT,
+        )
+
     // Recipes
 
     /** A recipe by its share code. Public recipes read without signing in. */
@@ -276,6 +309,39 @@ public class SupabaseRpc(
                 } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
             val receipt = SupabaseRest.decode(json["receipt"]?.toString() ?: "null", SupabaseReceipt.serializer())
             return ReceiptResponse(receipt, ScanBalance.from(json))
+        }
+
+        /** `{"mode":"bill","imageBase64":…,"currencyHint":…}`, the hint only when it's exactly three letters A-Z (iOS `billScanBody`, :1001-1005). */
+        public fun billScanBody(
+            imageBase64: String,
+            currencyHint: String?,
+        ): JsonObject =
+            buildJsonObject {
+                put("mode", "bill")
+                put("imageBase64", imageBase64)
+                currencyHint?.takeIf { hint -> hint.length == 3 && hint.all { it in 'A'..'Z' } }?.let { put("currencyHint", it) }
+            }
+
+        /**
+         * [receiptResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a bill (iOS `billResponse`,
+         * ServicesSupabaseManager.swift:1007-1025); a 200 without a `bill` (an older server's grocery `receipt`) is
+         * [BillScanError.Unavailable].
+         */
+        public fun billResponse(
+            status: Int,
+            body: String,
+        ): BillResponse {
+            ScanLimitError.from(status, body)?.let { throw it }
+            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
+            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
+            val json =
+                try {
+                    SyncJson.parseToJsonElement(body) as? JsonObject
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
+                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val bill = (json["bill"] as? JsonObject)?.let(SupabaseBill::from) ?: throw BillScanError.Unavailable()
+            return BillResponse(bill, ScanBalance.from(json))
         }
 
         private fun messageOr(

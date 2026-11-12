@@ -64,6 +64,131 @@ public class SupabaseRest(
         decoder: DeserializationStrategy<T>,
     ): T = decode(request(path, "GET"), decoder)
 
+    // Bills (holiday plan M7 §7; API_CONTRACT §5.20)
+
+    /**
+     * One shared-bill call, answered with its status and body whatever the status (iOS `billRequest`,
+     * ServicesSupabaseManager.swift:1688-1695): the bill outbox decides per status and PostgREST code what to do. A 401
+     * refreshes the session once and repeats the call (iOS `SharedBills.request`, ServicesSharedBills.swift:903-908).
+     * Throws only when the call couldn't be made or answered: no session, the account changed (a CancellationException),
+     * the network (an IOException).
+     */
+    public suspend fun billRequest(
+        path: String,
+        method: String,
+        body: JsonElement? = null,
+        prefer: String? = null,
+    ): HttpResponse {
+        val reply = send(path, method, body, prefer)
+        if (reply.status != 401) return reply
+        auth.refreshSession()
+        return send(path, method, body, prefer)
+    }
+
+    /**
+     * A bill's new rows of [table] (`ignore-duplicates`), one POST per column group ([SupabaseRows.columnGroups]: members
+     * and guests, lines with and without a unit price; iOS `send(.insertMany)`, ServicesSharedBills.swift:926-936). The
+     * first reply that isn't 2xx ends it and is returned, for its code; else the last one.
+     */
+    public suspend fun insertBillRows(
+        table: String,
+        rows: List<JsonObject>,
+    ): HttpResponse {
+        var last = HttpResponse(201, "")
+        for (group in SupabaseRows.columnGroups(rows)) {
+            last = billRequest("/rest/v1/$table", "POST", JsonArray(group), BillRows.INSERT_PREFER)
+            if (last.status !in 200..299) return last
+        }
+        return last
+    }
+
+    /** One row inserted alone (a bill, a settlement), `ignore-duplicates` (iOS `send(.insert)`, :922-925). */
+    public suspend fun insertBillRow(
+        table: String,
+        row: JsonObject,
+    ): HttpResponse = billRequest("/rest/v1/$table", "POST", row, BillRows.INSERT_PREFER)
+
+    /** Only [fields] of the row [rowId] of [table] (`return=representation`: `[]` means RLS refused it; iOS `send(.patch)`, :937-942). */
+    public suspend fun patchBillRow(
+        table: String,
+        rowId: String,
+        fields: JsonObject,
+    ): HttpResponse = billRequest("/rest/v1/$table?id=eq.${rowId.lowercase()}", "PATCH", fields, BillRows.PATCH_PREFER)
+
+    /** An absolute claim on (`line_id`, `participant_id`) (iOS `send(.claim)`, :943-946). */
+    public suspend fun upsertBillClaim(claim: JsonObject): HttpResponse =
+        billRequest("/rest/v1/bill_claims?${BillRows.CLAIM_CONFLICT}", "POST", claim, BillRows.CLAIM_PREFER)
+
+    /**
+     * Whether the server has bills (M7 §7.1; iOS `probeIfNeeded`, :1131-1148): a primary-key lookup that matches nothing
+     * ([BILLS_PROBE_PATH]), so the probe costs one index probe whatever the account can see (the M7 backend review's S2:
+     * `select=id&limit=1` made Postgres scan every bill through the RLS functions for someone who sees none). 200 means
+     * the table is there.
+     */
+    public suspend fun probeBills(): HttpResponse = billRequest(BILLS_PROBE_PATH, "GET")
+
+    /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, :972-977). */
+    public suspend fun fetchBillParticipants(billId: String): HttpResponse =
+        billRequest("/rest/v1/bill_participants?bill_id=eq.${billId.lowercase()}&select=id,user_id,deleted_at", "GET")
+
+    /**
+     * Every row of [table] matching [filter] (`list_id=eq.<L>&deleted_at=is.null`, …), in keyset pages of
+     * [PagedPull.ITEM_PAGE_SIZE] ordered by id, claims by (`line_id`, `participant_id`) with an `or=` keyset (iOS
+     * `fetchAll`, ServicesSharedBills.swift:1214-1243). Throws [SupabaseError.Http] for a page that isn't 2xx and
+     * [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
+     */
+    public suspend fun fetchBillRows(
+        table: String,
+        filter: String,
+    ): List<JsonObject> {
+        val isClaims = table == "bill_claims"
+        val order = if (isClaims) "line_id.asc,participant_id.asc" else "id.asc"
+        val pageSize = PagedPull.ITEM_PAGE_SIZE
+        val rows = ArrayList<JsonObject>()
+        var cursor: String? = null
+        repeat(PagedPull.MAX_PAGES) {
+            var path = "/rest/v1/$table?$filter&select=*&order=$order&limit=$pageSize"
+            if (cursor != null) path += "&$cursor"
+            val reply = billRequest(path, "GET")
+            if (reply.status !in 200..299) throw SupabaseError.http(reply.status, reply.body)
+            val page =
+                try {
+                    (Json.parseToJsonElement(reply.body) as? JsonArray)?.map { it as? JsonObject ?: throw IllegalArgumentException(table) }
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "$table pull")
+                } ?: throw SupabaseError.DecodingFailed("$table pull returned no rows")
+            rows += page
+            val last = page.lastOrNull()
+            if (page.size < pageSize || last == null) return rows
+            val next =
+                if (isClaims) {
+                    val line = Ids.parse(last.string("line_id"))?.let(Ids::wire)
+                    val person = Ids.parse(last.string("participant_id"))?.let(Ids::wire)
+                    if (line != null && person != null) "or=(line_id.gt.$line,and(line_id.eq.$line,participant_id.gt.$person))" else null
+                } else {
+                    Ids.parse(last.string("id"))?.let { "id=gt.${Ids.wire(it)}" }
+                }
+            if (next == null || next == cursor) throw SupabaseError.DecodingFailed("$table paging made no progress")
+            cursor = next
+        }
+        throw SupabaseError.DecodingFailed("$table paging exceeded its pages")
+    }
+
+    /** One authenticated call, whatever its status. */
+    private suspend fun send(
+        path: String,
+        method: String,
+        body: JsonElement?,
+        prefer: String?,
+    ): HttpResponse {
+        val lease = auth.accountLease
+        auth.validate(lease)
+        body?.let(::requireFinite)
+        val token = auth.validToken()
+        auth.validate(lease)
+        return auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+    }
+
     // Lists and items
 
     /** The list row, or null when this account can't read it (revoked). */
@@ -472,6 +597,9 @@ public class SupabaseRest(
 
         /** Whether a pull's rows are the whole answer: a full page may have cut some off (iOS `isCompletePull`, :301-303). */
         public fun isCompletePull(rowCount: Int): Boolean = rowCount < TREE_PAGE_LIMIT
+
+        /** The bills availability probe: an id no bill has (M7 §7.1, review S2). */
+        public const val BILLS_PROBE_PATH: String = "/rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000"
 
         public const val REPRESENTATION: String = "return=representation"
         public const val MINIMAL: String = "return=minimal"

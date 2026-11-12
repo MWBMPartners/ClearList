@@ -9,6 +9,7 @@ import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.mwbm.clearlist.core.database.dao.AisleMemoryDao
 import com.mwbm.clearlist.core.database.dao.AppliedInboxOperationDao
+import com.mwbm.clearlist.core.database.dao.BillDao
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.dao.CustomEmojiMappingDao
 import com.mwbm.clearlist.core.database.dao.DetectedTripDao
@@ -23,6 +24,11 @@ import com.mwbm.clearlist.core.database.dao.StoreLocationDao
 import com.mwbm.clearlist.core.database.dao.TrackedBasketDao
 import com.mwbm.clearlist.core.database.dao.UserCustomItemDao
 import com.mwbm.clearlist.core.database.entity.AppliedInboxOperationEntity
+import com.mwbm.clearlist.core.database.entity.BillClaimEntity
+import com.mwbm.clearlist.core.database.entity.BillEntity
+import com.mwbm.clearlist.core.database.entity.BillLineEntity
+import com.mwbm.clearlist.core.database.entity.BillParticipantEntity
+import com.mwbm.clearlist.core.database.entity.BillSettlementEntity
 import com.mwbm.clearlist.core.database.entity.ClearListEntity
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.DetectedTripEntity
@@ -71,6 +77,12 @@ import com.mwbm.clearlist.core.database.entity.UserCustomItemEntity
         CustomEmojiMappingEntity::class,
         StoreLocationEntity::class,
         AppliedInboxOperationEntity::class,
+        // Personal bills (holiday plan M7 §1.6): version 6.
+        BillEntity::class,
+        BillLineEntity::class,
+        BillParticipantEntity::class,
+        BillClaimEntity::class,
+        BillSettlementEntity::class,
     ],
     version = ClearlistDatabase.VERSION,
     exportSchema = true,
@@ -115,8 +127,10 @@ public abstract class ClearlistDatabase : RoomDatabase() {
 
     public abstract fun appliedInboxOperationDao(): AppliedInboxOperationDao
 
+    public abstract fun billDao(): BillDao
+
     public companion object {
-        public const val VERSION: Int = 5
+        public const val VERSION: Int = 6
         public const val FILE_NAME: String = "clearlist.db"
 
         /**

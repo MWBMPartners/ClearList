@@ -299,4 +299,67 @@ class ClearlistMigrationsTest {
                 db.close()
             }
         }
+
+    /**
+     * Personal bills (M7, docs/plans/designs/M7-bills.md §1.6): version 6 adds the five bill tables, empty, and leaves
+     * everything that was there; the new tables then hold a bill on that list, its lines, people and claims.
+     */
+    @Test
+    fun `a version 5 database migrates to version 6 with empty bill tables`() =
+        runTest {
+            helper.createDatabase(5).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, layout, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, " +
+                        "recurrenceMinute, reminderEnabled, reminderHour, reminderMinute) VALUES ('${id(
+                            1,
+                        )}', '', 'Dinner', '🍽️', 'general', '#2DD4BF', " +
+                        "0, 0, 0, 0, 'itinerary', '2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(6, listOf(ClearlistMigrations.MIGRATION_5_6)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals("Dinner", list.name)
+                assertEquals(TripLayout.ITINERARY, list.layout)
+                assertTrue(db.billDao().allBills().isEmpty())
+                assertTrue(db.billDao().settlements().isEmpty())
+                val store = RoomBillStore(db)
+                val draft =
+                    com.mwbm.clearlist.core.featureslogic.BillDraft(
+                        lines =
+                            listOf(
+                                com.mwbm.clearlist.core.featureslogic.BillDraft
+                                    .Line(name = "Pasta", totalMinor = 1200),
+                            ),
+                    )
+                val bill =
+                    store.create(
+                        draft,
+                        id(1),
+                        listOf(
+                            com.mwbm.clearlist.core.data.BillPerson
+                                .Guest("Sam"),
+                        ),
+                        com.mwbm.clearlist.core.data.BillPerson.Me,
+                        com.mwbm.clearlist.core.featureslogic.BillMode.ONE_PAID,
+                    )
+                store.setClaim(
+                    com.mwbm.clearlist.core.featureslogic.BillMath.PARTS_PER_UNIT,
+                    bill.lines[0].id,
+                    bill.participants[1].id,
+                    bill.id,
+                )
+                val stored = store.bills(id(1)).single()
+                assertEquals(listOf("Pasta"), stored.lines.map { it.name })
+                assertEquals(2, stored.participants.size)
+                assertEquals(1, stored.claims.size)
+            } finally {
+                db.close()
+            }
+        }
 }

@@ -206,4 +206,27 @@ class ServerBoundsTest {
         assertEquals("2026-03-09", LocalDay.format(LocalDate.of(2026, 3, 9)))
         assertEquals("0999-01-01", LocalDay.format(LocalDate.of(999, 1, 1)))
     }
+
+    /** Bills' bounds (holiday plan M7 §1.7; iOS `ServerBounds.billText`/`billAmount`/`billQuantity`, ServicesSharedListItemMerge.swift:86-114). */
+    @Test
+    fun `bill text is trimmed and cut, and amounts and quantities are clamped`() {
+        assertEquals(200, ServerBounds.BILL_MERCHANT_LENGTH)
+        assertEquals(200, ServerBounds.BILL_LINE_NAME_LENGTH)
+        assertEquals(60, ServerBounds.BILL_GUEST_NAME_LENGTH)
+        assertEquals(1_000_000_000L, ServerBounds.BILL_MAX_MINOR)
+        assertEquals(999L, ServerBounds.BILL_MAX_QUANTITY)
+        assertEquals(300, ServerBounds.BILL_MAX_LINES)
+        assertEquals(50, ServerBounds.BILL_MAX_PEOPLE)
+        assertEquals("Dishoom", ServerBounds.billText("  Dishoom \n", ServerBounds.BILL_MERCHANT_LENGTH))
+        assertNull(ServerBounds.billText(" \u00A0 ", ServerBounds.BILL_MERCHANT_LENGTH))
+        assertNull(ServerBounds.billText(null, ServerBounds.BILL_MERCHANT_LENGTH))
+        // Cut in scalars at a grapheme boundary, then trimmed again.
+        assertEquals("é".repeat(60), ServerBounds.billText("é".repeat(80), ServerBounds.BILL_GUEST_NAME_LENGTH))
+        assertEquals("ab", ServerBounds.billText("ab cd", 3))
+        assertEquals(0L, ServerBounds.billAmount(-5))
+        assertEquals(ServerBounds.BILL_MAX_MINOR, ServerBounds.billAmount(Long.MAX_VALUE))
+        assertEquals(1L, ServerBounds.billQuantity(0))
+        assertEquals(999L, ServerBounds.billQuantity(5000))
+        assertEquals(3L, ServerBounds.billQuantity(3))
+    }
 }

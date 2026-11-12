@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.data.SharedListAccountTransitions
 import com.mwbm.clearlist.core.data.SharedListBackend
 import com.mwbm.clearlist.core.data.SharedListStore
@@ -87,7 +88,8 @@ object SyncModule {
         @ApplicationScope scope: CoroutineScope,
         alerts: ListAlerts,
         realtime: RealtimeClient,
-    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime)
+        bills: SharedBills,
+    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime, bills = bills)
 
     @Provides
     @Singleton

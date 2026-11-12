@@ -196,7 +196,7 @@ private class BillVectorFile(
     val vectors: List<JsonObject> get() = root.array("vectors").map { it.jsonObject }
 }
 
-private fun JsonObject.string(key: String): String = getValue(key).jsonPrimitive.content
+// `JsonObject.string` is TripTimeTest's (the same reading): two declarations of it in one package don't compile.
 
 private fun JsonObject.long(key: String): Long = getValue(key).jsonPrimitive.long
 

@@ -474,14 +474,35 @@ public class RealtimeClient(
 public object CoopChannel {
     public fun topic(listId: UUID): String = "realtime:coop:${Ids.wire(listId)}"
 
-    public fun bindings(listId: UUID): List<RealtimePostgresBinding> {
+    /**
+     * A plain list's bindings, and its bills' once the server is known to have them ([billsAvailable]; M7 §7.4: a server
+     * without the bill tables could refuse the whole join).
+     */
+    public fun bindings(
+        listId: UUID,
+        billsAvailable: Boolean = false,
+    ): List<RealtimePostgresBinding> {
         val id = Ids.wire(listId)
-        return listOf(
-            RealtimePostgresBinding("*", "list_items", "list_id=eq.$id"),
-            RealtimePostgresBinding("*", "grocery_lists", "id=eq.$id"),
-            RealtimePostgresBinding("INSERT", "list_activity", "list_id=eq.$id"),
-            RealtimePostgresBinding("*", "list_shares", "list_id=eq.$id"),
-        )
+        val list =
+            listOf(
+                RealtimePostgresBinding("*", "list_items", "list_id=eq.$id"),
+                RealtimePostgresBinding("*", "grocery_lists", "id=eq.$id"),
+                RealtimePostgresBinding("INSERT", "list_activity", "list_id=eq.$id"),
+                RealtimePostgresBinding("*", "list_shares", "list_id=eq.$id"),
+            )
+        return if (billsAvailable) list + billBindings(listOf(listId)) else list
+    }
+
+    /**
+     * The five bill tables a channel adds when bills are available (M7 §7.4; iOS `BillWire.bindings(listIDs:)`,
+     * ServicesSharedBills.swift:312-320): one list's `list_id=eq.<id>`, or a trip's lists' `list_id=in.(…)` (lowercase,
+     * sorted, once each), since the trip's one channel carries its stops' bills.
+     */
+    public fun billBindings(listIds: List<UUID>): List<RealtimePostgresBinding> {
+        val ids = listIds.map(Ids::wire).toSortedSet().toList()
+        if (ids.isEmpty()) return emptyList()
+        val filter = if (ids.size == 1) "list_id=eq.${ids[0]}" else "list_id=in.(${ids.joinToString(",")})"
+        return BillRows.TABLES.map { RealtimePostgresBinding("*", it, filter) }
     }
 
     /** What this device tracks: `{"name", "shopping", "user_id"?}`. */

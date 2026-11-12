@@ -173,6 +173,66 @@ class RealtimeClientTest {
             assertEquals("2", track.getValue("ref").jsonPrimitive.content)
         }
 
+    /**
+     * Bills ride the list's channel only once the server is known to have them (holiday plan M7 §7.4, §8.3; iOS
+     * `BillWire.bindings`, ServicesSharedBills.swift:312-320): the four list bindings alone, then the five bill tables
+     * filtered on the list; a trip's lists bind as one sorted `in.(…)`, each once.
+     */
+    @Test
+    fun `bill bindings join only when bills are available`() =
+        runTest {
+            val sockets = sockets()
+            val client = client(sockets)
+
+            fun tables(join: JsonObject) =
+                join
+                    .getValue("payload")
+                    .jsonObject
+                    .getValue("config")
+                    .jsonObject
+                    .getValue("postgres_changes")
+                    .let { it as kotlinx.serialization.json.JsonArray }
+                    .map { it.jsonObject }
+            val channel = client.channel(CoopChannel.topic(list))
+            client.join(channel, CoopChannel.bindings(list), "user-a", CoopChannel.presencePayload("Sam", false, "user-a"))
+            runCurrent()
+            val socket = sockets.current
+            assertEquals(
+                listOf("list_items", "grocery_lists", "list_activity", "list_shares"),
+                tables(socket.last("phx_join")).map { it.getValue("table").jsonPrimitive.content },
+            )
+
+            client.join(
+                channel,
+                CoopChannel.bindings(list, billsAvailable = true),
+                "user-a",
+                CoopChannel.presencePayload("Sam", false, "user-a"),
+            )
+            runCurrent()
+            val bound = tables(socket.last("phx_join"))
+            assertEquals(9, bound.size)
+            val bills = bound.drop(4)
+            assertEquals(
+                listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements"),
+                bills.map {
+                    it.getValue("table").jsonPrimitive.content
+                },
+            )
+            for (binding in bills) {
+                assertEquals("*", binding.getValue("event").jsonPrimitive.content)
+                assertEquals("public", binding.getValue("schema").jsonPrimitive.content)
+                assertEquals("list_id=eq.0e8d2c4a-0000-4000-8000-00000000aaaa", binding.getValue("filter").jsonPrimitive.content)
+            }
+
+            val stop = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAA0")
+            val tree = CoopChannel.billBindings(listOf(list, stop, list))
+            assertEquals(5, tree.size)
+            assertTrue(
+                tree.all { it.filter == "list_id=in.(0e8d2c4a-0000-4000-8000-00000000aaa0,0e8d2c4a-0000-4000-8000-00000000aaaa)" },
+            )
+            assertTrue(CoopChannel.billBindings(emptyList()).isEmpty())
+        }
+
     @Test
     fun `postgres changes reach the channel, and stale joins' frames don't`() =
         runTest {

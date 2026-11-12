@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.SwiftText
 import java.net.URI
 import java.net.URISyntaxException
@@ -16,9 +17,14 @@ public sealed interface DeepLink {
         val token: String,
     ) : DeepLink
 
-    /** `clearlist://list?id=…`: a widget tap opens that list (ContentView.swift:760-766). */
+    /**
+     * `clearlist://list?id=…`: a widget tap opens that list (ContentView.swift:760-766). A bill alert's tap adds
+     * `&bill=<id>` (holiday plan M7 §4.3): [billId] is that id, lowercase, when it's one (iOS keeps a valid UUID only,
+     * ClearlistApp.swift:47).
+     */
     public data class OpenList(
         val listId: String,
+        val billId: String? = null,
     ) : DeepLink
 
     /**
@@ -69,7 +75,7 @@ public sealed interface DeepLink {
                         recipe = params["recipe"]?.takeIf { it.isNotEmpty() },
                     )
                 }
-                "list" -> params["id"]?.takeIf { it.isNotEmpty() }?.let(::OpenList)
+                "list" -> params["id"]?.takeIf { it.isNotEmpty() }?.let { OpenList(it, Ids.parse(params["bill"])?.let(Ids::wire)) }
                 "recipe" -> params["code"]?.takeIf { it.isNotEmpty() }?.let(::Recipe)
                 // One path segment, the intent (URI decodes it).
                 "shortcut" ->

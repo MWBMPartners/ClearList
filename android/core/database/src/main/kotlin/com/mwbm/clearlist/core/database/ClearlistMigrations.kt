@@ -97,5 +97,48 @@ public object ClearlistMigrations {
             }
         }
 
-    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /**
+     * Version 6 (holiday plan M7, bills): the five tables of personal bills (iOS `Bill`, `BillLine`, `BillParticipant`,
+     * `BillClaim`, `BillSettlement`, ModelsBill.swift:19-96; docs/plans/designs/M7-bills.md §1.6), empty. Each table's and
+     * index's SQL is copied verbatim from the exported `schemas/…/6.json`, so the migration and the entities can't
+     * disagree. Nothing that was there changes.
+     */
+    public val MIGRATION_5_6: Migration =
+        object : Migration(5, 6) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "CREATE TABLE IF NOT EXISTS `bills` (`id` TEXT NOT NULL, `listId` TEXT, `source` TEXT NOT NULL, " +
+                        "`mode` TEXT NOT NULL, `payerParticipantId` TEXT, `currency` TEXT NOT NULL, `merchant` TEXT, " +
+                        "`billDate` TEXT, `serviceMinor` INTEGER NOT NULL, `serviceSplit` TEXT NOT NULL, " +
+                        "`tipMinor` INTEGER NOT NULL, `tipSplit` TEXT NOT NULL, `taxMinor` INTEGER NOT NULL, " +
+                        "`taxSplit` TEXT NOT NULL, `discountMinor` INTEGER NOT NULL, `discountSplit` TEXT NOT NULL, " +
+                        "`receiptTotalMinor` INTEGER, `status` TEXT NOT NULL, `closedAt` TEXT, `createdAt` TEXT NOT NULL, " +
+                        "`updatedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                    "CREATE INDEX IF NOT EXISTS `index_bills_listId` ON `bills` (`listId`)",
+                    "CREATE TABLE IF NOT EXISTS `bill_lines` (`id` TEXT NOT NULL, `billId` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `unitPriceMinor` INTEGER, " +
+                        "`totalMinor` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`billId`) REFERENCES `bills`(`id`) ON UPDATE CASCADE ON DELETE CASCADE )",
+                    "CREATE INDEX IF NOT EXISTS `index_bill_lines_billId` ON `bill_lines` (`billId`)",
+                    "CREATE TABLE IF NOT EXISTS `bill_participants` (`id` TEXT NOT NULL, `billId` TEXT NOT NULL, " +
+                        "`isMe` INTEGER NOT NULL, `guestName` TEXT, `position` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`billId`) REFERENCES `bills`(`id`) ON UPDATE CASCADE ON DELETE CASCADE )",
+                    "CREATE INDEX IF NOT EXISTS `index_bill_participants_billId` ON `bill_participants` (`billId`)",
+                    "CREATE TABLE IF NOT EXISTS `bill_claims` (`lineId` TEXT NOT NULL, `participantId` TEXT NOT NULL, " +
+                        "`billId` TEXT NOT NULL, `parts` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`lineId`, " +
+                        "`participantId`), " +
+                        "FOREIGN KEY(`billId`) REFERENCES `bills`(`id`) ON UPDATE CASCADE ON DELETE CASCADE )",
+                    "CREATE INDEX IF NOT EXISTS `index_bill_claims_billId` ON `bill_claims` (`billId`)",
+                    "CREATE TABLE IF NOT EXISTS `bill_settlements` (`id` TEXT NOT NULL, `listId` TEXT, `billId` TEXT, " +
+                        "`fromIsMe` INTEGER NOT NULL, `fromName` TEXT, `toIsMe` INTEGER NOT NULL, `toName` TEXT, " +
+                        "`amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `settledAt` TEXT, " +
+                        "`createdAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                    "CREATE INDEX IF NOT EXISTS `index_bill_settlements_listId` ON `bill_settlements` (`listId`)",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
+    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }

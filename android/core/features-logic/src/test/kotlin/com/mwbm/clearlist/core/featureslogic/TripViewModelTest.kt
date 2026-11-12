@@ -194,20 +194,20 @@ class TripViewModelTest {
 
     @Test
     fun `costs parse as whole minor units`() {
-        assertEquals(2400L, MinorUnitsText.parse("24", "GBP", gb))
-        assertEquals(2450L, MinorUnitsText.parse("24.5", "GBP", gb))
-        assertEquals(7L, MinorUnitsText.parse("0.07", "GBP", gb))
-        assertNull(MinorUnitsText.parse("24.123", "GBP", gb))
-        assertEquals(1500L, MinorUnitsText.parse("1500", "JPY", gb))
-        assertNull(MinorUnitsText.parse("1.5", "JPY", gb))
-        assertEquals(1234L, MinorUnitsText.parse("1.234", "KWD", gb))
-        assertNull(MinorUnitsText.parse("abc", "GBP", gb))
-        assertNull(MinorUnitsText.parse("-3", "GBP", gb))
+        assertEquals(2400L, MinorUnitsText.parseExact("24", "GBP", gb))
+        assertEquals(2450L, MinorUnitsText.parseExact("24.5", "GBP", gb))
+        assertEquals(7L, MinorUnitsText.parseExact("0.07", "GBP", gb))
+        assertNull(MinorUnitsText.parseExact("24.123", "GBP", gb))
+        assertEquals(1500L, MinorUnitsText.parseExact("1500", "JPY", gb))
+        assertNull(MinorUnitsText.parseExact("1.5", "JPY", gb))
+        assertEquals(1234L, MinorUnitsText.parseExact("1.234", "KWD", gb))
+        assertNull(MinorUnitsText.parseExact("abc", "GBP", gb))
+        assertNull(MinorUnitsText.parseExact("-3", "GBP", gb))
         assertEquals("24.50", MinorUnitsText.plain(2450, "GBP", gb))
         assertEquals("0.07", MinorUnitsText.plain(7, "GBP", gb))
         assertEquals("1500", MinorUnitsText.plain(1500, "JPY", gb))
         // The reader's decimal separator, as on iOS: a German phone types "24,5".
-        assertEquals(2450L, MinorUnitsText.parse("24,5", "EUR", Locale.GERMANY))
+        assertEquals(2450L, MinorUnitsText.parseExact("24,5", "EUR", Locale.GERMANY))
         assertEquals("24,50", MinorUnitsText.plain(2450, "EUR", Locale.GERMANY))
     }
 }

@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         /** What a tap on an alert FCM showed carries that [SharedListPush.openLink] reads. */
-        val PUSH_TAP_KEYS = listOf(SharedListPush.FCM_MESSAGE_ID_KEY, SharedListPush.LIST_ID_KEY)
+        val PUSH_TAP_KEYS = listOf(SharedListPush.FCM_MESSAGE_ID_KEY, SharedListPush.LIST_ID_KEY, SharedListPush.BILL_ID_KEY)
     }
 
     /** System bar icons follow the app's Light & Dark choice, not only the system's (iOS `preferredColorScheme`). */

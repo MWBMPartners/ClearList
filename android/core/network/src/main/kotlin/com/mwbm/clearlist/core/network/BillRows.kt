@@ -1,0 +1,128 @@
+package com.mwbm.clearlist.core.network
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * Shared-list bills' rows as the apps write them (holiday plan M7 §7.2; API_CONTRACT §2.11, §5.20): iOS builds them in
+ * `BillWire` (ServicesSharedBills.swift:249-282) as dictionaries; here they're `@Serializable`, snake_case, and encoded
+ * without nulls, so an optional column (a bill's `merchant`, `bill_date`, `receipt_total_minor`; a line's
+ * `unit_price_minor`; a participant's `user_id` or `name`) is left out until it's set. Never a server-owned column:
+ * `created_by`, `created_at`, `updated_at`, `last_modified_by`, `closed_at`, `closed_by`, `notified_at`, `kind`, the
+ * children's `list_id`, `bill_id` on claims, nor a bill's payer at insert (it's PATCHed after its participant).
+ * Every id is lowercase.
+ */
+public object BillRows {
+    /** The five tables, in the order the pull, the cache and the bindings list them (iOS `BillTables.names`, :94). */
+    public val TABLES: List<String> = listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements")
+
+    /** Inserts are idempotent and never overwrite: a retry after a lost reply does nothing. */
+    public const val INSERT_PREFER: String = "resolution=ignore-duplicates,return=minimal"
+
+    /** A claim is an absolute upsert keyed on (`line_id`, `participant_id`). */
+    public const val CLAIM_PREFER: String = "resolution=merge-duplicates,return=minimal"
+    public const val CLAIM_CONFLICT: String = "on_conflict=line_id,participant_id"
+
+    /** Edits, the payer, close/reopen and tombstones: an empty array back means RLS refused the row. */
+    public const val PATCH_PREFER: String = "return=representation"
+
+    private val json =
+        Json {
+            explicitNulls = false
+            encodeDefaults = true
+        }
+
+    public fun encode(row: BillInsertRow): JsonObject = json.encodeToJsonElement(BillInsertRow.serializer(), row).jsonObject
+
+    public fun encode(row: BillParticipantInsertRow): JsonObject =
+        json.encodeToJsonElement(BillParticipantInsertRow.serializer(), row).jsonObject
+
+    public fun encode(row: BillLineInsertRow): JsonObject = json.encodeToJsonElement(BillLineInsertRow.serializer(), row).jsonObject
+
+    public fun encode(row: BillClaimRow): JsonObject = json.encodeToJsonElement(BillClaimRow.serializer(), row).jsonObject
+
+    public fun encode(row: BillSettlementInsertRow): JsonObject =
+        json.encodeToJsonElement(BillSettlementInsertRow.serializer(), row).jsonObject
+}
+
+/**
+ * A new bill (`POST /rest/v1/bills`, [BillRows.INSERT_PREFER]): the required columns, plus [merchant], [billDate]
+ * (`"yyyy-MM-dd"`) and [receiptTotalMinor] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift:251-262).
+ */
+@Serializable
+public data class BillInsertRow(
+    val id: String,
+    @SerialName("list_id") val listId: String,
+    val source: String,
+    val mode: String,
+    val currency: String,
+    @SerialName("service_minor") val serviceMinor: Long,
+    @SerialName("service_split") val serviceSplit: String,
+    @SerialName("tip_minor") val tipMinor: Long,
+    @SerialName("tip_split") val tipSplit: String,
+    @SerialName("tax_minor") val taxMinor: Long,
+    @SerialName("tax_split") val taxSplit: String,
+    @SerialName("discount_minor") val discountMinor: Long,
+    @SerialName("discount_split") val discountSplit: String,
+    val status: String,
+    val merchant: String? = null,
+    @SerialName("bill_date") val billDate: String? = null,
+    @SerialName("receipt_total_minor") val receiptTotalMinor: Long? = null,
+)
+
+/**
+ * A place on a bill: a member is `{id, bill_id, user_id, position}` (the server names them from their profile), a guest
+ * `{id, bill_id, name, position}` (iOS `participantInsert`, :266-270). Never `list_id` or `kind`.
+ */
+@Serializable
+public data class BillParticipantInsertRow(
+    val id: String,
+    @SerialName("bill_id") val billId: String,
+    @SerialName("user_id") val userId: String? = null,
+    val name: String? = null,
+    val position: Int,
+)
+
+/** `{id, bill_id, name, quantity, total_minor, position}`, plus `unit_price_minor` when set (iOS `lineInsert`, :273-278). */
+@Serializable
+public data class BillLineInsertRow(
+    val id: String,
+    @SerialName("bill_id") val billId: String,
+    val name: String,
+    val quantity: Long,
+    @SerialName("total_minor") val totalMinor: Long,
+    val position: Int,
+    @SerialName("unit_price_minor") val unitPriceMinor: Long? = null,
+)
+
+/**
+ * A claim (`POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`, [BillRows.CLAIM_PREFER]): exactly
+ * `{line_id, participant_id, parts}`, absolute, never negative; `parts: 0` unclaims (iOS `claimBody`, :280-282).
+ */
+@Serializable
+public data class BillClaimRow(
+    @SerialName("line_id") val lineId: String,
+    @SerialName("participant_id") val participantId: String,
+    val parts: Long,
+)
+
+/**
+ * Who paid whom on a list (`POST /rest/v1/bill_settlements`; M8 builds the UI): `{id, list_id, amount_minor, currency}`
+ * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `addSettlement`, :651-677).
+ */
+@Serializable
+public data class BillSettlementInsertRow(
+    val id: String,
+    @SerialName("list_id") val listId: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    val currency: String,
+    @SerialName("from_user_id") val fromUserId: String? = null,
+    @SerialName("from_guest") val fromGuest: String? = null,
+    @SerialName("to_user_id") val toUserId: String? = null,
+    @SerialName("to_guest") val toGuest: String? = null,
+    @SerialName("bill_id") val billId: String? = null,
+    @SerialName("settled_at") val settledAt: String? = null,
+)
