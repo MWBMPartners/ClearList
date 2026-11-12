@@ -279,6 +279,70 @@ private let tokyo = Place(name: "Tokyo", latitude: 35.6762, longitude: 139.6503,
         item.endAt = Date(timeIntervalSince1970: 5_000)
         #expect(item.planEnd == Date(timeIntervalSince1970: 5_000))
     }
+
+    @Test func makingATripStoresItsDatesAtNoon() {
+        // An event at 23:30 London on 1 June (00:30 in Rome, on the 2nd), ending 08:00 on 3 June.
+        let list = ClearList(name: "Italy")
+        list.eventDate = SupabaseTimestamp.parse("2026-06-01T22:30:00Z")
+        list.eventEndDate = SupabaseTimestamp.parse("2026-06-03T07:00:00Z")
+        list.place = rome
+        list.eventPlace = rome.name
+        #expect(TripTreeEdits.makeTrip(list))
+        #expect(list.eventDate == SupabaseTimestamp.parse("2026-06-02T10:00:00Z"))
+        #expect(list.eventEndDate == SupabaseTimestamp.parse("2026-06-03T10:00:00Z"))
+        #expect(TripTree.days(of: list, in: [list]) == ["2026-06-02", "2026-06-03"])
+        // Already at noon: nothing changes; without dates, none are made.
+        let again = list.eventDate
+        #expect(TripTreeEdits.makeTrip(list) && list.eventDate == again)
+        let undated = ClearList(name: "Someday")
+        #expect(TripTreeEdits.makeTrip(undated) && undated.eventDate == nil && undated.eventEndDate == nil)
+    }
+
+    @Test func zonesReadTheStoredPlaceAndInheritFromParents() {
+        let root = trip()
+        root.place = tokyo
+        root.eventPlace = tokyo.name
+        let romeStop = stop("Rome", under: root)
+        romeStop.place = rome
+        romeStop.eventPlace = rome.name
+        let sub = stop("Trastevere", under: romeStop)
+        let lists = [root, romeStop, sub]
+        #expect(TripTree.zone(of: sub, in: lists).identifier == "Europe/Rome")       // inherited
+        #expect(TripTree.ownZone(of: sub) == nil && TripTree.ownZone(of: romeStop)?.identifier == "Europe/Rome")
+        // An older build edits the place's text: the stored place (and its zone) is kept, so the stop's days and
+        // times don't move under it.
+        romeStop.eventPlace = "Roma"
+        #expect(romeStop.effectivePlace == nil)
+        #expect(TripTree.zone(of: romeStop, in: lists).identifier == "Europe/Rome")
+        // Without any place: the parent's, then the device's.
+        romeStop.place = nil
+        #expect(TripTree.zone(of: sub, in: lists).identifier == "Asia/Tokyo")
+        #expect(TripTree.zone(of: trip(), in: []) == .current)
+    }
+
+    @Test func everydayListsSkipStops() throws {
+        let (container, context) = try makeContext()
+        _ = container
+        let root = trip(), s1 = stop("Rome", under: root)
+        context.insert(root)
+        context.insert(s1)
+        #expect(root.isEverydayList && !s1.isEverydayList)
+        // An older iPhone restored the stop from its Archive: still a stop, still not an everyday list.
+        s1.isArchived = false
+        s1.archiveReason = nil
+        #expect(!s1.isEverydayList)
+        let archived = ClearList(name: "Old")
+        archived.isArchived = true
+        #expect(!archived.isEverydayList)
+        // Due-date reminders follow it.
+        let item = ListItem(name: "Colosseum")
+        context.insert(item)
+        item.dueDate = Date(timeIntervalSinceNow: 3_600)
+        item.list = s1
+        #expect(!NotificationService.remindsHere(item, myUserID: nil))
+        item.list = root
+        #expect(NotificationService.remindsHere(item, myUserID: nil))
+    }
 }
 
 private extension ClearList {

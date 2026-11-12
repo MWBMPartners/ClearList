@@ -49,7 +49,7 @@ final class NotificationService {
     /// Cancels and re-schedules both this list's reset alert and completion reminder.
     func refresh(_ list: ClearList) {
         center.removePendingNotificationRequests(withIdentifiers: [resetID(list), reminderID(list)])
-        guard !list.isArchived else { return }
+        guard list.isEverydayList else { return }
 
         // A recurring list that was just armed gets its reset clock started now,
         // so the first reset is the *next* occurrence, not a retroactive one.
@@ -72,7 +72,7 @@ final class NotificationService {
     /// something to tick off — so a finished list never nags.
     func scheduleReminder(_ list: ClearList) {
         center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
-        guard list.reminderEnabled, !list.isArchived else { return }
+        guard list.reminderEnabled, list.isEverydayList else { return }
 
         // Crossed-out items aren't still to tick (`uncheckedCount` counts open items).
         let remaining = list.uncheckedCount
@@ -123,7 +123,7 @@ final class NotificationService {
     /// personal list, and on a shared list the user's own items and nobody's.
     /// Checked and crossed-out items never remind.
     static func remindsHere(_ item: ListItem, myUserID: String?) -> Bool {
-        guard !item.isChecked, !item.isCrossedOut, item.dueDate != nil, let list = item.list, !list.isArchived, !list.isTemplate else { return false }
+        guard !item.isChecked, !item.isCrossedOut, item.dueDate != nil, let list = item.list, list.isEverydayList, !list.isTemplate else { return false }
         guard list.isSharedRemotely else { return true }
         return item.assigneeKey == nil || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased())
     }
@@ -181,7 +181,7 @@ final class NotificationService {
     func reconcile(in context: ModelContext) {
         let now = Date()
         let descriptor = FetchDescriptor<ClearList>(
-            predicate: #Predicate { $0.recurrenceFrequency != 0 && $0.isArchived == false }
+            predicate: #Predicate { $0.recurrenceFrequency != 0 && $0.isArchived == false && $0.parentListID == nil }
         )
         guard let lists = try? context.fetch(descriptor) else { return }
 

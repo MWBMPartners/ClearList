@@ -25,7 +25,7 @@ struct ReceiptDetailView: View {
 
     @Query private var loyaltyCards: [LoyaltyCard]
     @Query private var householdMembers: [HouseholdMember]
-    @Query(filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == false },
+    @Query(filter: #Predicate<ClearList> { $0.isArchived == false && $0.parentListID == nil && $0.isTemplate == false },
            sort: \ClearList.updatedAt, order: .reverse)
     private var storedLists: [ClearList]
 
@@ -33,7 +33,7 @@ struct ReceiptDetailView: View {
     /// Templates and view-only shares never receive purchases.
     static func buyAgainTarget(in lists: [ClearList]) -> ClearList? {
         let candidates = lists.filter {
-            !$0.isArchived && !$0.isTemplate && $0.isVisibleToCurrentAccount && !$0.isSharedViewer
+            $0.isEverydayList && !$0.isTemplate && $0.isVisibleToCurrentAccount && !$0.isSharedViewer
         }
         return candidates.first { $0.listType == .grocery } ?? candidates.first
     }

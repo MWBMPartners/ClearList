@@ -44,6 +44,12 @@ extension ClearList {
     /// anyone else (`grocery_lists_tree_guard`).
     var canShapeTree: Bool { !isSharedRemotely || shareRole == "owner" }
 
+    /// An everyday list: not archived, and not below a trip. Every surface that lists lists outside the trip
+    /// screens (Home, widgets, the Watch, Siri, reminders, pickers) uses this, not `isArchived` alone: a stop
+    /// that an older iPhone restored from its Archive is un-archived but still a stop (§3.3). In a SwiftData
+    /// predicate, write it as `$0.isArchived == false && $0.parentListID == nil`.
+    var isEverydayList: Bool { !isArchived && parentListID == nil }
+
     /// Files a list under its trip (invariant 7), writing only what changes.
     func fileUnderTrip() {
         if !isArchived { isArchived = true }
@@ -160,17 +166,27 @@ enum TripTree {
             && tree(rootID: parent.treeRootID, in: lists).count < TripLayout.maxLists
     }
 
-    /// The zone a node's days and times read in (§5): its place's zone when it has one, else its parent's, up
-    /// to the root, else the device's (a trip without any place).
+    /// The zone a node's days and times read in (§5): its own zone (`ownZone`) when it has one, else its
+    /// parent's, up to the root, else the device's (a trip without any place).
     static func zone(of node: ClearList, in lists: [ClearList]) -> TimeZone {
         let byID = index(lists)
         var current: ClearList? = node
         for _ in 0..<TripLayout.maxDepth {
             guard let list = current else { break }
-            if let zone = list.effectivePlace?.timeZoneID.flatMap(TimeZone.init(identifier:)) { return zone }
+            if let zone = ownZone(of: list) { return zone }
             current = list.parentListID.flatMap { byID[$0] }
         }
         return .current
+    }
+
+    /// The zone of a node's own stored place, nil when it has none (its zone is then inherited). The stored
+    /// place, not `effectivePlace`: an older build that edits the place's text leaves the place fields behind,
+    /// and the node's noons and plan times were written in that zone, so its days and times don't shift under
+    /// it. (On a shared trip the server clears those fields at that edit, 20261107140000, and the node then
+    /// inherits its parent's zone; documented in SYNC_SPEC §11.1.) Use it to tell which sub-stops inherit a
+    /// changed zone.
+    static func ownZone(of node: ClearList) -> TimeZone? {
+        ServerBounds.place(node.place)?.timeZoneID.flatMap(TimeZone.init(identifier:))
     }
 
     /// A node's local days (§5): its range in its zone, at most `TripTime.dayLimit`; none without a start.
@@ -199,11 +215,19 @@ enum TripTree {
 /// `treeListsWillBeDeleted`, `moveStopOutOfSharedTrip`).
 @MainActor
 enum TripTreeEdits {
-    /// Makes `list` a trip (an edit of `layout`, owner-only on the server).
+    /// Makes `list` a trip (an edit of `layout`, owner-only on the server). Its event dates, if any, become
+    /// its days: each is stored again at local noon of the day it reads as, in the trip's zone (§5), so the
+    /// trip reads as the same days on every phone.
     @discardableResult
     static func makeTrip(_ list: ClearList) -> Bool {
         guard list.canShapeTree, !list.isTemplate else { return false }
         if list.layout != TripLayout.itinerary { list.layout = TripLayout.itinerary }
+        let zone = TripTree.zone(of: list, in: [list])
+        func noon(_ date: Date?) -> Date? {
+            date.flatMap { TripTime.noon(day: TripTime.localDate($0, zone: zone), zone: zone) }
+        }
+        if let start = noon(list.eventDate), start != list.eventDate { list.eventDate = start }
+        if let end = noon(list.eventEndDate), end != list.eventEndDate { list.eventEndDate = end }
         list.markAsUpdated()
         return true
     }
@@ -307,15 +331,17 @@ enum TripTreeEdits {
     /// New ids for a whole tree and its items, with parent and root rewritten through the same map (Stop
     /// Sharing, §4.7: the detached copies must not collide with the server's rows). Returns old → new, lists
     /// and items.
+    /// `using` makes each new id from the old (random by default; `TripTreeSync.readoptedID` where every device
+    /// must reach the same ids).
     @discardableResult
-    static func reidentify(_ tree: [ClearList]) -> [UUID: UUID] {
+    static func reidentify(_ tree: [ClearList], using newID: (UUID) -> UUID = { _ in UUID() }) -> [UUID: UUID] {
         var map: [UUID: UUID] = [:]
         for list in tree {
-            let new = UUID()
+            let new = newID(list.id)
             map[list.id] = new
             list.id = new
             for item in list.items {
-                let newItem = UUID()
+                let newItem = newID(item.id)
                 map[item.id] = newItem
                 item.id = newItem
             }
@@ -331,11 +357,11 @@ enum TripTreeEdits {
     /// the copy keeps every field (the plan groups, check, cross-out, due date, assignee, link, adder) with
     /// `day` (nil = Ideas) and the stop's next sort order. A timed plan keeps its local time of day, read in
     /// its old stop's zone and written on `day` in the new stop's (`TripTime.moveTime`; the end moves with it);
-    /// one sent to Ideas keeps its times (§1.2). `lists` resolves both zones (`TripTree.zone`). Shared trips
-    /// pass the engine's hooks: `added: { syncEngine.itemAdded($0, in: $1) }`,
-    /// `beforeDelete: { syncEngine.itemWillBeDeleted($0) }`.
+    /// one sent to Ideas keeps its times (§1.2). `lists` (the trip's lists, required: without them an inherited
+    /// zone would silently read as the device's) resolves both zones (`TripTree.zone`). Shared trips pass the
+    /// engine's hooks: `added: { syncEngine.itemAdded($0, in: $1) }`, `beforeDelete: { syncEngine.itemWillBeDeleted($0) }`.
     @discardableResult
-    static func movePlan(_ item: ListItem, to stop: ClearList, day: String?, lists: [ClearList] = [], in context: ModelContext,
+    static func movePlan(_ item: ListItem, to stop: ClearList, day: String?, lists: [ClearList], in context: ModelContext,
                          added: (ListItem, ClearList) -> Void = { _, _ in },
                          beforeDelete: (ListItem) -> Void = { _ in }) -> ListItem {
         let copy = ListTemplates.copy(of: item, keepChecked: true)

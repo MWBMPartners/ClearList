@@ -347,7 +347,7 @@ struct ContentView: View {
     /// companions show them as Home does and unchanged data encodes identically.
     private func activeLists() -> [ClearList] {
         let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { !$0.isArchived && !$0.isTemplate })
-        return ClearList.inHomeOrder(((try? modelContext.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) })
+        return ClearList.inHomeOrder(((try? modelContext.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) && $0.isEverydayList })
     }
 
     /// The list Siri, widgets and the Watch treat as groceries — this device's own

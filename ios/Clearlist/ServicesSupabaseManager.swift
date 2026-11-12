@@ -477,8 +477,12 @@ struct RemoteListShape: Decodable, Equatable {
 /// never erases what another member set.
 enum SupabaseRows {
     /// A `grocery_lists` row. Pin and archive are personal: only a personal
-    /// list or the owner's copy writes them.
-    @MainActor static func list(_ list: ClearList, userID: String?, soleWriter: Bool = false) -> [String: Any] {
+    /// list or the owner's copy writes them. `backup` (the personal backup's
+    /// sole-writer rows) sends the tree's structure only once set, never as
+    /// nulls: a device that hasn't yet received a move of the list into a
+    /// shared trip must not move it back out (M5 review finding 8). The first
+    /// share sends all four, null when unset, so its row is reshaped.
+    @MainActor static func list(_ list: ClearList, userID: String?, soleWriter: Bool = false, backup: Bool = false) -> [String: Any] {
         var row: [String: Any] = [
             "id":               list.id.uuidString,
             "name":             list.name,
@@ -495,7 +499,8 @@ enum SupabaseRows {
             row["is_pinned"] = list.isPinned
             row["is_archived"] = list.isArchived
             // Only the owner's or a personal copy ever writes a tree's shape (M5 §1.7), as one group.
-            for (column, value) in soleWriter ? metadata.soleWriterStructureFields : metadata.structureFields { row[column] = value }
+            let structure = soleWriter && !backup ? metadata.soleWriterStructureFields : metadata.structureFields
+            for (column, value) in structure { row[column] = value }
         }
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
         if let userID { row["user_id"] = userID }
@@ -859,11 +864,22 @@ final class SupabaseManager: ObservableObject {
                                      body: ["deleted_at": deletedAt], prefer: "return=minimal")
     }
 
-    /// Every row of a trip's tree below its root (M5 §4.9), tombstones included. A tree has at most 50 lists.
-    func fetchTree(rootID: String) async throws -> [RemoteList] {
-        let data = try await sharingRequest(
-            path: "/rest/v1/grocery_lists?root_list_id=eq.\(rootID.lowercased())&select=*&order=id.asc&limit=100",
-            method: "GET")
+    /// A trip's tree below its root (M5 §4.9, `TripTreeSync.treePath`): every live row, plus the tombstones of
+    /// `knownIDs` (the tree's lists on this device; deleted stops pile up without bound, so never all of them).
+    /// `complete` is false for a full page, whose absences prove nothing (`TripTreeSync.isCompletePull`).
+    func fetchTree(rootID: UUID, knownIDs: [UUID]) async throws -> (rows: [RemoteList], complete: Bool) {
+        let data = try await sharingRequest(path: TripTreeSync.treePath(rootID: rootID, knownIDs: knownIDs), method: "GET")
+        let rows = try decoder.decode([RemoteList].self, from: data)
+        return (rows, TripTreeSync.isCompletePull(rowCount: rows.count))
+    }
+
+    /// The rows of `ids`, live or tombstoned, wherever they live (an upload's check, M5 §4.6). The owner reads
+    /// all of their own rows; ids the caller can't read are simply absent.
+    func fetchListRows(ids: [UUID]) async throws -> [RemoteList] {
+        let list = Set(ids.map { $0.uuidString.lowercased() }).sorted()
+        guard !list.isEmpty else { return [] }
+        let data = try await sharingRequest(path: "/rest/v1/grocery_lists?id=in.(\(list.joined(separator: ",")))&select=*",
+                                            method: "GET")
         return try decoder.decode([RemoteList].self, from: data)
     }
 
@@ -1396,6 +1412,23 @@ final class SupabaseManager: ObservableObject {
                 prefer: "resolution=merge-duplicates,return=minimal"
             )
         }
+    }
+
+    /// `upsertListRows` for a tree's uploads (M5 §4.6), returning the stored rows (`return=representation`,
+    /// `select=*`): an upsert that meets a tombstone "succeeds" (merge-duplicates keeps `deleted_at`), and only
+    /// the reply shows it.
+    func upsertTreeListRows(_ bodies: [[String: Any]]) async throws -> [RemoteList] {
+        var stored: [RemoteList] = []
+        for group in Self.listBatches(bodies) {
+            let data = try await sharingRequest(
+                path:   "/rest/v1/grocery_lists?select=*",
+                method: "POST",
+                body:   group,
+                prefer: "resolution=merge-duplicates,return=representation"
+            )
+            stored += try decoder.decode([RemoteList].self, from: data)
+        }
+        return stored
     }
 
     func upsertListItemRows(_ bodies: [[String: Any]]) async throws {

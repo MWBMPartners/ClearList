@@ -139,8 +139,9 @@ final class SharedListSyncEngine: ObservableObject {
         itemJournal = OfflineItemJournal(); listMetadataJournal = ListMetadataJournal()
         itemPushCoordinator = SerialItemPushCoordinator()
         deletesInFlight = []; metadataPushesInFlight = []
-        treeOf = [:]; sharedRootIDs = []; presenterRoots = [:]; boundTreeIDs = [:]
+        treeOf = [:]; sharedRootIDs = []; presenterRoots = [:]; boundTreeBindings = [:]; treeCatchUps = TreeCatchUps()
         listDeleteQueue = ListDeleteQueue(); listDeletesInFlight = []
+        pendingTreeUploads = []; treeEvents = [:]
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -157,6 +158,7 @@ final class SharedListSyncEngine: ObservableObject {
         itemJournal = OfflineItemJournal(); listMetadataJournal = ListMetadataJournal()
         pendingPushItemIDs = []; pendingPushListIDs = []
         listDeleteQueue = ListDeleteQueue(); treeOf = [:]; sharedRootIDs = []
+        pendingTreeUploads = []; treeEvents = [:]
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where
             key.hasPrefix("clearlist.coopQueue.\(scope).") || key.hasPrefix("clearlist.sharedSync.\(scope).")
@@ -223,12 +225,22 @@ final class SharedListSyncEngine: ObservableObject {
     private var sharedRootIDs: Set<UUID> = []
     /// A presenter's list → the channel it holds (a stop's screen holds its trip's).
     private var presenterRoots: [UUID: UUID] = [:]
-    /// The live list ids each joined tree channel is bound to (`rebindTreeChannelIfNeeded`).
-    private var boundTreeIDs: [UUID: [UUID]] = [:]
+    /// The bindings each joined channel last joined with (`rebindTreeChannelIfNeeded`).
+    private var boundTreeBindings: [UUID: [RealtimePostgresBinding]] = [:]
+    /// Channels that joined again with new bindings and owe a tree pull once acknowledged.
+    private var treeCatchUps = TreeCatchUps()
     /// Stop deletes waiting to be sent (persisted).
     private var listDeleteQueue = ListDeleteQueue()
     private var listDeletesInFlight: Set<String> = []
     private var listDeletesQueueKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").listDeletes" }
+    /// Lists this device put in a shared tree (an add, a move in, a re-adoption) whose upload hasn't landed
+    /// (persisted, lowercase ids): its upload is authoritative (`TripTreeSync.uploadCheck`).
+    private var pendingTreeUploads: Set<String> = []
+    private var treeUploadsKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").treeUploads" }
+    /// Tree pulls compare their fetch's start with `treeEvents` (the generation of each list's last confirm,
+    /// adopt, add, remove or detach): the snapshot is older than those (`TripTreeSync.plan(changedDuringPull:)`).
+    private var treeGeneration = 0
+    private var treeEvents: [UUID: Int] = [:]
 
     private var deletesQueueKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").deletes" }
     private var upsertsQueueKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").upserts" }
@@ -360,12 +372,20 @@ final class SharedListSyncEngine: ObservableObject {
             }
         }
 
-        // One channel per tree (M5 §4.5): a list without stops keeps the single-list bindings.
-        let boundIDs = liveTreeIDs(listID)
-        boundTreeIDs[listID] = boundIDs
+        // A join after a rebind owes the tree a pull (M5 §4.5): events during the switch are only in a pull.
+        channel.onJoined = { [weak self] in
+            guard let self, self.supabase.accountLease == channelLease, !self.supabase.hasPendingAccountDeletion,
+                  self.treeCatchUps.joined(listID) else { return }
+            self.launch { [self] in await self.reconcileUnit(listID) }
+        }
+
+        // One channel per tree (M5 §4.5): a plain list keeps the single-list bindings; a trip, even without
+        // stops, binds the tree so its first stop arrives live.
+        let bindings = treeBindings(listID)
+        boundTreeBindings[listID] = bindings
         realtime.join(
             channel,
-            postgresChanges: TripTreeSync.bindings(rootID: listID, listIDs: boundIDs),
+            postgresChanges: bindings,
             presenceKey: myUserID,
             presencePayload: presencePayload(for: listID)
         )
@@ -383,20 +403,47 @@ final class SharedListSyncEngine: ObservableObject {
         realtime.leave(topic: "realtime:coop:\(listID.uuidString.lowercased())")
         onlineUserIDs.removeValue(forKey: listID)
         shoppersByList.removeValue(forKey: listID)
-        boundTreeIDs.removeValue(forKey: listID)
+        boundTreeBindings.removeValue(forKey: listID)
+        treeCatchUps.forget(listID)
     }
 
-    /// When a joined tree channel's live lists changed (a stop created, adopted, uploaded or removed), joins
-    /// it again with the new bindings, keeping its presenters. A repeated join supersedes the old one
-    /// (`RealtimeClient.join`), so the socket stays up.
+    /// A unit's channel bindings: its live lists, as a tree when the root is one (`isTreeRoot`).
+    private func treeBindings(_ rootID: UUID) -> [RealtimePostgresBinding] {
+        TripTreeSync.bindings(rootID: rootID, listIDs: liveTreeIDs(rootID), isTree: fetchList(rootID).map(isTreeRoot) ?? false)
+    }
+
+    /// When a joined channel's bindings changed (a stop created, adopted, uploaded or removed; a list turned
+    /// into a trip or back), joins it again with the new bindings, keeping its presenters, and owes it a tree
+    /// pull once the join is acknowledged (`TreeCatchUps`: a re-join isn't a reconnect, so `RealtimeClient`
+    /// reports nothing missed). A repeated join supersedes the old one (`RealtimeClient.join`), so the socket
+    /// stays up.
     private func rebindTreeChannelIfNeeded(_ rootID: UUID) {
         guard subscribedLists.contains(rootID) else { return }
-        let ids = liveTreeIDs(rootID)
-        guard Set(boundTreeIDs[rootID] ?? []) != Set(ids) else { return }
-        boundTreeIDs[rootID] = ids
+        let wanted = treeBindings(rootID)
+        guard TripTreeSync.needsRebind(bound: boundTreeBindings[rootID], wanted: wanted) else { return }
+        boundTreeBindings[rootID] = wanted
+        treeCatchUps.rebound(rootID)
         realtime.join(realtime.channel(topic: "realtime:coop:\(rootID.uuidString.lowercased())"),
-                      postgresChanges: TripTreeSync.bindings(rootID: rootID, listIDs: ids),
-                      presenceKey: myUserID, presencePayload: presencePayload(for: rootID))
+                      postgresChanges: wanted, presenceKey: myUserID, presencePayload: presencePayload(for: rootID))
+    }
+
+    // MARK: Tree generations (finding 4: a pull older than what the device knows)
+
+    /// Marks the start of a tree pull's fetch; returns the generation to compare events with.
+    private func beginTreePull() -> Int {
+        let started = treeGeneration
+        treeGeneration += 1
+        return started
+    }
+
+    /// `listID` was confirmed, adopted, added, removed or detached now.
+    private func noteTreeEvent(_ listID: UUID) {
+        treeEvents[listID] = treeGeneration
+    }
+
+    /// The lists with an event after a pull that began at `started`.
+    private func treeChanges(since started: Int) -> Set<UUID> {
+        Set(treeEvents.filter { $0.value > started }.keys)
     }
 
     /// Requests can outlive a local deletion or a transition back to a personal
@@ -830,6 +877,11 @@ final class SharedListSyncEngine: ObservableObject {
         treeOf[list.id] = rootID
         indexItems(of: list)
         let listID = list.id
+        // This device put it here: its upload is authoritative until it lands (persisted), and a pull already
+        // under way mustn't act on its absence.
+        pendingTreeUploads.insert(listID.uuidString.lowercased())
+        noteTreeEvent(listID)
+        persistQueues()
         launch { [self] in
             await uploadTreeLists([listID], rootID: rootID)
             await pullItems(listID: listID)
@@ -837,24 +889,24 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     /// Call BEFORE deleting a stop's subtree locally (`TripTreeEdits.subtree`; owner only). Queues one
-    /// tombstone for the stop (none when the server never had it): the server deletes its sub-stops and
-    /// tombstones their plans for everyone. The subtree's own items send no tombstones.
+    /// tombstone for the stop, always (`TripTreeSync.stopDelete`: a row the server never had answers 204):
+    /// the server deletes its sub-stops and tombstones their plans for everyone. The subtree's own items send
+    /// no tombstones.
     func treeListsWillBeDeleted(_ list: ClearList) {
         guard list.isSharedRemotely, list.isVisibleToCurrentAccount, list.shareRole == "owner", list.isStop else { return }
         let root = channelRoot(of: list)
-        let subtree = TripTreeEdits.subtree(of: list, in: unitLists(root))
-        let known = listMetadataJournal.acknowledged[list.id.uuidString] != nil
-        let deletes = TripTreeSync.listDeletes(forDeleting: list.id, serverHasIt: known, at: Date())
-        for member in subtree {
-            forgetList(member.id)
-            treeOf.removeValue(forKey: member.id)
-            listDeleteQueue.remove(listID: member.id.uuidString)
+        let (forget, delete) = TripTreeSync.stopDelete(of: list, unit: unitLists(root), at: Date())
+        for id in forget {
+            forgetList(id)
+            treeOf.removeValue(forKey: id)
+            listDeleteQueue.remove(listID: id.uuidString)
+            noteTreeEvent(id)
         }
-        for delete in deletes { listDeleteQueue.enqueue(delete) }
+        listDeleteQueue.enqueue(delete)
         persistQueues()
         let rootID = root.id
         launch { [self] in
-            for delete in deletes { await sendQueuedListDelete(delete) }
+            await sendQueuedListDelete(delete)
             rebindTreeChannelIfNeeded(rootID)
         }
     }
@@ -880,6 +932,7 @@ final class SharedListSyncEngine: ObservableObject {
             forgetList(stopID)
             treeOf.removeValue(forKey: stopID)
             listDeleteQueue.remove(listID: stopID.uuidString)
+            noteTreeEvent(stopID)
             detachLocally([stop])
             schedulePersist()
             if root !== stop { rebindTreeChannelIfNeeded(root.id) }
@@ -899,53 +952,102 @@ final class SharedListSyncEngine: ObservableObject {
         forgetList(listID)
         treeOf.removeValue(forKey: listID)
         listDeleteQueue.remove(listID: listID.uuidString)
+        noteTreeEvent(listID)
         detachLocally([list])
         schedulePersist()
     }
 
     /// Uploads lists of a shared tree the server lacks (§4.4 `upload`, §4.6), parents first, as the owner's
-    /// full rows. A refused bulk is retried row by row, and each refused stop is detached. Items follow through
-    /// each list's first pull (no cursor: local items are pushed).
-    private func uploadTreeLists(_ ids: [UUID], rootID: UUID) async {
+    /// sole-writer rows (the server has none of them under this tree, or only this device's own earlier
+    /// copy). First each list's row is read (`fetchListRows`) and checked (`TripTreeSync.uploadChecks`):
+    /// tombstoned here → deleted here; tombstoned elsewhere → new ids, then sent (only for lists this device
+    /// put here: `pendingTreeUploads`, or `intended`); another device's upload → adopted; living elsewhere and
+    /// not put here by this device → left alone. The upsert's reply is read too (an upsert that meets a
+    /// tombstone "succeeds"). A refused bulk is retried row by row, and each refused stop is detached. Then
+    /// the accepted lists' items, as sole-writer rows.
+    private func uploadTreeLists(_ ids: [UUID], rootID: UUID, intended: Set<UUID> = []) async {
         return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             guard isCurrentOperation, supabase.isAuthenticated, let uid = myUserID else { return }
-            let lists = ids.compactMap(fetchList).filter {
-                $0.isSharedRemotely && $0.isVisibleToCurrentAccount && $0.shareRole == "owner" && $0.rootListID == rootID
+            @MainActor func eligible(_ list: ClearList) -> Bool {
+                !list.isDeleted && list.isSharedRemotely && list.isVisibleToCurrentAccount && list.shareRole == "owner"
+                    && list.rootListID == rootID
             }
-            guard !lists.isEmpty else { return }
-            for list in lists {
-                list.fitServerBounds()
-                for item in list.items { item.fitServerBounds() }
-            }
-            let sent = lists.map { (id: $0.id, row: SupabaseRows.list($0, userID: uid), fields: SyncedListMetadata($0)) }
-            var accepted: [UUID] = []
-            do {
-                try await supabase.upsertListRows(sent.map(\.row))
-                for upload in sent { acceptUploaded(upload.id, sent: upload.fields, rootID: rootID) }
-                accepted = sent.map(\.id)
-            } catch let error as SupabaseError where error.isTreeRefusal {
-                // One bulk statement: find the refused rows one at a time, parents first.
-                for upload in sent {
-                    guard isCurrentOperation else { return }
-                    do {
-                        try await supabase.upsertListRows([upload.row])
-                        acceptUploaded(upload.id, sent: upload.fields, rootID: rootID)
-                        accepted.append(upload.id)
-                    } catch let error as SupabaseError where error.isTreeRefusal {
-                        detachRefusedStop(upload.id)
-                    } catch {
-                        break
+            let candidates = ids.compactMap(fetchList).filter(eligible)
+            guard !candidates.isEmpty else { return }
+            let rows: [RemoteList]
+            do { rows = try await supabase.fetchListRows(ids: candidates.map(\.id)) } catch { return }
+            guard isCurrentOperation, let root = fetchList(rootID) else { return }
+            let lists = candidates.filter(eligible)
+            let checks = TripTreeSync.uploadChecks(lists, rows: rows, rootID: rootID, intended: {
+                intended.contains($0) || self.pendingTreeUploads.contains($0.uuidString.lowercased())
+            })
+            var toSend: [ClearList] = []
+            for (id, check) in checks {
+                guard let list = fetchList(id), eligible(list) else { continue }
+                switch check {
+                case .upload:
+                    toSend.append(list)
+                case .reidentify:
+                    toSend.append(reidentifyForUpload(list, root: root))
+                case .adopt:
+                    if let row = rows.first(where: { $0.id.lowercased() == id.uuidString.lowercased() }) {
+                        adopt(row, existing: list, under: root)
                     }
+                case .remove:
+                    deleteLocalSubtree(id, root: root)
+                case .wait:
+                    break
                 }
-            } catch {
-                return   // offline or a server error: the next tree pull uploads it
             }
-            guard isCurrentOperation else { return }
-            await uploadItems(of: accepted)
-            guard isCurrentOperation else { return }
+            if !toSend.isEmpty {
+                for list in toSend {
+                    list.fitServerBounds()
+                    for item in list.items { item.fitServerBounds() }
+                }
+                // Sole-writer rows (finding 11): nobody else has written them in this tree, so a list moved in
+                // doesn't keep its backup's stale values (an old `event_at`).
+                let sent = toSend.map { (id: $0.id, row: SupabaseRows.list($0, userID: uid, soleWriter: true), fields: SyncedListMetadata($0)) }
+                let result = await TripTreeSync.uploadRows(sent.map { ($0.id, $0.row) }) { rows in
+                    guard self.isCurrentOperation else { throw CancellationError() }
+                    return try await self.supabase.upsertTreeListRows(rows)
+                }
+                guard isCurrentOperation else { return }
+                for upload in sent where result.accepted.contains(upload.id) {
+                    acceptUploaded(upload.id, sent: upload.fields, rootID: rootID)
+                }
+                for id in result.refused { detachRefusedStop(id) }
+                // Tombstoned under this root (it was just written there): deletion wins.
+                for id in result.tombstoned { deleteLocalSubtree(id, root: root) }
+                await uploadItems(of: result.accepted)
+                guard isCurrentOperation else { return }
+            }
+            persistQueues()
             try? context?.save()
             rebindTreeChannelIfNeeded(rootID)
         }
+    }
+
+    /// A list whose id is a tombstone outside this tree takes new ids (`TripTreeSync.readoptedID`, the same on
+    /// every device) before it's sent; its children follow, and this device's intent moves with it.
+    private func reidentifyForUpload(_ list: ClearList, root: ClearList) -> ClearList {
+        let old = list.id
+        let children = unitLists(root).filter { $0.parentListID == old }
+        forgetList(old)
+        treeOf.removeValue(forKey: old)
+        noteTreeEvent(old)
+        let map = TripTreeEdits.reidentify([list], using: TripTreeSync.readoptedID)
+        for child in children { if let new = map[old] { child.parentListID = new } }
+        treeOf[list.id] = root.id
+        pendingTreeUploads.insert(list.id.uuidString.lowercased())
+        indexItems(of: list)
+        return list
+    }
+
+    /// Deletes a stop and everything below it on this device, no server writes (the server already deleted
+    /// it), deepest first.
+    private func deleteLocalSubtree(_ id: UUID, root: ClearList) {
+        guard let list = fetchList(id) else { return }
+        for member in TripTreeEdits.subtree(of: list, in: unitLists(root)) { deleteLocalList(member.id) }
     }
 
     /// The items of lists just uploaded into a tree, as the first share sends them (sole-writer rows: nobody
@@ -971,6 +1073,8 @@ final class SharedListSyncEngine: ObservableObject {
         listMetadataJournal.record(SyncedListMetadata(list), listID: listID)
         sharedListIDs.insert(listID)
         treeOf[listID] = rootID
+        pendingTreeUploads.remove(listID.uuidString.lowercased())
+        noteTreeEvent(listID)
         indexItems(of: list)
         pullCursor.restart(listID)
         persistQueues()
@@ -1069,6 +1173,8 @@ final class SharedListSyncEngine: ObservableObject {
                         listMetadataJournal.acknowledge(entry, listID: listID)
                     }
                     schedulePersist()
+                    // The owner made it a trip, or a plain list again: its channel's bindings follow.
+                    if patch.keys.contains("layout") { rebindTreeChannelIfNeeded(treeOf[listID] ?? listID) }
                 } catch let error as SupabaseError where error.isTreeRefusal {
                     // A refused shape is dropped, not retried; the rest goes again, and a tree pull brings
                     // the server's shape.
@@ -1206,7 +1312,11 @@ final class SharedListSyncEngine: ObservableObject {
             guard let remote: RemoteList = decodeRecord(change.record) else { return }
             if let mine = myUserID, remote.lastModifiedBy == mine { return }   // echo (and my other devices: iCloud)
             guard let root = fetchList(listID), root.isSharedRemotely, root.shareRole != "revoked" else { return }
-            _ = applyTreePlan(rows: [remote], root: root, complete: false)
+            let plan = applyTreePlan(rows: [remote], root: root, complete: false)
+            // A new stop's plans: their events were filtered out until the rebind (finding 5).
+            for created in TripTreeSync.itemPulls(after: plan, complete: false) {
+                launch { [self] in await pullItems(listID: created) }
+            }
 
         case .drop:
             break
@@ -1220,6 +1330,7 @@ final class SharedListSyncEngine: ObservableObject {
             if let mine = myUserID, remote.lastModifiedBy == mine { return }
             guard let list = fetchList(listID) else { return }
             applyRemoteList(remote, to: list)
+            rebindTreeChannelIfNeeded(listID)   // the list may have become a trip, or stopped being one
 
         case .activity:
             // A tree's feed is its root's: every list's entries (M5 §6.3 Activity).
@@ -1394,6 +1505,8 @@ final class SharedListSyncEngine: ObservableObject {
         await reconcile(listID: listID)
         // A fresh join learns that the list is a trip from its first pull (the invite carries no layout).
         if let list = fetchList(listID), isTreeRoot(list) { await reconcileTree(rootID: listID) }
+        guard isCurrentOperation else { return }
+        rebindTreeChannelIfNeeded(listID)   // a list that stopped being a trip binds as a plain list again
     }
 
     /// Collapses CloudKit-mirrored duplicates of shared rows before the pulls,
@@ -1493,15 +1606,14 @@ final class SharedListSyncEngine: ObservableObject {
     /// instead of retrying them forever. A promotion seeds baselines (the
     /// read-only copy mirrors the server), so the first edit sends only itself.
     private func setShareRole(_ role: String, of list: ClearList) {
-        let change = list.isSharedRemotely ? TripTreeSync.roleChange(from: list.shareRole, to: role) : .none
-        list.shareRole = role
+        let change = TripTreeSync.setRole(role, of: list)
         if change == .demoted { resetSyncState(of: list.id) }
         if change == .promoted && sharedListIDs.contains(list.id) { seedMissingBaselines(of: list) }
     }
 
     /// A role on a trip's root is the role on every stop (memberships exist only on the root, M5 §4.7).
     private func setTreeShareRole(_ role: String, of root: ClearList) {
-        for list in unitLists(root) where list.shareRole != "revoked" || list === root { setShareRole(role, of: list) }
+        for list in TripTreeSync.roleTargets(of: root, unit: unitLists(root)) { setShareRole(role, of: list) }
     }
 
     /// Delta-pull (or full pull on first run) + push of local-only rows.
@@ -1547,11 +1659,18 @@ final class SharedListSyncEngine: ObservableObject {
                     return false
                 }
                 guard root.shareRole != "revoked", sharedListIDs.contains(rootID) else { return false }
-                let rows = try await supabase.fetchTree(rootID: rootID.uuidString)
+                // Owner: personal lists iCloud brought under this shared root (finding 3) are fetched with the tree.
+                let isOwner = root.shareRole == "owner"
+                let candidates = isOwner ? readoptCandidates(rootID) : []
+                let started = beginTreePull()
+                let fetched = try await supabase.fetchTree(rootID: rootID, knownIDs: unitLists(root).map(\.id) + candidates.map(\.id))
                 try requireAvailableList(root, id: rootID)
                 guard root.isSharedRemotely, root.shareRole != "revoked", sharedListIDs.contains(rootID) else { return false }
-                let uploads = applyTreePlan(rows: rows, root: root, complete: true)
-                if !uploads.isEmpty { await uploadTreeLists(uploads, rootID: rootID) }
+                // Only those the fetch asked about (one that arrived meanwhile waits for the next pull).
+                let asked = Set(candidates.map(\.id))
+                if isOwner { readopt(readoptCandidates(rootID).filter { asked.contains($0.id) }, rows: fetched.rows, under: root) }
+                let plan = applyTreePlan(rows: fetched.rows, root: root, complete: fetched.complete, since: started)
+                if !plan.upload.isEmpty { await uploadTreeLists(plan.upload, rootID: rootID) }
                 return true
             } catch {
                 return false   // A network failure stops here: realtime, reconnect and foreground retry.
@@ -1564,14 +1683,18 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
-    /// Applies a tree pull's plan (`TripTreeSync.plan`) and returns the lists to upload (owner, complete pulls).
-    private func applyTreePlan(rows: [RemoteList], root: ClearList, complete: Bool) -> [UUID] {
-        guard let context else { return [] }
+    /// Applies a tree pull's plan (`TripTreeSync.plan`) and returns it (its `upload` is the caller's: owner,
+    /// complete pulls). `since` is the generation the pull's fetch began at (nil for a realtime row): lists
+    /// with an event after it are newer than the snapshot.
+    @discardableResult
+    private func applyTreePlan(rows: [RemoteList], root: ClearList, complete: Bool, since started: Int? = nil) -> TreePlan {
+        guard let context else { return TreePlan() }
         let rootID = root.id
         let plan = TripTreeSync.plan(rootID: rootID, remote: rows, local: unitLists(root),
                                      hasBaseline: { self.listMetadataJournal.hasServerBaseline($0) },
-                                     isOwner: root.shareRole == "owner", complete: complete)
-        guard !plan.isEmpty else { return [] }
+                                     isOwner: root.shareRole == "owner", complete: complete,
+                                     changedDuringPull: started.map(treeChanges(since:)) ?? [])
+        guard !plan.isEmpty else { return plan }
         // Deletion wins (§4.8): a removed stop's unsent edits and queued item edits go with it.
         for id in plan.remove { deleteLocalList(id) }
         for id in plan.detach {
@@ -1579,44 +1702,34 @@ final class SharedListSyncEngine: ObservableObject {
             forgetList(id)
             treeOf.removeValue(forKey: id)
             listDeleteQueue.remove(listID: id.uuidString)
+            noteTreeEvent(id)
             detachLocally([list])
         }
-        for remote in plan.create { adoptRemote(remote, existing: nil, under: root) }
+        for remote in plan.create { adopt(remote, existing: nil, under: root) }
         for update in plan.update {
             guard let list = fetchList(update.local) else { continue }
-            // A revoked copy (a rejoined trip) or one whose sharing differs from the root's is taken anew.
-            if list.shareRole != root.shareRole || !sharedListIDs.contains(list.id) {
-                adoptRemote(update.remote, existing: list, under: root)
-            } else {
-                applyRemoteList(update.remote, to: list)
+            switch TripTreeSync.updateAction(for: list, root: root, isTracked: sharedListIDs.contains(list.id)) {
+            case .adopt: adopt(update.remote, existing: list, under: root)
+            case .merge: applyRemoteList(update.remote, to: list)
             }
         }
         persistQueues()
         try? context.save()
         rebindTreeChannelIfNeeded(rootID)
-        return plan.upload
+        return plan
     }
 
-    /// A stop of the tree this device doesn't sync yet (§4.4 `create`): a copy with the server's metadata and
-    /// shape, filed, with the root's sharing; the server's copy is its baseline, and its items come with its
-    /// first (full) pull. An existing copy (a revoked one, or one iCloud brought) is reused.
-    private func adoptRemote(_ remote: RemoteList, existing: ClearList?, under root: ClearList) {
-        guard let context, let id = UUID(uuidString: remote.id) else { return }
-        let list: ClearList
-        if let found = existing ?? fetchList(id) {
-            list = found
-        } else {
-            list = ClearList(id: id, name: remote.name, emoji: remote.emoji,
-                             listType: ListType(rawValue: remote.listType) ?? .general, accentColorHex: remote.accentColorHex)
-            context.insert(list)
-        }
-        TripTreeEdits.inheritSharing(list, from: root)
-        SyncedListMetadata(remote).apply(to: list)
-        list.fitServerBounds()
-        TripTreeSync.refile(list, wasStop: true)
+    /// A stop of the tree this device doesn't sync yet (§4.4 `create`), or a copy taken anew
+    /// (`TripTreeSync.adoptRemote`): the server's copy is its baseline, and its items come with its first
+    /// (full) pull.
+    private func adopt(_ remote: RemoteList, existing: ClearList?, under root: ClearList) {
+        guard let context, let id = UUID(uuidString: remote.id),
+              let list = TripTreeSync.adoptRemote(remote, existing: existing ?? fetchList(id), under: root, in: context) else { return }
         listMetadataJournal.adopt(SyncedListMetadata(list), listID: id)
         sharedListIDs.insert(id)
         treeOf[id] = root.id
+        pendingTreeUploads.remove(id.uuidString.lowercased())
+        noteTreeEvent(id)
         indexItems(of: list)
         seedMissingBaselines(of: list)
         pullCursor.restart(id)
@@ -1629,7 +1742,34 @@ final class SharedListSyncEngine: ObservableObject {
         forgetList(id)
         treeOf.removeValue(forKey: id)
         listDeleteQueue.remove(listID: id.uuidString)
+        noteTreeEvent(id)
         context.delete(list)
+    }
+
+    /// Personal lists of this account under `rootID` (a shared trip this device owns) that iCloud brought after
+    /// the share (`TripTreeSync.readoptCandidates`).
+    private func readoptCandidates(_ rootID: UUID) -> [ClearList] {
+        guard let context else { return [] }
+        let root: UUID? = rootID
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate<ClearList> { $0.isSharedRemotely == false && $0.rootListID == root })
+        return TripTreeSync.readoptCandidates(rootID: rootID, in: (try? context.fetch(descriptor)) ?? [], scope: supabase.accountScope)
+    }
+
+    /// The candidates join the shared tree (`TripTreeSync.readopt`): new ids for those the pull shows tombstoned
+    /// (the share's clean-up tombstoned what this device didn't have), the root's sharing, and this device's
+    /// intent, so the pull's `upload` sends them whatever their rows say.
+    private func readopt(_ candidates: [ClearList], rows: [RemoteList], under root: ClearList) {
+        guard !candidates.isEmpty else { return }
+        let ids = Set(candidates.map(\.id))
+        let tombstoned = Set(rows.filter { $0.deletedAt != nil }.compactMap { UUID(uuidString: $0.id) }).intersection(ids)
+        TripTreeSync.readopt(candidates, tombstoned: tombstoned, under: root)
+        for list in candidates {
+            treeOf[list.id] = root.id
+            pendingTreeUploads.insert(list.id.uuidString.lowercased())
+            indexItems(of: list)
+        }
+        persistQueues()
+        try? context?.save()
     }
 
     /// Whether `list` is pulled as a tree: a top-level trip, or a top-level list with synced children.
@@ -1637,19 +1777,13 @@ final class SharedListSyncEngine: ObservableObject {
         list.parentListID == nil && (list.isItinerary || treeOf.contains { $0.value == list.id && $0.key != list.id })
     }
 
-    /// This account's synced copies of `rootID`'s tree on this device: the root first (when it's here), then its
-    /// stops by depth. Revoked copies included.
+    /// This account's synced copies of `rootID`'s tree on this device (`TripTreeSync.unit`): the root first
+    /// (when it's here), then its stops by depth, then those whose parent isn't here. Revoked copies included.
     private func treeLists(_ rootID: UUID) -> [ClearList] {
         guard let context else { return [] }
         let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate<ClearList> { $0.isSharedRemotely == true })
-        let synced = ((try? context.fetch(descriptor)) ?? []).filter {
-            $0.sharedAccountScope == supabase.accountScope && !$0.isDeleted && ($0.id == rootID || $0.rootListID == rootID)
-        }
-        // Lists of this root whose parent isn't here come last, so a pull can still remove or keep them.
-        let tree = TripTree.tree(rootID: rootID, in: synced)
-        let placed = Set(tree.map(\.id))
-        var rest: Set<UUID> = []
-        return tree + synced.filter { !placed.contains($0.id) && rest.insert($0.id).inserted }
+        let synced = ((try? context.fetch(descriptor)) ?? []).filter { $0.sharedAccountScope == supabase.accountScope }
+        return TripTreeSync.unit(rootID: rootID, in: synced)
     }
 
     /// A lifecycle unit's lists: `root` and its synced stops by depth (just `root` outside a tree).
@@ -1938,6 +2072,7 @@ final class SharedListSyncEngine: ObservableObject {
         persist(itemJournal, forKey: itemJournalKey)
         persist(listMetadataJournal, forKey: listMetadataJournalKey)
         persist(listDeleteQueue, forKey: listDeletesQueueKey)
+        UserDefaults.standard.set(pendingTreeUploads.sorted(), forKey: treeUploadsKey)
     }
 
     private func persist<Value: Encodable>(_ value: Value, forKey key: String) {
@@ -1967,6 +2102,8 @@ final class SharedListSyncEngine: ObservableObject {
            let queue = try? Self.jsonDecoder.decode(ListDeleteQueue.self, from: data) {
             listDeleteQueue = queue
         }
+        // Older stores have no such key: no intents.
+        pendingTreeUploads = Set((defaults.stringArray(forKey: treeUploadsKey) ?? []).map { $0.lowercased() })
         if let data = defaults.data(forKey: deletesQueueKey),
            let deletes = try? Self.jsonDecoder.decode([QueuedDelete].self, from: data) {
             queuedDeletes = deletes
@@ -2137,6 +2274,7 @@ final class SharedListSyncEngine: ObservableObject {
         activityByList.removeValue(forKey: listID)
         resetSyncState(of: listID)
         pullCursor.forget(listID)
+        pendingTreeUploads.remove(listID.uuidString.lowercased())
     }
 
     /// Drops unsent edits, queued deletes, baselines and the pull cursor, so
@@ -2270,14 +2408,26 @@ final class SharedListSyncEngine: ObservableObject {
             try await supabase.bootstrapOwnerMembership(listId: rootID.uuidString, displayName: supabase.cachedDisplayName)
             do {
                 // The personal backup never deletes: a stop deleted, or moved away, while the trip was personal
-                // can still be a live row under this root. Members must not get it, nor this device re-create it.
-                let byID = TripTree.index(lists)
-                for row in try await supabase.fetchTree(rootID: rootID.uuidString)
-                where row.deletedAt == nil && !treeIDs.contains(row.id.lowercased()) {
-                    if let moved = UUID(uuidString: row.id).flatMap({ byID[$0] }), !moved.isSharedRemotely {
-                        try await supabase.upsertListRows([SupabaseRows.list(moved, userID: uid, soleWriter: true)])
-                    } else {
-                        try await supabase.softDeleteListOnly(id: row.id, deletedAt: SupabaseTimestamp.string(from: Date()))
+                // can still be a live row under this root. Members must not get it, nor this device re-create it
+                // (`TripTreeSync.shareCleanup`). A list that's on this device, whatever its sharing, keeps its own
+                // shape and is never tombstoned; a stop iCloud hasn't brought yet is re-adopted when it arrives.
+                let byID = TripTree.index(mine)
+                let stale = try await supabase.fetchTree(rootID: rootID, knownIDs: [])
+                for action in TripTreeSync.shareCleanup(rows: stale.rows, treeIDs: treeIDs, local: { byID[$0] }) {
+                    switch action {
+                    case .reshape(let id):
+                        guard let moved = byID[id], !moved.isDeleted else { continue }
+                        do {
+                            try await supabase.upsertListRows([SupabaseRows.list(moved, userID: uid, soleWriter: true)])
+                        } catch let error as SupabaseError where error.isTreeRefusal {
+                            continue   // its own shape can't be stored (its new parent isn't backed up yet): left as is
+                        }
+                    case .upload(let id, let other):
+                        pendingTreeUploads.insert(id.uuidString.lowercased())
+                        persistQueues()
+                        await uploadTreeLists([id], rootID: other, intended: [id])
+                    case .tombstone(let id):
+                        try await supabase.softDeleteListOnly(id: id, deletedAt: SupabaseTimestamp.string(from: Date()))
                     }
                 }
                 try requireAvailableList(root, id: rootID)

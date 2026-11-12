@@ -69,6 +69,9 @@ final class RealtimeChannel {
 
     var onPostgresChange: ((RealtimePostgresChange) -> Void)?
     var onPresenceChange: (([RealtimePresenceMember]) -> Void)?
+    /// Called each time a join of this channel is acknowledged (a first join, a re-join with new bindings, a
+    /// rejoin after a reconnect), after `onReconnected` when that fires.
+    var onJoined: (() -> Void)?
 
     fileprivate var bindings: [RealtimePostgresBinding] = []
     fileprivate var presenceKey: String?
@@ -387,6 +390,7 @@ final class RealtimeClient {
                 awaitingRejoin = false
                 onReconnected?()
             }
+            channel.onJoined?()
 
         case "postgres_changes":
             guard let dataDict = payload["data"] as? [String: Any],

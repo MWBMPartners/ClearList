@@ -376,11 +376,12 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
         let local = [root, kept, tombstoned, sub, known, fresh, lost]
         let baselines: Set<UUID> = [kept.id, tombstoned.id, known.id]
 
+        // A member's copy keeps only what the server has: anything absent goes, baseline or not.
         let member = TripTreeSync.plan(rootID: root.id, remote: remote, local: local, hasBaseline: baselines.contains,
                                        isOwner: false)
         #expect(member.createIDs == [lower(newID), lower(newChildID)])
         #expect(member.updateIDs == [kept.id])
-        #expect(Set(member.remove) == [tombstoned.id, sub.id, known.id, lost.id])
+        #expect(Set(member.remove) == [tombstoned.id, sub.id, known.id, fresh.id, lost.id])
         #expect(member.remove.firstIndex(of: sub.id)! < member.remove.firstIndex(of: tombstoned.id)!)
         #expect(member.upload.isEmpty && member.detach.isEmpty)
 
@@ -388,9 +389,11 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
                                           isOwner: true)
         #expect(ownerPlan.createIDs == [lower(newID), lower(newChildID)])
         #expect(ownerPlan.updateIDs == [kept.id])
-        #expect(Set(ownerPlan.remove) == [tombstoned.id, sub.id, lost.id])
+        #expect(Set(ownerPlan.remove) == [tombstoned.id, sub.id])
         #expect(ownerPlan.detach == [known.id])      // moved away by another owner device: kept, as a personal list
         #expect(ownerPlan.upload == [fresh.id])      // offline add: the server never had it
+        // Its parent neither here nor on the server: iCloud hasn't brought it yet. Neither removed nor sent.
+        #expect(!ownerPlan.remove.contains(lost.id) && !ownerPlan.upload.contains(lost.id) && !ownerPlan.detach.contains(lost.id))
 
         // One realtime row says nothing about the lists it doesn't name.
         let single = TripTreeSync.plan(rootID: root.id, remote: [try row(newID, parent: root.id, root: root.id)], local: local,
@@ -429,9 +432,10 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
     @Test func membersNeverUploadStops() throws {
         let root = trip(shared: true, role: "editor")
         let s1 = stop(under: root), s2 = stop(under: s1)
+        // Without baselines (iCloud's copy, or after a demotion) they're removed, never sent.
         let plan = TripTreeSync.plan(rootID: root.id, remote: [], local: [root, s1, s2], hasBaseline: { _ in false },
                                      isOwner: false)
-        #expect(plan.upload.isEmpty && plan.remove.isEmpty && plan.detach.isEmpty)
+        #expect(plan.upload.isEmpty && plan.remove == [s2.id, s1.id] && plan.detach.isEmpty)
         let gone = TripTreeSync.plan(rootID: root.id, remote: [], local: [root, s1, s2], hasBaseline: { _ in true },
                                      isOwner: false)
         #expect(gone.remove == [s2.id, s1.id] && gone.upload.isEmpty)
@@ -485,15 +489,19 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
         #expect(TripTreeEdits.subtree(of: s1, in: lists).map(\.id) == [t2.id, t1.id, s1.id])
         #expect(TripTreeEdits.subtree(of: root, in: lists).last === root)
 
+        // `treeListsWillBeDeleted`'s decision: forget the subtree deepest first, one tombstone for the top, always
+        // (a stop this device never saw acknowledged may have been uploaded by another; a missing row answers 204).
         let at = instant("2026-11-12T09:30:00.250Z")
-        let deletes = TripTreeSync.listDeletes(forDeleting: s1.id, serverHasIt: true, at: at)
-        #expect(deletes == [QueuedListDelete(listID: lower(s1.id), deletedAt: "2026-11-12T09:30:00Z")])
-        #expect(TripTreeSync.listDeletes(forDeleting: s2.id, serverHasIt: false, at: at).isEmpty)
+        let unit = TripTreeSync.unit(rootID: root.id, in: lists)
+        let (forget, delete) = TripTreeSync.stopDelete(of: s1, unit: unit, at: at)
+        #expect(forget == [t2.id, t1.id, s1.id])
+        #expect(delete == QueuedListDelete(listID: lower(s1.id), deletedAt: "2026-11-12T09:30:00Z"))
+        #expect(TripTreeSync.stopDelete(of: s2, unit: unit, at: at).delete.listID == lower(s2.id))
 
         var queue = ListDeleteQueue()
-        for delete in deletes { queue.enqueue(delete) }
+        queue.enqueue(delete)
         queue.enqueue(QueuedListDelete(listID: s1.id.uuidString, deletedAt: "2026-11-12T10:00:00Z"))
-        #expect(queue.listDeletes == deletes)       // one per stop, the first instant kept
+        #expect(queue.listDeletes == [delete])       // one per stop, the first instant kept
         queue.remove(listID: s1.id.uuidString)
         #expect(queue.listDeletes.isEmpty)
     }
@@ -505,9 +513,11 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
         #expect(try JSONDecoder().decode(ListDeleteQueue.self, from: JSONEncoder().encode(queue)) == queue)
         #expect(try JSONDecoder().decode(ListDeleteQueue.self, from: Data("{}".utf8)).listDeletes.isEmpty)
 
-        // Any 2xx is done; 401, 5xx and offline keep it; any other 4xx drops it.
+        // Any 2xx is done; 401, 408, 409, 429, 5xx and offline keep it; any other 4xx drops it.
         #expect(TripTreeSync.listDeleteOutcome(after: nil) == .done)
-        #expect(TripTreeSync.listDeleteOutcome(after: SupabaseError.httpError(statusCode: 401, message: "")) == .keep)
+        for status in [401, 408, 409, 429] {
+            #expect(TripTreeSync.listDeleteOutcome(after: SupabaseError.httpError(statusCode: status, message: "")) == .keep)
+        }
         #expect(TripTreeSync.listDeleteOutcome(after: SupabaseError.httpError(statusCode: 503, message: "")) == .keep)
         #expect(TripTreeSync.listDeleteOutcome(after: URLError(.notConnectedToInternet)) == .keep)
         #expect(TripTreeSync.listDeleteOutcome(after: SupabaseError.httpError(statusCode: 403, message: "")) == .drop)
@@ -524,7 +534,7 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
         let plan = ListItem(name: "Colosseum")
         context.insert(plan)
         plan.list = s1
-        let tree = TripTreeSync.lifecycleTargets(rootID: root.id, in: [root, s1, t1, s2, other])
+        let tree = TripTreeSync.unit(rootID: root.id, in: [root, s1, t1, s2, other])
         #expect(tree.map(\.id) == [root.id, s1.id, s2.id, t1.id])
 
         let old = (root: root.id, s1: s1.id, t1: t1.id, s2: s2.id, plan: plan.id)
@@ -542,7 +552,7 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
     @Test func revocationOfTheRootRevokesEveryStop() {
         let root = trip(shared: true, role: "editor"), s1 = stop(under: root), t1 = stop(under: s1)
         let other = trip("Spain", shared: true, role: "editor"), elsewhere = stop(under: other)
-        let tree = TripTreeSync.lifecycleTargets(rootID: root.id, in: [root, s1, t1, other, elsewhere])
+        let tree = TripTreeSync.unit(rootID: root.id, in: [root, s1, t1, other, elsewhere])
         #expect(tree.map(\.id) == [root.id, s1.id, t1.id])
         TripTreeSync.revoke(tree)
         #expect(tree.allSatisfy { $0.shareRole == "revoked" && $0.isSharedViewer })
@@ -552,10 +562,22 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
     }
 
     @Test func roleChangesOnTheRootReachEveryStop() {
-        let root = trip(shared: true, role: "editor"), s1 = stop(under: root), t1 = stop(under: s1)
-        let tree = TripTreeSync.lifecycleTargets(rootID: root.id, in: [t1, root, s1])
-        #expect(tree.map(\.id) == [root.id, s1.id, t1.id])
-        #expect(s1.shareRole == "editor" && t1.shareRole == "editor")    // stops carry the root's role
+        let root = trip(shared: true, role: "editor"), s1 = stop(under: root), t1 = stop(under: s1), s2 = stop(under: root)
+        // Stops whose own role went stale, and a revoked one (rejoined trees adopt those anew).
+        s1.shareRole = "viewer"
+        t1.shareRole = "owner"
+        s2.shareRole = "revoked"
+        let unit = TripTreeSync.unit(rootID: root.id, in: [t1, root, s2, s1])
+        let targets = TripTreeSync.roleTargets(of: root, unit: unit)
+        #expect(Set(targets.map(\.id)) == [root.id, s1.id, t1.id] && targets.first === root)
+        // The engine's `setShareRole` for each: the root's role, whatever the stop held, and each copy's own change.
+        #expect(targets.map(\.id) == [root.id, s1.id, t1.id])
+        let changes = targets.map { TripTreeSync.setRole("viewer", of: $0) }
+        #expect(changes == [.demoted, .none, .demoted])
+        #expect(root.shareRole == "viewer" && s1.shareRole == "viewer" && t1.shareRole == "viewer" && s2.shareRole == "revoked")
+        // Even a revoked root takes it (a rejoin).
+        root.shareRole = "revoked"
+        #expect(TripTreeSync.roleTargets(of: root, unit: unit).first === root)
         // The decision each copy's `setShareRole` takes.
         #expect(TripTreeSync.roleChange(from: "editor", to: "viewer") == .demoted)
         #expect(TripTreeSync.roleChange(from: "editor", to: "revoked") == .demoted)
@@ -724,8 +746,13 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
 
         let snapshots = selected.map { SupabaseSyncService.Snapshot($0, userID: owner) }
         let rows = snapshots.map(\.list)
-        // Sole-writer rows: every list names the four tree columns, null when unset, and stays filed.
-        #expect(rows.allSatisfy { Set($0.keys).isSuperset(of: structureKeys) })
+        // Backup rows carry the tree's four columns only once set (finding 8: a device that hasn't received a
+        // move into a shared trip must not move the list back out); a stop stays filed.
+        let plainRow = try #require(rows.first { $0["id"] as? String == plain.id.uuidString })
+        #expect(Set(plainRow.keys).isDisjoint(with: structureKeys))
+        #expect(rows.filter { $0["id"] as? String != plain.id.uuidString }.allSatisfy { Set($0.keys).isSuperset(of: structureKeys) })
+        // The first share still names all four, null when unset, so its row is reshaped.
+        #expect(Set(SupabaseRows.list(plain, userID: owner, soleWriter: true).keys).isSuperset(of: structureKeys))
         let rootRow = try #require(rows.first { $0["id"] as? String == root.id.uuidString })
         #expect(rootRow["layout"] as? String == "itinerary" && rootRow["parent_list_id"] is NSNull)
         let s1Row = try #require(rows.first { $0["id"] as? String == s1.id.uuidString })
