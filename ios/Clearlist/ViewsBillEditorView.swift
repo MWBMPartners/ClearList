@@ -32,6 +32,8 @@ struct BillEditorView: View {
 
     @State private var form = BillEditorForm()
     @State private var loaded = false
+    /// Once the bill is saved, Save Bill is off while the editor closes, so a second tap can't save it again.
+    @State private var saveLatch = BillSaveLatch()
     @State private var showAddGuest = false
     @State private var guestName = ""
     @State private var removal: BillEditorForm.Person.Key?
@@ -106,7 +108,7 @@ struct BillEditorView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save Bill", action: save)
                     .fontWeight(.semibold)
-                    .disabled(!form.canSave())
+                    .disabled(!saveLatch.allows(form))
                     .accessibilityIdentifier("bill-save")
             }
         }
@@ -456,6 +458,7 @@ struct BillEditorView: View {
     }
 
     private func save() {
+        guard saveLatch.allows(form) else { return }
         do {
             switch mode {
             case .new(_, let list):
@@ -463,9 +466,11 @@ struct BillEditorView: View {
                 let payer = form.mode == .onePaid ? form.included.first { $0.key == form.effectivePayer }?.person : nil
                 let bill = try store.create(draft: form.draft(), listID: list?.id, people: form.billPeople,
                                             payer: payer, mode: form.mode)
+                saveLatch.landed()
                 onSaved(BillRef(id: bill.id, listID: list?.id, isShared: list?.isSharedRemotely == true))
             case .edit(let ref):
                 let outcome = try form.save(through: ref.store(in: modelContext), bill: ref.id)
+                saveLatch.landed()
                 onSaved(ref)
                 if outcome.skipped.isEmpty {
                     dismiss()

@@ -220,6 +220,37 @@ final class FlakyBillStore: BillStore {
         #expect(try current(bill).discount.amountMinor == 0)
     }
 
+    /// The plan's "lowered totals first" (`updates.sort`): near the 10⁹ bound a raised line that comes first in the form waits for the
+    /// lowered one after it. Without the sort the edit is refused as too large (M7 Android review S5).
+    @Test func aRaisedLineBeforeALoweredOneNearTheBoundSaves() throws {
+        var draft = BillDraft(currency: "GBP")
+        draft.lines = [BillDraft.Line(name: "Banquet", quantity: 1, totalMinor: 500_000_000),
+                       BillDraft.Line(name: "Wine", quantity: 1, totalMinor: 499_000_000)]
+        let bill = try store.create(draft: draft, listID: nil, people: [.me], payer: nil, mode: .payAtTable)
+
+        // Banquet up by 100 000.00 and Wine down by the same: 999 000 000 before and after, 1 099 000 000 in between.
+        var form = opened(bill)
+        form.lines[0].totalText = "6000000.00"
+        form.lines[1].totalText = "3990000.00"
+        let updates = try form.plan(against: current(bill), locale: gb).steps.compactMap { step -> UUID? in
+            if case let .updateLine(id, _) = step { id } else { nil }
+        }
+        #expect(updates == [bill.lines[1].id, bill.lines[0].id], "the lowered line is updated first")
+        _ = try form.save(through: store, bill: bill.id, locale: gb)
+        #expect(try current(bill).lines.map(\.totalMinor) == [600_000_000, 399_000_000])
+    }
+
+    /// Save Bill is off once the bill is saved, while the editor closes (Android's editor made two bills from two taps).
+    @Test func saveBillIsOffOnceTheBillIsSaved() {
+        var form = BillEditorForm()
+        form.lines = [.init(name: "Tea", quantity: 1, totalText: "2.50")]
+        var latch = BillSaveLatch()
+        #expect(latch.allows(form, locale: gb))
+        latch.landed()
+        #expect(!latch.allows(form, locale: gb), "a second tap would save the same lines as another bill")
+        #expect(!BillSaveLatch().allows(BillEditorForm(), locale: gb), "and an empty form can't be saved at all")
+    }
+
     @Test func stepsRunInAnOrderWhereEveryStateIsValid() throws {
         let bill = try makeBill()
         let pasta = bill.lines[0].id, wine = bill.lines[1].id

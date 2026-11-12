@@ -25,6 +25,18 @@ enum BillAmountText {
     }
 }
 
+/// Save Bill's latch: once a bill is saved the editor is only waiting to close (a new bill's sheet slides away, an edit's note
+/// is being read), and a second tap would save the same lines again as another bill. Android's editor had this hole (M7 review B1).
+struct BillSaveLatch: Equatable {
+    private(set) var saved = false
+
+    /// Whether Save Bill is on: the form can be saved and it hasn't been already.
+    func allows(_ form: BillEditorForm, locale: Locale = .current) -> Bool { !saved && form.canSave(locale: locale) }
+
+    /// The save went through.
+    mutating func landed() { saved = true }
+}
+
 struct BillEditorForm: Equatable {
     struct Line: Identifiable, Equatable {
         var id = UUID()
