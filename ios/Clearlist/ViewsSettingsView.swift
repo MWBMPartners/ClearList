@@ -31,6 +31,7 @@ struct SettingsView: View {
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions   = true
     @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
     @AppStorage("clearlist.trip.shiftLaterPlans") private var shiftLaterPlans = true
+    @AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -767,10 +768,15 @@ struct SettingsView: View {
 
             Toggle("Shift Later Plans", isOn: $shiftLaterPlans)
                 .accessibilityIdentifier("settings-shift-later")
+
+            Picker("Default Travel Mode", selection: $defaultTravelMode) {
+                ForEach(TravelMode.allCases, id: \.rawValue) { Label(TravelText.modeName($0), systemImage: TravelText.symbol($0)).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier("settings-travel-mode")
         } header: {
             Text("Lists")
         } footer: {
-            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.")
+            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.")
         }
     }
 

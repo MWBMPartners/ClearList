@@ -76,9 +76,21 @@ enum UITestTripSeed {
         plan("British Museum", in: stopLondon, day: dayAt(0), minute: 630, duration: 90, zone: zone, order: 0,
              place: Place(name: "British Museum", address: "Great Russell Street", latitude: 51.5194, longitude: -0.127,
                           appleMapsID: nil, timeZoneID: "Europe/London"), ref: "ABC123", cost: 2400)
-        plan("Lunch at Dishoom", in: stopLondon, day: dayAt(0), minute: 780, duration: 60, zone: zone, order: 1)
-        plan("Tower of London", in: stopLondon, day: dayAt(0), minute: 900, duration: 120, zone: zone, order: 2)
-        plan("West End show", in: stopLondon, day: dayAt(1), minute: 1170, duration: 150, zone: zone, order: 0)
+        // `-clearlist.uiTestSeedTravel stub` gives more plans places, so the travel gaps (M6) have something to join.
+        let travel = UITestTravelSeed.isOn
+        func spot(_ name: String, _ lat: Double, _ lng: Double) -> Place? {
+            travel ? Place(name: name, address: "London", latitude: lat, longitude: lng, appleMapsID: nil, timeZoneID: "Europe/London") : nil
+        }
+        plan("Lunch at Dishoom", in: stopLondon, day: dayAt(0), minute: 780, duration: 60, zone: zone, order: 1,
+             place: spot("Dishoom Covent Garden", 51.5128, -0.1269))
+        plan("Tower of London", in: stopLondon, day: dayAt(0), minute: 900, duration: 120, zone: zone, order: 2,
+             place: spot("Tower of London", 51.5081, -0.0759))
+        plan("West End show", in: stopLondon, day: dayAt(1), minute: 1170, duration: 150, zone: zone, order: 0,
+             place: spot("Palace Theatre", 51.5133, -0.1318))
+        if travel {
+            plan("Dinner at Padella", in: stopLondon, day: dayAt(1), minute: 1080, duration: 60, zone: zone, order: 1,
+                 place: spot("Padella Borough Market", 51.5055, -0.091))
+        }
         plan("Borough Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 0)
         plan("Thames walk", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 1)
         plan("Eiffel Tower", in: stopParis, day: dayAt(londonDays), minute: 660, duration: 120, zone: paZone, order: 0)

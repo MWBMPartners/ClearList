@@ -49,6 +49,11 @@ enum TripPlanEdits {
         return DayRowPlan(id: item.id.uuidString, name: item.name, start: s.start, end: s.planEnd, crossedOut: s.crossedOut)
     }
 
+    static func travelPlan(_ item: ListItem) -> TravelPlan {
+        TravelPlan(id: item.id.uuidString, point: item.travelPoint, start: item.startAt.map(TripTime.epoch),
+                   end: item.planEnd.map(TripTime.epoch), crossedOut: item.isCrossedOut)
+    }
+
     static func timedPlan(_ item: ListItem) -> TimedPlan {
         TimedPlan(id: item.id.uuidString, name: item.name, start: item.startAt, end: item.planEnd, crossedOut: item.isCrossedOut)
     }

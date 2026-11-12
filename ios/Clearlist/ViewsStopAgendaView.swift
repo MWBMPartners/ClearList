@@ -216,11 +216,12 @@ struct StopAgendaView: View {
                                 .padding(.horizontal, 16)
                                 .accessibilityIdentifier("day-empty-\(day)")
                         }
+                        let gaps = TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan))
                         ForEach(plans, id: \.id) { plan in
                             card(plan, idea: false)
                             if let next = plans.firstIndex(where: { $0.id == plan.id }).flatMap({ plans.indices.contains($0 + 1) ? plans[$0 + 1] : nil }),
-                               plan.placeName != nil, next.placeName != nil {
-                                TravelGapSlot(from: plan, to: next)
+                               gaps.contains(TravelPair(from: plan.id.uuidString, to: next.id.uuidString)) {
+                                TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
                             }
                         }
                     } header: {

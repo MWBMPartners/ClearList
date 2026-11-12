@@ -12,14 +12,6 @@
 import SwiftData
 import SwiftUI
 
-/// Where M6 puts the travel time between two places. Nothing in M5.
-struct TravelGapSlot: View {
-    let from: ListItem
-    let to: ListItem
-
-    var body: some View { EmptyView() }
-}
-
 struct TripDayView: View {
     let stopID: UUID
     let rootID: UUID
@@ -91,7 +83,7 @@ private struct TripDayContent: View {
     }
 
     private func page(_ day: String) -> some View {
-        DayPage(stop: stop, lists: lists, day: day, access: access, tapGate: tapGate) { detailItem = $0 }
+        DayPage(stop: stop, lists: lists, day: day, isCurrent: day == current, access: access, tapGate: tapGate) { detailItem = $0 }
     }
 
     @ToolbarContentBuilder
@@ -131,6 +123,8 @@ private struct DayPage: View {
     let stop: ClearList
     let lists: [ClearList]
     let day: String
+    /// The page on screen: only it asks for travel times (a neighbouring page doesn't fetch ahead).
+    let isCurrent: Bool
     let access: TripAccess
     let tapGate: RowTapGate
     let open: (ListItem) -> Void
@@ -141,12 +135,14 @@ private struct DayPage: View {
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
     private var accent: Color { Theme.current.listBaseColor(stop.accentColorHex) }
     private var ops: TripPlanOps { TripPlanOps(context: modelContext, stop: stop, lists: lists) }
+    private var tripDays: [String] { TripTree.tripDays(rootID: stop.treeRootID, in: lists) }
 
     var body: some View {
         let plans = TripPlanEdits.plans(of: stop, on: day)
         let rows = plans.map(TripPlanEdits.rowPlan)
         let overlaps = TripDayRows.overlaps(rows)
         let free = TripDayRows.freeTime(rows)
+        let gaps = TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan))
         List {
             if TripTime.localDate(Date(), zone: zone) == day {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
@@ -170,7 +166,10 @@ private struct DayPage: View {
                     if let minutes = free[item.id.uuidString] {
                         FreeTimeRow(id: item.id, minutes: minutes, railWidth: railWidth)
                     }
-                    if let next, item.placeName != nil, next.placeName != nil { TravelGapSlot(from: item, to: next) }
+                    if let next, gaps.contains(TravelPair(from: item.id.uuidString, to: next.id.uuidString)) {
+                        TravelGapSlot(from: item, to: next, stop: stop, zone: zone, tripDays: tripDays, leading: railWidth + 26,
+                                      active: isCurrent, canEdit: access.canEdit)
+                    }
                 }
                 .modifier(PlanDraggable(id: item.id, enabled: access.allowsDrag))
                 .dropDestination(for: String.self) { payloads, _ in reorder(payloads, before: offset, in: plans) }

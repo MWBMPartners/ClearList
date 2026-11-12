@@ -46,6 +46,47 @@ enum UITestPlaceSeed {
     }
 }
 
+/// `-clearlist.uiTestSeedTravel stub` (with the trip seed): the trip's plans get places, a dinner joins the second day,
+/// travel times come from a stub (no MapKit) and the store's clock stands at 08:00 on the trip's first day, so
+/// "Leave by" shows.
+enum UITestTravelSeed {
+    static let launchKey = "clearlist.uiTestSeedTravel"
+    static var isOn: Bool { UserDefaults.standard.string(forKey: launchKey) == "stub" }
+
+    /// Walking, driving and transit times from the straight-line distance, so the same pair always gives the same
+    /// answer: walk 1.34 m/s; drive 6.7 m/s + 2 min; transit 5.5 m/s + 5 min.
+    struct StubProvider: TravelETAProviding {
+        func eta(for request: TravelRequest) async throws -> TravelETA? {
+            let meters = distance(request.from, request.to)
+            let seconds: Double
+            switch request.mode {
+            case .walk: seconds = meters / 1.34
+            case .drive: seconds = meters / 6.7 + 120
+            case .transit: seconds = meters / 5.5 + 300
+            }
+            return TravelETA(seconds: Int(seconds.rounded()), meters: Int(meters.rounded()))
+        }
+
+        private func distance(_ a: TravelPoint, _ b: TravelPoint) -> Double {
+            let radius = 6_371_000.0
+            let dLat = (b.lat - a.lat) * .pi / 180, dLng = (b.lng - a.lng) * .pi / 180
+            let h = sin(dLat / 2) * sin(dLat / 2) + cos(a.lat * .pi / 180) * cos(b.lat * .pi / 180) * sin(dLng / 2) * sin(dLng / 2)
+            return 2 * radius * asin(min(1, h.squareRoot()))
+        }
+    }
+
+    @MainActor static func store() -> TravelETAStore? {
+        guard isOn else { return nil }
+        let zone = TimeZone(identifier: "Europe/London") ?? .current
+        let today = TripTime.localDate(Date(), zone: zone)
+        let first = TripTime.addingDays(UITestTripSeed.firstDayOffset, to: today) ?? today
+        let base = TripTime.instant(day: first, minute: 480, zone: zone) ?? Date()
+        let launched = Date()
+        return TravelETAStore(provider: StubProvider(), cache: TravelCache(directory: nil),
+                              now: { base.addingTimeInterval(Date().timeIntervalSince(launched)) })
+    }
+}
+
 enum UITestWeatherSeed {
     static let launchKey = "clearlist.uiTestSeedWeather"
     /// The zone of the gallery's London trip.
