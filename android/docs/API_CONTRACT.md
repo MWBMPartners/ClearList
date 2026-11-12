@@ -976,7 +976,7 @@ After the join is acknowledged, presence is tracked immediately (§4.5). After a
 
 Leaving: `{"topic":"…","event":"phx_leave","payload":{},"ref":"…"}`. The socket is closed when no channels remain (`ServicesRealtimeClient.swift:212-224`).
 
-**Trips (M5): one channel per tree.** A stop's screen holds its trip's channel: presenters are counted by the root (`subscribe(to:)`, `channelRoot(of:)`, `ServicesSharedListSyncEngine.swift:303-327`), and the topic stays `realtime:coop:<root lowercase>`, so presence, members and the feed are the trip's. A list without synced stops keeps the four bindings above, byte for byte. A tree binds (`TripTreeSync.bindings`, `ServicesTripTreeSync.swift`):
+**Trips (M5): one channel per tree.** A stop's screen holds its trip's channel: presenters are counted by the root (`subscribe(to:)`, `channelRoot(of:)`, `ServicesSharedListSyncEngine.swift:303-327`), and the topic stays `realtime:coop:<root lowercase>`, so presence, members and the feed are the trip's. A plain list (not a trip, no synced stops) keeps the four bindings above, byte for byte. A tree, which includes **a trip without stops** (so its first stop's row arrives live), binds (`TripTreeSync.bindings(rootID:listIDs:isTree:)`, `ServicesTripTreeSync.swift`):
 
 | event | table | filter |
 |---|---|---|
@@ -986,7 +986,7 @@ Leaving: `{"topic":"…","event":"phx_leave","payload":{},"ref":"…"}`. The soc
 | `INSERT` | `list_activity` | `list_id=in.(<same ids>)` |
 | `*` | `list_shares` | `list_id=eq.<root>` |
 
-When the live id set changes (a stop created, adopted, uploaded or removed) the channel is joined again with the new bindings (`rebindTreeChannelIfNeeded`, `:392-400`); a repeated `phx_join` supersedes the old join (its frames are dropped as stale, §4.2), so iOS sends no `phx_leave` first and the socket stays up. A tree has at most 50 lists; hosted Realtime takes up to 100 `in` values (ROLLOUT smoke check).
+When the bindings change (a stop created, adopted, uploaded or removed; a list turned into a trip or back) the channel is joined again with the new bindings (`rebindTreeChannelIfNeeded`); a repeated `phx_join` supersedes the old join (its frames are dropped as stale, §4.2), so iOS sends no `phx_leave` first and the socket stays up. A re-join isn't a drop, so `onReconnected` doesn't fire: instead, once the new join's `phx_reply` is `ok`, the engine runs that tree's pull (§5.17; `TreeCatchUps`, `RealtimeChannel.onJoined`), because events on any of the tree's lists during the switch, and a new stop's plans until it, reach the client only through a pull. A realtime row that creates a stop is followed at once by that stop's item pull (§5.6). A tree has at most 50 lists; hosted Realtime takes up to 100 `in` values (ROLLOUT smoke check).
 
 ### 4.3 Incoming `postgres_changes`
 
@@ -1056,7 +1056,7 @@ The row comes from `SupabaseRows.list(list, userID:, soleWriter: true)` (`Servic
 - There is no explicit `on_conflict`, so PostgREST uses the primary key `id`.
 - The batch is a single statement: one rejected row fails the whole batch (`:1200-1213`).
 
-**Trips (M5).** An owner's or personal row also carries the **structure group** `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent` (`SyncedListMetadata.structureFields`, `ServicesListMetadataJournal.swift:107-128`; `SupabaseRows.list`, `ServicesSupabaseManager.swift:493-499`): all four (ids lowercase, `null` for a missing one) once any is set, none for a list that was never in a trip; a sole-writer row always has all four, `null` when unset, so a list moved out of a personal trip or turned back into a list is reshaped by the next backup. An editor's or viewer's row never has them. `root_list_id` is sent with the group but the server sets it. A stop's full row (owner):
+**Trips (M5).** An owner's or personal row also carries the **structure group** `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent` (`SyncedListMetadata.structureFields`, `ServicesListMetadataJournal.swift:107-128`; `SupabaseRows.list`, `ServicesSupabaseManager.swift:493-499`): all four (ids lowercase, `null` for a missing one) once any is set, none for a list that was never in a trip. The first share's and a tree upload's sole-writer rows always have all four, `null` when unset, so the shared row takes the local shape. **The personal backup's rows have them only once set** (`SupabaseRows.list(backup: true)`): a device that hasn't yet received a move of the list into a shared trip must not move it back out (the guard allows the owner); a list moved out of a personal trip keeps its old row shape until the trip or the list is shared. An editor's or viewer's row never has them. `root_list_id` is sent with the group but the server sets it. A stop's full row (owner):
 ```json
 {"id":"…","name":"Rome","emoji":"🧭","list_type":"general","accent_color_hex":"#2DD4BF","is_permanent":false,
  "budget":null,"is_pinned":false,"is_archived":true,
@@ -1066,7 +1066,7 @@ The row comes from `SupabaseRows.list(list, userID:, soleWriter: true)` (`Servic
 ```
 **Parents first.** `upsertListRows` sends `SupabaseManager.listBatches(rows)` (`ServicesSupabaseManager.swift:1386-1452`) instead of `columnGroups`: rows in layers by their parent within the batch (a row whose parent isn't in the batch is layer 0), each layer split by key set, one POST per element in order, so a parent is always written before a child (the guard reads a parent as the statement's earlier rows left it, `parent_missing`). Vector: `[C(parent B, +event_at), A(root), B(parent A), D(parent A, +event_at)]` → `[[A], [B], [D], [C]]`. Item rows keep `columnGroups`. Android: `SupabaseRows.listBatches` in `core/sync`, used by `SupabaseRest.upsertListRows`.
 
-**Sharing a trip** (`shareTree`, `ServicesSharedListSyncEngine.swift:2232-2304`) sends every list of the tree as sole-writer rows in one `upsertListRows`, bootstraps the owner membership on the **root** only (a stop's is refused, §2.3), then tombstones (§5.18) any live row under the root that isn't in the local tree (a stop deleted while the trip was personal: the backup never deletes) or re-sends the sole-writer row of a list that moved away, then upserts every list's items (§5.2), and creates the invite on the root.
+**Sharing a trip** (`shareTree`) sends every list of the tree as sole-writer rows in one `upsertListRows`, bootstraps the owner membership on the **root** only (a stop's is refused, §2.3), then reads the live rows under the root (§5.17 with no known ids) and, for each one not in the local tree (`TripTreeSync.shareCleanup`; the backup never deletes): a personal list on the device (moved out since its backup) → its sole-writer row with its own shape; a shared copy on the device in another of the owner's trips (moved there, upload pending) → its upload there (§5.19); a row no list on the device has (a stop deleted while the trip was personal) → tombstoned (§5.18). A list on the device is never tombstoned. Then it upserts every list's items (§5.2), and creates the invite on the root.
 
 ### 5.2 Upsert item rows (insert / full body)
 
@@ -1298,9 +1298,10 @@ GET /rest/v1/recipe_ingredients?recipe_id=eq.<id>&order=sort_order.asc&select=*
 ### 5.17 Tree pull (M5)
 
 ```
-GET /rest/v1/grocery_lists?root_list_id=eq.<root lowercase>&select=*&order=id.asc&limit=100
+GET /rest/v1/grocery_lists?root_list_id=eq.<root lowercase>&or=(deleted_at.is.null,id.in.(<known ids>))&select=*&order=id.asc&limit=100
+GET /rest/v1/grocery_lists?root_list_id=eq.<root lowercase>&deleted_at=is.null&select=*&order=id.asc&limit=100      (no known ids)
 ```
-`fetchTree` (`ServicesSupabaseManager.swift:862-868`): every row below a trip's root, tombstones included (a tree holds at most 50 live lists). `reconcileTree` (`ServicesSharedListSyncEngine.swift:1535-1565`) first fetches the root (§5.5: revocation, metadata), then this, then turns it into a plan (`TripTreeSync.plan`, `ServicesTripTreeSync.swift`):
+`fetchTree(rootID:knownIDs:)` (`TripTreeSync.treePath`): every **live** row below a trip's root (at most 50: the guard's `too_many` counts live rows), plus the tombstones of `<known ids>`, the tree's lists on this device (lowercase, sorted, unique, without the root). Deleted stops pile up without bound, so tombstones are never fetched wholesale. A reply of 100 rows is **incomplete** (`TripTreeSync.isCompletePull`): its creates and updates apply, but nothing is concluded from absence. `reconcileTree` first fetches the root (§5.5: revocation, metadata), then this, then turns it into a plan (`TripTreeSync.plan`, `ServicesTripTreeSync.swift`):
 
 | Local | Remote | Outcome |
 |---|---|---|
@@ -1308,18 +1309,28 @@ GET /rest/v1/grocery_lists?root_list_id=eq.<root lowercase>&select=*&order=id.as
 | live | live | merge metadata and structure (§5.8); with no baseline the server's copy wins |
 | live | tombstoned | delete the stop locally, with its sub-stops (no request) |
 | live, a server baseline | absent | member: delete locally; **owner: detach** it as a personal top-level list (another owner device moved it out; only a tombstone deletes on the owner's devices, whose deletes iCloud mirrors) |
-| live, no server baseline | absent | owner: upload its row (owner full row, parents first), then its items as first-push rows; member: nothing |
+| live, no server baseline | absent | owner: upload it (§5.19); **member: delete locally** (a member keeps only what the server has) |
+| changed on this device since the fetch began | live or absent | nothing (the reply is older); a tombstone still deletes |
 | — | tombstoned | nothing |
-| live, its parent removed or missing here and remotely | — | delete locally |
+| live, its parent tombstoned | — | delete locally |
+| live, its parent neither here nor in the reply | — | member: delete locally; **owner: nothing** (the parent hasn't reached this device yet) |
 
-A "server baseline" is a state the server was seen to hold (pulled, adopted or acknowledged), not a baseline seeded for a copy iCloud delivered (`ListMetadataJournal.hasServerBaseline`). An upload the server refuses (`23514 clearlist_tree:`) detaches the stop instead of retrying. Items are then pulled per list (§5.6), root first.
+A "server baseline" is a state the server was seen to hold (pulled, adopted or acknowledged), not a baseline seeded for a copy iCloud delivered (`ListMetadataJournal.hasServerBaseline`). Items are then pulled per list (§5.6), root first. On the owner's devices, personal lists under the shared root (stops iCloud brought after the share) are asked about in the same request and join the tree first; one whose row is tombstoned takes new ids derived from its old ones (SYNC_SPEC §11.7).
 
 ### 5.18 Stop delete (M5)
 
 ```
 PATCH /rest/v1/grocery_lists?id=eq.<stop lowercase>   Prefer: return=minimal   {"deleted_at":"<queued instant Z>"}
 ```
-`softDeleteListOnly` (`ServicesSupabaseManager.swift:857-861`), owner only. The server soft-deletes the stop's sub-stops with the same instant and tombstones the plans of each, so every member's pull and realtime remove them; the client sends no item tombstones. The delete is queued before the local subtree delete (`treeListsWillBeDeleted`, `ServicesSharedListSyncEngine.swift:842-862`; `QueuedListDelete` persisted at `clearlist.coopQueue.<scope>.listDeletes`, an absent key or a body without `listDeletes` decoding as empty), with the instant of the delete so a retry sends the same one. Any 2xx is done (a row already gone still answers 204); 401, 5xx and offline keep it queued; any other 4xx drops it. `flushQueues` order: metadata, **list deletes**, item deletes, upserts. A stop this device never tracked is deleted locally only.
+`softDeleteListOnly` (`ServicesSupabaseManager.swift:857-861`), owner only. The server soft-deletes the stop's sub-stops with the same instant and tombstones the plans of each, so every member's pull and realtime remove them; the client sends no item tombstones. The delete is queued before the local subtree delete (`treeListsWillBeDeleted`, `ServicesSharedListSyncEngine.swift:842-862`; `QueuedListDelete` persisted at `clearlist.coopQueue.<scope>.listDeletes`, an absent key or a body without `listDeletes` decoding as empty), with the instant of the delete so a retry sends the same one. Any 2xx is done (a row already gone, or never uploaded, still answers 204); 401, 408, 409, 429, 5xx and offline keep it queued; any other 4xx drops it. `flushQueues` order: metadata, **list deletes**, item deletes, upserts. The tombstone is queued for every stop deleted on the owner's device, whether or not this device saw it acknowledged (another owner device may have uploaded it).
+
+### 5.19 Tree uploads (M5)
+
+```
+GET  /rest/v1/grocery_lists?id=in.(<ids lowercase, sorted>)&select=*
+POST /rest/v1/grocery_lists?select=*   Prefer: resolution=merge-duplicates,return=representation   [<sole-writer list rows>]
+```
+`fetchListRows` reads each list's row before it's uploaded (owner only; their rows are readable live or tombstoned, wherever they live), and `TripTreeSync.uploadChecks` decides, with whether this device put the list in the tree (an add, a move in, a re-adoption; persisted until it lands): no row → upload; tombstoned under this root → delete locally; tombstoned elsewhere → new ids (`readoptedID`), then upload, if this device put it here, else nothing; live under this root → upload if this device put it here, else take the server's row (another device uploaded it); live elsewhere → upload (it moves) if this device put it here, else nothing (a stop moved out online on another device, which iCloud will settle). A child waits, or is deleted, with its parent. Then `upsertTreeListRows`: the rows of §5.1 as **sole-writer** rows (every optional column, structure included, null when unset), batched parents first, returning the stored rows: a returned row with `deleted_at` set met a tombstone (merge-duplicates keeps it) and is deleted locally, not accepted. A bulk refused by the tree guard (`23514 clearlist_tree:`) is retried row by row; a refused row's list is detached as a personal top-level list, never retried. The accepted lists' items follow as sole-writer first-push rows (§5.2).
 
 ### 5.16 Summary of Prefer headers
 
@@ -1328,6 +1339,7 @@ PATCH /rest/v1/grocery_lists?id=eq.<stop lowercase>   Prefer: return=minimal   {
 | Upserts (lists, items, profile) | `resolution=merge-duplicates,return=minimal` |
 | PATCH where the caller needs to know a row matched | `return=representation` with `&select=id` |
 | Inserts (activity, membership, recipe_imports), owner list soft-delete, stop delete (§5.18), invite revoke | `return=minimal` |
+| Tree uploads (§5.19) | `resolution=merge-duplicates,return=representation` with `?select=*` |
 | List metadata PATCH with structure columns (§5.4) | `return=representation` with `&select=id,layout,parent_list_id,root_list_id,sort_order_in_parent` |
 | Invite insert | `return=representation` |
 | Role PATCH, DELETEs, RPCs | none |

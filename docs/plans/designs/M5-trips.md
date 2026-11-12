@@ -846,7 +846,10 @@ Consequences, all deliberate:
 - New builds filter children out explicitly where an archived list is shown: the Archive view and its
   count (`ViewsHomeView.swift:97-100`, `:368`) use `storedArchivedLists.filter { isShown($0) && $0.parentListID == nil } + orphans`.
   Home's predicates (`ViewsHomeView.swift:19-25`) and the widget snapshot (`ContentView.swift:342`) also add
-  `parentListID == nil`, in case an older iPhone restored a stop.
+  `parentListID == nil`, in case an older iPhone restored a stop. The one check is
+  `ClearList.isEverydayList` (`!isArchived && parentListID == nil`; in a SwiftData predicate, both terms):
+  `ContentView.activeLists` (widgets, Watch, Siri, AI export, Live Activity countdowns), reminders and
+  resets (`ServicesNotificationService.swift`), combine shopping and the receipt pickers use it.
 - **Orphans** (a stop whose root isn't on the device: iCloud hasn't delivered it, or an older build
   deleted the trip) appear in the new Archive as ordinary archived lists, so they can be restored (which
   `moveOutOfTrip`s them) or deleted. Nothing deletes them automatically.
@@ -901,7 +904,14 @@ the UI passes the root). Order:
 1. Load the display name. Bound the whole tree and every item (`fitServerBounds`), save.
 2. `upsertListRows(tree.map { SupabaseRows.list($0, userID:) })`: `listBatches` sends the root, then
    depth 2, then depth 3, each split by key set (FKs need parents first across POSTs, §1.7).
-3. `bootstrapOwnerMembership(root)` (root only; a stop would be refused).
+3. `bootstrapOwnerMembership(root)` (root only; a stop would be refused). Then the **clean-up** of live
+   rows under the root that aren't in the local tree (`fetchTree(root, knownIDs: [])`,
+   `TripTreeSync.shareCleanup`; the personal backup never deletes): a personal list of this account on the
+   device (moved out since its backup) → its sole-writer row with its own shape; a shared copy on the
+   device in another of the owner's trips (moved there, upload pending) → its upload there, now
+   (intended, §4.4); anything no list on the device has (deleted while the trip was personal) →
+   tombstoned. A list that's on the device is never tombstoned; a stop iCloud hasn't brought yet is
+   re-adopted when it arrives (§4.4 step 3).
 4. `upsertListItemRows` for the items of **every** list in the tree (any order: all lists exist), via
    `ItemAttribution.firstPushRow`, journal `remember` per item, as today.
 5. For every list in the tree: `isSharedRemotely = true`, `sharedAccountScope`, `shareRole = "owner"`,
@@ -928,11 +938,21 @@ first `reconcile` of the root (§4.4) creates the stops. Members' stops are crea
 - **`reconcileTree(rootID)`** (new), used for tree roots:
   1. `reconcileList(root)`'s metadata part: `fetchRemoteList(root)`. Nil (RLS hides it) on a non-owner
      copy → `handleTreeRevocation(root)` (§4.7), return. A `deleted_at` → the same.
-  2. `fetchTree(rootID)` (new, §4.9): every row with `root_list_id = root`, tombstones included. A
-     network failure stops here (realtime, reconnect and foreground retry).
-  3. `let plan = TripTreeSync.plan(rootID:, remote: rows, local: TripTree.descendants(of: root, in: lists), hasBaseline: { listMetadataJournal has an acknowledged or pending entry }, isOwner: root.shareRole == "owner")`.
-  4. Apply the plan (below), save, `rebindTreeChannelIfNeeded(root)`.
-  5. `pullItems` for every live list of the tree, root first, then by depth.
+  2. `fetchTree(rootID, knownIDs:)` (new, §4.9): every **live** row with `root_list_id = root`, plus the
+     tombstones of the tree's lists on this device (`knownIDs`), one page of 100. Deleted stops pile up
+     without bound (`too_many` counts only live rows), so tombstones are never fetched wholesale; a full
+     page is **incomplete** (`TripTreeSync.isCompletePull`), and absence then decides nothing. A network
+     failure stops here (realtime, reconnect and foreground retry). The fetch's start is a **generation**
+     (`beginTreePull`); lists the device confirmed, adopted, added or removed after it are newer than the
+     snapshot (`changedDuringPull`).
+  3. Owner only: personal lists of this account under the shared root (`TripTreeSync.readoptCandidates`:
+     stops another owner device made while the trip was personal there, brought by iCloud after the share)
+     are asked about in the same fetch and **re-adopted** (`TripTreeSync.readopt`): the root's sharing, and
+     new ids (`readoptedID`, the same on every device) for those whose rows are tombstoned (the share's
+     clean-up, §4.7, tombstoned what the sharing device didn't have). They're then uploads.
+  4. `let plan = TripTreeSync.plan(rootID:, remote: rows, local: unitLists(root), hasBaseline: { listMetadataJournal.hasServerBaseline($0) }, isOwner: root.shareRole == "owner", complete:, changedDuringPull:)`.
+  5. Apply the plan (below), save, `rebindTreeChannelIfNeeded(root)`.
+  6. `pullItems` for every live list of the tree, root first, then by depth.
 
 ```swift
 /// What one complete tree pull means for this device's copy of the tree.
@@ -943,7 +963,8 @@ nonisolated struct TreePlan: Equatable {
     var upload: [UUID]                  // owner only: local live stops the server lacks and never acknowledged
 }
 nonisolated enum TripTreeSync {
-    static func plan(rootID: UUID, remote: [RemoteList], local: [ClearList], hasBaseline: (UUID) -> Bool, isOwner: Bool) -> TreePlan
+    static func plan(rootID: UUID, remote: [RemoteList], local: [ClearList], hasBaseline: (UUID) -> Bool, isOwner: Bool,
+                     complete: Bool = true, changedDuringPull: Set<UUID> = []) -> TreePlan
 }
 ```
 
@@ -953,12 +974,18 @@ Rules of `plan`, each pinned by a test (§4.10):
 |---|---|---|
 | — | live | `create` |
 | live | live | `update` |
-| live | tombstoned (`deleted_at`) | `remove` |
-| live, has a baseline | absent (moved out of the tree, or hard-deleted) | `remove` |
-| live, no baseline | absent | owner: `upload`; member: nothing (a member's copy always has a baseline; this only happens mid-adoption) |
+| live | tombstoned (`deleted_at`) | `remove` (even when changed during the pull: a tombstone is final) |
+| live, has a server baseline | absent (moved out of the tree, or hard-deleted) | member: `remove`; owner: `detach` (a personal top-level list with new ids; iCloud would mirror a delete to the device whose moved-out copy it is) |
+| live, no server baseline (a seeded one counts as none) | absent | owner: `upload`; member: `remove` (iCloud mirrors a member's copies to their other iPhone, and a demotion wipes baselines: a member keeps only what the server has) |
 | live, no baseline | live | `update` with "server wins" (the stop reached this device through iCloud: adopt, never upload a stale full row over members' edits, as `seedMissingBaseline`'s comment warns, `ServicesListMetadataJournal.swift:110-115`) |
+| changed during the pull | live or absent | nothing (the snapshot is older than what the device knows) |
 | — | tombstoned | nothing |
-| live, parent missing locally and remotely | — | `remove` (its parent was removed in this plan) |
+| live, its parent tombstoned in the pull | — | `remove` |
+| live, its parent neither here nor in the pull | — | member: `remove`; owner: **nothing** (iCloud hasn't delivered the parent; a delete here would be mirrored to the device that made it, and an upload would be refused) |
+| below a removed list | — | `remove` |
+
+Only complete pulls decide by absence; a realtime row (`complete: false`) and a full page act only on the
+rows they name.
 
 Applying it:
 - **create** → `TripTreeSync.adoptRemote(remote, under root)`: a new `ClearList(id: remote.id, …)` with
@@ -973,10 +1000,25 @@ Applying it:
   list whose structure gained a parent is filed.
 - **remove** → `deleteLocalSubtree(id)`: `forgetList` for each list of the subtree, then
   `context.delete` deepest first. No server writes (the server already has it).
-- **upload** → `uploadTreeLists(ids)`: bound, `upsertListRows(rows)` (batched), then for each
-  `listMetadataJournal.adopt(SyncedListMetadata(list))`, `sharedListIDs.insert`, `pullCursor.restart`.
-  Its items follow through the first `pullItems` (lastSync nil → local items pushed, `:1202-1213`).
-  A refusal (HTTP 400 with `code` `23514` and a `clearlist_tree:` message) → `detachRefusedStop(id)`:
+- **upload** → `uploadTreeLists(ids)`: first `fetchListRows(ids)` (§4.9) and `TripTreeSync.uploadChecks`
+  for each list against its row, and whether this device put it in the tree (**intended**:
+  `pendingTreeUploads`, persisted at `clearlist.coopQueue.<scope>.treeUploads` from `treeListAdded` or a
+  re-adoption until the upload lands):
+
+  | Row | Intended here | Otherwise |
+  |---|---|---|
+  | none | upload | upload |
+  | tombstoned under this root | remove locally (deletion wins) | remove locally |
+  | tombstoned elsewhere | new ids (`readoptedID`), then upload | wait |
+  | live under this root | upload | adopt the server's row (another device uploaded it after this pull's snapshot) |
+  | live elsewhere (another trip, top level) | upload (it moves) | wait (iCloud's copy of a stop another device moved out, or of a move it hasn't sent yet) |
+
+  A list whose parent in the batch waits, waits; one whose parent is removed goes with it. Then bound,
+  `upsertTreeListRows` (sole-writer rows, batched, `return=representation`): a row that comes back with
+  `deleted_at` met a tombstone (merge-duplicates keeps it) and is removed locally, not accepted. For each
+  accepted list `listMetadataJournal.adopt(SyncedListMetadata(list))`, `sharedListIDs.insert`,
+  `pullCursor.restart`, then its items as sole-writer first-push rows (failed, the first `pullItems`
+  pushes them). A refusal (HTTP 400 with `code` `23514` and a `clearlist_tree:` message) → `detachRefusedStop(id)`:
   the stop becomes a personal top-level list (`moveOutOfTrip`, then Stop Sharing's local detach: new ids,
   sharing fields cleared). No data is lost and the upload isn't retried forever. This can't happen
   through the UI; it guards against a race with another owner device.
@@ -1003,12 +1045,18 @@ in `sharedRootIDs`; `reconcileTree(rootID)` fetches it; if visible and the devic
 | `*` | `list_shares` | `list_id=eq.<root>` |
 
 - At most 50 ids (invariant 6); Supabase Realtime's `in` filter takes up to 100 values.
-- A tree with only its root uses the single-list bindings, exactly as today (an `in.(…)` with one id is
-  equivalent, but staying byte-identical keeps the realtime tests unchanged).
-- `rebindTreeChannelIfNeeded(root)`: when the live id set changes (a stop created, adopted or removed),
-  and the channel is joined, `realtime.leave(topic)` then join again with the new bindings, keeping the
-  subscriber count. Run after `reconcileTree`, after a local stop add/delete, and after a realtime
-  structure change.
+- A plain list (not a trip, no stops) uses the single-list bindings, exactly as today. A **trip without
+  stops** uses the tree bindings (`bindings(rootID:listIDs:isTree:)` with `isTree`), so its first stop's
+  row reaches members live.
+- `rebindTreeChannelIfNeeded(root)`: when the bindings change (a stop created, adopted or removed; a list
+  turned into a trip or back), and the channel is joined, join again with the new bindings (superseding
+  the old join), keeping the subscriber count. A re-join isn't a reconnect (`RealtimeClient` reports no
+  missed changes), so the channel **owes a tree pull once the new join is acknowledged**
+  (`TreeCatchUps`, `RealtimeChannel.onJoined`): events on any list during the switch are only in a pull.
+  Run after `reconcileUnit`, `reconcileTree`, a local stop add/delete, an upload, a layout PATCH and a
+  realtime row (the root's or a stop's).
+- A realtime row that **creates** a stop pulls its items at once (`TripTreeSync.itemPulls`): its plans'
+  events were filtered out by the old `in.(…)` until the rebind.
 - `handleRemoteChange(change, listID: root)` (`:891-931`) routes by row, not by channel:
   - `list_items`: `fetchList(remote.listId)`; apply only if `treeRootID(of:)` is this root (else drop).
   - `grocery_lists` with `id == root`: today's path. With `root_list_id == root`: through
@@ -1036,14 +1084,15 @@ in `sharedRootIDs`; `reconcileTree(rootID)` fetches it; if visible and the devic
     structure part: the pending entry's structure is reset to its baseline's, the rest is re-sent, and a
     `reconcileTree` is scheduled. Any other error keeps today's behaviour (keep the entry, retry later).
 - **Deleting a stop** (owner; `syncEngine.treeListsWillBeDeleted(stop)` before the local delete):
-  enqueue `QueuedListDelete(listID: stop.id)` (persisted under
+  enqueue `QueuedListDelete(listID: stop.id)`, always (`TripTreeSync.stopDelete`: a device's journal
+  says nothing about whether another of the owner's devices uploaded it; a missing row answers 204) (persisted under
   `clearlist.coopQueue.<scope>.listDeletes`, decoded with `decodeIfPresent` → empty for older queues),
   then delete the subtree locally (no item tombstones: `handleDidSave`'s whole-list rule,
   `:833-843`, already skips them). Sending: `PATCH grocery_lists?id=eq.<stop>` `{"deleted_at":"<now Z>"}`
   (`Prefer: return=minimal`); the server deletes the sub-stops and tombstones their plans. Any 2xx
-  acknowledges it (a row already gone matches nothing and still answers 204); 401/5xx/offline keep it
-  queued; any other 4xx drops it (the stop is no longer ours to delete). `flushQueues` (`:1366-1407`) order: metadata, **list
-  deletes**, item deletes, upserts. A stop the server never had (no baseline) is deleted locally only.
+  acknowledges it (a row already gone matches nothing and still answers 204); 401, 408, 409, 429, 5xx
+  and offline keep it queued; any other 4xx drops it (the stop is no longer ours to delete). `flushQueues` (`:1366-1407`) order: metadata, **list
+  deletes**, item deletes, upserts.
 - **Plans** use the item paths unchanged (`pushItem`, `itemWillBeDeleted`, the journal): their list id is
   the stop's.
 - **Moving a plan to another stop** is `TripTreeEdits.movePlan`: insert the copy (a new id, every field
@@ -1086,7 +1135,9 @@ in `sharedRootIDs`; `reconcileTree(rootID)` fetches it; if visible and the devic
 
 | Call | iOS (`ServicesSupabaseManager.swift`) / Android (`SupabaseRest.kt`) |
 |---|---|
-| `fetchTree(rootID)` | `GET /rest/v1/grocery_lists?root_list_id=eq.<root>&select=*&order=id.asc&limit=100` → `[RemoteList]` |
+| `fetchTree(rootID, knownIDs)` | `GET /rest/v1/grocery_lists?root_list_id=eq.<root>&or=(deleted_at.is.null,id.in.(<known ids, lowercase, sorted, no root>))&select=*&order=id.asc&limit=100` (no known ids: `deleted_at=is.null` instead of the `or`) → `([RemoteList], complete: rows < 100)` (`TripTreeSync.treePath`, `isCompletePull`). Live rows (at most 50) plus the tombstones of lists this device has: tombstones are unbounded. |
+| `fetchListRows(ids)` | `GET /rest/v1/grocery_lists?id=in.(<ids, lowercase, sorted>)&select=*` → `[RemoteList]`, live or tombstoned, wherever they live (an upload's check, §4.4) |
+| `upsertTreeListRows(rows)` | `upsertListRows`' batches as `POST /rest/v1/grocery_lists?select=*` with `Prefer: resolution=merge-duplicates,return=representation` → the stored rows (a tombstone shows `deleted_at`) |
 | `softDeleteListOnly(id)` | `PATCH /rest/v1/grocery_lists?id=eq.<id>` `{"deleted_at":"<now Z>"}`, `Prefer: return=minimal` (a stop: the server handles its plans) |
 | `patchListMetadataRow(id, fields)` | as today, with the structure `select` and the returned row (§4.6) |
 | `fetchActivity(listIDs:)` | `GET /rest/v1/list_activity?list_id=in.(<ids>)&order=created_at.desc&limit=50&select=*` |
@@ -1101,6 +1152,11 @@ in `sharedRootIDs`; `reconcileTree(rootID)` fetches it; if visible and the devic
 (not archived, not a template, `parentListID == nil`, eligible), then adds every live descendant of each
 eligible root (`TripTree.descendants`, regardless of the stops' archive flag). Stops of an ineligible
 root are never backed up. Snapshots keep one fingerprint per list; `upsertListRows` batches by depth.
+Backup rows are sole-writer rows, except the four structure columns, which go **only once set**
+(`SupabaseRows.list(backup: true)`): a device that hasn't yet received a move of a list into a shared trip
+must not move it back out (the guard allows the owner). A list moved out of a personal trip keeps its old
+row shape until the trip is shared (the share's clean-up reshapes it) or the list is (its first share sends
+all four, null when unset).
 A stop whose parent row failed is retried alone, as today (`:93-103`). Android `PersonalBackup.kt` the same.
 
 ### 4.11 iOS sync tests and their Android ports
@@ -1121,11 +1177,11 @@ New file `ClearlistTests/TripSyncTests.swift` (`@MainActor @Suite`); Android tes
 | `structureIsOwnerOnlyAndMembersTakeTheServers` | `changes(includeStructure: false)` has no structure keys; a member's merge takes remote structure even with a local difference |
 | `listJournalEntriesWithoutStructureStillDecode` | a `ListMetadataJournal` JSON from M4 decodes |
 | `listRowsGoParentsFirstThenByColumns` | the §1.7 `listBatches` vector, plus a parent outside the batch → layer 0 |
-| `aTreePullCreatesUpdatesRemovesAndUploads` | every row of the §4.4 table |
+| `aTreePullCreatesUpdatesRemovesAndUploads` | every row of the §4.4 table (a member removes anything absent; the owner's sub-stop whose parent is nowhere waits) |
 | `aStopThatArrivedThroughICloudIsAdoptedNotUploaded` | no baseline + live remote → update, server wins; nothing uploaded |
-| `membersNeverUploadStops` | `isOwner: false` → `upload` empty |
+| `membersNeverUploadStops` | `isOwner: false` → `upload` empty; absent stops removed, baseline or not |
 | `newStopsAreFiledAndInheritTheTripsSharing` | `addStop`: filed, layout, parent/root, order = max + 1, sharing fields from the root |
-| `deletingAStopRemovesItsSubtreeAndQueuesOneTombstone` | subtree deepest first; one `QueuedListDelete` for the top; none for an unsent stop |
+| `deletingAStopRemovesItsSubtreeAndQueuesOneTombstone` | `stopDelete` over the unit: subtree deepest first; one `QueuedListDelete` for the top, always |
 | `listDeletesPersistAndOlderQueuesDecode` | the queue round-trips; a queue JSON without `listDeletes` decodes empty |
 | `stopSharingReidentifiesTheWholeTreeAndKeepsItsShape` | every list and item gets a new id; parent/root rewritten; shape equal under the map |
 | `revocationOfTheRootRevokesEveryStop` and `roleChangesOnTheRootReachEveryStop` | the lifecycle table |
@@ -1138,6 +1194,23 @@ New file `ClearlistTests/TripSyncTests.swift` (`@MainActor @Suite`); Android tes
 | `activatedStopsStayFiled` | `activateSharedCopy` on a stop leaves it archived |
 | `collectedAlertsSkipTrips` | `itemCollected` not called for a plan |
 
+`ClearlistTests/TripTreeSyncScenarioTests.swift` pins the engine's tree glue, one scenario per sync-review
+finding (each failed on the f54b12b6 behaviour):
+
+| iOS test | Pins |
+|---|---|
+| `aSubStopWaitsForAParentICloudHasntDelivered` | owner: a sub-stop whose parent is nowhere is neither removed, uploaded nor detached; with the parent, both upload; the parent's tombstone removes it; a member's goes |
+| `aTruncatedPullDecidesNothingByAbsence` | `treePath` (live rows + known tombstones); a full page is incomplete and the plan removes, detaches and uploads nothing |
+| `sharingATripKeepsListsThatLiveOnThisDevice` | `shareCleanup`: personal → reshape, shared copy elsewhere → upload there, absent → tombstone |
+| `aStopICloudBringsAfterTheShareIsAdoptedWithNewIDs` | `readoptCandidates`, `readopt` (deterministic `readoptedID` for tombstoned rows, children follow, the root's sharing), then uploaded parents first; the `readoptedID` vector |
+| `uploadsNeverLandOnATombstone` | `uploadCheck` for tombstones (here → remove; elsewhere → reidentify if intended, else wait) and for an upsert's reply |
+| `aPullOlderThanAnUploadDoesntDetachIt` | `changedDuringPull`: no detach, remove, create or update from an older snapshot; a tombstone still removes |
+| `newStopsReachMembersWithTheirPlans` | a trip root alone binds the tree; `needsRebind`; a realtime create's `itemPulls`; `TreeCatchUps` once per acknowledged re-join |
+| `membersDropStopsTheServerNoLongerHas` | a member's unbaselined stops go on a complete pull, not on a single row |
+| `anUploadNeverPullsAMovedOutStopBackIn` | `uploadCheck` for live rows (elsewhere → wait unless intended; here → adopt unless intended); `uploadChecks` cascades to children |
+| `adoptedStopsTakeTheServersCopyAndTheTripsSharing` | `adoptRemote` (new and reused copies), `updateAction` |
+| `aRefusedBulkUploadIsRetriedRowByRow` | `uploadRows`: bulk, then row by row on a refusal; tombstoned replies; offline stops the run |
+
 The existing tests must pass unchanged (`SYNC_SPEC` §9), in particular `Cycle1RealtimeTests` (single
 lists keep their bindings) and `SharedCopyDeduplicator` (`Cycle1SyncEngineTests.swift:302-400`).
 
@@ -1149,9 +1222,16 @@ New file **`UtilitiesTripTime.swift`** (nonisolated; Android `core/features-logi
 `java.time`, available natively at minSdk 26). All calendar arithmetic uses the Gregorian calendar and
 the POSIX locale; only display uses the reader's locale.
 
-**The stop's zone:** `TripTime.zone(of node, in lists) -> TimeZone`: the node's `effectivePlace` zone
-when its `timeZoneID` is set, else its parent's, up to the root, else `TimeZone.current`. A trip without
-any place reads in the device's zone (documented; M9's "your time" hint covers the rest).
+**The stop's zone:** `TripTree.zone(of node, in lists) -> TimeZone`: the node's own zone
+(`TripTree.ownZone`: its **stored** place's `timeZoneID`, bounded) when set, else its parent's, up to the
+root, else `TimeZone.current`. The stored place, not `effectivePlace`: an older build that edits the
+place's text leaves the place fields behind, and the node's noons and plan times were written in that
+zone, so its days and times don't shift under it. On a shared trip the server clears the place fields at
+that edit (`20261107140000`), so the node then inherits its parent's zone (a known limit). A trip without
+any place reads in the device's zone (documented; M9's "your time" hint covers the rest). `ownZone` also
+tells which sub-stops inherit a changed zone (the Stop Details sheet rezones those in the same save).
+Making a list a trip (`TripTreeEdits.makeTrip`) stores its event dates again at local noon of the days
+they read as.
 
 **Stored values:**
 - A stop's range is **dates**, stored as `eventDate`/`eventEndDate` at **local noon** of the first and
@@ -1698,7 +1778,8 @@ STATUS.md says so.
   `movingInNeedsAPersonalChildlessListOfTheSameOwner`, `movingOutUnfilesTheList`,
   `reidentifyRewritesParentsAndRoots`, `movingAPlanCopiesEveryFieldAndDeletesTheOriginal`,
   `orphansAreStopsWhoseTripIsMissing`, `homeAndArchiveSkipStops`, `copiesKeepPlanFields`,
-  `placeAccessorOnItemsWritesOnlyWhatChanges`.
+  `placeAccessorOnItemsWritesOnlyWhatChanges`, `makingATripStoresItsDatesAtNoon`,
+  `zonesReadTheStoredPlaceAndInheritFromParents`, `everydayListsSkipStops`.
 - `ClearlistTests/TripDaysTests.swift`: the §5 vectors (`daysComeFromTheStopsRangeInItsZone`,
   `dstDaysAreStillOneDayEach`, `localTimesThatDontExistMoveForward`, `repeatedLocalTimesTakeTheFirst`,
   `halfHourDSTZones`, `rangesAreStoredAtLocalNoon`, `dayNumbersCountFromTheTripsFirstDay`,
@@ -1709,7 +1790,7 @@ STATUS.md says so.
   `reorderTakesTheSlotAndPushesLaterPlans`, `shiftsNeverCrossMidnight`, `crossedOutPlansNeverShift`,
   `shrinkingARangeMovesPlansToIdeasWithUndo`).
 - `ClearlistTests/PlanTextParserTests.swift`: the §6.6 table, plus `aiInterpretationIsOff`.
-- `ClearlistTests/TripSyncTests.swift`: §4.11.
+- `ClearlistTests/TripSyncTests.swift` and `ClearlistTests/TripTreeSyncScenarioTests.swift`: §4.11.
 - `ClearlistTests/PlanBoundsTests.swift`: the §1.6 vectors (`bookingRefsAreOneTrimmedLine`,
   `costsNeedBothPartsWithinRange`, `dayDatesMustBeRealDates`, `planTimesDropAnEndWithoutAStart`,
   `layoutsAndTravelModesAreLowercaseWords`, `fitServerBoundsCoversPlanFields`).

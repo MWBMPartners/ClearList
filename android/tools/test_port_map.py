@@ -69,6 +69,17 @@ MANUAL = {
     "orphanedStopsShowInTheArchive": "later:M5 Android port (TripSyncTests.swift, holiday plan M5 design §4.11)",
     "activatedStopsStayFiled": "later:M5 Android port (TripSyncTests.swift, holiday plan M5 design §4.11)",
     "collectedAlertsSkipTrips": "later:M5 Android port (TripSyncTests.swift, holiday plan M5 design §4.11)",
+    "aSubStopWaitsForAParentICloudHasntDelivered": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "aTruncatedPullDecidesNothingByAbsence": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "sharingATripKeepsListsThatLiveOnThisDevice": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "aStopICloudBringsAfterTheShareIsAdoptedWithNewIDs": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "uploadsNeverLandOnATombstone": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "aPullOlderThanAnUploadDoesntDetachIt": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "newStopsReachMembersWithTheirPlans": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "membersDropStopsTheServerNoLongerHas": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "anUploadNeverPullsAMovedOutStopBackIn": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "adoptedStopsTakeTheServersCopyAndTheTripsSharing": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
+    "aRefusedBulkUploadIsRetriedRowByRow": "later:M5 Android port (TripTreeSyncScenarioTests.swift, holiday plan M5 design §4.11)",
 }
 
 
