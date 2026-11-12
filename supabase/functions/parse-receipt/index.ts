@@ -18,6 +18,10 @@
  *   or { "mode": "bill", "imageBase64": "…" | "ocrText": "…", "currencyHint": "GBP" }  (restaurant bill to split)
  *       any other "mode" is 422 "Unsupported mode"; the bill takes one of the same 4 scans, refunded on failure.
  *
+ *   or { "mode": "booking", exactly one of "text" (20..20000 UTF-16 units) | "imageBase64" (JPEG) | "pdfBase64",
+ *        "today": "YYYY-MM-DD" (required), "locale"?: "en-GB", "tripStart"?/"tripEnd"?: "YYYY-MM-DD" (together) }
+ *       (a booking, ticket or confirmation email to add to a trip; one of the same 4 scans, refunded on failure)
+ *
  * RESPONSE 200
  *   { "receipt": { ... },
  *     "scansUsedToday": <AI scans this month>, "scansRemaining": 3,
@@ -26,6 +30,10 @@
  *   bill mode: { "bill": { merchant, date, currency, currencyFromReceipt, lines: [{ name, quantity,
  *     unitPriceMinor, totalMinor }], subtotalMinor, serviceMinor, tipMinor, taxMinor, taxIncludedMinor,
  *     discountMinor, totalMinor }, "freeScansRemaining", "freeScansPerMonth", "resetsAt" }
+ *   booking mode: { "booking": { entries: [{ kind, title, number, reference, start: { date, time, place } | null,
+ *     end: { date, time, place } | null, costMinor, currency, details }], truncated },
+ *     "freeScansRemaining", "freeScansPerMonth", "resetsAt" }  (place: { name, address, city, country, code, timeZone };
+ *     every optional value is null when absent; at most 20 entries; no URLs, emails or card numbers)
  *
  * ERRORS
  *   401 missing or invalid JWT
@@ -33,7 +41,7 @@
  *       freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt }
  *   403 account unavailable (deletion pending or deleted)
  *   413/422 invalid request (before any reservation)
- *   422 Claude declined to read the receipt (refunded)
+ *   422 Claude declined to read the receipt, or found no bill lines or booking in it (refunded)
  *   429 20 failed attempts in a rolling 24 h
  *   502/504 Anthropic error or unusable reply (refunded)
  *   500 unexpected internal error

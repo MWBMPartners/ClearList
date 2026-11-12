@@ -76,7 +76,7 @@ test("bill requests, replies and failures are byte-for-byte unchanged", async ()
 
 test("unknown or null modes are refused before any reservation", async () => {
   const h = harness();
-  for (const mode of [null, "grocery", "Bill", "booking", "", 1, true, ["bill"]]) {
+  for (const mode of [null, "grocery", "Bill", "Booking", "bookings", "", 1, true, ["bill"]]) {
     const res = await h.handler(h.request({ mode, ocrText: "Milk" }));
     assert.equal(res.status, 422, JSON.stringify(mode));
     assert.deepEqual(await res.json(), { error: "Unsupported mode" });

@@ -1,6 +1,9 @@
 import { BodyError, readJson } from "../_shared/http.ts";
+import { validateBookingBody, type BookingBody } from "./booking-validation.ts";
 
-export interface RequestBody { imageBase64?: string; ocrText?: string; mode?: "bill"; currencyHint?: string }
+export interface GroceryBody { mode?: undefined; imageBase64?: string; ocrText?: string }
+export interface BillBody { mode: "bill"; imageBase64?: string; ocrText?: string; currencyHint?: string }
+export type RequestBody = GroceryBody | BillBody | BookingBody;
 export interface ReceiptItem {
   name: string; normalizedName: string; quantity: number;
   unitPrice: number; totalPrice: number; confidence: number;
@@ -42,9 +45,10 @@ export async function readRequestBody(req: Request): Promise<RequestBody> {
 
 export function validateRequestBody(body: unknown): RequestBody {
   if (!object(body)) throw new RequestValidationError(400, "Expected a JSON object");
-  // Absent means grocery. Anything but "bill" (null included) is refused before any reservation.
+  // Absent means grocery. Anything but "bill" or "booking" (null included) is refused before any reservation.
   const billMode = Object.hasOwn(body, "mode");
-  if (billMode && body.mode !== "bill") throw new RequestValidationError(422, "Unsupported mode");
+  if (billMode && body.mode !== "bill" && body.mode !== "booking") throw new RequestValidationError(422, "Unsupported mode");
+  if (body.mode === "booking") return validateBookingBody(body);
   for (const key of ["imageBase64", "ocrText"]) {
     if (body[key] !== undefined && typeof body[key] !== "string") {
       throw new RequestValidationError(422, `${key} must be a string`);
