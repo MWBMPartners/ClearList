@@ -629,7 +629,9 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         gate.tap(a, now: now, single: { opened.append(a) }, double: {})
         gate.tap(b, now: now.addingTimeInterval(0.1), single: { opened.append(b) }, double: {})
         #expect(opened == [a], "A's open fires when B is tapped, not dropped")
-        try await Task.sleep(for: .milliseconds(500))
+        // Await B's own wait rather than sleeping past it: a fixed sleep failed under load.
+        let waiting = try #require(gate.pendingTask)
+        await waiting.value
         #expect(opened == [a, b])
     }
 }

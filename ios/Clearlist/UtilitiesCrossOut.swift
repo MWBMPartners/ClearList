@@ -77,6 +77,9 @@ enum CrossOutGesture: String, CaseIterable, Identifiable {
 
     /// Drops a waiting single tap (the screen went away, or the row was reused).
     func cancel() { pending?.task.cancel(); pending = nil }
+
+    /// The waiting single tap's task, so tests can await it instead of sleeping past the window.
+    var pendingTask: Task<Void, Never>? { pending?.task }
 }
 
 /// How faded a crossed-out item draws (design D11). Android also fades to 0.45, but ships 0.7 under high-contrast text.

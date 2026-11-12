@@ -276,12 +276,15 @@ final class LinkPreviews {
             let answer = FirstAnswer(continuation)
             let timer = Task.detached {
                 try? await Task.sleep(for: limit)
+                // Cancelling makes the sleep throw at once: a cancelled timer must not answer nil, or it can beat
+                // the preview that cancelled it.
+                guard !Task.isCancelled else { return }
                 answer.resume(nil)
             }
             Task.detached {
                 let preview = await load.value
-                timer.cancel()
                 answer.resume(preview)
+                timer.cancel()
             }
         }
     }
