@@ -30,7 +30,8 @@ struct SyncedListMetadata: Codable, Equatable {
         eventAt = list.eventDate.flatMap(ServerBounds.epochSeconds)
         eventPlace = list.eventPlace.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
         eventEndAt = ServerBounds.eventEndSeconds(list.eventEndDate.flatMap(ServerBounds.epochSeconds), start: eventAt)
-        place = ServerBounds.place(list.place)
+        // The effective place: one `eventPlace` no longer names (an older build edited the text) is never sent.
+        place = ServerBounds.place(list.effectivePlace)
     }
 
     /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,
@@ -44,6 +45,14 @@ struct SyncedListMetadata: Codable, Equatable {
         eventEndAt = ServerBounds.eventEndSeconds(SupabaseTimestamp.parse(list.eventEndAt).flatMap(ServerBounds.epochSeconds),
                                                   start: eventAt)
         place = ServerBounds.place(Place(list))
+    }
+
+    /// Field by field; `eventPlace` scalar by scalar (`ClearList.sameText`), not by Swift's canonical equivalence,
+    /// as the server compares text.
+    static func == (a: Self, b: Self) -> Bool {
+        a.name == b.name && a.emoji == b.emoji && a.accentColorHex == b.accentColorHex && a.budget == b.budget
+            && a.eventAt == b.eventAt && ClearList.sameText(a.eventPlace, b.eventPlace)
+            && a.eventEndAt == b.eventEndAt && a.place == b.place
     }
 
     /// The event columns for a full row, only those that are set: `event_at`,
@@ -96,7 +105,7 @@ struct SyncedListMetadata: Codable, Equatable {
             result.eventAt = local.eventAt
             result.eventEndAt = local.eventEndAt
         }
-        if local.eventPlace != baseline.eventPlace || local.place != baseline.place {
+        if !ClearList.sameText(local.eventPlace, baseline.eventPlace) || local.place != baseline.place {
             result.eventPlace = local.eventPlace
             result.place = local.place
         }
@@ -120,7 +129,7 @@ struct SyncedListMetadata: Codable, Equatable {
                 result["event_end_at"] = eventEndAt.map { Self.timestamp($0) as Any } ?? NSNull()
             }
         }
-        if baseline?.eventPlace != eventPlace || baseline?.place != place {
+        if !ClearList.sameText(baseline?.eventPlace, eventPlace) || baseline?.place != place {
             if baseline != nil || eventPlace != nil {
                 result["event_place"] = eventPlace.map { $0 as Any } ?? NSNull()
             }

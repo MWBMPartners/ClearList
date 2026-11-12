@@ -169,6 +169,23 @@ nonisolated enum AccentContrast {
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
 
+    /// The lowest contrast `hex` has against any of `backgrounds`.
+    static func ratio(_ hex: String, onAll backgrounds: [String]) -> Double {
+        backgrounds.map { ratio(hex, $0) }.min() ?? .infinity
+    }
+
+    /// `hex` laid over `background` at `opacity`, as the colour the eye sees.
+    static func composited(_ hex: String, opacity: Double, over background: String) -> String {
+        let a = channels(hex), b = channels(background)
+        return Self.hex((b.0 + (a.0 - b.0) * opacity, b.1 + (a.1 - b.1) * opacity, b.2 + (a.2 - b.2) * opacity))
+    }
+
+    /// `hex` with `fraction` of black laid over it, as the flip clock's bottom half (7%).
+    static func darkened(_ hex: String, by fraction: Double) -> String {
+        let c = channels(hex)
+        return Self.hex((c.0 * (1 - fraction), c.1 * (1 - fraction), c.2 * (1 - fraction)))
+    }
+
     static func hex(_ c: (Double, Double, Double)) -> String {
         func byte(_ v: Double) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", byte(c.0), byte(c.1), byte(c.2))
@@ -177,14 +194,20 @@ nonisolated enum AccentContrast {
     /// `hex`, or the nearest mix toward black (light background) or white (dark one) that
     /// reaches `minimum` against `background`.
     static func readable(_ hex: String, on background: String, minimum: Double = AccentContrast.minimum) -> String {
-        if ratio(hex, background) >= minimum { return hex }
+        readable(hex, onAll: [background], minimum: minimum)
+    }
+
+    /// `hex`, or the nearest mix that reaches `minimum` against every one of `backgrounds` (a card and its
+    /// darker half). The mix goes toward black when the first background is light, white when dark.
+    static func readable(_ hex: String, onAll backgrounds: [String], minimum: Double = AccentContrast.minimum) -> String {
+        if ratio(hex, onAll: backgrounds) >= minimum { return hex }
         let c = channels(hex)
-        let target: Double = luminance(channels(background)) > 0.5 ? 0 : 1
+        let target: Double = luminance(channels(backgrounds.first ?? "#FFFFFF")) > 0.5 ? 0 : 1
         for step in 1...50 {
             let t = Double(step) * 0.02
             let mixed = (c.0 + (target - c.0) * t, c.1 + (target - c.1) * t, c.2 + (target - c.2) * t)
             let candidate = Self.hex(mixed)
-            if ratio(candidate, background) >= minimum { return candidate }
+            if ratio(candidate, onAll: backgrounds) >= minimum { return candidate }
         }
         return Self.hex((target, target, target))
     }

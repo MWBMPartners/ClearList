@@ -308,7 +308,7 @@ struct ListEventSheet: View {
                         endDate = EventRangeInput.clampedEnd(endDate, start: start)
                     }
                     .onChange(of: hasEnd) { _, on in
-                        if on && endDate < date {
+                        if on && endDate <= date {
                             endDate = EventRange.defaultEnd(start: date, tripLike: EventRange.isTripLike(list))
                         }
                     }

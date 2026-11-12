@@ -169,17 +169,15 @@ import SwiftUI
     /// The digits' colour (the list's ink) against the card, resolved per mode, for the
     /// lightest and darkest palette colours in every style.
     @Test func digitInkReachesThreeToOneOnTheCardInEveryStyle() {
-        func resolved(_ color: Color, _ dark: Bool) -> String {
-            let ui = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            ui.getRed(&r, green: &g, blue: &b, alpha: &a)
-            return AccentContrast.hex((Double(r), Double(g), Double(b)))
-        }
+        func resolved(_ color: Color, _ dark: Bool) -> String { FlipClockInk.resolvedHex(color, dark) }
         for style in AppStyle.allCases {
             let theme = Theme.theme(for: style)
             for hex in ["#FFCC00", "#FF9500", "#34C759", "#5856D6", "#007AFF", "#FF2D55"] {
                 for dark in [false, true] {
-                    let ratio = AccentContrast.ratio(resolved(theme.listColors(hex).ink, dark), resolved(theme.surface, dark))
+                    let surface = resolved(theme.surface, dark)
+                    // The bottom half lays 7% black over the card (ViewsFlipClock.half).
+                    let ratio = AccentContrast.ratio(resolved(FlipClockInk.digit(hex, style: style), dark),
+                                                     onAll: [surface, AccentContrast.darkened(surface, by: 0.07)])
                     #expect(ratio >= 3, "\(style) \(hex) dark=\(dark): \(ratio)")
                 }
             }

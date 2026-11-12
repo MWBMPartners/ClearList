@@ -295,6 +295,35 @@ private func remoteList(_ extra: String = "") throws -> RemoteList {
         #expect(copy.effectivePlace == placed.place)
     }
 
+    /// M3/M4 review 9 and 10: text is compared scalar by scalar, and a place the text no longer names isn't sent.
+    @Test func placeTextComparesByScalarAndAStalePlaceIsNeverSent() {
+        let list = ClearList(name: "Barcelona", listType: .packing)
+        list.place = sagrada
+        list.eventPlace = sagrada.name
+        let baseline = SyncedListMetadata(list)
+        #expect(baseline.place == sagrada)
+
+        // NFC and NFD spellings are one string to Swift, two to the server.
+        var decomposed = baseline
+        decomposed.eventPlace = "Sagrada Fami\u{0301}lia"
+        #expect(decomposed.eventPlace == baseline.eventPlace)
+        #expect(decomposed != baseline)
+        #expect(decomposed.changes(since: baseline)["event_place"] as? String == "Sagrada Fami\u{0301}lia")
+        // Nothing changed locally: the merge keeps the remote text; a respelling is a real local change.
+        #expect(baseline.merging(local: baseline, baseline: baseline) == baseline)
+        #expect(baseline.merging(local: decomposed, baseline: baseline) == decomposed)
+        var remote = baseline
+        remote.eventPlace = "Elsewhere"
+        #expect(remote.merging(local: decomposed, baseline: baseline).eventPlace?.unicodeScalars.count
+                == "Sagrada Fami\u{0301}lia".unicodeScalars.count)
+
+        // An older build edits the text and leaves the place fields behind: only the text goes.
+        list.eventPlace = "Sagrada Familia"
+        let stale = SyncedListMetadata(list)
+        #expect(stale.place == nil && stale.eventPlace == "Sagrada Familia")
+        #expect(stale.changes(since: baseline)["place_name"] is NSNull)
+    }
+
     @Test func placeGroupMergesAsAWhole() {
         let list = ClearList(name: "Barcelona", listType: .packing)
         list.eventDate = utc("2026-11-20T09:00:00Z")

@@ -25,6 +25,7 @@ struct ListDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     /// Open beside Lists (a wide layout) rather than pushed over it.
     @Environment(\.listsBesideList) private var isBesideLists
@@ -369,7 +370,7 @@ struct ListDetailView: View {
 
     /// A packing list's "For the Weather" chips, from the forecast the store holds (nil elsewhere).
     private var weatherChipOverride: [SuggestionBankItem]? {
-        PackingWeather.suggestions(for: list)
+        PackingWeather.suggestions(for: list, dark: colorScheme == .dark)
     }
 
     /// Builds the quick-add chip pool from SuggestionBankService (all list types); a packing list with a

@@ -71,6 +71,10 @@ struct WeatherStrip: View {
 
 // MARK: - Chip
 
+extension RainInk {
+    static var color: Color { Color(light: hex(dark: false), dark: hex(dark: true)) }
+}
+
 struct WeatherChip: View {
     let day: WeatherDay
     let fahrenheit: Bool
@@ -106,7 +110,7 @@ struct WeatherChip: View {
                         Text("\(day.precipChance)%")
                             .font(.app(size: rainFont))
                     }
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(RainInk.color)
                 } else {
                     // Keeps the chips level.
                     Text(" ").font(.app(size: rainFont)).hidden()
@@ -280,7 +284,7 @@ struct WeatherDaySheet: View {
                         if WeatherText.showsRain(hour.precipChance) {
                             Text("\(hour.precipChance)%")
                                 .font(.app(.footnote))
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(RainInk.color)
                         }
                         Text(TemperatureText.degrees(hour.tempC, fahrenheit: fahrenheit))
                             .monospacedDigit()

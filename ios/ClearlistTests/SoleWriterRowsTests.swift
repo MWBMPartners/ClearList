@@ -186,6 +186,27 @@ private func makeContext() throws -> (ModelContainer, ModelContext) {
         #expect(merged == baseline)
     }
 
+    @Test func aStalePlaceIsClearedNotSentOnASoleWriterRow() throws {
+        let (container, context) = try makeContext()
+        _ = container
+        let list = ClearList(name: "Barcelona")
+        context.insert(list)
+        let sagrada = Place(name: "Sagrada Família", address: "C/ de Mallorca, 401", latitude: 41.403629, longitude: 2.174356,
+                            appleMapsID: "I6FD7682FE7B8E2F2", timeZoneID: "Europe/Madrid")
+        list.place = sagrada
+        list.eventPlace = sagrada.name
+        var server = Server()
+        server.backUp(list)
+        #expect(server.list(list)["place_name"] as? String == "Sagrada Família")
+        // An older build retypes the text and leaves the place fields behind.
+        list.eventPlace = "Sagrada Familia"
+        server.backUp(list)
+        #expect(server.list(list)["event_place"] as? String == "Sagrada Familia")
+        for column in ["place_name", "place_address", "place_lat", "place_lng", "place_maps_id", "place_tz"] {
+            #expect(server.list(list)[column] is NSNull, "\(column)")
+        }
+    }
+
     @Test func anEventClearedBeforeSharingIsClearedOnTheServer() throws {
         let (container, context) = try makeContext()
         _ = container

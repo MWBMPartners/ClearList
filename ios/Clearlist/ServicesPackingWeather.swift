@@ -50,9 +50,14 @@ enum PackingWeather {
     }
 
     /// The override for `list`'s chips from the forecast the store already has (it never loads):
-    /// nil unless it's a packing list whose event has weather. `store` defaults to `WeatherStore.shared`.
-    static func suggestions(for list: ClearList, store: WeatherStore? = nil, now: Date = .now) -> [SuggestionBankItem]? {
+    /// nil unless it's a packing list whose event has weather and Apple's mark for this appearance has loaded, the
+    /// strip's own condition (`WeatherStripContent.days`): forecast-based chips never appear while the strip is
+    /// hidden. `store` defaults to `WeatherStore.shared`.
+    static func suggestions(for list: ClearList, store: WeatherStore? = nil, now: Date = .now,
+                            dark: Bool = false) -> [SuggestionBankItem]? {
         guard list.listType == .packing, let request = WeatherRequest.forList(list, now: now) else { return nil }
-        return suggestions(listType: list.listType, days: (store ?? .shared).forecast(request)?.days)
+        let store = store ?? .shared
+        guard let forecast = store.forecast(request), store.mark(forecast.attribution, dark: dark) != nil else { return nil }
+        return suggestions(listType: list.listType, days: forecast.days)
     }
 }

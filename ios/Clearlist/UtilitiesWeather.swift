@@ -114,6 +114,27 @@ nonisolated enum TemperatureText {
     }
 }
 
+/// The rain chance's colour: system blue, darkened (or lifted in dark mode) until it reaches 4.5:1 against a
+/// day chip's 10% list-colour fill on any of the app's backgrounds, whatever the list colour.
+nonisolated enum RainInk {
+    static let minimum = 4.5
+    static let lightBlue = "#007AFF", darkBlue = "#0A84FF"
+    /// The screens a chip sits on, per appearance.
+    static let lightBackgrounds = ["#FFFFFF", "#F2F2F7"]
+    static let darkBackgrounds = ["#000000", "#1C1C1E", "#232327", "#2C2C2E"]
+
+    /// Every fill a chip can have: 10% of the lightest or darkest list colour over each background.
+    static func fills(dark: Bool) -> [String] {
+        (dark ? darkBackgrounds : lightBackgrounds).flatMap { background in
+            ["#FFFFFF", "#000000"].map { AccentContrast.composited($0, opacity: 0.10, over: background) }
+        }
+    }
+
+    static func hex(dark: Bool) -> String {
+        AccentContrast.readable(dark ? darkBlue : lightBlue, onAll: fills(dark: dark), minimum: minimum)
+    }
+}
+
 /// The strip's and day sheet's dates and labels. Dates are the place's local calendar dates
 /// ("yyyy-MM-dd"), so they read the same in any zone.
 nonisolated enum WeatherText {

@@ -100,6 +100,20 @@ private func makeStore(_ stub: WeatherStub, clock: TestClock, signedIn: Bool = t
 
     // MARK: Replies
 
+    /// M3/M4 review 14: the rain % reaches 4.5:1 against a chip's 10% list-colour fill, in both appearances.
+    @Test func rainChanceReachesFourPointFiveToOne() {
+        #expect(AccentContrast.ratio(RainInk.lightBlue, AccentContrast.composited("#000000", opacity: 0.10, over: "#FFFFFF")) < 4.5)
+        for dark in [false, true] {
+            let ink = RainInk.hex(dark: dark)
+            for background in dark ? RainInk.darkBackgrounds : RainInk.lightBackgrounds {
+                for accent in ["#FFCC00", "#FF9500", "#34C759", "#5856D6", "#007AFF", "#FF2D55", "#FFFFFF", "#000000"] {
+                    let fill = AccentContrast.composited(accent, opacity: 0.10, over: background)
+                    #expect(AccentContrast.ratio(ink, fill) >= 4.5, "\(accent) on \(background) dark=\(dark): \(ink)")
+                }
+            }
+        }
+    }
+
     @Test func weatherRepliesDecodeAndBadDaysAreDropped() throws {
         let json = daysReply([
             day("2026-11-21", rain: 40, extra: #","hours":true"#),
@@ -668,6 +682,11 @@ private func makeStore(_ stub: WeatherStub, clock: TestClock, signedIn: Bool = t
         let store = makeStore(stub, clock: TestClock(start))
         #expect(PackingWeather.suggestions(for: list, store: store, now: start) == nil)      // nothing loaded: nothing changes
         await store.load(request)
+        // The forecast alone isn't enough: the strip is hidden until Apple's mark has loaded, and so are the chips.
+        #expect(PackingWeather.suggestions(for: list, store: store, now: start) == nil)
+        let attribution = try #require(store.forecast(request)?.attribution)
+        await store.loadMark(attribution, dark: false)
+        #expect(PackingWeather.suggestions(for: list, store: store, now: start, dark: true) == nil)   // the other appearance's mark
         let override = try #require(PackingWeather.suggestions(for: list, store: store, now: start))
         #expect(override.map(\.name) == PackingListGenerator.weatherItems(for: .tropical).map(\.name) + PackingWeather.rainItems)
         list.listType = .grocery

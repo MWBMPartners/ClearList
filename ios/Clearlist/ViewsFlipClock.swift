@@ -20,7 +20,7 @@ struct FlipClockView: View {
     let accentHex: String
     var style: AppStyle = StyleStore.shared.style
 
-    private var accent: Color { Theme.theme(for: style).listColors(accentHex).ink }
+    private var accent: Color { FlipClockInk.digit(accentHex, style: style) }
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -225,10 +225,47 @@ private struct FlipDigitCard: View {
     /// The top or bottom half of the card with `digit`.
     private func half(_ digit: Int, top: Bool) -> some View {
         face(digit)
-            .overlay(Color.black.opacity(top ? 0 : 0.07).clipShape(shape))
+            .overlay(Color.black.opacity(top ? 0 : FlipClockInk.bottomShade).clipShape(shape))
             .frame(height: size.height / 2, alignment: top ? .top : .bottom)
             .clipped()
     }
+}
+
+/// The digits' colour: the list's ink, darkened (or lifted) until it reaches 3:1 against the card and against
+/// its bottom half, which lays 7% black over it (`half`), in light and in dark.
+enum FlipClockInk {
+    /// The share of black over the bottom half.
+    static let bottomShade = 0.07
+
+    private static let cache = LookupCache<Color>()
+
+    static func digit(_ hex: String, style: AppStyle) -> Color {
+        let theme = Theme.theme(for: style)
+        let ink = theme.listColors(hex).ink
+        #if canImport(UIKit) && !os(watchOS)
+        return cache.value(for: "\(style.rawValue)|\(hex)") {
+            func fixed(_ dark: Bool) -> String {
+                let surface = resolvedHex(theme.surface, dark)
+                return AccentContrast.readable(resolvedHex(ink, dark),
+                                               onAll: [surface, AccentContrast.darkened(surface, by: bottomShade)],
+                                               minimum: 3)
+            }
+            return Color(light: fixed(false), dark: fixed(true))
+        }
+        #else
+        return ink
+        #endif
+    }
+
+    #if canImport(UIKit) && !os(watchOS)
+    /// `color` as sRGB hex in the light or dark appearance.
+    static func resolvedHex(_ color: Color, _ dark: Bool) -> String {
+        let ui = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return AccentContrast.hex((Double(r), Double(g), Double(b)))
+    }
+    #endif
 }
 
 /// The falling flap, drawn from `progress` (0 to 1) so SwiftUI animates it frame by frame.
