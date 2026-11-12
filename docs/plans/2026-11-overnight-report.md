@@ -270,7 +270,19 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - The cause: macOS's `tmpfile()` changes the signal mask of every thread. Robolectric's SQLite calls it,
     so two concurrent Room queries left the JVM with SIGSEGV blocked.
   - A test-only shadow now serialises those calls (354a4e66).
-- **Gate:** see below.
+- **Gate on fa788151, pushed (origin 17346465):**
+
+  | Check | Result |
+  |---|---|
+  | Backend | 278 pass, run after the app checks so it isn't load-starved; deno check OK |
+  | Android | 6042 tests, 0 failures |
+  | iOS unit | 943 |
+  | iOS UI | all suites, including BillUITests |
+  | iOS release and Watch builds | OK |
+
+  The first Android run failed in `:feature:sharing`: "no tests discovered". A test-class transform had been
+  restored from a cache entry stored while two Gradle builds overlapped. Re-running that transform
+  (`--rerun`) fixed it: 116 tests passed, then the whole check.
 
 ### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
