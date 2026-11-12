@@ -5,7 +5,7 @@
 //  Shared-list bills (holiday plan M7, docs/plans/designs/M7-bills.md §7): server rows, not SwiftData
 //  (decision D6), so other people's financial details stay out of the user's iCloud.
 //
-//  • AVAILABILITY. Once per signed-in session, `GET bills?select=id&limit=1`: a server without the
+//  • AVAILABILITY. Once per signed-in session, `GET bills?select=id&id=eq.<zero uuid>`: a server without the
 //    bills migration answers 404 PGRST205 (or 400 42P01) and the app hides shared bills and joins no
 //    bill bindings, so a new build can't break an old server's list channel (decision D13).
 //  • PULL. `refresh(listIDs:)` replaces each list's rows with five paged GETs, then puts the outbox's
@@ -317,6 +317,11 @@ enum BillWire {
         let filter = ids.count == 1 ? "list_id=eq.\(ids[0])" : "list_id=in.(\(ids.joined(separator: ",")))"
         return BillTables.names.map { RealtimePostgresBinding(event: "*", table: $0, filter: filter) }
     }
+
+    /// The availability probe: a primary-key lookup that matches nothing, so the server answers from the
+    /// index whoever asks. `limit=1` made Postgres scan every bill, through the access helpers, for anyone
+    /// who could see none (M7 backend review S2).
+    nonisolated static let probePath = "/rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000"
 
     /// What the availability probe's reply says (M7 §7.1): 2xx available; 404 `PGRST205` or 400 `42P01`
     /// (no such table: a server without the migration) unavailable; anything else unknown (nil).
@@ -1129,7 +1134,7 @@ final class SharedBills: BillStore {
         let lease = supabase.accountLease
         let task = Task { [weak self] in
             guard let self else { return }
-            guard let reply = try? await self.supabase.billRequest(path: "/rest/v1/bills?select=id&limit=1", method: "GET"),
+            guard let reply = try? await self.supabase.billRequest(path: BillWire.probePath, method: "GET"),
                   lease == self.supabase.accountLease else { return }
             self.isAvailable = BillWire.availability(status: reply.status, data: reply.data)
         }

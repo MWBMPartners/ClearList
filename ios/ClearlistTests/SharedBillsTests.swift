@@ -106,7 +106,8 @@ final class BillServer {
     }
 
     private func get(_ table: String, _ params: [String: String]) -> (Data, URLResponse) {
-        if table == "bills", params["limit"] == "1", params["select"] == "id" {
+        if table == "bills", params["id"] == "eq.00000000-0000-0000-0000-000000000000", params["select"] == "id",
+           params["limit"] == nil {
             switch hasBills {
             case true?: return reply(200, [[String: Any]]())
             case false?: return reply(404, ["code": "PGRST205", "message": "Could not find the table 'public.bills'"])
@@ -724,7 +725,8 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
     }
 
     @Test func bindingsWaitForAvailability() async throws {
-        // The probe's answers (M7 §7.1).
+        // The probe is an index lookup that matches nothing, never a scan (review S2), and its answers (M7 §7.1).
+        #expect(BillWire.probePath == "/rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000")
         #expect(BillWire.availability(status: 200, data: Data("[]".utf8)) == true)
         #expect(BillWire.availability(status: 404, data: Data(#"{"code":"PGRST205"}"#.utf8)) == false)
         #expect(BillWire.availability(status: 400, data: Data(#"{"code":"42P01"}"#.utf8)) == false)
