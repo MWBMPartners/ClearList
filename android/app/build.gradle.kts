@@ -176,6 +176,15 @@ tasks.withType<Test>().configureEach {
         ).withPropertyName("iosSwiftSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.iosSources", iosSources.asFile.absolutePath)
+    // TripVectorsSourcesTest: iOS's trip vectors and the copy :core:features-logic's TripTimeTest, ReflowTest and PlanTextParserTest read.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/TripVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/TripVectors.kt",
+            ),
+        ).withPropertyName("tripVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {
