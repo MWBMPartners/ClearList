@@ -12,8 +12,9 @@ import SwiftUI
 
 extension MinorUnits {
     /// "24.50" → 2450 in the currency's minor units; nil for text that isn't an amount or has more decimals than the
-    /// currency has. Whole text, no floating point.
-    static func parse(_ text: String, code: String, locale: Locale = .current) -> Int? {
+    /// currency has. Whole text, no floating point. (A plan's cost refuses extra decimals; a bill's amounts round them
+    /// half up instead, `MinorUnits.parse` in UtilitiesBillMath.swift.)
+    static func parseExact(_ text: String, code: String, locale: Locale = .current) -> Int? {
         var input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let separator = locale.decimalSeparator ?? "."
         if separator != ".", input.contains(separator) {
@@ -320,7 +321,7 @@ private struct PlanDetailsFields: View {
         if trimmed.isEmpty {
             item.costMinor = nil
             item.currency = nil
-        } else if let minor = MinorUnits.parse(trimmed, code: currency), let cost = ServerBounds.cost(minor, currency) {
+        } else if let minor = MinorUnits.parseExact(trimmed, code: currency), let cost = ServerBounds.cost(minor, currency) {
             item.costMinor = cost.minor
             item.currency = cost.currency
         }
