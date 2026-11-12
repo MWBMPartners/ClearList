@@ -2,4 +2,6 @@
 /join/ /invite.html 200
 /get /open-app.html 200
 /get/ /open-app.html 200
+/trip /trip.html 200
+/trip/ /trip.html 200
 /* /index.html 200

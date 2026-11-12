@@ -1,0 +1,9 @@
+#trip { text-align: left; max-width: 44rem; margin-inline: auto; }
+#trip h1, #trip h2, #trip h3, #trip h4 { text-align: start; }
+#trip section { margin-block: 1.5rem; }
+#trip ol { list-style: none; padding: 0; margin: 0.25rem 0 0.75rem; }
+#trip li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding-block: 0.3rem; }
+#trip li time { font-variant-numeric: tabular-nums; min-width: 6rem; opacity: 0.8; }
+#trip .place { opacity: 0.7; }
+#trip .emoji { margin-inline-end: 0.35em; }
+#trip .meta, #trip .zone, #trip .empty { opacity: 0.75; margin: 0.1rem 0; }
