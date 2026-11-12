@@ -180,7 +180,11 @@ enum TripTreeSync {
     /// (`ListMetadataJournal.hasServerBaseline`: a seeded assumption doesn't count). `complete` is false for a
     /// single realtime row, which says nothing about the lists it doesn't name, and for a pull that filled its
     /// page (`isCompletePull`). `changedDuringPull` holds the lists this device confirmed, adopted, added or
-    /// removed after the pull's fetch began: the snapshot is older than what the device knows of them.
+    /// removed after the pull's fetch began: the snapshot is older than what the device knows of them. `asked`
+    /// is the lists the fetch asked about (`treePath`'s known ids: this device's lists of the tree when it began;
+    /// nil, every list): a member decides by absence only for those, as one that iCloud brought from their other
+    /// iPhone since was adopted there from a server row this snapshot may predate (review 2, S2). A member's
+    /// copies only ever come from the server, so one the device had when the fetch began was on the server then.
     ///
     /// | Local | Remote | Outcome |
     /// |---|---|---|
@@ -193,9 +197,11 @@ enum TripTreeSync {
     /// | — | tombstoned | nothing |
     /// | live, its parent tombstoned in the pull | — | `remove` |
     /// | live, its parent neither here nor in the pull | — | member: `remove`; owner: nothing (iCloud hasn't delivered the parent) |
+    /// | member, not asked about (arrived after the fetch began) | absent | nothing |
     /// | below a removed list | — | `remove` |
     static func plan(rootID: UUID, remote: [RemoteList], local: [ClearList], hasBaseline: (UUID) -> Bool,
-                     isOwner: Bool, complete: Bool = true, changedDuringPull: Set<UUID> = []) -> TreePlan {
+                     isOwner: Bool, complete: Bool = true, changedDuringPull: Set<UUID> = [],
+                     asked: Set<UUID>? = nil) -> TreePlan {
         let root = rootID.uuidString.lowercased()
         var rows: [UUID: RemoteList] = [:]
         var order: [UUID] = []
@@ -237,6 +243,8 @@ enum TripTreeSync {
         var detach: Set<UUID> = []
         if complete {
             var waiting: Set<UUID> = []
+            // A member's list the fetch didn't ask about arrived after it began: the snapshot can't speak for it.
+            func unasked(_ id: UUID) -> Bool { !isOwner && asked.map { !$0.contains(id) } == true }
             // A list whose parent is neither the root, nor here, nor live in the pull: only the parent's tombstone
             // removes it on the owner's devices (iCloud may not have delivered the parent yet, and a delete here
             // would be mirrored to the device that made it). A member's copy can't stay.
@@ -244,14 +252,14 @@ enum TripTreeSync {
                 guard let up = list.parentListID, up != rootID, localByID[up] == nil else { continue }
                 if let parentRow = rows[up] {
                     if parentRow.deletedAt != nil { gone.insert(list.id) }
-                } else if isOwner {
+                } else if isOwner || unasked(list.id) {
                     waiting.insert(list.id)
                 } else {
                     gone.insert(list.id)
                 }
             }
             for list in live where rows[list.id] == nil && !gone.contains(list.id) && !waiting.contains(list.id)
-                && !changedDuringPull.contains(list.id) {
+                && !changedDuringPull.contains(list.id) && !unasked(list.id) {
                 if !isOwner {
                     gone.insert(list.id)
                 } else if hasBaseline(list.id) {

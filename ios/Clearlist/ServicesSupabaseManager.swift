@@ -482,7 +482,13 @@ enum SupabaseRows {
     /// nulls: a device that hasn't yet received a move of the list into a
     /// shared trip must not move it back out (M5 review finding 8). The first
     /// share sends all four, null when unset, so its row is reshaped.
-    @MainActor static func list(_ list: ClearList, userID: String?, soleWriter: Bool = false, backup: Bool = false) -> [String: Any] {
+    /// `structureBackedUp` (a backup only): this device's last backup of the
+    /// list sent a shape, so a list it has since moved out of a personal trip,
+    /// or turned back into a plain list, sends the four nulls (review 2, S3):
+    /// otherwise its row stays live under the old root and counts toward that
+    /// trip's 50 lists.
+    @MainActor static func list(_ list: ClearList, userID: String?, soleWriter: Bool = false, backup: Bool = false,
+                                structureBackedUp: Bool = false) -> [String: Any] {
         var row: [String: Any] = [
             "id":               list.id.uuidString,
             "name":             list.name,
@@ -499,7 +505,8 @@ enum SupabaseRows {
             row["is_pinned"] = list.isPinned
             row["is_archived"] = list.isArchived
             // Only the owner's or a personal copy ever writes a tree's shape (M5 §1.7), as one group.
-            let structure = soleWriter && !backup ? metadata.soleWriterStructureFields : metadata.structureFields
+            let structure = soleWriter && (!backup || structureBackedUp)
+                ? metadata.soleWriterStructureFields : metadata.structureFields
             for (column, value) in structure { row[column] = value }
         }
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }

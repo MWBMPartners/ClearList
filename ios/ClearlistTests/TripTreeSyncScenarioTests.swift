@@ -260,11 +260,10 @@ private func row(_ id: UUID, parent: UUID?, root: UUID?, deleted: Bool = false, 
             RealtimePostgresBinding(event: "*", table: "grocery_lists", filter: "root_list_id=eq.\(root)"),
             RealtimePostgresBinding(event: "INSERT", table: "list_activity", filter: "list_id=in.(\(root))"),
             RealtimePostgresBinding(event: "*", table: "list_shares", filter: "list_id=eq.\(root)")])
-        // A plain list keeps today's four; turning it into a trip changes them, so the channel joins again.
+        // A plain list keeps today's four. When a channel joins again, and what it owes then, is the engine's
+        // (`TripTreeEngineTests.aTripsChannelRejoinsAndCatchesUpOnlyWhenItsBindingsChange`).
         let plain = TripTreeSync.bindings(rootID: rootID, listIDs: [rootID], isTree: false)
         #expect(plain.count == 4 && plain[0].filter == "list_id=eq.\(root)")
-        #expect(TripTreeSync.needsRebind(bound: plain, wanted: TripTreeSync.bindings(rootID: rootID, listIDs: [rootID], isTree: true)))
-        #expect(!TripTreeSync.needsRebind(bound: plain, wanted: plain))
 
         // A realtime row that creates a stop pulls its items at once: its plans' events were filtered out until
         // the rebind.
@@ -374,5 +373,80 @@ private func row(_ id: UUID, parent: UUID?, root: UUID?, deleted: Bool = false, 
             throw URLError(.notConnectedToInternet)
         }
         #expect(offline.accepted.isEmpty && offline.refused.isEmpty && offline.stopped && calls == 2)
+    }
+
+    // MARK: Review 2, S2: absence a member's pull may act on
+
+    @Test func membersDecideAbsenceOnlyForListsTheFetchAskedAbout() throws {
+        let root = trip(shared: true, role: "editor")
+        let known = stop("Known", under: root)
+        let brought = stop("Brought", under: root)              // iCloud brought it after the fetch began
+        let sub = stop("Sub", under: stop("Not here", under: root))
+        let asked: Set<UUID> = [root.id, known.id]
+        let member = TripTreeSync.plan(rootID: root.id, remote: [], local: [root, known, brought, sub], hasBaseline: { _ in true },
+                                       isOwner: false, asked: asked)
+        // Only what the fetch asked about is gone; an unasked sub-stop whose parent isn't here waits too.
+        #expect(member.remove == [known.id] && member.upload.isEmpty && member.detach.isEmpty)
+        // Asked about, the same lists go (deepest first), as before.
+        #expect(Set(TripTreeSync.plan(rootID: root.id, remote: [], local: [root, known, brought, sub], hasBaseline: { _ in true },
+                                      isOwner: false, asked: asked.union([brought.id, sub.id])).remove) == [known.id, brought.id, sub.id])
+        // A tombstone removes whatever the fetch asked.
+        let tombstoned = TripTreeSync.plan(rootID: root.id, remote: [try row(brought.id, parent: root.id, root: root.id, deleted: true)],
+                                           local: [root, brought], hasBaseline: { _ in true }, isOwner: false, asked: [root.id])
+        #expect(tombstoned.remove == [brought.id])
+        // The owner's rules don't depend on it.
+        let owner = trip(shared: true)
+        let added = stop("Added", under: owner)
+        #expect(TripTreeSync.plan(rootID: owner.id, remote: [], local: [owner, added], hasBaseline: { _ in false }, isOwner: true,
+                                  asked: [owner.id]).upload == [added.id])
+    }
+
+    // MARK: Review 2, S3: a backup reshapes only a row it shaped itself
+
+    @Test func aBackupClearsAShapeOnlyItLastSent() async throws {
+        let (container, context) = try makeContext()
+        _ = container
+        let root = trip()
+        let rome = stop("Rome", under: root)
+        let plain = ClearList(name: "Groceries")
+        plain.backupAccountScope = "acct"
+        for list in [root, rome, plain] { context.insert(list) }
+        var sent: [[[String: Any]]] = []
+        let uploader = SupabaseSyncService.Uploader(lists: { sent.append($0) }, items: { _ in })
+        var uploaded: [String: String] = [:]
+        func backUp() async {
+            sent = []
+            await SupabaseSyncService.upload(SupabaseSyncService.backupSnapshots(of: [root, rome, plain], scope: "acct",
+                                                                                userID: owner, uploaded: uploaded),
+                                             uploaded: &uploaded, using: uploader)
+        }
+        func row(_ list: ClearList) -> [String: Any]? { sent.flatMap { $0 }.first { ($0["id"] as? String) == list.id.uuidString } }
+        let shape = ["layout", "parent_list_id", "root_list_id", "sort_order_in_parent"]
+
+        // The stop's shape goes up, and the ledger remembers that it did; a plain list sends none.
+        await backUp()
+        #expect(row(rome)?["parent_list_id"] as? String == lower(root.id))
+        #expect(SupabaseSyncService.Snapshot.hadStructure(uploaded[rome.id.uuidString]))
+        #expect(!SupabaseSyncService.Snapshot.hadStructure(uploaded[plain.id.uuidString]))
+        #expect(shape.allSatisfy { row(plain)?[$0] == nil })
+
+        // Moved out of the personal trip and turned back into a plain list before the next backup: this device's own
+        // last backup sent a shape, so the four nulls follow. (Moved out only, it keeps its layout, whose row
+        // carries all four anyway.)
+        #expect(TripTreeEdits.moveOutOfTrip(rome, lists: [root, rome]) && TripTreeEdits.turnBackIntoList(rome, in: [root, rome]))
+        #expect(!SyncedListMetadata(rome).hasStructure)
+        await backUp()
+        #expect(shape.allSatisfy { row(rome)?[$0] is NSNull })
+        #expect(!SupabaseSyncService.Snapshot.hadStructure(uploaded[rome.id.uuidString]))
+        // Once they've landed, nothing changed: no upload, and never nulls again.
+        await backUp()
+        #expect(sent.isEmpty)
+        rome.name = "Roma"
+        await backUp()
+        #expect(row(rome)?["name"] as? String == "Roma" && shape.allSatisfy { row(rome)?[$0] == nil })
+        // A list the ledger never saw with a shape never sends nulls (a device that hasn't yet received a move
+        // into a shared trip must not move the list back out).
+        #expect(shape.allSatisfy { SupabaseSyncService.Snapshot(plain, userID: owner, previous: nil).list[$0] == nil })
+        #expect(shape.allSatisfy { SupabaseSyncService.Snapshot(plain, userID: owner, previous: "abc=").list[$0] == nil })
     }
 }
