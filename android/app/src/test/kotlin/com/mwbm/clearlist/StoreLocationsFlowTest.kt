@@ -5,7 +5,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -37,6 +36,7 @@ import com.mwbm.clearlist.core.featureslogic.LocationAccess
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.StoreLocation
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -127,7 +127,7 @@ class StoreLocationsFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
@@ -169,7 +169,7 @@ class StoreLocationsFlowTest {
             )
         }
         scenario!!.moveToState(Lifecycle.State.RESUMED)
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         compose.waitForIdle()
     }
 
@@ -254,7 +254,7 @@ class StoreLocationsFlowTest {
         assertFalse(asked())
         compose.onNode(hasText("Not Now") and hasClickAction()).performClick()
         waitFor { !shows(BACKGROUND_DISCLOSURE) }
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         assertFalse("Android wasn't asked", asked())
         assertFalse(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
         assertTrue(shows("Arrival Alerts Off"))

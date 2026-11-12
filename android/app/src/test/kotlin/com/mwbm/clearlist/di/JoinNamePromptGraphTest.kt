@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.di
 
-import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -11,6 +10,7 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -30,7 +30,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -86,7 +85,7 @@ class JoinNamePromptGraphTest {
         val deadline = System.currentTimeMillis() + 10_000
         while (!condition()) {
             check(System.currentTimeMillis() < deadline) { "Timed out; sent ${project.sent}" }
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             Thread.sleep(5)
         }
     }

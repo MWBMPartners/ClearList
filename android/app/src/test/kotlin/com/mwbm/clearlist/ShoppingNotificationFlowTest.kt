@@ -6,7 +6,6 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -33,6 +32,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.platform.AndroidShoppingNotices
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -109,7 +109,7 @@ class ShoppingNotificationFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
@@ -234,7 +234,7 @@ class ShoppingNotificationFlowTest {
         compose.onNodeWithContentDescription("Close Shopping Mode").performClick()
         waitFor { !shoppingShows() }
         startShopping()
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         scenario!!.onActivity { assertTrue(asked === shadowOf(it).lastRequestedPermission) }
         assertNull(notice())
     }

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -26,6 +25,7 @@ import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -96,7 +96,7 @@ class ShakeFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            MainLooper.idleFor(Duration.ofMillis(50))
             condition()
         }
 
@@ -143,7 +143,7 @@ class ShakeFlowTest {
         assertEquals(0, settings[AppSetting.SHAKE_DISMISS_NO_ADD])
         // Shaking again at once: inside the 10 s cooldown, nothing opens.
         shake(3_000)
-        repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        repeat(10) { MainLooper.idleFor(Duration.ofMillis(50)) }
         assertTrue(!shows("Forgotten something? 🤔"))
     }
 

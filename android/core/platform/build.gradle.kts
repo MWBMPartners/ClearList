@@ -26,4 +26,6 @@ dependencies {
     // The Activity a Compose test hosts its screen in (ShakeSensorTest's lifecycle).
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.kotlinx.coroutines.test)
+    // The main looper run with a deadline (MainLooper), as every Robolectric test runs it.
+    testImplementation(project(":testing:screenshot"))
 }

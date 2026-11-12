@@ -3,7 +3,6 @@ package com.mwbm.clearlist
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +18,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.feature.share.ShareActivity
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -31,7 +31,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 import java.time.Instant
@@ -87,7 +86,7 @@ class ShareFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
@@ -130,7 +129,7 @@ class ShareFlowTest {
         assertEquals(listOf("Sourdough", "Milk", "Eggs"), added.map { it.name })
         // The sheet slides away (the clock moved on for its frames), then the share target closes.
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            MainLooper.idleFor(Duration.ofMillis(100))
             closing()
         }
     }
@@ -150,7 +149,7 @@ class ShareFlowTest {
         assertEquals("Trip to Barcelona is confirmed", packing.name)
         assertEquals(ListType.PACKING, packing.listType)
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            MainLooper.idleFor(Duration.ofMillis(100))
             closing()
         }
     }

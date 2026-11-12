@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -43,6 +42,7 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import com.mwbm.clearlist.feature.receipts.ReceiptTextRecognizer
 import com.mwbm.clearlist.feature.receipts.ReceiptsModule
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -132,7 +132,7 @@ class ReceiptReviewFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 

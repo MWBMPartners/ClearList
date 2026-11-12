@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
 import android.content.Context
-import android.os.Looper
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -11,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,7 +37,7 @@ class CrossOutFadeTest {
     private fun setHighContrastText(on: Boolean) {
         Settings.Secure.putInt(resolver, "high_text_contrast_enabled", if (on) 1 else 0)
         resolver.notifyChange(uri, null)
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         compose.waitForIdle()
     }
 

@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -29,6 +28,7 @@ import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.di.PushMessagingModule
 import com.mwbm.clearlist.di.TestServer
 import com.mwbm.clearlist.push.ClearlistMessagingService
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -172,7 +172,7 @@ class PushFlowTest {
     /** Waits for [condition], letting the main thread's clock run on meanwhile. */
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            MainLooper.idleFor(Duration.ofMillis(50))
             condition()
         }
 
@@ -210,7 +210,7 @@ class PushFlowTest {
     fun `without notifications allowed nothing is registered`() {
         launch()
         waitFor { shows("Party") }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        MainLooper.idleFor(Duration.ofSeconds(2))
         assertTrue(calls("clearlist_register_push_device").isEmpty())
     }
 

@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import android.net.Uri
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -53,12 +52,12 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -224,7 +223,7 @@ class ItemDetailSheetTest {
         // off the main thread and laid out its grid.
         fun cell() = findView(picker) { it.javaClass.simpleName == "EmojiView" && it.isShown }
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             cell() != null
         }
         val cell = checkNotNull(cell())

@@ -6,7 +6,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -36,6 +35,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.startup.AppStartupSteps
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -124,13 +124,13 @@ class ScheduleFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            MainLooper.idleFor(Duration.ofMillis(50))
             condition()
         }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
-    private fun settled() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DueReminders.SETTLE.inWholeMilliseconds + 100))
+    private fun settled() = MainLooper.idleFor(Duration.ofMillis(DueReminders.SETTLE.inWholeMilliseconds + 100))
 
     /** The alarms armed now, soonest first. */
     private fun alarms() = shadowOf(alarmManager).scheduledAlarms.sortedBy { it.triggerAtMs }
@@ -205,7 +205,7 @@ class ScheduleFlowTest {
 
         // The reset's alarm goes off: posted on Reminders, its tap opening Groceries, and the next one armed.
         shadowOf(alarmManager).fireAlarm(reset)
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         val posted = notifications.activeNotifications.single().notification
         assertEquals("reminders", posted.channelId)
         assertEquals("${list.emoji} Groceries", posted.extras.getString(NotificationCompat.EXTRA_TITLE))
@@ -244,7 +244,7 @@ class ScheduleFlowTest {
 
         ShadowAlarmManager.reset()
         context.sendBroadcast(Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(context.packageName))
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         waitFor { alarms().any { it.triggerAtMs > now.toEpochMilli() } }
         assertFalse(alarms().isEmpty())
     }

@@ -5,11 +5,11 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
-import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,7 +66,7 @@ class DueReminderNotificationsTest {
     private fun goesOff() {
         val shadow = shadowOf(alarmManager)
         shadow.fireAlarm(checkNotNull(shadow.peekNextScheduledAlarm()))
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
     }
 
     @Test

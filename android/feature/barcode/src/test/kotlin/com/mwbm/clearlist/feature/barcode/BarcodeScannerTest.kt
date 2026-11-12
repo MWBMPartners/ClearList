@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.barcode
 
 import android.Manifest
 import android.app.Application
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -17,6 +16,7 @@ import com.mwbm.clearlist.core.data.BarcodeScanSession
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,10 +92,10 @@ class BarcodeScannerTest {
         compose.mainClock.advanceTimeByFrame()
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Product not found. Try searching by name instead.") == 1 }
         // The view model's 2.5 s runs on the main looper's clock.
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BarcodeScanSession.ERROR_SHOWN_MILLIS - 100))
+        MainLooper.idleFor(Duration.ofMillis(BarcodeScanSession.ERROR_SHOWN_MILLIS - 100))
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Product not found. Try searching by name instead.").assertIsDisplayed()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        MainLooper.idleFor(Duration.ofMillis(200))
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Point at a product barcode").assertIsDisplayed()
         assertTrue(events.isEmpty())

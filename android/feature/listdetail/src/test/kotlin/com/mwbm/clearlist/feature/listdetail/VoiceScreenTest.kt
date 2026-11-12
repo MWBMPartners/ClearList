@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +29,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -89,7 +89,7 @@ class VoiceScreenTest {
                 intArrayOf(if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED),
             )
         }
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         compose.waitForIdle()
     }
 
@@ -97,7 +97,7 @@ class VoiceScreenTest {
     fun `the first tap asks for the microphone, and refused it's iOS's alert with Open Settings and Cancel`() {
         show()
         mic.performClick()
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         val request = shadowOf(compose.activity).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.RECORD_AUDIO), request.requestedPermissions.toList())
         assertEquals(0, dictations)

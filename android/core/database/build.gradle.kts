@@ -14,6 +14,10 @@ dependencies {
     api(project(":core:data"))
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.robolectric)
+    // One cursor window filled at a time (SerializedSQLiteConnection), as every Robolectric test runs Room; the module
+    // brings Compose's test rule, whose version is the BOM's.
+    testImplementation(project(":testing:screenshot"))
+    testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.kotlinx.coroutines.test)

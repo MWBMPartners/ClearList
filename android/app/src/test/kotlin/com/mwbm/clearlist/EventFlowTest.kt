@@ -3,7 +3,6 @@ package com.mwbm.clearlist
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -33,6 +32,7 @@ import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.di.AssignmentsGraphTest
 import com.mwbm.clearlist.di.TestServer
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -50,7 +50,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
@@ -156,7 +155,7 @@ class EventFlowTest {
     /** Waits for [condition], letting the main thread's clock run on meanwhile (the engine's 400 ms pause). */
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            MainLooper.idleFor(Duration.ofMillis(50))
             condition()
         }
 

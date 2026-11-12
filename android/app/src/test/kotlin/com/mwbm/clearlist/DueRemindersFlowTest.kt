@@ -6,7 +6,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,6 +40,7 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.di.AssignmentsGraphTest
 import com.mwbm.clearlist.di.TestServer
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -151,7 +151,7 @@ class DueRemindersFlowTest {
     /** Waits for [condition], running the main looper meanwhile: saved settings and Room results resume there. */
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            MainLooper.idleFor(Duration.ofMillis(50))
             condition()
         }
 
@@ -163,7 +163,7 @@ class DueRemindersFlowTest {
     private fun alarms() = shadowOf(alarmManager).scheduledAlarms.sortedBy { it.triggerAtMs }
 
     /** Lets the reminders' follower see the store settle. */
-    private fun settled() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DueReminders.SETTLE.inWholeMilliseconds + 100))
+    private fun settled() = MainLooper.idleFor(Duration.ofMillis(DueReminders.SETTLE.inWholeMilliseconds + 100))
 
     /** The seeded Groceries, opened by its link. */
     private fun openGroceries(): ClearList {
@@ -211,7 +211,7 @@ class DueRemindersFlowTest {
 
         // It goes off: "⏰ …" on Due items, and the tap opens Groceries.
         shadowOf(alarmManager).fireAlarm(alarm)
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         val posted = notifications.activeNotifications.single().notification
         assertEquals("due_items", posted.channelId)
         assertEquals("⏰  Cake", posted.extras.getString(NotificationCompat.EXTRA_TITLE))
@@ -333,7 +333,7 @@ class DueRemindersFlowTest {
         waitFor { tagShows("list-Party") && !tagShows("add-item") }
         compose.onNodeWithTag("list-Party").performClick()
         waitFor { tagShows("add-item") }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        MainLooper.idleFor(Duration.ofSeconds(1))
         scenario!!.onActivity { assertSame(asked, shadowOf(it).lastRequestedPermission) }
         assertNotNull(asked)
     }

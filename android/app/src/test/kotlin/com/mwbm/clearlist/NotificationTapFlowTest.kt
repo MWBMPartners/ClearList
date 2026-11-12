@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
-import android.os.Looper
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -26,6 +25,7 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.feature.home.NEW_LIST_TAG
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -90,7 +90,7 @@ class NotificationTapFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 

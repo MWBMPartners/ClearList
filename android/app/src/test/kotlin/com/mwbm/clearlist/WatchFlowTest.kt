@@ -1,7 +1,6 @@
 package com.mwbm.clearlist
 
 import android.app.Application
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.wearable.MessageEvent
@@ -18,6 +17,7 @@ import com.mwbm.clearlist.core.wear.WatchInboxError
 import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchToggle
 import com.mwbm.clearlist.di.FakeWatchLink
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import com.mwbm.clearlist.wear.PhoneWearListenerService
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -38,7 +38,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.util.UUID
@@ -96,17 +95,11 @@ class WatchFlowTest {
         background.cancel()
     }
 
+    /** Runs the main looper a task at a time until [condition] holds, failing after 10 s naming what keeps it busy (MainLooper). */
     private fun waitFor(
         what: String,
         condition: () -> Boolean,
-    ) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (!condition()) {
-            check(System.currentTimeMillis() < deadline) { "Timed out waiting for $what" }
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
-        }
-    }
+    ) = MainLooper.waitFor(what, condition = condition)
 
     private fun event(
         message: WatchMessage,

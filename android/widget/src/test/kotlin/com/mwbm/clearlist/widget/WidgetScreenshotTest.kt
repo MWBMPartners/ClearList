@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.widget
 
 import android.graphics.Color
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -14,12 +13,12 @@ import androidx.test.core.app.ActivityScenario
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
@@ -77,7 +76,7 @@ class WidgetScreenshotTest(
                     ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
                 )
             }
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             scenario.onActivity { activity ->
                 activity.window.decorView.captureRoboImage("src/test/screenshots/widget/$state-${if (dark) "dark" else "light"}.png")
             }

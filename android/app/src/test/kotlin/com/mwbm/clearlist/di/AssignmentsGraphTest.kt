@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.di
 
-import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListStore
@@ -18,6 +17,7 @@ import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.ListAlerts
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -42,7 +42,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.UUID
@@ -129,14 +128,14 @@ class AssignmentsGraphTest {
         val deadline = System.currentTimeMillis() + 10_000
         while (!condition()) {
             check(System.currentTimeMillis() < deadline) { "Timed out; sent ${project.sent}" }
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             Thread.sleep(5)
         }
     }
 
     /** Robolectric's clock moves on by [time]: the main thread's delayed work (the alert batcher's pause) runs. */
     private fun later(time: KotlinDuration) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(time.inWholeMilliseconds))
+        MainLooper.idleFor(Duration.ofMillis(time.inWholeMilliseconds))
     }
 
     private fun sent(
@@ -199,7 +198,7 @@ class AssignmentsGraphTest {
         assertFalse(cleared.text("assignee_name") != null)
 
         later(ListAlerts.GIVEN_PAUSE * 2)
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         assertEquals(emptyList<Sent>(), sent("POST", "/functions/v1/list-notify"))
     }
 

@@ -4,13 +4,13 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.IntentFilter
 import android.os.Bundle
-import android.os.Looper
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.SpeechRecognition
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,7 +60,7 @@ class AndroidSpeechRecognitionTest {
     }
 
     /** The recogniser's own messages (its listener, its start) are handled on the main thread. */
-    private fun latest() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).also { shadowOf(Looper.getMainLooper()).idle() }
+    private fun latest() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).also { MainLooper.idle() }
 
     private fun results(vararg texts: String) =
         Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(*texts)) }

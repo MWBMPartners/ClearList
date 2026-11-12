@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Looper
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +37,7 @@ import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -128,7 +128,7 @@ abstract class MainScreensTest {
     /** Waits for [condition], running the main looper meanwhile: saved settings and Room results resume there. */
     protected fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
@@ -212,7 +212,7 @@ abstract class MainScreensTest {
         // Sheets slide up, the tab's capsule and the section picker's scroll animate: let them all come to rest.
         compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
         compose.waitForIdle()
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         compose.waitForIdle()
     }
 

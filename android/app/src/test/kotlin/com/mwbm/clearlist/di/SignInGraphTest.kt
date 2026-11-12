@@ -3,7 +3,6 @@ package com.mwbm.clearlist.di
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +20,7 @@ import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -37,7 +37,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -93,7 +92,7 @@ class SignInGraphTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
@@ -133,7 +132,7 @@ class SignInGraphTest {
         compose.waitForIdle()
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://auth/callback?code=forged"))) }
         compose.waitForIdle()
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         assertFalse(auth.isAuthenticated)
         assertEquals(emptyList<Pair<String, String>>(), project.sent.toList())
         button("Sign in with Google").assertExists()

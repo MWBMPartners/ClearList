@@ -3,7 +3,6 @@ package com.mwbm.clearlist
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -37,6 +36,7 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.di.AssignmentsGraphTest
 import com.mwbm.clearlist.di.TestServer
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -56,7 +56,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
@@ -207,13 +206,13 @@ class NotesAlertsFlowTest {
         condition: () -> Boolean,
     ) = compose.waitUntil(10_000) {
         val step = minOf(50, notAfter - SystemClock.uptimeMillis())
-        if (step > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(step)) else shadowOf(Looper.getMainLooper()).idle()
+        if (step > 0) MainLooper.idleFor(Duration.ofMillis(step)) else MainLooper.idle()
         condition()
     }
 
     /** Robolectric's clock moves on by [time]: the alert batcher's pause runs out. */
     private fun later(time: KotlinDuration) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(time.inWholeMilliseconds))
+        MainLooper.idleFor(Duration.ofMillis(time.inWholeMilliseconds))
     }
 
     private fun sent(
@@ -250,7 +249,7 @@ class NotesAlertsFlowTest {
         var notedAt = Long.MAX_VALUE
         if (noted != null) {
             compose.waitUntil(10_000) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                MainLooper.idleFor(Duration.ofMillis(10))
                 val waiting = alerts.get().waiting
                 val batched = noted in waiting.noted[LIST].orEmpty()
                 if (batched) notedAt = SystemClock.uptimeMillis()
@@ -282,7 +281,7 @@ class NotesAlertsFlowTest {
         assertEquals(setOf("notes"), patch.keys)
         assertEquals("the oat one", patch["notes"]?.jsonPrimitive?.content)
 
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(quietUntil - SystemClock.uptimeMillis()))
+        MainLooper.idleFor(Duration.ofMillis(quietUntil - SystemClock.uptimeMillis()))
         assertEquals(quietUntil, SystemClock.uptimeMillis())
         assertEquals(emptyList<AssignmentsGraphTest.Sent>(), sent("POST", "/functions/v1/list-notify"))
         later(4.seconds)
@@ -299,7 +298,7 @@ class NotesAlertsFlowTest {
         waitFor { sent("PATCH", "/rest/v1/list_items?id=eq.$BREAD").isNotEmpty() }
         waitFor { shows("💬 wholemeal") }
         later(ListAlerts.GIVEN_PAUSE * 2)
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         assertEquals(1, sent("POST", "/functions/v1/list-notify").size)
     }
 

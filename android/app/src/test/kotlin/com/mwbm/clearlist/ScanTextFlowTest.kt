@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -36,6 +35,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import com.mwbm.clearlist.feature.receipts.ReceiptTextRecognizer
 import com.mwbm.clearlist.feature.receipts.ReceiptsModule
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -133,7 +133,7 @@ class ScanTextFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
