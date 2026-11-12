@@ -90,15 +90,35 @@ final class TripUITests: XCTestCase {
         XCTAssertEqual(element(app, "stop-ideas").waitForExistence(timeout: 10) ? element(app, "stop-ideas").label : "", "Ideas, 2")
         let idea = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Borough Market")).firstMatch
         XCTAssertTrue(idea.waitForExistence(timeout: 5))
-        let header = element(app, "day-header-\(day(1))")
-        XCTAssertTrue(header.exists)
-        idea.press(forDuration: 0.6, thenDragTo: header, withVelocity: .slow, thenHoldForDuration: 0.5)
-        XCTAssertTrue(waitUntil(timeout: 8) { self.element(app, "stop-ideas").label == "Ideas, 1" }, "The card left Ideas")
+        // Drop on the nearest day header that is on screen with the idea. On the shorter phone day 2's header
+        // sits inside the list's bottom edge zone, where the agenda auto-scrolls under the finger and the drop
+        // never lands; the first day's header is mid-screen on every size.
+        let target = [0, 1, 2].first { element(app, "day-header-\(day($0))").isHittable } ?? 1
+        let header = element(app, "day-header-\(day(target))")
+        XCTAssertTrue(header.isHittable, "A day header is on screen to drop on: \(header.frame) in \(app.frame)")
+        // Both ends are points inside the elements' frames, so the gesture holds on any screen size.
+        let from = idea.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.45, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        // The card's context menu shares the long press and opens at about 0.5 s, so the press lifts at 0.45 s:
+        // with a 0.6 s hold the menu won about two runs in five on the iPhone 17 Pro, and while it's open the app
+        // never idles, so every later gesture waited out XCUITest's minute-long idle timeout. If nothing moved
+        // anyway, dismiss any menu and lift the card once more; what's asserted below is unchanged.
+        if !waitUntil(timeout: 3, { self.element(app, "stop-ideas").label == "Ideas, 1" }) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            from.press(forDuration: 0.45, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { self.element(app, "stop-ideas").label == "Ideas, 1" },
+                      "The card left Ideas (dropped on day \(target + 1) at \(header.frame))")
         capture("After dragging an idea onto a day", app: app)
         // Open that day: it now holds the idea.
-        app.buttons["day-open-\(day(1))"].tap()
+        // The app is idle again after the drop: XCUITest waits for idle before a tap, and an open context menu made
+        // it wait out a minute-long timeout, so the tap must finish promptly.
+        let tapStart = Date()
+        app.buttons["day-open-\(day(target))"].tap()
+        XCTAssertLessThan(Date().timeIntervalSince(tapStart), 15, "The app went idle after the drag")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Borough Market")).firstMatch
-            .waitForExistence(timeout: 5), "The idea is on day 2")
+            .waitForExistence(timeout: 5), "The idea is on day \(target + 1)")
     }
 
     /// Taking the dates off moves every dated plan to Ideas with an Undo toast; Undo puts them back.
@@ -136,8 +156,12 @@ final class TripUITests: XCTestCase {
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let kind = app.buttons["kind-trip"]
-        let picker = app.scrollViews.containing(.button, identifier: "kind-todo").firstMatch
-        for _ in 0..<8 where !kind.isHittable { picker.swipeLeft() }
+        // The kinds sit in a lazy horizontal strip inside the sheet's own (vertical) scroll view, and
+        // `containing` matches both, so take the shortest one: the strip. Swipe it from the middle of its frame
+        // until the kind is built and on screen (bounded), whatever the device width.
+        let strips = app.scrollViews.containing(.button, identifier: "kind-todo").allElementsBoundByIndex
+        let picker = strips.min { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
+        for _ in 0..<12 where !(kind.exists && kind.isHittable) { picker.swipeLeft(velocity: .slow) }
         XCTAssertTrue(kind.waitForExistence(timeout: 5), "New List offers the Trip kind")
         kind.tap()
         field.tap()

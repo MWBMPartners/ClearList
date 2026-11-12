@@ -65,6 +65,12 @@ final class WeatherUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Hourly"].waitForExistence(timeout: 5))
         let nine = app.descendants(matching: .any)["weather-hour-09"].firstMatch
+        // The sheet opens at its medium detent and the hours list is lazy: on a shorter screen the 09:00 row is
+        // below the fold and not built yet, so scroll the sheet (bounded) until it exists. The canned hours are
+        // 06:00-22:00 in the place's zone, whatever the time of day.
+        let hoursList = sheet.descendants(matching: .any)["weather-hour-06"].firstMatch
+        XCTAssertTrue(hoursList.waitForExistence(timeout: 5), "The canned hours load")
+        for _ in 0..<6 where !nine.exists || !nine.isHittable { sheet.swipeUp() }
         XCTAssertTrue(nine.waitForExistence(timeout: 5), "Hours come from the canned function")
         XCTAssertTrue(nine.label.hasPrefix("09:00, "), nine.label)
         capture("Weather day sheet", app: app)
