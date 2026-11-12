@@ -59,6 +59,8 @@ class AppSettingsTest {
             "clearlist.smartSuggestions" to Row(true, StoredValue.Bool::class),
             // UtilitiesCrossOut.swift:18-27
             "clearlist.crossOutGesture" to Row(CrossOutGesture.DOUBLE_TAP, StoredValue.Text::class),
+            // M5 (ServicesTripPlanEdits.swift:16, ViewsSettingsView.swift:33).
+            "clearlist.trip.shiftLaterPlans" to Row(true, StoredValue.Bool::class),
             // ClearlistApp.swift:73
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:77

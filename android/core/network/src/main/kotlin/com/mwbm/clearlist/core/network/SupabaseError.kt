@@ -2,6 +2,9 @@ package com.mwbm.clearlist.core.network
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Errors from the backend, worded as iOS words them (`SupabaseError`, `ServicesSupabaseManager.swift:463-494`). */
 public sealed class SupabaseError(
@@ -20,7 +23,7 @@ public sealed class SupabaseError(
     ) : SupabaseError(message)
 
     /** Any non-2xx reply; [serverMessage] is the body's `message` ?? `error` ?? `msg`. */
-    public class Http(
+    public open class Http(
         public val status: Int,
         public val serverMessage: String,
     ) : SupabaseError(
@@ -32,6 +35,16 @@ public sealed class SupabaseError(
                 "Supabase error $status: $serverMessage"
             },
         )
+
+    /**
+     * The server refused a tree shape (M5 design §4.9; iOS `isTreeRefusal`, ServicesSupabaseManager.swift:604-621): HTTP 400
+     * whose body has `code` 23514 and a message starting [TREE_REFUSAL_PREFIX]. [hint] is the guard's (`has_children`,
+     * `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`, `shared`, `too_many`), kept for logs.
+     */
+    public class TreeRefused(
+        serverMessage: String,
+        public val hint: String,
+    ) : Http(400, serverMessage)
 
     /** The app's own account-lifecycle refusal (deletion pending or running), written for people. */
     public class AccountLifecycle(
@@ -53,11 +66,45 @@ public sealed class SupabaseError(
         public const val ACCOUNT_UNAVAILABLE_MESSAGE: String =
             "Account deletion is in progress, so this account can't do that. Your personal data remains available."
 
-        /** A non-2xx reply as an error: the body's message, or `HTTP <status>` when the body isn't one. */
+        /** The message every tree refusal starts with (`grocery_lists_tree_guard`, 20261107150000). */
+        public const val TREE_REFUSAL_PREFIX: String = "clearlist_tree:"
+
+        /**
+         * A non-2xx reply as an error: the body's message, or `HTTP <status>` when the body isn't one. A tree refusal is
+         * [TreeRefused]; any other message that happens to start with [TREE_REFUSAL_PREFIX] is prefixed with its status, so
+         * only the guard's 23514 refusals ever read as one ([isTreeRefusal]; iOS `sharingRequest`,
+         * ServicesSupabaseManager.swift:1594-1605).
+         */
         public fun http(
             status: Int,
             body: String,
-        ): Http = Http(status, messageIn(body) ?: "HTTP $status")
+        ): Http {
+            val message = messageIn(body) ?: "HTTP $status"
+            treeRefusalHint(status, body)?.let { return TreeRefused(message, it) }
+            if (message.startsWith(TREE_REFUSAL_PREFIX)) return Http(status, "HTTP $status: $message")
+            return Http(status, message)
+        }
+
+        /**
+         * The refusal's hint ("" without one), or null when [body] with [status] isn't a tree refusal: HTTP 400, `code`
+         * 23514 and a message starting [TREE_REFUSAL_PREFIX] (a plain CHECK violation, also 23514, names its constraint
+         * instead; iOS `treeRefusalHint`, ServicesSupabaseManager.swift:615-621).
+         */
+        public fun treeRefusalHint(
+            status: Int,
+            body: String,
+        ): String? {
+            if (status != 400) return null
+            val parsed =
+                try {
+                    ErrorJson.decodeFromString<ErrorBody>(body)
+                } catch (_: IllegalArgumentException) {
+                    return null
+                }
+            val code = (parsed.code as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (code != "23514" || parsed.message?.startsWith(TREE_REFUSAL_PREFIX) != true) return null
+            return (parsed.hint as? JsonPrimitive)?.contentOrNull ?: ""
+        }
 
         /** The body's `message` ?? `error` ?? `msg` ?? "Unknown Supabase error"; null when the body isn't a JSON object. */
         public fun messageIn(body: String): String? =
@@ -75,5 +122,19 @@ public sealed class SupabaseError(
         val message: String? = null,
         val error: String? = null,
         val msg: String? = null,
+        /**
+         * PostgREST's SQLSTATE and hint (a tree refusal: `23514` and `has_children`, `too_deep`, …). Any JSON value: other
+         * services send a number (GoTrue's `"code": 400`).
+         */
+        val code: JsonElement? = null,
+        val hint: JsonElement? = null,
     )
 }
+
+/**
+ * The server refused a tree shape (iOS `SupabaseError.isTreeRefusal`, ServicesSupabaseManager.swift:604-613): HTTP 400 whose
+ * message starts with [SupabaseError.TREE_REFUSAL_PREFIX], which [SupabaseError.http] leaves only on the guard's 23514
+ * refusals.
+ */
+public val Throwable.isTreeRefusal: Boolean
+    get() = this is SupabaseError.Http && status == 400 && serverMessage.startsWith(SupabaseError.TREE_REFUSAL_PREFIX)

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.UUID
 
 /**
  * A shared list's replicated fields (iOS `SyncedListMetadata`,
@@ -33,7 +34,96 @@ public data class SyncedListMetadata(
     val eventEndAt: Long? = null,
     /** The structured place (`place_*`), within [ServerBounds.place]. Journals written before M4 decode it as null. */
     val place: SyncedPlace? = null,
+    /**
+     * The structure group (`layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent`; 20261107150000, M5 design
+     * §1.7; ServicesListMetadataJournal.swift:18-24): owner-only, merged and sent as a whole. Ids lowercased ([from] makes
+     * them so). Journals written before M5 decode them as null.
+     */
+    val layout: String? = null,
+    val parentListId: String? = null,
+    val rootListId: String? = null,
+    val sortOrderInParent: Int? = null,
 ) {
+    // Structure (M5; ServicesListMetadataJournal.swift:77-127)
+
+    /** The four structure fields are equal. */
+    public fun hasSameStructure(other: SyncedListMetadata): Boolean =
+        layout == other.layout &&
+            parentListId == other.parentListId &&
+            rootListId == other.rootListId &&
+            sortOrderInParent == other.sortOrderInParent
+
+    /** Whether any structure field is set (a trip, or a list in one). */
+    val hasStructure: Boolean get() = layout != null || parentListId != null || rootListId != null || sortOrderInParent != null
+
+    /** A copy with [other]'s four structure fields (members always take the server's shape; a refused or corrected one snaps back). */
+    public fun adoptingStructure(other: SyncedListMetadata): SyncedListMetadata =
+        copy(
+            layout = other.layout,
+            parentListId = other.parentListId,
+            rootListId = other.rootListId,
+            sortOrderInParent = other.sortOrderInParent,
+        )
+
+    /** A copy with the remote row's four structure fields. */
+    public fun adoptingStructure(remote: RemoteList): SyncedListMetadata = adoptingStructure(from(remote))
+
+    /** A copy with the structure the server returned from a PATCH (`patchListMetadataRow`). */
+    public fun adoptingStructure(shape: RemoteListShape): SyncedListMetadata =
+        copy(
+            layout = ServerBounds.layout(shape.layout),
+            parentListId = shape.parentListId?.lowercase(),
+            rootListId = shape.rootListId?.lowercase(),
+            sortOrderInParent = ServerBounds.sortOrderInParent(shape.sortOrderInParent),
+        )
+
+    /**
+     * The structure columns for a full row: all four (values or null) once any is set, else none, so a list that was never
+     * in a trip sends none (servers before 20261107150000 take it). Only the owner's or a personal copy's rows carry them
+     * (`SupabaseRows.list`).
+     */
+    public fun structureFields(): Map<String, JsonElement> = if (hasStructure) structureColumns() else emptyMap()
+
+    /**
+     * All four structure columns, null when unset: for a row only its owner writes (the first share), so a list moved out
+     * of a trip or turned back into a list is reshaped on the server too.
+     */
+    public fun soleWriterStructureFields(): Map<String, JsonElement> = structureColumns()
+
+    private fun structureColumns(): Map<String, JsonElement> =
+        mapOf(
+            "layout" to (layout?.let(::JsonPrimitive) ?: JsonNull),
+            "parent_list_id" to (parentListId?.let(::JsonPrimitive) ?: JsonNull),
+            "root_list_id" to (rootListId?.let(::JsonPrimitive) ?: JsonNull),
+            "sort_order_in_parent" to (sortOrderInParent?.let(::JsonPrimitive) ?: JsonNull),
+        )
+
+    /**
+     * The patch to send (ServicesListMetadataJournal.swift:189-198). [includeStructure] is false for anyone but the owner,
+     * whose shape the server keeps anyway: structure columns are then never sent. When true, all four go once the group
+     * differs from the baseline (a first push only when one is set).
+     */
+    public fun changes(
+        since: SyncedListMetadata?,
+        includeStructure: Boolean,
+    ): JsonObject {
+        val patch = changes(since)
+        val differs = since?.let { !hasSameStructure(it) } ?: hasStructure
+        return if (includeStructure && differs) JsonObject(patch + structureColumns()) else patch
+    }
+
+    /**
+     * The four structure fields onto [list] (iOS `applyStructure`, :244-253). A parent or root id that isn't a uuid reads as
+     * null.
+     */
+    public fun applyStructure(list: ClearList): ClearList =
+        list.copy(
+            layout = layout,
+            parentListId = parentListId?.let(::uuidOrNull),
+            rootListId = rootListId?.let(::uuidOrNull),
+            sortOrderInParent = sortOrderInParent,
+        )
+
     /**
      * The event columns for a full row, only those that are set: `event_at`, `event_end_at`, `event_place`, and the six
      * `place_*` (explicit nulls for its missing optionals) once there's a place. A list that never had an end or a place
@@ -83,11 +173,16 @@ public data class SyncedListMetadata(
             eventEndAt = if (datesEdited) local.eventEndAt else eventEndAt,
             eventPlace = if (placeEdited) local.eventPlace else eventPlace,
             place = if (placeEdited) local.place else place,
-        )
+        ).let {
+            // The structure group as a whole (M5 §4.8; ServicesListMetadataJournal.swift:183-185): only the owner's copy
+            // ever has a local change to keep; members pass a local copy that already took the server's shape.
+            if (!local.hasSameStructure(baseline)) it.adoptingStructure(local) else it.adoptingStructure(this)
+        }
     }
 
     /**
-     * The PATCH body (ServicesListMetadataJournal.swift:93-119). With no baseline: name, emoji, colour and budget
+     * The PATCH body without structure columns (ServicesListMetadataJournal.swift:200-232); any other field as
+     * `changes(since, includeStructure)`. With no baseline: name, emoji, colour and budget
      * always, event columns only once set. Each event group is sent whole when any of it changed: `event_at` and
      * `event_place` when there's a baseline or a value; `event_end_at` and the six `place_*` only when the baseline's or
      * the current value is set, so an end or a place that was never set is never sent (older servers lack those
@@ -117,30 +212,36 @@ public data class SyncedListMetadata(
      * disagree. Kotlin's `==` on strings compares UTF-16 units, which is iOS's scalar-by-scalar `sameText`.
      */
     public fun applyTo(list: ClearList): ClearList =
-        list.copy(
-            name = name,
-            emoji = emoji,
-            accentColorHex = accentColorHex,
-            budget = budget,
-            eventDate =
-                if (list.eventDate?.let(ServerBounds::epochSeconds) ==
-                    eventAt
-                ) {
-                    list.eventDate
-                } else {
-                    eventAt?.let(ServerBounds::instant)
-                },
-            eventEndDate =
-                if (list.eventEndDate?.let(ServerBounds::epochSeconds) == eventEndAt) {
-                    list.eventEndDate
-                } else {
-                    eventEndAt?.let(ServerBounds::instant)
-                },
-            eventPlace = eventPlace,
-            place = place?.toPlace(),
-        )
+        list
+            .copy(
+                name = name,
+                emoji = emoji,
+                accentColorHex = accentColorHex,
+                budget = budget,
+                eventDate =
+                    if (list.eventDate?.let(ServerBounds::epochSeconds) ==
+                        eventAt
+                    ) {
+                        list.eventDate
+                    } else {
+                        eventAt?.let(ServerBounds::instant)
+                    },
+                eventEndDate =
+                    if (list.eventEndDate?.let(ServerBounds::epochSeconds) == eventEndAt) {
+                        list.eventEndDate
+                    } else {
+                        eventEndAt?.let(ServerBounds::instant)
+                    },
+                eventPlace = eventPlace,
+                place = place?.toPlace(),
+            ).let(::applyStructure)
 
     public companion object {
+        /** The structure columns a patch carries (`patchListMetadataRow` asks for the stored shape back). */
+        public val STRUCTURE_COLUMN_NAMES: Set<String> = setOf("layout", "parent_list_id", "root_list_id", "sort_order_in_parent")
+
+        private fun uuidOrNull(id: String): UUID? = runCatching { UUID.fromString(id) }.getOrNull()
+
         public fun from(list: ClearList): SyncedListMetadata {
             val eventAt = list.eventDate?.let(ServerBounds::epochSeconds)
             return SyncedListMetadata(
@@ -153,6 +254,10 @@ public data class SyncedListMetadata(
                 eventEndAt = ServerBounds.eventEndSeconds(list.eventEndDate?.let(ServerBounds::epochSeconds), eventAt),
                 // The effective place (`EventPlace.effective`): one the text no longer names is never sent.
                 place = ServerBounds.place(list.place)?.takeIf { list.eventPlace == it.name }?.let(SyncedPlace::from),
+                layout = ServerBounds.layout(list.layout),
+                parentListId = list.parentListId?.toString()?.lowercase(),
+                rootListId = list.rootListId?.toString()?.lowercase(),
+                sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent),
             )
         }
 
@@ -176,6 +281,10 @@ public data class SyncedListMetadata(
                         eventAt,
                     ),
                 place = ServerBounds.place(SyncedPlace.from(remote))?.let(SyncedPlace::from),
+                layout = ServerBounds.layout(remote.layout),
+                parentListId = remote.parentListId?.lowercase(),
+                rootListId = remote.rootListId?.lowercase(),
+                sortOrderInParent = ServerBounds.sortOrderInParent(remote.sortOrderInParent),
             )
         }
 

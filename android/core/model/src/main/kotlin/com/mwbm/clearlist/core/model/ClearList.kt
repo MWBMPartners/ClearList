@@ -31,6 +31,17 @@ public data class ClearList(
      * fields). Counts only while [eventPlace] is its name (`EventPlace.effective`).
      */
     val place: Place? = null,
+    /**
+     * How the list is shown: null for a plain list, "itinerary" for a trip or a stop ([TripLayout]); any other value reads
+     * as a plain list (iOS `ClearList.layout`, ModelsList.swift:154-156; holiday plan M5 design §1.1).
+     */
+    val layout: String? = null,
+    /** The trip or stop this list sits in; null at the top level. A plain id, not a relation (ModelsList.swift:157-159). */
+    val parentListId: UUID? = null,
+    /** The trip at the top of this list's tree; null at the top level (ModelsList.swift:160-161). */
+    val rootListId: UUID? = null,
+    /** Order among the parent's stops; null reads as 0 (ModelsList.swift:162-163). */
+    val sortOrderInParent: Int? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */
@@ -69,6 +80,53 @@ public data class ClearList(
     public fun isVisible(scope: String): Boolean = !isSharedRemotely || (scope != GUEST_SCOPE && sharedAccountScope == scope)
 
     public fun isEligibleForBackup(scope: String): Boolean = scope != GUEST_SCOPE && !isSharedRemotely && backupAccountScope == scope
+
+    // Trips (holiday plan M5; iOS ModelsTrip.swift:32-64)
+
+    /** A trip or a stop. Any other [layout] reads as a plain list (ModelsTrip.swift:33-34). */
+    val isItinerary: Boolean get() = layout == TripLayout.ITINERARY
+
+    /** Shown as part of a trip: an itinerary, or a list in one (a child with an unknown layout is still a stop; :35-36). */
+    val isTripNode: Boolean get() = isItinerary || parentListId != null
+
+    /** Below the top of a trip (:37-38). */
+    val isStop: Boolean get() = parentListId != null
+
+    /** The trip at the top of this list's tree: itself at the top level (:39-40). */
+    val treeRootId: UUID get() = rootListId ?: id
+
+    /**
+     * Whether this device may shape the list's tree (create, move, reorder, delete stops, change the layout): a personal
+     * list, or the owner's copy of a shared one (ModelsTrip.swift:42-45). The server keeps the old shape for anyone else.
+     */
+    val canShapeTree: Boolean get() = !isSharedRemotely || shareRole == ShareRole.OWNER
+
+    /**
+     * An everyday list: not archived, and not below a trip (ModelsTrip.swift:47-51). Every surface that lists lists outside
+     * the trip screens (Home, widgets, the watch, App Actions, reminders, pickers) uses this, not [isArchived] alone: a
+     * stop an older iPhone restored from its Archive is un-archived but still a stop (M5 design §3.3).
+     */
+    val isEverydayList: Boolean get() = !isArchived && parentListId == null
+
+    /** Filed under its trip (invariant 7): archived with "In a trip" (iOS `fileUnderTrip`, ModelsTrip.swift:53-57). */
+    public fun filedUnderTrip(): ClearList =
+        if (isArchived &&
+            archiveReason == TripLayout.FILED_REASON
+        ) {
+            this
+        } else {
+            copy(isArchived = true, archiveReason = TripLayout.FILED_REASON)
+        }
+
+    /** Out of its trip: an everyday list again (iOS `unfileFromTrip`, ModelsTrip.swift:59-63). */
+    public fun unfiledFromTrip(): ClearList =
+        if (!isArchived &&
+            archiveReason == null
+        ) {
+            this
+        } else {
+            copy(isArchived = false, archiveReason = null)
+        }
 
     public companion object {
         public const val GUEST_SCOPE: String = "guest"

@@ -73,13 +73,14 @@ public data class HomeContent(
             locale: Locale = Locale.getDefault(),
         ): HomeContent {
             fun isShown(list: ClearList) = list.isVisible(scope) && list.id !in hidden
-            val lists = ListDetail.inHomeOrder(active.filter { !it.isArchived && !it.isTemplate && isShown(it) })
+            // Everyday lists only: a stop never shows on Home, even one an older iPhone restored (ViewsHomeView.swift:18-26).
+            val lists = ListDetail.inHomeOrder(active.filter { it.isEverydayList && !it.isTemplate && isShown(it) })
             val pinned = lists.filter { it.isPinned }
             val regular = lists.filter { !it.isPinned }
             val names = LocalizedStandardOrder(locale)
             val shownTemplates =
                 templates
-                    .filter { !it.isArchived && it.isTemplate && isShown(it) }
+                    .filter { it.isEverydayList && it.isTemplate && isShown(it) }
                     .sortedWith(compareBy<ClearList, String>(names) { it.name }.thenBy { it.id.toString().uppercase() })
 
             fun itemsOf(list: ClearList) = items[list.key].orEmpty()
@@ -92,7 +93,8 @@ public data class HomeContent(
                 stats = stats,
                 yours = yours,
                 openTotals = OpenTotals(lists.sumOf { stats.getValue(it.key).uncheckedCount }, lists.size),
-                archivedCount = archived.count { it.isArchived && isShown(it) },
+                // Stops are filed in the archive by convention but never counted there (ViewsHomeView.swift:100-105).
+                archivedCount = archived.count { it.isArchived && it.parentListId == null && isShown(it) },
                 primaryWritableList = writable.firstOrNull { it.listType == ListType.GROCERY } ?: writable.firstOrNull(),
             )
         }

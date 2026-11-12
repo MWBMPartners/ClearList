@@ -10,11 +10,19 @@ import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.TreeRows
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.RemoteListShape
+import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
@@ -133,6 +141,35 @@ public class InMemoryStore : SharedListStore {
         val (listId, item) = items[itemId] ?: return
         if (visible(listId, scope)) items[itemId] = listId to item.copy(addedBy = name)
     }
+
+    override suspend fun listsInTree(
+        rootId: UUID,
+        scope: String,
+    ): List<ClearList> = lists.values.filter { (it.id == rootId || it.rootListId == rootId) && it.isVisible(scope) }
+
+    override suspend fun saveLists(lists: List<ClearList>) {
+        lists.forEach { saveList(it) }
+    }
+
+    override suspend fun deleteSubtree(
+        listIds: List<UUID>,
+        scope: String,
+    ) {
+        listIds.forEach { deleteList(it, scope) }
+    }
+
+    override suspend fun rekeyTree(
+        scope: String,
+        lists: List<Pair<UUID, ClearList>>,
+        itemIds: Map<UUID, UUID>,
+    ) {
+        val moved =
+            lists.filter { visible(it.first, scope) }.map { (old, list) ->
+                list to items(old, scope).map { it.copy(id = itemIds[it.id] ?: UUID.randomUUID()) }
+            }
+        lists.forEach { (old, _) -> deleteList(old, scope) }
+        moved.forEach { (list, listItems) -> put(list, *listItems.toTypedArray()) }
+    }
 }
 
 public data class Logged(
@@ -196,13 +233,109 @@ public class FakeBackend : SharedListBackend {
         return patchMatches
     }
 
+    /** Thrown by the next metadata PATCH (a tree refusal, say), then cleared. */
+    public var metadataFailure: Exception? = null
+
+    /** The shape the server answers a structure PATCH with; by default, what was sent. */
+    public var storedShape: ((UUID, JsonObject) -> RemoteListShape)? = null
+
     override suspend fun patchListMetadataRow(
         listId: UUID,
         fields: JsonObject,
-    ) {
+    ): RemoteListShape? {
         reachable()
+        metadataFailure?.let {
+            metadataFailure = null
+            throw it
+        }
         calls += "metadata"
         metadataPatches += listId to fields
+        if (fields.keys.none { it in SyncedListMetadata.STRUCTURE_COLUMN_NAMES }) return null
+        storedShape?.let { return it(listId, fields) }
+
+        fun text(key: String) = (fields[key] as? JsonPrimitive)?.contentOrNull
+        return RemoteListShape(
+            listId.toString(),
+            text("layout"),
+            text("parent_list_id"),
+            text("root_list_id"),
+            text("sort_order_in_parent")?.toInt(),
+        )
+    }
+
+    // Trips (M5)
+
+    /** Every `fetchTree` asked for: the root and the known ids. */
+    public val treeFetches: MutableList<Pair<UUID, List<UUID>>> = mutableListOf()
+
+    override suspend fun fetchTree(
+        rootId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows {
+        reachable()
+        calls += "tree"
+        treeFetches += rootId to knownIds
+        val root = rootId.toString()
+        val rows =
+            remoteLists.values
+                .filter {
+                    it.rootListId?.lowercase() == root &&
+                        (it.deletedAt == null || knownIds.any { id -> id.toString() == it.id.lowercase() })
+                }.sortedBy { it.id.lowercase() }
+        return TreeRows(rows, SupabaseRest.isCompletePull(rows.size))
+    }
+
+    override suspend fun fetchListRows(ids: List<UUID>): List<RemoteList> {
+        reachable()
+        calls += "listRows"
+        return ids.mapNotNull { remoteLists[it] }
+    }
+
+    /** Ids the tree guard refuses (HTTP 400, 23514 `clearlist_tree:`) in any upload that holds them. */
+    public val treeRefusals: MutableSet<UUID> = mutableSetOf()
+
+    /** Every tree upload batch, as sent. */
+    public val treeUploads: MutableList<List<JsonObject>> = mutableListOf()
+
+    override suspend fun upsertTreeListRows(rows: List<JsonObject>): List<RemoteList> {
+        reachable()
+        calls += "treeUpload"
+        val ids = rows.mapNotNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.let(UUID::fromString) }
+        if (ids.any { it in treeRefusals }) {
+            throw SupabaseError.http(400, """{"code":"23514","message":"clearlist_tree: refused","hint":"too_deep"}""")
+        }
+        treeUploads += rows
+        return rows.mapNotNull { row ->
+            val id = (row["id"] as? JsonPrimitive)?.contentOrNull?.let(UUID::fromString) ?: return@mapNotNull null
+            // merge-duplicates keeps a tombstone's `deleted_at`.
+            remoteLists[id]?.takeIf { it.deletedAt != null } ?: SyncJson
+                .decodeFromJsonElement(
+                    RemoteList.serializer(),
+                    JsonObject(row + mapOf("updated_at" to JsonPrimitive("2026-11-12T10:00:00+00:00"))),
+                ).also { remoteLists[id] = it }
+        }
+    }
+
+    /** Stop deletes sent, by list id, with their instants. */
+    public val listDeletes: MutableList<Pair<String, String>> = mutableListOf()
+
+    /** The status the next stop delete answers with (a 2xx when null). */
+    public var listDeleteStatus: Int? = null
+
+    override suspend fun softDeleteListOnly(
+        listId: String,
+        deletedAt: String,
+    ) {
+        reachable()
+        calls += "softDeleteListOnly"
+        listDeleteStatus?.let { throw SupabaseError.Http(it, "refused") }
+        listDeletes += listId to deletedAt
+    }
+
+    override suspend fun fetchActivity(listIds: List<UUID>): List<ListActivityRow> {
+        reachable()
+        calls += "treeActivity"
+        return activityRows
     }
 
     override suspend fun softDeleteListItem(itemId: UUID): Boolean {

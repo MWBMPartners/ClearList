@@ -91,7 +91,30 @@ class SoleWriterRowsTest {
         val item = ListItem(name = "Milk")
         val shared = SupabaseRows.item(item, list.id, "user-1")
         val sole = SupabaseRows.item(item, list.id, "user-1", soleWriter = true)
-        val optional = listOf("assignee_id", "assignee_name", "due_at", "link", "crossed_out_at", "crossed_out_by")
+        // M5 adds the plan columns (20261107150000), which ROLLOUT pushes before the apps ship trips (SoleWriterRowsTests.swift:82-85).
+        val optional =
+            listOf(
+                "assignee_id",
+                "assignee_name",
+                "due_at",
+                "link",
+                "crossed_out_at",
+                "crossed_out_by",
+                "start_at",
+                "end_at",
+                "duration_minutes",
+                "day_date",
+                "place_name",
+                "place_address",
+                "place_lat",
+                "place_lng",
+                "place_maps_id",
+                "place_tz",
+                "booking_ref",
+                "cost_minor",
+                "currency",
+                "travel_mode_to_next",
+            )
         assertEquals(optional, SyncedItemFields.OPTIONAL_COLUMNS)
         for (column in optional) {
             assertFalse(column in shared, column)

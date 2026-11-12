@@ -20,7 +20,8 @@ public object BuyAgainTarget {
     ): ClearList? {
         val candidates =
             lists
-                .filter { !it.isArchived && !it.isTemplate && it.isVisible(scope) && !it.isSharedViewer }
+                // `isEverydayList`: never a trip's stop (ViewsReceiptDetailView.swift:36, M5 design §3.3).
+                .filter { it.isEverydayList && !it.isTemplate && it.isVisible(scope) && !it.isSharedViewer }
                 .sortedWith(compareByDescending<ClearList> { it.updatedAt }.thenBy { it.id.toString().uppercase() })
         return candidates.firstOrNull { it.listType == ListType.GROCERY } ?: candidates.firstOrNull()
     }

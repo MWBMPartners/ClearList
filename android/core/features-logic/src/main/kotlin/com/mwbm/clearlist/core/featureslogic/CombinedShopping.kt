@@ -27,7 +27,8 @@ public object CombineShopping {
         items: Map<ListKey, List<ListItem>>,
     ): List<ShoppingChoice> =
         lists
-            .filter { it.id != primaryId && !it.isSharedViewer && it.listType == ListType.GROCERY && !it.isArchived && !it.isTemplate }
+            // Everyday lists only: never a trip's stop (ViewsCombineShoppingSheet.swift:18, M5 design §3.3).
+            .filter { it.id != primaryId && !it.isSharedViewer && it.listType == ListType.GROCERY && it.isEverydayList && !it.isTemplate }
             // Items still to get: crossed-out ones aren't (iOS `uncheckedCount`, ModelsList.swift:275-279).
             .map { list -> ShoppingChoice(list, items[list.key].orEmpty().count { it.isOpen }) }
             .filter { it.uncheckedCount > 0 }

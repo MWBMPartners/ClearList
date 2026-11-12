@@ -12,6 +12,8 @@ import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONA
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.TripLayout
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -191,6 +193,108 @@ class ClearlistMigrationsTest {
                 val stored = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
                 assertEquals(place, stored.place)
                 assertEquals(end, stored.eventEndDate)
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * Trips (M5, docs/plans/designs/M5-trips.md §1.4): version 5 adds the tree's four columns on `lists` (with an index by
+     * root and by parent) and a plan's fourteen fields on `list_items`, null for every row that was there, so nothing is a
+     * trip or a plan; the lists' places and the items' links are kept, and the new columns then hold a stop and a plan.
+     */
+    @Test
+    fun `a version 4 database migrates to version 5 with no trips`() =
+        runTest {
+            helper.createDatabase(4).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, eventDate, eventPlace, placeName, placeLatitude, placeLongitude, placeTimeZoneId, createdAt, " +
+                        "updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, reminderEnabled, " +
+                        "reminderHour, reminderMinute) VALUES ('${id(1)}', '', 'Italy', '🧭', 'general', '#2DD4BF', 0, 0, 0, 0, " +
+                        "'2026-06-01T10:00:00.000000000Z', 'Rome', 'Rome', 41.893, 12.483, 'Europe/Rome', " +
+                        "'2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, link) VALUES ('${id(
+                            10,
+                        )}', '', '${id(1)}', 'Colosseum', '', 1.0, 'each', 'other', 0, 0, 0, " +
+                        "'2026-10-28T09:15:30.000000000Z', 'https://example.com/colosseum')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(5, listOf(ClearlistMigrations.MIGRATION_4_5)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals("Rome", list.place?.name)
+                assertEquals(null, list.layout)
+                assertEquals(null, list.parentListId)
+                assertEquals(null, list.rootListId)
+                assertEquals(null, list.sortOrderInParent)
+                assertTrue(list.isEverydayList)
+                val item = db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain()
+                assertEquals("https://example.com/colosseum", item.link)
+                assertEquals(null, item.startAt)
+                assertEquals(null, item.dayDate)
+                assertEquals(null, item.place)
+                assertEquals(null, item.costMinor)
+                // The new columns hold a trip, a stop and a plan.
+                val trip = list.copy(layout = TripLayout.ITINERARY)
+                val stop =
+                    com.mwbm.clearlist.core.model.ClearList(
+                        id = id(2),
+                        name = "Rome",
+                        layout = TripLayout.ITINERARY,
+                        parentListId = id(1),
+                        rootListId = id(1),
+                        sortOrderInParent = 3,
+                        isArchived = true,
+                        archiveReason = TripLayout.FILED_REASON,
+                    )
+                db.clearListDao().upsert(trip.toEntity())
+                db.clearListDao().upsert(stop.toEntity())
+                val plan =
+                    item.copy(
+                        startAt = Instant.parse("2026-06-02T08:30:00Z"),
+                        durationMinutes = 90,
+                        dayDate = "2026-06-02",
+                        place = Place("Colosseum", null, 41.89021, 12.492231, null, "Europe/Rome"),
+                        bookingRef = "AB12",
+                        costMinor = 1_800,
+                        currency = "EUR",
+                        travelModeToNext = "walk",
+                    )
+                db.listItemDao().upsert(plan.toEntity(id(2), PERSONAL_SCOPE))
+                assertEquals(
+                    stop,
+                    db
+                        .clearListDao()
+                        .list(PERSONAL_SCOPE, id(2))!!
+                        .toDomain()
+                        .copy(createdAt = stop.createdAt, updatedAt = stop.updatedAt),
+                )
+                assertEquals(plan, db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain())
+                assertEquals(
+                    listOf(id(1), id(2)),
+                    db
+                        .clearListDao()
+                        .listsInTree(id(1), "user-a")
+                        .map { it.id }
+                        .sortedBy { it.toString() },
+                )
+                // A stop is never on Home.
+                assertEquals(
+                    listOf(id(1)),
+                    db
+                        .clearListDao()
+                        .observeHomeLists("user-a")
+                        .first()
+                        .map { it.id },
+                )
             } finally {
                 db.close()
             }

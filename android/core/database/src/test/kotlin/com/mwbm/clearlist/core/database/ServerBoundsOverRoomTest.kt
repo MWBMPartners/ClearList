@@ -397,7 +397,8 @@ class ServerBoundsOverRoomTest {
             val storedItem = app.items(personal).single()
             assertEquals(CUT_LIST_NAME, stored.name)
             assertCut(storedItem)
-            assertEquals(listOf(SupabaseRows.list(stored, ACCOUNT_A, soleWriter = true)), lists)
+            // A backup row: sole-writer, its tree structure only once set (M5 §4.10, ServicesSupabaseService.swift:37-40).
+            assertEquals(listOf(SupabaseRows.list(stored, ACCOUNT_A, soleWriter = true, backup = true)), lists)
             assertEquals(listOf(SupabaseRows.item(storedItem, personal.id, ACCOUNT_A, soleWriter = true)), items)
             // Nothing else on the list moved: the cut isn't an edit.
             assertEquals(now, stored.updatedAt)

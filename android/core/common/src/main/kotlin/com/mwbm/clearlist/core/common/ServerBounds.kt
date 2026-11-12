@@ -175,6 +175,137 @@ public object ServerBounds {
         return end
     }
 
+    // Trips and plans (20261107150000; iOS ServicesSharedListItemMerge.swift:176-274; M5 design §1.6). Checked code point by
+    // code point, with no regex, so the JDK and ART agree.
+
+    /** `list_items.booking_ref`'s CHECK: 1-200 characters, no C0/C1 control (iOS `bookingRefLength`, :179). */
+    public const val BOOKING_REF_LENGTH: Int = 200
+
+    /** `list_items.cost_minor`'s CHECK: 0…1 000 000 000 minor units (iOS `maxMinor`; M7 shares it). */
+    public const val MAX_MINOR: Long = 1_000_000_000L
+
+    /** `list_items.duration_minutes`'s CHECK: 1…10 080 (a week; iOS `maxDurationMinutes`). */
+    public const val MAX_DURATION_MINUTES: Int = 10_080
+
+    /** The longest plan (`list_items_plan_times`): an end more than 7 days after the start is dropped (iOS `maxPlanSpanSeconds`). */
+    public const val MAX_PLAN_SPAN_SECONDS: Long = 7L * 86_400
+
+    /** `grocery_lists.sort_order_in_parent`'s CHECK: −1 000 000…1 000 000 (iOS `maxSortOrderInParent`). */
+    public const val MAX_SORT_ORDER_IN_PARENT: Int = 1_000_000
+
+    /**
+     * A booking reference on one line (iOS `bookingRef`, :189-210): Unicode White_Space (line breaks included) collapses to
+     * single U+0020s, other C0 (U+0000-U+001F) and C1 (U+007F-U+009F) controls are removed (they don't break a run of
+     * spaces), leading and trailing spaces go, then [text] with [BOOKING_REF_LENGTH] and a trailing space left by the cut
+     * goes too. Empty means null. Idempotent: `bookingRef(bookingRef(x)) == bookingRef(x)`.
+     */
+    public fun bookingRef(value: String?): String? {
+        value ?: return null
+        val line = StringBuilder()
+        var space = false
+        var index = 0
+        while (index < value.length) {
+            val scalar = value.codePointAt(index)
+            index += Character.charCount(scalar)
+            when {
+                isWhiteSpaceProperty(scalar) -> space = true
+                scalar <= 0x1F || scalar in 0x7F..0x9F -> continue
+                else -> {
+                    if (space && line.isNotEmpty()) line.append(' ')
+                    space = false
+                    line.appendCodePoint(scalar)
+                }
+            }
+        }
+        val cut = text(line.toString(), BOOKING_REF_LENGTH).trimEnd(' ')
+        return cut.ifEmpty { null }
+    }
+
+    /**
+     * Unicode's White_Space property (Swift's `Unicode.Scalar.Properties.isWhitespace`), which Java's `isWhitespace` doesn't
+     * match: it counts the no-break spaces and NEL, and not U+001C…U+001F.
+     */
+    private fun isWhiteSpaceProperty(scalar: Int): Boolean =
+        scalar in 0x09..0x0D ||
+            scalar == 0x20 ||
+            scalar == 0x85 ||
+            scalar == 0xA0 ||
+            scalar == 0x1680 ||
+            scalar in 0x2000..0x200A ||
+            scalar == 0x2028 ||
+            scalar == 0x2029 ||
+            scalar == 0x202F ||
+            scalar == 0x205F ||
+            scalar == 0x3000
+
+    /**
+     * A cost the server's CHECKs accept, or null (iOS `cost`, :213-224): both parts set, `0 ≤ minor ≤ MAX_MINOR`, and
+     * [currency] exactly 3 ASCII letters (uppercased). Never cut.
+     */
+    public fun cost(
+        minor: Long?,
+        currency: String?,
+    ): Pair<Long, String>? {
+        if (minor == null || currency == null || minor !in 0..MAX_MINOR) return null
+        // Three ASCII letters are three UTF-16 units; anything else (a surrogate pair, a non-ASCII letter) fails here.
+        if (currency.length != 3 || !currency.all(::isAsciiLetter)) return null
+        return minor to String(CharArray(3) { if (currency[it] in 'a'..'z') currency[it] - 32 else currency[it] })
+    }
+
+    /** A duration in minutes within 1…[MAX_DURATION_MINUTES], else null (iOS `duration`, :226-230). */
+    public fun duration(minutes: Int?): Int? = minutes?.takeIf { it in 1..MAX_DURATION_MINUTES }
+
+    /** A real Gregorian date "yyyy-MM-dd" in ASCII digits, years 1970…9999, unchanged; else null (iOS `dayDate`, :232-250). */
+    public fun dayDate(value: String?): String? {
+        if (value == null || value.length != 10 || value[4] != '-' || value[7] != '-') return null
+
+        fun number(range: IntRange): Int? {
+            var result = 0
+            for (index in range) {
+                val char = value[index]
+                if (char !in '0'..'9') return null
+                result = result * 10 + (char - '0')
+            }
+            return result
+        }
+        val year = number(0..3) ?: return null
+        val month = number(5..6) ?: return null
+        val day = number(8..9) ?: return null
+        if (year !in 1970..9999 || month !in 1..12) return null
+        val leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        val days = intArrayOf(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]
+        return value.takeIf { day in 1..days }
+    }
+
+    /**
+     * The times triple as the server stores it (`list_items_plan_times`; iOS `planTimes`, :252-259), in whole seconds: the
+     * end is null unless the start is set and `start ≤ end ≤ start + MAX_PLAN_SPAN_SECONDS`; the duration goes through
+     * [duration], then is null whenever the end is kept.
+     */
+    public fun planTimes(
+        start: Long?,
+        end: Long?,
+        duration: Int?,
+    ): Triple<Long?, Long?, Int?> {
+        val kept = if (start != null && end != null && end >= start && end - start <= MAX_PLAN_SPAN_SECONDS) end else null
+        return Triple(start, kept, if (kept == null) duration(duration) else null)
+    }
+
+    /** `grocery_lists.layout`: 1-32 ASCII lowercase letters, else null (iOS `layout`, :261-262). */
+    public fun layout(value: String?): String? = lowercaseWord(value, 32)
+
+    /** `list_items.travel_mode_to_next`: 1-16 ASCII lowercase letters, else null (iOS `travelMode`, :264-265). */
+    public fun travelMode(value: String?): String? = lowercaseWord(value, 16)
+
+    /** `sort_order_in_parent` clamped into its CHECK's range (iOS `sortOrderInParent`, :267-270). */
+    public fun sortOrderInParent(value: Int?): Int? = value?.coerceIn(-MAX_SORT_ORDER_IN_PARENT, MAX_SORT_ORDER_IN_PARENT)
+
+    /** ASCII lowercase letters are one UTF-16 unit each, so units count scalars here (iOS `lowercaseWord`, :272-276). */
+    private fun lowercaseWord(
+        value: String?,
+        limit: Int,
+    ): String? = value?.takeIf { it.isNotEmpty() && it.length <= limit && it.all { char -> char in 'a'..'z' } }
+
     private fun isAsciiLetter(char: Char): Boolean = char in 'A'..'Z' || char in 'a'..'z'
 
     /**

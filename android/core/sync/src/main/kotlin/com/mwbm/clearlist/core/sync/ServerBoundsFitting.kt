@@ -4,9 +4,16 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 
-/** The item with its synced fields within [ServerBounds] (iOS `ListItem.fitServerBounds`). */
-public fun ListItem.fitServerBounds(): ListItem =
-    copy(
+/**
+ * The item with its synced fields within [ServerBounds] (iOS `ListItem.fitServerBounds`, ServicesSharedListItemMerge.swift:290-323),
+ * the plan fields too (M5 design §1.6): the place, the booking reference, the cost pair, the times triple (whole seconds
+ * compared, a kept instant unchanged), the day and the travel mode.
+ */
+public fun ListItem.fitServerBounds(): ListItem {
+    val cost = ServerBounds.cost(costMinor, currency)
+    val (start, end, duration) =
+        ServerBounds.planTimes(startAt?.let(ServerBounds::epochSeconds), endAt?.let(ServerBounds::epochSeconds), durationMinutes)
+    return copy(
         name = ServerBounds.text(name, ServerBounds.NAME_LENGTH),
         notes = notes?.let { ServerBounds.text(it, ServerBounds.NOTES_LENGTH) },
         quantity = ServerBounds.quantity(quantity),
@@ -16,7 +23,17 @@ public fun ListItem.fitServerBounds(): ListItem =
         link = ServerBounds.link(link),
         // A display name, like the assignee's (ServicesSharedListItemMerge.swift:102-103).
         crossedOutBy = crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+        place = ServerBounds.place(place),
+        bookingRef = ServerBounds.bookingRef(bookingRef),
+        costMinor = cost?.first,
+        currency = cost?.second,
+        startAt = startAt.takeIf { start != null },
+        endAt = endAt.takeIf { end != null },
+        durationMinutes = duration,
+        dayDate = ServerBounds.dayDate(dayDate),
+        travelModeToNext = ServerBounds.travelMode(travelModeToNext),
     )
+}
 
 /**
  * The list with its synced fields within [ServerBounds] (iOS `ClearList.fitServerBounds`,
@@ -36,5 +53,8 @@ public fun ClearList.fitServerBounds(): ClearList {
         eventPlace = text,
         place = bounded,
         eventEndDate = ServerBounds.eventEnd(eventEndDate, eventDate),
+        // M5 (ServicesSharedListItemMerge.swift:343-346): the layout and the order among siblings.
+        layout = ServerBounds.layout(layout),
+        sortOrderInParent = ServerBounds.sortOrderInParent(sortOrderInParent),
     )
 }

@@ -77,6 +77,11 @@ class IosSettingsSourcesTest {
             // UtilitiesCrossOut.swift:35-38: the double-tap window widened for XCUITest (CrossOutUITests); Compose's own
             // double-tap timeout serves Android's tests.
             "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
+            "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
+            // TripTreeSync.readoptedId hashes too.
+            "clearlist.readopt." to "the seed of re-adopted ids, not a key",
             // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
             "clearlist.sharedLists" to "App Group inbox",
             "clearlist.importQueue" to "App Group inbox",
@@ -129,7 +134,8 @@ class IosSettingsSourcesTest {
         // Temperature (M4) likewise: UtilitiesWeather.swift names its key, and the strip and Settings declare it once their
         // UI lands (docs/plans/designs/M4-places-weather.md §4.4-§4.5).
         val declared = declarations.map { it.second }.toSet() - AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key
-        assertEquals(22, declared.size, declarations.joinToString { it.first })
+        // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33).
+        assertEquals(23, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue

@@ -66,27 +66,45 @@ public interface ClearListDao {
         completedAt: Instant?,
     ): Int
 
-    /** Home (iOS `HomeView`): neither archived nor a template, pinned first, then most recently updated. */
+    /**
+     * Home (iOS `HomeView`), and the widgets, watch, App Actions and AI export through it (iOS `ContentView.activeLists`):
+     * everyday lists (`isEverydayList`: neither archived nor below a trip; ViewsHomeView.swift:18-26, ContentView.swift:350)
+     * that aren't templates, pinned first, then most recently updated.
+     */
     @Query(
-        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND isTemplate = 0 " +
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND parentListId IS NULL AND isTemplate = 0 " +
             "ORDER BY isPinned DESC, updatedAt DESC",
     )
     public fun observeHomeLists(scope: String): Flow<List<ClearListEntity>>
 
     /**
-     * The lists [scope] sees that recur or remind and aren't archived (iOS `NotificationService.reconcile`'s fetch, with
-     * the one-time reminders iOS's notification centre keeps for it): what their own notices are armed for.
+     * The everyday lists [scope] sees that recur or remind (not archived, not below a trip: iOS `NotificationService.reconcile`'s
+     * fetch, ServicesNotificationService.swift:184, with the one-time reminders iOS's notification centre keeps for it):
+     * what their own notices are armed for.
      */
-    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND (recurrenceFrequency != 0 OR reminderEnabled = 1)")
+    @Query(
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND parentListId IS NULL " +
+            "AND (recurrenceFrequency != 0 OR reminderEnabled = 1)",
+    )
     public fun observeScheduledLists(scope: String): Flow<List<ClearListEntity>>
 
-    /** Home's templates (iOS `HomeView.templateFilter`), by name. */
-    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND isTemplate = 1 ORDER BY name COLLATE NOCASE")
+    /** Home's templates (iOS `HomeView.templateFilter`, ViewsHomeView.swift:24-26), by name. */
+    @Query(
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND parentListId IS NULL AND isTemplate = 1 " +
+            "ORDER BY name COLLATE NOCASE",
+    )
     public fun observeTemplates(scope: String): Flow<List<ClearListEntity>>
 
     /** The archive (iOS `ArchivedListsView`), most recently updated first. */
     @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 1 ORDER BY updatedAt DESC")
     public fun observeArchivedLists(scope: String): Flow<List<ClearListEntity>>
+
+    /** The lists visible to [scope] that are [rootId] or sit in its tree (M5 design §8; the root and stop indices). */
+    @Query("SELECT * FROM lists WHERE (id = :rootId OR rootListId = :rootId) AND $VISIBLE_TO_SCOPE")
+    public suspend fun listsInTree(
+        rootId: UUID,
+        scope: String,
+    ): List<ClearListEntity>
 
     /** [scope]'s shared copies; none for a guest. */
     @Query("SELECT * FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope AND :scope != 'guest'")

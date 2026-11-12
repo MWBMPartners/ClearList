@@ -25,13 +25,19 @@ import java.util.UUID
 public object SupabaseRows {
     /**
      * A `grocery_lists` row. Pin and archive are personal: only a personal list
-     * or the owner's copy writes them. Event columns only once set, or all of them
-     * for a [soleWriter] row.
+     * or the owner's copy writes them, and the tree's structure too, as one group
+     * (M5 §1.7). Event columns only once set, or all of them for a [soleWriter]
+     * row. [backup] (the personal backup's sole-writer rows) sends the structure
+     * only once set, never as nulls: a device that hasn't yet received a move of
+     * the list into a shared trip must not move it back out (M5 review finding 8).
+     * The first share sends all four, null when unset, so its row is reshaped
+     * (iOS `SupabaseRows.list`, ServicesSupabaseManager.swift:479-508).
      */
     public fun list(
         list: ClearList,
         userId: String?,
         soleWriter: Boolean = false,
+        backup: Boolean = false,
     ): JsonObject {
         val metadata = SyncedListMetadata.from(list)
         return JsonObject(
@@ -46,6 +52,7 @@ public object SupabaseRows {
                 if (list.shareRole == null || list.shareRole == ShareRole.OWNER) {
                     put("is_pinned", JsonPrimitive(list.isPinned))
                     put("is_archived", JsonPrimitive(list.isArchived))
+                    putAll(if (soleWriter && !backup) metadata.soleWriterStructureFields() else metadata.structureFields())
                 }
                 putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
                 if (userId != null) put("user_id", JsonPrimitive(userId))
@@ -81,6 +88,51 @@ public object SupabaseRows {
                     if (userId != null) put("user_id", JsonPrimitive(userId))
                 },
         )
+
+    /**
+     * List rows in layers by their parents within this batch (a row whose parent isn't here goes in layer 0), then each
+     * layer split by key set ([columnGroups]). One POST per element, in order: a parent is always written before a child
+     * in another POST, as the tree guard reads a stop's parent as the earlier rows left it. Rows keep their order within a
+     * group; a row in a parent cycle, which can't happen, goes last (iOS `listBatches`, ServicesSupabaseManager.swift:1445-1486;
+     * M5 design §1.7).
+     */
+    public fun listBatches(rows: List<JsonObject>): List<List<JsonObject>> {
+        fun key(
+            row: JsonObject,
+            column: String,
+        ): String? = (row[column] as? JsonPrimitive)?.takeIf { it.isString }?.content?.lowercase()
+        val ids = rows.mapNotNullTo(HashSet()) { key(it, "id") }
+        val layerOf = HashMap<String, Int>()
+        val layers = mutableListOf<List<JsonObject>>()
+        var waiting = mutableListOf<JsonObject>()
+        val first = mutableListOf<JsonObject>()
+        for (row in rows) {
+            val parent = key(row, "parent_list_id")
+            if (parent != null && parent in ids) {
+                waiting += row
+            } else {
+                key(row, "id")?.let { layerOf[it] = 0 }
+                first += row
+            }
+        }
+        if (first.isNotEmpty()) layers += first
+        while (waiting.isNotEmpty()) {
+            val depth = layers.size
+            val layer = mutableListOf<JsonObject>()
+            val next = mutableListOf<JsonObject>()
+            for (row in waiting) {
+                if (key(row, "parent_list_id")?.let(layerOf::get) == depth - 1) layer += row else next += row
+            }
+            if (layer.isEmpty()) {
+                layers += next // a cycle
+                break
+            }
+            for (row in layer) key(row, "id")?.let { layerOf[it] = depth }
+            layers += layer
+            waiting = next
+        }
+        return layers.flatMap(::columnGroups)
+    }
 
     /**
      * [rows] split into groups whose rows have identical key sets, in order of each key set's first appearance (rows

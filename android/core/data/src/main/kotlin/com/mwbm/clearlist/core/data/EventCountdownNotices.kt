@@ -98,7 +98,8 @@ public class EventCountdownNotices(
 
     private fun events(lists: List<ClearList>): List<CountdownEvent> =
         lists.mapNotNull { list ->
-            if (list.isArchived || list.isTemplate) return@mapNotNull null
+            // Everyday lists only (`isEverydayList`; ContentView.swift:350, M5 design §3.3): never a trip's stop.
+            if (!list.isEverydayList || list.isTemplate) return@mapNotNull null
             list.eventDate?.let { CountdownEvent(list.id.toString().lowercase(), list.name, list.emoji, list.accentColorHex, it) }
         }
 

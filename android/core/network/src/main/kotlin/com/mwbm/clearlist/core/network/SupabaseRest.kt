@@ -5,10 +5,13 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -85,14 +88,60 @@ public class SupabaseRest(
         }
 
     /**
-     * Upserts list rows, one statement per group of rows with the same keys ([SupabaseRows.columnGroups]): one rejected
-     * row fails its group. PostgREST refuses an array whose objects have different keys (400 PGRST102), and full rows
-     * carry optional columns (`event_*`; on items `assignee_*`, `due_at`, `link`) only once set
-     * (ServicesSupabaseManager.swift:1209-1239). Upserts are idempotent (merge-duplicates): a group that fails after an
-     * earlier one landed is retried as before. Nothing is sent for no rows.
+     * Upserts list rows, parents before children across statements, then one statement per group of rows with the same
+     * keys ([SupabaseRows.listBatches]; M5 §1.7): the tree guard reads a stop's parent as the earlier rows of the statement
+     * left it, and one rejected row fails its group. PostgREST refuses an array whose objects have different keys (400
+     * PGRST102), and full rows carry optional columns (`event_*`, the tree's; on items `assignee_*`, `due_at`, `link`) only
+     * once set (ServicesSupabaseManager.swift:1404-1415). Upserts are idempotent (merge-duplicates): a group that fails
+     * after an earlier one landed is retried as before. Nothing is sent for no rows.
      */
     public suspend fun upsertListRows(rows: List<JsonObject>) {
-        for (group in SupabaseRows.columnGroups(rows)) request("/rest/v1/grocery_lists", "POST", JsonArray(group), UPSERT)
+        for (group in SupabaseRows.listBatches(rows)) request("/rest/v1/grocery_lists", "POST", JsonArray(group), UPSERT)
+    }
+
+    /**
+     * [upsertListRows] for a tree's uploads (M5 §4.6; iOS `upsertTreeListRows`, ServicesSupabaseManager.swift:1417-1432),
+     * returning the stored rows (`return=representation`, `select=*`): an upsert that meets a tombstone "succeeds"
+     * (merge-duplicates keeps `deleted_at`), and only the reply shows it.
+     */
+    public suspend fun upsertTreeListRows(rows: List<JsonObject>): List<RemoteList> =
+        SupabaseRows.listBatches(rows).flatMap { group ->
+            decode(request("/rest/v1/grocery_lists?select=*", "POST", JsonArray(group), UPSERT_REPRESENTATION), LIST_ROWS)
+        }
+
+    /**
+     * A trip's tree below its root (M5 §4.9; iOS `fetchTree`, ServicesSupabaseManager.swift:866-875): every live row, plus
+     * the tombstones of [knownIds] (the tree's lists on this device; deleted stops pile up without bound, so never all of
+     * them), one page ([treePath]). `complete` is false for a full page, whose absences prove nothing.
+     */
+    public suspend fun fetchTree(
+        rootId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows {
+        val rows = get(treePath(rootId, knownIds), LIST_ROWS)
+        return TreeRows(rows, isCompletePull(rows.size))
+    }
+
+    /**
+     * The rows of [ids], live or tombstoned, wherever they live (an upload's check, M5 §4.6; iOS `fetchListRows`,
+     * ServicesSupabaseManager.swift:877-884). The owner reads all of their own rows; ids the caller can't read are absent.
+     */
+    public suspend fun fetchListRows(ids: List<UUID>): List<RemoteList> {
+        val list = ids.map(Ids::wire).toSortedSet()
+        if (list.isEmpty()) return emptyList()
+        return get("/rest/v1/grocery_lists?id=in.(${list.joinToString(",")})&select=*", LIST_ROWS)
+    }
+
+    /**
+     * Soft-deletes one list row only (M5 §4.9; iOS `softDeleteListOnly`, ServicesSupabaseManager.swift:859-864): a stop,
+     * whose sub-stops and plans the server deletes (`grocery_lists_tree_delete`). [deletedAt] is the queued instant, so a
+     * retry sends the same one. Any 2xx is done (a row already gone matches nothing and still answers 204).
+     */
+    public suspend fun softDeleteListOnly(
+        listId: String,
+        deletedAt: String,
+    ) {
+        request("/rest/v1/grocery_lists?id=eq.${listId.lowercase()}", "PATCH", buildJsonObject { put("deleted_at", deletedAt) }, MINIMAL)
     }
 
     /** Upserts item rows, one statement per group of rows with the same keys, as [upsertListRows]. */
@@ -107,14 +156,23 @@ public class SupabaseRest(
     ): Boolean =
         matchedAny(request("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&deleted_at=is.null&select=id", "PATCH", fields, REPRESENTATION))
 
-    /** Shared metadata; never `user_id`, pin, archive or `deleted_at`. No matching row means it's no longer editable. */
+    /**
+     * Shared metadata; never `user_id`, pin, archive or `deleted_at`. No matching row means it's no longer editable. A patch
+     * with structure columns (M5 §4.6) asks for the stored shape back and returns it: the server may have corrected the
+     * root, kept a trip's layout, or kept the old shape for a non-owner. Null for a patch without them (iOS
+     * `patchListMetadataRow`, ServicesSupabaseManager.swift:1377-1392).
+     */
     public suspend fun patchListMetadataRow(
         listId: UUID,
         fields: JsonObject,
-    ) {
+    ): RemoteListShape? {
+        val hasStructure = fields.keys.any { it in SyncedListMetadata.STRUCTURE_COLUMN_NAMES }
+        val select = if (hasStructure) RemoteListShape.SELECT else "id"
         val reply =
-            request("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&deleted_at=is.null&select=id", "PATCH", fields, REPRESENTATION)
+            request("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&deleted_at=is.null&select=$select", "PATCH", fields, REPRESENTATION)
         if (!matchedAny(reply)) throw SupabaseError.Http(403, "This shared list is no longer editable.")
+        if (!hasStructure) return null
+        return decode(reply, ListSerializer(RemoteListShape.serializer())).firstOrNull()
     }
 
     /**
@@ -295,6 +353,17 @@ public class SupabaseRest(
             ListSerializer(ListActivityRow.serializer()),
         )
 
+    /** One feed for a whole trip (M5 §4.9; iOS `fetchActivity(listIDs:)`, ServicesSupabaseManager.swift:1256-1264): every list of the tree, newest first. */
+    public suspend fun fetchActivity(
+        listIds: List<UUID>,
+        limit: Int = 50,
+    ): List<ListActivityRow> =
+        get(
+            "/rest/v1/list_activity?list_id=in.(${listIds.map(Ids::wire).sorted().joinToString(",")})" +
+                "&order=created_at.desc&limit=$limit&select=*",
+            ListSerializer(ListActivityRow.serializer()),
+        )
+
     // Events
 
     /** Replies to a list's event: lowercase user id → `going`, `maybe` or `not_going`. The first row per user wins. */
@@ -381,6 +450,29 @@ public class SupabaseRest(
 
     public companion object {
         public const val UPSERT: String = "resolution=merge-duplicates,return=minimal"
+        public const val UPSERT_REPRESENTATION: String = "resolution=merge-duplicates,return=representation"
+        private val LIST_ROWS = ListSerializer(RemoteList.serializer())
+
+        /** A tree pull's page: a tree holds at most 50 live lists, and only the tombstones of lists this device has are asked for. */
+        public const val TREE_PAGE_LIMIT: Int = 2 * TripLayout.MAX_LISTS
+
+        /**
+         * `fetchTree`'s request (iOS `TripTreeSync.treePath`, ServicesTripTreeSync.swift:291-299): the live rows below
+         * [rootId], plus the tombstones of [knownIds] (lowercase, sorted, the root left out), ordered by id, one page.
+         */
+        public fun treePath(
+            rootId: UUID,
+            knownIds: List<UUID>,
+        ): String {
+            val root = Ids.wire(rootId)
+            val known = (knownIds.map(Ids::wire).toSortedSet() - root)
+            val rows = if (known.isEmpty()) "deleted_at=is.null" else "or=(deleted_at.is.null,id.in.(${known.joinToString(",")}))"
+            return "/rest/v1/grocery_lists?root_list_id=eq.$root&$rows&select=*&order=id.asc&limit=$TREE_PAGE_LIMIT"
+        }
+
+        /** Whether a pull's rows are the whole answer: a full page may have cut some off (iOS `isCompletePull`, :301-303). */
+        public fun isCompletePull(rowCount: Int): Boolean = rowCount < TREE_PAGE_LIMIT
+
         public const val REPRESENTATION: String = "return=representation"
         public const val MINIMAL: String = "return=minimal"
         private const val INVITE_LIFETIME_SECONDS = 7L * 24 * 3600
@@ -421,3 +513,9 @@ public class SupabaseRest(
         }
     }
 }
+
+/** A tree pull's rows, and whether they're the whole answer (`fetchTree`). */
+public data class TreeRows(
+    val rows: List<RemoteList>,
+    val complete: Boolean,
+)

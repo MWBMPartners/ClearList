@@ -56,6 +56,13 @@ public class RealtimeChannel internal constructor(
     /** Every tracked member's first meta, after each presence change. */
     public var onPresenceChange: ((List<JsonObject>) -> Unit)? = null
 
+    /**
+     * Called each time a join of this channel is acknowledged (a first join, a re-join with new bindings, a rejoin after a
+     * reconnect), after [RealtimeClient.onReconnected] when that fires (iOS `RealtimeChannel.onJoined`,
+     * ServicesRealtimeClient.swift:72-74; M5's tree catch-ups).
+     */
+    public var onJoined: (() -> Unit)? = null
+
     internal var bindings: List<RealtimePostgresBinding> = emptyList()
     internal var presenceKey: String? = null
     internal var presencePayload: JsonObject? = null
@@ -327,6 +334,7 @@ public class RealtimeClient(
                     awaitingRejoin = false
                     onReconnected?.invoke()
                 }
+                channel.onJoined?.invoke()
             }
             "postgres_changes" -> {
                 val data = payload["data"] as? JsonObject ?: return

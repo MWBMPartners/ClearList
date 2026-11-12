@@ -1,12 +1,16 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.ListStats
+import com.mwbm.clearlist.core.featureslogic.TripTree
+import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.RsvpStatus
@@ -18,9 +22,11 @@ import com.mwbm.clearlist.core.network.CoopChannel
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
+import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.isTreeRefusal
 import com.mwbm.clearlist.core.sync.CoalescedWrite
 import com.mwbm.clearlist.core.sync.CoalescingRunner
 import com.mwbm.clearlist.core.sync.ItemAttribution
@@ -31,6 +37,7 @@ import com.mwbm.clearlist.core.sync.OfflineItemJournal
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SerialItemPushCoordinator
 import com.mwbm.clearlist.core.sync.SharedPullCursor
 import com.mwbm.clearlist.core.sync.SupabaseRows
@@ -54,9 +61,11 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -88,6 +97,8 @@ public class SharedListSyncEngine(
     private val alerts: ListAlerts? = null,
     /** Live updates; without one the engine still syncs by pulling. */
     private val realtime: RealtimeClient? = null,
+    /** Now, for the instants the engine stamps (a stop delete's `deleted_at`, a detach's `updatedAt`). */
+    private val clock: () -> Instant = Instant::now,
 ) {
     private var configuredLease: AccountLease? = null
 
@@ -135,6 +146,43 @@ public class SharedListSyncEngine(
     private val shoppersByList = MutableStateFlow<Map<UUID, List<String>>>(emptyMap())
     private val activityByList = MutableStateFlow<Map<UUID, List<ActivityEntry>>>(emptyMap())
     private var refreshCollector: Job? = null
+
+    // Trips (M5 design §4; ServicesSharedListSyncEngine.swift:220-243)
+
+    /**
+     * Each synced shared list → the root of its tree: the trip for a stop whose trip is a synced copy here, else the list
+     * itself (a plain list, a trip, an orphaned stop).
+     */
+    private val treeOf = HashMap<UUID, UUID>()
+
+    /** The units a reconcile pass pulls: the distinct values of [treeOf]. */
+    private val sharedRootIds = LinkedHashSet<UUID>()
+
+    /** A presenter's list → the channel it holds (a stop's screen holds its trip's). */
+    private val presenterRoots = HashMap<UUID, UUID>()
+
+    /** The bindings each joined channel last joined with ([rebindTreeChannelIfNeeded]). */
+    private val boundTreeBindings = HashMap<UUID, List<RealtimePostgresBinding>>()
+
+    /** Channels that joined again with new bindings and owe a tree pull once acknowledged. */
+    private var treeCatchUps = TreeCatchUps()
+
+    /** Stop deletes waiting to be sent (persisted). */
+    private var listDeleteQueue = ListDeleteQueue()
+    private val listDeletesInFlight = HashSet<String>()
+
+    /**
+     * Lists this device put in a shared tree (an add, a move in, a re-adoption) whose upload hasn't landed (persisted,
+     * lowercase ids): its upload is authoritative ([TripTreeSync.uploadCheck]).
+     */
+    private val pendingTreeUploads = HashSet<String>()
+
+    /**
+     * Tree pulls compare their fetch's start with [treeEvents] (the generation of each list's last confirm, adopt, add,
+     * remove or detach): the snapshot is older than those ([TripTreeSync.plan]'s `changedDuringPull`).
+     */
+    private var treeGeneration = 0
+    private val treeEvents = HashMap<UUID, Int>()
 
     /** Inbound changes apply one at a time, in arrival order, even when the database suspends. */
     private val inbound = Mutex()
@@ -250,6 +298,11 @@ public class SharedListSyncEngine(
         listMetadataJournal = ListMetadataJournal()
         pendingPushItemIds.clear()
         pendingPushListIds.clear()
+        listDeleteQueue = ListDeleteQueue()
+        treeOf.clear()
+        sharedRootIds.clear()
+        pendingTreeUploads.clear()
+        treeEvents.clear()
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
         queueWriter.now()
         for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
@@ -311,6 +364,15 @@ public class SharedListSyncEngine(
         online.value = emptyMap()
         shoppersByList.value = emptyMap()
         activityByList.value = emptyMap()
+        treeOf.clear()
+        sharedRootIds.clear()
+        presenterRoots.clear()
+        boundTreeBindings.clear()
+        treeCatchUps = TreeCatchUps()
+        listDeleteQueue = ListDeleteQueue()
+        listDeletesInFlight.clear()
+        pendingTreeUploads.clear()
+        treeEvents.clear()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -504,17 +566,15 @@ public class SharedListSyncEngine(
     ) {
         val alerts = alerts ?: return
         if (list.isSharedViewer) return
-        if (baseline != null && fields.isChecked && !baseline.isChecked) {
-            // Crossed-out items don't hold the list open, as the server's `all_done` (ServicesSharedListSyncEngine.swift:711-714).
-            launch { alerts.itemCollected(list.id, ListStats(store.items(list.id, list.copyScope), null).allCollected) }
-        }
-        val me = myUserId
-        val to = fields.assigneeId
-        if (to != null && to != baseline?.assigneeId && to != me) alerts.itemGiven(item.id, list.id)
-        // Blank as Swift's `.whitespacesAndNewlines` has it.
-        val noted = SwiftText.trimmed(fields.notes.orEmpty()).isNotEmpty()
-        if (baseline != null && fields.notes != baseline.notes && to != null && to != me && noted) {
-            alerts.itemNoted(item.id, list.id)
+        for (kind in alerts(list, fields, baseline, myUserId)) {
+            when (kind) {
+                // Crossed-out items don't hold the list open, as the server's `all_done` (ServicesSharedListSyncEngine.swift:845-847).
+                ListAlertKind.COLLECTED ->
+                    launch { alerts.itemCollected(list.id, ListStats(store.items(list.id, list.copyScope), null).allCollected) }
+                ListAlertKind.GIVEN -> alerts.itemGiven(item.id, list.id)
+                ListAlertKind.NOTED -> alerts.itemNoted(item.id, list.id)
+                ListAlertKind.SHOPPING -> Unit
+            }
         }
     }
 
@@ -586,22 +646,58 @@ public class SharedListSyncEngine(
                     resetSyncState(listId)
                     return
                 }
+                // Only the owner shapes a tree (M5 §4.6; ServicesSharedListSyncEngine.swift:1162-1187): nobody else ever sends
+                // structure columns.
+                val patch = entry.fields.changes(entry.baseline, includeStructure = list.shareRole == ShareRole.OWNER)
+                val stored: RemoteListShape?
                 try {
-                    val patch = entry.fields.changes(entry.baseline)
                     prefs.flush()
-                    if (patch.isNotEmpty()) backend.patchListMetadataRow(listId, patch)
+                    stored = if (patch.isNotEmpty()) backend.patchListMetadataRow(listId, patch) else null
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
-                    return // The durable entry waits for the next flush.
+                } catch (e: Exception) {
+                    if (!e.isTreeRefusal) return // The durable entry waits for the next flush.
+                    // A refused shape is dropped, not retried; the rest goes again, and a tree pull brings the server's shape.
+                    if (!isCurrentOperation()) return
+                    listMetadataJournal.dropStructure(listId)
+                    snapBackStructure(listId)
+                    queueWriter.request()
+                    val unit = treeOf[listId] ?: listId
+                    launch { reconcileUnit(unit) }
+                    continue
                 }
                 if (!isCurrentOperation()) return
-                listMetadataJournal.acknowledge(entry, listId)
+                if (stored != null && !entry.fields.adoptingStructure(stored).hasSameStructure(entry.fields)) {
+                    // The server stored another shape (a corrected root, a kept layout): it snaps back.
+                    listMetadataJournal.acknowledge(entry, listId, stored)
+                    snapBackStructure(listId)
+                } else {
+                    listMetadataJournal.acknowledge(entry, listId)
+                }
                 queueWriter.request()
+                // The owner made it a trip, or a plain list again: its channel's bindings follow.
+                if ("layout" in patch) rebindTreeChannelIfNeeded(treeOf[listId] ?: listId)
             }
         } finally {
             if (configuredLease == auth.accountLease) metadataPushesInFlight.remove(listId)
         }
+    }
+
+    /**
+     * Puts the list's shape back to what the journal now holds for it (its pending entry, else its baseline), filing or
+     * un-filing it, after the server refused or corrected a structure edit (ServicesSharedListSyncEngine.swift:1193-1204).
+     */
+    private suspend fun snapBackStructure(listId: UUID) {
+        val key = listId.toString()
+        val target = listMetadataJournal.pending[key]?.fields ?: listMetadataJournal.acknowledged[key] ?: return
+        val list =
+            rowsTurn {
+                store.updateList(listId, accountScope) { current ->
+                    TripTreeSync.refile(target.applyStructure(current), wasStop = current.isStop)
+                }
+            } ?: return
+        treeOf[listId] = list.rootListId?.takeIf { it in sharedListIds } ?: listId
+        rebindTreeChannelIfNeeded(treeOf[listId] ?: listId)
     }
 
     private fun scheduleFlush() {
@@ -628,6 +724,317 @@ public class SharedListSyncEngine(
         for (listId in listIds) store.list(listId, accountScope)?.let { pushListMetadata(outgoing(it)) }
     }
 
+    // Trips (outbound, M5 design §4.6-4.7; ServicesSharedListSyncEngine.swift:869-1096)
+
+    /**
+     * Call after saving a new stop (`TripTreeEdits.addStop`) or a list moved into a trip (`TripTreeEdits.moveIntoTrip`).
+     * On a shared trip it's uploaded at once, then its items, and the trip's channel binds it. Offline or failed, the next
+     * tree pull uploads it (absent remotely, no baseline).
+     */
+    public fun treeListAdded(list: ClearList) {
+        val rootId = list.rootListId
+        if (!syncs(list) || list.shareRole != ShareRole.OWNER || rootId == null) return
+        treeOf[list.id] = rootId
+        val listId = list.id
+        // This device put it here: its upload is authoritative until it lands (persisted), and a pull already under way
+        // mustn't act on its absence.
+        pendingTreeUploads += Ids.wire(listId)
+        noteTreeEvent(listId)
+        persistQueues()
+        launch {
+            uploadTreeLists(listOf(listId), rootId)
+            pullItems(listId)
+        }
+    }
+
+    /**
+     * Call BEFORE deleting a stop's subtree locally (`TripTreeEdits.subtree`; owner only). Queues one tombstone for the stop,
+     * always ([TripTreeSync.stopDelete]: a row the server never had answers 204): the server deletes its sub-stops and
+     * tombstones their plans for everyone. The subtree's own items send no tombstones.
+     */
+    public suspend fun treeListsWillBeDeleted(list: ClearList) {
+        if (!syncs(list) || list.shareRole != ShareRole.OWNER || !list.isStop) return
+        val root = channelRoot(list)
+        val (forget, delete) = TripTreeSync.stopDelete(list, unitLists(root), clock())
+        for (id in forget) {
+            forgetList(id)
+            treeOf.remove(id)
+            listDeleteQueue.remove(Ids.wire(id))
+            noteTreeEvent(id)
+        }
+        listDeleteQueue.enqueue(delete)
+        persistQueues()
+        val rootId = root.id
+        launch {
+            sendQueuedListDelete(delete)
+            rebindTreeChannelIfNeeded(rootId)
+        }
+    }
+
+    /**
+     * Deletes a stop of a shared trip, with its subtree, from this device (owner; a revoked copy is only forgotten):
+     * [treeListsWillBeDeleted], then the local delete, then the channel's bindings follow (ServicesSharedListSyncEngine.swift:679-687).
+     */
+    public suspend fun deleteStop(stopId: UUID) {
+        val list = store.list(stopId, accountScope)?.takeIf { syncs(it) && it.isStop } ?: return
+        if (list.shareRole != ShareRole.OWNER && list.shareRole != ShareRole.REVOKED) throw SharedListError.NotConfigured()
+        val root = channelRoot(list)
+        val subtree = TripTreeEdits.subtree(list, unitLists(root))
+        if (list.shareRole == ShareRole.OWNER) treeListsWillBeDeleted(list) else subtree.forEach { forgetList(it.id) }
+        store.deleteSubtree(subtree.map { it.id }, list.copyScope)
+        rebindTreeChannelIfNeeded(root.id)
+    }
+
+    /**
+     * Moves a leaf stop out of a shared trip (owner, online only: §4.7; ServicesSharedListSyncEngine.swift:914-940). The
+     * server's row goes to the top level (members lose the stop at their next pull), then this copy becomes a personal
+     * top-level list with new ids. Throws, changing nothing, when offline, refused or not allowed. Returns the new id.
+     */
+    public suspend fun moveStopOutOfSharedTrip(stopId: UUID): UUID =
+        withLease {
+            val stop = requireList(stopId)
+            val root = channelRoot(stop)
+            if (!auth.isAuthenticated ||
+                !syncs(stop) ||
+                stop.shareRole != ShareRole.OWNER ||
+                !stop.isStop ||
+                TripTree.children(stop.id, unitLists(root)).isNotEmpty()
+            ) {
+                throw SharedListError.NotConfigured()
+            }
+            val layout = ServerBounds.layout(stop.layout)
+            backend.patchListMetadataRow(
+                stopId,
+                JsonObject(
+                    mapOf(
+                        "layout" to (layout?.let(::JsonPrimitive) ?: JsonNull),
+                        "parent_list_id" to JsonNull,
+                        "root_list_id" to JsonNull,
+                        "sort_order_in_parent" to JsonNull,
+                    ),
+                ),
+            )
+            val current = requireList(stopId)
+            forgetList(stopId)
+            treeOf.remove(stopId)
+            listDeleteQueue.remove(Ids.wire(stopId))
+            noteTreeEvent(stopId)
+            val newId = detachLocally(listOf(current))[stopId]
+            queueWriter.request()
+            if (root.id != stopId) rebindTreeChannelIfNeeded(root.id)
+            newId
+        }
+
+    /**
+     * Stop Sharing's local detach for lists leaving a tree (§4.4, §4.7): top level, no longer filed, personal, and new ids
+     * so the copies can't collide with the server's rows ([TripTreeSync.detach]; ServicesSharedListSyncEngine.swift:942-946).
+     * Returns old → new.
+     */
+    private suspend fun detachLocally(lists: List<ClearList>): TripTreeEdits.Reidentified =
+        rowsTurn {
+            val itemIds = lists.associate { it.id to store.items(it.id, it.copyScope).map(ListItem::id) }
+            val detached = TripTreeSync.detach(lists, { itemIds[it].orEmpty() }, clock())
+            for ((old, new) in lists.zip(detached.lists)) rekeyedLists[old.id] = new.id
+            lists.groupBy { it.copyScope }.forEach { (scope, group) ->
+                val pairs = group.map { old -> old.id to detached.lists[lists.indexOf(old)] }
+                store.rekeyTree(scope, pairs, detached.ids)
+            }
+            detached
+        }
+
+    /**
+     * A stop the server refused to take (HTTP 400 `23514 clearlist_tree:`, a race with another owner device; the UI can't
+     * cause it) becomes a personal top-level list instead of being retried forever (ServicesSharedListSyncEngine.swift:948-958).
+     */
+    private suspend fun detachRefusedStop(listId: UUID) {
+        val list = store.list(listId, accountScope) ?: return
+        forgetList(listId)
+        treeOf.remove(listId)
+        listDeleteQueue.remove(Ids.wire(listId))
+        noteTreeEvent(listId)
+        detachLocally(listOf(list))
+        queueWriter.request()
+    }
+
+    /**
+     * Uploads lists of a shared tree the server lacks (§4.4 upload, §4.6; ServicesSharedListSyncEngine.swift:960-1028),
+     * parents first, as the owner's sole-writer rows. First each list's row is read ([SharedListBackend.fetchListRows]) and
+     * checked ([TripTreeSync.uploadChecks]): tombstoned here → deleted here; tombstoned elsewhere → new ids, then sent (only
+     * for lists this device put here: [pendingTreeUploads], or [intended]); another device's upload → adopted; living
+     * elsewhere and not put here by this device → left alone. The upsert's reply is read too (an upsert that meets a
+     * tombstone "succeeds"). A refused bulk is retried row by row, and each refused stop is detached. Then the accepted
+     * lists' items, as sole-writer rows.
+     */
+    private suspend fun uploadTreeLists(
+        ids: List<UUID>,
+        rootId: UUID,
+        intended: Set<UUID> = emptySet(),
+    ) {
+        val uid = myUserId
+        if (!isCurrentOperation() || !auth.isAuthenticated || uid == null) return
+
+        fun eligible(list: ClearList) = syncs(list) && list.shareRole == ShareRole.OWNER && list.rootListId == rootId
+        val candidates = ids.mapNotNull { store.list(it, accountScope) }.filter(::eligible)
+        if (candidates.isEmpty()) return
+        val rows =
+            try {
+                backend.fetchListRows(candidates.map { it.id })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+        if (!isCurrentOperation()) return
+        val root = store.list(rootId, accountScope) ?: return
+        val lists = candidates.mapNotNull { store.list(it.id, accountScope) }.filter(::eligible)
+        val checks = TripTreeSync.uploadChecks(lists, rows, rootId) { it in intended || Ids.wire(it) in pendingTreeUploads }
+        val toSend = mutableListOf<ClearList>()
+        for ((id, check) in checks) {
+            val list = store.list(id, accountScope)?.takeIf(::eligible) ?: continue
+            when (check) {
+                TreeUploadCheck.UPLOAD -> toSend += list
+                TreeUploadCheck.REIDENTIFY -> reidentifyForUpload(list, root)?.let { toSend += it }
+                TreeUploadCheck.ADOPT -> rows.firstOrNull { it.id.lowercase() == Ids.wire(id) }?.let { adopt(it, list, root) }
+                TreeUploadCheck.REMOVE -> deleteLocalSubtree(id, root)
+                TreeUploadCheck.WAIT -> Unit
+            }
+        }
+        if (toSend.isNotEmpty()) {
+            // Cut to the server bounds where they're stored, so what's sent is what's kept.
+            val bounded = toSend.mapNotNull { store.fitToServerBounds(it.id, accountScope)?.first }
+            // Sole-writer rows (finding 11): nobody else has written them in this tree, so a list moved in doesn't keep its
+            // backup's stale values (an old `event_at`).
+            val sent = bounded.map { Triple(it.id, SupabaseRows.list(it, uid, soleWriter = true), SyncedListMetadata.from(it)) }
+            val result =
+                TripTreeSync.uploadRows(sent.map { it.first to it.second }) { batch ->
+                    if (!isCurrentOperation()) throw CancellationException("The account changed")
+                    backend.upsertTreeListRows(batch)
+                }
+            if (!isCurrentOperation()) return
+            for ((id, _, fields) in sent) if (id in result.accepted) acceptUploaded(id, fields, rootId)
+            for (id in result.refused) detachRefusedStop(id)
+            // Tombstoned under this root (it was just written there): deletion wins.
+            for (id in result.tombstoned) deleteLocalSubtree(id, root)
+            uploadItems(result.accepted)
+            if (!isCurrentOperation()) return
+        }
+        persistQueues()
+        rebindTreeChannelIfNeeded(rootId)
+    }
+
+    /**
+     * A list whose id is a tombstone outside this tree takes new ids ([TripTreeSync.readoptedId], the same on every device)
+     * before it's sent; its children follow, and this device's intent moves with it (ServicesSharedListSyncEngine.swift:1030-1044).
+     */
+    private suspend fun reidentifyForUpload(
+        list: ClearList,
+        root: ClearList,
+    ): ClearList? {
+        val old = list.id
+        val children = unitLists(root).filter { it.parentListId == old }
+        forgetList(old)
+        treeOf.remove(old)
+        noteTreeEvent(old)
+        val renamed =
+            rowsTurn {
+                val items = store.items(old, list.copyScope).map(ListItem::id)
+                val result = TripTreeEdits.reidentify(listOf(list), { items }, TripTreeSync::readoptedId)
+                store.rekeyTree(list.copyScope, listOf(old to result.lists.single()), result.ids)
+                for (child in children) store.updateList(child.id, accountScope) { it.copy(parentListId = result[old]) }
+                result.lists.single()
+            }
+        treeOf[renamed.id] = root.id
+        pendingTreeUploads += Ids.wire(renamed.id)
+        return store.list(renamed.id, accountScope)
+    }
+
+    /** Deletes a stop and everything below it on this device, no server writes (the server already deleted it), deepest first. */
+    private suspend fun deleteLocalSubtree(
+        id: UUID,
+        root: ClearList,
+    ) {
+        val list = store.list(id, accountScope) ?: return
+        for (member in TripTreeEdits.subtree(list, unitLists(root))) deleteLocalList(member.id)
+    }
+
+    /**
+     * The items of lists just uploaded into a tree, as the first share sends them (sole-writer rows: nobody else has written
+     * them yet), so a list moved in with a backup's older rows isn't overwritten by them at its first pull. Failed, the
+     * first pull pushes them instead (ServicesSharedListSyncEngine.swift:1053-1067).
+     */
+    private suspend fun uploadItems(listIds: List<UUID>) {
+        val uid = myUserId ?: return
+        val lists = listIds.mapNotNull { store.list(it, accountScope) }.filter { it.isSharedRemotely && it.shareRole == ShareRole.OWNER }
+        val outbound =
+            lists.flatMap { list ->
+                store.items(list.id, list.copyScope).map { item ->
+                    val (attributed, row) = ItemAttribution.firstPushRow(item, list.id, uid, cachedDisplayName, soleWriter = true)
+                    Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
+                }
+            }
+        if (outbound.isEmpty()) return
+        try {
+            backend.upsertListItemRows(outbound.map { it.second })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (!isCurrentOperation()) return
+        for ((key, _) in outbound) {
+            val (listId, itemId, fields) = key
+            serverFields[itemId] = fields
+            itemJournal.remember(fields, itemId, listId)
+        }
+        persistQueues()
+    }
+
+    /** The server now holds [sent]: it's the baseline, and anything edited since is pending (ServicesSharedListSyncEngine.swift:1069-1081). */
+    private suspend fun acceptUploaded(
+        listId: UUID,
+        sent: SyncedListMetadata,
+        rootId: UUID,
+    ) {
+        if (!isCurrentOperation()) return
+        val list = store.list(listId, accountScope)?.takeIf { it.isSharedRemotely } ?: return
+        listMetadataJournal.adopt(sent, listId)
+        listMetadataJournal.record(SyncedListMetadata.from(list), listId)
+        sharedListIds += listId
+        treeOf[listId] = rootId
+        pendingTreeUploads -= Ids.wire(listId)
+        noteTreeEvent(listId)
+        pullCursor.restart(listId)
+        persistQueues()
+    }
+
+    private suspend fun sendQueuedListDelete(delete: QueuedListDelete) {
+        if (!isCurrentOperation() ||
+            !auth.isAuthenticated ||
+            delete.listID !in listDeleteQueue ||
+            !listDeletesInFlight.add(delete.listID)
+        ) {
+            return
+        }
+        try {
+            var failure: Throwable? = null
+            try {
+                prefs.flush()
+                backend.softDeleteListOnly(delete.listID, delete.deletedAt)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+            if (!isCurrentOperation()) return
+            if (TripTreeSync.listDeleteOutcome(failure) != ListDeleteOutcome.KEEP) {
+                listDeleteQueue.remove(delete.listID)
+                queueWriter.request()
+            }
+        } finally {
+            if (configuredLease == auth.accountLease) listDeletesInFlight.remove(delete.listID)
+        }
+    }
+
     // Share / join / leave / manage
 
     /**
@@ -642,6 +1049,8 @@ public class SharedListSyncEngine(
         inviteRole: InviteRole = InviteRole.EDITOR,
     ): ShareInvite =
         withLease {
+            // Sharing a trip shares the whole tree, from its root (M5 §4.2; ServicesSharedListSyncEngine.swift:466-467).
+            if (requireList(listId).isTripNode) return@withLease shareTree(listId, inviteRole)
             val uid = myUserId
             if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
             var list = requireList(listId)
@@ -709,6 +1118,139 @@ public class SharedListSyncEngine(
         openChannel(shared)
     }
 
+    /**
+     * The first share of a trip (M5 §4.2; ServicesSharedListSyncEngine.swift:2365-2454): the whole tree from its root, every
+     * row the owner's alone (sole-writer rows). List rows go parents first ([SupabaseRows.listBatches]), then the root's owner
+     * membership (a stop's would be refused), then the clean-up of rows under the root that aren't in the tree
+     * ([TripTreeSync.shareCleanup]), then every list's items, then every list is marked shared and the root's channel opens.
+     */
+    private suspend fun shareTree(
+        nodeId: UUID,
+        inviteRole: InviteRole,
+    ): ShareInvite {
+        val uid = myUserId
+        if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
+        val node = requireList(nodeId)
+        val mine =
+            store.allLists().filter { list ->
+                if (list.isSharedRemotely) {
+                    list.sharedAccountScope == accountScope && list.shareRole == ShareRole.OWNER
+                } else {
+                    list.backupAccountScope == ClearList.UNASSIGNED_SCOPE || list.backupAccountScope == accountScope
+                }
+            }
+        val root = TripTree.root(node, mine) ?: node
+        val rootId = root.id
+        if (!root.isVisible(accountScope) ||
+            !root.canShapeTree ||
+            !(root.isSharedRemotely || root.backupAccountScope == ClearList.UNASSIGNED_SCOPE || root.backupAccountScope == accountScope)
+        ) {
+            throw SharedListError.JoinFailed(
+                "This list belongs to another backup account. Make a personal copy before sharing it from this account.",
+            )
+        }
+        val treeIds = TripTree.tree(rootId, mine).map { it.id }
+        loadMyDisplayName()
+        requireList(rootId)
+        // Every list and item cut to the server bounds where it's stored, so this copy is what's uploaded.
+        val tree =
+            treeIds.mapNotNull { id ->
+                store.updateList(id, accountScope) { it.copy(backupAccountScope = accountScope) }
+                store.fitToServerBounds(id, accountScope)
+            }
+        // Every row is still the owner's alone: each carries every optional column, null when unset.
+        val sent = tree.map { (list, _) -> list.id to SyncedListMetadata.from(list) }
+        val outbound =
+            tree.flatMap { (list, items) ->
+                items.map { item ->
+                    val (attributed, row) = ItemAttribution.firstPushRow(item, list.id, uid, cachedDisplayName, soleWriter = true)
+                    if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it, list.copyScope) }
+                    Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
+                }
+            }
+        backend.upsertListRows(tree.map { (list, _) -> SupabaseRows.list(list, uid, soleWriter = true) })
+        requireList(rootId)
+        for ((id, fields) in sent) {
+            val current = store.list(id, accountScope) ?: continue
+            listMetadataJournal.receive(fields, SyncedListMetadata.from(current), id)
+        }
+        persistQueues()
+        backend.bootstrapOwnerMembership(rootId, cachedDisplayName)
+        val lists = tree.map { it.first }
+        try {
+            // The personal backup never deletes: a stop deleted, or moved away, while the trip was personal can still be a
+            // live row under this root. Members must not get it, nor this device re-create it. A list that's on this device,
+            // whatever its sharing, keeps its own shape and is never tombstoned.
+            val byId = TripTree.index(mine)
+            val stale = backend.fetchTree(rootId, emptyList())
+            val wireIds = treeIds.mapTo(HashSet(), Ids::wire)
+            for (action in TripTreeSync.shareCleanup(stale.rows, wireIds) { byId[it] }) {
+                when (action) {
+                    is ShareCleanup.Reshape -> {
+                        val moved = store.list(action.id, accountScope) ?: continue
+                        try {
+                            backend.upsertListRows(listOf(SupabaseRows.list(moved.fitServerBounds(), uid, soleWriter = true)))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // Its own shape can't be stored (its new parent isn't backed up yet): left as is.
+                            if (!e.isTreeRefusal) throw e
+                        }
+                    }
+                    is ShareCleanup.Upload -> {
+                        pendingTreeUploads += Ids.wire(action.id)
+                        persistQueues()
+                        uploadTreeLists(listOf(action.id), action.root, intended = setOf(action.id))
+                    }
+                    is ShareCleanup.Tombstone -> backend.softDeleteListOnly(action.id, SupabaseTimestamp.format(clock()))
+                }
+            }
+            requireList(rootId)
+            backend.upsertListItemRows(outbound.map { it.second })
+            requireList(rootId)
+            for ((key, _) in outbound) {
+                val (listId, itemId, fields) = key
+                serverFields[itemId] = fields
+                itemJournal.remember(fields, itemId, listId)
+            }
+            persistQueues()
+            markTreeShared(lists, rootId, uid)?.let(::openChannel)
+            return backend.createShareInvite(rootId, inviteRole)
+        } catch (e: Exception) {
+            // Past the membership the tree is shared server-side: mark it so, as `shareList` does.
+            if (e !is CancellationException && isCurrentOperation()) {
+                runCatching { markTreeShared(lists, rootId, uid)?.let(::openChannel) }
+            }
+            throw e
+        }
+    }
+
+    /** Every list of [tree] becomes the owner's shared copy, stops filed, in one transaction; returns the root as stored. */
+    private suspend fun markTreeShared(
+        tree: List<ClearList>,
+        rootId: UUID,
+        ownerId: String,
+    ): ClearList? {
+        val shared =
+            tree.mapNotNull { store.list(it.id, accountScope) }.map { list ->
+                val marked =
+                    list.copy(
+                        isSharedRemotely = true,
+                        sharedAccountScope = accountScope,
+                        shareRole = ShareRole.OWNER,
+                        shareOwnerId = ownerId,
+                    )
+                if (marked.isStop) marked.filedUnderTrip() else marked
+            }
+        rowsTurn { store.saveLists(shared) }
+        for (list in shared) {
+            sharedListIds += list.id
+            treeOf[list.id] = rootId
+        }
+        sharedRootIds += rootId
+        return store.list(rootId, accountScope)
+    }
+
     /** Another invite link for a list that's already shared. */
     public suspend fun createInvite(
         listId: UUID,
@@ -716,14 +1258,13 @@ public class SharedListSyncEngine(
     ): ShareInvite =
         withLease {
             if (!auth.isAuthenticated) throw SharedListError.NotAuthenticated()
-            requireList(listId)
-            backend.createShareInvite(listId, role)
+            // Invites exist only on a trip's root (a stop's is refused: "Share the whole trip instead."; :548-549).
+            backend.createShareInvite(channelRoot(requireList(listId)).id, role)
         }
 
     public suspend fun refreshInvites(listId: UUID): List<ShareInvite> =
         withLease {
-            requireList(listId)
-            backend.fetchShareInvites(listId)
+            backend.fetchShareInvites(channelRoot(requireList(listId)).id)
         }
 
     public suspend fun revokeInvite(invite: ShareInvite): Unit = withLease { backend.revokeShareInvite(invite.id) }
@@ -757,26 +1298,34 @@ public class SharedListSyncEngine(
                         accentColorHex = result.accentColorHex ?: "#007AFF",
                     )
             // The server's details replace a stale local copy (a revoked copy joined again) and become the merge baseline.
+            // The invite reply has no shape; the copy keeps its own until the first pull (a trip's layout; :591-595).
             val metadata =
                 SyncedListMetadata(
                     name = result.listName ?: local.name,
                     emoji = result.listEmoji ?: local.emoji,
                     accentColorHex = result.accentColorHex ?: local.accentColorHex,
                     budget = result.budget,
-                )
+                ).adoptingStructure(SyncedListMetadata.from(local))
             val role = ShareRole.fromRaw(result.role)?.takeIf { it != ShareRole.REVOKED } ?: ShareRole.EDITOR
             openChannel(activateSharedCopy(local, role, result.ownerId, metadata))
             listId
         }
 
-    /** A member leaves: the feed records it first, then the local copy goes (it's the owner's list). */
+    /**
+     * A member leaves: the feed records it first, then the local copy goes (it's the owner's list). Leaving a trip leaves the
+     * whole tree: memberships exist only on its root (ServicesSharedListSyncEngine.swift:605-627).
+     */
     public suspend fun leaveList(listId: UUID): Unit =
         withLease {
-            requireList(listId)
-            backend.leaveSharedList(listId, cachedDisplayName)
-            requireList(listId)
-            forgetList(listId)
-            store.deleteList(listId, accountScope)
+            val root = channelRoot(requireList(listId))
+            val tree = unitLists(root)
+            backend.leaveSharedList(root.id, cachedDisplayName)
+            requireList(root.id)
+            for (member in tree.reversed()) {
+                forgetList(member.id)
+                treeOf.remove(member.id)
+            }
+            store.deleteSubtree(tree.reversed().map { it.id }, root.copyScope)
         }
 
     /**
@@ -785,32 +1334,46 @@ public class SharedListSyncEngine(
      * can't collide with the server's rows. If the server step fails nothing
      * changes locally and it can simply be retried. Returns the new id.
      */
-    public suspend fun stopSharing(listId: UUID): UUID =
-        withLease {
-            requireList(listId)
-            try {
-                backend.unshareList(listId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                throw SharedListError.StopSharingFailed()
-            }
-            val list = requireList(listId)
-            forgetList(listId)
-            val detached =
-                list.copy(
-                    id = UUID.randomUUID(),
-                    isSharedRemotely = false,
-                    sharedAccountScope = null,
-                    shareRole = null,
-                    shareOwnerId = null,
-                )
-            // Recorded first, so a screen that sees the old id go knows where the list went.
-            rekeyedLists[listId] = detached.id
-            // Its items get new ids too, and keep their photos and the list's recipes.
-            store.rekeyList(listId, list.copyScope, detached)
-            detached.id
+    public suspend fun stopSharing(listId: UUID): UUID = withLease { stopSharingTree(listId)[listId] }
+
+    /**
+     * Stop Sharing, as a whole tree (M5 §4.7; ServicesSharedListSyncEngine.swift:629-668): one DELETE of the root's
+     * memberships cuts the tree; then every list of it is forgotten, detached and given new ids (it and its items), its
+     * shape kept under the new ids, in one transaction. Returns old → new.
+     */
+    private suspend fun stopSharingTree(listId: UUID): TripTreeEdits.Reidentified {
+        val root = channelRoot(requireList(listId))
+        val tree = unitLists(root)
+        try {
+            backend.unshareList(root.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            throw SharedListError.StopSharingFailed()
         }
+        requireList(root.id)
+        val detached = tree.mapNotNull { store.list(it.id, accountScope) }
+        for (member in detached) {
+            forgetList(member.id)
+            treeOf.remove(member.id)
+            listDeleteQueue.remove(Ids.wire(member.id))
+        }
+        val result =
+            rowsTurn {
+                val personal =
+                    detached.map { it.copy(isSharedRemotely = false, sharedAccountScope = null, shareRole = null, shareOwnerId = null) }
+                val itemIds = detached.associate { it.id to store.items(it.id, it.copyScope).map(ListItem::id) }
+                // The detached personal copies must not collide with the server's rows; a tree keeps its shape under the new ids.
+                val renamed = TripTreeEdits.reidentify(personal, { itemIds[it].orEmpty() })
+                // Recorded first, so a screen that sees the old id go knows where the list went.
+                for ((old, new) in detached.zip(renamed.lists)) rekeyedLists[old.id] = new.id
+                // Items keep their photos and the lists their recipes.
+                store.rekeyTree(root.copyScope, detached.map { it.id }.zip(renamed.lists), renamed.ids)
+                renamed
+            }
+        queueWriter.request()
+        return result
+    }
 
     /**
      * The id a list took when it stopped sharing on this device ([stopSharing]), or null. iOS gives the same model new
@@ -828,14 +1391,21 @@ public class SharedListSyncEngine(
     public suspend fun deleteList(listId: UUID) {
         val list = store.list(listId, accountScope) ?: throw CancellationException("The list is gone")
         if (!list.isSharedRemotely) throw SharedListError.NotConfigured()
+        // A stop of a shared trip on this device is deleted as a stop (owner only), not as the trip (:678-687).
+        if (channelRoot(list).id != list.id) return deleteStop(listId)
+        val tree = unitLists(list)
         when (list.shareRole) {
             ShareRole.REVOKED -> {
-                forgetList(listId)
-                store.deleteList(listId, list.copyScope)
+                for (member in tree.reversed()) {
+                    forgetList(member.id)
+                    treeOf.remove(member.id)
+                }
+                store.deleteSubtree(tree.reversed().map { it.id }, list.copyScope)
             }
             ShareRole.OWNER -> {
-                val detachedId = stopSharing(listId)
-                // Don't leave a memberless row behind on the server.
+                val detached = withLease { stopSharingTree(listId) }
+                // Don't leave a memberless row behind on the server; for a trip the server deletes every stop and their plans
+                // too (M5 §4.7).
                 try {
                     backend.softDeleteList(listId)
                 } catch (e: CancellationException) {
@@ -843,7 +1413,7 @@ public class SharedListSyncEngine(
                 } catch (_: Exception) {
                     // Nobody can reach it any more; it only costs storage.
                 }
-                store.deleteList(detachedId, accountScope)
+                store.deleteSubtree(tree.reversed().map { detached[it.id] }, accountScope)
             }
             else -> leaveList(listId)
         }
@@ -854,10 +1424,10 @@ public class SharedListSyncEngine(
         listId: UUID,
     ): Unit =
         withLease {
+            val rootId = channelRoot(requireList(listId)).id // memberships are the trip's root's
+            backend.removeMember(rootId, member.userId)
             requireList(listId)
-            backend.removeMember(listId, member.userId)
-            requireList(listId)
-            refreshMembersQuietly(listId)
+            refreshMembersQuietly(rootId)
         }
 
     public suspend fun updateRole(
@@ -866,10 +1436,10 @@ public class SharedListSyncEngine(
         listId: UUID,
     ): Unit =
         withLease {
+            val rootId = channelRoot(requireList(listId)).id // memberships are the trip's root's
+            backend.updateMemberRole(rootId, member.userId, role.raw)
             requireList(listId)
-            backend.updateMemberRole(listId, member.userId, role.raw)
-            requireList(listId)
-            refreshMembersQuietly(listId)
+            refreshMembersQuietly(rootId)
         }
 
     /**
@@ -921,21 +1491,54 @@ public class SharedListSyncEngine(
      * with [unsubscribe]; the channel stays open until the last presenter leaves.
      */
     public fun subscribe(list: ClearList) {
-        subscriberCounts.add(list.id)
-        openChannel(list)
+        // Presenters are counted by tree (M5 §4.5; ServicesSharedListSyncEngine.swift:310-320): a stop's screen holds its trip's
+        // channel.
+        val candidate = list.rootListId?.takeIf { list.isSharedRemotely } ?: list.id
+        presenterRoots[list.id] = candidate
+        subscriberCounts.add(candidate)
+        if (candidate == list.id) {
+            openChannel(list)
+            return
+        }
+        launch {
+            val root = channelRoot(list)
+            if (root.id != candidate) {
+                // Its trip isn't a synced copy here (an orphaned stop): the stop holds its own channel.
+                subscriberCounts.remove(candidate)
+                presenterRoots[list.id] = root.id
+                subscriberCounts.add(root.id)
+            }
+            openChannel(root)
+        }
     }
 
     public fun unsubscribe(listId: UUID) {
-        if (subscriberCounts.remove(listId)) closeChannel(listId)
+        val rootId = presenterRoots[listId] ?: treeOf[listId] ?: listId
+        if (subscriberCounts.remove(rootId)) closeChannel(rootId)
     }
+
+    /**
+     * The list whose channel, members, presence and feed a list's screen reads: for a stop of a shared trip that's on this
+     * device, the trip's root; otherwise the list itself (ServicesSharedListSyncEngine.swift:330-336).
+     */
+    internal suspend fun channelRoot(list: ClearList): ClearList {
+        val rootId = list.rootListId
+        if (!list.isSharedRemotely || rootId == null) return list
+        val root = store.list(rootId, accountScope) ?: return list
+        return if (root.isSharedRemotely && root.parentListId == null) root else list
+    }
+
+    /** [channelRoot]'s id: read [members], [onlineUserIds], [shoppers] and [activity] with it. */
+    public suspend fun channelRootId(listId: UUID): UUID = store.list(listId, accountScope)?.let { channelRoot(it).id } ?: listId
 
     /** Nothing opens while an account deletion is pending, at start-up too (iOS `openChannel`'s guard, :297). */
     private fun openChannel(list: ClearList) {
         if (!auth.isAuthenticated || auth.hasPendingAccountDeletion || !syncs(list) || list.shareRole == ShareRole.REVOKED) return
         val listId = list.id
         if (sharedListIds.add(listId)) launch { seedMissingBaselines(list) }
+        if (treeOf[listId] == null) treeOf[listId] = listId
         if (listId in subscribedLists) {
-            launch { reconcile(listId) }
+            launch { reconcileUnit(listId) }
             return
         }
         val realtime = realtime ?: return
@@ -948,9 +1551,19 @@ public class SharedListSyncEngine(
                 shoppersByList.value = shoppersByList.value + (listId to CoopChannel.shoppers(members, myUserId))
             }
         }
-        realtime.join(channel, CoopChannel.bindings(listId), myUserId, presencePayload(listId))
+        // A join after a rebind owes the tree a pull (M5 §4.5): events during the switch are only in a pull.
+        channel.onJoined = {
+            if (configuredLease == auth.accountLease && !auth.hasPendingAccountDeletion && treeCatchUps.joined(listId)) {
+                launch { reconcileUnit(listId) }
+            }
+        }
+        // One channel per tree (M5 §4.5): a plain list keeps the single-list bindings; a trip, even without stops, binds the
+        // tree so its first stop arrives live.
+        val bindings = treeBindings(list)
+        boundTreeBindings[listId] = bindings
+        realtime.join(channel, bindings, myUserId, presencePayload(listId))
         launch {
-            reconcile(listId)
+            reconcileUnit(listId)
             refreshMembersQuietly(listId)
             refreshActivity(listId)
             flushQueues()
@@ -962,7 +1575,51 @@ public class SharedListSyncEngine(
         realtime?.leave(CoopChannel.topic(listId))
         online.value = online.value - listId
         shoppersByList.value = shoppersByList.value - listId
+        boundTreeBindings.remove(listId)
+        treeCatchUps.forget(listId)
     }
+
+    /**
+     * A unit's channel bindings: its live lists, as a tree when the root is one ([isTreeRoot]; ServicesSharedListSyncEngine.swift:410-413).
+     * The live lists are the synced copies [treeOf] files under the root (iOS reads them from the store; [treeOf] holds the
+     * same lists, kept with every adopt, upload, remove and detach), so a join is built without a database read.
+     */
+    private fun treeBindings(root: ClearList): List<RealtimePostgresBinding> =
+        TripTreeSync.bindings(root.id, liveTreeIdsNow(root.id), isTreeRoot(root))
+
+    /** The live (not revoked) lists [treeOf] files under [rootId], root first. */
+    private fun liveTreeIdsNow(rootId: UUID): List<UUID> =
+        listOf(rootId) + treeOf.filter { it.value == rootId && it.key != rootId && it.key in sharedListIds }.keys.sortedBy { it.toString() }
+
+    /**
+     * When a joined channel's bindings changed (a stop created, adopted, uploaded or removed; a list turned into a trip or
+     * back), joins it again with the new bindings, keeping its presenters, and owes it a tree pull once the join is
+     * acknowledged ([TreeCatchUps]: a re-join isn't a reconnect, so the client reports nothing missed). A repeated join
+     * supersedes the old one, so the socket stays up (ServicesSharedListSyncEngine.swift:415-428).
+     */
+    private suspend fun rebindTreeChannelIfNeeded(rootId: UUID) {
+        if (rootId !in subscribedLists) return
+        val realtime = realtime ?: return
+        val root = store.list(rootId, accountScope) ?: return
+        val wanted = treeBindings(root)
+        if (!TripTreeSync.needsRebind(boundTreeBindings[rootId], wanted)) return
+        boundTreeBindings[rootId] = wanted
+        treeCatchUps.rebound(rootId)
+        realtime.join(realtime.channel(CoopChannel.topic(rootId)), wanted, myUserId, presencePayload(rootId))
+    }
+
+    // Tree generations (finding 4: a pull older than what the device knows; ServicesSharedListSyncEngine.swift:430-447)
+
+    /** Marks the start of a tree pull's fetch; returns the generation to compare events with. */
+    private fun beginTreePull(): Int = treeGeneration++
+
+    /** [listId] was confirmed, adopted, added, removed or detached now. */
+    private fun noteTreeEvent(listId: UUID) {
+        treeEvents[listId] = treeGeneration
+    }
+
+    /** The lists with an event after a pull that began at [started]. */
+    private fun treeChanges(started: Int): Set<UUID> = treeEvents.filterValues { it > started }.keys
 
     /** Shopping mode on a shared list shows "<name> is shopping now" to everyone else on it. */
     public fun setShopping(
@@ -977,32 +1634,47 @@ public class SharedListSyncEngine(
 
     private fun presencePayload(listId: UUID) = CoopChannel.presencePayload(myName, listId in shoppingListIds, myUserId)
 
-    /** One streamed row change (API_CONTRACT §4.3). Never advances the pull cursor: only a completed pull may. */
+    /**
+     * One streamed row change (API_CONTRACT §4.3). Never advances the pull cursor: only a completed pull may. [listId] is the
+     * channel's list: a tree's root, whose one channel carries every list of the tree. Events are routed by row (M5 §4.5,
+     * [TripTreeSync.route]; ServicesSharedListSyncEngine.swift:1296-1353).
+     */
     internal suspend fun handleRemoteChange(
         change: RealtimePostgresChange,
         listId: UUID,
     ) {
-        when (change.table) {
-            "list_items" -> {
+        when (val route = TripTreeSync.route(change.table, change.record, listId) { treeOf[it] }) {
+            is TreeRoute.Item -> {
                 val remote = decodeRecord(change.record, RemoteListItem.serializer()) ?: return
                 if (isMine(remote.lastModifiedBy)) return
-                val list = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
+                val list = store.list(route.listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
                 applyRemoteItem(remote, list, pulse = true)
             }
-            "grocery_lists" -> {
+            TreeRoute.TreeList -> {
+                // A stop's row (created, edited, moved or deleted): the tree plan of that one row.
+                val remote = decodeRecord(change.record, RemoteList.serializer()) ?: return
+                if (isMine(remote.lastModifiedBy)) return
+                val root = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
+                val plan = applyTreePlan(listOf(remote), root, complete = false)
+                // A new stop's plans: their events were filtered out until the rebind (finding 5).
+                for (created in TripTreeSync.itemPulls(plan, complete = false)) launch { pullItems(created) }
+            }
+            TreeRoute.Drop -> Unit
+            TreeRoute.Root -> {
                 val remote = decodeRecord(change.record, RemoteList.serializer()) ?: return
                 // Our own echo, always: a later local edit must never be rebased onto it.
                 if (isMine(remote.lastModifiedBy)) return
                 val list = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
                 applyRemoteList(remote, list)
+                rebindTreeChannelIfNeeded(listId) // the list may have become a trip, or stopped being one
             }
-            "list_activity" -> {
+            TreeRoute.Activity -> {
                 val row = decodeRecord(change.record, ListActivityRow.serializer()) ?: return
                 val entry = ActivityEntry.from(row) ?: return
                 val feed = listOf(entry) + activityByList.value[listId].orEmpty()
                 activityByList.value = activityByList.value + (listId to feed.take(ActivityEntry.FEED_LIMIT))
             }
-            "list_shares" -> {
+            TreeRoute.Shares -> {
                 // A DELETE carries only the key and reaches every list's channel: react only to this list's rows.
                 if (change.kind == RealtimePostgresChange.Kind.DELETE) {
                     val rowId = (change.oldRecord["id"] as? JsonPrimitive)?.contentOrNull?.lowercase() ?: return
@@ -1042,7 +1714,8 @@ public class SharedListSyncEngine(
                 importRemoteSharedLists()
                 if (!isCurrentOperation()) return@withContext
                 rebuildSharedListCache()
-                for (listId in sharedListIds.toList()) reconcile(listId)
+                // A tree is reconciled once, through its root (M5 §4.1).
+                for (rootId in sharedRootIds.toList()) reconcileUnit(rootId)
             }
         }
     }
@@ -1069,7 +1742,8 @@ public class SharedListSyncEngine(
             val role = ShareRole.fromRaw(share.role) ?: ShareRole.EDITOR
             val existing = store.list(listId, accountScope)
             if (existing != null && existing.shareRole != ShareRole.REVOKED) {
-                if (existing.isSharedRemotely) setShareRole(role, existing)
+                // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7).
+                if (existing.isSharedRemotely) setTreeShareRole(role, existing)
                 continue
             }
             val remote =
@@ -1116,21 +1790,13 @@ public class SharedListSyncEngine(
         ownerId: String?,
         metadata: SyncedListMetadata,
     ): ClearList {
-        val activated =
-            metadata
-                .applyTo(
-                    list.copy(
-                        isSharedRemotely = true,
-                        sharedAccountScope = accountScope,
-                        shareRole = role,
-                        shareOwnerId = ownerId,
-                        isArchived = false,
-                        archiveReason = null,
-                    ),
-                ).fitServerBounds()
+        val (withRole, change) = TripTreeSync.setRole(role, list.copy(isSharedRemotely = true, sharedAccountScope = accountScope))
+        val activated = showActivatedCopy(metadata.applyTo(withRole.copy(shareOwnerId = ownerId))).fitServerBounds()
+        if (change == TripTreeSync.RoleChange.DEMOTED) resetSyncState(list.id)
         store.saveList(activated)
         listMetadataJournal.adopt(SyncedListMetadata.from(activated), activated.id)
         sharedListIds += activated.id
+        if (treeOf[activated.id] == null) treeOf[activated.id] = activated.id
         seedMissingBaselines(activated)
         pullCursor.restart(activated.id)
         persistQueues()
@@ -1147,40 +1813,68 @@ public class SharedListSyncEngine(
         list: ClearList,
     ): ClearList {
         if (list.shareRole == role) return list
-        val couldEdit = list.shareRole != null && !list.isSharedViewer
-        // Only the role changes: whatever a screen wrote since [list] was read stays.
-        val updated = rowsTurn { store.updateList(list.id, accountScope) { it.copy(shareRole = role) } } ?: return list
-        if (couldEdit && updated.isSharedViewer) resetSyncState(list.id)
-        if (!couldEdit && !updated.isSharedViewer && list.id in sharedListIds) seedMissingBaselines(updated)
+        // Only the role changes: whatever a screen wrote since [list] was read stays (`TripTreeSync.setRole`, :1608-1612).
+        var change = TripTreeSync.RoleChange.NONE
+        val updated =
+            rowsTurn {
+                store.updateList(list.id, accountScope) { current -> TripTreeSync.setRole(role, current).also { change = it.second }.first }
+            } ?: return list
+        if (change == TripTreeSync.RoleChange.DEMOTED) resetSyncState(list.id)
+        if (change == TripTreeSync.RoleChange.PROMOTED && list.id in sharedListIds) seedMissingBaselines(updated)
         return updated
     }
 
+    /** A role on a trip's root is the role on every stop (memberships exist only on the root, M5 §4.7; :1614-1617). */
+    private suspend fun setTreeShareRole(
+        role: ShareRole,
+        root: ClearList,
+    ) {
+        for (list in TripTreeSync.roleTargets(root, unitLists(root))) setShareRole(role, list)
+    }
+
     /**
-     * A delta pull (a full one on the first run), then a push of local rows the
-     * server has never seen. Every page arrives before anything is applied, and
-     * the cursor only moves to a server time this pull received.
+     * The list's row (its metadata; revocation, as RLS hides the row once access ends), then its items ([pullItems]): a
+     * delta pull (a full one on the first run), then a push of local rows the server has never seen
+     * (ServicesSharedListSyncEngine.swift:1619-1643). A tree's root is pulled as a tree by [reconcileUnit].
      */
     public suspend fun reconcile(listId: UUID) {
         if (!isCurrentOperation() || !auth.isAuthenticated) return
         val list = store.list(listId, accountScope) ?: return
         if (!syncs(list)) return
+        val pulled =
+            try {
+                // The list row first: RLS hides it once access ends.
+                val remoteList = backend.fetchRemoteList(listId)
+                val current = availableList(listId) ?: return
+                if (remoteList != null) {
+                    applyRemoteList(remoteList, current)
+                } else if (current.shareRole != ShareRole.OWNER) {
+                    handleRevocation(listId)
+                    return
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false // Offline: realtime, reconnect or the next foreground retries.
+            }
+        if (pulled) pullItems(listId)
+    }
+
+    /**
+     * One list's item delta pull (a full one on the first run), then a push of local rows the server has never seen. Every
+     * page arrives before anything is applied, and the cursor only moves to a server time this pull received
+     * (ServicesSharedListSyncEngine.swift:1800-1848).
+     */
+    internal suspend fun pullItems(listId: UUID) {
+        if (!isCurrentOperation() || !auth.isAuthenticated) return
+        var current = availableList(listId) ?: return
+        // A tombstoned list revoked this copy: its items stay as they are in the archive.
+        if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return
         val cursor = pullCursor
         val lastSync = cursor.lastSync(listId)
         val since = cursor.pullStart(listId)
         try {
-            // The list row first: RLS hides it once access ends.
-            val remoteList = backend.fetchRemoteList(listId)
-            var current = availableList(listId) ?: return
-            if (remoteList != null) {
-                applyRemoteList(remoteList, current)
-            } else if (current.shareRole != ShareRole.OWNER) {
-                handleRevocation(listId)
-                return
-            }
-            current = availableList(listId) ?: return
-            // A tombstoned list revoked this copy: its items stay as they are in the archive.
-            if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return
-
             val remoteItems = backend.fetchRemoteListItems(listId, since)
             current = availableList(listId) ?: return
             if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return
@@ -1210,6 +1904,207 @@ public class SharedListSyncEngine(
         } catch (_: Exception) {
             // Offline: realtime, reconnect or the next foreground retries.
         }
+    }
+
+    /**
+     * A tree's root pulls its whole tree; any other list (an orphaned stop too) pulls alone
+     * (ServicesSharedListSyncEngine.swift:1499-1510).
+     */
+    internal suspend fun reconcileUnit(listId: UUID) {
+        if (store.list(listId, accountScope)?.let(::isTreeRoot) == true) {
+            reconcileTree(listId)
+            return
+        }
+        reconcile(listId)
+        // A fresh join learns that the list is a trip from its first pull (the invite carries no layout).
+        if (store.list(listId, accountScope)?.let(::isTreeRoot) == true) reconcileTree(listId)
+        if (!isCurrentOperation()) return
+        rebindTreeChannelIfNeeded(listId) // a list that stopped being a trip binds as a plain list again
+    }
+
+    /**
+     * A tree's pull (M5 §4.4; ServicesSharedListSyncEngine.swift:1645-1684): the root's row (revocation, metadata), then
+     * every row below it, whose plan creates, updates, removes, detaches and uploads stops; then each live list's items,
+     * root first.
+     */
+    internal suspend fun reconcileTree(rootId: UUID) {
+        if (!isCurrentOperation() || !auth.isAuthenticated) return
+        availableList(rootId) ?: return
+        val pulled =
+            try {
+                val remoteRoot = backend.fetchRemoteList(rootId)
+                var root = availableList(rootId) ?: return
+                if (remoteRoot != null) {
+                    applyRemoteList(remoteRoot, root)
+                } else if (root.shareRole != ShareRole.OWNER) {
+                    handleRevocation(rootId)
+                    return
+                }
+                root = availableList(rootId) ?: return
+                if (root.shareRole == ShareRole.REVOKED || rootId !in sharedListIds) return
+                // Owner: personal lists that arrived under this shared root (finding 3) are fetched with the tree.
+                val isOwner = root.shareRole == ShareRole.OWNER
+                val candidates = if (isOwner) readoptCandidates(rootId) else emptyList()
+                val started = beginTreePull()
+                val fetched = backend.fetchTree(rootId, unitLists(root).map { it.id } + candidates.map { it.id })
+                root = availableList(rootId) ?: return
+                if (root.shareRole == ShareRole.REVOKED || rootId !in sharedListIds) return
+                // Only those the fetch asked about (one that arrived meanwhile waits for the next pull).
+                val asked = candidates.mapTo(HashSet()) { it.id }
+                if (isOwner) readopt(readoptCandidates(rootId).filter { it.id in asked }, fetched.rows, root)
+                val plan = applyTreePlan(fetched.rows, root, fetched.complete, started)
+                if (plan.upload.isNotEmpty()) uploadTreeLists(plan.upload, rootId)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false // A network failure stops here: realtime, reconnect and foreground retry.
+            }
+        if (!pulled) return
+        for (id in liveTreeIds(rootId)) {
+            if (!isCurrentOperation()) return
+            pullItems(id)
+        }
+    }
+
+    /**
+     * Applies a tree pull's plan ([TripTreeSync.plan]) and returns it (its upload is the caller's: owner, complete pulls).
+     * [started] is the generation the pull's fetch began at (null for a realtime row): lists with an event after it are
+     * newer than the snapshot (ServicesSharedListSyncEngine.swift:1686-1720).
+     */
+    private suspend fun applyTreePlan(
+        rows: List<RemoteList>,
+        root: ClearList,
+        complete: Boolean,
+        started: Int? = null,
+    ): TreePlan {
+        val rootId = root.id
+        val plan =
+            TripTreeSync.plan(
+                rootId,
+                rows,
+                unitLists(root),
+                listMetadataJournal::hasServerBaseline,
+                isOwner = root.shareRole == ShareRole.OWNER,
+                complete = complete,
+                changedDuringPull = started?.let(::treeChanges) ?: emptySet(),
+            )
+        if (plan.isEmpty) return plan
+        // Deletion wins (§4.8): a removed stop's unsent edits and queued item edits go with it.
+        for (id in plan.remove) deleteLocalList(id)
+        for (id in plan.detach) {
+            val list = store.list(id, accountScope) ?: continue
+            forgetList(id)
+            treeOf.remove(id)
+            listDeleteQueue.remove(Ids.wire(id))
+            noteTreeEvent(id)
+            detachLocally(listOf(list))
+        }
+        for (remote in plan.create) adopt(remote, null, root)
+        for ((localId, remote) in plan.update) {
+            val list = store.list(localId, accountScope) ?: continue
+            when (TripTreeSync.updateAction(list, root, localId in sharedListIds)) {
+                TreeUpdateAction.ADOPT -> adopt(remote, list, root)
+                TreeUpdateAction.MERGE -> applyRemoteList(remote, list)
+            }
+        }
+        persistQueues()
+        rebindTreeChannelIfNeeded(rootId)
+        return plan
+    }
+
+    /**
+     * A stop of the tree this device doesn't sync yet (§4.4 create), or a copy taken anew ([TripTreeSync.adoptRemote]): the
+     * server's copy is its baseline, and its items come with its first (full) pull (ServicesSharedListSyncEngine.swift:1722-1736).
+     */
+    private suspend fun adopt(
+        remote: RemoteList,
+        existing: ClearList?,
+        root: ClearList,
+    ) {
+        val id = Ids.parse(remote.id.lowercase()) ?: return
+        val list =
+            rowsTurn {
+                TripTreeSync.adoptRemote(remote, existing ?: store.list(id, accountScope), root)?.also { store.saveList(it) }
+            } ?: return
+        listMetadataJournal.adopt(SyncedListMetadata.from(list), id)
+        sharedListIds += id
+        treeOf[id] = root.id
+        pendingTreeUploads -= Ids.wire(id)
+        noteTreeEvent(id)
+        seedMissingBaselines(list)
+        pullCursor.restart(id)
+    }
+
+    /**
+     * Deletes a stop the tree plan removed: no server writes (the server already has it) and no item tombstones
+     * (ServicesSharedListSyncEngine.swift:1738-1747).
+     */
+    private suspend fun deleteLocalList(id: UUID) {
+        val list = store.list(id, accountScope) ?: return
+        forgetList(id)
+        treeOf.remove(id)
+        listDeleteQueue.remove(Ids.wire(id))
+        noteTreeEvent(id)
+        store.deleteList(id, list.copyScope)
+    }
+
+    /** Personal lists of this account under [rootId] (a shared trip this device owns) that arrived after the share (:1749-1756). */
+    private suspend fun readoptCandidates(rootId: UUID): List<ClearList> =
+        TripTreeSync.readoptCandidates(rootId, store.listsInTree(rootId, accountScope).filter { !it.isSharedRemotely }, accountScope)
+
+    /**
+     * The candidates join the shared tree ([TripTreeSync.readopt]): new ids for those the pull shows tombstoned, the root's
+     * sharing, and this device's intent, so the pull's upload sends them whatever their rows say (:1758-1773).
+     */
+    private suspend fun readopt(
+        candidates: List<ClearList>,
+        rows: List<RemoteList>,
+        root: ClearList,
+    ) {
+        if (candidates.isEmpty()) return
+        val ids = candidates.mapTo(HashSet()) { it.id }
+        val tombstoned = rows.filter { it.deletedAt != null }.mapNotNullTo(HashSet()) { Ids.parse(it.id.lowercase()) }.intersect(ids)
+        val readopted =
+            rowsTurn {
+                val itemIds = candidates.associate { it.id to store.items(it.id, it.copyScope).map(ListItem::id) }
+                val result = TripTreeSync.readopt(candidates, tombstoned, root) { itemIds[it].orEmpty() }
+                val (renamed, kept) = result.lists.partition { (old, list) -> old != list.id }
+                if (renamed.isNotEmpty()) store.rekeyTree(accountScope, renamed, result.ids)
+                store.saveLists(kept.map { it.second })
+                result
+            }
+        for ((_, list) in readopted.lists) {
+            treeOf[list.id] = root.id
+            pendingTreeUploads += Ids.wire(list.id)
+        }
+        persistQueues()
+    }
+
+    /** Whether [list] is pulled as a tree: a top-level trip, or a top-level list with synced children (:1775-1778). */
+    private fun isTreeRoot(list: ClearList): Boolean =
+        list.parentListId == null && (list.isItinerary || treeOf.any { it.value == list.id && it.key != list.id })
+
+    /**
+     * This account's synced copies of [rootId]'s tree on this device ([TripTreeSync.unit]): the root first (when it's here),
+     * then its stops by depth, then those whose parent isn't here. Revoked copies included (:1780-1787).
+     */
+    private suspend fun treeLists(rootId: UUID): List<ClearList> =
+        TripTreeSync.unit(
+            rootId,
+            store.listsInTree(rootId, accountScope).filter {
+                it.isSharedRemotely &&
+                    it.sharedAccountScope == accountScope
+            },
+        )
+
+    /** A lifecycle unit's lists: [root] and its synced stops by depth (just [root] outside a tree; :1789-1792). */
+    private suspend fun unitLists(root: ClearList): List<ClearList> = listOf(root) + treeLists(root.id).filter { it.id != root.id }
+
+    /** The live (not revoked) list ids of a unit, root first: what its channel binds and pulls (:1794-1798). */
+    private suspend fun liveTreeIds(rootId: UUID): List<UUID> {
+        val root = store.list(rootId, accountScope) ?: return listOf(rootId)
+        return listOf(rootId) + unitLists(root).drop(1).filter { it.shareRole != ShareRole.REVOKED }.map { it.id }
     }
 
     /** The list as it is now, after a suspension: still this account's live shared copy (iOS `requireAvailableList`). */
@@ -1290,20 +2185,47 @@ public class SharedListSyncEngine(
         rowsTurn {
             val current = store.list(list.id, accountScope)?.takeIf { syncs(it) } ?: return@rowsTurn
             if (remote.deletedAt != null) {
-                if (current.shareRole != ShareRole.OWNER) handleRevocation(current.id)
+                if (current.shareRole != ShareRole.OWNER) handleRevocation(treeOf[current.id] ?: current.id)
                 return@rowsTurn
             }
-            val merged = listMetadataJournal.receive(SyncedListMetadata.from(remote), SyncedListMetadata.from(current), current.id)
+            val incoming = SyncedListMetadata.from(remote)
+            // Only the owner shapes a tree (M5 §4.8; :1450-1465): anyone else's copy takes the server's shape, always.
+            val local =
+                SyncedListMetadata.from(current).let {
+                    if (current.shareRole !=
+                        ShareRole.OWNER
+                    ) {
+                        it.adoptingStructure(incoming)
+                    } else {
+                        it
+                    }
+                }
+            val merged = listMetadataJournal.receive(incoming, local, current.id)
             // is_pinned and is_archived are personal: never applied from the server.
-            store.saveList(merged.applyTo(current))
+            var applied = merged.applyTo(current)
+            if (applied.parentListId != current.parentListId) {
+                // Filed when it joined a trip, an everyday list again when it left one.
+                applied = TripTreeSync.refile(applied, wasStop = current.isStop)
+                treeOf[current.id] = applied.rootListId?.takeIf { it in sharedListIds } ?: current.id
+            }
+            store.saveList(applied)
             queueWriter.request()
         }
 
-    /** Access ended (removed, or the share torn down): keep the offline data as an archived, read-only copy. */
+    /**
+     * Access ended (removed, or the share torn down): keep the offline data as an archived, read-only copy. [listId] is a
+     * unit's root: a trip's revocation reaches every stop, which stay filed under it (M5 §4.7; :1467-1476).
+     */
     internal suspend fun handleRevocation(listId: UUID): Unit =
         rowsTurn {
-            forgetList(listId)
-            store.list(listId, accountScope)?.let { store.saveList(it.copy(shareRole = ShareRole.REVOKED, isArchived = true)) }
+            val root = store.list(listId, accountScope)
+            if (root == null) {
+                forgetList(listId)
+                return@rowsTurn
+            }
+            val tree = unitLists(root)
+            for (list in tree) forgetList(list.id)
+            store.saveLists(TripTreeSync.revoke(tree.mapNotNull { store.list(it.id, accountScope) }))
         }
 
     /** Stops syncing a list entirely and drops every piece of its sync state. */
@@ -1315,6 +2237,7 @@ public class SharedListSyncEngine(
         membersByList.value = membersByList.value - listId
         resetSyncState(listId)
         pullCursor.forget(listId)
+        pendingTreeUploads -= Ids.wire(listId)
     }
 
     // Offline queues
@@ -1380,6 +2303,9 @@ public class SharedListSyncEngine(
      * couldn't be fetched, so the share sheet can offer a retry.
      */
     public suspend fun refreshMembers(listId: UUID) {
+        // A stop's members are its trip's (memberships exist only on the root): never read a stop's own (:1876-1877).
+        @Suppress("NAME_SHADOWING")
+        val listId = treeOf[listId] ?: listId
         if (!isCurrentOperation() || !auth.isAuthenticated) return
         val fetched = backend.fetchListMembers(listId)
         if (!isCurrentOperation()) return
@@ -1390,17 +2316,21 @@ public class SharedListSyncEngine(
         val own = fetched.firstOrNull { it.userId.lowercase() == me }
         if (own != null) {
             val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
-            if (role != null && role != list.shareRole) setShareRole(role, list)
+            if (role != null && role != list.shareRole) setTreeShareRole(role, list)
         } else if (list.shareRole != ShareRole.OWNER) {
             handleRevocation(listId)
         }
     }
 
     public suspend fun refreshActivity(listId: UUID) {
+        // A trip's feed is its root's: every list of its tree (M5 §4.9; :1902-1920).
+        @Suppress("NAME_SHADOWING")
+        val listId = treeOf[listId] ?: listId
         if (!isCurrentOperation() || !auth.isAuthenticated) return
+        val ids = liveTreeIds(listId)
         val rows =
             try {
-                backend.fetchActivity(listId)
+                if (ids.size > 1) backend.fetchActivity(ids) else backend.fetchActivity(listId)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1431,6 +2361,11 @@ public class SharedListSyncEngine(
         for (key in listMetadataJournal.pending.keys.toList()) {
             if (!isCurrentOperation()) return
             sendListMetadata(UUID.fromString(key))
+        }
+        // Stop deletes before item deletes (M5 §4.6): the server tombstones a deleted stop's plans.
+        for (delete in listDeleteQueue.listDeletes) {
+            if (!isCurrentOperation()) return
+            sendQueuedListDelete(delete)
         }
         for (delete in queuedDeletes.toList()) {
             if (!isCurrentOperation()) return
@@ -1474,6 +2409,8 @@ public class SharedListSyncEngine(
         prefs.putString("$prefix.upserts", SyncJson.encodeToString(ListSerializer(String.serializer()), queuedUpsertItemIds))
         prefs.putString("$prefix.itemJournal", SyncJson.encodeToString(OfflineItemJournal.serializer(), itemJournal))
         prefs.putString("$prefix.listMetadata", SyncJson.encodeToString(ListMetadataJournal.serializer(), listMetadataJournal))
+        prefs.putString("$prefix.listDeletes", SyncJson.encodeToString(ListDeleteQueue.serializer(), listDeleteQueue))
+        prefs.putString("$prefix.treeUploads", SyncJson.encodeToString(ListSerializer(String.serializer()), pendingTreeUploads.sorted()))
     }
 
     /** Restores the queues and puts unsent edits back on the local copies (a crash may have lost the database write). */
@@ -1488,10 +2425,20 @@ public class SharedListSyncEngine(
             for ((key, entry) in metadata.pending) {
                 rowsTurn {
                     val list = store.list(UUID.fromString(key), accountScope)
-                    if (list != null && syncs(list)) store.saveList(entry.fields.applyTo(list))
+                    // The list keeps its own shape: an entry from before M5 has none, and must not flatten a trip another
+                    // device made meanwhile (the next pull brings the server's; :2093-2099).
+                    if (list != null &&
+                        syncs(list)
+                    ) {
+                        store.saveList(entry.fields.adoptingStructure(SyncedListMetadata.from(list)).applyTo(list))
+                    }
                 }
             }
         }
+        decode(prefs.getString("$prefix.listDeletes"), ListDeleteQueue.serializer())?.let { listDeleteQueue = it }
+        // Older stores have no such key: no intents.
+        pendingTreeUploads.clear()
+        decode(prefs.getString("$prefix.treeUploads"), ListSerializer(String.serializer()))?.mapTo(pendingTreeUploads) { it.lowercase() }
         deletes?.let {
             queuedDeletes.clear()
             queuedDeletes += it
@@ -1532,6 +2479,14 @@ public class SharedListSyncEngine(
         val previous = sharedListIds.toSet()
         sharedListIds.clear()
         lists.mapTo(sharedListIds) { it.id }
+        // Trees (M5 §4.1; :2220-2226): a stop whose trip is a synced copy here belongs to the trip's unit; anything else (a
+        // plain list, a trip, an orphaned stop) is its own.
+        treeOf.clear()
+        for (list in lists) {
+            treeOf.putIfAbsent(list.id, list.rootListId?.takeIf { list.parentListId != null && it in sharedListIds } ?: list.id)
+        }
+        sharedRootIds.clear()
+        sharedRootIds += treeOf.values
         for (list in lists) if (list.id !in previous) seedMissingBaselines(list)
     }
 
@@ -1634,6 +2589,12 @@ public class SharedListSyncEngine(
         }
 
     // Test and diagnostic views.
+    internal val pendingListDeletes: List<QueuedListDelete> get() = listDeleteQueue.listDeletes
+    internal val treeUploadIntents: Set<String> get() = pendingTreeUploads
+    internal val treeRoots: Map<UUID, UUID> get() = treeOf
+
+    internal fun boundBindings(rootId: UUID): List<RealtimePostgresBinding>? = boundTreeBindings[rootId]
+
     internal val configuredAccount: AccountLease? get() = configuredLease
     internal val pendingDeletes: List<QueuedDelete> get() = queuedDeletes
     internal val pendingUpserts: List<String> get() = queuedUpsertItemIds
@@ -1641,6 +2602,35 @@ public class SharedListSyncEngine(
     internal val metadataJournal: ListMetadataJournal get() = listMetadataJournal
 
     public companion object {
+        /**
+         * The alerts an edit raises: a tick ("collected", never for a trip's plans: M5 §4.6), an item given to someone else,
+         * or a note on their item (iOS `alerts(in:fields:baseline:me:)`, ServicesSharedListSyncEngine.swift:855-867).
+         */
+        public fun alerts(
+            list: ClearList,
+            fields: SyncedItemFields,
+            baseline: SyncedItemFields?,
+            me: String?,
+        ): List<ListAlertKind> =
+            buildList {
+                if (baseline != null && fields.isChecked && !baseline.isChecked && !list.isTripNode) add(ListAlertKind.COLLECTED)
+                val mine = me?.lowercase()
+                val to = fields.assigneeId
+                if (to != null && to != baseline?.assigneeId && to != mine) add(ListAlertKind.GIVEN)
+                // Blank as Swift's `.whitespacesAndNewlines` has it.
+                val noted = SwiftText.trimmed(fields.notes.orEmpty()).isNotEmpty()
+                if (baseline != null && fields.notes != baseline.notes && to != null && to != mine && noted) add(ListAlertKind.NOTED)
+            }
+
+        /**
+         * An activated copy is un-archived so it shows up, except a stop, which stays filed under its trip (M5 §3.3): it must
+         * never land on Home (iOS `showActivatedCopy`, ServicesSharedListSyncEngine.swift:1597-1603).
+         */
+        public fun showActivatedCopy(list: ClearList): ClearList {
+            val shown = list.copy(isArchived = false, archiveReason = null)
+            return if (shown.isStop) shown.filedUnderTrip() else shown
+        }
+
         internal const val QUEUE_PREFIX: String = "clearlist.coopQueue"
         public val PUSH_DEBOUNCE: Duration = 400.milliseconds
         public val PULSE: Duration = 3.seconds

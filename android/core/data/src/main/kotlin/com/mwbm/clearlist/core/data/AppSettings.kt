@@ -195,6 +195,12 @@ public class AppSetting<T> private constructor(
         /** Analytics' AI tip was closed (ViewsAnalyticsView.swift:65, ViewsComponentsAIHintBanner.swift:22). */
         public val AI_HINT_ANALYTICS_DISMISSED: AppSetting<Boolean> = bool("clearlist.ai.hint.analytics.dismissed", false)
 
+        /**
+         * Settings ▸ Trips ▸ Shift Later Plans: a time change moves later plans of the day that would overlap (holiday plan
+         * M5, design §7; iOS `TripPlanEdits.key`, ServicesTripPlanEdits.swift:16; ViewsSettingsView.swift:33).
+         */
+        public val SHIFT_LATER_PLANS: AppSetting<Boolean> = bool("clearlist.trip.shiftLaterPlans", true)
+
         /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:29, :49, :76). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
 
@@ -218,6 +224,7 @@ public class AppSetting<T> private constructor(
                 DEFAULT_LIST_TYPE,
                 SMART_SUGGESTIONS,
                 CROSS_OUT_GESTURE,
+                SHIFT_LATER_PLANS,
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,

@@ -158,7 +158,8 @@ class PersonalBackupTest {
     /**
      * The whole fingerprint pipeline on fixed rows: JSON (numbers by `Double.toString`), UTF-8, SHA-256 and Base64.
      * `:compat:device` runs this on ART, whose number printing, digest and encoder must agree with the JDK's. A
-     * deliberate change to the rows changes the value (M4: a sole-writer list row gained `event_end_at` and the six `place_*`).
+     * deliberate change to the rows changes the value (M4: a sole-writer list row gained `event_end_at` and the six `place_*`;
+     * M5: a sole-writer item row gained the fourteen plan columns, as nulls).
      */
     @Test
     fun `a fingerprint is the same on every platform`() {
@@ -179,7 +180,7 @@ class PersonalBackupTest {
                 estimatedPrice = 2.675,
                 createdAt = at,
             )
-        assertEquals("zMz7eWg+sIwo1e4piWE2sxWsxLfZXS4F1O5xRJxouAk=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+        assertEquals("aIafJUinvbo/NKTAepivHGBKx7n1hI/EWVg516e0ykQ=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
     }
 
     /**
@@ -295,7 +296,8 @@ class PersonalBackupTest {
             val storedItem = store.item(milk.id)!!
             assertEquals(mine.copy(name = "n".repeat(998), budget = 99_999_999.99), storedList)
             assertEquals(milk.copy(name = "n".repeat(998), quantity = 1.0, estimatedPrice = 0.0), storedItem)
-            assertEquals(listOf(SupabaseRows.list(storedList, "user-a", soleWriter = true)), listsSent)
+            // A backup row is a sole-writer row whose tree structure goes only once set (M5 §4.10, ServicesSupabaseService.swift:37-40).
+            assertEquals(listOf(SupabaseRows.list(storedList, "user-a", soleWriter = true, backup = true)), listsSent)
             assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a", soleWriter = true)), itemsSent)
             // Another account's list isn't taken, so it isn't cut either.
             assertEquals(long, store.lists.getValue(theirs.id).name)

@@ -175,7 +175,9 @@ public object ListSchedule {
         now: Instant = Instant.now(),
         zone: ZoneId = ZoneId.systemDefault(),
     ): Instant? {
-        if (!isRecurring(list) || list.isArchived || !resetsHere(list)) return null
+        // Everyday lists only: a stop (filed under its trip, or restored on an older iPhone) never resets
+        // (ServicesNotificationService.swift:184, M5 design §3.3).
+        if (!isRecurring(list) || !list.isEverydayList || !resetsHere(list)) return null
         return latestResetDate(list, list.lastResetAt ?: list.createdAt, now, zone)
     }
 
@@ -215,7 +217,8 @@ public object ListNotifications {
 
     /** The "list has reset" notice, repeating each cycle; null when the list doesn't recur or is archived. */
     public fun reset(list: ClearList): Pair<Notice, Trigger>? {
-        if (list.isArchived) return null
+        // `isEverydayList`, not `isArchived` alone: a stop never notifies (ServicesNotificationService.swift:52).
+        if (!list.isEverydayList) return null
         val time = ListSchedule.resetTime(list) ?: return null
         return Notice("${list.emoji} ${list.name}", "Your list has reset — time to get everything ready.", list.id) to
             Trigger.Repeating(time)
@@ -231,7 +234,7 @@ public object ListNotifications {
         items: List<ListItem>,
         now: Instant = Instant.now(),
     ): Pair<Notice, Trigger>? {
-        if (!list.reminderEnabled || list.isArchived) return null
+        if (!list.reminderEnabled || !list.isEverydayList) return null // ServicesNotificationService.swift:75
         // Crossed-out items aren't still to tick (ServicesNotificationService.swift:77-79).
         val remaining = items.count { it.isOpen }
         if (items.isEmpty() || remaining == 0) return null
@@ -257,7 +260,8 @@ public object ListNotifications {
         list: ClearList,
         myUserId: String?,
     ): Boolean {
-        if (item.isChecked || item.isCrossedOut || item.dueDate == null || list.isArchived || list.isTemplate) return false
+        // `isEverydayList` (ServicesNotificationService.swift:126): a stop's plans never remind, even restored on an older iPhone.
+        if (item.isChecked || item.isCrossedOut || item.dueDate == null || !list.isEverydayList || list.isTemplate) return false
         if (!list.isSharedRemotely) return true
         return item.assigneeKey == null || (myUserId != null && item.assignedToUserId?.lowercase() == myUserId.lowercase())
     }

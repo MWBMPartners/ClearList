@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AccountLease
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -50,8 +52,9 @@ public object PersonalBackup {
                 val bounded = list.fitServerBounds()
                 // Only the owner writes these rows, so each carries every optional column, null when unset: a value
                 // cleared since the last backup is cleared on the server too, and can't return if the list is shared
-                // (ServicesSupabaseService.swift:34-40).
-                val listRow = SupabaseRows.list(bounded, userId, soleWriter = true)
+                // (ServicesSupabaseService.swift:34-40). The tree's structure goes only once set (`backup`): a device that
+                // hasn't yet received a move into a shared trip must never move the list back out (M5 §4.10).
+                val listRow = SupabaseRows.list(bounded, userId, soleWriter = true, backup = true)
                 // Item order isn't stable across launches; the fingerprint must be.
                 val itemRows =
                     items
@@ -79,11 +82,33 @@ public object PersonalBackup {
         public val items: suspend (List<JsonObject>) -> Unit,
     )
 
-    /** Which lists are backed up: active, not templates, personal, and adopted by this account. */
+    /**
+     * Which top-level lists are backed up: active, not templates, not below a trip, personal, and adopted by this account. A
+     * trip's stops go with it ([backedUp]).
+     */
     public fun isBackedUp(
         list: ClearList,
         scope: String,
-    ): Boolean = !list.isArchived && !list.isTemplate && list.isEligibleForBackup(scope)
+    ): Boolean = !list.isArchived && !list.isTemplate && list.parentListId == null && list.isEligibleForBackup(scope)
+
+    /**
+     * The lists a backup sends, parents first (M5 §4.10; iOS `backedUp`, ServicesSupabaseService.swift:83-94): every eligible
+     * top-level list that isn't archived or a template ([isBackedUp]), each followed by its eligible live stops by depth,
+     * whatever their (filed) archive flag. A stop of an ineligible trip, or an orphan, is never backed up; the list rows go
+     * by depth ([com.mwbm.clearlist.core.sync.SupabaseRows.listBatches]).
+     */
+    public fun backedUp(
+        lists: List<ClearList>,
+        scope: String,
+    ): List<ClearList> {
+        val seen = HashSet<UUID>()
+        return lists
+            .filter { isBackedUp(it, scope) }
+            .flatMap { root ->
+                listOf(root) +
+                    TripTree.descendants(root.id, lists).filter { !it.isTemplate && it.isEligibleForBackup(scope) }
+            }.filter { seen.add(it.id) }
+    }
 
     /**
      * Backs up this account's changed personal lists and remembers what landed (iOS `syncAll`,
@@ -105,13 +130,21 @@ public object PersonalBackup {
             val userId = auth.currentUserId?.lowercase() ?: return@withContext
             // iOS's `Snapshot` cuts the list and its items to the server bounds on the device too, so what's kept here
             // is what the server gets.
+            val all = store.allLists()
             val snapshots =
-                store
-                    .allLists()
-                    .filter { isBackedUp(it, lease.scope) }
+                backedUp(all, lease.scope)
                     .mapNotNull { list ->
                         val (bounded, items) = store.fitToServerBounds(list.id, lease.scope) ?: return@mapNotNull null
-                        if (isBackedUp(bounded, lease.scope)) Snapshot.of(bounded, items, userId) else null
+                        // Still backed up as it's stored now: a top-level list by its own rule, a stop by its trip's.
+                        val eligible =
+                            if (bounded.parentListId ==
+                                null
+                            ) {
+                                isBackedUp(bounded, lease.scope)
+                            } else {
+                                bounded.isEligibleForBackup(lease.scope)
+                            }
+                        if (eligible && !bounded.isTemplate) Snapshot.of(bounded, items, userId) else null
                     }
             val key = ledgerKey(lease.scope)
             val uploaded = readLedger(prefs.getString(key))

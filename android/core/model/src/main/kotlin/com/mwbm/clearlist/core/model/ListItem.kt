@@ -44,6 +44,27 @@ public data class ListItem(
      * Synced on shared lists (`list_items.link`).
      */
     val link: String? = null,
+    /**
+     * When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`). This and the fields below are a
+     * plan's (holiday plan M5; iOS ModelsListItem.swift:48-76; design §1.2): null on every plain list's items.
+     */
+    val startAt: Instant? = null,
+    /** When it ends: null without a start, before it, or more than 7 days after it (`ServerBounds.planTimes`). */
+    val endAt: Instant? = null,
+    /** How long it takes, 1…10 080 minutes; null whenever [endAt] is set. */
+    val durationMinutes: Int? = null,
+    /** The plan's local day, "yyyy-MM-dd" in its stop's zone (the wire string, so both platforms compare one value); null puts it in Ideas. */
+    val dayDate: String? = null,
+    /** The plan's place, raw (iOS `ListItem.place` over six flat fields, ModelsTrip.swift:66-82). */
+    val place: Place? = null,
+    /** A booking reference: one line, at most 200 characters (`ServerBounds.bookingRef`). */
+    val bookingRef: String? = null,
+    /** The cost in minor units (pence, cents), with [currency]; both or neither (`ServerBounds.cost`). */
+    val costMinor: Long? = null,
+    /** ISO 4217 code ("GBP") of [costMinor]. */
+    val currency: String? = null,
+    /** How to get to the next plan ("walk", "drive", "transit"; M6). No UI in M5. */
+    val travelModeToNext: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
     /** The newest widget/watch toggle accepted from each source, by sequence (iOS `extensionToggleSequencesJSON`). Device-only. */
@@ -60,6 +81,15 @@ public data class ListItem(
      * unchecked with a leftover one is crossed out, so not open (ModelsListItem.swift:110-112).
      */
     val isOpen: Boolean get() = !isChecked && crossedOutAt == null
+
+    /** The plan's end: [endAt], else start + duration, else the start (iOS `planEnd`, ModelsTrip.swift:87-93; M6 uses the same rule). */
+    val planEnd: Instant?
+        get() {
+            endAt?.let { return it }
+            val start = startAt ?: return null
+            val minutes = durationMinutes ?: return start
+            return start.plusSeconds(minutes * 60L)
+        }
 
     /**
      * Either way the cross-out is cleared, as the server's `list_items_cross_out` trigger does: a collected item is never

@@ -37,4 +37,20 @@ public data class RemoteListItem(
     /** Crossed out, when and by whom: servers before 20261107130000 send neither (ServicesSupabaseManager.swift:338-340). */
     @SerialName("crossed_out_at") val crossedOutAt: String? = null,
     @SerialName("crossed_out_by") val crossedOutBy: String? = null,
+    // Plan fields: servers before 20261107150000 send none of them (iOS `RemoteListItem`, ServicesSupabaseManager.swift:344-359).
+    // `cost_minor` is a `bigint`, which PostgREST returns as a JSON number.
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+    @SerialName("duration_minutes") val durationMinutes: Int? = null,
+    @SerialName("day_date") val dayDate: String? = null,
+    @SerialName("place_name") val placeName: String? = null,
+    @SerialName("place_address") val placeAddress: String? = null,
+    @SerialName("place_lat") val placeLat: Double? = null,
+    @SerialName("place_lng") val placeLng: Double? = null,
+    @SerialName("place_maps_id") val placeMapsId: String? = null,
+    @SerialName("place_tz") val placeTz: String? = null,
+    @SerialName("booking_ref") val bookingRef: String? = null,
+    @SerialName("cost_minor") val costMinor: Long? = null,
+    val currency: String? = null,
+    @SerialName("travel_mode_to_next") val travelModeToNext: String? = null,
 )

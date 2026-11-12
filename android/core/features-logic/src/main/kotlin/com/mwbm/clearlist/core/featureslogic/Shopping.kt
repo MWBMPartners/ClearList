@@ -318,6 +318,16 @@ public object PermanentListCycle {
             assignedToUserId = item.assignedToUserId,
             // Templates, archives and account copies keep the item's web page (ModelsList.swift:567-568).
             link = item.link,
+            // And a plan's fields (M5: `TripTreeEdits.movePlan`; null on every plain list's items; ModelsList.swift:619-628).
+            startAt = item.startAt,
+            endAt = item.endAt,
+            durationMinutes = item.durationMinutes,
+            dayDate = item.dayDate,
+            place = item.place,
+            bookingRef = item.bookingRef,
+            costMinor = item.costMinor,
+            currency = item.currency,
+            travelModeToNext = item.travelModeToNext,
             createdAt = now,
         )
     }

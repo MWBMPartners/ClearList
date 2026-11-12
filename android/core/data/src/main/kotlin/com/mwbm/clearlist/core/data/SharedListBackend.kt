@@ -9,8 +9,10 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
+import com.mwbm.clearlist.core.network.TreeRows
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.RemoteListShape
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
@@ -25,10 +27,32 @@ public interface SharedListBackend {
         fields: JsonObject,
     ): Boolean
 
+    /** The stored shape when the patch had structure columns (M5 §4.6), else null. */
     public suspend fun patchListMetadataRow(
         listId: UUID,
         fields: JsonObject,
+    ): RemoteListShape?
+
+    /** A trip's tree below its root: every live row and the tombstones of [knownIds], one page (M5 §4.9). */
+    public suspend fun fetchTree(
+        rootId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows
+
+    /** The rows of [ids], live or tombstoned, wherever they live (an upload's check). */
+    public suspend fun fetchListRows(ids: List<UUID>): List<RemoteList>
+
+    /** A tree's uploads, parents first, returning the stored rows (a tombstone shows `deleted_at`). */
+    public suspend fun upsertTreeListRows(rows: List<JsonObject>): List<RemoteList>
+
+    /** Soft-deletes one list row only (a stop; the server deletes what's below it and its plans). */
+    public suspend fun softDeleteListOnly(
+        listId: String,
+        deletedAt: String,
     )
+
+    /** One feed for a whole trip: every list of the tree, newest first. */
+    public suspend fun fetchActivity(listIds: List<UUID>): List<ListActivityRow>
 
     /** False when no row changed. */
     public suspend fun softDeleteListItem(itemId: UUID): Boolean
@@ -138,7 +162,23 @@ public class SupabaseSharedListBackend(
     override suspend fun patchListMetadataRow(
         listId: UUID,
         fields: JsonObject,
-    ): Unit = rest.patchListMetadataRow(listId, fields)
+    ): RemoteListShape? = rest.patchListMetadataRow(listId, fields)
+
+    override suspend fun fetchTree(
+        rootId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows = rest.fetchTree(rootId, knownIds)
+
+    override suspend fun fetchListRows(ids: List<UUID>): List<RemoteList> = rest.fetchListRows(ids)
+
+    override suspend fun upsertTreeListRows(rows: List<JsonObject>): List<RemoteList> = rest.upsertTreeListRows(rows)
+
+    override suspend fun softDeleteListOnly(
+        listId: String,
+        deletedAt: String,
+    ): Unit = rest.softDeleteListOnly(listId, deletedAt)
+
+    override suspend fun fetchActivity(listIds: List<UUID>): List<ListActivityRow> = rest.fetchActivity(listIds)
 
     override suspend fun softDeleteListItem(itemId: UUID): Boolean = rest.softDeleteListItem(itemId)
 

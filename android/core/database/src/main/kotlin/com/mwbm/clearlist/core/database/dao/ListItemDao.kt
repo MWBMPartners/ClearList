@@ -44,13 +44,13 @@ public interface ListItemDao {
     public fun observeVisibleItems(scope: String): Flow<List<ListItemEntity>>
 
     /**
-     * The open items with a due date on the lists visible to [scope] that are neither archived nor templates: what due
-     * reminders are armed for.
+     * The open items with a due date on the lists visible to [scope] that are everyday lists (neither archived nor below a
+     * trip: `isEverydayList`, ServicesNotificationService.swift:126) and not templates: what due reminders are armed for.
      */
     @Query(
         "SELECT list_items.* FROM list_items JOIN lists " +
             "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
-            "WHERE $VISIBLE_TO_SCOPE AND lists.isArchived = 0 AND lists.isTemplate = 0 " +
+            "WHERE $VISIBLE_TO_SCOPE AND lists.isArchived = 0 AND lists.parentListId IS NULL AND lists.isTemplate = 0 " +
             "AND list_items.isChecked = 0 AND list_items.dueDate IS NOT NULL ORDER BY list_items.dueDate",
     )
     public fun observeOpenDueItems(scope: String): Flow<List<ListItemEntity>>

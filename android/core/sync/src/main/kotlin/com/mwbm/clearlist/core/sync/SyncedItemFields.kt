@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -49,6 +50,23 @@ public data class SyncedItemFields(
     val crossedOutAt: Long? = null,
     /** Who crossed it out: a display name, like [checkedBy], within [ServerBounds.DISPLAY_NAME_LENGTH]. */
     val crossedOutBy: String? = null,
+    /**
+     * Whole seconds, like [checkedAt]. This and the fields below are a plan's (20261107150000, M5 design §1.7;
+     * ServicesSharedListItemMerge.swift:382-395), in five merge groups: times ([startAt], [endAt], [durationMinutes],
+     * [dayDate]), [place], cost ([costMinor], [currency]), [bookingRef] and [travelModeToNext]. Each within its
+     * `ServerBounds` rule; journals written before M5 decode them as null.
+     */
+    val startAt: Long? = null,
+    val endAt: Long? = null,
+    val durationMinutes: Int? = null,
+    /** "yyyy-MM-dd". */
+    val dayDate: String? = null,
+    /** Within [ServerBounds.place]; [SyncedPlace] because `core/model` has no serialization plugin. */
+    val place: SyncedPlace? = null,
+    val bookingRef: String? = null,
+    val costMinor: Long? = null,
+    val currency: String? = null,
+    val travelModeToNext: String? = null,
 ) {
     /**
      * Remote state with every field the user changed locally since [base] kept.
@@ -93,8 +111,58 @@ public data class SyncedItemFields(
         if (!remoteTickWins && (local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy)) {
             result = result.copy(crossedOutAt = local.crossedOutAt, crossedOutBy = local.crossedOutBy)
         }
+        // Plan groups (M5 design §1.7, §4.8; ServicesSharedListItemMerge.swift:511-524): each merges as a whole, so one
+        // member's day never lands with another member's time, nor one's amount with another's currency.
+        if (local.hasTimesEdit(base)) {
+            result =
+                result.copy(
+                    startAt = local.startAt,
+                    endAt = local.endAt,
+                    durationMinutes = local.durationMinutes,
+                    dayDate = local.dayDate,
+                )
+        }
+        result =
+            result.copy(
+                place = if (local.place != base.place) local.place else result.place,
+                bookingRef = if (local.bookingRef != base.bookingRef) local.bookingRef else result.bookingRef,
+                travelModeToNext = if (local.travelModeToNext != base.travelModeToNext) local.travelModeToNext else result.travelModeToNext,
+            )
+        if (local.costMinor != base.costMinor || local.currency != base.currency) {
+            result = result.copy(costMinor = local.costMinor, currency = local.currency)
+        }
         return result
     }
+
+    /** Any of the times group differs from [base] (iOS `hasTimesEdit`, :528-531). */
+    private fun hasTimesEdit(base: SyncedItemFields): Boolean =
+        startAt != base.startAt || endAt != base.endAt || durationMinutes != base.durationMinutes || dayDate != base.dayDate
+
+    /**
+     * The plan columns of a full row, group by group and only once set (iOS `planBodyFields`, :533-543): the four times
+     * columns (values or null) when any is set, the six `place_*` with a place, the cost pair, `booking_ref`,
+     * `travel_mode_to_next`.
+     */
+    private fun planBodyFields(): Map<String, JsonElement> =
+        buildMap {
+            if (startAt != null || endAt != null || durationMinutes != null || dayDate != null) putAll(timesColumns())
+            place?.let { putAll(it.columns()) }
+            if (costMinor != null || currency != null) putAll(costColumns())
+            bookingRef?.let { put("booking_ref", JsonPrimitive(it)) }
+            travelModeToNext?.let { put("travel_mode_to_next", JsonPrimitive(it)) }
+        }
+
+    private fun timesColumns(): Map<String, JsonElement> =
+        mapOf(
+            "start_at" to stamp(startAt),
+            "end_at" to stamp(endAt),
+            "duration_minutes" to (durationMinutes?.let(::JsonPrimitive) ?: JsonNull),
+            "day_date" to text(dayDate),
+        )
+
+    /** `cost_minor` as a JSON integer. */
+    private fun costColumns(): Map<String, JsonElement> =
+        mapOf("cost_minor" to (costMinor?.let(::JsonPrimitive) ?: JsonNull), "currency" to text(currency))
 
     /**
      * Every replicated column with explicit nulls, for full-row upserts. The
@@ -130,6 +198,7 @@ public data class SyncedItemFields(
                     put("crossed_out_at", stamp(crossedOutAt))
                     put("crossed_out_by", text(crossedOutBy))
                 }
+                putAll(planBodyFields())
             },
         )
 
@@ -174,6 +243,13 @@ public data class SyncedItemFields(
                     put("crossed_out_at", stamp(crossedOutAt))
                     put("crossed_out_by", text(crossedOutBy))
                 }
+                // Plan groups, each whole when any of it differs (a difference always has a value on one side, so a list
+                // that never planned never sends these keys); clearing sends explicit nulls (ServicesSharedListItemMerge.swift:653-659).
+                if (hasTimesEdit(base)) putAll(timesColumns())
+                if (place != base.place) putAll(place?.columns() ?: SyncedPlace.CLEARED_COLUMNS)
+                if (costMinor != base.costMinor || currency != base.currency) putAll(costColumns())
+                if (bookingRef != base.bookingRef) put("booking_ref", text(bookingRef))
+                if (travelModeToNext != base.travelModeToNext) put("travel_mode_to_next", text(travelModeToNext))
             },
         )
     }
@@ -213,6 +289,17 @@ public data class SyncedItemFields(
                     crossedOutAt?.let(ServerBounds::instant)
                 },
             crossedOutBy = crossedOutBy,
+            // Plan fields; the instants in whole seconds, keeping a local sub-second one, as checkedAt
+            // (ServicesSharedListItemMerge.swift:689-704).
+            startAt = if (item.startAt?.let(ServerBounds::epochSeconds) == startAt) item.startAt else startAt?.let(ServerBounds::instant),
+            endAt = if (item.endAt?.let(ServerBounds::epochSeconds) == endAt) item.endAt else endAt?.let(ServerBounds::instant),
+            durationMinutes = durationMinutes,
+            dayDate = dayDate,
+            place = if (item.place?.let(SyncedPlace::from) == place) item.place else place?.toPlace(),
+            bookingRef = bookingRef,
+            costMinor = costMinor,
+            currency = currency,
+            travelModeToNext = travelModeToNext,
         )
 
     public companion object {
@@ -232,31 +319,58 @@ public data class SyncedItemFields(
                 "link", // 20261107120000
                 "crossed_out_at", // 20261107130000
                 "crossed_out_by",
+                // 20261107150000 (trips): ROLLOUT pushes it before either app ships trips (ServicesSharedListItemMerge.swift:568-571).
+                "start_at",
+                "end_at",
+                "duration_minutes",
+                "day_date",
+                "place_name",
+                "place_address",
+                "place_lat",
+                "place_lng",
+                "place_maps_id",
+                "place_tz",
+                "booking_ref",
+                "cost_minor",
+                "currency",
+                "travel_mode_to_next",
             )
 
         /** An item's replicated fields, with numbers and names brought within the server's bounds. */
         public fun from(item: ListItem): SyncedItemFields =
-            SyncedItemFields(
-                name = item.name,
-                emoji = item.emoji,
-                quantity = ServerBounds.quantity(item.quantity),
-                unit = item.unit,
-                category = item.category.raw,
-                isChecked = item.isChecked,
-                sortOrder = item.sortOrder,
-                notes = item.notes,
-                price = ServerBounds.amount(item.estimatedPrice),
-                recipeSource = item.recipeSource,
-                checkedBy = item.checkedBy,
-                checkedAt = item.checkedAt?.let(ServerBounds::epochSeconds),
-                assigneeId = item.assignedToUserId?.lowercase(),
-                assigneeName = item.assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
-                dueAt = item.dueDate?.let(ServerBounds::epochSeconds),
-                link = ServerBounds.link(item.link),
-                // The raw pair, even while the item is checked (ServicesSharedListItemMerge.swift:168-169).
-                crossedOutAt = item.crossedOutAt?.let(ServerBounds::epochSeconds),
-                crossedOutBy = item.crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
-            )
+            withPlan(
+                item.startAt?.let(ServerBounds::epochSeconds),
+                item.endAt?.let(ServerBounds::epochSeconds),
+                item.durationMinutes,
+                item.dayDate,
+                item.place,
+                item.bookingRef,
+                item.costMinor,
+                item.currency,
+                item.travelModeToNext,
+            ) {
+                SyncedItemFields(
+                    name = item.name,
+                    emoji = item.emoji,
+                    quantity = ServerBounds.quantity(item.quantity),
+                    unit = item.unit,
+                    category = item.category.raw,
+                    isChecked = item.isChecked,
+                    sortOrder = item.sortOrder,
+                    notes = item.notes,
+                    price = ServerBounds.amount(item.estimatedPrice),
+                    recipeSource = item.recipeSource,
+                    checkedBy = item.checkedBy,
+                    checkedAt = item.checkedAt?.let(ServerBounds::epochSeconds),
+                    assigneeId = item.assignedToUserId?.lowercase(),
+                    assigneeName = item.assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                    dueAt = item.dueDate?.let(ServerBounds::epochSeconds),
+                    link = ServerBounds.link(item.link),
+                    // The raw pair, even while the item is checked (ServicesSharedListItemMerge.swift:168-169).
+                    crossedOutAt = item.crossedOutAt?.let(ServerBounds::epochSeconds),
+                    crossedOutBy = item.crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                )
+            }
 
         /**
          * Remote values, keeping the local emoji and category when the server's are
@@ -267,28 +381,83 @@ public data class SyncedItemFields(
             remote: RemoteListItem,
             fallback: ListItem,
         ): SyncedItemFields =
-            SyncedItemFields(
-                name = remote.name,
-                emoji = remote.emoji?.takeIf { it.isNotEmpty() } ?: fallback.emoji,
-                quantity = ServerBounds.quantity(remote.quantity),
-                unit = remote.unit,
-                category = if (AisleCategory.fromRaw(remote.category) != null) remote.category else fallback.category.raw,
-                isChecked = remote.isChecked,
-                sortOrder = remote.sortOrder,
-                notes = remote.notes,
-                price = ServerBounds.amount(remote.price),
-                recipeSource = remote.recipeSource,
-                checkedBy = remote.checkedBy,
-                checkedAt = SupabaseTimestamp.parse(remote.checkedAt)?.let(ServerBounds::epochSeconds),
-                assigneeId = remote.assigneeId?.lowercase(),
-                assigneeName = remote.assigneeName,
-                dueAt = SupabaseTimestamp.parse(remote.dueAt)?.let(ServerBounds::epochSeconds),
-                // A link another client stored outside the bounds is dropped on arrival (ServicesSharedListItemMerge.swift:179).
-                link = ServerBounds.link(remote.link),
-                // Clamped as checked_at is; the name as it is, as checked_by (ServicesSharedListItemMerge.swift:192-193).
-                crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt)?.let(ServerBounds::epochSeconds),
-                crossedOutBy = remote.crossedOutBy,
+            withPlan(
+                SupabaseTimestamp.parse(remote.startAt)?.let(ServerBounds::epochSeconds),
+                SupabaseTimestamp.parse(remote.endAt)?.let(ServerBounds::epochSeconds),
+                remote.durationMinutes,
+                remote.dayDate,
+                place(remote),
+                remote.bookingRef,
+                remote.costMinor,
+                remote.currency,
+                remote.travelModeToNext,
+            ) {
+                SyncedItemFields(
+                    name = remote.name,
+                    emoji = remote.emoji?.takeIf { it.isNotEmpty() } ?: fallback.emoji,
+                    quantity = ServerBounds.quantity(remote.quantity),
+                    unit = remote.unit,
+                    category = if (AisleCategory.fromRaw(remote.category) != null) remote.category else fallback.category.raw,
+                    isChecked = remote.isChecked,
+                    sortOrder = remote.sortOrder,
+                    notes = remote.notes,
+                    price = ServerBounds.amount(remote.price),
+                    recipeSource = remote.recipeSource,
+                    checkedBy = remote.checkedBy,
+                    checkedAt = SupabaseTimestamp.parse(remote.checkedAt)?.let(ServerBounds::epochSeconds),
+                    assigneeId = remote.assigneeId?.lowercase(),
+                    assigneeName = remote.assigneeName,
+                    dueAt = SupabaseTimestamp.parse(remote.dueAt)?.let(ServerBounds::epochSeconds),
+                    // A link another client stored outside the bounds is dropped on arrival (ServicesSharedListItemMerge.swift:179).
+                    link = ServerBounds.link(remote.link),
+                    // Clamped as checked_at is; the name as it is, as checked_by (ServicesSharedListItemMerge.swift:192-193).
+                    crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt)?.let(ServerBounds::epochSeconds),
+                    crossedOutBy = remote.crossedOutBy,
+                )
+            }
+
+        /**
+         * [fields] with the plan groups through their `ServerBounds` rules, from the model or a remote row alike: a remote
+         * value is re-bounded so another writer's value can't look like a local edit (iOS `setPlan`,
+         * ServicesSharedListItemMerge.swift:421-437).
+         */
+        private inline fun withPlan(
+            start: Long?,
+            end: Long?,
+            duration: Int?,
+            day: String?,
+            place: Place?,
+            bookingRef: String?,
+            costMinor: Long?,
+            currency: String?,
+            travelMode: String?,
+            fields: () -> SyncedItemFields,
+        ): SyncedItemFields {
+            val (startAt, endAt, minutes) = ServerBounds.planTimes(start, end, duration)
+            val cost = ServerBounds.cost(costMinor, currency)
+            return fields().copy(
+                startAt = startAt,
+                endAt = endAt,
+                durationMinutes = minutes,
+                dayDate = ServerBounds.dayDate(day),
+                place = ServerBounds.place(place)?.let(SyncedPlace::from),
+                bookingRef = ServerBounds.bookingRef(bookingRef),
+                costMinor = cost?.first,
+                currency = cost?.second,
+                travelModeToNext = ServerBounds.travelMode(travelMode),
             )
+        }
+
+        /**
+         * A `list_items` row's place, unbounded: null unless the name and both coordinates are present
+         * (`list_items_place_complete`; iOS `Place.complete`, ModelsPlace.swift:49-56).
+         */
+        private fun place(remote: RemoteListItem): Place? {
+            val name = remote.placeName ?: return null
+            val latitude = remote.placeLat ?: return null
+            val longitude = remote.placeLng ?: return null
+            return Place(name, remote.placeAddress, latitude, longitude, remote.placeMapsId, remote.placeTz)
+        }
 
         private fun text(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
 

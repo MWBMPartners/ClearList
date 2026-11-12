@@ -17,8 +17,10 @@ import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RecipeImports
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SupabaseSharedRecipes
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
@@ -55,6 +57,16 @@ object ListsModule {
         auth: AuthClient,
         clock: Clock,
     ): ListRepository = ListRepository(store, engine, auth, clock::instant)
+
+    /** A trip's shape (holiday plan M5, design §8): stops added, moved and deleted, plans moved between stops. */
+    @Provides
+    @Singleton
+    fun tripRepository(
+        store: SharedListStore,
+        engine: SharedListSyncEngine,
+        auth: AuthClient,
+        clock: Clock,
+    ): TripRepository = TripRepository(store, engine, auth, clock::instant)
 
     @Provides
     @Singleton

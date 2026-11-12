@@ -57,5 +57,45 @@ public object ClearlistMigrations {
             }
         }
 
-    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /**
+     * Version 5 (holiday plan M5, trips): the tree's four columns on `lists` (iOS `ClearList.layout`/`parentListID`/
+     * `rootListID`/`sortOrderInParent`, ModelsList.swift:149-163) with an index by root and by parent, and a plan's fourteen
+     * fields on `list_items` (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:48-76), all null for every row
+     * that was there, so nothing is a trip or a plan (docs/plans/designs/M5-trips.md §1.4). Instants and ids are TEXT, as
+     * `eventDate` and `id` are stored.
+     */
+    public val MIGRATION_4_5: Migration =
+        object : Migration(4, 5) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (column in listOf("`layout` TEXT", "`parentListId` TEXT", "`rootListId` TEXT", "`sortOrderInParent` INTEGER")) {
+                    connection.execSQL("ALTER TABLE `lists` ADD COLUMN $column")
+                }
+                for (column in listOf(
+                    "`startAt` TEXT",
+                    "`endAt` TEXT",
+                    "`durationMinutes` INTEGER",
+                    "`dayDate` TEXT",
+                    "`placeName` TEXT",
+                    "`placeAddress` TEXT",
+                    "`placeLatitude` REAL",
+                    "`placeLongitude` REAL",
+                    "`placeMapsId` TEXT",
+                    "`placeTimeZoneId` TEXT",
+                    "`bookingRef` TEXT",
+                    "`costMinor` INTEGER",
+                    "`currency` TEXT",
+                    "`travelModeToNext` TEXT",
+                )) {
+                    connection.execSQL("ALTER TABLE `list_items` ADD COLUMN $column")
+                }
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_lists_accountScope_rootListId` ON `lists` (`accountScope`, `rootListId`)",
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_lists_accountScope_parentListId` ON `lists` (`accountScope`, `parentListId`)",
+                )
+            }
+        }
+
+    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 }

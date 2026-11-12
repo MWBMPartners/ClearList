@@ -154,6 +154,53 @@ public class RoomSharedListStore(
         }
     }
 
+    override suspend fun listsInTree(
+        rootId: UUID,
+        scope: String,
+    ): List<ClearList> = lists.listsInTree(rootId, scope).map { it.toDomain() }
+
+    override suspend fun saveLists(lists: List<ClearList>) {
+        val dao = this.lists
+        db.withWriteTransaction {
+            for (entity in lists.map { it.toEntity() }) {
+                // As [saveList]: a personal list shared in place becomes the account's copy, items, photos and recipes too.
+                if (entity.accountScope != PERSONAL_SCOPE && dao.list(entity.accountScope, entity.id) == null) {
+                    dao.moveToScope(entity.id, PERSONAL_SCOPE, entity.accountScope)
+                }
+                dao.upsert(entity)
+            }
+        }
+    }
+
+    override suspend fun deleteSubtree(
+        listIds: List<UUID>,
+        scope: String,
+    ) {
+        db.withWriteTransaction {
+            for (id in listIds) row(id, scope)?.let { lists.delete(it.accountScope, id) }
+        }
+    }
+
+    override suspend fun rekeyTree(
+        scope: String,
+        lists: List<Pair<UUID, ClearList>>,
+        itemIds: Map<UUID, UUID>,
+    ) {
+        db.withWriteTransaction {
+            for ((old, detached) in lists) {
+                val target = detached.toEntity()
+                val list = row(old, scope) ?: continue
+                // Keys change in place, as [rekeyList]'s: the cascades carry every photo with its item, and the recipes and
+                // items with the list.
+                for (item in items.items(list.accountScope, old)) {
+                    items.rekey(list.accountScope, item.id, itemIds[item.id] ?: UUID.randomUUID())
+                }
+                this@RoomSharedListStore.lists.rekey(list.accountScope, old, target.accountScope, target.id)
+                this@RoomSharedListStore.lists.upsert(target)
+            }
+        }
+    }
+
     override suspend fun setAddedBy(
         itemId: UUID,
         name: String,

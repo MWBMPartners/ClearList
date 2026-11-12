@@ -101,6 +101,38 @@ public interface SharedListStore {
         detached: ClearList,
     )
 
+    // Trips (M5 design §8; each one transaction)
+
+    /** The lists visible to [scope] (its shared copies, and personal lists) that are [rootId] or have it as their root. */
+    public suspend fun listsInTree(
+        rootId: UUID,
+        scope: String,
+    ): List<ClearList>
+
+    /**
+     * [saveList] for several lists in one transaction, in order (a tree marked shared moves to the account's scope with its
+     * items, photos and recipes at once; iOS edits the models in place).
+     */
+    public suspend fun saveLists(lists: List<ClearList>)
+
+    /** Deletes [scope]'s copies of [listIds] (a subtree, deepest first) and their items, in one transaction. */
+    public suspend fun deleteSubtree(
+        listIds: List<UUID>,
+        scope: String,
+    )
+
+    /**
+     * New keys for several lists in one transaction (Stop Sharing of a tree, a detach, a re-adoption; iOS re-ids the models in
+     * place): each `(old id, new list)` in [lists] becomes the new list (its id, scope, parent and root as given), and each
+     * of its items takes the id [itemIds] gives it (a fresh one when it has none). Photos and recipes move with them;
+     * nothing is deleted.
+     */
+    public suspend fun rekeyTree(
+        scope: String,
+        lists: List<Pair<UUID, ClearList>>,
+        itemIds: Map<UUID, UUID>,
+    )
+
     /** Records who added an item when it's first sent, without touching anything else on the row. */
     public suspend fun setAddedBy(
         itemId: UUID,

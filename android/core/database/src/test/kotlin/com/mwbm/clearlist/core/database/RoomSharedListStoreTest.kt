@@ -261,4 +261,58 @@ class RoomSharedListStoreTest : DatabaseTest() {
             assertNotEquals(null, store.list(listId, ACCOUNT_B))
             assertEquals(1, store.items(listId, ACCOUNT_B).size)
         }
+
+    /**
+     * The tree's store calls (M5 design §8): sharing a personal tree moves every list (and its items and photos) to the
+     * account's scope at once, Stop Sharing re-keys the whole tree with the ids it's given, keeping its shape, and a
+     * subtree is deleted with its items.
+     */
+    @Test
+    fun `subtree deletes, tree rekeys and scope moves are one transaction each`() =
+        runTest {
+            val trip = ClearList(id = id(10), name = "Italy", layout = "itinerary", createdAt = T0, updatedAt = T0)
+            val rome =
+                ClearList(
+                    id = id(11),
+                    name = "Rome",
+                    layout = "itinerary",
+                    parentListId = trip.id,
+                    rootListId = trip.id,
+                    createdAt = T0,
+                    updatedAt = T0,
+                )
+            val sub = rome.copy(id = id(12), name = "Trastevere", parentListId = rome.id)
+            val plan = item(1, "Colosseum")
+            put(trip)
+            put(rome, plan)
+            put(sub)
+            db.listItemDao().upsertPhoto(photo(PERSONAL_SCOPE, plan.id, 3))
+            assertEquals(listOf(trip.id, rome.id, sub.id), store.listsInTree(trip.id, ACCOUNT_A).map { it.id }.sortedBy { it.toString() })
+
+            fun shared(list: ClearList) = list.copy(isSharedRemotely = true, sharedAccountScope = ACCOUNT_A, shareRole = ShareRole.OWNER)
+            store.saveLists(listOf(trip, rome, sub).map(::shared))
+            assertEquals(ACCOUNT_A, store.list(rome.id, ACCOUNT_A)?.sharedAccountScope)
+            assertEquals(listOf(plan), store.items(rome.id, ACCOUNT_A))
+            assertEquals(photo(ACCOUNT_A, plan.id, 3), db.listItemDao().photo(ACCOUNT_A, plan.id))
+
+            // Stop Sharing: personal again, new ids, the shape kept under them.
+            val renamed = mapOf(trip.id to id(20), rome.id to id(21), sub.id to id(22), plan.id to id(120))
+
+            fun detached(list: ClearList) =
+                list.copy(
+                    id = renamed.getValue(list.id),
+                    parentListId = list.parentListId?.let(renamed::getValue),
+                    rootListId = list.rootListId?.let(renamed::getValue),
+                )
+            store.rekeyTree(ACCOUNT_A, listOf(trip, rome, sub).map { it.id to detached(it) }, renamed)
+            assertNull(store.list(rome.id, ACCOUNT_A))
+            assertEquals(detached(rome), store.list(id(21), ACCOUNT_A))
+            assertEquals(listOf(plan.copy(id = id(120))), store.items(id(21), ACCOUNT_A))
+            assertEquals(photo(PERSONAL_SCOPE, id(120), 3), db.listItemDao().photo(PERSONAL_SCOPE, id(120)))
+            assertEquals(listOf(id(20), id(21), id(22)), store.listsInTree(id(20), ACCOUNT_A).map { it.id }.sortedBy { it.toString() })
+
+            store.deleteSubtree(listOf(id(22), id(21)), ACCOUNT_A)
+            assertEquals(listOf(id(20)), store.listsInTree(id(20), ACCOUNT_A).map { it.id })
+            assertNull(db.listItemDao().item(PERSONAL_SCOPE, id(120)))
+        }
 }
