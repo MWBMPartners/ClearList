@@ -741,10 +741,24 @@ final class SupabaseManager: ObservableObject {
         }
         try SharedListSyncEngine.shared.saveBeforeAccountTransition()
         try AppGroupService.deactivateAccountScope()
-        UserDefaults.standard.removeObject(forKey: "clearlist.openListID")
+        Self.forgetOpenRequests(in: .standard)
         WidgetCenter.shared.reloadAllTimelines()
         ShoppingActivityService.shared.endAll()
         WatchConnectivityService.shared.sendListsToWatch()
+    }
+
+    /// The list and the bill a notification, widget or link asked to open: the old account's, so an account
+    /// transition forgets them (M7 review N8: the bill was left behind).
+    nonisolated static func forgetOpenRequests(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: "clearlist.openListID")
+        defaults.removeObject(forKey: "clearlist.openBillID")
+    }
+
+    /// For tests: what an account switch does to the requests already under way (a new generation of the
+    /// same account, so their replies are refused), touching nothing stored.
+    func startNewAccountGenerationForTesting() {
+        identity.transition(to: accountScope)
+        accountGeneration = identity.lease.generation
     }
 
     /// No fallible work belongs after the secure auth-state commit.

@@ -21,8 +21,11 @@ private let unit = BillMath.partsPerUnit
 private let samUser = "00000000-0000-4000-8000-00000000005a"
 
 /// PostgREST and the Edge functions as the bill store meets them, in memory: the five bill tables with
-/// the server's stamps, the guards that matter to the client (a line's capacity, a closed bill, one place
-/// per member, a payer on the bill) and scripted list-notify replies.
+/// the server's stamps, the guards that matter to the client, as `20261107160000_bills.sql` has them (a
+/// line's capacity and a removed line for claims; a closed bill changes only in a write that reopens it,
+/// and a delete of one changes nothing else; a closed or deleted bill's rows match no update; a quantity
+/// below its claims; one place per member; a payer on the bill; a returning place's claims trimmed to
+/// what's left), `return=representation`, and scripted list-notify replies.
 @MainActor
 final class BillServer {
     struct Request {
@@ -42,6 +45,9 @@ final class BillServer {
     var failsWrites = false
     /// list-notify's replies, in order; then 200 `{sent: 1}`.
     var notifyReplies: [(status: Int, body: [String: Any])] = []
+    /// Answers a request before the server does (nil: the server answers, `respond`): a test's own
+    /// refusal, a reply that's lost after the write landed, an account switch mid-request, a slow reply.
+    var intercept: (@MainActor (URLRequest) async throws -> (Data, URLResponse)?)?
     /// Rows by table, then key (`id`, or "<line>:<participant>").
     private(set) var tables: [String: [String: [String: Any]]] = [:]
     private(set) var log: [Request] = []
@@ -54,9 +60,10 @@ final class BillServer {
     func rows(_ table: String) -> [[String: Any]] { Array((tables[table] ?? [:]).values) }
     func row(_ table: String, _ key: String) -> [String: Any]? { tables[table]?[key] }
 
-    private func stamp() -> String {
+    /// The next server stamp (`updated_at`, microseconds), later than every one before it.
+    func stamp() -> String {
         tick += 1
-        return String(format: "2026-11-12T10:%02d:%02d.123456+00:00", tick / 60, tick % 60)
+        return String(format: "2026-11-12T%02d:%02d:%02d.123456+00:00", 10 + tick / 3600, tick / 60 % 60, tick % 60)
     }
 
     /// Puts a row on the server as another member's write would (stamped, not logged).
@@ -76,12 +83,21 @@ final class BillServer {
 
     func handle(_ request: URLRequest) async throws -> (Data, URLResponse) {
         let url = request.url!
+        let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) }
+        log.append(Request(method: request.httpMethod ?? "GET", path: url.path, query: url.query ?? "",
+                           prefer: request.value(forHTTPHeaderField: "Prefer"), body: body, timeout: request.timeoutInterval))
+        if offline { throw URLError(.notConnectedToInternet) }
+        if let intercept, let answer = try await intercept(request) { return answer }
+        return respond(request)
+    }
+
+    /// What the server answers (and does), without logging: an intercept that lets the write land calls it.
+    func respond(_ request: URLRequest) -> (Data, URLResponse) {
+        let url = request.url!
         let method = request.httpMethod ?? "GET"
         let query = url.query ?? ""
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) }
-        log.append(Request(method: method, path: url.path, query: query, prefer: request.value(forHTTPHeaderField: "Prefer"),
-                           body: body, timeout: request.timeoutInterval))
-        if offline { throw URLError(.notConnectedToInternet) }
+        let representation = request.value(forHTTPHeaderField: "Prefer")?.contains("return=representation") == true
         if url.path == "/functions/v1/list-notify" {
             guard !notifyReplies.isEmpty else { return reply(200, ["sent": 1]) }
             let next = notifyReplies.removeFirst()
@@ -99,8 +115,8 @@ final class BillServer {
         if method != "GET", failsWrites { return reply(503, ["message": "unavailable"]) }
         switch method {
         case "GET": return get(table, params)
-        case "POST": return post(table, params, body)
-        case "PATCH": return patch(table, params, body as? [String: Any] ?? [:])
+        case "POST": return post(table, body, representation: representation)
+        case "PATCH": return patch(table, params, body as? [String: Any] ?? [:], representation: representation)
         default: return reply(405, [String: Any]())
         }
     }
@@ -130,30 +146,8 @@ final class BillServer {
         return reply(200, matching)
     }
 
-    private func post(_ table: String, _ params: [String: String], _ body: Any?) -> (Data, URLResponse) {
-        if table == "bill_claims" {
-            guard var claim = body as? [String: Any], let lineID = claim["line_id"] as? String,
-                  let person = claim["participant_id"] as? String, let line = row("bill_lines", lineID),
-                  let billID = line["bill_id"] as? String, let bill = row("bills", billID) else {
-                return reply(400, ["code": "23514", "message": "The claim is for another bill"])
-            }
-            guard bill["status"] as? String == "open" else {
-                return reply(403, ["code": "42501", "message": "new row violates row-level security policy"])
-            }
-            let parts = (claim["parts"] as? NSNumber)?.int64Value ?? 0
-            let others = rows("bill_claims").filter { $0["line_id"] as? String == lineID && $0["participant_id"] as? String != person }
-                .reduce(Int64(0)) { $0 + (($1["parts"] as? NSNumber)?.int64Value ?? 0) }
-            let quantity = (line["quantity"] as? NSNumber)?.int64Value ?? 1
-            if parts > 0, others + parts > quantity * unit {
-                return reply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
-            }
-            claim["bill_id"] = billID
-            claim["list_id"] = bill["list_id"]
-            claim["updated_at"] = stamp()
-            claim["last_modified_by"] = userID
-            tables[table, default: [:]]["\(lineID):\(person)"] = claim
-            return reply(201, [[String: Any]]())
-        }
+    private func post(_ table: String, _ body: Any?, representation: Bool) -> (Data, URLResponse) {
+        if table == "bill_claims" { return claim(body as? [String: Any] ?? [:], representation: representation) }
         let incoming = (body as? [[String: Any]]) ?? [body as? [String: Any] ?? [:]]
         if table == "bill_participants" {
             for row in incoming {
@@ -164,6 +158,7 @@ final class BillServer {
                 }
             }
         }
+        var inserted: [[String: Any]] = []
         for var row in incoming {
             guard let id = row["id"] as? String, tables[table]?[id] == nil else { continue }   // ignore-duplicates
             let now = stamp()
@@ -187,31 +182,128 @@ final class BillServer {
                 row["created_by"] = userID
             }
             tables[table, default: [:]][id] = row
+            inserted.append(row)
         }
-        return reply(201, [[String: Any]]())
+        return reply(201, representation ? inserted : [])
     }
 
-    private func patch(_ table: String, _ params: [String: String], _ fields: [String: Any]) -> (Data, URLResponse) {
-        guard let id = params["id"]?.dropFirst(3), var row = row(table, String(id)) else { return reply(200, [[String: Any]]()) }
-        if table == "bills" {
-            let changesContent = !Set(fields.keys).subtracting(["status", "deleted_at"]).isEmpty
-            if row["status"] as? String == "closed", fields["status"] == nil, changesContent {
-                return reply(400, ["code": "23514", "message": "Reopen the bill to change it"])
-            }
-            if let payer = fields["payer_participant_id"] as? String,
-               self.row("bill_participants", payer)?["bill_id"] as? String != String(id) {
-                return reply(400, ["code": "23514", "message": "The payer must be on the bill"])
-            }
-            if let status = fields["status"] as? String {
-                row["closed_at"] = status == "closed" ? stamp() : NSNull()
-                row["closed_by"] = status == "closed" ? userID : NSNull()
+    private static func int(_ value: Any?, or fallback: Int64 = 0) -> Int64 { (value as? NSNumber)?.int64Value ?? fallback }
+    private static func isLive(_ row: [String: Any]?) -> Bool { row.map { !($0["deleted_at"] is String) } ?? false }
+
+    /// The parts of `line` claimed by its other live places (`bill_claims_guard`, `bill_participants_guard`).
+    private func others(on line: String, besides person: String) -> Int64 {
+        rows("bill_claims").filter { claim in
+            claim["line_id"] as? String == line && claim["participant_id"] as? String != person
+                && Self.isLive((claim["participant_id"] as? String).flatMap { self.row("bill_participants", $0) })
+        }.reduce(0) { $0 + Self.int($1["parts"]) }
+    }
+
+    /// An upsert on (line_id, participant_id), as `bill_claims_guard` and the claim policies judge it: the
+    /// line and the place on one bill, an open live bill and a live place (else RLS), and only a claim that
+    /// grows is checked against a removed line and the line's capacity.
+    private func claim(_ body: [String: Any], representation: Bool) -> (Data, URLResponse) {
+        guard let lineID = body["line_id"] as? String, let person = body["participant_id"] as? String,
+              let line = row("bill_lines", lineID), let billID = line["bill_id"] as? String,
+              let place = row("bill_participants", person), place["bill_id"] as? String == billID,
+              let bill = row("bills", billID) else {
+            return reply(400, ["code": "23514", "message": "The claim is for another bill"])
+        }
+        guard bill["status"] as? String == "open", Self.isLive(bill), Self.isLive(place) else {
+            return reply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bill_claims\""])
+        }
+        let key = "\(lineID):\(person)"
+        let parts = Self.int(body["parts"])
+        if parts > 0, row("bill_claims", key).map({ parts > Self.int($0["parts"]) }) ?? true {
+            if !Self.isLive(line) { return reply(400, ["code": "23514", "message": "The line was removed"]) }
+            if others(on: lineID, besides: person) + parts > Self.int(line["quantity"], or: 1) * unit {
+                return reply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
             }
         }
+        var claim = row("bill_claims", key) ?? ["line_id": lineID, "participant_id": person, "created_at": stamp()]
+        claim["parts"] = parts
+        claim["bill_id"] = billID
+        claim["list_id"] = bill["list_id"]
+        claim["updated_at"] = stamp()
+        claim["last_modified_by"] = userID
+        tables["bill_claims", default: [:]][key] = claim
+        return reply(201, representation ? [claim] : [])
+    }
+
+    /// `bills_guard`'s money and header columns: on a closed bill, a write that doesn't change its status
+    /// mustn't change these.
+    private static let billContent = ["source", "mode", "payer_participant_id", "currency", "merchant", "bill_date", "service_minor",
+                                      "service_split", "tip_minor", "tip_split", "tax_minor", "tax_split", "discount_minor",
+                                      "discount_split", "receipt_total_minor"]
+
+    private static func same(_ a: Any?, _ b: Any?) -> Bool {
+        let a = a is NSNull ? nil : a, b = b is NSNull ? nil : b
+        if a == nil || b == nil { return a == nil && b == nil }
+        if let x = a as? NSNumber, let y = b as? NSNumber { return x == y }
+        return (a as? String) == (b as? String)
+    }
+
+    /// A PATCH as the update policies and guards judge it. No row matches (200 `[]`, RLS) on a deleted bill,
+    /// or for a line or place of a bill that isn't open and live. `bills_guard`: a status change is a reopen
+    /// or a close (then any edit in the same write passes); otherwise a closed bill refuses a changed money
+    /// or header column (23514 "Reopen the bill to change it": also a delete that changes anything else);
+    /// a payer must be a live place of the bill. `bill_lines_guard`: claims above the quantity refuse.
+    /// `bill_participants_guard`: a returning place keeps only what nobody else claimed meanwhile, in the
+    /// same statement (its claims are stamped with the restore's time and the restorer's id).
+    private func patch(_ table: String, _ params: [String: String], _ fields: [String: Any],
+                       representation: Bool) -> (Data, URLResponse) {
+        let none = reply(200, [[String: Any]]())
+        guard let id = params["id"].map({ String($0.dropFirst(3)) }), var row = row(table, id) else { return none }
+        let now = stamp()
+        let bill = self.row("bills", table == "bills" ? id : row["bill_id"] as? String ?? "")
+        switch table {
+        case "bills":
+            guard Self.isLive(row) else { return none }
+            if let status = fields["status"] as? String, status != row["status"] as? String {
+                row["closed_at"] = status == "closed" ? now : NSNull()
+                row["closed_by"] = status == "closed" ? userID : NSNull()
+            } else if row["status"] as? String == "closed",
+                      Self.billContent.contains(where: { key in fields.keys.contains(key) && !Self.same(fields[key], row[key]) }) {
+                return reply(400, ["code": "23514", "message": "Reopen the bill to change it"])
+            }
+            if let payer = fields["payer_participant_id"] as? String, payer != row["payer_participant_id"] as? String {
+                let place = self.row("bill_participants", payer)
+                guard place?["bill_id"] as? String == id, Self.isLive(place) else {
+                    return reply(400, ["code": "23514", "message": "The payer must be on the bill"])
+                }
+            }
+        case "bill_lines", "bill_participants":
+            guard Self.isLive(bill), bill?["status"] as? String == "open" else { return none }
+            let staysLive = fields.keys.contains("deleted_at") ? fields["deleted_at"] is NSNull : Self.isLive(row)
+            if table == "bill_lines", staysLive {
+                let claimed = rows("bill_claims").filter { claim in
+                    claim["line_id"] as? String == id
+                        && Self.isLive((claim["participant_id"] as? String).flatMap { self.row("bill_participants", $0) })
+                }.reduce(Int64(0)) { $0 + Self.int($1["parts"]) }
+                if claimed > Self.int(fields["quantity"] ?? row["quantity"], or: 1) * unit {
+                    return reply(400, ["code": "23514", "message": "More of this line is claimed than its quantity"])
+                }
+            }
+            if table == "bill_participants", !Self.isLive(row), staysLive {
+                for (key, claim) in tables["bill_claims"] ?? [:] where claim["participant_id"] as? String == id {
+                    let parts = Self.int(claim["parts"])
+                    guard parts > 0, let lineID = claim["line_id"] as? String, let line = self.row("bill_lines", lineID) else { continue }
+                    let room = Self.int(line["quantity"], or: 1) * unit - others(on: lineID, besides: id)
+                    guard parts > room else { continue }
+                    var trimmed = claim
+                    trimmed["parts"] = max(0, room)
+                    trimmed["updated_at"] = now
+                    trimmed["last_modified_by"] = userID
+                    tables["bill_claims"]?[key] = trimmed
+                }
+            }
+        default:
+            break
+        }
         for (key, value) in fields { row[key] = value }
-        row["updated_at"] = stamp()
+        row["updated_at"] = now
         row["last_modified_by"] = userID
-        tables[table]?[String(id)] = row
-        return reply(200, [row])
+        tables[table]?[id] = row
+        return reply(200, representation ? [row] : [])
     }
 
     private func reply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
@@ -306,6 +398,35 @@ private func summary(_ requests: [BillServer.Request]) -> [String] {
 private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at", "last_modified_by", "closed_at", "closed_by",
                                         "notified_at", "kind", "version"]
 
+private func int(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
+
+/// A reply a test's intercept gives instead of the server's.
+private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
+    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
+     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+}
+
+/// A value an intercept and its test share.
+@MainActor final class TestBox<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
+/// A shared list on the device for an engine test: its copy, in a fresh store.
+@MainActor private func sharedList(_ device: BillDevice, role: String) throws -> (ModelContext, ClearList) {
+    let container = try ModelContainer(for: ClearList.self, ListItem.self,
+                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let context = ModelContext(container)
+    let list = ClearList(name: "Dinner")
+    list.isSharedRemotely = true
+    list.sharedAccountScope = device.me
+    list.shareRole = role
+    list.shareOwnerId = role == "owner" ? device.me : samUser
+    context.insert(list)
+    try context.save()
+    return (context, list)
+}
+
 @MainActor
 @Suite(.serialized) struct SharedBillsTests {
     @Test func insertsSendOnlySetColumnsAndNeverServerOwnedOnes() async throws {
@@ -324,7 +445,7 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
                 "Merchant, date and printed total stay out until they're set; never the payer")
         #expect(insert["id"] as? String == lower(bill.id) && insert["list_id"] as? String == lower(list))
         #expect(insert["source"] as? String == "scan" && insert["status"] as? String == "open")
-        #expect(writes[0].prefer == "resolution=ignore-duplicates,return=minimal")
+        #expect(writes[0].prefer == "resolution=ignore-duplicates,return=representation", "The stored row comes back, with its stamp")
         // People by column group: members {id, bill_id, user_id, position}, guests {id, bill_id, name, position}.
         #expect(bodies(writes[1]).map { Set($0.keys) } == [["id", "bill_id", "user_id", "position"],
                                                            ["id", "bill_id", "user_id", "position"]])
@@ -333,7 +454,7 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
         #expect(bodies(writes[3]).map { Set($0.keys) } == [["id", "bill_id", "name", "quantity", "total_minor", "position",
                                                             "unit_price_minor"]])
         #expect(bodies(writes[4]).map { Set($0.keys) } == [["id", "bill_id", "name", "quantity", "total_minor", "position"]])
-        #expect(writes[1...4].allSatisfy { $0.prefer == "resolution=ignore-duplicates,return=minimal" })
+        #expect(writes[1...4].allSatisfy { $0.prefer == "resolution=ignore-duplicates,return=representation" })
         // The payer goes after its participant, alone.
         #expect(writes[5].query == "id=eq.\(lower(bill.id))")
         #expect(Set(body(writes[5]).keys) == ["payer_participant_id"])
@@ -421,7 +542,7 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
         let claims = device.server.writes
         #expect(claims.count == 2 && claims.allSatisfy {
             $0.method == "POST" && $0.path == "/rest/v1/bill_claims" && $0.query == "on_conflict=line_id,participant_id"
-                && $0.prefer == "resolution=merge-duplicates,return=minimal"
+                && $0.prefer == "resolution=merge-duplicates,return=representation"
         })
         #expect(Set(body(claims[1]).keys) == ["line_id", "participant_id", "parts"], "Never bill_id or list_id on a claim")
         #expect(device.server.rows("bill_claims").count == 1, "One row per line and participant: the value is absolute")
@@ -666,7 +787,7 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
         #expect(shown.parts(of: serverSam, line: bill.lines[1].id) == unit)
     }
 
-    @Test func realtimeRowsApplyPerTableAndEchoesAreIgnored() async throws {
+    @Test func realtimeRowsApplyPerTableByTheServersStamp() async throws {
         let device = BillDevice()
         defer { device.remove() }
         await device.start()
@@ -678,50 +799,122 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
             device.bills.apply(RealtimePostgresChange(kind: kind, table: table, record: record, oldRecord: old))
         }
         let l = lower(list), b = lower(bill.id)
+        let stamp = { device.server.stamp() }   // each a later server stamp
+        device.server.clearLog()
 
         // Sam's claim arrives as one bill_claims change; then they take one back.
         change(.insert, "bill_claims", ["line_id": lower(peroni), "participant_id": lower(sam), "bill_id": b, "list_id": l,
-                                        "parts": 2 * unit, "last_modified_by": samUser])
+                                        "parts": 2 * unit, "last_modified_by": samUser, "updated_at": stamp()])
         #expect(device.bills.bill(id: bill.id)?.parts(of: sam, line: peroni) == 2 * unit)
         change(.update, "bill_claims", ["line_id": lower(peroni), "participant_id": lower(sam), "bill_id": b, "list_id": l,
-                                        "parts": 0, "last_modified_by": samUser])
+                                        "parts": 0, "last_modified_by": samUser, "updated_at": stamp()])
         #expect(device.bills.bill(id: bill.id)?.claims.isEmpty == true, "A claim of 0 removes it")
 
         // A new line, a renamed bill, a guest, a settlement; a line's tombstone.
         let chai = UUID(), al = UUID(), settlement = UUID()
         change(.insert, "bill_lines", ["id": lower(chai), "bill_id": b, "list_id": l, "name": "Chai", "quantity": 2, "total_minor": 600,
-                                       "position": 3, "last_modified_by": samUser])
+                                       "position": 3, "last_modified_by": samUser, "updated_at": stamp()])
         var row = try #require(device.server.row("bills", b))
         row["merchant"] = "Dishoom"
         row["last_modified_by"] = samUser
+        row["updated_at"] = stamp()
         change(.update, "bills", row)
         change(.insert, "bill_participants", ["id": lower(al), "bill_id": b, "list_id": l, "kind": "guest", "name": "Al", "position": 4,
-                                              "last_modified_by": samUser])
+                                              "last_modified_by": samUser, "updated_at": stamp()])
         change(.insert, "bill_settlements", ["id": lower(settlement), "list_id": l, "bill_id": b, "from_user_id": samUser,
-                                             "to_user_id": device.me, "amount_minor": 1200, "currency": "GBP", "last_modified_by": samUser])
+                                             "to_user_id": device.me, "amount_minor": 1200, "currency": "GBP", "last_modified_by": samUser,
+                                             "updated_at": stamp()])
         var shown = try #require(device.bills.bill(id: bill.id))
         #expect(shown.merchant == "Dishoom" && shown.line(chai)?.name == "Chai" && shown.participant(al)?.kind == .guest)
         #expect(device.bills.settlements(listID: list).map(\.from) == [.member(userID: samUser)])
         change(.update, "bill_lines", ["id": lower(chai), "bill_id": b, "list_id": l, "name": "Chai", "quantity": 2, "total_minor": 600,
-                                       "deleted_at": "2026-11-12T10:00:00Z", "last_modified_by": samUser])
+                                       "deleted_at": "2026-11-12T10:00:00Z", "last_modified_by": samUser, "updated_at": stamp()])
         #expect(device.bills.bill(id: bill.id)?.line(chai) == nil, "A tombstone removes the row")
+        change(.update, "bill_lines", ["id": lower(chai), "bill_id": b, "list_id": l, "name": "Chai", "quantity": 2, "total_minor": 600,
+                                       "last_modified_by": samUser, "updated_at": "2026-11-12T09:00:00.000000+00:00"])
+        #expect(device.bills.bill(id: bill.id)?.line(chai) == nil, "The tombstone's stamp keeps a late, older edit from bringing it back")
 
-        // This account's echo of a row it has is ignored: what it shows is as new.
-        try device.bills.setClaim(parts: unit, line: peroni, participant: try #require(device.bills.myParticipantID(in: bill)),
-                                  bill: bill.id)
+        // An older row never overwrites a newer one, whoever wrote it (the echo rule is the server's stamp).
+        var late = row
+        late["merchant"] = "Old name"
+        late["updated_at"] = "2026-11-12T09:00:00.000000+00:00"
+        change(.update, "bills", late)
+        late["last_modified_by"] = device.me
+        change(.update, "bills", late)
+        #expect(device.bills.bill(id: bill.id)?.merchant == "Dishoom", "An older row never overwrites")
+        // A newer row this account wrote (on its other phone) shows at once.
+        late["merchant"] = "Dishoom Shoreditch"
+        late["updated_at"] = stamp()
+        change(.update, "bills", late)
+        #expect(device.bills.bill(id: bill.id)?.merchant == "Dishoom Shoreditch", "Not dropped as an echo")
+
+        // My own write's echo is the row it returned (the same stamp and values): nothing changes, nothing is pulled.
+        let mine = try #require(device.bills.myParticipantID(in: bill))
+        try device.bills.setClaim(parts: unit, line: peroni, participant: mine, bill: bill.id)
         await device.bills.settle()
-        var stale = try #require(device.server.row("bills", b))
-        stale["merchant"] = "Old name"
-        stale["last_modified_by"] = device.me
-        change(.update, "bills", stale)
+        device.server.clearLog()
+        change(.update, "bill_claims", try #require(device.server.row("bill_claims", "\(lower(peroni)):\(lower(mine))")))
+        await device.bills.settle()
         shown = try #require(device.bills.bill(id: bill.id))
-        #expect(shown.merchant == "Dishoom", "An echo never overwrites")
+        #expect(shown.parts(of: mine, line: peroni) == unit && device.server.log.isEmpty)
 
         // A hard delete (account deletion's cascade) carries only the key; an undecodable row is skipped.
         change(.delete, "bill_participants", [:], old: ["id": lower(al)])
         change(.insert, "bill_lines", ["id": "not-a-uuid", "name": "Broken"])
         #expect(device.bills.bill(id: bill.id)?.participant(al) == nil)
         #expect(device.bills.bill(id: bill.id)?.lines.count == 2)
+    }
+
+    @Test func rowsTheStampCantOrderArePulled() async throws {
+        // The echo rule's fallback (M7 review S2): no stamp on a side, or one stamp with other values. The row is
+        // applied as it came, and the list is pulled (once), which settles it.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list, merchant: "Dishoom")
+        let pulls = { device.server.log.filter { $0.method == "GET" && $0.path == "/rest/v1/bills" && $0.query.hasPrefix("list_id=") }.count }
+        device.server.clearLog()
+        var row = try #require(device.server.row("bills", lower(bill.id)))
+        row["merchant"] = "Unstamped"
+        row["updated_at"] = nil
+        for _ in 0..<3 { device.bills.apply(RealtimePostgresChange(kind: .update, table: "bills", record: row, oldRecord: [:])) }
+        #expect(device.bills.bill(id: bill.id)?.merchant == "Unstamped", "Applied as it came")
+        await device.bills.settle()
+        #expect(pulls() == 1, "…then pulled once")
+        #expect(device.bills.bill(id: bill.id)?.merchant == "Dishoom", "The pull settles it")
+
+        device.server.clearLog()
+        row = try #require(device.server.row("bills", lower(bill.id)))
+        row["merchant"] = "Same stamp"
+        device.bills.apply(RealtimePostgresChange(kind: .update, table: "bills", record: row, oldRecord: [:]))
+        #expect(device.bills.bill(id: bill.id)?.merchant == "Same stamp")
+        await device.bills.settle()
+        #expect(pulls() == 1 && device.bills.bill(id: bill.id)?.merchant == "Dishoom")
+    }
+
+    @Test func stampsReadToTheMicrosecond() {
+        let base = BillWire.stamp("2026-11-12T10:00:01.000001+00:00")
+        #expect(base == 1_794_477_601_000_001, "Microseconds since 1970, exactly")
+        #expect(BillWire.stamp("2026-11-12T10:00:01.000002+00:00")! - base! == 1)
+        #expect(BillWire.stamp("2026-11-12 10:00:01.5+00") == BillWire.stamp("2026-11-12T10:00:01.500000Z"))
+        #expect(BillWire.stamp("2026-11-12T11:00:01.000001+01:00") == base && BillWire.stamp("2026-11-12T05:30:01.000001-0430") == base)
+        #expect(BillWire.stamp("2026-11-12T10:00:01Z") == 1_794_477_601_000_000)
+        #expect(BillWire.stamp("1969-12-31T23:59:59.999999Z") == -1)
+        for bad in ["", "2026-11-12", "2026-13-12T10:00:01Z", "2026-11-12T10:00:01.Z", "2026-11-12T10:00:01+", "nope", "2026-11-12T10:00:01Zjunk"] {
+            #expect(BillWire.stamp(bad) == nil, "\(bad)")
+        }
+        #expect(BillWire.stamp(1_794_477_601) == nil, "Only the server's text")
+        // The order a row from the server takes against the one held.
+        let held: [String: Any] = ["id": "a", "parts": 2, "updated_at": "2026-11-12T10:00:01.000001+00:00"]
+        #expect(BillWire.order(held, over: nil) == .newer)
+        #expect(BillWire.order(held.merging(["updated_at": "2026-11-12T10:00:01.000002+00:00"]) { $1 }, over: held) == .newer)
+        #expect(BillWire.order(held.merging(["updated_at": "2026-11-12T10:00:01+00:00"]) { $1 }, over: held) == .older)
+        #expect(BillWire.order(held.merging(["updated_at": "2026-11-12 10:00:01.000001+00"]) { $1 }, over: held) == .same,
+                "The same instant written another way, the same values")
+        #expect(BillWire.order(held.merging(["parts": 3]) { $1 }, over: held) == .tied)
+        #expect(BillWire.order(held.merging(["updated_at": NSNull()]) { $1 }, over: held) == .unordered)
+        #expect(BillWire.order(held, over: ["id": "a"]) == .unordered)
     }
 
     @Test func bindingsWaitForAvailability() async throws {
@@ -922,5 +1115,624 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
         #expect(body(device.server.writes[1]) as NSDictionary == ["settled_at": SupabaseTimestamp.string(from: settledAt)])
         let settlement = try #require(device.bills.settlements(listID: list).first)
         #expect(settlement.from == .member(userID: samUser) && settlement.to == .member(userID: device.me) && settlement.settledAt != nil)
+    }
+
+    // MARK: The M7 client review's findings and mutation survivors (port to Android under these names)
+
+    @Test func theServerStubRefusesAsTheBillsGuardDoes() async throws {
+        // BillServer's closed-bill rule is bills_guard's (20261107160000_bills.sql:276-288), checked on the real guard
+        // on PGlite: a closed bill changes only in a write that reopens it, and a delete of it changes nothing else.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID(), merchant: "Dishoom")
+        try device.bills.close(bill: bill.id)
+        await device.bills.settle()
+        func patch(_ body: [String: Any]) async throws -> String {
+            let reply = try await device.manager.billRequest(path: "/rest/v1/bills?id=eq.\(lower(bill.id))", method: "PATCH", body: body,
+                                                             prefer: "return=representation")
+            return "\(reply.status) \(BillWire.errorMessage(reply.data) ?? "\(BillWire.rows(reply.data).count) rows")"
+        }
+        let refused = "400 Reopen the bill to change it", tombstone = "2026-11-12T10:00:00Z"
+        #expect(try await patch(["merchant": "Fixed"]) == refused)
+        #expect(try await patch(["status": "closed", "merchant": "Fixed"]) == refused, "Closing a closed bill isn't a status change")
+        #expect(try await patch(["deleted_at": tombstone, "merchant": "Fixed"]) == refused, "A delete of a closed bill changes nothing else")
+        #expect(try await patch(["status": "closed", "merchant": "Fixed", "deleted_at": tombstone]) == refused)
+        #expect(try await patch(["merchant": "Dishoom"]) == "200 1 rows", "An unchanged value isn't a change")
+        #expect(try await patch(["status": "open", "merchant": "Fixed"]) == "200 1 rows", "A reopen in the same write: a reopen, then an edit")
+        #expect(try await patch(["status": "closed"]) == "200 1 rows")
+        #expect(try await patch(["deleted_at": tombstone]) == "200 1 rows", "A closed bill's delete alone")
+        #expect(try await patch(["status": "open"]) == "200 0 rows", "A deleted bill matches no update (RLS)")
+    }
+
+    @Test func anOfflineReopenEditAndCloseKeepsTheEdit() async throws {
+        // M7 review S1: with the reopen not yet sent (launched offline), Reopen → Edit → Close were coalesced into
+        // {"status":"closed","merchant":…}, which bills_guard refuses on a closed bill: the edit was lost.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list, merchant: "Dishoom")
+        try device.bills.close(bill: bill.id)
+        await device.bills.settle()
+        await device.bills.refresh(listIDs: [list])   // cached
+        #expect(device.server.row("bills", lower(bill.id))?["status"] as? String == "closed")
+
+        // Launched again with no signal: the bill opens from the cache and the probe can't answer.
+        device.server.offline = true
+        device.restart()
+        device.bills.open(listID: list)
+        await device.bills.settle()
+        try device.bills.reopen(bill: bill.id)
+        var edited = try #require(device.bills.bill(id: bill.id))
+        edited.merchant = "Dishoom Shoreditch"
+        try device.bills.update(bill: edited)
+        try device.bills.close(bill: bill.id)
+        #expect(device.bills.outbox.map { ($0.body as? [String: Any]).map { $0.keys.sorted() } ?? [] } == [["status"], ["merchant"], ["status"]],
+                "A status change goes alone, in its place")
+
+        device.server.offline = false
+        device.server.clearLog()
+        await device.start()
+        await device.bills.settle()
+        #expect(summary(device.server.writes) == ["PATCH bills", "PATCH bills", "PATCH bills"])
+        let row = device.server.row("bills", lower(bill.id))
+        #expect(row?["merchant"] as? String == "Dishoom Shoreditch" && row?["status"] as? String == "closed")
+        #expect(device.bills.lastError == nil && device.bills.outbox.isEmpty, "\(device.bills.lastError?.message ?? "")")
+        #expect(device.bills.bill(id: bill.id)?.merchant == "Dishoom Shoreditch" && device.bills.bill(id: bill.id)?.isOpen == false)
+    }
+
+    @Test func anOfflineReopenEditCloseAndDeleteDeletesTheBill() async throws {
+        // M7 review S1: the delete merged in as well ({status, tip, deleted_at}), was refused, and the bill came back.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list, merchant: "Dishoom")
+        try device.bills.close(bill: bill.id)
+        await device.bills.settle()
+        await device.bills.refresh(listIDs: [list])
+        device.server.offline = true
+        device.restart()
+        device.bills.open(listID: list)
+        await device.bills.settle()
+        try device.bills.reopen(bill: bill.id)
+        var edited = try #require(device.bills.bill(id: bill.id))
+        edited.tip = BillMath.Extra(amountMinor: 500, split: .proRata)
+        try device.bills.update(bill: edited)
+        try device.bills.close(bill: bill.id)
+        try device.bills.delete(bill: bill.id)
+        #expect(device.bills.bill(id: bill.id) == nil, "Gone at once")
+        #expect(device.bills.outbox.map { ($0.body as? [String: Any]).map { $0.keys.sorted() } ?? [] }
+                == [["status"], ["tip_minor", "tip_split"], ["status"], ["deleted_at"]])
+
+        device.server.offline = false
+        await device.start()
+        await device.bills.settle()
+        let row = device.server.row("bills", lower(bill.id))
+        #expect(row?["deleted_at"] is String && int(row?["tip_minor"]) == 500 && row?["status"] as? String == "closed")
+        #expect(device.bills.bill(id: bill.id) == nil && device.bills.lastError == nil)
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.bill(id: bill.id) == nil, "…and a pull doesn't bring it back")
+    }
+
+    @Test func aReturningPlacesTrimmedClaimShowsWithoutAnotherPull() async throws {
+        // M7 review S2 (a): bill_participants_guard trims a returning place's claims in its user's own statement, so the
+        // trimmed row says last_modified_by = me. The old echo rule ignored it, and the remap's pull (sent alongside the
+        // restore) read the claim untrimmed: shown 3, server 1, the line over-claimed.
+        let device = BillDevice()
+        defer { device.remove() }
+        device.role = "editor"
+        let me = device.me
+        let list = UUID(), bill = UUID(), peroni = UUID(), myPlace = UUID(), samPlace = UUID()
+        let l = lower(list), b = lower(bill)
+        // Sam's bill. I had all 3 Peroni, was removed, and Sam took 2 while I was off it.
+        device.server.put("bills", ["id": b, "list_id": l, "created_by": samUser, "status": "open", "currency": "GBP", "source": "manual",
+                                    "mode": "pay_at_table"])
+        device.server.put("bill_lines", ["id": lower(peroni), "bill_id": b, "name": "Peroni", "quantity": 3, "total_minor": 1650, "position": 0])
+        device.server.put("bill_participants", ["id": lower(samPlace), "bill_id": b, "user_id": samUser, "kind": "member", "name": "Sam",
+                                                "position": 0])
+        device.server.put("bill_participants", ["id": lower(myPlace), "bill_id": b, "user_id": me, "kind": "member", "name": "Me",
+                                                "position": 1, "deleted_at": "2026-11-12T09:00:00Z"])
+        device.server.put("bill_claims", ["line_id": lower(peroni), "participant_id": lower(myPlace), "bill_id": b, "parts": 3 * unit], by: me)
+        device.server.put("bill_claims", ["line_id": lower(peroni), "participant_id": lower(samPlace), "bill_id": b, "parts": 2 * unit])
+        // The restore's reply is slow: a pull sent alongside it reads my claim untrimmed.
+        let server = device.server
+        server.intercept = { request in
+            guard request.httpMethod == "PATCH", request.url?.path == "/rest/v1/bill_participants" else { return nil }
+            try? await Task.sleep(for: .milliseconds(80))
+            return server.respond(request)
+        }
+        await device.start()
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.bill(id: bill)?.participant(myPlace) == nil)
+
+        // Tapping a line re-joins: a new local place, 409 23505, remapped to my old place and restored.
+        _ = try device.bills.addParticipant(.me, bill: bill)
+        await device.bills.settle()
+        let key = "\(lower(peroni)):\(lower(myPlace))"
+        #expect(int(server.row("bill_claims", key)?["parts"]) == unit, "The server trimmed my claim to what's left")
+        var shown = try #require(device.bills.bill(id: bill))
+        #expect(shown.participant(myPlace) != nil, "Restored")
+        #expect(shown.parts(of: myPlace, line: peroni) == unit,
+                "server: 1 unit; shown: \(Double(shown.parts(of: myPlace, line: peroni)) / Double(unit)) units; problems: \(shown.problems)")
+        #expect(!shown.problems.contains(.overclaimed(lineID: peroni)))
+        // The trim's own realtime row (the restore's stamp, my id) arriving afterwards changes nothing.
+        device.bills.apply(RealtimePostgresChange(kind: .update, table: "bill_claims", record: try #require(server.row("bill_claims", key)),
+                                                  oldRecord: [:]))
+        shown = try #require(device.bills.bill(id: bill))
+        #expect(shown.parts(of: myPlace, line: peroni) == unit && device.bills.lastError == nil)
+    }
+
+    @Test func aLateOlderWriteDoesntHideMyNewerClaim() async throws {
+        // M7 review S2 (b): a manager set my Peroni to 1 just before I set it to 2 (absolute, last writer wins: the
+        // server ends at 2). My reply comes back first; the manager's event, then my own echo, arrive later. The old
+        // rule applied the manager's (not mine) and dropped my echo: shown 1.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let mine = try #require(device.bills.myParticipantID(in: bill))
+        let peroni = bill.lines[0].id
+        let theirs = device.server.stamp()   // the manager's write, just before mine
+        try device.bills.setClaim(parts: 2 * unit, line: peroni, participant: mine, bill: bill.id)
+        await device.bills.settle()
+        let stored = try #require(device.server.row("bill_claims", "\(lower(peroni)):\(lower(mine))"))
+        #expect(int(stored["parts"]) == 2 * unit)
+        device.bills.apply(RealtimePostgresChange(kind: .update, table: "bill_claims", record: stored.merging(
+            ["parts": unit, "last_modified_by": samUser, "updated_at": theirs]) { $1 }, oldRecord: [:]))
+        #expect(device.bills.bill(id: bill.id)?.parts(of: mine, line: peroni) == 2 * unit, "An older event never overwrites a newer write")
+        device.bills.apply(RealtimePostgresChange(kind: .update, table: "bill_claims", record: stored, oldRecord: [:]))
+        #expect(device.bills.bill(id: bill.id)?.parts(of: mine, line: peroni) == 2 * unit,
+                "server 2; shown \(Double(device.bills.bill(id: bill.id)?.parts(of: mine, line: peroni) ?? 0) / Double(unit))")
+    }
+
+    @Test func aWriteAcceptedDuringAPullStaysShown() async throws {
+        // A pull replaces a list's rows; a write accepted while it ran is replayed over it (by the stamp), not lost.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list)
+        let mine = try #require(device.bills.myParticipantID(in: bill))
+        let peroni = bill.lines[0].id
+        let server = device.server
+        let read = TestBox(false)
+        server.intercept = { request in
+            guard request.httpMethod == "GET", request.url?.path == "/rest/v1/bill_claims", request.url?.query?.hasPrefix("list_id=") == true
+            else { return nil }
+            let answer = server.respond(request)   // read before the claim lands, answered after it's accepted
+            read.value = true
+            try? await Task.sleep(for: .milliseconds(80))
+            return answer
+        }
+        async let pull: Void = device.bills.refresh(listIDs: [list])
+        for _ in 0..<2_000 where !read.value { await Task.yield() }
+        #expect(read.value)
+        try device.bills.setClaim(parts: unit, line: peroni, participant: mine, bill: bill.id)
+        await device.bills.settle()
+        await pull
+        await device.bills.settle()
+        #expect(device.bills.outbox.isEmpty && int(server.row("bill_claims", "\(lower(peroni)):\(lower(mine))")?["parts"]) == unit)
+        #expect(device.bills.bill(id: bill.id)?.parts(of: mine, line: peroni) == unit, "The accepted claim outlived the older pull")
+    }
+
+    @Test func anInsertsIgnoredRowsStayShown() async throws {
+        // An insert's retry after a lost reply: the group that had landed is ignored as duplicates and not returned;
+        // its rows stay shown (as the op wrote them) beside the rows the reply returned.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let server = device.server
+        let lost = TestBox(false)
+        server.intercept = { request in
+            guard !lost.value, request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_participants" else { return nil }
+            lost.value = true   // the members' group lands; its reply is lost
+            _ = server.respond(request)
+            throw URLError(.networkConnectionLost)
+        }
+        let bill = try await device.createBill(on: UUID())
+        #expect(lost.value && server.rows("bill_participants").count == 2)
+        await device.bills.flush()
+        await device.bills.settle()
+        #expect(device.bills.outbox.isEmpty && server.rows("bill_participants").count == 3 && device.bills.lastError == nil)
+        let shown = try #require(device.bills.bill(id: bill.id))
+        #expect(shown.participants.map(\.kind) == [.member(userID: device.me), .member(userID: samUser), .guest])
+        #expect(device.bills.myParticipantID(in: shown) != nil)
+    }
+
+    @Test func aClaimOnARemovedLineSaysTheLineWasRemoved() async throws {
+        // M7 review N1: the claim guard's 23514 "The line was removed" read "Someone already claimed the rest of Dal.".
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        let peroni = bill.lines[0], dal = bill.lines[1]
+        var row = try #require(device.server.row("bill_lines", lower(dal.id)))
+        row["deleted_at"] = "2026-11-12T10:00:00Z"
+        device.server.put("bill_lines", row)   // a manager removed the Dal; this device hasn't heard
+        try device.bills.setClaim(parts: unit, line: dal.id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        #expect(device.bills.lastError?.message == "Dal was removed from the bill.")
+        #expect(device.bills.outbox.isEmpty && device.bills.bill(id: bill.id)?.line(dal.id) == nil, "Dropped, and pulled: the line is gone")
+
+        // A refusal without the guard's message: the pull shows the line gone, so it's told the same way.
+        row = try #require(device.server.row("bill_lines", lower(peroni.id)))
+        row["deleted_at"] = "2026-11-12T10:00:00Z"
+        device.server.put("bill_lines", row)
+        device.server.intercept = { request in
+            guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_claims" else { return nil }
+            return stubReply(400, ["code": "23514"])
+        }
+        try device.bills.setClaim(parts: unit, line: peroni.id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        #expect(device.bills.lastError?.message == "Peroni was removed from the bill.")
+    }
+
+    @Test func aQuantityCutBelowTheClaimsSaysUnclaimFirst() async throws {
+        // M7 review N2: bill_lines_guard's 23514 "More of this line is claimed than its quantity" read "You can't change this bill.".
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let sam = try #require(bill.participants.first { $0.userID == samUser }).id
+        var peroni = bill.lines[0]
+        device.server.put("bill_claims", ["line_id": lower(peroni.id), "participant_id": lower(sam), "bill_id": lower(bill.id),
+                                          "parts": 3 * unit])   // Sam took all three; this device hasn't heard
+        peroni.quantity = 2
+        peroni.totalMinor = 1100
+        try device.bills.updateLine(peroni, bill: bill.id)
+        await device.bills.settle()
+        #expect(device.bills.lastError?.message == "Unclaim some of Peroni first.")
+        #expect(int(device.server.row("bill_lines", lower(peroni.id))?["quantity"]) == 3 && device.bills.outbox.isEmpty)
+        #expect(device.bills.bill(id: bill.id)?.line(peroni.id)?.quantity == 3, "Pulled again")
+    }
+
+    @Test func aRefusalAfterAnAccountSwitchIsNotShown() async throws {
+        // M7 review N5: the refusal's message was set after its awaited pull without asking whether the account changed.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        let sam = try #require(bill.participants.first { $0.userID == samUser }).id
+        let dal = bill.lines[1].id
+        device.server.put("bill_claims", ["line_id": lower(dal), "participant_id": lower(sam), "bill_id": lower(bill.id), "parts": unit])
+        let switched = TestBox(false)
+        let manager = device.manager
+        device.server.intercept = { request in
+            // The refusal's pull is under way when the account changes.
+            guard !switched.value, request.httpMethod == "GET", request.url?.path == "/rest/v1/bills",
+                  request.url?.query?.hasPrefix("list_id=") == true else { return nil }
+            switched.value = true
+            manager.startNewAccountGenerationForTesting()
+            return nil
+        }
+        try device.bills.setClaim(parts: unit, line: dal, participant: me, bill: bill.id)
+        await device.bills.settle()
+        #expect(switched.value && device.bills.outbox.isEmpty, "Refused and dropped")
+        #expect(device.bills.lastError == nil, "The old account's refusal never reaches the next one: \(device.bills.lastError?.message ?? "")")
+    }
+
+    @Test func aReplyAfterAnAccountSwitchIsDropped() async throws {
+        // Mutation M9: a send's reply under a lease that's gone is neither applied nor retried.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        device.clock.retries = true
+        let switched = TestBox(false)
+        let manager = device.manager
+        device.server.intercept = { request in
+            guard !switched.value, request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_claims" else { return nil }
+            switched.value = true
+            manager.startNewAccountGenerationForTesting()   // the claim lands; its reply comes back to the next account
+            return nil
+        }
+        device.server.clearLog()
+        try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        for _ in 0..<50 { await Task.yield() }
+        await device.bills.settle()
+        #expect(switched.value)
+        #expect(summary(device.server.writes) == ["POST bill_claims"], "Not sent again for the next account")
+        #expect(device.clock.delays.isEmpty, "No backoff either: the run stops")
+        #expect(device.bills.outbox.count == 1 && device.bills.lastError == nil)
+    }
+
+    @Test func aRefusedBillInsertDropsItsOps() async throws {
+        // Mutation M1: a refused bill insert takes its people, lines, payer and announcement with it.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        device.server.intercept = { request in
+            guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bills" else { return nil }
+            return stubReply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bills\""])
+        }
+        let bill = try await device.createBill(on: UUID())
+        #expect(summary(device.server.writes) == ["POST bills"], "Nothing else of the bill was sent")
+        #expect(device.bills.outbox.isEmpty && device.bills.bill(id: bill.id) == nil)
+        #expect(device.server.rows("bill_participants").isEmpty && device.server.rows("bill_lines").isEmpty)
+        #expect(device.bills.lastError?.message == "You can't change this bill.")
+    }
+
+    @Test func aClaimMovesPastAChangeToItsLine() async throws {
+        // Mutation M2: a claim after a change to its line goes after that change, not in the earlier claim's place.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        let peroni = bill.lines[0]
+        device.server.offline = true
+        try device.bills.setClaim(parts: 3 * unit, line: peroni.id, participant: me, bill: bill.id)
+        var four = peroni
+        four.quantity = 4
+        four.totalMinor = 2200
+        try device.bills.updateLine(four, bill: bill.id)
+        try device.bills.setClaim(parts: 4 * unit, line: peroni.id, participant: me, bill: bill.id)   // needs the fourth
+        #expect(device.bills.outbox.map { "\($0.kind.rawValue) \($0.table)" } == ["patch bill_lines", "claim bill_claims"],
+                "The claim moved past its line's change; the earlier tap's op went")
+        #expect(int((device.bills.outbox.last?.body as? [String: Any])?["parts"]) == 4 * unit)
+
+        device.server.offline = false
+        device.server.clearLog()
+        await device.bills.flush()
+        await device.bills.settle()
+        #expect(summary(device.server.writes) == ["PATCH bill_lines", "POST bill_claims"])
+        #expect(int(device.server.row("bill_claims", "\(lower(peroni.id)):\(lower(me))")?["parts"]) == 4 * unit)
+        #expect(device.bills.lastError == nil && device.bills.outbox.isEmpty)
+    }
+
+    @Test func aSentOpIsNeverMergedInto() async throws {
+        // Mutation M3: an insert that was sent may have landed (its reply lost); its retry is ignored as a duplicate, so
+        // an edit merged into it would be lost. A later edit goes after it, as a PATCH.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let server = device.server
+        let lost = TestBox(false)
+        server.intercept = { request in
+            guard !lost.value, request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_lines" else { return nil }
+            lost.value = true
+            _ = server.respond(request)
+            throw URLError(.networkConnectionLost)
+        }
+        let naan = try device.bills.addLine(BillDraft.Line(name: "Naan", totalMinor: 300), bill: bill.id)
+        await device.bills.settle()
+        #expect(lost.value && server.row("bill_lines", lower(naan))?["name"] as? String == "Naan", "It landed")
+        #expect(device.bills.outbox.map(\.attempts) == [1])
+        var line = try #require(device.bills.bill(id: bill.id)?.line(naan))
+        line.name = "Garlic Naan"
+        try device.bills.updateLine(line, bill: bill.id)
+        #expect(device.bills.outbox.map(\.kind) == [.insertMany, .patch])
+        await device.bills.flush()
+        await device.bills.settle()
+        #expect(server.row("bill_lines", lower(naan))?["name"] as? String == "Garlic Naan" && device.bills.outbox.isEmpty)
+        #expect(device.bills.bill(id: bill.id)?.line(naan)?.name == "Garlic Naan")
+    }
+
+    @Test func aMemberPayerManagesTheBill() async throws {
+        // Mutation M5: the member who paid manages the bill in any role, a viewer included (design §1.1), while on the list.
+        let device = BillDevice()
+        defer { device.remove() }
+        device.role = "viewer"
+        let list = UUID(), bill = UUID(), myPlace = UUID(), samPlace = UUID(), line = UUID()
+        let b = lower(bill)
+        device.server.put("bills", ["id": b, "list_id": lower(list), "created_by": samUser, "status": "open", "currency": "GBP",
+                                    "source": "manual", "mode": "one_paid", "payer_participant_id": lower(myPlace)])
+        device.server.put("bill_lines", ["id": lower(line), "bill_id": b, "name": "Naan", "quantity": 1, "total_minor": 300])
+        device.server.put("bill_participants", ["id": lower(myPlace), "bill_id": b, "user_id": device.me, "kind": "member"])
+        device.server.put("bill_participants", ["id": lower(samPlace), "bill_id": b, "user_id": samUser, "kind": "member"])
+        await device.start()
+        await device.bills.refresh(listIDs: [list])
+        let shown = try #require(device.bills.bill(id: bill))
+        #expect(device.bills.canManage(shown) && device.bills.canClaim(for: samPlace, in: shown), "A viewer whose place paid manages it")
+        #expect(!device.bills.canCreate(listID: list), "A viewer never creates")
+        try device.bills.setClaim(parts: unit, line: line, participant: samPlace, bill: bill)
+        try device.bills.close(bill: bill)
+        await device.bills.settle()
+        #expect(int(device.server.row("bill_claims", "\(lower(line)):\(lower(samPlace))")?["parts"]) == unit)
+        #expect(device.server.row("bills", b)?["status"] as? String == "closed" && device.bills.lastError == nil)
+        device.role = "revoked"
+        let closed = try #require(device.bills.bill(id: bill))
+        #expect(!device.bills.canManage(closed) && !device.bills.canClaim(for: myPlace, in: closed), "Off the list: nothing")
+    }
+
+    @Test func aRemovedPlaceIsRestored() async throws {
+        // Mutation M10: joining a bill my removed place is still on brings that place back (deleted_at: null); a claim follows it.
+        let device = BillDevice()
+        defer { device.remove() }
+        device.role = "editor"
+        let list = UUID(), bill = UUID(), line = UUID(), myPlace = UUID(), samPlace = UUID()
+        let b = lower(bill)
+        device.server.put("bills", ["id": b, "list_id": lower(list), "created_by": samUser, "status": "open", "currency": "GBP",
+                                    "source": "manual", "mode": "pay_at_table"])
+        device.server.put("bill_lines", ["id": lower(line), "bill_id": b, "name": "Naan", "quantity": 2, "total_minor": 600])
+        device.server.put("bill_participants", ["id": lower(samPlace), "bill_id": b, "user_id": samUser, "kind": "member"])
+        device.server.put("bill_participants", ["id": lower(myPlace), "bill_id": b, "user_id": device.me, "kind": "member",
+                                                "deleted_at": "2026-11-12T09:00:00Z"])
+        await device.start()
+        await device.bills.refresh(listIDs: [list])
+        let place = try device.bills.addParticipant(.me, bill: bill)
+        #expect(place != myPlace, "A new local place: this device doesn't know the removed one")
+        try device.bills.setClaim(parts: unit, line: line, participant: place, bill: bill)
+        await device.bills.settle()
+        #expect(device.server.row("bill_participants", lower(myPlace))?["deleted_at"] is NSNull, "My place came back")
+        #expect(int(device.server.row("bill_claims", "\(lower(line)):\(lower(myPlace))")?["parts"]) == unit, "…and the claim went to it")
+        let shown = try #require(device.bills.bill(id: bill))
+        #expect(shown.participants.filter { $0.userID == device.me }.map(\.id) == [myPlace] && shown.parts(of: myPlace, line: line) == unit)
+        #expect(device.bills.outbox.isEmpty && device.bills.lastError == nil)
+    }
+
+    @Test func anotherAccountsCacheIsNeverRead() async throws {
+        // Mutation M11: a cache file written for another account isn't shown.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list, merchant: "Dishoom")
+        await device.bills.refresh(listIDs: [list])
+        let cache = device.cacheDirectory.appendingPathComponent("\(lower(list)).json")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: cache)) as? [String: Any])
+        object["scope"] = "someone-else"
+        try JSONSerialization.data(withJSONObject: object).write(to: cache)
+        device.server.offline = true
+        device.restart()
+        device.bills.open(listID: list)
+        await device.bills.settle()
+        #expect(device.bills.bills(listID: list).isEmpty, "Another account's cache is never shown")
+        // Control: the same file in this account's scope opens.
+        object["scope"] = device.me
+        try JSONSerialization.data(withJSONObject: object).write(to: cache)
+        device.restart()
+        device.bills.open(listID: list)
+        await device.bills.settle()
+        #expect(device.bills.bills(listID: list).map(\.id) == [bill.id])
+    }
+
+    @Test func aServerWithoutBillsRefusesChanges() async throws {
+        // Mutation M12: once the probe says the server has no bills, a known (cached) bill takes no change.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list)
+        await device.bills.refresh(listIDs: [list])
+        device.server.hasBills = false
+        device.restart()
+        await device.bills.probeIfNeeded()
+        #expect(device.bills.isAvailable == false)
+        device.bills.open(listID: list)
+        await device.bills.settle()
+        let cached = try #require(device.bills.bill(id: bill.id), "Still shown from the cache")
+        let me = try #require(device.bills.myParticipantID(in: cached))
+        #expect(throws: BillStoreError.unavailable) { try device.bills.setClaim(parts: unit, line: cached.lines[0].id, participant: me, bill: bill.id) }
+        var edited = cached
+        edited.merchant = "Later"
+        #expect(throws: BillStoreError.unavailable) { try device.bills.update(bill: edited) }
+        #expect(throws: BillStoreError.unavailable) { try device.bills.close(bill: bill.id) }
+        #expect(throws: BillStoreError.unavailable) { try device.bills.delete(bill: bill.id) }
+        #expect(device.bills.outbox.isEmpty)
+    }
+
+    @Test func signOutForgetsTheBillToOpen() throws {
+        // M7 review N8: an account transition forgot the list a notification asked to open, not its bill.
+        let suite = "bills-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(UUID().uuidString, forKey: "clearlist.openListID")
+        defaults.set(UUID().uuidString, forKey: "clearlist.openBillID")
+        SupabaseManager.forgetOpenRequests(in: defaults)
+        #expect(defaults.string(forKey: "clearlist.openListID") == nil && defaults.string(forKey: "clearlist.openBillID") == nil)
+    }
+
+    @Test func aListImRemovedFromDropsItsBills() async throws {
+        // M7 review N8: a list the user was removed from kept its bills in memory and in the cache until sign-out.
+        let device = BillDevice()
+        defer { device.remove(); TreeDevice.removeDefaults(scope: device.me) }
+        await device.start()
+        let (context, list) = try sharedList(device, role: "editor")
+        device.role = "editor"
+        let bill = try await device.createBill(on: list.id)
+        let other = UUID()
+        let kept = try await device.createBill(on: other)
+        await device.bills.refresh(listIDs: [list.id, other])
+        device.server.failsWrites = true
+        for each in [bill, kept] {
+            try device.bills.setClaim(parts: unit, line: each.lines[0].id, participant: try #require(device.bills.myParticipantID(in: each)),
+                                      bill: each.id)
+        }
+        await device.bills.settle()
+        let cache = device.cacheDirectory.appendingPathComponent("\(lower(list.id)).json")
+        #expect(FileManager.default.fileExists(atPath: cache.path) && device.bills.outbox.count == 2)
+
+        // The engine learns I'm off the list: its row is gone for me.
+        let engine = SharedListSyncEngine(supabase: device.manager, realtime: RealtimeClient(), connectsRealtime: false, bills: device.bills)
+        engine.configure(context: context)
+        await engine.settle()
+        await device.bills.settle()
+        #expect(list.shareRole == "revoked")
+        #expect(device.bills.bills(listID: list.id).isEmpty && !FileManager.default.fileExists(atPath: cache.path))
+        #expect(device.bills.outbox.map(\.listID) == [other], "Only the other list's claim still waits")
+        #expect(device.bills.bills(listID: other).map(\.id) == [kept.id])
+    }
+
+    @Test func aListForgottenMidRequestStaysForgotten() async throws {
+        // M7 review N8: what a send or a pull under way brings back for a list the user is no longer on is dropped.
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list)
+        await device.bills.refresh(listIDs: [list])
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        let cache = device.cacheDirectory.appendingPathComponent("\(lower(list)).json")
+        let bills = device.bills
+        // A claim refused as the list is forgotten: no message, no pull.
+        device.server.intercept = { request in
+            guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_claims" else { return nil }
+            bills.forget(listIDs: [list])
+            return stubReply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
+        }
+        device.server.clearLog()
+        try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        #expect(device.bills.lastError == nil && device.bills.outbox.isEmpty && device.bills.bills(listID: list).isEmpty)
+        #expect(!device.server.log.contains { $0.method == "GET" }, "No pull for a list that's gone")
+        // A pull under way as the list is forgotten doesn't bring it back.
+        device.server.intercept = { request in
+            guard request.httpMethod == "GET", request.url?.path == "/rest/v1/bills", request.url?.query?.hasPrefix("list_id=") == true
+            else { return nil }
+            bills.forget(listIDs: [list])
+            return nil
+        }
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.bills(listID: list).isEmpty && !FileManager.default.fileExists(atPath: cache.path))
+    }
+
+    @Test func openingASharedListPullsItsBillsOnce() async throws {
+        // M7 review N9: the list's screen asks for its bills (`open`) while the engine pulls them as the channel opens.
+        let device = BillDevice()
+        defer { device.remove(); TreeDevice.removeDefaults(scope: device.me) }
+        await device.start()
+        let (context, list) = try sharedList(device, role: "owner")
+        let engine = SharedListSyncEngine(supabase: device.manager, realtime: RealtimeClient(), connectsRealtime: false, bills: device.bills)
+        engine.configure(context: context)
+        await engine.settle()
+        await device.bills.settle()
+        let pulls = { device.server.log.filter { $0.method == "GET" && $0.path == "/rest/v1/bills" && $0.query.hasPrefix("list_id=") }.count }
+        device.server.clearLog()
+        engine.subscribe(to: list)
+        device.bills.open(listID: list.id)
+        await engine.settle()
+        await device.bills.settle()
+        #expect(pulls() == 1, "The engine's pull went first; the screen's open asked for none: \(summary(device.server.log))")
+        engine.unsubscribe(from: list.id)
+
+        // The channel's reconcile is slow (the network): the screen's pull goes first, and the engine's catch-up skips it.
+        let server = device.server
+        server.intercept = { request in
+            guard request.url?.path == "/rest/v1/grocery_lists" else { return nil }
+            try? await Task.sleep(for: .milliseconds(100))
+            return server.respond(request)
+        }
+        server.clearLog()
+        engine.subscribe(to: list)
+        device.bills.open(listID: list.id)
+        await engine.settle()
+        await device.bills.settle()
+        #expect(pulls() == 1, "The screen's pull went first; the engine's catch-up asked for none: \(summary(server.log))")
+        server.intercept = nil
+
+        // A bill screen opened later asks afresh.
+        server.clearLog()
+        device.bills.open(listID: list.id)
+        await device.bills.settle()
+        #expect(pulls() == 1)
+        engine.unsubscribe(from: list.id)
     }
 }

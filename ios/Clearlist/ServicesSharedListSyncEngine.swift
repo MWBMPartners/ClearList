@@ -420,6 +420,8 @@ final class SharedListSyncEngine: ObservableObject {
         // stops, binds the tree so its first stop arrives live.
         let bindings = treeBindings(listID)
         boundTreeBindings[listID] = bindings
+        // A bill pull that starts from here on (the list's screen asks for one too) is the channel's catch-up.
+        let billsMark = bills?.pullMark()
         realtime.join(
             channel,
             postgresChanges: bindings,
@@ -429,7 +431,7 @@ final class SharedListSyncEngine: ObservableObject {
 
         launch { [self] in
             await reconcileUnit(listID)
-            await refreshBills(of: listID)
+            await refreshBills(of: listID, unlessPulledAfter: billsMark)
             try? await refreshMembers(listID: listID)
             await refreshActivity(listID: listID)
             await flushQueues()
@@ -456,10 +458,11 @@ final class SharedListSyncEngine: ObservableObject {
 
     // MARK: Bills (M7 §7)
 
-    /// Pulls the bills of a channel's lists (a trip's stops ride on its root's channel).
-    private func refreshBills(of rootID: UUID) async {
+    /// Pulls the bills of a channel's lists (a trip's stops ride on its root's channel); with `mark`, not
+    /// a list whose pull started after it (`SharedBills.pullMark`).
+    private func refreshBills(of rootID: UUID, unlessPulledAfter mark: Int? = nil) async {
         guard let bills, bills.isAvailable == true, isCurrentOperation, subscribedLists.contains(rootID) else { return }
-        await bills.refresh(listIDs: liveTreeIDs(rootID))
+        await bills.refresh(listIDs: liveTreeIDs(rootID), unlessPulledAfter: mark)
     }
 
     /// Reconnect: ask again whether the server has bills if that's unknown, pull every open channel's
@@ -700,6 +703,8 @@ final class SharedListSyncEngine: ObservableObject {
             let tree = unitLists(root)
             try await supabase.leaveSharedList(listId: listID.uuidString)
             try requireAvailableList(root, id: listID)
+            // Their bills are other people's financial details: off the list, they go (M7 review N8).
+            bills?.forget(listIDs: tree.map(\.id) + [listID])
             for member in tree.reversed() where !member.isDeleted {
                 forgetList(member.id)
                 treeOf.removeValue(forKey: member.id)
@@ -1563,9 +1568,15 @@ final class SharedListSyncEngine: ObservableObject {
     /// `listID` is a unit's root: a trip's revocation reaches every stop
     /// (M5 §4.7), which stay filed under it.
     private func handleRevocation(listID: UUID) {
-        guard let root = fetchList(listID) else { forgetList(listID); return }
+        guard let root = fetchList(listID) else {
+            forgetList(listID)
+            bills?.forget(listIDs: [listID])
+            return
+        }
         let tree = unitLists(root)
         for list in tree { forgetList(list.id) }
+        // Their bills are other people's financial details: off the list, they go (M7 review N8).
+        bills?.forget(listIDs: tree.map(\.id) + [listID])
         TripTreeSync.revoke(tree)
     }
 

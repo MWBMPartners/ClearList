@@ -14,10 +14,11 @@
 //  • OUTBOX. Every change shows at once and is queued in Application Support/bill-outbox.json: inserts
 //    (ignore-duplicates, so a retry after a lost reply does nothing), field-level PATCHes, claims
 //    (absolute upserts keyed on line and participant) and the bill announcement. FIFO, one at a time;
-//    network trouble backs off, a refusal is dropped, explained and pulled again.
+//    network trouble backs off, a refusal is dropped, explained and pulled again. Every write asks for
+//    the stored row back (`return=representation`), so the device holds the server's stamp of it.
 //  • REALTIME. The list's channel (`SharedListSyncEngine`, the trip's root channel for a stop) carries
-//    the five tables when bills are available; each row is upserted by key, a tombstone or a claim of 0
-//    removes it, and this account's echo of a row it already has is ignored.
+//    the five tables when bills are available; each row is upserted by key unless the row held from the
+//    server is newer by the server's stamp (`BillWire.order`, the echo rule), whoever wrote it.
 //
 //  What's shown = the server's rows (pull, realtime, accepted writes) ⊕ the outbox's unsent ops.
 //
@@ -152,6 +153,122 @@ enum BillWire {
     nonisolated static func isTombstone(_ row: [String: Any]) -> Bool { row["deleted_at"] is String }
 
     nonisolated static func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
+
+    // MARK: The server's stamp and the echo rule (M7 review S2)
+
+    /// A row's server stamp: `updated_at`, which every bill table's guard sets to `now()` (the writing
+    /// transaction's start) on each insert and update, and which clients never send. In microseconds since
+    /// 1970, exactly (`SupabaseTimestamp` keeps milliseconds): PostgREST's `2026-11-12T10:00:01.000001+00:00`,
+    /// with a space for the T, fewer digits, `Z` or an offset of ±HH, ±HHMM or ±HH:MM. Nil when absent or unreadable.
+    nonisolated static func stamp(_ value: Any?) -> Int64? {
+        guard let text = value as? String else { return nil }
+        let c = Array(text.utf8)
+        func digits(_ start: Int, _ count: Int) -> Int? {
+            guard start >= 0, start + count <= c.count else { return nil }
+            var number = 0
+            for index in start..<(start + count) {
+                guard (48...57).contains(c[index]) else { return nil }
+                number = number * 10 + Int(c[index]) - 48
+            }
+            return number
+        }
+        func at(_ index: Int, _ characters: String) -> Bool { index < c.count && characters.utf8.contains(c[index]) }
+        guard let year = digits(0, 4), at(4, "-"), let month = digits(5, 2), at(7, "-"), let day = digits(8, 2), at(10, "Tt "),
+              let hour = digits(11, 2), at(13, ":"), let minute = digits(14, 2), at(16, ":"), let second = digits(17, 2),
+              (1...12).contains(month), (1...31).contains(day), hour < 24, minute < 60, second < 61 else { return nil }
+        var index = 19
+        var micros = 0
+        if at(index, ".") {
+            index += 1
+            var places = 0
+            while index < c.count, (48...57).contains(c[index]) {
+                if places < 6 { micros = micros * 10 + Int(c[index]) - 48; places += 1 }
+                index += 1
+            }
+            guard places > 0 else { return nil }
+            for _ in places..<6 { micros *= 10 }
+        }
+        var offset = 0
+        if at(index, "Zz") {
+            index += 1
+        } else if at(index, "+-") {
+            let sign = c[index] == UInt8(ascii: "-") ? -1 : 1
+            guard let hours = digits(index + 1, 2), hours < 24 else { return nil }
+            index += 3
+            if at(index, ":") { index += 1 }
+            var minutes = 0
+            if index < c.count {
+                guard let value = digits(index, 2), value < 60 else { return nil }
+                minutes = value
+                index += 2
+            }
+            offset = sign * (hours * 3600 + minutes * 60)
+        }
+        guard index == c.count else { return nil }
+        // Days from 1970-01-01 to the civil date (Howard Hinnant's algorithm).
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yearOfEra = y - era * 400
+        let dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        let days = Int64(era * 146_097 + dayOfEra - 719_468)
+        let seconds = days * 86_400 + Int64(hour * 3600 + minute * 60 + second - offset)
+        return seconds * 1_000_000 + Int64(micros)
+    }
+
+    /// How a row from the server stands against the row held from the server for the same key.
+    nonisolated enum Order: Equatable {
+        /// Nothing is held, or the incoming row's stamp is later: it replaces the held row.
+        case newer
+        /// The same stamp and the same values (an accepted write's own echo): nothing changes.
+        case same
+        /// The same stamp, other values: applied (realtime delivers one transaction's changes in order, and
+        /// a pull reads its end), and the list is pulled to be sure.
+        case tied
+        /// An earlier stamp: a late row that the held one already supersedes. Ignored.
+        case older
+        /// A stamp is missing on either side (an insert's duplicate reply, an older build's cache): applied,
+        /// and the list is pulled.
+        case unordered
+    }
+
+    /// The echo rule (M7 review S2; SYNC_SPEC §12.6). It replaced "ignore a row this account last modified
+    /// that the device already holds", which hid the server's own corrections (a returning place's claims,
+    /// trimmed in its user's statement) and let a late, older event overwrite a newer write. Now a row
+    /// from the server — a realtime change, a row replayed after a pull, an accepted write's returned
+    /// row — is judged only by the server's stamp (`stamp`), whoever wrote it: it's applied unless the
+    /// row held from the server is newer (`Order`). A pull itself replaces a list's rows (it is what heals
+    /// anything else), and what reached the device while it ran is replayed over it by this rule. The
+    /// unsent ops are then put back on top (`SharedBills.rebuild`). Tombstones and claims of 0 are held like
+    /// any row (the snapshots skip them), so their stamp still orders what comes after them.
+    ///
+    /// Known limit: `now()` is the transaction's start, so two writes to one row whose transactions overlap
+    /// can commit in the opposite order of their stamps; the device then keeps the earlier-started write
+    /// until its next pull (reconnect, a bill screen, any refusal).
+    nonisolated static func order(_ incoming: [String: Any], over held: [String: Any]?) -> Order {
+        guard let held else { return .newer }
+        guard let new = stamp(incoming["updated_at"]), let old = stamp(held["updated_at"]) else { return .unordered }
+        if new != old { return new > old ? .newer : .older }
+        return sameValues(incoming, held) ? .same : .tied
+    }
+
+    /// Whether two rows agree on every column both carry: numbers by value, timestamps by instant, ids
+    /// in any case, null only with null.
+    nonisolated static func sameValues(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+        func same(_ x: Any, _ y: Any) -> Bool {
+            if x is NSNull || y is NSNull { return x is NSNull && y is NSNull }
+            if let left = int64(x), let right = int64(y) { return left == right }
+            if let left = x as? String, let right = y as? String {
+                if left == right { return true }
+                if let s = stamp(left), let t = stamp(right) { return s == t }
+                if let u = uuid(left), let v = uuid(right) { return u == v }
+                return false
+            }
+            if let left = x as? NSNumber, let right = y as? NSNumber { return left == right }
+            return false
+        }
+        return a.allSatisfy { key, value in b[key].map { same(value, $0) } ?? true }
+    }
 
     // MARK: Snapshots from rows
 
@@ -336,6 +453,16 @@ enum BillWire {
     nonisolated static func errorCode(_ data: Data) -> String? {
         (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"] as? String
     }
+
+    /// PostgREST's `message` from an error body: the guard's own text ("The line was removed", …).
+    nonisolated static func errorMessage(_ data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+    }
+
+    /// The rows a write asked back with `return=representation` (none for an ignored duplicate).
+    nonisolated static func rows(_ data: Data) -> [[String: Any]] {
+        (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+    }
 }
 
 // MARK: - The store
@@ -374,9 +501,16 @@ final class SharedBills: BillStore {
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var probeTask: Task<Void, Never>?
-    /// Realtime changes that arrived while each list's pull ran, replayed after it.
+    /// Realtime changes and accepted writes' rows that arrived while each list's pull ran, replayed after it.
     @ObservationIgnored private var pullBuffers: [UUID: [RealtimePostgresChange]] = [:]
+    /// The pull under way per list (its token): a list forgotten meanwhile isn't put back when it ends.
+    @ObservationIgnored private var pullsRunning: [UUID: UUID] = [:]
     @ObservationIgnored private var pullsOwed: Set<UUID> = []
+    /// Lists whose rows the stamp couldn't order, waiting for their pull to be launched.
+    @ObservationIgnored private var pullsRequested: Set<UUID> = []
+    /// Counts pulls as they start (`pullMark`); `pullStarts` is each list's latest.
+    @ObservationIgnored private var pullCount = 0
+    @ObservationIgnored private var pullStarts: [UUID: Int] = [:]
     /// Bills this session asked list-notify to announce.
     @ObservationIgnored private var announced: Set<UUID> = []
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -760,17 +894,29 @@ final class SharedBills: BillStore {
         }
     }
 
+    /// A patch that changes a row's `status` or sets or clears its `deleted_at` (close, reopen, a delete, a
+    /// restore). The server judges what else a write may change by these: a closed bill changes only in a
+    /// write that reopens it, and a delete of a closed bill changes nothing else (`bills_guard`). So such a
+    /// patch is a barrier, sent alone in its place: nothing merges into it and it merges into nothing
+    /// (M7 review S1: Reopen → Edit → Close, coalesced, became one PATCH the guard refused).
+    static func isBarrier(_ op: BillOp) -> Bool {
+        guard op.kind == .patch, let body = op.body as? [String: Any] else { return false }
+        return body["status"] != nil || body["deleted_at"] != nil
+    }
+
     /// Adds `op` to the outbox, merging where that keeps the order safe:
     /// - a patch merges into the bill's last waiting op when that op is a patch or insert of the same row
-    ///   that was never sent (later keys win), except that the payer never merges into an insert;
+    ///   that was never sent (later keys win), except that the payer never merges into an insert, and a
+    ///   barrier (`isBarrier`) neither merges nor is merged into;
     /// - a claim replaces a waiting claim for the same line and participant in that op's place, unless an
     ///   op on that line came after it (then the old one goes and the new one is appended).
     private func enqueue(_ op: BillOp) {
         switch op.kind {
         case .patch:
-            guard let body = op.body as? [String: Any],
+            guard !Self.isBarrier(op), let body = op.body as? [String: Any],
                   let index = outbox.lastIndex(where: { $0.billID == op.billID && $0.listID == op.listID && $0.kind != .notify }),
                   outbox[index].id != inFlightOpID, outbox[index].attempts == 0,
+                  !Self.isBarrier(outbox[index]),
                   Self.writes(outbox[index], table: op.table, rowID: op.rowID) else { break }
             var target = outbox[index]
             switch target.kind {
@@ -835,12 +981,13 @@ final class SharedBills: BillStore {
     }
 
     private enum Sent {
-        /// Accepted; the rows a PATCH returned, if any.
+        /// Accepted; the rows the write returned (`return=representation`; none for an ignored duplicate).
         case accepted([[String: Any]])
         /// Not now: offline, a timeout, 5xx, 429.
         case later
-        /// Refused for good (400, 403, 404, 409, or a PATCH that matched no row): `code` is PostgREST's.
-        case refused(code: String?)
+        /// Refused for good (400, 403, 404, 409, or a PATCH that matched no row): `code` and `message` are
+        /// PostgREST's.
+        case refused(code: String?, message: String?)
         /// The op was rewritten (a duplicate member remapped, a notify deferred): look again.
         case rewritten
     }
@@ -867,9 +1014,10 @@ final class SharedBills: BillStore {
                 failures += 1
                 scheduleRetry()
                 return
-            case .refused(let code):
+            case .refused(let code, let message):
                 failures = 0
-                await refuse(op, code: code)
+                await refuse(op, code: code, message: message)
+                guard lease == supabase.accountLease else { return }
             case .rewritten:
                 continue
             }
@@ -907,42 +1055,46 @@ final class SharedBills: BillStore {
         return try await supabase.billRequest(path: path, method: method, body: body, prefer: prefer)
     }
 
-    /// What a reply means for the op (M7 §7.3's table).
+    /// What a reply means for the op (M7 §7.3's table); an accepted reply carries the rows it returned.
     private static func classify(_ status: Int, _ data: Data) -> Sent {
         switch status {
-        case 200..<300: return .accepted([])
+        case 200..<300: return .accepted(BillWire.rows(data))
         case 401, 408, 425, 429, 500...599: return .later
-        default: return .refused(code: BillWire.errorCode(data))
+        default: return .refused(code: BillWire.errorCode(data), message: BillWire.errorMessage(data))
         }
     }
 
+    /// Every write asks for the stored row back (`return=representation`), so the device holds the
+    /// server's stamp of what it wrote (the echo rule, `BillWire.order`). The member-read policy lets every
+    /// writer read it: each write needs a role on the list.
     private func send(_ op: BillOp) async -> Sent {
         do {
             switch op.kind {
             case .insert:
                 let reply = try await request("/rest/v1/\(op.table)", method: "POST", body: op.body,
-                                              prefer: "resolution=ignore-duplicates,return=minimal")
+                                              prefer: "resolution=ignore-duplicates,return=representation")
                 return Self.classify(reply.status, reply.data)
             case .insertMany:
+                var rows: [[String: Any]] = []
                 for group in SupabaseManager.columnGroups(op.rows) {
                     let reply = try await request("/rest/v1/\(op.table)", method: "POST", body: group,
-                                                  prefer: "resolution=ignore-duplicates,return=minimal")
+                                                  prefer: "resolution=ignore-duplicates,return=representation")
                     let outcome = Self.classify(reply.status, reply.data)
-                    if case let .refused(code) = outcome, code == "23505", op.table == "bill_participants" {
+                    if case let .refused(code, _) = outcome, code == "23505", op.table == "bill_participants" {
                         return try await remapDuplicateMembers(op)
                     }
-                    guard case .accepted = outcome else { return outcome }
+                    guard case let .accepted(returned) = outcome else { return outcome }
+                    rows += returned
                 }
-                return .accepted([])
+                return .accepted(rows)
             case .patch:
                 let reply = try await request("/rest/v1/\(op.table)?id=eq.\(op.rowID)", method: "PATCH", body: op.body,
                                               prefer: "return=representation")
-                guard case .accepted = Self.classify(reply.status, reply.data) else { return Self.classify(reply.status, reply.data) }
-                let rows = (try? JSONSerialization.jsonObject(with: reply.data)) as? [[String: Any]] ?? []
-                return rows.isEmpty ? .refused(code: nil) : .accepted(rows)   // no row: RLS refused it
+                guard case let .accepted(rows) = Self.classify(reply.status, reply.data) else { return Self.classify(reply.status, reply.data) }
+                return rows.isEmpty ? .refused(code: nil, message: nil) : .accepted(rows)   // no row: RLS refused it
             case .claim:
                 let reply = try await request("/rest/v1/bill_claims?on_conflict=line_id,participant_id", method: "POST", body: op.body,
-                                              prefer: "resolution=merge-duplicates,return=minimal")
+                                              prefer: "resolution=merge-duplicates,return=representation")
                 return Self.classify(reply.status, reply.data)
             case .notify:
                 return try await sendNotify(op)
@@ -970,7 +1122,7 @@ final class SharedBills: BillStore {
     /// A duplicate member (`23505`: the same member added from two devices): the server's place is used
     /// instead of this device's, in the snapshot and every later op; a place that was removed comes back.
     private func remapDuplicateMembers(_ op: BillOp) async throws -> Sent {
-        guard let billID = op.billID else { return .refused(code: "23505") }
+        guard let billID = op.billID else { return .refused(code: "23505", message: nil) }
         let reply = try await request("/rest/v1/bill_participants?bill_id=eq.\(lowerID(billID))&select=id,user_id,deleted_at",
                                       method: "GET")
         guard (200..<300).contains(reply.status) else { return Self.classify(reply.status, reply.data) }
@@ -994,7 +1146,7 @@ final class SharedBills: BillStore {
             }
         }
         guard let index = outbox.firstIndex(where: { $0.id == op.id }) else { return .rewritten }
-        if remaining.count == op.rows.count { return .refused(code: "23505") }   // not a member duplicate
+        if remaining.count == op.rows.count { return .refused(code: "23505", message: nil) }   // not a member duplicate
         if remaining.isEmpty {
             outbox.replaceSubrange(index...index, with: restores)
         } else {
@@ -1004,7 +1156,9 @@ final class SharedBills: BillStore {
         }
         persistOutbox()
         rebuild(op.listID)
-        launch { [weak self] in await self?.refresh(listIDs: [op.listID]) }
+        // The server's places show after a pull. A restore trims the returning place's claims on the
+        // server, so then the pull waits for the restore to be accepted (`accept`), or it reads them untrimmed.
+        if restores.isEmpty { requestPull(op.listID) }
         return .rewritten
     }
 
@@ -1032,28 +1186,58 @@ final class SharedBills: BillStore {
         }
     }
 
-    /// An accepted op becomes the server's state: the rows a PATCH returned, else the op itself.
+    /// A patch that brings a removed participant back (a re-join, or the remap's restore).
+    private static func isRestore(_ op: BillOp) -> Bool {
+        op.kind == .patch && op.table == "bill_participants" && (op.body as? [String: Any])?["deleted_at"] is NSNull
+    }
+
+    /// An accepted op becomes the server's state: the rows it returned, by the echo rule (`BillWire.order`),
+    /// and the op itself for what the reply didn't carry (an insert's rows ignored as duplicates: already
+    /// there; nothing held is overwritten). A pull under way replaces the list's rows, so the returned rows
+    /// are replayed over it too. After a restore the list is pulled: the server trimmed the returning
+    /// place's claims to what's left (`bill_participants_guard`), and those rows weren't returned.
     private func accept(_ op: BillOp, rows: [[String: Any]]) {
+        guard outbox.contains(where: { $0.id == op.id }) else { return }   // its list was forgotten meanwhile
         outbox.removeAll { $0.id == op.id }
         if op.kind != .notify {
-            var tables = serverRows[op.listID] ?? BillTables()
-            if rows.isEmpty {
-                Self.apply(op, to: &tables, me: me, now: now())
-            } else {
-                for row in rows {
-                    guard let key = BillTables.key(table: op.table, row: row) else { continue }
-                    if BillWire.isTombstone(row) { tables.remove(key, table: op.table) } else { tables.upsert(row, table: op.table) }
-                }
+            var pull = Self.isRestore(op)
+            for row in rows {
+                if applyServerRow(row, table: op.table, listID: op.listID) { pull = true }
+                pullBuffers[op.listID]?.append(RealtimePostgresChange(kind: .update, table: op.table, record: row, oldRecord: [:]))
             }
-            serverRows[op.listID] = tables
+            if rows.isEmpty || op.kind == .insert || op.kind == .insertMany {
+                var tables = serverRows[op.listID] ?? BillTables()
+                Self.apply(op, to: &tables, me: me, now: now())
+                serverRows[op.listID] = tables
+            }
+            if pull { requestPull(op.listID) }
         }
         persistOutbox()
         rebuild(op.listID)
     }
 
+    /// The guard's messages the refusals are told apart by (`20261107160000_bills.sql`).
+    static let lineRemovedRefusal = "The line was removed"
+    static let claimedRefusal = "Someone already claimed the rest of this line"
+    static let quantityBelowClaimsRefusal = "More of this line is claimed than its quantity"
+
     /// A refused op is dropped (and, for a bill's insert, everything queued for that bill), the list is
-    /// pulled again, and the reason is shown (a notify goes silently).
-    private func refuse(_ op: BillOp, code: String?) async {
+    /// pulled again, and the reason is shown (a notify goes silently), unless the account changed meanwhile.
+    /// - a claim's `23514`: "<line> was removed from the bill." when the guard says the line was removed or
+    ///   the pull no longer has it; "Someone already claimed the rest of <line>." for the capacity refusal
+    ///   (or a `23514` without a message); otherwise as below;
+    /// - a line edit's `23514` "More of this line is claimed than its quantity": "Unclaim some of <line> first.";
+    /// - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill.".
+    private func refuse(_ op: BillOp, code: String?, message refusal: String?) async {
+        guard outbox.contains(where: { $0.id == op.id }) else { return }   // its list was forgotten meanwhile
+        let lease = supabase.accountLease
+        let lineID: UUID? = switch op.kind {
+        case .claim: BillWire.uuid((op.body as? [String: Any])?["line_id"])
+        case .patch where op.table == "bill_lines": BillWire.uuid(op.rowID)
+        default: nil
+        }
+        // The line as the user last saw it, before the op is dropped and the list pulled.
+        let lineName = lineID.flatMap { line in op.billID.flatMap(bill(id:))?.line(line)?.name }
         if op.kind == .insert && op.table == "bills", let billID = op.billID {
             outbox.removeAll { $0.billID == billID }
         } else {
@@ -1062,22 +1246,24 @@ final class SharedBills: BillStore {
         persistOutbox()
         rebuild(op.listID)
         guard op.kind != .notify else { return }
-        let lineName: String? = op.kind == .claim
-            ? op.billID.flatMap(bill(id:)).flatMap { bill in
-                BillWire.uuid((op.body as? [String: Any])?["line_id"]).flatMap { bill.line($0)?.name }
-            }
-            : nil
         await refresh(listIDs: [op.listID])
-        let closed = op.billID.flatMap(bill(id:)).map { !$0.isOpen } ?? false
-        let message: String
-        if op.kind == .claim, code == "23514" {
-            message = BillStoreError.claimed(line: lineName ?? "this line").errorDescription ?? ""
+        guard lease == supabase.accountLease else { return }
+        let pulled = op.billID.flatMap(bill(id:))
+        let closed = pulled.map { !$0.isOpen } ?? false
+        let error: BillStoreError
+        if op.kind == .claim, code == "23514",
+           refusal?.hasPrefix(Self.lineRemovedRefusal) == true || lineID.map({ pulled?.line($0) == nil }) == true {
+            error = .lineRemoved(line: lineName ?? "This line")
+        } else if op.kind == .claim, code == "23514", refusal.map({ $0.hasPrefix(Self.claimedRefusal) }) ?? true {
+            error = .claimed(line: lineName ?? "this line")
+        } else if op.kind == .patch, op.table == "bill_lines", code == "23514", refusal?.hasPrefix(Self.quantityBelowClaimsRefusal) == true {
+            error = .unclaimFirst(line: lineName ?? "this line")
         } else if closed {
-            message = BillStoreError.closed.errorDescription ?? ""
+            error = .closed
         } else {
-            message = BillStoreError.forbidden.errorDescription ?? ""
+            error = .forbidden
         }
-        lastError = BillSyncError(listID: op.listID, billID: op.billID, message: message)
+        lastError = BillSyncError(listID: op.listID, billID: op.billID, message: error.errorDescription ?? "")
     }
 
     // MARK: Optimistic state
@@ -1149,30 +1335,54 @@ final class SharedBills: BillStore {
 
     // MARK: Pull and cache (M7 §7.1)
 
-    /// A bill screen opened on `listID`: its cached bills show at once when nothing's in memory, then it's pulled.
+    /// A bill screen (or a shared list's screen) opened on `listID`: its cached bills show at once when
+    /// nothing's in memory, then it's pulled, unless a pull of it has started since (the engine pulls a
+    /// list's bills when its channel opens: the list's screen asks for both, and one pull does).
     func open(listID: UUID) {
         if serverRows[listID] == nil, let cached = loadCache(listID) {
             serverRows[listID] = cached
             rebuild(listID)
         }
+        let mark = pullMark()
         launch { [weak self] in
             guard let self else { return }
             await self.probeIfNeeded()
-            await self.refresh(listIDs: [listID])
+            await self.refresh(listIDs: [listID], unlessPulledAfter: mark)
             await self.flush()
         }
     }
 
-    /// Replaces each list's rows with the server's (five paged GETs over all of them), then puts the unsent
-    /// ops back on top and caches the rows. A list already being pulled is pulled once more after.
-    func refresh(listIDs: [UUID]) async {
+    /// A point in the pulls' order: `refresh(listIDs:unlessPulledAfter:)` skips a list whose pull started after it.
+    func pullMark() -> Int { pullCount }
+
+    /// The list's rows the stamp couldn't order: one pull, launched once however many rows ask.
+    private func requestPull(_ listID: UUID) {
+        guard pullsRequested.insert(listID).inserted else { return }
+        launch { [weak self] in
+            guard let self else { return }
+            self.pullsRequested.remove(listID)
+            await self.refresh(listIDs: [listID])
+        }
+    }
+
+    /// Replaces each list's rows with the server's (five paged GETs over all of them), replays over them
+    /// what arrived meanwhile (by the echo rule), then puts the unsent ops back on top and caches the rows.
+    /// A list already being pulled is pulled once more after; with `mark`, a list whose pull started after
+    /// it isn't pulled again (N9: opening a list pulls its bills once).
+    func refresh(listIDs: [UUID], unlessPulledAfter mark: Int? = nil) async {
         guard isAvailable == true, supabase.isAuthenticated, !supabase.hasPendingAccountDeletion else { return }
-        let wanted = Array(Set(listIDs))
-        let busy = wanted.filter { pullBuffers[$0] != nil }
+        let wanted = Array(Set(listIDs)).filter { id in mark.map { (pullStarts[id] ?? Int.min) <= $0 } ?? true }
+        let busy = wanted.filter { pullsRunning[$0] != nil }
         pullsOwed.formUnion(busy)
-        let ids = wanted.filter { pullBuffers[$0] == nil }.sorted { $0.uuidString < $1.uuidString }
+        let ids = wanted.filter { pullsRunning[$0] == nil }.sorted { $0.uuidString < $1.uuidString }
         guard !ids.isEmpty else { return }
-        for id in ids { pullBuffers[id] = [] }
+        let token = UUID()
+        pullCount += 1
+        for id in ids {
+            pullBuffers[id] = []
+            pullsRunning[id] = token
+            pullStarts[id] = pullCount
+        }
         let lease = supabase.accountLease
         let filter = ids.count == 1 ? "eq.\(lowerID(ids[0]))" : "in.(\(ids.map(lowerID).joined(separator: ",")))"
         do {
@@ -1191,19 +1401,30 @@ final class SharedBills: BillStore {
                     byList[list]?.upsert(row, table: table)
                 }
             }
-            for id in ids {
+            for id in ids where pullsRunning[id] == token {
                 serverRows[id] = byList[id]
+                // What arrived while the pull ran, over it; a row the stamp can't order is applied as it came.
+                for change in pullBuffers[id] ?? [] {
+                    if change.kind == .delete {
+                        guard let key = BillTables.key(table: change.table, row: change.oldRecord) else { continue }
+                        serverRows[id]?.remove(key, table: change.table)
+                    } else {
+                        applyServerRow(change.record, table: change.table, listID: id)
+                    }
+                }
                 writeCache(id)
-                for change in pullBuffers[id] ?? [] { applyServerChange(change, listID: id) }
             }
         } catch {
             // Offline or refused: what's shown stays; the next reconnect, foreground or screen pulls again.
         }
-        for id in ids {
+        // A list forgotten meanwhile (`forget`) stays forgotten, and one pulled again since keeps its new pull.
+        let mine = ids.filter { pullsRunning[$0] == token }
+        for id in mine {
             pullBuffers[id] = nil
+            pullsRunning[id] = nil
             rebuild(id)
         }
-        let again = pullsOwed.intersection(ids)
+        let again = pullsOwed.intersection(mine)
         pullsOwed.subtract(again)
         if !again.isEmpty, lease == supabase.accountLease { await refresh(listIDs: Array(again)) }
     }
@@ -1265,13 +1486,16 @@ final class SharedBills: BillStore {
 
     static var tableNames: Set<String> { Set(BillTables.names) }
 
-    /// A bill table's change from the list's channel: upserted by key into its list's rows (a tombstone or
-    /// a claim of 0 removes it); this account's echo of a row it already has is ignored. Rows of a list
-    /// that isn't loaded wait for its pull.
+    /// A bill table's change from the list's channel, into its list's rows by the echo rule
+    /// (`BillWire.order`: unless the row held from the server is newer by `updated_at`, whoever wrote it;
+    /// a row the stamp can't order is applied and the list pulled). A tombstone or a claim of 0 is held
+    /// like any row and hides it. A key-only DELETE removes the row wherever it's held. Rows of a list that
+    /// isn't loaded wait for its pull; rows during a pull are also replayed after it.
     func apply(_ change: RealtimePostgresChange) {
         guard BillTables.names.contains(change.table) else { return }
         if change.kind == .delete {
             guard let key = BillTables.key(table: change.table, row: change.oldRecord) else { return }
+            for listID in pullBuffers.keys { pullBuffers[listID]?.append(change) }
             for (listID, var tables) in serverRows where tables.row(change.table, key: key) != nil {
                 tables.remove(key, table: change.table)
                 serverRows[listID] = tables
@@ -1287,18 +1511,21 @@ final class SharedBills: BillStore {
         }
         if pullBuffers[listID] != nil { pullBuffers[listID]?.append(change) }
         guard serverRows[listID] != nil else { return }
-        applyServerChange(change, listID: listID)
+        if applyServerRow(change.record, table: change.table, listID: listID) { requestPull(listID) }
         rebuild(listID)
     }
 
-    private func applyServerChange(_ change: RealtimePostgresChange, listID: UUID) {
-        let record = change.record
-        guard let key = BillTables.key(table: change.table, row: record) else { return }
+    /// A row from the server into the list's server rows by the echo rule (`BillWire.order`); true when
+    /// the stamp couldn't order it (`tied`, `unordered`), so the list should be pulled.
+    @discardableResult
+    private func applyServerRow(_ row: [String: Any], table: String, listID: UUID) -> Bool {
+        guard let key = BillTables.key(table: table, row: row) else { return false }
         var tables = serverRows[listID] ?? BillTables()
-        let removes = BillWire.isTombstone(record) || (change.table == "bill_claims" && (BillWire.int64(record["parts"]) ?? 0) <= 0)
-        if !removes, let me, BillWire.lowerID(record["last_modified_by"]) == me, tables.row(change.table, key: key) != nil { return }
-        if removes { tables.remove(key, table: change.table) } else { tables.upsert(record, table: change.table) }
+        let order = BillWire.order(row, over: tables.row(table, key: key))
+        guard order != .older else { return false }
+        tables.upsert(row, table: table)
         serverRows[listID] = tables
+        return order == .tied || order == .unordered
     }
 
     // MARK: Outbox file (M7 §7.3)
@@ -1339,9 +1566,28 @@ final class SharedBills: BillStore {
         probeTask?.cancel(); probeTask = nil
         isAvailable = nil
         serverRows = [:]; billsByList = [:]; settlementsByList = [:]; lastError = nil
-        outbox = []; inFlightOpID = nil; failures = 0; pullBuffers = [:]; pullsOwed = []; announced = []
+        outbox = []; inFlightOpID = nil; failures = 0; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
+        pullsRequested = []; pullStarts = [:]; announced = []
         try? FileManager.default.removeItem(at: cacheDirectory)
         try? FileManager.default.removeItem(at: outboxURL)
+    }
+
+    /// Lists the user is no longer on (removed from, or left; the engine's revocation and leave): their
+    /// bills go from memory, from the cache and from the outbox, since they're other people's financial
+    /// details (M7 review N8). A pull or a send under way for them doesn't put anything back.
+    func forget(listIDs: [UUID]) {
+        let ids = Set(listIDs)
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            serverRows[id] = nil; billsByList[id] = nil; settlementsByList[id] = nil
+            pullBuffers[id] = nil; pullsRunning[id] = nil; pullStarts[id] = nil
+            try? FileManager.default.removeItem(at: cacheURL(id))
+        }
+        pullsOwed.subtract(ids)
+        let count = outbox.count
+        outbox.removeAll { ids.contains($0.listID) }
+        if outbox.count != count { persistOutbox() }
+        if let lastError, ids.contains(lastError.listID) { self.lastError = nil }
     }
 
     /// The deleted account's cache and outbox, after account deletion. Personal bills aren't touched.

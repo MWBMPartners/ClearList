@@ -36,6 +36,8 @@ enum BillStoreError: LocalizedError, Equatable {
     case claimed(line: String)
     /// The line's quantity would drop below what's claimed of it.
     case unclaimFirst(line: String)
+    /// A claim on a line a manager removed meanwhile (the outbox's refusal, M7 review N1).
+    case lineRemoved(line: String)
     /// An amount, or the lines together, past 1,000,000,000 minor units.
     case tooLarge
     case tooManyLines
@@ -52,6 +54,7 @@ enum BillStoreError: LocalizedError, Equatable {
         case .notFound: return "This bill isn't available any more."
         case .claimed(let line): return "Someone already claimed the rest of \(line)."
         case .unclaimFirst(let line): return "Unclaim some of \(line) first."
+        case .lineRemoved(let line): return "\(line) was removed from the bill."
         case .tooLarge: return "This bill is too large to split."
         case .tooManyLines: return "A bill can have at most \(ServerBounds.billMaxLines) lines."
         case .tooManyPeople: return "A bill can have at most \(ServerBounds.billMaxPeople) people."
