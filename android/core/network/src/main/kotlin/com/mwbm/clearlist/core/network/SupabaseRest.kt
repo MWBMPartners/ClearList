@@ -68,8 +68,8 @@ public class SupabaseRest(
 
     /**
      * One shared-bill call, answered with its status and body whatever the status (iOS `billRequest`,
-     * ServicesSupabaseManager.swift:1688-1695): the bill outbox decides per status and PostgREST code what to do. A 401
-     * refreshes the session once and repeats the call (iOS `SharedBills.request`, ServicesSharedBills.swift:903-908).
+     * ServicesSupabaseManager.swift:1702-1709): the bill outbox decides per status and PostgREST code what to do. A 401
+     * refreshes the session once and repeats the call (iOS `SharedBills.request`, ServicesSharedBills.swift:1050-1056).
      * Throws only when the call couldn't be made or answered: no session, the account changed (a CancellationException),
      * the network (an IOException).
      */
@@ -86,55 +86,57 @@ public class SupabaseRest(
     }
 
     /**
-     * A bill's new rows of [table] (`ignore-duplicates`), one POST per column group ([SupabaseRows.columnGroups]: members
-     * and guests, lines with and without a unit price; iOS `send(.insertMany)`, ServicesSharedBills.swift:926-936). The
-     * first reply that isn't 2xx ends it and is returned, for its code; else the last one.
+     * A bill's new rows of [table] (`ignore-duplicates`, `return=representation`), one POST per column group
+     * ([SupabaseRows.columnGroups]: members and guests, lines with and without a unit price; iOS `send(.insertMany)`,
+     * ServicesSharedBills.swift:1077-1089). Every group's reply, in order: the first that isn't 2xx ends them, for its code;
+     * each 2xx one carries the rows it stored (none for rows ignored as duplicates).
      */
     public suspend fun insertBillRows(
         table: String,
         rows: List<JsonObject>,
-    ): HttpResponse {
-        var last = HttpResponse(201, "")
+    ): List<HttpResponse> {
+        val replies = mutableListOf<HttpResponse>()
         for (group in SupabaseRows.columnGroups(rows)) {
-            last = billRequest("/rest/v1/$table", "POST", JsonArray(group), BillRows.INSERT_PREFER)
-            if (last.status !in 200..299) return last
+            val reply = billRequest("/rest/v1/$table", "POST", JsonArray(group), BillRows.INSERT_PREFER)
+            replies += reply
+            if (reply.status !in 200..299) break
         }
-        return last
+        return replies
     }
 
-    /** One row inserted alone (a bill, a settlement), `ignore-duplicates` (iOS `send(.insert)`, :922-925). */
+    /** One row inserted alone (a bill, a settlement), `ignore-duplicates`, `return=representation` (iOS `send(.insert)`, :1073-1076). */
     public suspend fun insertBillRow(
         table: String,
         row: JsonObject,
     ): HttpResponse = billRequest("/rest/v1/$table", "POST", row, BillRows.INSERT_PREFER)
 
-    /** Only [fields] of the row [rowId] of [table] (`return=representation`: `[]` means RLS refused it; iOS `send(.patch)`, :937-942). */
+    /** Only [fields] of the row [rowId] of [table] (`return=representation`: `[]` means RLS refused it; iOS `send(.patch)`, :1090-1094). */
     public suspend fun patchBillRow(
         table: String,
         rowId: String,
         fields: JsonObject,
     ): HttpResponse = billRequest("/rest/v1/$table?id=eq.${rowId.lowercase()}", "PATCH", fields, BillRows.PATCH_PREFER)
 
-    /** An absolute claim on (`line_id`, `participant_id`) (iOS `send(.claim)`, :943-946). */
+    /** An absolute claim on (`line_id`, `participant_id`), its stored row back (iOS `send(.claim)`, :1095-1098). */
     public suspend fun upsertBillClaim(claim: JsonObject): HttpResponse =
         billRequest("/rest/v1/bill_claims?${BillRows.CLAIM_CONFLICT}", "POST", claim, BillRows.CLAIM_PREFER)
 
     /**
-     * Whether the server has bills (M7 §7.1; iOS `probeIfNeeded`, :1131-1148): a primary-key lookup that matches nothing
+     * Whether the server has bills (M7 §7.1; iOS `probeIfNeeded`, :1316-1334): a primary-key lookup that matches nothing
      * ([BILLS_PROBE_PATH]), so the probe costs one index probe whatever the account can see (the M7 backend review's S2:
      * `select=id&limit=1` made Postgres scan every bill through the RLS functions for someone who sees none). 200 means
      * the table is there.
      */
     public suspend fun probeBills(): HttpResponse = billRequest(BILLS_PROBE_PATH, "GET")
 
-    /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, :972-977). */
+    /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, ServicesSharedBills.swift:1124-1128). */
     public suspend fun fetchBillParticipants(billId: String): HttpResponse =
         billRequest("/rest/v1/bill_participants?bill_id=eq.${billId.lowercase()}&select=id,user_id,deleted_at", "GET")
 
     /**
      * Every row of [table] matching [filter] (`list_id=eq.<L>&deleted_at=is.null`, …), in keyset pages of
      * [PagedPull.ITEM_PAGE_SIZE] ordered by id, claims by (`line_id`, `participant_id`) with an `or=` keyset (iOS
-     * `fetchAll`, ServicesSharedBills.swift:1214-1243). Throws [SupabaseError.Http] for a page that isn't 2xx and
+     * `fetchAll`, ServicesSharedBills.swift:1434-1464). Throws [SupabaseError.Http] for a page that isn't 2xx and
      * [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
      */
     public suspend fun fetchBillRows(

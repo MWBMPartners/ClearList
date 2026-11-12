@@ -101,8 +101,9 @@ class BillRowsTest {
         )
 
         assertEquals(listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements"), BillRows.TABLES)
-        assertEquals("resolution=ignore-duplicates,return=minimal", BillRows.INSERT_PREFER)
-        assertEquals("resolution=merge-duplicates,return=minimal", BillRows.CLAIM_PREFER)
+        // Every write asks for its stored row back, with the server's stamp (M7 review S2; API_CONTRACT §5.20).
+        assertEquals("resolution=ignore-duplicates,return=representation", BillRows.INSERT_PREFER)
+        assertEquals("resolution=merge-duplicates,return=representation", BillRows.CLAIM_PREFER)
         assertEquals("on_conflict=line_id,participant_id", BillRows.CLAIM_CONFLICT)
         assertEquals("return=representation", BillRows.PATCH_PREFER)
     }

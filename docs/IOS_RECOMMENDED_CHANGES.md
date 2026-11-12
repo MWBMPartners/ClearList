@@ -31,6 +31,8 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 1.21 | Clearing the Anthropic key shows "Saved ✓" (ViewsSettingsView.swift:616-617), and its 2 s timer isn't cancelled (:657). | Say "Cleared" (or nothing), and restart the timer on each save. | Restarts the timer | parity audit |
 | 1.22 | "Add 1 Items to {list}" in Import Recipe (ViewsRecipeImportSheet.swift:200). | "Add 1 Item". | Same as iOS for now | parity audit |
 | 1.23 | The phone's alert for a refused Watch tick says "Reopen this action and try again" (UtilitiesAppGroup.swift:349, ContentView.swift:206-212), which makes no sense on the phone. | Word it for the Watch ("Try again on your Watch"). | Same as iOS for now | parity audit |
+| 1.24 | The echo rule's comments still say a bill row's `updated_at` is `now()`, the transaction's start, with a "known limit" that overlapping writes can commit out of stamp order (ServicesSharedBills.swift:159-160, :245-247). Since 7397ad08 every bill guard stamps with `clock_timestamp()` under the row lock, so one row's stamps follow commit order and the limit is gone. | Update the comments. | Comments say `clock_timestamp()` | M7 sync fix |
+| 1.25 | `forget(listIDs:)` leaves a pull the echo rule requested for the list (`pullsRequested`, ServicesSharedBills.swift:1358-1366, :1578-1591): if it hasn't started yet, it pulls the forgotten list again and writes its (empty) cache file back. | Drop the forgotten lists from `pullsRequested` too, or skip a forgotten list when the requested pull starts. | Same as iOS for now | M7 sync fix |
 
 ## 2. Better behaviour Android already has (bring iOS in line)
 

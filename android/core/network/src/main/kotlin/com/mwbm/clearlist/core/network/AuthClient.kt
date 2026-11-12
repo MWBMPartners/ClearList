@@ -466,6 +466,16 @@ public class AuthClient(
         if (changesAccount) transitions.completed()
     }
 
+    /**
+     * For tests: what an account switch does to the requests already under way (a new generation of the same account, so
+     * their replies are refused), touching nothing stored (iOS `startNewAccountGenerationForTesting`,
+     * ServicesSupabaseManager.swift:757-762).
+     */
+    public fun startNewAccountGenerationForTesting() {
+        gate.transition(accountScope)
+        publishAccount()
+    }
+
     /** A refresh of the same account changes neither, so it publishes nothing. */
     private fun publishAccount() {
         publishPendingDeletion()

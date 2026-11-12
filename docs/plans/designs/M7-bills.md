@@ -1831,6 +1831,7 @@ Android module abbreviations: **b** = `feature/bills`, **ld** = `feature/listdet
 | `Bill Options`, `Split the Rest Evenly`, `Everyone's Totals`, `Share Summary`, `Share as Text`, `Share as Image`, `Close Bill`, `Reopen Bill`, `Delete Bill` | `bill_options`, `bill_split_rest`, `bill_everyone`, `bill_share_summary`, `bill_share_text`, `bill_share_image`, `bill_close`, `bill_reopen`, `bill_delete` (b) |
 | `Split the rest evenly?`, `The unclaimed %@ is shared equally by everyone on the bill.`, `Split Evenly`, `Close this bill?`, `%@ is still unclaimed. Close it anyway?`, `Delete this bill?`, `It's removed for everyone on the list.`, `This can't be undone.` | `bill_split_rest_title`, `bill_split_rest_message`, `bill_split_evenly`, `bill_close_title`, `bill_close_message`, `bill_delete_title`, `bill_delete_shared`, `bill_delete_personal` (b) |
 | `Someone already claimed the rest of %@.`, `You can't change this bill.` | `bill_error_claimed`, `bill_error_forbidden` (b) |
+| `%@ was removed from the bill.` (`This line` when the line can't be named; M7 review N1, `ServicesBillStore.swift:57`, `ServicesSharedBills.swift:1256`) | Kotlin text `BillStoreError.LineRemoved` (core/data), as the other outbox refusals (`Unclaim some of %@ first.` is `BillStoreError.UnclaimFirst`), pinned by `IosBillSourcesTest` |
 | `Share Among`, `Split evenly between the people you choose.`, `Share` | `bill_share_among_title`, `bill_share_among_footer`, `bill_share_confirm` (b) |
 | `Rounded up for cash: %@ over the bill.`, `Unclaimed` | `bill_cash_over`, `bill_unclaimed` (b) |
 | `You owe %@ %@` (list row), `You're owed %@`, `You're even`, `Closed`, `No Bills Yet`, `Scan a bill to split it with the people you were with.`, `Add Bill` | `bills_row_owe`, `bills_row_owed`, `bills_row_even`, `bills_row_closed`, `bills_empty_title`, `bills_empty_message`, `bills_add` (b) |
@@ -1946,13 +1947,20 @@ Rules:
 
 ### 7.2 Wire rows (REST)
 
-- **Insert bill:** `POST /rest/v1/bills`, `Prefer: resolution=ignore-duplicates,return=minimal`.
+- **Every write asks for its stored row back** (`return=representation`; the M7 iOS client review's S2, fixed
+  in iOS 97e26e6e: `send`, `ServicesSharedBills.swift:1067-1105`). The device keeps the server's stamp
+  (`updated_at`) of what it wrote, which the echo rule (§7.4) orders later rows by. Each table's guard stamps
+  `updated_at` with `clock_timestamp()` under the row lock, so one row's stamps follow commit order
+  (`20261107160000_bills.sql:243-248`). An insert's reply carries the rows it stored; rows it ignored as
+  duplicates aren't returned, and the device keeps them as it sent them.
+- **Insert bill:** `POST /rest/v1/bills`, `Prefer: resolution=ignore-duplicates,return=representation`.
   - Body:
     `{id, list_id, source, mode, currency, service_minor, service_split, tip_minor, tip_split, tax_minor,
     tax_split, discount_minor, discount_split, status}`, plus `merchant`, `bill_date` (`"yyyy-MM-dd"`) and
     `receipt_total_minor` **only when set**.
   - It's idempotent and never overwrites. A retried insert after a lost reply does nothing.
-- **Insert participants and lines:** `POST` arrays, ignore-duplicates, split by `columnGroups` (M1 §0).
+- **Insert participants and lines:** `POST` arrays, `Prefer: resolution=ignore-duplicates,return=representation`,
+  split by `columnGroups` (M1 §0); every group's returned rows are kept.
   - Members: `{id, bill_id, user_id, position}`. Guests: `{id, bill_id, name, position}`.
   - Lines: `{id, bill_id, name, quantity, total_minor, position}` + `unit_price_minor` when set.
   - `list_id` and `kind` are never sent, and neither is a member's `name`.
@@ -1964,14 +1972,15 @@ Rules:
   - Soft delete sends `{"deleted_at":"<whole-second UTC Z>"}` (a tombstone).
   - An empty array reply means RLS refused the row, and is handled like a 403.
 - **Claim:** `POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`,
-  `Prefer: resolution=merge-duplicates,return=minimal`, body `{line_id, participant_id, parts}`.
+  `Prefer: resolution=merge-duplicates,return=representation`, body `{line_id, participant_id, parts}`.
   - **The upsert key is (`line_id`, `participant_id`)**, and the value is absolute: last writer wins for
     that one row.
   - Each claimer writes only their own row, so concurrent claimers never conflict. Only a manager and the
     claimer can write the same row.
 - **Never sent:** `created_by`, `created_at`, `updated_at`, `last_modified_by`, `closed_at`, `closed_by`,
   `notified_at`, `kind`, the children's `list_id`, and `bill_id` on claims.
-- **Close and reopen:** `PATCH {status:"closed"}` / `{status:"open"}`.
+- **Close and reopen:** `PATCH {status:"closed"}` / `{status:"open"}`, each alone (the barrier rule, §7.3).
+- **Settlement:** `POST /rest/v1/bill_settlements`, `Prefer: resolution=ignore-duplicates,return=representation`.
 
 Field-level PATCHes mean two managers editing different fields don't clobber each other. Same-field edits
 are last writer wins, like list metadata (SYNC_SPEC §5).
@@ -1990,25 +1999,45 @@ are last writer wins, like list metadata (SYNC_SPEC §5).
 - **Optimistic:** every action changes the in-memory snapshot at once, then enqueues its op.
 - **Coalescing:**
   - A `patch` merges into an earlier, unsent `patch` or `insert` of the same row (later keys win).
+  - **The barrier rule** (M7 iOS client review S1; `isBarrier`, `ServicesSharedBills.swift:897-905`): a
+    `patch` whose body has `status` or `deleted_at` (close, reopen, a delete, a restore) never merges into an
+    earlier op, and nothing merges into it. `bills_guard` lets a closed bill change only in a write that
+    reopens it, and the write that deletes a closed bill may change nothing else
+    (`20261107160000_bills.sql:283-295`): coalesced, an offline Reopen → Edit → Close became one PATCH the
+    guard refused, and the edit was lost.
   - A `claim` replaces an earlier, unsent `claim` for the same (line, participant) **in that op's
     position**, so ordering after its line and participant inserts is kept. Rapid taps send one request.
 - **Sending:** FIFO, one at a time, while signed in and online.
 
   | Reply | Action |
   |---|---|
-  | 2xx | remove the op |
+  | 2xx | remove the op; the returned rows go in by the echo rule (§7.4), and the op for what wasn't returned |
   | network error, timeout, 5xx, 429 | stop and back off (1, 2, 4, 8, 16, 30 s, then 30 s); also retry on reconnect and foreground |
   | 401 | refresh the session once, then as a network error |
   | 400 / 403 / 404 / 409, including `23514`, `42501`, `23505`, or an empty PATCH | **drop** the op, `refresh(listID)`, show the error |
 
-  The error messages:
-  - `23514` on a claim → `Someone already claimed the rest of \(line).`;
+  The error messages (iOS `refuse`, `ServicesSharedBills.swift:1219-1267`), told apart by PostgREST's `code`
+  and the guard's `message`, with the line named as the user last saw it, before the pull:
+  - `23514` on a claim with "The line was removed" (`20261107160000_bills.sql:536`), or whose line the
+    pulled bill no longer has → `\(line) was removed from the bill.` (`This line` when it can't be named);
+  - `23514` on a claim with "Someone already claimed the rest of this line" (`:542`), or without a message →
+    `Someone already claimed the rest of \(line).`;
+  - `23514` on a line edit with "More of this line is claimed than its quantity" (`:370`) →
+    `Unclaim some of \(line) first.`;
   - a closed bill → `This bill is closed.`;
   - otherwise → `You can't change this bill.`.
+
+  Nothing is shown when the account changed while the refusal's pull ran, and the flush stops (M7 review N5).
 - **Participant 409 (`23505`, the same member added twice from two devices):**
   1. refetch the participants;
   2. remap the local id to the server's id for that `user_id`, in the snapshot and in later `claim` ops;
-  3. continue.
+  3. a removed server place comes back with `PATCH {"deleted_at": null}` (a barrier);
+  4. continue. **The pull comes after the re-join:** once the restore is accepted, the list is pulled, because
+     `bill_participants_guard` trimmed the returning place's claims to what's left in that statement and
+     those rows weren't returned. A remap that restored nothing pulls at once.
+- **Leaving a list, or being removed from it:** `forget(listIDs:)` drops its bills, cache file and outbox
+  ops; a send or pull under way for it brings nothing back (M7 review N8, `ServicesSharedBills.swift:1575-1591`).
+  An account transition also forgets `clearlist.openBillID` (`ServicesSupabaseManager.swift:750-755`).
 - **`notify` ops** run after everything queued before them, and follow §4.3.
 - Personal bills don't use the outbox: SwiftData and Room write at once, and CloudKit syncs iOS devices.
 
@@ -2023,10 +2052,21 @@ are last writer wins, like list metadata (SYNC_SPEC §5).
   {"event":"*","schema":"public","table":"bill_settlements","filter":"list_id=eq.<id>"}
   ```
   Realtime filters delivery by RLS with the joined JWT, so a viewer sees bills and a stranger sees nothing.
-- **Apply:** decode the row and upsert it into the list's snapshot by key: `id`, or (`line_id`,
-  `participant_id`) for claims. A row with `deleted_at` (or a claim with `parts = 0`) removes the entity.
-- **Echo:** a row with `last_modified_by == myUserID` is ignored when the snapshot already has that row.
-  An optimistic state is newer.
+- **Apply:** decode the row and put it into the list's server rows by key: `id`, or (`line_id`,
+  `participant_id`) for claims, by the echo rule. A row with `deleted_at` (or a claim with `parts = 0`) hides
+  the entity, and is held so its stamp keeps ordering later rows. A key-only DELETE removes the row.
+- **Echo rule** (M7 iOS client review S2; `BillWire.order`, `ServicesSharedBills.swift:219-253`; SYNC_SPEC
+  §12.6): every row from the server (realtime, a pull's replay, a write's returned row) is judged by its
+  `updated_at` against the row held from the server, whoever wrote it. Nothing held, or a later stamp:
+  applied. An earlier stamp: ignored. The same stamp and values: nothing. The same stamp with other values,
+  or a stamp missing on either side: applied, and the list pulled (once). Stamps compare as integer
+  microseconds (`T` or a space, 1–6 fractional digits, `Z` or ±HH, ±HHMM, ±HH:MM). The unsent ops stay on
+  top. This replaced "ignore a row this account last modified that the snapshot has", which hid the server's
+  own corrections (a returning place's trimmed claims) and let a late, older event overwrite a newer write.
+- **Pulls:** a pull replaces the list's rows, then replays over them, by the echo rule, what arrived while it
+  ran: realtime rows, DELETEs, and accepted writes' rows. Opening a shared list pulls its bills once: the
+  engine's channel catch-up and the screen's `open(listID:)` share a pull mark, and whichever starts second
+  skips (M7 review N9, `ServicesSharedBills.swift:1338-1366`).
 - **Live claims:** a claim from Sam arrives as one `bill_claims` UPDATE. The claim screen observes the
   snapshot, so Sam's chip and the totals move without a refresh.
 - A bill arriving that matches the pick-banner rule (§5.2) shows the banner.

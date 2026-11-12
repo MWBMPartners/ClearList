@@ -18,7 +18,7 @@ public class SharedListAccountTransitions(
     private val scope: CoroutineScope,
     /** The shopping notification, which goes with the account (iOS `ShoppingActivityService.shared.endAll()`). */
     private val shoppingActivities: () -> ShoppingActivityService? = { null },
-    /** Where `clearlist.openListID` is kept, which the change clears. */
+    /** Where `clearlist.openListID` and `clearlist.openBillID` are kept, which the change clears. */
     private val settings: AppSettings? = null,
     /** The stored travel times and call counts (their coordinates are the account's trips'), which go when the account is deleted. */
     private val travelEtas: () -> TravelEtaStore? = { null },
@@ -26,19 +26,11 @@ public class SharedListAccountTransitions(
 ) : AccountTransitions {
     override fun prepare() {
         engine().saveBeforeAccountTransition()
-        // A list asked for just before the change was the old account's: the next account mustn't open it, even one it
-        // can see (iOS removes `clearlist.openListID`, ServicesSupabaseManager.swift:542). A sign-in that opens a
+        // A list or bill asked for just before the change was the old account's: the next account mustn't open it, even
+        // one it can see (iOS `forgetOpenRequests`, ServicesSupabaseManager.swift:744, :750-755). A sign-in that opens a
         // list asks for it once the change is complete (SignInFlow).
-        settings?.let { stored -> scope.launch { forgetOpenList(stored) } }
+        settings?.let { stored -> scope.launch { forgetOpenRequests(stored) } }
         shoppingActivities()?.endAll()
-    }
-
-    private suspend fun forgetOpenList(stored: AppSettings) {
-        try {
-            stored.remove(AppSetting.OPEN_LIST_ID)
-        } catch (_: IOException) {
-            // Kept: Home drops a request it can't open after 30 s, as before.
-        }
     }
 
     override suspend fun removeDeletedAccountData(scope: String) {
@@ -67,5 +59,22 @@ public class SharedListAccountTransitions(
     override fun completed() {
         val current = engine()
         scope.launch { current.configure() }
+    }
+
+    public companion object {
+        /**
+         * The list and the bill a notification, widget or link asked to open: the old account's, so an account transition
+         * forgets them (M7 review N8: the bill was left behind; iOS `forgetOpenRequests(in:)`,
+         * ServicesSupabaseManager.swift:750-755).
+         */
+        public suspend fun forgetOpenRequests(stored: AppSettings) {
+            for (setting in listOf(AppSetting.OPEN_LIST_ID, AppSetting.OPEN_BILL_ID)) {
+                try {
+                    stored.remove(setting)
+                } catch (_: IOException) {
+                    // Kept: Home drops a request it can't open after 30 s, as before; a bill's waits for its list.
+                }
+            }
+        }
     }
 }

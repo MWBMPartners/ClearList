@@ -60,6 +60,11 @@ public sealed class BillStoreError(
         public val line: String,
     ) : BillStoreError("Unclaim some of $line first.")
 
+    /** A claim on a line a manager removed meanwhile (the outbox's refusal, M7 review N1; ServicesBillStore.swift:39-40, :57). */
+    public class LineRemoved(
+        public val line: String,
+    ) : BillStoreError("$line was removed from the bill.")
+
     /** An amount, or the lines together, past 1,000,000,000 minor units. */
     public class TooLarge : BillStoreError("This bill is too large to split.")
 

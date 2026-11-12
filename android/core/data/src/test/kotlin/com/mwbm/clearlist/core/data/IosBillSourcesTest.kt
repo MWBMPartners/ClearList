@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.network.BillRows
 import com.mwbm.clearlist.core.network.BillScanError
 import com.mwbm.clearlist.core.network.PagedPull
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -14,8 +15,8 @@ import kotlin.test.fail
 /**
  * Reads iOS's bill stores (ios/Clearlist/ServicesBillStore.swift, ServicesSharedBills.swift, ServicesBillScanService.swift
  * and the bounds in ServicesSharedListItemMerge.swift, in this repository) and checks Android's against them (holiday plan
- * M7): every refusal's words, the bounds, the outbox's backoff and the announcement's wait, its file and the cache's
- * folder. A change there fails this test until Android follows it. Runs on the JDK only (`JvmTests.buildOnly`).
+ * M7): every refusal's words and the guard messages that tell them apart, the bounds, the outbox's backoff, Prefer
+ * headers and the announcement's wait, its file and the cache's folder. A change there fails this test until Android follows it. Runs on the JDK only (`JvmTests.buildOnly`).
  */
 class IosBillSourcesTest {
     private fun swift(name: String): String {
@@ -44,13 +45,38 @@ class IosBillSourcesTest {
         assertEquals("Someone already claimed the rest of Dal.", BillStoreError.Claimed("Dal").message)
         assertTrue("return \"Unclaim some of \\(line) first.\"" in store)
         assertEquals("Unclaim some of Wine first.", BillStoreError.UnclaimFirst("Wine").message)
+        // A claim on a line a manager removed meanwhile (M7 review N1; ServicesBillStore.swift:57).
+        assertTrue("case .lineRemoved(let line): return \"\\(line) was removed from the bill.\"" in store)
+        assertEquals("Dal was removed from the bill.", BillStoreError.LineRemoved("Dal").message)
         assertTrue("return \"A bill can have at most \\(ServerBounds.billMaxLines) lines.\"" in store)
         assertEquals("A bill can have at most 300 lines.", BillStoreError.TooManyLines().message)
         assertTrue("return \"A bill can have at most \\(ServerBounds.billMaxPeople) people.\"" in store)
         assertEquals("A bill can have at most 50 people.", BillStoreError.TooManyPeople().message)
         // A claim refused for a line iOS can't name says "this line" (ServicesBillStore.swift's applyingClaims, refuse).
         assertTrue("?? \"this line\"" in store && "lineName ?? \"this line\"" in shared)
+        // …and a removed line it can't name, "This line" (it starts the sentence; ServicesSharedBills.swift:1256).
+        assertTrue("error = .lineRemoved(line: lineName ?? \"This line\")" in shared)
         assertTrue("return \"${BillScanError.Unavailable().message}\"" in swift("ServicesBillScanService.swift"))
+    }
+
+    /**
+     * The outbox tells the guards' refusals apart by their messages, as iOS does (ServicesSharedBills.swift:1219-1222), and
+     * every write asks for its stored row back with iOS's Prefer headers (:1073-1098; M7 review S2).
+     */
+    @Test
+    fun `the refusals and writes follow iOS's sync`() {
+        assertTrue("static let lineRemovedRefusal = \"${SharedBills.LINE_REMOVED_REFUSAL}\"" in shared)
+        assertTrue("static let claimedRefusal = \"${SharedBills.CLAIMED_REFUSAL}\"" in shared)
+        assertTrue("static let quantityBelowClaimsRefusal = \"${SharedBills.QUANTITY_BELOW_CLAIMS_REFUSAL}\"" in shared)
+        val send = shared.substringAfter("private func send(_ op: BillOp) async -> Sent {").substringBefore("private func sendNotify")
+        assertEquals(2, send.split("prefer: \"${BillRows.INSERT_PREFER}\"").size - 1, "The insert and each column group's")
+        assertTrue("prefer: \"${BillRows.PATCH_PREFER}\"" in send)
+        assertTrue("prefer: \"${BillRows.CLAIM_PREFER}\"" in send)
+        assertTrue("return=minimal" !in send)
+        // The barrier and the pull mark the engine shares with the screens.
+        assertTrue("return body[\"status\"] != nil || body[\"deleted_at\"] != nil" in shared)
+        assertTrue("func pullMark() -> Int { pullCount }" in shared)
+        assertTrue("func forget(listIDs: [UUID]) {" in shared)
     }
 
     @Test

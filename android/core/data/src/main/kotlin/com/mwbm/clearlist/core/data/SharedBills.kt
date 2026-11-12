@@ -70,18 +70,20 @@ import kotlin.time.toKotlinDuration
 //   404 PGRST205 (or 400 42P01) and the app hides shared bills and joins no bill bindings, so a new build can't break an
 //   old server's list channel (decision D13).
 // • PULL. `refresh(listIds)` replaces each list's rows with five paged GETs, then puts the outbox's unsent changes back on
-//   top; the raw rows are cached in cacheDir/bills/<list>.json so a bill opens offline. Realtime rows arriving during a pull
-//   are replayed after it.
+//   top; the raw rows are cached in cacheDir/bills/<list>.json so a bill opens offline. Realtime rows and accepted writes'
+//   rows arriving during a pull are replayed after it, by the echo rule.
 // • OUTBOX. Every change shows at once and is queued in filesDir/bill-outbox.json: inserts (ignore-duplicates, so a retry
 //   after a lost reply does nothing), field-level PATCHes (a close, reopen or delete always alone), claims (absolute
-//   upserts keyed on line and participant) and the bill announcement. FIFO, one at a time; network trouble backs off, a refusal is dropped, explained and pulled again.
+//   upserts keyed on line and participant) and the bill announcement. FIFO, one at a time; network trouble backs off, a
+//   refusal is dropped, explained and pulled again. Every write asks for the stored row back (`return=representation`),
+//   so the device holds the server's stamp of it.
 // • REALTIME. The list's channel (SharedListSyncEngine, the trip's root channel for a stop) carries the five tables when
-//   bills are available; each row is upserted by key, a tombstone or a claim of 0 removes it, and this account's echo of
-//   a row it already has is ignored.
+//   bills are available; each row is upserted by key unless the row held from the server is newer by the server's stamp
+//   ([BillWire.order], the echo rule), whoever wrote it.
 //
-// What's shown = the server's rows (pull, realtime, accepted writes) ⊕ the outbox's unsent ops.
+// What's shown = the server's rows (pull, realtime, accepted writes) ⊕ the outbox's unsent ops (iOS :5-23).
 
-/** A refusal from the outbox, for the bill screens' toast (iOS `BillSyncError`, ServicesSharedBills.swift:28-34; M7 §5.5). */
+/** A refusal from the outbox, for the bill screens' toast (iOS `BillSyncError`, ServicesSharedBills.swift:29-35; M7 §5.5). */
 public data class BillSyncError(
     val listId: UUID,
     val billId: UUID?,
@@ -90,7 +92,7 @@ public data class BillSyncError(
 )
 
 /**
- * One queued write of the bill outbox (iOS `BillOp`, ServicesSharedBills.swift:36-90; M7 §7.3). Persisted as
+ * One queued write of the bill outbox (iOS `BillOp`, ServicesSharedBills.swift:37-91; M7 §7.3). Persisted as
  * `{"id","kind","table","rowID","listID","billID","body","attempts","notBefore"?}`, as iOS writes it.
  */
 public data class BillOp(
@@ -173,7 +175,7 @@ public data class BillOp(
     }
 }
 
-/** A list's raw bill rows by table and key: `id`, or "<line_id>:<participant_id>" for claims (iOS `BillTables`, :92-129). */
+/** A list's raw bill rows by table and key: `id`, or "<line_id>:<participant_id>" for claims (iOS `BillTables`, :93-130). */
 public class BillTables private constructor(
     private val tables: MutableMap<String, MutableMap<String, JsonObject>>,
 ) {
@@ -242,7 +244,7 @@ public class BillTables private constructor(
     }
 }
 
-/** Reading and writing bill rows (iOS `BillWire`, ServicesSharedBills.swift:131-339; M7 §7.2). */
+/** Reading and writing bill rows (iOS `BillWire`, ServicesSharedBills.swift:132-466; M7 §7.2). */
 public object BillWire {
     // Reading JSON values
 
@@ -269,11 +271,174 @@ public object BillWire {
 
     public fun isTombstone(row: JsonObject): Boolean = string(row["deleted_at"]) != null
 
+    // The server's stamp and the echo rule (M7 review S2; iOS :157-271)
+
+    /**
+     * A row's server stamp: `updated_at`, which every bill table's guard sets to `clock_timestamp()` on each insert and
+     * update, with the row already locked, so one row's stamps follow commit order (20261107160000_bills.sql:243-248), and
+     * which clients never send. In microseconds since 1970, exactly ([SupabaseTimestamp] keeps milliseconds): PostgREST's
+     * `2026-11-12T10:00:01.000001+00:00`, with a space for the T, fewer digits, `Z` or an offset of ±HH, ±HHMM or ±HH:MM.
+     * Null when absent or unreadable. Read byte by byte, with no regex or date library, as iOS reads it (`stamp`, :159-217),
+     * so the JDK and ART give one answer.
+     */
+    public fun stamp(value: JsonElement?): Long? {
+        val text = string(value) ?: return null
+        val c = text.toByteArray(Charsets.UTF_8)
+
+        fun byte(index: Int): Int = c[index].toInt() and 0xFF
+
+        fun digits(
+            start: Int,
+            count: Int,
+        ): Int? {
+            if (start < 0 || start + count > c.size) return null
+            var number = 0
+            for (index in start until start + count) {
+                if (byte(index) !in 48..57) return null
+                number = number * 10 + byte(index) - 48
+            }
+            return number
+        }
+
+        fun at(
+            index: Int,
+            characters: String,
+        ): Boolean = index < c.size && characters.any { it.code == byte(index) }
+        val year = digits(0, 4) ?: return null
+        val month = digits(5, 2)?.takeIf { at(4, "-") } ?: return null
+        val day = digits(8, 2)?.takeIf { at(7, "-") && at(10, "Tt ") } ?: return null
+        val hour = digits(11, 2)?.takeIf { at(13, ":") } ?: return null
+        val minute = digits(14, 2)?.takeIf { at(16, ":") } ?: return null
+        val second = digits(17, 2) ?: return null
+        if (month !in 1..12 || day !in 1..31 || hour >= 24 || minute >= 60 || second >= 61) return null
+        var index = 19
+        var micros = 0
+        if (at(index, ".")) {
+            index += 1
+            var places = 0
+            while (index < c.size && byte(index) in 48..57) {
+                if (places < 6) {
+                    micros = micros * 10 + byte(index) - 48
+                    places += 1
+                }
+                index += 1
+            }
+            if (places == 0) return null
+            repeat(6 - places) { micros *= 10 }
+        }
+        var offset = 0
+        if (at(index, "Zz")) {
+            index += 1
+        } else if (at(index, "+-")) {
+            val sign = if (byte(index) == '-'.code) -1 else 1
+            val hours = digits(index + 1, 2)?.takeIf { it < 24 } ?: return null
+            index += 3
+            if (at(index, ":")) index += 1
+            var minutes = 0
+            if (index < c.size) {
+                minutes = digits(index, 2)?.takeIf { it < 60 } ?: return null
+                index += 2
+            }
+            offset = sign * (hours * 3600 + minutes * 60)
+        }
+        if (index != c.size) return null
+        // Days from 1970-01-01 to the civil date (Howard Hinnant's algorithm).
+        val y = if (month <= 2) year - 1 else year
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yearOfEra = y - era * 400
+        val dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+        val dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        val days = (era * 146_097 + dayOfEra - 719_468).toLong()
+        val seconds = days * 86_400 + (hour * 3600 + minute * 60 + second - offset)
+        return seconds * 1_000_000 + micros
+    }
+
+    /** How a row from the server stands against the row held from the server for the same key (iOS `Order`, :219-233). */
+    public enum class Order {
+        /** Nothing is held, or the incoming row's stamp is later: it replaces the held row. */
+        NEWER,
+
+        /** The same stamp and the same values (an accepted write's own echo): nothing changes. */
+        SAME,
+
+        /**
+         * The same stamp, other values: applied (realtime delivers one transaction's changes in order, and a pull reads its
+         * end), and the list is pulled to be sure.
+         */
+        TIED,
+
+        /** An earlier stamp: a late row that the held one already supersedes. Ignored. */
+        OLDER,
+
+        /** A stamp is missing on either side (an insert's duplicate reply, an older build's cache): applied, and the list is pulled. */
+        UNORDERED,
+    }
+
+    /**
+     * The echo rule (M7 review S2; SYNC_SPEC §12.6; iOS `order`, :235-253). It replaced "ignore a row this account last
+     * modified that the device already holds", which hid the server's own corrections (a returning place's claims, trimmed
+     * in its user's statement) and let a late, older event overwrite a newer write. Now a row from the server (a realtime
+     * change, a row replayed after a pull, an accepted write's returned row) is judged only by the server's stamp
+     * ([stamp]), whoever wrote it: it's applied unless the row held from the server is newer ([Order]). A pull itself
+     * replaces a list's rows (it is what heals anything else), and what reached the device while it ran is replayed over it
+     * by this rule; the unsent ops are then put back on top ([SharedBills] `rebuild`). Tombstones and claims of 0 are held
+     * like any row (the snapshots skip them), so their stamp still orders what comes after them.
+     */
+    public fun order(
+        incoming: JsonObject,
+        held: JsonObject?,
+    ): Order {
+        held ?: return Order.NEWER
+        val new = stamp(incoming["updated_at"]) ?: return Order.UNORDERED
+        val old = stamp(held["updated_at"]) ?: return Order.UNORDERED
+        if (new != old) return if (new > old) Order.NEWER else Order.OLDER
+        return if (sameValues(incoming, held)) Order.SAME else Order.TIED
+    }
+
+    /**
+     * Whether two rows agree on every column both carry: numbers by value, timestamps by instant, ids in any case, null
+     * only with null (iOS `sameValues`, :255-271).
+     */
+    public fun sameValues(
+        a: JsonObject,
+        b: JsonObject,
+    ): Boolean {
+        fun same(
+            x: JsonElement,
+            y: JsonElement,
+        ): Boolean {
+            if (x is JsonNull || y is JsonNull) return x is JsonNull && y is JsonNull
+            val left = int64(x)
+            val right = int64(y)
+            if (left != null && right != null) return left == right
+            val leftText = string(x)
+            val rightText = string(y)
+            if (leftText != null && rightText != null) {
+                if (leftText == rightText) return true
+                val s = stamp(x)
+                val t = stamp(y)
+                if (s != null && t != null) return s == t
+                val u = uuid(x)
+                val v = uuid(y)
+                if (u != null && v != null) return u == v
+                return false
+            }
+            // Other numbers and booleans by value, as iOS compares NSNumbers; anything else differs.
+            if (x !is JsonPrimitive || y !is JsonPrimitive || x.isString || y.isString) return false
+
+            fun number(p: JsonPrimitive): Double? = p.booleanOrNull?.let { if (it) 1.0 else 0.0 } ?: p.doubleOrNull
+            val l = number(x)
+            val r = number(y)
+            return l != null && l == r
+        }
+        return a.all { (key, value) -> b[key]?.let { same(value, it) } ?: true }
+    }
+
     // Snapshots from rows
 
     /**
      * The bills in [tables], newest first: rows without a tombstone, their live lines and people, and claims with parts > 0
-     * on both. An undecodable row is skipped (the next pull heals it). iOS `snapshots`, :158-217.
+     * on both. An undecodable row is skipped (the next pull heals it). iOS `snapshots`, :275-335.
      */
     public fun snapshots(tables: BillTables): List<BillSnapshot> {
         val lines = HashMap<UUID, MutableList<BillSnapshot.Line>>()
@@ -353,7 +518,7 @@ public object BillWire {
         return bills.sortedWith(newestFirst({ it.createdAt }, { it.id }))
     }
 
-    /** A participant row's kind: the server's stamp, else (an optimistic row) a member when it has a user (iOS `kind`, :219-230). */
+    /** A participant row's kind: the server's stamp, else (an optimistic row) a member when it has a user (iOS `kind`, :337-347). */
     private fun kind(row: JsonObject): BillSnapshot.Participant.Kind {
         val user = lowerId(row["user_id"])
         return when (string(row["kind"])) {
@@ -369,7 +534,7 @@ public object BillWire {
         }
     }
 
-    /** The settlements in [tables], newest first (iOS `settlements`, :232-245). */
+    /** The settlements in [tables], newest first (iOS `settlements`, :349-362). */
     public fun settlements(tables: BillTables): List<BillSettlementSnapshot> =
         tables
             .rows("bill_settlements")
@@ -409,7 +574,7 @@ public object BillWire {
 
     /**
      * A new bill's insert: the required columns, plus merchant, bill_date and receipt_total_minor only when set. Never the
-     * payer (the server refuses one at insert; it's PATCHed after the people), nor any server column (iOS `billInsert`, :249-262).
+     * payer (the server refuses one at insert; it's PATCHed after the people), nor any server column (iOS `billInsert`, :366-381).
      */
     public fun billInsert(
         bill: BillSnapshot,
@@ -437,7 +602,7 @@ public object BillWire {
             ),
         )
 
-    /** A member `{id, bill_id, user_id, position}`; a guest `{id, bill_id, name, position}` (iOS `participantInsert`, :264-270). */
+    /** A member `{id, bill_id, user_id, position}`; a guest `{id, bill_id, name, position}` (iOS `participantInsert`, :383-388). */
     public fun participantInsert(
         person: BillSnapshot.Participant,
         billId: UUID,
@@ -454,7 +619,7 @@ public object BillWire {
         )
     }
 
-    /** `{id, bill_id, name, quantity, total_minor, position}`, plus `unit_price_minor` when set (iOS `lineInsert`, :272-278). */
+    /** `{id, bill_id, name, quantity, total_minor, position}`, plus `unit_price_minor` when set (iOS `lineInsert`, :390-395). */
     public fun lineInsert(
         line: BillSnapshot.Line,
         billId: UUID,
@@ -476,7 +641,7 @@ public object BillWire {
 
     /**
      * The bill's changed fields (never the payer, which goes alone after its participant), as merge groups: an extra's
-     * amount and split go together. A cleared field is an explicit null (iOS `billPatch`, :284-299).
+     * amount and split go together. A cleared field is an explicit null (iOS `billPatch`, :401-417).
      */
     public fun billPatch(
         old: BillSnapshot,
@@ -500,7 +665,7 @@ public object BillWire {
             }
         }
 
-    /** A line's changed fields; a cleared unit price is an explicit null (iOS `linePatch`, :301-310). */
+    /** A line's changed fields; a cleared unit price is an explicit null (iOS `linePatch`, :419-429). */
     public fun linePatch(
         old: BillSnapshot.Line,
         new: BillSnapshot.Line,
@@ -514,7 +679,7 @@ public object BillWire {
         }
 
     /**
-     * What the availability probe's reply says (M7 §7.1; iOS `availability`, :326-333): 2xx available; 404 `PGRST205` or
+     * What the availability probe's reply says (M7 §7.1; iOS `availability`, :443-451): 2xx available; 404 `PGRST205` or
      * 400 `42P01` (no such table: a server without the migration) unavailable; anything else unknown (null).
      */
     public fun availability(
@@ -527,8 +692,11 @@ public object BillWire {
         return null
     }
 
-    /** PostgREST's SQLSTATE from an error body (`23514`, `42501`, `23505`, …; iOS `errorCode`, :335-338). */
+    /** PostgREST's SQLSTATE from an error body (`23514`, `42501`, `23505`, …; iOS `errorCode`, :453-456). */
     public fun errorCode(body: String): String? = string(parseObject(body)?.get("code"))
+
+    /** PostgREST's `message` from an error body: the guard's own text ("The line was removed", …; iOS `errorMessage`, :458-461). */
+    public fun errorMessage(body: String): String? = string(parseObject(body)?.get("message"))
 
     internal fun parseObject(body: String): JsonObject? =
         try {
@@ -537,6 +705,7 @@ public object BillWire {
             null
         }
 
+    /** The rows a write asked back with `return=representation` (none for an ignored duplicate; iOS `rows`, :463-466). */
     internal fun parseRows(body: String): List<JsonObject> =
         try {
             (SyncJson.parseToJsonElement(body) as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
@@ -546,7 +715,7 @@ public object BillWire {
 }
 
 /**
- * The bill outbox's file (`filesDir/bill-outbox.json`; iOS `persistOutbox`/`loadOutbox`, ServicesSharedBills.swift:1304-1322):
+ * The bill outbox's file (`filesDir/bill-outbox.json`; iOS `persistOutbox`/`loadOutbox`, ServicesSharedBills.swift:1531-1549):
  * `{"v":1,"scope":"<user id>","ops":[…]}`, written atomically after each change. Another account's outbox is never read.
  * Small blocking file I/O, as iOS does it on the main actor.
  */
@@ -587,7 +756,7 @@ public class BillOutbox(
 }
 
 /**
- * The bills' read cache (`cacheDir/bills/<list>.json`; iOS `writeCache`/`loadCache`, ServicesSharedBills.swift:1245-1262):
+ * The bills' read cache (`cacheDir/bills/<list>.json`; iOS `writeCache`/`loadCache`, ServicesSharedBills.swift:1466-1483):
  * `{"v":1,"scope":"<user id>","fetchedAt":<epoch s>,"rows":{"bills":[…],"bill_lines":[…],…}}`, the raw server rows (never the
  * unsent ops), written after each pull and read when a bill screen opens with nothing in memory. Another account's cache is
  * never read.
@@ -621,6 +790,11 @@ public class BillCache(
         val json = readJson(file(listId)) ?: return null
         if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return null
         return (json["rows"] as? JsonObject)?.let(BillTables::from)
+    }
+
+    /** One list's cache: a list the user is no longer on (iOS `forget`, ServicesSharedBills.swift:1584). */
+    public fun remove(listId: UUID) {
+        file(listId).delete()
     }
 
     /** Every list's cache (sign-out, an account switch, account deletion). */
@@ -668,7 +842,7 @@ private fun writeAtomically(
 }
 
 /**
- * Shared-list bills (iOS `SharedBills`, ServicesSharedBills.swift:341-1376): the [BillStore] for a shared list, its
+ * Shared-list bills (iOS `SharedBills`, ServicesSharedBills.swift:470-1622): the [BillStore] for a shared list, its
  * read cache and its offline outbox. One per process ([SharedListSyncEngine] feeds it realtime rows and calls it on
  * channel joins, reconnects and the account's lifecycle). Confine [scope] to one dispatcher (the main one), as iOS keeps
  * it on the main actor.
@@ -723,9 +897,19 @@ public class SharedBills(
     private var failures = 0
     private var probeJob: Job? = null
 
-    /** Realtime changes that arrived while each list's pull ran, replayed after it. */
+    /** Realtime changes and accepted writes' rows that arrived while each list's pull ran, replayed after it. */
     private val pullBuffers = HashMap<UUID, MutableList<RealtimePostgresChange>>()
+
+    /** The pull under way per list (its token): a list forgotten meanwhile isn't put back when it ends. */
+    private val pullsRunning = HashMap<UUID, UUID>()
     private val pullsOwed = HashSet<UUID>()
+
+    /** Lists whose rows the stamp couldn't order, waiting for their pull to be launched. */
+    private val pullsRequested = HashSet<UUID>()
+
+    /** Counts pulls as they start ([pullMark]); [pullStarts] is each list's latest. */
+    private var pullCount = 0
+    private val pullStarts = HashMap<UUID, Int>()
 
     /** Bills this session asked list-notify to announce. */
     private val announced = HashSet<UUID>()
@@ -761,7 +945,7 @@ public class SharedBills(
 
     public fun settlements(listId: UUID): List<BillSettlementSnapshot> = settlementsState.value[listId].orEmpty()
 
-    /** Whether the device's user can start bills on the list: its owners and editors ("Scan Bill"; iOS `canCreate`, :418-421). */
+    /** Whether the device's user can start bills on the list: its owners and editors ("Scan Bill"; iOS `canCreate`, :552-555). */
     public suspend fun canCreate(listId: UUID): Boolean =
         available.value == true && me != null && listRole(listId).let { it == ShareRole.OWNER || it == ShareRole.EDITOR }
 
@@ -770,7 +954,7 @@ public class SharedBills(
         return listRole(listId).let { it == ShareRole.OWNER || it == ShareRole.EDITOR || it == ShareRole.VIEWER }
     }
 
-    /** Its creator, the member who paid and the list's owner manage a bill, while still on the list (iOS `canManage`, :428-432). */
+    /** Its creator, the member who paid and the list's owner manage a bill, while still on the list (iOS `canManage`, :562-566). */
     override suspend fun canManage(bill: BillSnapshot): Boolean {
         val me = me ?: return false
         if (!isMember(bill.listId)) return false
@@ -790,7 +974,7 @@ public class SharedBills(
 
     override fun myParticipantId(bill: BillSnapshot): UUID? = bill.myParticipant(me)?.id
 
-    // Changes (BillStore; iOS :441-646)
+    // Changes (BillStore; iOS :575-780)
 
     override suspend fun create(
         draft: BillDraft,
@@ -1043,7 +1227,7 @@ public class SharedBills(
         tombstone("bills", Ids.wire(bill), listId, bill)
     }
 
-    // Settlements (M8 builds the UI; iOS :648-690)
+    // Settlements (M8 builds the UI; iOS :782-824)
 
     /** Records who paid whom on a list ([listId]: the list, or a trip's root). [BillSettlementSnapshot.Party.Me] is this account. */
     public suspend fun addSettlement(
@@ -1114,7 +1298,7 @@ public class SharedBills(
 
     /**
      * A bill on screen. Known bills (from memory or the cache) can change offline before this session's probe has
-     * answered; only a server known to lack bills refuses (iOS `existing`, :696-702).
+     * answered; only a server known to lack bills refuses (iOS `existing`, :830-836).
      */
     private fun existing(id: UUID): BillSnapshot {
         if (available.value == false) throw BillStoreError.Unavailable()
@@ -1149,7 +1333,7 @@ public class SharedBills(
 
     // Announcing (M7 §4.3)
 
-    /** Queues the announcement after everything queued for the bill, once per bill per session (iOS `announceIfNeeded`, :735-743). */
+    /** Queues the announcement after everything queued for the bill, once per bill per session (iOS `announceIfNeeded`, :870-877). */
     private fun announceIfNeeded(id: UUID) {
         val bill = billNow(id) ?: return
         val listId = bill.listId ?: return
@@ -1161,12 +1345,13 @@ public class SharedBills(
         launch { flush() }
     }
 
-    // Outbox: queueing and coalescing (M7 §7.3; iOS :745-814)
+    // Outbox: queueing and coalescing (M7 §7.3; iOS :879-960)
 
     /**
      * Adds [op] to the outbox, merging where that keeps the order safe:
      * - a patch merges into the bill's last waiting op when that op is a patch or insert of the same row that was never
-     *   sent (later keys win), except that the payer never merges into an insert;
+     *   sent (later keys win), except that the payer never merges into an insert, and a barrier ([isBarrier]) neither
+     *   merges nor is merged into;
      * - a claim replaces a waiting claim for the same line and participant in that op's place, unless an op on that line
      *   came after it (then the old one goes and the new one is appended).
      */
@@ -1196,7 +1381,8 @@ public class SharedBills(
      * True when [op] merged into the bill's last waiting op. A patch carrying `status` or `deleted_at` (close, reopen, a
      * tombstone) is a barrier: it never merges into an earlier op, and nothing merges into it. The server reads a close
      * or reopen with edits in one write as an edit of a closed bill and refuses all of it (`23514`, losing the edit), and
-     * the write that deletes a closed bill may change nothing else (the M7 iOS client review's S1; the backend review).
+     * the write that deletes a closed bill may change nothing else (the M7 iOS client review's S1; the backend review;
+     * iOS `isBarrier` and `enqueue`, :897-960).
      */
     private fun mergePatch(op: BillOp): Boolean {
         val body = op.body as? JsonObject ?: return false
@@ -1223,7 +1409,7 @@ public class SharedBills(
         return true
     }
 
-    // Outbox: sending (iOS :816-1081)
+    // Outbox: sending (iOS :962-1267)
 
     /**
      * Sends the outbox in order, one op at a time, while signed in; network trouble backs off (1, 2, 4, 8, 16, 30 s, then
@@ -1254,7 +1440,7 @@ public class SharedBills(
     }
 
     private sealed interface Sent {
-        /** Accepted; the rows a PATCH returned, if any. */
+        /** Accepted; the rows the write returned (`return=representation`; none for an ignored duplicate). */
         data class Accepted(
             val rows: List<JsonObject>,
         ) : Sent
@@ -1262,9 +1448,10 @@ public class SharedBills(
         /** Not now: offline, a timeout, 5xx, 429. */
         data object Later : Sent
 
-        /** Refused for good (400, 403, 404, 409, or a PATCH that matched no row): [code] is PostgREST's. */
+        /** Refused for good (400, 403, 404, 409, or a PATCH that matched no row): [code] and [message] are PostgREST's. */
         data class Refused(
             val code: String?,
+            val message: String?,
         ) : Sent
 
         /** The op was rewritten (a duplicate member remapped, a notify deferred): look again. */
@@ -1299,7 +1486,9 @@ public class SharedBills(
                 }
                 is Sent.Refused -> {
                     failures = 0
-                    refuse(op, sent.code)
+                    refuse(op, sent.code, sent.message)
+                    // The account changed while the refusal's pull ran: the next account's outbox isn't this run's.
+                    if (lease != auth.accountLease) return
                 }
                 Sent.Rewritten -> Unit
             }
@@ -1334,36 +1523,27 @@ public class SharedBills(
         job.start()
     }
 
-    /** What a reply means for the op (M7 §7.3's table; iOS `classify`, :910-917). */
+    /** What a reply means for the op (M7 §7.3's table); an accepted reply carries the rows it returned (iOS `classify`, :1058-1065). */
     private fun classify(reply: HttpResponse): Sent =
         when (reply.status) {
-            in 200..299 -> Sent.Accepted(emptyList())
+            in 200..299 -> Sent.Accepted(BillWire.parseRows(reply.body))
             401, 408, 425, 429, in 500..599 -> Sent.Later
-            else -> Sent.Refused(BillWire.errorCode(reply.body))
+            else -> Sent.Refused(BillWire.errorCode(reply.body), BillWire.errorMessage(reply.body))
         }
 
+    /**
+     * Every write asks for the stored row back ([com.mwbm.clearlist.core.network.BillRows]' `return=representation`), so the
+     * device holds the server's stamp of what it wrote (the echo rule, [BillWire.order]; iOS `send`, :1067-1105).
+     */
     private suspend fun send(op: BillOp): Sent =
         try {
             when (op.kind) {
                 BillOp.Kind.INSERT -> classify(rest.insertBillRow(op.table, op.objectBody))
-                BillOp.Kind.INSERT_MANY -> {
-                    val outcome = classify(rest.insertBillRows(op.table, op.rows))
-                    if (outcome is Sent.Refused && outcome.code == "23505" && op.table == "bill_participants") {
-                        remapDuplicateMembers(op)
-                    } else {
-                        outcome
-                    }
-                }
+                BillOp.Kind.INSERT_MANY -> sendGroups(op)
                 BillOp.Kind.PATCH -> {
-                    val reply = rest.patchBillRow(op.table, op.rowId, op.objectBody)
-                    when (val outcome = classify(reply)) {
-                        is Sent.Accepted ->
-                            BillWire
-                                .parseRows(
-                                    reply.body,
-                                ).let { if (it.isEmpty()) Sent.Refused(null) else Sent.Accepted(it) }
-                        else -> outcome // no row: RLS refused it
-                    }
+                    val outcome = classify(rest.patchBillRow(op.table, op.rowId, op.objectBody))
+                    // No row: RLS refused it.
+                    if (outcome is Sent.Accepted && outcome.rows.isEmpty()) Sent.Refused(null, null) else outcome
                 }
                 BillOp.Kind.CLAIM -> classify(rest.upsertBillClaim(op.objectBody))
                 BillOp.Kind.NOTIFY -> sendNotify(op)
@@ -1376,7 +1556,22 @@ public class SharedBills(
             Sent.Later
         }
 
-    /** list-notify (M7 §4.3; iOS `sendNotify`, :955-968): a 429 waits its `retryAfter` (1-120 s) once; any other answer drops it. */
+    /**
+     * An insert of many rows, one POST per column group: every group's returned rows, or the first group's refusal (a
+     * duplicate member's 23505 is remapped instead; iOS `send(.insertMany)`, :1077-1089).
+     */
+    private suspend fun sendGroups(op: BillOp): Sent {
+        val rows = mutableListOf<JsonObject>()
+        for (reply in rest.insertBillRows(op.table, op.rows)) {
+            val outcome = classify(reply)
+            if (outcome is Sent.Refused && outcome.code == "23505" && op.table == "bill_participants") return remapDuplicateMembers(op)
+            if (outcome !is Sent.Accepted) return outcome
+            rows += outcome.rows
+        }
+        return Sent.Accepted(rows)
+    }
+
+    /** list-notify (M7 §4.3; iOS `sendNotify`, :1107-1120): a 429 waits its `retryAfter` (1-120 s) once; any other answer drops it. */
     private suspend fun sendNotify(op: BillOp): Sent {
         val billId = op.billId ?: return Sent.Accepted(emptyList())
         val reply = rpc.notifyBill(op.listId, billId)
@@ -1391,10 +1586,10 @@ public class SharedBills(
     /**
      * A duplicate member (`23505`: the same member added from two devices): the server's place is used instead of this
      * device's, in the snapshot and every later op; a place that was removed comes back (iOS `remapDuplicateMembers`,
-     * :970-1009).
+     * :1122-1163).
      */
     private suspend fun remapDuplicateMembers(op: BillOp): Sent {
-        val billId = op.billId ?: return Sent.Refused("23505")
+        val billId = op.billId ?: return Sent.Refused("23505", null)
         val reply = rest.fetchBillParticipants(Ids.wire(billId))
         if (reply.status !in 200..299) return classify(reply)
         val server = HashMap<String, Pair<String, Boolean>>()
@@ -1421,7 +1616,7 @@ public class SharedBills(
         }
         val index = ops.indexOfFirst { it.id == op.id }
         if (index < 0) return Sent.Rewritten
-        if (remaining.size == op.rows.size) return Sent.Refused("23505") // not a member duplicate
+        if (remaining.size == op.rows.size) return Sent.Refused("23505", null) // not a member duplicate
         if (remaining.isEmpty()) {
             ops.removeAt(index)
             ops.addAll(index, restores)
@@ -1431,11 +1626,13 @@ public class SharedBills(
         }
         persistOutbox()
         rebuild(op.listId)
-        launch { refresh(listOf(op.listId)) }
+        // The server's places show after a pull. A restore trims the returning place's claims on the server, so then the
+        // pull waits for the restore to be accepted ([accept]), or it reads them untrimmed.
+        if (restores.isEmpty()) requestPull(op.listId)
         return Sent.Rewritten
     }
 
-    /** Replaces a participant id in the ops after [opId] (claims, the payer, a participant's PATCH; iOS `remap`, :1011-1033). */
+    /** Replaces a participant id in the ops after [opId] (claims, the payer, a participant's PATCH; iOS `remap`, :1165-1187). */
     private fun remap(
         local: String,
         server: String,
@@ -1464,23 +1661,31 @@ public class SharedBills(
         }
     }
 
-    /** An accepted op becomes the server's state: the rows a PATCH returned, else the op itself (iOS `accept`, :1035-1052). */
+    /**
+     * An accepted op becomes the server's state: the rows it returned, by the echo rule ([BillWire.order]), and the op
+     * itself for what the reply didn't carry (an insert's rows ignored as duplicates: already there; nothing held is
+     * overwritten). A pull under way replaces the list's rows, so the returned rows are replayed over it too. After a
+     * restore the list is pulled: the server trimmed the returning place's claims to what's left
+     * (`bill_participants_guard`), and those rows weren't returned (iOS `accept`, :1194-1217).
+     */
     private fun accept(
         op: BillOp,
         rows: List<JsonObject>,
     ) {
+        if (ops.none { it.id == op.id }) return // its list was forgotten meanwhile
         ops.removeAll { it.id == op.id }
         if (op.kind != BillOp.Kind.NOTIFY) {
-            val tables = serverRows[op.listId] ?: BillTables()
-            if (rows.isEmpty()) {
-                apply(op, tables, me, now())
-            } else {
-                for (row in rows) {
-                    val key = BillTables.key(op.table, row) ?: continue
-                    if (BillWire.isTombstone(row)) tables.remove(key, op.table) else tables.upsert(row, op.table)
-                }
+            var pull = isRestore(op)
+            for (row in rows) {
+                if (applyServerRow(row, op.table, op.listId)) pull = true
+                pullBuffers[op.listId]?.add(
+                    RealtimePostgresChange(RealtimePostgresChange.Kind.UPDATE, op.table, row, JsonObject(emptyMap())),
+                )
             }
-            serverRows[op.listId] = tables
+            if (rows.isEmpty() || op.kind == BillOp.Kind.INSERT || op.kind == BillOp.Kind.INSERT_MANY) {
+                apply(op, serverRows.getOrPut(op.listId) { BillTables() }, me, now())
+            }
+            if (pull) requestPull(op.listId)
         }
         persistOutbox()
         rebuild(op.listId)
@@ -1488,12 +1693,34 @@ public class SharedBills(
 
     /**
      * A refused op is dropped (and, for a bill's insert, everything queued for that bill), the list is pulled again, and the
-     * reason is shown (a notify goes silently; iOS `refuse`, :1054-1081).
+     * reason is shown (a notify goes silently), unless the account changed meanwhile (iOS `refuse`, :1224-1267):
+     * - a claim's `23514`: "<line> was removed from the bill." when the guard says the line was removed or the pull no
+     *   longer has it; "Someone already claimed the rest of <line>." for the capacity refusal (or a `23514` without a
+     *   message); otherwise as below;
+     * - a line edit's `23514` "More of this line is claimed than its quantity": "Unclaim some of <line> first.";
+     * - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill.".
      */
     private suspend fun refuse(
         op: BillOp,
         code: String?,
+        refusal: String?,
     ) {
+        if (ops.none { it.id == op.id }) return // its list was forgotten meanwhile
+        val lease = auth.accountLease
+        val lineId =
+            when {
+                op.kind == BillOp.Kind.CLAIM -> BillWire.uuid(op.objectBody["line_id"])
+                op.kind == BillOp.Kind.PATCH && op.table == "bill_lines" -> Ids.parse(op.rowId)
+                else -> null
+            }
+        // The line as the user last saw it, before the op is dropped and the list pulled.
+        val lineName =
+            lineId?.let { line ->
+                op.billId
+                    ?.let(::billNow)
+                    ?.line(line)
+                    ?.name
+            }
         if (op.kind == BillOp.Kind.INSERT && op.table == "bills" && op.billId != null) {
             ops.removeAll { it.billId == op.billId }
         } else {
@@ -1502,25 +1729,27 @@ public class SharedBills(
         persistOutbox()
         rebuild(op.listId)
         if (op.kind == BillOp.Kind.NOTIFY) return
-        val lineName =
-            if (op.kind == BillOp.Kind.CLAIM) {
-                val line = BillWire.uuid((op.body as? JsonObject)?.get("line_id"))
-                op.billId?.let(::billNow)?.let { bill -> line?.let { bill.line(it)?.name } }
-            } else {
-                null
-            }
         refresh(listOf(op.listId))
-        val closed = op.billId?.let(::billNow)?.let { !it.isOpen } ?: false
-        val message =
+        if (lease != auth.accountLease) return
+        val pulled = op.billId?.let(::billNow)
+        val closed = pulled?.let { !it.isOpen } ?: false
+        val claimOver = op.kind == BillOp.Kind.CLAIM && code == "23514"
+        val reason =
             when {
-                op.kind == BillOp.Kind.CLAIM && code == "23514" -> BillStoreError.Claimed(lineName ?: "this line").message
-                closed -> BillStoreError.Closed().message
-                else -> BillStoreError.Forbidden().message
-            }.orEmpty()
-        error.value = BillSyncError(op.listId, op.billId, message)
+                claimOver && (refusal?.startsWith(LINE_REMOVED_REFUSAL) == true || (lineId != null && pulled?.line(lineId) == null)) ->
+                    BillStoreError.LineRemoved(lineName ?: "This line")
+                claimOver && (refusal?.startsWith(CLAIMED_REFUSAL) ?: true) -> BillStoreError.Claimed(lineName ?: "this line")
+                op.kind == BillOp.Kind.PATCH &&
+                    op.table == "bill_lines" &&
+                    code == "23514" &&
+                    refusal?.startsWith(QUANTITY_BELOW_CLAIMS_REFUSAL) == true -> BillStoreError.UnclaimFirst(lineName ?: "this line")
+                closed -> BillStoreError.Closed()
+                else -> BillStoreError.Forbidden()
+            }
+        error.value = BillSyncError(op.listId, op.billId, reason.message.orEmpty())
     }
 
-    /** Recomputes a list's bills and settlements: its server rows with the unsent ops on top (iOS `rebuild`, :1117-1126). */
+    /** Recomputes a list's bills and settlements: its server rows with the unsent ops on top (iOS `rebuild`, :1303-1312). */
     private fun rebuild(listId: UUID) {
         val pending = ops.filter { it.listId == listId }
         if (serverRows[listId] == null && pending.isEmpty() && billsState.value[listId] == null) return
@@ -1533,7 +1762,7 @@ public class SharedBills(
 
     // Availability (M7 §7.1)
 
-    /** Asks the server once per signed-in session whether it has bills (again after an inconclusive answer; iOS :1130-1148). */
+    /** Asks the server once per signed-in session whether it has bills (again after an inconclusive answer; iOS :1316-1334). */
     public suspend fun probeIfNeeded() {
         if (available.value != null || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
         probeJob?.let {
@@ -1558,7 +1787,11 @@ public class SharedBills(
 
     // Pull and cache (M7 §7.1)
 
-    /** A bill screen opened on [listId]: its cached bills show at once when nothing's in memory, then it's pulled. */
+    /**
+     * A bill screen (or a shared list's screen) opened on [listId]: its cached bills show at once when nothing's in memory,
+     * then it's pulled, unless a pull of it has started since (the engine pulls a list's bills when its channel opens: the
+     * list's screen asks for both, and one pull does; M7 review N9; iOS `open(listID:)`, :1338-1353).
+     */
     public fun open(listId: UUID) {
         if (serverRows[listId] == null) {
             cache.read(listId, accountScope)?.let {
@@ -1566,25 +1799,50 @@ public class SharedBills(
                 rebuild(listId)
             }
         }
+        val mark = pullMark()
         launch {
             probeIfNeeded()
-            refresh(listOf(listId))
+            refresh(listOf(listId), unlessPulledAfter = mark)
             flush()
         }
     }
 
+    /** A point in the pulls' order: [refresh] with `unlessPulledAfter` skips a list whose pull started after it (iOS :1355-1356). */
+    public fun pullMark(): Int = pullCount
+
+    /** The list's rows the stamp couldn't order: one pull, launched once however many rows ask (iOS `requestPull`, :1358-1366). */
+    private fun requestPull(listId: UUID) {
+        if (!pullsRequested.add(listId)) return
+        launch {
+            pullsRequested.remove(listId)
+            refresh(listOf(listId))
+        }
+    }
+
     /**
-     * Replaces each list's rows with the server's (five paged GETs over all of them), then puts the unsent ops back on top
-     * and caches the rows. A list already being pulled is pulled once more after (iOS `refresh(listIDs:)`, :1166-1209).
+     * Replaces each list's rows with the server's (five paged GETs over all of them), replays over them what arrived
+     * meanwhile (by the echo rule), then puts the unsent ops back on top and caches the rows. A list already being pulled is
+     * pulled once more after; with [unlessPulledAfter] (a [pullMark]), a list whose pull started after it isn't pulled again
+     * (N9: opening a list pulls its bills once; iOS `refresh(listIDs:unlessPulledAfter:)`, :1368-1430).
      */
-    public suspend fun refresh(listIds: List<UUID>) {
+    public suspend fun refresh(
+        listIds: List<UUID>,
+        unlessPulledAfter: Int? = null,
+    ) {
         if (available.value != true || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
-        val wanted = listIds.toSet()
-        pullsOwed += wanted.filter { it in pullBuffers }
-        val ids = wanted.filter { it !in pullBuffers }.sortedBy { it.toString() }
+        val wanted = listIds.toSet().filter { id -> unlessPulledAfter?.let { mark -> (pullStarts[id] ?: Int.MIN_VALUE) <= mark } ?: true }
+        pullsOwed += wanted.filter { it in pullsRunning }
+        val ids = wanted.filter { it !in pullsRunning }.sortedBy { it.toString() }
         if (ids.isEmpty()) return
-        for (id in ids) pullBuffers[id] = mutableListOf()
+        val token = UUID.randomUUID()
+        pullCount += 1
+        for (id in ids) {
+            pullBuffers[id] = mutableListOf()
+            pullsRunning[id] = token
+            pullStarts[id] = pullCount
+        }
         val lease = auth.accountLease
+        var mine = emptyList<UUID>()
         val filter = if (ids.size == 1) "eq.${Ids.wire(ids[0])}" else "in.(${ids.joinToString(",") { Ids.wire(it) }})"
         try {
             val fetched =
@@ -1607,25 +1865,38 @@ public class SharedBills(
                 }
             }
             for (id in ids) {
-                serverRows[id] = byList.getValue(id)
+                if (pullsRunning[id] != token) continue
+                val tables = byList.getValue(id)
+                serverRows[id] = tables
+                // What arrived while the pull ran, over it; a row the stamp can't order is applied as it came.
+                for (change in pullBuffers[id].orEmpty()) {
+                    if (change.kind == RealtimePostgresChange.Kind.DELETE) {
+                        BillTables.key(change.table, change.oldRecord)?.let { tables.remove(it, change.table) }
+                    } else {
+                        applyServerRow(change.record, change.table, id)
+                    }
+                }
                 writeCache(id)
-                for (change in pullBuffers[id].orEmpty()) applyServerChange(change, id)
             }
         } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
         } catch (_: Exception) {
             // Offline or refused: what's shown stays; the next reconnect, foreground or screen pulls again.
+        } finally {
+            // A list forgotten meanwhile ([forget]) stays forgotten, and one pulled again since keeps its new pull.
+            mine = ids.filter { pullsRunning[it] == token }
+            for (id in mine) {
+                pullBuffers.remove(id)
+                pullsRunning.remove(id)
+                rebuild(id)
+            }
         }
-        for (id in ids) {
-            pullBuffers.remove(id)
-            rebuild(id)
-        }
-        val again = pullsOwed.intersect(ids.toSet())
+        val again = pullsOwed.intersect(mine.toSet())
         pullsOwed -= again
         if (again.isNotEmpty() && lease == auth.accountLease) refresh(again.toList())
     }
 
-    /** The server's rows, never the unsent ops (iOS `writeCache`, :1247-1254). */
+    /** The server's rows, never the unsent ops (iOS `writeCache`, :1468-1475). */
     private fun writeCache(listId: UUID) {
         val tables = serverRows[listId] ?: return
         cache.write(listId, accountScope, now().epochSecond, tables)
@@ -1634,15 +1905,18 @@ public class SharedBills(
     // Realtime (M7 §7.4)
 
     /**
-     * A bill table's change from a list's channel, upserted by key into the list its own `list_id` names (a stop's bills
-     * arrive on its trip's channel); a tombstone or a claim of 0 removes it; this account's echo of a row it already has is
-     * ignored. Rows of a list that isn't loaded wait for its pull; a DELETE (account deletion's cascade) carries only the key
-     * and is removed wherever it's held (iOS `apply(_:)`, :1268-1292).
+     * A bill table's change from a list's channel, into the rows of the list its own `list_id` names (a stop's bills arrive
+     * on its trip's channel) by the echo rule ([BillWire.order]: unless the row held from the server is newer by
+     * `updated_at`, whoever wrote it; a row the stamp can't order is applied and the list pulled). A tombstone or a claim of
+     * 0 is held like any row and hides it. A DELETE (account deletion's cascade) carries only the key and removes the row
+     * wherever it's held. Rows of a list that isn't loaded wait for its pull; rows during a pull are also replayed after it
+     * (iOS `apply(_:)`, :1489-1516).
      */
     public fun apply(change: RealtimePostgresChange) {
         if (change.table !in BillTables.NAMES) return
         if (change.kind == RealtimePostgresChange.Kind.DELETE) {
             val key = BillTables.key(change.table, change.oldRecord) ?: return
+            for (buffer in pullBuffers.values) buffer.add(change)
             for ((listId, tables) in serverRows.entries.toList()) {
                 if (tables.row(change.table, key) == null) continue
                 tables.remove(key, change.table)
@@ -1655,22 +1929,26 @@ public class SharedBills(
         if (listId == null || BillTables.key(change.table, change.record) == null) return
         pullBuffers[listId]?.add(change)
         if (serverRows[listId] == null) return
-        applyServerChange(change, listId)
+        if (applyServerRow(change.record, change.table, listId)) requestPull(listId)
         rebuild(listId)
     }
 
-    private fun applyServerChange(
-        change: RealtimePostgresChange,
+    /**
+     * A row from the server into the list's server rows by the echo rule ([BillWire.order]); true when the stamp couldn't
+     * order it ([BillWire.Order.TIED], [BillWire.Order.UNORDERED]), so the list should be pulled (iOS `applyServerRow`,
+     * :1518-1529).
+     */
+    private fun applyServerRow(
+        row: JsonObject,
+        table: String,
         listId: UUID,
-    ) {
-        val record = change.record
-        val key = BillTables.key(change.table, record) ?: return
+    ): Boolean {
+        val key = BillTables.key(table, row) ?: return false
         val tables = serverRows.getOrPut(listId) { BillTables() }
-        val removes =
-            BillWire.isTombstone(record) || (change.table == "bill_claims" && (BillWire.int64(record["parts"]) ?: 0) <= 0)
-        val me = me
-        if (!removes && me != null && BillWire.lowerId(record["last_modified_by"]) == me && tables.row(change.table, key) != null) return
-        if (removes) tables.remove(key, change.table) else tables.upsert(record, change.table)
+        val order = BillWire.order(row, tables.row(table, key))
+        if (order == BillWire.Order.OLDER) return false
+        tables.upsert(row, table)
+        return order == BillWire.Order.TIED || order == BillWire.Order.UNORDERED
     }
 
     // Outbox file (M7 §7.3)
@@ -1689,7 +1967,7 @@ public class SharedBills(
 
     // Account lifecycle (SYNC_SPEC §2.12)
 
-    /** Stops sending (an account transition is starting; iOS `suspend`, :1326-1332). */
+    /** Stops sending (an account transition is starting; iOS `suspend`, :1553-1559). */
     public fun suspend() {
         retryJob?.cancel()
         retryJob = null
@@ -1701,7 +1979,7 @@ public class SharedBills(
 
     /**
      * Sign-out or an account switch: the cache and the outbox go (they're other people's financial details), and nothing
-     * of the old account stays in memory (iOS `resetForAccountTransition`, :1334-1345).
+     * of the old account stays in memory (iOS `resetForAccountTransition`, :1561-1573).
      */
     public fun resetForAccountTransition() {
         suspend()
@@ -1716,13 +1994,40 @@ public class SharedBills(
         inFlightOpId = null
         failures = 0
         pullBuffers.clear()
+        pullsRunning.clear()
         pullsOwed.clear()
+        pullsRequested.clear()
+        pullStarts.clear()
         announced.clear()
         cache.clear()
         outboxFile.delete()
     }
 
-    /** The deleted account's cache and outbox, after account deletion. Personal bills aren't touched (iOS :1347-1351). */
+    /**
+     * Lists the user is no longer on (removed from, or left; the engine's revocation and leave): their bills go from memory,
+     * from the cache and from the outbox, since they're other people's financial details (M7 review N8). A pull or a send
+     * under way for them doesn't put anything back (iOS `forget(listIDs:)`, :1575-1591).
+     */
+    public fun forget(listIds: List<UUID>) {
+        val ids = listIds.toSet()
+        if (ids.isEmpty()) return
+        for (id in ids) {
+            serverRows.remove(id)
+            pullBuffers.remove(id)
+            pullsRunning.remove(id)
+            pullStarts.remove(id)
+            cache.remove(id)
+        }
+        billsState.value = billsState.value - ids
+        settlementsState.value = settlementsState.value - ids
+        pullsOwed -= ids
+        val count = ops.size
+        ops.removeAll { it.listId in ids }
+        if (ops.size != count) persistOutbox()
+        if (error.value?.listId in ids) error.value = null
+    }
+
+    /** The deleted account's cache and outbox, after account deletion. Personal bills aren't touched (iOS :1593-1597). */
     public fun removeDeletedAccountData(scope: String) {
         if (scope != accountScope) return
         resetForAccountTransition()
@@ -1747,7 +2052,7 @@ public class SharedBills(
         job.start()
     }
 
-    /** Waits until every launched pull, send, retry and probe has finished (tests; iOS `settle`, :1364-1375). */
+    /** Waits until every launched pull, send, retry and probe has finished (tests; iOS `settle`, :1610-1621). */
     internal suspend fun settle() {
         repeat(SETTLE_ROUNDS) {
             val next =
@@ -1773,9 +2078,14 @@ public class SharedBills(
         private val RETRY_DELAYS = listOf(1, 2, 4, 8, 16, 30).map { it.seconds }
         private const val SETTLE_ROUNDS = 1_000
 
+        // The guard's messages the refusals are told apart by (20261107160000_bills.sql:536, :542, :370; iOS :1219-1222).
+        internal const val LINE_REMOVED_REFUSAL: String = "The line was removed"
+        internal const val CLAIMED_REFUSAL: String = "Someone already claimed the rest of this line"
+        internal const val QUANTITY_BELOW_CLAIMS_REFUSAL: String = "More of this line is claimed than its quantity"
+
         /**
          * Whether this device should ask list-notify to announce [bill]: it's this account's open bill, not announced yet,
-         * with at least one line and another member on it. Guests never count (iOS `needsAnnouncement`, :726-733).
+         * with at least one line and another member on it. Guests never count (iOS `needsAnnouncement`, :860-868).
          */
         public fun needsAnnouncement(
             bill: BillSnapshot,
@@ -1786,7 +2096,7 @@ public class SharedBills(
             return bill.participants.any { it.userId != null && it.userId != user }
         }
 
-        /** [op] applied to [tables] as the server will apply it (iOS `apply(_:to:me:now:)`, :1085-1115). */
+        /** [op] applied to [tables] as the server will apply it (iOS `apply(_:to:me:now:)`, :1271-1301). */
         public fun apply(
             op: BillOp,
             tables: BillTables,
@@ -1842,8 +2152,12 @@ public class SharedBills(
             }
         }
 
-        /** A close, reopen or tombstone: a patch the outbox sends alone ([mergePatch]). */
+        /** A close, reopen, tombstone or restore: a patch the outbox sends alone ([mergePatch]; iOS `isBarrier`, :897-905). */
         private fun isBarrier(body: JsonObject): Boolean = "status" in body || "deleted_at" in body
+
+        /** A patch that brings a removed participant back: a re-join, or the remap's restore (iOS `isRestore`, :1189-1192). */
+        private fun isRestore(op: BillOp): Boolean =
+            op.kind == BillOp.Kind.PATCH && op.table == "bill_participants" && op.objectBody["deleted_at"] is JsonNull
 
         /** [body] over [row], a JSON null removing the key (an unsent insert never sends a null). */
         private fun mergedRow(
@@ -1855,7 +2169,7 @@ public class SharedBills(
             return JsonObject(merged)
         }
 
-        /** Whether an op still waiting writes [rowId] of [table] (iOS `writes`, :747-752). */
+        /** Whether an op still waiting writes [rowId] of [table] (iOS `writes`, :881-887). */
         private fun writes(
             op: BillOp,
             table: String,
@@ -1866,7 +2180,7 @@ public class SharedBills(
             return op.rowId == rowId
         }
 
-        /** Whether [op] touches [line] (its claims, its row): what a claim mustn't be moved ahead of (iOS `touchesLine`, :754-761). */
+        /** Whether [op] touches [line] (its claims, its row): what a claim mustn't be moved ahead of (iOS `touchesLine`, :888-895). */
         private fun touchesLine(
             op: BillOp,
             line: String,

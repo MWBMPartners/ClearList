@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Shared-list bills' rows as the apps write them (holiday plan M7 §7.2; API_CONTRACT §2.11, §5.20): iOS builds them in
- * `BillWire` (ServicesSharedBills.swift:249-282) as dictionaries; here they're `@Serializable`, snake_case, and encoded
+ * `BillWire` (ServicesSharedBills.swift:364-400) as dictionaries; here they're `@Serializable`, snake_case, and encoded
  * without nulls, so an optional column (a bill's `merchant`, `bill_date`, `receipt_total_minor`; a line's
  * `unit_price_minor`; a participant's `user_id` or `name`) is left out until it's set. Never a server-owned column:
  * `created_by`, `created_at`, `updated_at`, `last_modified_by`, `closed_at`, `closed_by`, `notified_at`, `kind`, the
@@ -16,14 +16,18 @@ import kotlinx.serialization.json.jsonObject
  * Every id is lowercase.
  */
 public object BillRows {
-    /** The five tables, in the order the pull, the cache and the bindings list them (iOS `BillTables.names`, :94). */
+    /** The five tables, in the order the pull, the cache and the bindings list them (iOS `BillTables.names`, :95). */
     public val TABLES: List<String> = listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements")
 
-    /** Inserts are idempotent and never overwrite: a retry after a lost reply does nothing. */
-    public const val INSERT_PREFER: String = "resolution=ignore-duplicates,return=minimal"
+    // Every write asks for the stored row back (`return=representation`), so the device holds the server's stamp of what it
+    // wrote (its `updated_at`, the echo rule; SYNC_SPEC §12.6; iOS `send`, ServicesSharedBills.swift:1067-1105). The
+    // member-read policy lets every writer read it: each write needs a role on the list.
+
+    /** Inserts are idempotent and never overwrite: a retry after a lost reply does nothing, and returns no row for it. */
+    public const val INSERT_PREFER: String = "resolution=ignore-duplicates,return=representation"
 
     /** A claim is an absolute upsert keyed on (`line_id`, `participant_id`). */
-    public const val CLAIM_PREFER: String = "resolution=merge-duplicates,return=minimal"
+    public const val CLAIM_PREFER: String = "resolution=merge-duplicates,return=representation"
     public const val CLAIM_CONFLICT: String = "on_conflict=line_id,participant_id"
 
     /** Edits, the payer, close/reopen and tombstones: an empty array back means RLS refused the row. */
@@ -50,7 +54,7 @@ public object BillRows {
 
 /**
  * A new bill (`POST /rest/v1/bills`, [BillRows.INSERT_PREFER]): the required columns, plus [merchant], [billDate]
- * (`"yyyy-MM-dd"`) and [receiptTotalMinor] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift:251-262).
+ * (`"yyyy-MM-dd"`) and [receiptTotalMinor] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift:366-381).
  */
 @Serializable
 public data class BillInsertRow(
@@ -75,7 +79,7 @@ public data class BillInsertRow(
 
 /**
  * A place on a bill: a member is `{id, bill_id, user_id, position}` (the server names them from their profile), a guest
- * `{id, bill_id, name, position}` (iOS `participantInsert`, :266-270). Never `list_id` or `kind`.
+ * `{id, bill_id, name, position}` (iOS `participantInsert`, :383-388). Never `list_id` or `kind`.
  */
 @Serializable
 public data class BillParticipantInsertRow(
@@ -86,7 +90,7 @@ public data class BillParticipantInsertRow(
     val position: Int,
 )
 
-/** `{id, bill_id, name, quantity, total_minor, position}`, plus `unit_price_minor` when set (iOS `lineInsert`, :273-278). */
+/** `{id, bill_id, name, quantity, total_minor, position}`, plus `unit_price_minor` when set (iOS `lineInsert`, :390-395). */
 @Serializable
 public data class BillLineInsertRow(
     val id: String,
@@ -100,7 +104,7 @@ public data class BillLineInsertRow(
 
 /**
  * A claim (`POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`, [BillRows.CLAIM_PREFER]): exactly
- * `{line_id, participant_id, parts}`, absolute, never negative; `parts: 0` unclaims (iOS `claimBody`, :280-282).
+ * `{line_id, participant_id, parts}`, absolute, never negative; `parts: 0` unclaims (iOS `claimBody`, :397-400).
  */
 @Serializable
 public data class BillClaimRow(
@@ -111,7 +115,7 @@ public data class BillClaimRow(
 
 /**
  * Who paid whom on a list (`POST /rest/v1/bill_settlements`; M8 builds the UI): `{id, list_id, amount_minor, currency}`
- * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `addSettlement`, :651-677).
+ * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `addSettlement`, :784-812).
  */
 @Serializable
 public data class BillSettlementInsertRow(

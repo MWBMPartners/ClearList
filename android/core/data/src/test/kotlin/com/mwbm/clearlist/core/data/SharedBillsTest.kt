@@ -26,16 +26,22 @@ import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.RemoteList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import okhttp3.Request
 import okio.Buffer
@@ -53,6 +59,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import kotlin.time.toJavaDuration
@@ -62,8 +69,9 @@ import kotlin.time.toJavaDuration
  * a scripted PostgREST ([BillServer], a fake [HttpTransport] under a real [AuthClient], [SupabaseRest] and [SupabaseRpc])
  * and temporary directories for the cache and the outbox, with a test clock and sleep (virtual time, no waiting, no
  * network). Ports of iOS `SharedBillsTests` (ClearlistTests/SharedBillsTests.swift), under the same names: the wire rows,
- * the outbox's order, coalescing and refusals, the pull with pending ops on top, realtime apply and echoes, the
- * availability probe gating the engine's bindings, the announcement and the account lifecycle.
+ * the outbox's order, coalescing and refusals, the pull with pending ops on top, realtime apply by the server's stamp (the
+ * echo rule), the availability probe gating the engine's bindings, the announcement, the account lifecycle, and the M7
+ * client review's findings. The scripted server refuses as 20261107160000_bills.sql's guards do.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SharedBillsTest {
@@ -114,7 +122,11 @@ class SharedBillsTest {
                 assertEquals(lower(list), insert.str("list_id"))
                 assertEquals("scan", insert.str("source"))
                 assertEquals("open", insert.str("status"))
-                assertEquals("resolution=ignore-duplicates,return=minimal", writes[0].prefer)
+                assertEquals(
+                    "resolution=ignore-duplicates,return=representation",
+                    writes[0].prefer,
+                    "The stored row comes back, with its stamp",
+                )
                 // People by column group: members {id, bill_id, user_id, position}, guests {id, bill_id, name, position}.
                 assertEquals(
                     listOf(setOf("id", "bill_id", "user_id", "position"), setOf("id", "bill_id", "user_id", "position")),
@@ -130,7 +142,7 @@ class SharedBillsTest {
                     listOf(setOf("id", "bill_id", "name", "quantity", "total_minor", "position")),
                     bodies(writes[4]).map { it.keys },
                 )
-                assertTrue(writes.subList(1, 5).all { it.prefer == "resolution=ignore-duplicates,return=minimal" })
+                assertTrue(writes.subList(1, 5).all { it.prefer == "resolution=ignore-duplicates,return=representation" })
                 // The payer goes after its participant, alone.
                 assertEquals("id=eq.${lower(bill.id)}", writes[5].query)
                 assertEquals(setOf("payer_participant_id"), body(writes[5]).keys)
@@ -275,7 +287,7 @@ class SharedBillsTest {
                         it.method == "POST" &&
                             it.path == "/rest/v1/bill_claims" &&
                             it.query == "on_conflict=line_id,participant_id" &&
-                            it.prefer == "resolution=merge-duplicates,return=minimal"
+                            it.prefer == "resolution=merge-duplicates,return=representation"
                     },
                 )
                 assertEquals(setOf("line_id", "participant_id", "parts"), body(claims[1]).keys, "Never bill_id or list_id on a claim")
@@ -631,7 +643,7 @@ class SharedBillsTest {
         }
 
     @Test
-    fun `realtime rows apply per table and echoes are ignored`() =
+    fun `realtime rows apply per table by the server's stamp`() =
         runTest {
             val device = BillDevice(this)
             try {
@@ -650,32 +662,27 @@ class SharedBillsTest {
                 val l = lower(list)
                 val b = lower(bill.id)
 
+                fun stamp() = device.server.stamp() // each a later server stamp
+                device.server.clearLog()
+
                 // Sam's claim arrives as one bill_claims change; then they take one back.
+                val claim =
+                    obj(
+                        "line_id" to lower(peroni),
+                        "participant_id" to lower(sam),
+                        "bill_id" to b,
+                        "list_id" to l,
+                        "last_modified_by" to SAM,
+                    )
                 change(
                     RealtimePostgresChange.Kind.INSERT,
                     "bill_claims",
-                    obj(
-                        "line_id" to lower(peroni),
-                        "participant_id" to lower(sam),
-                        "bill_id" to b,
-                        "list_id" to l,
-                        "parts" to 2 * UNIT,
-                        "last_modified_by" to SAM,
+                    JsonObject(
+                        claim + obj("parts" to 2 * UNIT, "updated_at" to stamp()),
                     ),
                 )
                 assertEquals(2 * UNIT, device.bills.billNow(bill.id)?.parts(sam, peroni))
-                change(
-                    RealtimePostgresChange.Kind.UPDATE,
-                    "bill_claims",
-                    obj(
-                        "line_id" to lower(peroni),
-                        "participant_id" to lower(sam),
-                        "bill_id" to b,
-                        "list_id" to l,
-                        "parts" to 0,
-                        "last_modified_by" to SAM,
-                    ),
-                )
+                change(RealtimePostgresChange.Kind.UPDATE, "bill_claims", JsonObject(claim + obj("parts" to 0, "updated_at" to stamp())))
                 assertEquals(
                     true,
                     device.bills
@@ -700,13 +707,13 @@ class SharedBillsTest {
                         "position" to 3,
                         "last_modified_by" to SAM,
                     )
-                change(RealtimePostgresChange.Kind.INSERT, "bill_lines", chaiRow)
-                val row = assertNotNull(device.server.row("bills", b))
-                change(
-                    RealtimePostgresChange.Kind.UPDATE,
-                    "bills",
-                    JsonObject(row + obj("merchant" to "Dishoom", "last_modified_by" to SAM)),
-                )
+                change(RealtimePostgresChange.Kind.INSERT, "bill_lines", JsonObject(chaiRow + obj("updated_at" to stamp())))
+                val row =
+                    JsonObject(
+                        assertNotNull(device.server.row("bills", b)) +
+                            obj("merchant" to "Dishoom", "last_modified_by" to SAM, "updated_at" to stamp()),
+                    )
+                change(RealtimePostgresChange.Kind.UPDATE, "bills", row)
                 change(
                     RealtimePostgresChange.Kind.INSERT,
                     "bill_participants",
@@ -718,6 +725,7 @@ class SharedBillsTest {
                         "name" to "Al",
                         "position" to 4,
                         "last_modified_by" to SAM,
+                        "updated_at" to stamp(),
                     ),
                 )
                 change(
@@ -732,6 +740,7 @@ class SharedBillsTest {
                         "amount_minor" to 1200,
                         "currency" to "GBP",
                         "last_modified_by" to SAM,
+                        "updated_at" to stamp(),
                     ),
                 )
                 var shown = assertNotNull(device.bills.billNow(bill.id))
@@ -739,22 +748,49 @@ class SharedBillsTest {
                 assertEquals("Chai", shown.line(chai)?.name)
                 assertEquals(BillSnapshot.Participant.Kind.Guest, shown.participant(al)?.kind)
                 assertEquals(listOf(BillSettlementSnapshot.Party.Member(SAM)), device.bills.settlements(list).map { it.from })
-                change(RealtimePostgresChange.Kind.UPDATE, "bill_lines", JsonObject(chaiRow + obj("deleted_at" to "2026-11-12T10:00:00Z")))
-                assertNull(device.bills.billNow(bill.id)?.line(chai), "A tombstone removes the row")
-
-                // This account's echo of a row it has is ignored: what it shows is as new.
-                device.bills.setClaim(UNIT, peroni, assertNotNull(device.bills.myParticipantId(bill)), bill.id)
-                device.bills.settle()
-                val stale = assertNotNull(device.server.row("bills", b))
                 change(
                     RealtimePostgresChange.Kind.UPDATE,
-                    "bills",
+                    "bill_lines",
+                    JsonObject(chaiRow + obj("deleted_at" to "2026-11-12T10:00:00Z", "updated_at" to stamp())),
+                )
+                assertNull(device.bills.billNow(bill.id)?.line(chai), "A tombstone removes the row")
+                change(
+                    RealtimePostgresChange.Kind.UPDATE,
+                    "bill_lines",
                     JsonObject(
-                        stale + obj("merchant" to "Old name", "last_modified_by" to device.me),
+                        chaiRow + obj("updated_at" to "2026-11-12T09:00:00.000000+00:00"),
                     ),
                 )
+                assertNull(
+                    device.bills.billNow(bill.id)?.line(chai),
+                    "The tombstone's stamp keeps a late, older edit from bringing it back",
+                )
+
+                // An older row never overwrites a newer one, whoever wrote it (the echo rule is the server's stamp).
+                var late = JsonObject(row + obj("merchant" to "Old name", "updated_at" to "2026-11-12T09:00:00.000000+00:00"))
+                change(RealtimePostgresChange.Kind.UPDATE, "bills", late)
+                late = JsonObject(late + obj("last_modified_by" to device.me))
+                change(RealtimePostgresChange.Kind.UPDATE, "bills", late)
+                assertEquals("Dishoom", device.bills.billNow(bill.id)?.merchant, "An older row never overwrites")
+                // A newer row this account wrote (on its other phone) shows at once.
+                late = JsonObject(late + obj("merchant" to "Dishoom Shoreditch", "updated_at" to stamp()))
+                change(RealtimePostgresChange.Kind.UPDATE, "bills", late)
+                assertEquals("Dishoom Shoreditch", device.bills.billNow(bill.id)?.merchant, "Not dropped as an echo")
+
+                // My own write's echo is the row it returned (the same stamp and values): nothing changes, nothing is pulled.
+                val mine = assertNotNull(device.bills.myParticipantId(bill))
+                device.bills.setClaim(UNIT, peroni, mine, bill.id)
+                device.bills.settle()
+                device.server.clearLog()
+                change(
+                    RealtimePostgresChange.Kind.UPDATE,
+                    "bill_claims",
+                    assertNotNull(device.server.row("bill_claims", "${lower(peroni)}:${lower(mine)}")),
+                )
+                device.bills.settle()
                 shown = assertNotNull(device.bills.billNow(bill.id))
-                assertEquals("Dishoom", shown.merchant, "An echo never overwrites")
+                assertEquals(UNIT, shown.parts(mine, peroni))
+                assertTrue(device.server.log.isEmpty(), "No pull: ${summary(device.server.log)}")
 
                 // A hard delete (account deletion's cascade) carries only the key; an undecodable row is skipped.
                 change(RealtimePostgresChange.Kind.DELETE, "bill_participants", JsonObject(emptyMap()), old = obj("id" to lower(al)))
@@ -771,6 +807,83 @@ class SharedBillsTest {
                 device.remove()
             }
         }
+
+    /** The echo rule's fallback (M7 review S2): no stamp on a side, or one stamp with other values; applied, then pulled once. */
+    @Test
+    fun `rows the stamp can't order are pulled`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list, merchant = "Dishoom")
+
+                fun pulls() =
+                    device.server.log.count { it.method == "GET" && it.path == "/rest/v1/bills" && it.query.startsWith("list_id=") }
+                device.server.clearLog()
+                var row =
+                    JsonObject(
+                        assertNotNull(device.server.row("bills", lower(bill.id))) + obj("merchant" to "Unstamped") - "updated_at",
+                    )
+                repeat(
+                    3,
+                ) { device.bills.apply(RealtimePostgresChange(RealtimePostgresChange.Kind.UPDATE, "bills", row, JsonObject(emptyMap()))) }
+                assertEquals("Unstamped", device.bills.billNow(bill.id)?.merchant, "Applied as it came")
+                device.bills.settle()
+                assertEquals(1, pulls(), "…then pulled once")
+                assertEquals("Dishoom", device.bills.billNow(bill.id)?.merchant, "The pull settles it")
+
+                device.server.clearLog()
+                row = JsonObject(assertNotNull(device.server.row("bills", lower(bill.id))) + obj("merchant" to "Same stamp"))
+                device.bills.apply(RealtimePostgresChange(RealtimePostgresChange.Kind.UPDATE, "bills", row, JsonObject(emptyMap())))
+                assertEquals("Same stamp", device.bills.billNow(bill.id)?.merchant)
+                device.bills.settle()
+                assertEquals(1, pulls())
+                assertEquals("Dishoom", device.bills.billNow(bill.id)?.merchant)
+            } finally {
+                device.remove()
+            }
+        }
+
+    @Test
+    fun `stamps read to the microsecond`() {
+        fun stamp(text: String) = BillWire.stamp(JsonPrimitive(text))
+        val base = assertNotNull(stamp("2026-11-12T10:00:01.000001+00:00"))
+        assertEquals(1_794_477_601_000_001L, base, "Microseconds since 1970, exactly")
+        assertEquals(1L, assertNotNull(stamp("2026-11-12T10:00:01.000002+00:00")) - base)
+        assertEquals(stamp("2026-11-12T10:00:01.500000Z"), stamp("2026-11-12 10:00:01.5+00"))
+        assertEquals(base, stamp("2026-11-12T11:00:01.000001+01:00"))
+        assertEquals(base, stamp("2026-11-12T05:30:01.000001-0430"))
+        assertEquals(1_794_477_601_000_000L, stamp("2026-11-12T10:00:01Z"))
+        assertEquals(-1L, stamp("1969-12-31T23:59:59.999999Z"))
+        for (bad in listOf(
+            "",
+            "2026-11-12",
+            "2026-13-12T10:00:01Z",
+            "2026-11-12T10:00:01.Z",
+            "2026-11-12T10:00:01+",
+            "nope",
+            "2026-11-12T10:00:01Zjunk",
+        )) {
+            assertNull(stamp(bad), bad)
+        }
+        assertNull(BillWire.stamp(JsonPrimitive(1_794_477_601)), "Only the server's text")
+        // The order a row from the server takes against the one held.
+        val held = obj("id" to "a", "parts" to 2, "updated_at" to "2026-11-12T10:00:01.000001+00:00")
+
+        fun with(vararg pairs: Pair<String, Any?>) = JsonObject(held + obj(*pairs))
+        assertEquals(BillWire.Order.NEWER, BillWire.order(held, null))
+        assertEquals(BillWire.Order.NEWER, BillWire.order(with("updated_at" to "2026-11-12T10:00:01.000002+00:00"), held))
+        assertEquals(BillWire.Order.OLDER, BillWire.order(with("updated_at" to "2026-11-12T10:00:01+00:00"), held))
+        assertEquals(
+            BillWire.Order.SAME,
+            BillWire.order(with("updated_at" to "2026-11-12 10:00:01.000001+00"), held),
+            "The same instant written another way, the same values",
+        )
+        assertEquals(BillWire.Order.TIED, BillWire.order(with("parts" to 3), held))
+        assertEquals(BillWire.Order.UNORDERED, BillWire.order(with("updated_at" to null), held))
+        assertEquals(BillWire.Order.UNORDERED, BillWire.order(held, obj("id" to "a")))
+    }
 
     @Test
     fun `bindings wait for availability`() =
@@ -1147,7 +1260,7 @@ class SharedBillsTest {
         assertNull(BillOp.from(JsonObject(claim.json() + ("body" to JsonPrimitive(3)))))
     }
 
-    /** JSON integers as iOS's `BillWire.int64` reads them: whole numbers or digits, never a boolean (ServicesSharedBills.swift:140-150). */
+    /** JSON integers as iOS's `BillWire.int64` reads them: whole numbers or digits, never a boolean (ServicesSharedBills.swift:141-151). */
     @Test
     fun `wire integers are whole numbers or digits`() {
         assertEquals(3L, BillWire.int64(JsonPrimitive(3)))
@@ -1163,7 +1276,1043 @@ class SharedBillsTest {
         assertEquals("0e8d2c4a-0000-4000-8000-0000000000aa", BillWire.lowerId(JsonPrimitive("0E8D2C4A-0000-4000-8000-0000000000AA")))
     }
 
+    // The M7 client review's findings and mutation survivors (iOS SharedBillsTests.swift:1120-1737, under the same names)
+
+    /**
+     * BillServer's closed-bill rule is bills_guard's (20261107160000_bills.sql:283-295), checked on the real guard on
+     * PGlite: a closed bill changes only in a write that reopens it, and a delete of it changes nothing else.
+     */
+    @Test
+    fun `the server stub refuses as the bills guard does`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID(), merchant = "Dishoom")
+                device.bills.close(bill.id)
+                device.bills.settle()
+
+                suspend fun patch(vararg fields: Pair<String, Any?>): String {
+                    val reply =
+                        device.rest.billRequest(
+                            "/rest/v1/bills?id=eq.${lower(bill.id)}",
+                            "PATCH",
+                            obj(*fields),
+                            "return=representation",
+                        )
+                    return "${reply.status} ${BillWire.errorMessage(reply.body) ?: "${BillWire.parseRows(reply.body).size} rows"}"
+                }
+                val refused = "400 Reopen the bill to change it"
+                val tombstone = "2026-11-12T10:00:00Z"
+                assertEquals(refused, patch("merchant" to "Fixed"))
+                assertEquals(refused, patch("status" to "closed", "merchant" to "Fixed"), "Closing a closed bill isn't a status change")
+                assertEquals(
+                    refused,
+                    patch("deleted_at" to tombstone, "merchant" to "Fixed"),
+                    "A delete of a closed bill changes nothing else",
+                )
+                assertEquals(refused, patch("status" to "closed", "merchant" to "Fixed", "deleted_at" to tombstone))
+                assertEquals("200 1 rows", patch("merchant" to "Dishoom"), "An unchanged value isn't a change")
+                assertEquals(
+                    "200 1 rows",
+                    patch("status" to "open", "merchant" to "Fixed"),
+                    "A reopen in the same write: a reopen, then an edit",
+                )
+                assertEquals("200 1 rows", patch("status" to "closed"))
+                assertEquals("200 1 rows", patch("deleted_at" to tombstone), "A closed bill's delete alone")
+                assertEquals("200 0 rows", patch("status" to "open"), "A deleted bill matches no update (RLS)")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * M7 review S1: with the reopen not yet sent (launched offline), Reopen → Edit → Close were coalesced into
+     * `{"status":"closed","merchant":…}`, which bills_guard refuses on a closed bill: the edit was lost.
+     */
+    @Test
+    fun `an offline reopen, edit and close keeps the edit`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list, merchant = "Dishoom")
+                device.bills.close(bill.id)
+                device.bills.settle()
+                device.bills.refresh(listOf(list)) // cached
+                assertEquals("closed", device.server.row("bills", lower(bill.id))?.str("status"))
+
+                // Launched again with no signal: the bill opens from the cache and the probe can't answer.
+                device.server.offline = true
+                device.restart()
+                device.bills.open(list)
+                device.bills.settle()
+                device.bills.reopen(bill.id)
+                device.bills.update(assertNotNull(device.bills.billNow(bill.id)).copy(merchant = "Dishoom Shoreditch"))
+                device.bills.close(bill.id)
+                assertEquals(
+                    listOf(listOf("status"), listOf("merchant"), listOf("status")),
+                    device.bills.outbox.map { it.objectBody.keys.sorted() },
+                    "A status change goes alone, in its place",
+                )
+
+                device.server.offline = false
+                device.server.clearLog()
+                device.start()
+                device.bills.settle()
+                assertEquals(List(3) { "PATCH bills" }, summary(device.server.writes))
+                val row = device.server.row("bills", lower(bill.id))
+                assertEquals("Dishoom Shoreditch", row?.str("merchant"))
+                assertEquals("closed", row?.str("status"))
+                assertNull(
+                    device.bills.lastError.value,
+                    device.bills.lastError.value
+                        ?.message,
+                )
+                assertTrue(device.bills.outbox.isEmpty())
+                assertEquals("Dishoom Shoreditch", device.bills.billNow(bill.id)?.merchant)
+                assertEquals(false, device.bills.billNow(bill.id)?.isOpen)
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review S1: the delete merged in as well (`{status, tip, deleted_at}`), was refused, and the bill came back. */
+    @Test
+    fun `an offline reopen, edit, close and delete deletes the bill`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list, merchant = "Dishoom")
+                device.bills.close(bill.id)
+                device.bills.settle()
+                device.bills.refresh(listOf(list))
+                device.server.offline = true
+                device.restart()
+                device.bills.open(list)
+                device.bills.settle()
+                device.bills.reopen(bill.id)
+                device.bills.update(assertNotNull(device.bills.billNow(bill.id)).copy(tip = BillMath.Extra(500, BillSplit.PRO_RATA)))
+                device.bills.close(bill.id)
+                device.bills.delete(bill.id)
+                assertNull(device.bills.billNow(bill.id), "Gone at once")
+                assertEquals(
+                    listOf(listOf("status"), listOf("tip_minor", "tip_split"), listOf("status"), listOf("deleted_at")),
+                    device.bills.outbox.map { it.objectBody.keys.sorted() },
+                )
+
+                device.server.offline = false
+                device.start()
+                device.bills.settle()
+                val row = assertNotNull(device.server.row("bills", lower(bill.id)))
+                assertNotNull(row.str("deleted_at"))
+                assertEquals(500L, int(row["tip_minor"]))
+                assertEquals("closed", row.str("status"))
+                assertNull(device.bills.billNow(bill.id))
+                assertNull(device.bills.lastError.value)
+                device.bills.refresh(listOf(list))
+                assertNull(device.bills.billNow(bill.id), "…and a pull doesn't bring it back")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * M7 review S2 (a): bill_participants_guard trims a returning place's claims in its user's own statement, so the trimmed
+     * row says last_modified_by = me. The old echo rule ignored it, and the remap's pull (sent alongside the restore) read the
+     * claim untrimmed: shown 3, server 1, the line over-claimed.
+     */
+    @Test
+    fun `a returning place's trimmed claim shows without another pull`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.role = ShareRole.EDITOR
+                val me = device.me
+                val list = UUID.randomUUID()
+                val bill = UUID.randomUUID()
+                val peroni = UUID.randomUUID()
+                val myPlace = UUID.randomUUID()
+                val samPlace = UUID.randomUUID()
+                val l = lower(list)
+                val b = lower(bill)
+                val server = device.server
+                // Sam's bill. I had all 3 Peroni, was removed, and Sam took 2 while I was off it.
+                server.put(
+                    "bills",
+                    obj(
+                        "id" to b,
+                        "list_id" to l,
+                        "created_by" to SAM,
+                        "status" to "open",
+                        "currency" to "GBP",
+                        "source" to "manual",
+                        "mode" to "pay_at_table",
+                    ),
+                )
+                server.put(
+                    "bill_lines",
+                    obj("id" to lower(peroni), "bill_id" to b, "name" to "Peroni", "quantity" to 3, "total_minor" to 1650, "position" to 0),
+                )
+                server.put(
+                    "bill_participants",
+                    obj("id" to lower(samPlace), "bill_id" to b, "user_id" to SAM, "kind" to "member", "name" to "Sam", "position" to 0),
+                )
+                server.put(
+                    "bill_participants",
+                    obj(
+                        "id" to lower(myPlace),
+                        "bill_id" to b,
+                        "user_id" to me,
+                        "kind" to "member",
+                        "name" to "Me",
+                        "position" to 1,
+                        "deleted_at" to "2026-11-12T09:00:00Z",
+                    ),
+                )
+                server.put(
+                    "bill_claims",
+                    obj(
+                        "line_id" to lower(peroni),
+                        "participant_id" to lower(myPlace),
+                        "bill_id" to b,
+                        "parts" to 3 * UNIT,
+                    ),
+                    by = me,
+                )
+                server.put(
+                    "bill_claims",
+                    obj(
+                        "line_id" to lower(peroni),
+                        "participant_id" to lower(samPlace),
+                        "bill_id" to b,
+                        "parts" to 2 * UNIT,
+                    ),
+                )
+                // The restore's reply is slow: a pull sent alongside it reads my claim untrimmed.
+                server.intercept = { request ->
+                    if (request.method == "PATCH" && request.path == "/rest/v1/bill_participants") {
+                        delay(80.milliseconds)
+                        server.respond(request)
+                    } else {
+                        null
+                    }
+                }
+                device.start()
+                device.bills.refresh(listOf(list))
+                assertNull(device.bills.billNow(bill)?.participant(myPlace))
+
+                // Tapping a line re-joins: a new local place, 409 23505, remapped to my old place and restored.
+                device.bills.addParticipant(BillPerson.Me, bill)
+                device.bills.settle()
+                val key = "${lower(peroni)}:${lower(myPlace)}"
+                assertEquals(UNIT, int(server.row("bill_claims", key)?.get("parts")), "The server trimmed my claim to what's left")
+                var shown = assertNotNull(device.bills.billNow(bill))
+                assertNotNull(shown.participant(myPlace), "Restored")
+                assertEquals(
+                    UNIT,
+                    shown.parts(myPlace, peroni),
+                    "server: 1 unit; shown: ${shown.parts(myPlace, peroni).toDouble() / UNIT} units; problems: ${shown.problems}",
+                )
+                assertFalse(BillMath.Problem.Overclaimed(peroni) in shown.problems)
+                // The trim's own realtime row (the restore's stamp, my id) arriving afterwards changes nothing.
+                device.bills.apply(
+                    RealtimePostgresChange(
+                        RealtimePostgresChange.Kind.UPDATE,
+                        "bill_claims",
+                        assertNotNull(server.row("bill_claims", key)),
+                        JsonObject(emptyMap()),
+                    ),
+                )
+                shown = assertNotNull(device.bills.billNow(bill))
+                assertEquals(UNIT, shown.parts(myPlace, peroni))
+                assertNull(device.bills.lastError.value)
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * M7 review S2 (b): a manager set my Peroni to 1 just before I set it to 2 (absolute, last writer wins: the server ends at
+     * 2). My reply comes back first; the manager's event, then my own echo, arrive later. The old rule applied the manager's
+     * (not mine) and dropped my echo: shown 1.
+     */
+    @Test
+    fun `a late older write doesn't hide my newer claim`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val mine = assertNotNull(device.bills.myParticipantId(bill))
+                val peroni = bill.lines[0].id
+                val theirs = device.server.stamp() // the manager's write, just before mine
+                device.bills.setClaim(2 * UNIT, peroni, mine, bill.id)
+                device.bills.settle()
+                val stored = assertNotNull(device.server.row("bill_claims", "${lower(peroni)}:${lower(mine)}"))
+                assertEquals(2 * UNIT, int(stored["parts"]))
+                device.bills.apply(
+                    RealtimePostgresChange(
+                        RealtimePostgresChange.Kind.UPDATE,
+                        "bill_claims",
+                        JsonObject(stored + obj("parts" to UNIT, "last_modified_by" to SAM, "updated_at" to theirs)),
+                        JsonObject(emptyMap()),
+                    ),
+                )
+                assertEquals(2 * UNIT, device.bills.billNow(bill.id)?.parts(mine, peroni), "An older event never overwrites a newer write")
+                device.bills.apply(
+                    RealtimePostgresChange(RealtimePostgresChange.Kind.UPDATE, "bill_claims", stored, JsonObject(emptyMap())),
+                )
+                val shown = device.bills.billNow(bill.id)?.parts(mine, peroni) ?: 0L
+                assertEquals(2 * UNIT, shown, "server 2; shown ${shown.toDouble() / UNIT}")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** A pull replaces a list's rows; a write accepted while it ran is replayed over it (by the stamp), not lost. */
+    @Test
+    fun `a write accepted during a pull stays shown`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list)
+                val mine = assertNotNull(device.bills.myParticipantId(bill))
+                val peroni = bill.lines[0].id
+                val server = device.server
+                var read = false
+                server.intercept = { request ->
+                    if (request.method == "GET" && request.path == "/rest/v1/bill_claims" && request.query.startsWith("list_id=")) {
+                        val answer = server.respond(request) // read before the claim lands, answered after it's accepted
+                        read = true
+                        delay(80.milliseconds)
+                        answer
+                    } else {
+                        null
+                    }
+                }
+                val pull = async { device.bills.refresh(listOf(list)) }
+                repeat(2_000) { if (!read) yield() }
+                assertTrue(read)
+                device.bills.setClaim(UNIT, peroni, mine, bill.id)
+                device.bills.settle()
+                pull.await()
+                device.bills.settle()
+                assertTrue(device.bills.outbox.isEmpty())
+                assertEquals(UNIT, int(server.row("bill_claims", "${lower(peroni)}:${lower(mine)}")?.get("parts")))
+                assertEquals(UNIT, device.bills.billNow(bill.id)?.parts(mine, peroni), "The accepted claim outlived the older pull")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * An insert's retry after a lost reply: the group that had landed is ignored as duplicates and not returned; its rows
+     * stay shown (as the op wrote them) beside the rows the reply returned.
+     */
+    @Test
+    fun `an insert's ignored rows stay shown`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val server = device.server
+                var lost = false
+                server.intercept = { request ->
+                    if (!lost && request.method == "POST" && request.path == "/rest/v1/bill_participants") {
+                        lost = true // the members' group lands; its reply is lost
+                        server.respond(request)
+                        throw IOException("The network connection was lost.")
+                    }
+                    null
+                }
+                val bill = device.createBill(UUID.randomUUID())
+                assertTrue(lost)
+                assertEquals(2, server.rows("bill_participants").size)
+                device.bills.flush()
+                device.bills.settle()
+                assertTrue(device.bills.outbox.isEmpty())
+                assertEquals(3, server.rows("bill_participants").size)
+                assertNull(device.bills.lastError.value)
+                val shown = assertNotNull(device.bills.billNow(bill.id))
+                assertEquals(
+                    listOf(
+                        BillSnapshot.Participant.Kind.Member(device.me),
+                        BillSnapshot.Participant.Kind.Member(SAM),
+                        BillSnapshot.Participant.Kind.Guest,
+                    ),
+                    shown.participants.map { it.kind },
+                )
+                assertNotNull(device.bills.myParticipantId(shown))
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review N1: the claim guard's 23514 "The line was removed" read "Someone already claimed the rest of Dal.". */
+    @Test
+    fun `a claim on a removed line says the line was removed`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val me = assertNotNull(device.bills.myParticipantId(bill))
+                val peroni = bill.lines[0]
+                val dal = bill.lines[1]
+                val removed = obj("deleted_at" to "2026-11-12T10:00:00Z")
+                // A manager removed the Dal; this device hasn't heard.
+                device.server.put("bill_lines", JsonObject(assertNotNull(device.server.row("bill_lines", lower(dal.id))) + removed))
+                device.bills.setClaim(UNIT, dal.id, me, bill.id)
+                device.bills.settle()
+                assertEquals(
+                    "Dal was removed from the bill.",
+                    device.bills.lastError.value
+                        ?.message,
+                )
+                assertTrue(device.bills.outbox.isEmpty())
+                assertNull(device.bills.billNow(bill.id)?.line(dal.id), "Dropped, and pulled: the line is gone")
+
+                // A refusal without the guard's message: the pull shows the line gone, so it's told the same way.
+                device.server.put("bill_lines", JsonObject(assertNotNull(device.server.row("bill_lines", lower(peroni.id))) + removed))
+                device.server.intercept = { request ->
+                    if (request.method == "POST" && request.path == "/rest/v1/bill_claims") stubReply(400, obj("code" to "23514")) else null
+                }
+                device.bills.setClaim(UNIT, peroni.id, me, bill.id)
+                device.bills.settle()
+                assertEquals(
+                    "Peroni was removed from the bill.",
+                    device.bills.lastError.value
+                        ?.message,
+                )
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review N2: bill_lines_guard's 23514 "More of this line is claimed than its quantity" read "You can't change this bill.". */
+    @Test
+    fun `a quantity cut below the claims says unclaim first`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val sam = bill.participants.first { it.userId == SAM }.id
+                val peroni = bill.lines[0]
+                // Sam took all three; this device hasn't heard.
+                device.server.put(
+                    "bill_claims",
+                    obj("line_id" to lower(peroni.id), "participant_id" to lower(sam), "bill_id" to lower(bill.id), "parts" to 3 * UNIT),
+                )
+                device.bills.updateLine(peroni.copy(quantity = 2, totalMinor = 1100), bill.id)
+                device.bills.settle()
+                assertEquals(
+                    "Unclaim some of Peroni first.",
+                    device.bills.lastError.value
+                        ?.message,
+                )
+                assertEquals(3L, int(device.server.row("bill_lines", lower(peroni.id))?.get("quantity")))
+                assertTrue(device.bills.outbox.isEmpty())
+                assertEquals(
+                    3L,
+                    device.bills
+                        .billNow(bill.id)
+                        ?.line(peroni.id)
+                        ?.quantity,
+                    "Pulled again",
+                )
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review N5: the refusal's message was set after its awaited pull without asking whether the account changed. */
+    @Test
+    fun `a refusal after an account switch is not shown`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val me = assertNotNull(device.bills.myParticipantId(bill))
+                val sam = bill.participants.first { it.userId == SAM }.id
+                val dal = bill.lines[1].id
+                device.server.put(
+                    "bill_claims",
+                    obj("line_id" to lower(dal), "participant_id" to lower(sam), "bill_id" to lower(bill.id), "parts" to UNIT),
+                )
+                var switched = false
+                device.server.intercept = { request ->
+                    // The refusal's pull is under way when the account changes.
+                    if (!switched && request.method == "GET" && request.path == "/rest/v1/bills" && request.query.startsWith("list_id=")) {
+                        switched = true
+                        device.auth.startNewAccountGenerationForTesting()
+                    }
+                    null
+                }
+                device.bills.setClaim(UNIT, dal, me, bill.id)
+                device.bills.settle()
+                assertTrue(switched)
+                assertTrue(device.bills.outbox.isEmpty(), "Refused and dropped")
+                assertNull(
+                    device.bills.lastError.value,
+                    "The old account's refusal never reaches the next one: ${device.bills.lastError.value?.message}",
+                )
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M9: a send's reply under a lease that's gone is neither applied nor retried. */
+    @Test
+    fun `a reply after an account switch is dropped`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val me = assertNotNull(device.bills.myParticipantId(bill))
+                device.clock.retries = true
+                var switched = false
+                device.server.intercept = { request ->
+                    if (!switched && request.method == "POST" && request.path == "/rest/v1/bill_claims") {
+                        switched = true
+                        device.auth.startNewAccountGenerationForTesting() // the claim lands; its reply comes back to the next account
+                    }
+                    null
+                }
+                device.server.clearLog()
+                device.bills.setClaim(UNIT, bill.lines[0].id, me, bill.id)
+                device.bills.settle()
+                repeat(50) { yield() }
+                device.bills.settle()
+                assertTrue(switched)
+                assertEquals(listOf("POST bill_claims"), summary(device.server.writes), "Not sent again for the next account")
+                assertTrue(device.clock.delays.isEmpty(), "No backoff either: the run stops")
+                assertEquals(1, device.bills.outbox.size)
+                assertNull(device.bills.lastError.value)
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M1: a refused bill insert takes its people, lines, payer and announcement with it. */
+    @Test
+    fun `a refused bill insert drops its ops`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                device.server.intercept = { request ->
+                    if (request.method == "POST" && request.path == "/rest/v1/bills") {
+                        stubReply(
+                            403,
+                            obj("code" to "42501", "message" to "new row violates row-level security policy for table \"bills\""),
+                        )
+                    } else {
+                        null
+                    }
+                }
+                val bill = device.createBill(UUID.randomUUID())
+                assertEquals(listOf("POST bills"), summary(device.server.writes), "Nothing else of the bill was sent")
+                assertTrue(device.bills.outbox.isEmpty())
+                assertNull(device.bills.billNow(bill.id))
+                assertTrue(device.server.rows("bill_participants").isEmpty() && device.server.rows("bill_lines").isEmpty())
+                assertEquals(
+                    "You can't change this bill.",
+                    device.bills.lastError.value
+                        ?.message,
+                )
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M2: a claim after a change to its line goes after that change, not in the earlier claim's place. */
+    @Test
+    fun `a claim moves past a change to its line`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val me = assertNotNull(device.bills.myParticipantId(bill))
+                val peroni = bill.lines[0]
+                device.server.offline = true
+                device.bills.setClaim(3 * UNIT, peroni.id, me, bill.id)
+                device.bills.updateLine(peroni.copy(quantity = 4, totalMinor = 2200), bill.id)
+                device.bills.setClaim(4 * UNIT, peroni.id, me, bill.id) // needs the fourth
+                assertEquals(
+                    listOf("patch bill_lines", "claim bill_claims"),
+                    device.bills.outbox.map { "${it.kind.raw} ${it.table}" },
+                    "The claim moved past its line's change; the earlier tap's op went",
+                )
+                assertEquals(
+                    4 * UNIT,
+                    int(
+                        device.bills.outbox
+                            .last()
+                            .objectBody["parts"],
+                    ),
+                )
+
+                device.server.offline = false
+                device.server.clearLog()
+                device.bills.flush()
+                device.bills.settle()
+                assertEquals(listOf("PATCH bill_lines", "POST bill_claims"), summary(device.server.writes))
+                assertEquals(4 * UNIT, int(device.server.row("bill_claims", "${lower(peroni.id)}:${lower(me)}")?.get("parts")))
+                assertNull(device.bills.lastError.value)
+                assertTrue(device.bills.outbox.isEmpty())
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * Mutation M3: an insert that was sent may have landed (its reply lost); its retry is ignored as a duplicate, so an edit
+     * merged into it would be lost. A later edit goes after it, as a PATCH.
+     */
+    @Test
+    fun `a sent op is never merged into`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val bill = device.createBill(UUID.randomUUID())
+                val server = device.server
+                var lost = false
+                server.intercept = { request ->
+                    if (!lost && request.method == "POST" && request.path == "/rest/v1/bill_lines") {
+                        lost = true
+                        server.respond(request)
+                        throw IOException("The network connection was lost.")
+                    }
+                    null
+                }
+                val naan = device.bills.addLine(BillDraft.Line(name = "Naan", totalMinor = 300), bill.id)
+                device.bills.settle()
+                assertTrue(lost)
+                assertEquals("Naan", server.row("bill_lines", lower(naan))?.str("name"), "It landed")
+                assertEquals(listOf(1), device.bills.outbox.map { it.attempts })
+                val line = assertNotNull(device.bills.billNow(bill.id)?.line(naan))
+                device.bills.updateLine(line.copy(name = "Garlic Naan"), bill.id)
+                assertEquals(listOf(BillOp.Kind.INSERT_MANY, BillOp.Kind.PATCH), device.bills.outbox.map { it.kind })
+                device.bills.flush()
+                device.bills.settle()
+                assertEquals("Garlic Naan", server.row("bill_lines", lower(naan))?.str("name"))
+                assertTrue(device.bills.outbox.isEmpty())
+                assertEquals(
+                    "Garlic Naan",
+                    device.bills
+                        .billNow(bill.id)
+                        ?.line(naan)
+                        ?.name,
+                )
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M5: the member who paid manages the bill in any role, a viewer included (design §1.1), while on the list. */
+    @Test
+    fun `a member payer manages the bill`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.role = ShareRole.VIEWER
+                val list = UUID.randomUUID()
+                val bill = UUID.randomUUID()
+                val myPlace = UUID.randomUUID()
+                val samPlace = UUID.randomUUID()
+                val line = UUID.randomUUID()
+                val b = lower(bill)
+                device.server.put(
+                    "bills",
+                    obj(
+                        "id" to b,
+                        "list_id" to lower(list),
+                        "created_by" to SAM,
+                        "status" to "open",
+                        "currency" to "GBP",
+                        "source" to "manual",
+                        "mode" to "one_paid",
+                        "payer_participant_id" to lower(myPlace),
+                    ),
+                )
+                device.server.put(
+                    "bill_lines",
+                    obj(
+                        "id" to lower(line),
+                        "bill_id" to b,
+                        "name" to "Naan",
+                        "quantity" to 1,
+                        "total_minor" to 300,
+                    ),
+                )
+                device.server.put(
+                    "bill_participants",
+                    obj(
+                        "id" to lower(myPlace),
+                        "bill_id" to b,
+                        "user_id" to device.me,
+                        "kind" to "member",
+                    ),
+                )
+                device.server.put("bill_participants", obj("id" to lower(samPlace), "bill_id" to b, "user_id" to SAM, "kind" to "member"))
+                device.start()
+                device.bills.refresh(listOf(list))
+                val shown = assertNotNull(device.bills.billNow(bill))
+                assertTrue(device.bills.canManage(shown) && device.bills.canClaim(samPlace, shown), "A viewer whose place paid manages it")
+                assertFalse(device.bills.canCreate(list), "A viewer never creates")
+                device.bills.setClaim(UNIT, line, samPlace, bill)
+                device.bills.close(bill)
+                device.bills.settle()
+                assertEquals(UNIT, int(device.server.row("bill_claims", "${lower(line)}:${lower(samPlace)}")?.get("parts")))
+                assertEquals("closed", device.server.row("bills", b)?.str("status"))
+                assertNull(device.bills.lastError.value)
+                device.role = ShareRole.REVOKED
+                val closed = assertNotNull(device.bills.billNow(bill))
+                assertFalse(device.bills.canManage(closed) || device.bills.canClaim(myPlace, closed), "Off the list: nothing")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M10: joining a bill my removed place is still on brings that place back (`deleted_at: null`); a claim follows it. */
+    @Test
+    fun `a removed place is restored`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.role = ShareRole.EDITOR
+                val list = UUID.randomUUID()
+                val bill = UUID.randomUUID()
+                val line = UUID.randomUUID()
+                val myPlace = UUID.randomUUID()
+                val samPlace = UUID.randomUUID()
+                val b = lower(bill)
+                device.server.put(
+                    "bills",
+                    obj(
+                        "id" to b,
+                        "list_id" to lower(list),
+                        "created_by" to SAM,
+                        "status" to "open",
+                        "currency" to "GBP",
+                        "source" to "manual",
+                        "mode" to "pay_at_table",
+                    ),
+                )
+                device.server.put(
+                    "bill_lines",
+                    obj(
+                        "id" to lower(line),
+                        "bill_id" to b,
+                        "name" to "Naan",
+                        "quantity" to 2,
+                        "total_minor" to 600,
+                    ),
+                )
+                device.server.put("bill_participants", obj("id" to lower(samPlace), "bill_id" to b, "user_id" to SAM, "kind" to "member"))
+                device.server.put(
+                    "bill_participants",
+                    obj(
+                        "id" to lower(myPlace),
+                        "bill_id" to b,
+                        "user_id" to device.me,
+                        "kind" to "member",
+                        "deleted_at" to "2026-11-12T09:00:00Z",
+                    ),
+                )
+                device.start()
+                device.bills.refresh(listOf(list))
+                val place = device.bills.addParticipant(BillPerson.Me, bill)
+                assertTrue(place != myPlace, "A new local place: this device doesn't know the removed one")
+                device.bills.setClaim(UNIT, line, place, bill)
+                device.bills.settle()
+                assertEquals(JsonNull, device.server.row("bill_participants", lower(myPlace))?.get("deleted_at"), "My place came back")
+                assertEquals(
+                    UNIT,
+                    int(device.server.row("bill_claims", "${lower(line)}:${lower(myPlace)}")?.get("parts")),
+                    "…and the claim went to it",
+                )
+                val shown = assertNotNull(device.bills.billNow(bill))
+                assertEquals(listOf(myPlace), shown.participants.filter { it.userId == device.me }.map { it.id })
+                assertEquals(UNIT, shown.parts(myPlace, line))
+                assertTrue(device.bills.outbox.isEmpty())
+                assertNull(device.bills.lastError.value)
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M11: a cache file written for another account isn't shown. */
+    @Test
+    fun `another account's cache is never read`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list, merchant = "Dishoom")
+                device.bills.refresh(listOf(list))
+                val cache = File(device.cacheDirectory, "${lower(list)}.json")
+                val json = Json.parseToJsonElement(cache.readText()) as JsonObject
+                cache.writeText(JsonObject(json + ("scope" to JsonPrimitive("someone-else"))).toString())
+                device.server.offline = true
+                device.restart()
+                device.bills.open(list)
+                device.bills.settle()
+                assertTrue(device.bills.billsNow(list).isEmpty(), "Another account's cache is never shown")
+                // Control: the same file in this account's scope opens.
+                cache.writeText(JsonObject(json + ("scope" to JsonPrimitive(device.me))).toString())
+                device.restart()
+                device.bills.open(list)
+                device.bills.settle()
+                assertEquals(listOf(bill.id), device.bills.billsNow(list).map { it.id })
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** Mutation M12: once the probe says the server has no bills, a known (cached) bill takes no change. */
+    @Test
+    fun `a server without bills refuses changes`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list)
+                device.bills.refresh(listOf(list))
+                device.server.hasBills = false
+                device.restart()
+                device.bills.probeIfNeeded()
+                assertEquals(false, device.bills.isAvailable.value)
+                device.bills.open(list)
+                device.bills.settle()
+                val cached = assertNotNull(device.bills.billNow(bill.id), "Still shown from the cache")
+                val me = assertNotNull(device.bills.myParticipantId(cached))
+                assertFailsWith<BillStoreError.Unavailable> { device.bills.setClaim(UNIT, cached.lines[0].id, me, bill.id) }
+                assertFailsWith<BillStoreError.Unavailable> { device.bills.update(cached.copy(merchant = "Later")) }
+                assertFailsWith<BillStoreError.Unavailable> { device.bills.close(bill.id) }
+                assertFailsWith<BillStoreError.Unavailable> { device.bills.delete(bill.id) }
+                assertTrue(device.bills.outbox.isEmpty())
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review N8: an account transition forgot the list a notification asked to open, not its bill. */
+    @Test
+    fun `sign out forgets the bill to open`() =
+        runTest {
+            val settings = InMemoryAppSettings()
+            settings.set(AppSetting.OPEN_LIST_ID, UUID.randomUUID().toString())
+            settings.set(AppSetting.OPEN_BILL_ID, UUID.randomUUID().toString())
+            SharedListAccountTransitions.forgetOpenRequests(settings)
+            assertEquals("", settings[AppSetting.OPEN_LIST_ID])
+            assertEquals("", settings[AppSetting.OPEN_BILL_ID])
+        }
+
+    /** M7 review N8: a list the user was removed from kept its bills in memory and in the cache until sign-out. */
+    @Test
+    fun `a list I'm removed from drops its bills`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val store = InMemoryStore()
+                val list = sharedList(device, ShareRole.EDITOR).also { store.saveList(it) }
+                device.role = ShareRole.EDITOR
+                val bill = device.createBill(list.id)
+                val other = UUID.randomUUID()
+                val kept = device.createBill(other)
+                device.bills.refresh(listOf(list.id, other))
+                device.server.failsWrites = true
+                for (each in listOf(bill, kept)) {
+                    device.bills.setClaim(UNIT, each.lines[0].id, assertNotNull(device.bills.myParticipantId(each)), each.id)
+                }
+                device.bills.settle()
+                val cache = File(device.cacheDirectory, "${lower(list.id)}.json")
+                assertTrue(cache.isFile)
+                assertEquals(2, device.bills.outbox.size)
+
+                // The engine learns I'm off the list: its row is gone for me.
+                val engine =
+                    SharedListSyncEngine(
+                        device.auth,
+                        FakeBackend(),
+                        store,
+                        InMemoryPreferenceStore(),
+                        backgroundScope,
+                        bills = device.bills,
+                    )
+                engine.configure()
+                runCurrent()
+                device.bills.settle()
+                assertEquals(ShareRole.REVOKED, store.list(list.id, device.me)?.shareRole)
+                assertTrue(device.bills.billsNow(list.id).isEmpty())
+                assertFalse(cache.exists())
+                assertEquals(listOf(other), device.bills.outbox.map { it.listId }, "Only the other list's claim still waits")
+                assertEquals(listOf(kept.id), device.bills.billsNow(other).map { it.id })
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review N8: what a send or a pull under way brings back for a list the user is no longer on is dropped. */
+    @Test
+    fun `a list forgotten mid-request stays forgotten`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val bill = device.createBill(list)
+                device.bills.refresh(listOf(list))
+                val me = assertNotNull(device.bills.myParticipantId(bill))
+                val cache = File(device.cacheDirectory, "${lower(list)}.json")
+                val bills = device.bills
+                // A claim refused as the list is forgotten: no message, no pull.
+                device.server.intercept = { request ->
+                    if (request.method == "POST" && request.path == "/rest/v1/bill_claims") {
+                        bills.forget(listOf(list))
+                        stubReply(400, obj("code" to "23514", "message" to "Someone already claimed the rest of this line"))
+                    } else {
+                        null
+                    }
+                }
+                device.server.clearLog()
+                device.bills.setClaim(UNIT, bill.lines[0].id, me, bill.id)
+                device.bills.settle()
+                assertNull(device.bills.lastError.value)
+                assertTrue(device.bills.outbox.isEmpty() && device.bills.billsNow(list).isEmpty())
+                assertTrue(device.server.log.none { it.method == "GET" }, "No pull for a list that's gone")
+                // A pull under way as the list is forgotten doesn't bring it back.
+                device.server.intercept = { request ->
+                    if (request.method == "GET" &&
+                        request.path == "/rest/v1/bills" &&
+                        request.query.startsWith("list_id=")
+                    ) {
+                        bills.forget(listOf(list))
+                    }
+                    null
+                }
+                device.bills.refresh(listOf(list))
+                assertTrue(device.bills.billsNow(list).isEmpty())
+                assertFalse(cache.exists())
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** M7 review N9: the list's screen asks for its bills ([SharedBills.open]) while the engine pulls them as the channel opens. */
+    @Test
+    fun `opening a shared list pulls its bills once`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val store = InMemoryStore()
+                val list = sharedList(device, ShareRole.OWNER).also { store.saveList(it) }
+                val backend = FakeBackend()
+                backend.remoteLists[list.id] =
+                    RemoteList(
+                        list.id.toString(),
+                        device.me,
+                        "Dinner",
+                        "🍽️",
+                        "general",
+                        "#FF9500",
+                        updatedAt = "2026-11-12T10:00:00+00:00",
+                    )
+                val realtime =
+                    RealtimeClient(
+                        backgroundScope,
+                        RealtimeSocketFactory {
+                            _,
+                            _,
+                            _,
+                            ->
+                            SilentSocket
+                        },
+                        "https://example.invalid",
+                        "anon",
+                    ) { "token" }
+                val engine =
+                    SharedListSyncEngine(
+                        device.auth,
+                        backend,
+                        store,
+                        InMemoryPreferenceStore(),
+                        backgroundScope,
+                        realtime = realtime,
+                        bills = device.bills,
+                    )
+                engine.configure()
+                runCurrent()
+                device.bills.settle()
+
+                fun pulls() =
+                    device.server.log.count { it.method == "GET" && it.path == "/rest/v1/bills" && it.query.startsWith("list_id=") }
+
+                suspend fun settled() {
+                    advanceTimeBy(1_000)
+                    runCurrent()
+                    device.bills.settle()
+                }
+                device.server.clearLog()
+                engine.subscribe(list)
+                device.bills.open(list.id)
+                settled()
+                assertEquals(1, pulls(), "The engine's pull went first; the screen's open asked for none: ${summary(device.server.log)}")
+                engine.unsubscribe(list.id)
+
+                // The channel's reconcile is slow (the network): the screen's pull goes first, and the engine's catch-up skips it.
+                backend.listReadDelay = 100.milliseconds
+                device.server.clearLog()
+                engine.subscribe(list)
+                device.bills.open(list.id)
+                settled()
+                assertEquals(
+                    1,
+                    pulls(),
+                    "The screen's pull went first; the engine's catch-up asked for none: ${summary(device.server.log)}",
+                )
+                backend.listReadDelay = Duration.ZERO
+
+                // A bill screen opened later asks afresh.
+                device.server.clearLog()
+                device.bills.open(list.id)
+                settled()
+                assertEquals(1, pulls())
+                engine.unsubscribe(list.id)
+            } finally {
+                device.remove()
+            }
+        }
+
     // Harness
+
+    /** A shared list on the device for an engine test: its copy, as the engine's store holds it (iOS `sharedList`, :415-428). */
+    private fun sharedList(
+        device: BillDevice,
+        role: ShareRole,
+    ) = ClearList(
+        name = "Dinner",
+        isSharedRemotely = true,
+        sharedAccountScope = device.me,
+        shareRole = role,
+        shareOwnerId = if (role == ShareRole.OWNER) device.me else SAM,
+    )
 
     /** A socket that takes every frame and answers none: the engine's joins are only recorded. */
     private object SilentSocket : RealtimeSocket {
@@ -1193,7 +2342,7 @@ class SharedBillsTest {
                 InMemorySessionStore(SupabaseSession("token", "refresh", 4_102_444_800, server.userId)),
                 test.backgroundScope,
             )
-        private val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
+        val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
         private val rpc = SupabaseRpc(config, auth, rest)
         val clock = BillClock()
         var role: ShareRole? = ShareRole.OWNER
@@ -1265,8 +2414,11 @@ class SharedBillsTest {
 
     /**
      * PostgREST and the Edge functions as the bill store meets them, in memory (iOS `BillServer`,
-     * SharedBillsTests.swift:23-221): the five bill tables with the server's stamps, the guards that matter to the client
-     * (a line's capacity, a closed bill, one place per member, a payer on the bill) and scripted list-notify replies.
+     * SharedBillsTests.swift:23-314): the five bill tables with the server's stamps, the guards that matter to the client,
+     * as 20261107160000_bills.sql has them (a line's capacity and a removed line for claims; a closed bill changes only in a
+     * write that reopens it, and a delete of one changes nothing else; a closed or deleted bill's rows match no update; a
+     * quantity below its claims; one place per member; a payer on the bill; a returning place's claims trimmed to what's
+     * left), `return=representation`, and scripted list-notify replies.
      */
     private class BillServer(
         val userId: String,
@@ -1290,6 +2442,12 @@ class SharedBillsTest {
         /** list-notify's replies, in order; then 200 `{sent: 1}`. */
         val notifyReplies = ArrayDeque<Pair<Int, JsonObject>>()
 
+        /**
+         * Answers a request before the server does (null: the server answers, [respond]): a test's own refusal, a reply that's
+         * lost after the write landed (it throws), an account switch mid-request, a slow reply.
+         */
+        var intercept: (suspend (Sent) -> HttpResponse?)? = null
+
         /** Rows by table, then key (`id`, or "<line>:<participant>"). */
         private val tables = HashMap<String, LinkedHashMap<String, JsonObject>>()
         val log = mutableListOf<Sent>()
@@ -1306,9 +2464,10 @@ class SharedBillsTest {
             key: String,
         ): JsonObject? = tables[table]?.get(key)
 
-        private fun stamp(): String {
+        /** The next server stamp (`updated_at`, microseconds), later than every one before it. */
+        fun stamp(): String {
             tick += 1
-            return String.format(Locale.ROOT, "2026-11-12T10:%02d:%02d.123456+00:00", tick / 60, tick % 60)
+            return String.format(Locale.ROOT, "2026-11-12T%02d:%02d:%02d.123456+00:00", 10 + tick / 3600, tick / 60 % 60, tick % 60)
         }
 
         private fun store(
@@ -1342,32 +2501,37 @@ class SharedBillsTest {
             request: Request,
             timeout: Duration,
         ): HttpResponse {
-            val url = request.url
-            val method = request.method
-            val query = url.query.orEmpty()
             val text = request.body?.let { body -> Buffer().also { body.writeTo(it) }.readUtf8() }.orEmpty()
             val body = text.takeIf { it.isNotEmpty() }?.let(Json::parseToJsonElement)
-            log += Sent(method, url.encodedPath, query, request.header("Prefer"), body, timeout)
+            val sent = Sent(request.method, request.url.encodedPath, request.url.query.orEmpty(), request.header("Prefer"), body, timeout)
+            log += sent
             if (offline) throw IOException("The Internet connection appears to be offline.")
-            if (url.encodedPath == "/functions/v1/list-notify") {
+            intercept?.invoke(sent)?.let { return it }
+            return respond(sent)
+        }
+
+        /** What the server answers (and does), without logging: an intercept that lets the write land calls it. */
+        fun respond(sent: Sent): HttpResponse {
+            val representation = sent.prefer?.contains("return=representation") == true
+            if (sent.path == "/functions/v1/list-notify") {
                 val next = notifyReplies.removeFirstOrNull() ?: return reply(200, obj("sent" to 1))
                 return reply(next.first, next.second)
             }
-            val table = url.encodedPath.removePrefix("/rest/v1/")
+            val table = sent.path.removePrefix("/rest/v1/")
             val params = LinkedHashMap<String, String>()
-            for (part in query.split('&').filter { it.isNotEmpty() }) {
+            for (part in sent.query.split('&').filter { it.isNotEmpty() }) {
                 val pair = part.split('=', limit = 2)
                 params.putIfAbsent(pair[0], pair.getOrElse(1) { "" })
             }
             if (table !in BillTables.NAMES) {
                 if (table == "clearlist_profiles") return reply(200, JsonArray(listOf(obj("display_name" to "Me"))))
-                return reply(if (method == "GET") 200 else 201, JsonArray(emptyList()))
+                return reply(if (sent.method == "GET") 200 else 201, JsonArray(emptyList()))
             }
-            if (method != "GET" && failsWrites) return reply(503, obj("message" to "unavailable"))
-            return when (method) {
+            if (sent.method != "GET" && failsWrites) return reply(503, obj("message" to "unavailable"))
+            return when (sent.method) {
                 "GET" -> get(table, params)
-                "POST" -> post(table, body)
-                "PATCH" -> patch(table, params, body as? JsonObject ?: JsonObject(emptyMap()))
+                "POST" -> post(table, sent.body, representation)
+                "PATCH" -> patch(table, params, sent.body as? JsonObject ?: JsonObject(emptyMap()), representation)
                 else -> reply(405, JsonObject(emptyMap()))
             }
         }
@@ -1376,7 +2540,7 @@ class SharedBillsTest {
             table: String,
             params: Map<String, String>,
         ): HttpResponse {
-            if (table == "bills" && params["select"] == "id" && params["id"] == "eq.$NIL_ID") {
+            if (table == "bills" && params["select"] == "id" && params["id"] == "eq.$NIL_ID" && params["limit"] == null) {
                 return when (hasBills) {
                     true -> reply(200, JsonArray(emptyList()))
                     false -> reply(404, obj("code" to "PGRST205", "message" to "Could not find the table 'public.bills'"))
@@ -1411,36 +2575,9 @@ class SharedBillsTest {
         private fun post(
             table: String,
             body: JsonElement?,
+            representation: Boolean,
         ): HttpResponse {
-            if (table == "bill_claims") {
-                val claim = (body as? JsonObject)?.toMutableMap()
-                val lineId = claim?.str("line_id")
-                val person = claim?.str("participant_id")
-                val line = lineId?.let { row("bill_lines", it) }
-                val billId = line?.str("bill_id")
-                val bill = billId?.let { row("bills", it) }
-                if (claim == null || person == null || line == null || bill == null) {
-                    return reply(400, obj("code" to "23514", "message" to "The claim is for another bill"))
-                }
-                if (bill.str("status") != "open") {
-                    return reply(403, obj("code" to "42501", "message" to "new row violates row-level security policy"))
-                }
-                val parts = claim.long("parts") ?: 0
-                val others =
-                    rows("bill_claims")
-                        .filter { it.str("line_id") == lineId && it.str("participant_id") != person }
-                        .sumOf { it.long("parts") ?: 0 }
-                val quantity = line.long("quantity") ?: 1
-                if (parts > 0 && others + parts > quantity * UNIT) {
-                    return reply(400, obj("code" to "23514", "message" to "Someone already claimed the rest of this line"))
-                }
-                claim["bill_id"] = JsonPrimitive(billId)
-                claim["list_id"] = bill["list_id"] ?: JsonNull
-                claim["updated_at"] = JsonPrimitive(stamp())
-                claim["last_modified_by"] = JsonPrimitive(userId)
-                store(table, "$lineId:$person", claim)
-                return reply(201, JsonArray(emptyList()))
-            }
+            if (table == "bill_claims") return claim(body as? JsonObject ?: JsonObject(emptyMap()), representation)
             val incoming = (body as? JsonArray)?.map { it as JsonObject } ?: listOf(body as? JsonObject ?: JsonObject(emptyMap()))
             if (table == "bill_participants") {
                 for (row in incoming) {
@@ -1451,6 +2588,7 @@ class SharedBillsTest {
                     }
                 }
             }
+            val inserted = mutableListOf<JsonObject>()
             for (sent in incoming) {
                 val id = sent.str("id") ?: continue
                 if (row(table, id) != null) continue // ignore-duplicates
@@ -1482,42 +2620,193 @@ class SharedBillsTest {
                     else -> row["created_by"] = JsonPrimitive(userId)
                 }
                 store(table, id, row)
+                inserted += JsonObject(row)
             }
-            return reply(201, JsonArray(emptyList()))
+            return reply(201, JsonArray(if (representation) inserted else emptyList()))
         }
 
+        private fun int(
+            value: JsonElement?,
+            fallback: Long = 0,
+        ): Long = (value as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: fallback
+
+        private fun isLive(row: Map<String, JsonElement>?): Boolean = row != null && row.str("deleted_at") == null
+
+        /** The parts of [line] claimed by its other live places (`bill_claims_guard`, `bill_participants_guard`). */
+        private fun others(
+            line: String,
+            person: String,
+        ): Long =
+            rows("bill_claims")
+                .filter { claim ->
+                    claim.str("line_id") == line &&
+                        claim.str("participant_id") != person &&
+                        isLive(claim.str("participant_id")?.let { row("bill_participants", it) })
+                }.sumOf { int(it["parts"]) }
+
+        /**
+         * An upsert on (line_id, participant_id), as `bill_claims_guard` and the claim policies judge it: the line and the
+         * place on one bill, an open live bill and a live place (else RLS), and only a claim that grows is checked against a
+         * removed line and the line's capacity.
+         */
+        private fun claim(
+            body: JsonObject,
+            representation: Boolean,
+        ): HttpResponse {
+            val lineId = body.str("line_id")
+            val person = body.str("participant_id")
+            val line = lineId?.let { row("bill_lines", it) }
+            val billId = line?.str("bill_id")
+            val place = person?.let { row("bill_participants", it) }
+            val bill = billId?.let { row("bills", it) }
+            if (lineId == null || person == null || line == null || billId == null || place?.str("bill_id") != billId || bill == null) {
+                return reply(400, obj("code" to "23514", "message" to "The claim is for another bill"))
+            }
+            if (bill.str("status") != "open" || !isLive(bill) || !isLive(place)) {
+                return reply(
+                    403,
+                    obj("code" to "42501", "message" to "new row violates row-level security policy for table \"bill_claims\""),
+                )
+            }
+            val key = "$lineId:$person"
+            val parts = int(body["parts"])
+            if (parts > 0 && (row("bill_claims", key)?.let { parts > int(it["parts"]) } ?: true)) {
+                if (!isLive(line)) return reply(400, obj("code" to "23514", "message" to "The line was removed"))
+                if (others(lineId, person) + parts > int(line["quantity"], 1) * UNIT) {
+                    return reply(400, obj("code" to "23514", "message" to "Someone already claimed the rest of this line"))
+                }
+            }
+            val claim =
+                (row("bill_claims", key) ?: obj("line_id" to lineId, "participant_id" to person, "created_at" to stamp())).toMutableMap()
+            claim["parts"] = JsonPrimitive(parts)
+            claim["bill_id"] = JsonPrimitive(billId)
+            claim["list_id"] = bill["list_id"] ?: JsonNull
+            claim["updated_at"] = JsonPrimitive(stamp())
+            claim["last_modified_by"] = JsonPrimitive(userId)
+            store("bill_claims", key, claim)
+            return reply(201, JsonArray(if (representation) listOf(JsonObject(claim)) else emptyList()))
+        }
+
+        /** Whether a column's sent value is the stored one (null only with null, numbers by value). */
+        private fun same(
+            a: JsonElement?,
+            b: JsonElement?,
+        ): Boolean {
+            val x = a?.takeUnless { it is JsonNull } as? JsonPrimitive
+            val y = b?.takeUnless { it is JsonNull } as? JsonPrimitive
+            if (x == null || y == null) return x == null && y == null
+            if (!x.isString && !y.isString) return x.doubleOrNull == y.doubleOrNull
+            return x.isString && y.isString && x.content == y.content
+        }
+
+        /**
+         * A PATCH as the update policies and guards judge it. No row matches (200 `[]`, RLS) on a deleted bill, or for a line
+         * or place of a bill that isn't open and live. `bills_guard`: a status change is a reopen or a close (then any edit in
+         * the same write passes); otherwise a closed bill refuses a changed money or header column (23514 "Reopen the bill to
+         * change it": also a delete that changes anything else); a payer must be a live place of the bill.
+         * `bill_lines_guard`: claims above the quantity refuse. `bill_participants_guard`: a returning place keeps only what
+         * nobody else claimed meanwhile, in the same statement (its claims are stamped with the restore's time and the
+         * restorer's id).
+         */
         private fun patch(
             table: String,
             params: Map<String, String>,
             fields: JsonObject,
+            representation: Boolean,
         ): HttpResponse {
-            val id = params["id"]?.drop(3) ?: return reply(200, JsonArray(emptyList()))
-            val row = row(table, id)?.toMutableMap() ?: return reply(200, JsonArray(emptyList()))
-            if (table == "bills") {
-                val changesContent = (fields.keys - setOf("status", "deleted_at")).isNotEmpty()
-                if (row.str("status") == "closed" && fields["status"] == null && changesContent) {
-                    return reply(400, obj("code" to "23514", "message" to "Reopen the bill to change it"))
+            val none = reply(200, JsonArray(emptyList()))
+            val id = params["id"]?.drop(3) ?: return none
+            val current = row(table, id)?.toMutableMap() ?: return none
+            val now = JsonPrimitive(stamp())
+            val bill = row("bills", if (table == "bills") id else current.str("bill_id").orEmpty())
+            when (table) {
+                "bills" -> {
+                    if (!isLive(current)) return none
+                    val status = fields.str("status")
+                    if (status != null && status != current.str("status")) {
+                        current["closed_at"] = if (status == "closed") now else JsonNull
+                        current["closed_by"] = if (status == "closed") JsonPrimitive(userId) else JsonNull
+                    } else if (current.str("status") == "closed" && BILL_CONTENT.any { it in fields && !same(fields[it], current[it]) }) {
+                        return reply(400, obj("code" to "23514", "message" to "Reopen the bill to change it"))
+                    }
+                    val payer = fields.str("payer_participant_id")
+                    if (payer != null && payer != current.str("payer_participant_id")) {
+                        val place = row("bill_participants", payer)
+                        if (place?.str("bill_id") != id || !isLive(place)) {
+                            return reply(400, obj("code" to "23514", "message" to "The payer must be on the bill"))
+                        }
+                    }
                 }
-                val payer = fields.str("payer_participant_id")
-                if (payer != null && row("bill_participants", payer)?.str("bill_id") != id) {
-                    return reply(400, obj("code" to "23514", "message" to "The payer must be on the bill"))
-                }
-                fields.str("status")?.let { status ->
-                    row["closed_at"] = if (status == "closed") JsonPrimitive(stamp()) else JsonNull
-                    row["closed_by"] = if (status == "closed") JsonPrimitive(userId) else JsonNull
+                "bill_lines", "bill_participants" -> {
+                    if (!isLive(bill) || bill?.str("status") != "open") return none
+                    val staysLive = if ("deleted_at" in fields) fields["deleted_at"] is JsonNull else isLive(current)
+                    if (table == "bill_lines" && staysLive) {
+                        val claimed =
+                            rows("bill_claims")
+                                .filter {
+                                    it.str("line_id") == id &&
+                                        isLive(it.str("participant_id")?.let { p -> row("bill_participants", p) })
+                                }.sumOf { int(it["parts"]) }
+                        if (claimed > int(fields["quantity"] ?: current["quantity"], 1) * UNIT) {
+                            return reply(400, obj("code" to "23514", "message" to "More of this line is claimed than its quantity"))
+                        }
+                    }
+                    if (table == "bill_participants" && !isLive(current) && staysLive) {
+                        for ((key, claim) in tables["bill_claims"].orEmpty().entries.toList()) {
+                            if (claim.str("participant_id") != id) continue
+                            val parts = int(claim["parts"])
+                            val lineId = claim.str("line_id") ?: continue
+                            val line = row("bill_lines", lineId) ?: continue
+                            if (parts <= 0) continue
+                            val room = int(line["quantity"], 1) * UNIT - others(lineId, id)
+                            if (parts <= room) continue
+                            store(
+                                "bill_claims",
+                                key,
+                                claim +
+                                    mapOf(
+                                        "parts" to JsonPrimitive(maxOf(0, room)),
+                                        "updated_at" to now,
+                                        "last_modified_by" to JsonPrimitive(userId),
+                                    ),
+                            )
+                        }
+                    }
                 }
             }
-            row += fields
-            row["updated_at"] = JsonPrimitive(stamp())
-            row["last_modified_by"] = JsonPrimitive(userId)
-            store(table, id, row)
-            return reply(200, JsonArray(listOf(JsonObject(row))))
+            current += fields
+            current["updated_at"] = now
+            current["last_modified_by"] = JsonPrimitive(userId)
+            store(table, id, current)
+            return reply(200, JsonArray(if (representation) listOf(JsonObject(current)) else emptyList()))
         }
 
         private fun reply(
             status: Int,
             json: JsonElement,
         ) = HttpResponse(status, json.toString())
+
+        companion object {
+            /** `bills_guard`'s money and header columns: on a closed bill, a write that doesn't change its status mustn't change these. */
+            val BILL_CONTENT =
+                listOf(
+                    "source",
+                    "mode",
+                    "payer_participant_id",
+                    "currency",
+                    "merchant",
+                    "bill_date",
+                    "service_minor",
+                    "service_split",
+                    "tip_minor",
+                    "tip_split",
+                    "tax_minor",
+                    "tax_split",
+                    "discount_minor",
+                    "discount_split",
+                    "receipt_total_minor",
+                )
+        }
     }
 
     private companion object {
@@ -1543,6 +2832,15 @@ class SharedBillsTest {
             (request.body as? JsonArray)?.map { it as JsonObject } ?: listOf(body(request))
 
         fun summary(requests: List<BillServer.Sent>): List<String> = requests.map { "${it.method} ${it.path.removePrefix("/rest/v1/")}" }
+
+        /** A reply a test's intercept gives instead of the server's. */
+        fun stubReply(
+            status: Int,
+            json: JsonElement,
+        ) = HttpResponse(status, json.toString())
+
+        /** A whole number from a row, as iOS's `int(_:)` reads one. */
+        fun int(value: JsonElement?): Long? = (value as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
 
         /** A JSON object from Kotlin values, as iOS's dictionary literals. */
         fun obj(vararg pairs: Pair<String, Any?>): JsonObject = JsonObject(pairs.associate { (key, value) -> key to element(value) })

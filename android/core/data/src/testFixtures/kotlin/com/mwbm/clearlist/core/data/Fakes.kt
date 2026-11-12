@@ -20,12 +20,14 @@ import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import kotlin.time.Duration
 
 /**
  * An in-memory [SharedListStore]: one copy per list id. Calls for a scope
@@ -380,9 +382,13 @@ public class FakeBackend : SharedListBackend {
         return myShares
     }
 
+    /** How long a list row's read takes (virtual time): a slow network under a channel's reconcile. */
+    public var listReadDelay: Duration = Duration.ZERO
+
     override suspend fun fetchRemoteList(listId: UUID): RemoteList? {
         reachable()
         calls += "list"
+        if (listReadDelay > Duration.ZERO) delay(listReadDelay)
         return remoteLists[listId]
     }
 

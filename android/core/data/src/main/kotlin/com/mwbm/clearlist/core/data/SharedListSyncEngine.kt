@@ -1347,6 +1347,9 @@ public class SharedListSyncEngine(
             val tree = unitLists(root)
             backend.leaveSharedList(root.id, cachedDisplayName)
             requireList(root.id)
+            // Their bills are other people's financial details: off the list, they go (M7 review N8;
+            // ServicesSharedListSyncEngine.swift:706-707).
+            bills?.forget(tree.map { it.id } + listId)
             for (member in tree.reversed()) {
                 forgetList(member.id)
                 treeOf.remove(member.id)
@@ -1590,10 +1593,13 @@ public class SharedListSyncEngine(
         // tree so its first stop arrives live.
         val bindings = treeBindings(list)
         boundTreeBindings[listId] = bindings
+        // A bill pull that starts from here on (the list's screen asks for one too) is the channel's catch-up (M7 review N9;
+        // ServicesSharedListSyncEngine.swift:423-434).
+        val billsMark = bills?.pullMark()
         realtime.join(channel, bindings, myUserId, presencePayload(listId))
         launch {
             reconcileUnit(listId)
-            refreshBills(listId)
+            refreshBills(listId, unlessPulledAfter = billsMark)
             refreshMembersQuietly(listId)
             refreshActivity(listId)
             flushQueues()
@@ -1623,13 +1629,19 @@ public class SharedListSyncEngine(
         return bindings + CoopChannel.billBindings(ids + root.id)
     }
 
-    // Bills (M7 §7; ServicesSharedListSyncEngine.swift:457-480)
+    // Bills (M7 §7; ServicesSharedListSyncEngine.swift:459-484)
 
-    /** Pulls the bills of a channel's lists (a trip's stops ride on its root's channel). */
-    private suspend fun refreshBills(rootId: UUID) {
+    /**
+     * Pulls the bills of a channel's lists (a trip's stops ride on its root's channel); with [unlessPulledAfter], not a list
+     * whose pull started after it ([SharedBills.pullMark]).
+     */
+    private suspend fun refreshBills(
+        rootId: UUID,
+        unlessPulledAfter: Int? = null,
+    ) {
         val bills = bills ?: return
         if (bills.isAvailable.value != true || !isCurrentOperation() || rootId !in subscribedLists) return
-        bills.refresh(liveTreeIds(rootId))
+        bills.refresh(liveTreeIds(rootId), unlessPulledAfter)
     }
 
     /** Reconnect: ask again whether the server has bills if that's unknown, pull every open channel's bills, and send the outbox. */
@@ -2321,10 +2333,14 @@ public class SharedListSyncEngine(
             val root = store.list(listId, accountScope)
             if (root == null) {
                 forgetList(listId)
+                bills?.forget(listOf(listId))
                 return@rowsTurn
             }
             val tree = unitLists(root)
             for (list in tree) forgetList(list.id)
+            // Their bills are other people's financial details: off the list, they go (M7 review N8;
+            // ServicesSharedListSyncEngine.swift:1570-1580).
+            bills?.forget(tree.map { it.id } + listId)
             store.saveLists(TripTreeSync.revoke(tree.mapNotNull { store.list(it.id, accountScope) }))
         }
 
