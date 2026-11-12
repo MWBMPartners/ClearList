@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.sync.ListAlerts
@@ -77,6 +78,8 @@ class IosSettingsSourcesTest {
             // UtilitiesCrossOut.swift:35-38: the double-tap window widened for XCUITest (CrossOutUITests); Compose's own
             // double-tap timeout serves Android's tests.
             "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift (M6): the trip's plans get places and travel times come from a stub, for XCUITest.
+            "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
             // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
@@ -178,6 +181,15 @@ class IosSettingsSourcesTest {
         swift("UtilitiesWeather.swift", "case auto, celsius, fahrenheit")
         assertEquals("auto", AppSetting.TEMPERATURE_UNIT.default.raw)
         assertEquals(listOf("auto", "celsius", "fahrenheit"), TemperatureUnit.entries.map { it.raw })
+        // Default Travel Mode (M6, ViewsTravelGap.swift:31-34; ViewsSettingsView.swift:34): the key, Walk by default, anything unknown is Walk.
+        // Its @AppStorage names the key through `TravelDefaults.key`, so the declaration check above doesn't count it.
+        swift("ViewsTravelGap.swift", "static let key = \"clearlist.trip.defaultTravelMode\"")
+        swift("ViewsTravelGap.swift", "TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk)")
+        swift("ViewsSettingsView.swift", "@AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue")
+        swift("UtilitiesTravel.swift", "case walk, drive, transit")
+        assertEquals("walk", AppSetting.DEFAULT_TRAVEL_MODE.default.raw)
+        assertEquals(TravelMode.DRIVE, AppSetting.DEFAULT_TRAVEL_MODE.decode("drive"))
+        assertEquals(TravelMode.WALK, AppSetting.DEFAULT_TRAVEL_MODE.decode("hover"))
     }
 
     /** A Swift default literal as the setting would store it. */

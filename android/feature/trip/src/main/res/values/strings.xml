@@ -104,4 +104,15 @@
     <string name="list_add_to_trip_title">Add to Trip</string>
     <string name="list_add_to_trip_none">No trips yet</string>
     <string name="list_add_to_trip_none_message">Make a list a trip first, then add lists to it.</string>
+
+    <!-- Travel time between plans (holiday plan M6): the gap row and its menu (ViewsTravelGap.swift:111, :131, :156, :160), the
+         mode names (UtilitiesTravel.swift:299-301). The words TravelText builds ("14 min", "8 min late", "Leave by 10:42" and the
+         spoken sentence) are in core/features-logic. -->
+    <string name="travel_directions">Directions</string>
+    <string name="travel_hint">Change how you travel, or open directions</string>
+    <string name="travel_apple_maps">Directions in Apple Maps</string>
+    <string name="travel_google_maps">Directions in Google Maps</string>
+    <string name="travel_walk">Walk</string>
+    <string name="travel_drive">Drive</string>
+    <string name="travel_transit">Transit</string>
 </resources>

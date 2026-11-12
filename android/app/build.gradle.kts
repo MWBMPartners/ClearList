@@ -185,6 +185,15 @@ tasks.withType<Test>().configureEach {
             ),
         ).withPropertyName("tripVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // TravelVectorsSourcesTest (M6): iOS's travel vectors and the copy :core:features-logic's TravelLogicTest reads.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/TravelVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/TravelVectors.kt",
+            ),
+        ).withPropertyName("travelVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {

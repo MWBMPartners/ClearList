@@ -58,4 +58,33 @@ class LinkOpenerTest {
         assertTrue(app.openLink("https://example.com/kettle"))
         assertEquals(Uri.parse("https://example.com/kettle"), checkNotNull(shadowOf(app).nextStartedActivity).data)
     }
+
+    @Test
+    fun `a Google Maps directions link opens the app when it is installed`() {
+        val url = "https://www.google.com/maps/dir/?api=1&origin=51.519413,-0.126957&destination=51.508112,-0.075949&travelmode=walking"
+        assertTrue(app.openGoogleMapsDirections(url))
+        val started = checkNotNull(shadowOf(app).nextStartedActivity)
+        assertEquals(Uri.parse(url), started.data)
+        assertEquals(GOOGLE_MAPS_PACKAGE, started.`package`)
+    }
+
+    @Test
+    fun `without the Google Maps app the directions open in the browser, and only https opens`() {
+        val url = "https://www.google.com/maps/dir/?api=1&origin=1,2&destination=3,4&travelmode=driving"
+        shadowOf(app).checkActivities(true)
+        shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName("com.example.browser", "Main"))
+        shadowOf(app.packageManager).addIntentFilterForActivity(
+            android.content.ComponentName("com.example.browser", "Main"),
+            android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addDataScheme("https")
+            },
+        )
+        assertTrue(app.openGoogleMapsDirections(url))
+        val started = checkNotNull(shadowOf(app).nextStartedActivity)
+        assertEquals(Uri.parse(url), started.data)
+        assertNull(started.`package`)
+        assertFalse(app.openGoogleMapsDirections("http://www.google.com/maps/dir/"))
+    }
 }

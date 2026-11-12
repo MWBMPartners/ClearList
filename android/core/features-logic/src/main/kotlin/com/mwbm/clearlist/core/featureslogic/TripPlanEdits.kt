@@ -57,6 +57,16 @@ public object TripPlanEdits {
         return DayRowPlan(item.id.toString(), item.name, s.start, s.planEnd, s.crossedOut)
     }
 
+    /** A plan as the travel gap rules read it (iOS `TripPlanEdits.travelPlan`, M6). */
+    public fun travelPlan(item: ListItem): TravelPlan =
+        TravelPlan(
+            item.id.toString(),
+            item.place?.let { TravelPoint(it.latitude, it.longitude) },
+            item.startAt?.epochSecond,
+            item.planEnd?.epochSecond,
+            item.isCrossedOut,
+        )
+
     public fun timedPlan(item: ListItem): TimedPlan =
         TimedPlan(item.id.toString(), item.name, item.startAt, item.planEnd, item.isCrossedOut)
 

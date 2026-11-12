@@ -54,6 +54,7 @@ public object TripSeed {
         today: String,
         now: Instant = Instant.now(),
         accountScope: String? = null,
+        travel: Boolean = false,
     ): Seeded {
         fun noon(
             offset: Int,
@@ -114,6 +115,7 @@ public object TripSeed {
             place: Place? = null,
             ref: String? = null,
             cost: Long? = null,
+            crossedOut: Boolean = false,
         ): ListItem {
             val dayText = day?.let { day(today, it) }
             return ListItem(
@@ -128,15 +130,42 @@ public object TripSeed {
                 bookingRef = ref,
                 costMinor = cost,
                 currency = cost?.let { "GBP" },
+                crossedOutAt = if (crossedOut) now else null,
                 createdAt = now,
             )
         }
+
+        // `travel` gives more plans places, so the travel gaps (M6) have something to join (iOS `-clearlist.uiTestSeedTravel stub`,
+        // ServicesTripSeed.swift:78-104): a crossed-out picnic between lunch and the Tower, and a dinner on the second day.
+        fun spot(
+            name: String,
+            lat: Double,
+            lng: Double,
+        ): Place? = if (travel) Place(name, "London", lat, lng, null, "Europe/London") else null
         val londonPlans =
-            listOf(
+            listOfNotNull(
                 plan("British Museum", 0, 630, 90, londonZone, 0, britishMuseum, "ABC123", 2400),
-                plan("Lunch at Dishoom", 0, 780, 60, londonZone, 1),
-                plan("Tower of London", 0, 900, 120, londonZone, 2),
-                plan("West End show", 1, 1170, 150, londonZone, 3),
+                plan("Lunch at Dishoom", 0, 780, 60, londonZone, 1, spot("Dishoom Covent Garden", 51.5128, -0.1269)),
+                plan("Tower of London", 0, 900, 120, londonZone, 2, spot("Tower of London", 51.5081, -0.0759)),
+                if (travel) {
+                    plan("Hyde Park picnic", 0, 840, 60, londonZone, 3, spot("Hyde Park", 51.5073, -0.1657), crossedOut = true)
+                } else {
+                    null
+                },
+                plan("West End show", 1, 1170, 150, londonZone, 3, spot("Palace Theatre", 51.5133, -0.1318)),
+                if (travel) {
+                    plan(
+                        "Dinner at Padella",
+                        1,
+                        1080,
+                        60,
+                        londonZone,
+                        4,
+                        spot("Padella Borough Market", 51.5055, -0.091),
+                    )
+                } else {
+                    null
+                },
                 plan("Borough Market", null, null, null, londonZone, 0),
                 plan("Thames walk", null, null, null, londonZone, 1),
             )

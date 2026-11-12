@@ -151,4 +151,7 @@ internal fun TripViewModel.actions(): TripActions =
         weatherHours = ::weatherHours,
         placeQuery = ::placeQuery,
         resolvePlace = ::resolvePlace,
+        wantTravel = ::wantTravel,
+        unwantTravel = ::unwantTravel,
+        setTravelMode = ::setTravelMode,
     )

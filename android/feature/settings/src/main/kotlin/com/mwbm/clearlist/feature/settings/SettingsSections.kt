@@ -473,6 +473,8 @@ private fun listsSection(
                     modifier = Modifier.testTag("settings-shift-later"),
                 )
             },
+            // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode" (ViewsSettingsView.swift:771-775).
+            { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
         ),
         footer = stringResource(R.string.settings_lists_footer),
     )

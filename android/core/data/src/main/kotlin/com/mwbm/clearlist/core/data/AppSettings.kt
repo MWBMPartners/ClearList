@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -201,6 +202,14 @@ public class AppSetting<T> private constructor(
          */
         public val SHIFT_LATER_PLANS: AppSetting<Boolean> = bool("clearlist.trip.shiftLaterPlans", true)
 
+        /**
+         * Settings ▸ Lists ▸ Default Travel Mode: Walk, Drive or Transit, for a gap whose earlier plan sets none (holiday plan M6;
+         * iOS `TravelDefaults.key`, ViewsTravelGap.swift:31-34; ViewsSettingsView.swift:34, :771-774). The M5 schema has no trip-level
+         * default, so this is a setting on this device. Anything else reads as Walk.
+         */
+        public val DEFAULT_TRAVEL_MODE: AppSetting<TravelMode> =
+            choice("clearlist.trip.defaultTravelMode", TravelMode.WALK, TravelMode::fromRaw) { it.raw }
+
         /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:29, :49, :76). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
 
@@ -225,6 +234,7 @@ public class AppSetting<T> private constructor(
                 SMART_SUGGESTIONS,
                 CROSS_OUT_GESTURE,
                 SHIFT_LATER_PLANS,
+                DEFAULT_TRAVEL_MODE,
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,

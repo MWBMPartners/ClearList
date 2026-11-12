@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.TravelCache
+import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TravelQuota
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
@@ -20,6 +23,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -30,11 +34,25 @@ import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherForecast
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The seeded "Spring tour" (iOS `UITestTripSeed`) as the screens read it, at the time of iOS's captures: Thursday 12 November 2026,
@@ -45,6 +63,7 @@ internal object TripGallery {
     const val TODAY: String = "2026-11-12"
     val LONDON: ZoneId = ZoneId.of("Europe/London")
     val seed: TripSeed.Seeded = TripSeed.build(TODAY, NOW)
+    val travelSeed: TripSeed.Seeded = TripSeed.build(TODAY, NOW, travel = true)
 
     fun day(offset: Int): String = TripSeed.day(TODAY, offset)
 
@@ -116,6 +135,8 @@ internal object TripGallery {
 internal class TripHarness(
     seeded: TripSeed.Seeded = TripGallery.seed,
     private val withWeather: Boolean = true,
+    /** The travel seed (places on more plans, a crossed-out picnic, a dinner) with a stub ETA source and its clock at 08:00 on the first day. */
+    private val withTravel: Boolean = false,
 ) {
     var lists by mutableStateOf(seeded.lists)
     var items by mutableStateOf(seeded.items)
@@ -123,6 +144,11 @@ internal class TripHarness(
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
     val calls = mutableListOf<String>()
+    var defaultTravelMode by mutableStateOf(TravelMode.WALK)
+    private var travelRevision by mutableStateOf(0)
+    private val travelClock = TravelStub.Clock()
+    private val travelStore: TravelEtaStore? = if (withTravel) TravelStub.store(travelClock) else null
+    val travelCalls: Int get() = travelStore?.calls ?: 0
     val root: ClearList get() = lists.first { it.parentListId == null }
 
     val state: TripState
@@ -133,6 +159,9 @@ internal class TripHarness(
                 items = items,
                 weatherUis = if (withWeather) TripGallery.weather(lists) else emptyMap(),
                 shiftLater = shiftLater,
+                defaultTravelMode = defaultTravelMode,
+                travel = travelStore,
+                travelRevision = travelRevision,
                 readOnly = readOnly,
                 undo = undo,
                 now = TripGallery.NOW,
@@ -248,6 +277,15 @@ internal class TripHarness(
                 }
             },
             setShiftLater = { shiftLater = it },
+            wantTravel = { slot, request ->
+                travelStore?.want(slot, request)
+                travelRevision = travelStore?.revision?.value ?: 0
+            },
+            unwantTravel = { slot, request -> travelStore?.unwant(slot, request) },
+            setTravelMode = { stop, item, mode ->
+                calls += "travel $item ${mode.raw}"
+                update(stop) { all -> all.map { if (it.id == item) it.copy(travelModeToNext = mode.raw) else it } }
+            },
         )
 }
 
@@ -273,5 +311,64 @@ internal fun TripFrame(
                 content()
             }
         }
+    }
+}
+
+/**
+ * The stub ETA source of the travel tests (iOS `UITestTravelSeed.StubProvider`, UtilitiesUITestSeeds.swift): times from the
+ * straight-line distance, so the same pair always gives the same answer (walk 1.34 m/s; drive 6.7 m/s + 2 min; transit 5.5 m/s +
+ * 5 min), behind the `places` client's shape, with the store's clock at 08:00 on the trip's first day.
+ */
+internal object TravelStub {
+    /** 08:00 London (GMT in November) on the seed's first day. */
+    val NOW: Instant = Instant.parse("${TripGallery.day(0)}T08:00:00Z")
+
+    class Clock {
+        var ms = 0L
+    }
+
+    fun store(clock: Clock): TravelEtaStore =
+        TravelEtaStore(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            fetch = { body -> answer(body) },
+            isSignedIn = { true },
+            gate = null,
+            cache = TravelCache(null),
+            quota = TravelQuota(null),
+            clock = { NOW.plusMillis(clock.ms) },
+            monotonicMs = { clock.ms },
+            sleep = { clock.ms += it },
+            io = Dispatchers.Unconfined,
+        )
+
+    private fun point(json: JsonElement): Pair<Double, Double> =
+        json.jsonObject.let { it.getValue("lat").jsonPrimitive.double to it.getValue("lng").jsonPrimitive.double }
+
+    private fun answer(body: JsonObject): HttpResponse {
+        val from = point(body.getValue("from"))
+        val mode = body.getValue("mode").jsonPrimitive.content
+        val etas =
+            body.getValue("to").jsonArray.joinToString(",") { to ->
+                val meters = distance(from, point(to))
+                val seconds =
+                    when (mode) {
+                        "walk" -> meters / 1.34
+                        "drive" -> meters / 6.7 + 120
+                        else -> meters / 5.5 + 300
+                    }
+                """{"seconds":${Math.round(seconds)},"meters":${Math.round(meters)}}"""
+            }
+        return HttpResponse(200, """{"etas":[$etas]}""")
+    }
+
+    private fun distance(
+        a: Pair<Double, Double>,
+        b: Pair<Double, Double>,
+    ): Double {
+        val radius = 6_371_000.0
+        val dLat = Math.toRadians(b.first - a.first)
+        val dLng = Math.toRadians(b.second - a.second)
+        val h = sin(dLat / 2) * sin(dLat / 2) + cos(Math.toRadians(a.first)) * cos(Math.toRadians(b.first)) * sin(dLng / 2) * sin(dLng / 2)
+        return 2 * radius * asin(min(1.0, sqrt(h)))
     }
 }

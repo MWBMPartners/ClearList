@@ -54,6 +54,7 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -304,6 +305,31 @@ internal fun CrossOutGesturePicker(
     val title = stringResource(R.string.settings_cross_out_with)
     MenuPickerRow(position, title, "cross-out-gesture", null, CrossOutGesture.entries, selection, { crossOutGestureName(it) }, onPick)
 }
+
+/**
+ * "Default Travel Mode" (ViewsSettingsView.swift:771-775; holiday plan M6): a menu `Picker` whose options are `Label`s, Walk, Drive
+ * or Transit with their symbols, tagged `settings-travel-mode`.
+ */
+@Composable
+internal fun TravelModePicker(
+    position: RowPosition,
+    selection: TravelMode,
+    onPick: (TravelMode) -> Unit,
+) {
+    val title = stringResource(R.string.settings_default_travel_mode)
+    MenuPickerRow(position, title, "settings-travel-mode", null, TravelMode.entries, selection, { travelModeName(it) }, onPick)
+}
+
+/** A mode's name (iOS `TravelText.modeName`, UtilitiesTravel.swift:297-303). */
+@Composable
+internal fun travelModeName(mode: TravelMode): String =
+    stringResource(
+        when (mode) {
+            TravelMode.WALK -> R.string.settings_travel_walk
+            TravelMode.DRIVE -> R.string.settings_travel_drive
+            TravelMode.TRANSIT -> R.string.settings_travel_transit
+        },
+    )
 
 /**
  * "Temperature" (ViewsSettingsView.swift:730-735): a menu `Picker` whose label is `thermometer.medium` and the word,

@@ -245,9 +245,14 @@
     <string name="settings_cross_out_with">Cross Out With</string>
     <string name="settings_cross_out_double_tap">Double Tap</string>
     <string name="settings_cross_out_long_press">Long-Press Menu</string>
-    <!-- Lists ▸ Shift Later Plans and the footer's second paragraph (ViewsSettingsView.swift:768-773; holiday plan M5). -->
+    <!-- Lists ▸ Shift Later Plans and the footer's second paragraph (ViewsSettingsView.swift:768-779; holiday plans M5 and M6). -->
     <string name="settings_shift_later">Shift Later Plans</string>
-    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.</string>
+    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.</string>
+    <!-- Lists ▸ Default Travel Mode and its options (ViewsSettingsView.swift:772; UtilitiesTravel.swift:299-301; holiday plan M6). -->
+    <string name="settings_default_travel_mode">Default Travel Mode</string>
+    <string name="settings_travel_walk">Walk</string>
+    <string name="settings_travel_drive">Drive</string>
+    <string name="settings_travel_transit">Transit</string>
 
     <!--
         Data (ViewsSettingsView.swift:761-815). iOS doesn't pluralise "records". Its iCloud Sync row has no Android

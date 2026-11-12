@@ -69,4 +69,33 @@ class PlacesReplyTest {
         for (status in listOf(400, 422, 500, 502, 504)) assertEquals(PlacesOutcome.Failed, PlacesReply.suggestions(status, "{}"))
         assertEquals(PlacesOutcome.Failed, PlacesReply.places(200, """{"results":{}}"""))
     }
+
+    /** The `eta` op (API_CONTRACT §3.15; holiday plan M6): the body, the entries in order with null for no route, and each status. */
+    @Test
+    fun `eta requests and replies`() {
+        assertEquals(
+            """{"op":"eta","from":{"lat":51.519413,"lng":-0.126957},"to":[{"lat":51.5,"lng":-0.1}],"mode":"walk"}""",
+            PlacesReply.etaBody(51.519413 to -0.126957, listOf(51.5 to -0.1), "walk", null).toString(),
+        )
+        assertEquals(
+            JsonPrimitive("2026-11-21T09:30:00Z"),
+            PlacesReply.etaBody(1.0 to 2.0, listOf(3.0 to 4.0), "drive", "2026-11-21T09:30:00Z")["departAt"],
+        )
+        assertEquals(
+            EtaOutcome.Etas(listOf(PlacesEta(840, 1100), null)),
+            PlacesReply.etas(200, """{"etas":[{"seconds":840,"meters":1100},null]}""", 2),
+        )
+        assertEquals(EtaOutcome.Failed, PlacesReply.etas(200, """{"etas":[null]}""", 2), "one entry per destination")
+        assertEquals(EtaOutcome.Failed, PlacesReply.etas(200, """{"etas":[{"seconds":-1,"meters":1}]}""", 1))
+        assertEquals(EtaOutcome.Failed, PlacesReply.etas(200, """{"results":[]}""", 1))
+        assertEquals(
+            EtaOutcome.Unavailable(21_600.0, true),
+            PlacesReply.etas(503, """{"code":"maps_unconfigured","retryAfter":21600}""", 1),
+        )
+        assertEquals(EtaOutcome.Unavailable(120.0, false), PlacesReply.etas(503, """{"code":"maps_unavailable","retryAfter":120}""", 1))
+        assertEquals(EtaOutcome.RetryAfter(75.0), PlacesReply.etas(429, """{"retryAfter":75}""", 1))
+        assertEquals(EtaOutcome.RetryAfter(60.0), PlacesReply.etas(429, """{"retryAfter":1}""", 1))
+        assertEquals(EtaOutcome.Invalid, PlacesReply.etas(422, "{}", 1))
+        for (status in listOf(400, 403, 500, 502, 504)) assertEquals(EtaOutcome.Failed, PlacesReply.etas(status, "{}", 1))
+    }
 }

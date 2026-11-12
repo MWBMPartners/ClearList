@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -61,6 +62,8 @@ class AppSettingsTest {
             "clearlist.crossOutGesture" to Row(CrossOutGesture.DOUBLE_TAP, StoredValue.Text::class),
             // M5 (ServicesTripPlanEdits.swift:16, ViewsSettingsView.swift:33).
             "clearlist.trip.shiftLaterPlans" to Row(true, StoredValue.Bool::class),
+            // M6 (ViewsTravelGap.swift:31-34, ViewsSettingsView.swift:34).
+            "clearlist.trip.defaultTravelMode" to Row(TravelMode.WALK, StoredValue.Text::class),
             // ClearlistApp.swift:73
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:77
@@ -94,6 +97,7 @@ class AppSettingsTest {
             is ListType -> ListType.PACKING
             is CrossOutGesture -> CrossOutGesture.LONG_PRESS
             is TemperatureUnit -> TemperatureUnit.FAHRENHEIT
+            is TravelMode -> TravelMode.TRANSIT
             is List<*> -> listOf("A1", "b/2", "🧾")
             null -> Instant.parse("2026-10-28T09:15:30.123456789Z")
             else ->

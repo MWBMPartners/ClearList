@@ -122,8 +122,31 @@ class TripViewModelRoomTest {
             PlaceSearch(backgroundScope, {
                 HttpResponse(500, "")
             }, { false }, ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { Instant.EPOCH })
+        val travel =
+            com.mwbm.clearlist.core.data.TravelEtaStore(
+                backgroundScope,
+                { HttpResponse(500, "") },
+                { false },
+                null,
+                com.mwbm.clearlist.core.data
+                    .TravelCache(null),
+                com.mwbm.clearlist.core.data
+                    .TravelQuota(null),
+            )
         val vm =
-            TripViewModel(seed.root.id, store, repository, trips, engine, weather, places, settings, auth, Clock.fixed(now, ZoneOffset.UTC))
+            TripViewModel(
+                seed.root.id,
+                store,
+                repository,
+                trips,
+                engine,
+                weather,
+                places,
+                travel,
+                settings,
+                auth,
+                Clock.fixed(now, ZoneOffset.UTC),
+            )
         runCurrent()
         Trip(vm, store).body()
     }

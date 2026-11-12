@@ -94,6 +94,7 @@ class DataStoreAppSettingsTest {
             is ListType -> ListType.TODO
             is CrossOutGesture -> CrossOutGesture.LONG_PRESS
             is TemperatureUnit -> TemperatureUnit.CELSIUS
+            is com.mwbm.clearlist.core.featureslogic.TravelMode -> com.mwbm.clearlist.core.featureslogic.TravelMode.DRIVE
             else -> if (setting == AppSetting.CURRENCY_CODE) "USD" else "#34C759"
         } as T
 

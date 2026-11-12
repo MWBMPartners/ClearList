@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
+import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripAddBar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
@@ -96,6 +97,14 @@ private sealed interface AgendaRow {
         val idea: Boolean,
     ) : AgendaRow {
         override val key: String = "plan-${item.id}"
+    }
+
+    /** The travel gap from [from] to the next live plan [to] (M6). */
+    data class Gap(
+        val from: ListItem,
+        val to: ListItem,
+    ) : AgendaRow {
+        override val key: String = "gap-${from.id}"
     }
 
     data object IdeasEmpty : AgendaRow {
@@ -152,7 +161,12 @@ internal fun StopAgenda(
                     add(AgendaRow.DayHeader(day, TripTime.dayNumber(day, tripDays) ?: 1))
                     val plans = TripPlanEdits.plans(items, day)
                     if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
-                    plans.forEach { add(AgendaRow.Plan(it, false)) }
+                    val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
+                    val byId = plans.associateBy { it.id.toString() }
+                    plans.forEach { plan ->
+                        add(AgendaRow.Plan(plan, false))
+                        gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
+                    }
                 }
             }
         }
@@ -242,6 +256,7 @@ internal fun StopAgenda(
                                 isIdea = row.idea,
                             )
                         }
+                    is AgendaRow.Gap -> item(key = row.key) { TravelGapRow(row.from, row.to, node, zone, state, actions) }
                     is AgendaRow.DayHeader ->
                         stickyHeader(key = row.key) {
                             DayHeader(row.number, row.day, weather[row.day], access.allowsDrag, { onOpenDay(row.day) }) { payloads ->

@@ -3,6 +3,9 @@ package com.mwbm.clearlist.di
 import android.content.Context
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.ServiceGate
+import com.mwbm.clearlist.core.data.TravelCache
+import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TravelQuota
 import com.mwbm.clearlist.core.data.WeatherCache
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
@@ -76,6 +79,34 @@ object WeatherModule {
             language = { WeatherRequest.language(Locale.getDefault()) },
             signInChanges = auth.account,
         )
+
+    /**
+     * Travel times between plans (holiday plan M6): `places`' `eta` op, cached and counted in `cacheDir/travel` (never backed up;
+     * deleted with the account), only while signed in, behind the same device-only gate as place search.
+     */
+    @Provides
+    @Singleton
+    fun travelEtaStore(
+        @ApplicationScope scope: CoroutineScope,
+        @ApplicationContext context: Context,
+        @IoDispatcher io: CoroutineDispatcher,
+        auth: AuthClient,
+        rpc: SupabaseRpc,
+        prefs: PreferenceStore,
+        clock: Clock,
+    ): TravelEtaStore {
+        val directory = context.cacheDir.resolve("travel")
+        return TravelEtaStore(
+            scope = scope,
+            fetch = { body -> rpc.places(body) },
+            isSignedIn = { auth.isAuthenticated },
+            gate = ServiceGate(prefs, PlaceSearch.GATE_KEY, clock::instant),
+            cache = TravelCache(directory),
+            quota = TravelQuota(directory),
+            clock = clock::instant,
+            io = io,
+        )
+    }
 
     /** The app's one connection pool, as the link image fetcher has it (NetworkModule). */
     @Provides

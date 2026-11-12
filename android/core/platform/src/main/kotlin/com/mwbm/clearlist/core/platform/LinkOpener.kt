@@ -46,3 +46,27 @@ private fun Context.openInBrowser(uri: Uri): Boolean {
         false
     }
 }
+
+/** The Google Maps app's package, which opens a directions link when it is installed. */
+public const val GOOGLE_MAPS_PACKAGE: String = "com.google.android.apps.maps"
+
+/**
+ * Opens a Google Maps directions link (holiday plan M6; iOS `TravelOpener.openGoogleMaps`, ServicesTravelOpener.swift): the Google
+ * Maps app when it is installed, else the browser ([openLink]). Only an https link is opened.
+ *
+ * @return whether something was started.
+ */
+public fun Context.openGoogleMapsDirections(url: String): Boolean {
+    val uri = Uri.parse(url)
+    if (uri.scheme != "https") return false
+    val inApp =
+        Intent(Intent.ACTION_VIEW, uri)
+            .setPackage(GOOGLE_MAPS_PACKAGE)
+            .also { if (this !is android.app.Activity) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    return try {
+        startActivity(inApp)
+        true
+    } catch (_: ActivityNotFoundException) {
+        openLink(url)
+    }
+}

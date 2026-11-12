@@ -68,6 +68,7 @@ import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -93,6 +94,7 @@ public class SettingsActions(
     public val setDefaultListType: (ListType) -> Unit = {},
     public val setCrossOutGesture: (CrossOutGesture) -> Unit = {},
     public val setTemperatureUnit: (TemperatureUnit) -> Unit = {},
+    public val setDefaultTravelMode: (TravelMode) -> Unit = {},
     public val editName: (String) -> Unit = {},
     public val saveName: () -> Unit = {},
     /** Sign Out, once confirmed. */
@@ -297,6 +299,7 @@ public fun SettingsSheet(
                 setDefaultListType = viewModel::setDefaultListType,
                 setCrossOutGesture = viewModel::setCrossOutGesture,
                 setTemperatureUnit = viewModel::setTemperatureUnit,
+                setDefaultTravelMode = viewModel::setDefaultTravelMode,
                 editName = viewModel::editName,
                 saveName = viewModel::saveName,
                 signOut = viewModel::signOut,

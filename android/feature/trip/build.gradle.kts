@@ -51,8 +51,20 @@ tasks.withType<Test>().configureEach {
                     "UtilitiesTripText.swift",
                     "ServicesTripSeed.swift",
                     "ViewsComponentsListKinds.swift",
+                    "ViewsTravelGap.swift",
+                    "UtilitiesTravel.swift",
+                    "ViewsSettingsView.swift",
                 )
             },
         ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // TravelSourcesTest also reads Settings' strings and the travel rules' words.
+    inputs
+        .files(
+            rootProject.layout.projectDirectory.file("feature/settings/src/main/res/values/strings.xml"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/main/kotlin/com/mwbm/clearlist/core/featureslogic/TravelLogic.kt",
+            ),
+        ).withPropertyName("travelWords")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.ListsTextExport
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
@@ -64,6 +65,8 @@ public data class SettingsState(
     val defaultListType: ListType = AppSetting.DEFAULT_LIST_TYPE.default,
     /** Lists ▸ Cross Out With (iOS `crossOutGestureRaw`, ViewsSettingsView.swift:754). */
     val crossOutGesture: CrossOutGesture = AppSetting.CROSS_OUT_GESTURE.default,
+    /** Lists ▸ Default Travel Mode (iOS `defaultTravelMode`, ViewsSettingsView.swift:34; holiday plan M6). */
+    val defaultTravelMode: TravelMode = AppSetting.DEFAULT_TRAVEL_MODE.default,
     /** Travel ▸ Temperature (iOS `temperatureUnitRaw`, ViewsSettingsView.swift:85). */
     val temperatureUnit: TemperatureUnit = AppSetting.TEMPERATURE_UNIT.default,
     /** Each switch Settings shows, on or off. */
@@ -227,6 +230,7 @@ public class SettingsViewModel
                     AppSetting.CURRENCY_CODE,
                     AppSetting.DEFAULT_LIST_TYPE,
                     AppSetting.CROSS_OUT_GESTURE,
+                    AppSetting.DEFAULT_TRAVEL_MODE,
                     AppSetting.TEMPERATURE_UNIT,
                 ) + SWITCHES
         }
@@ -303,6 +307,7 @@ public class SettingsViewModel
                 defaultListType = settings[AppSetting.DEFAULT_LIST_TYPE],
                 crossOutGesture = settings[AppSetting.CROSS_OUT_GESTURE],
                 temperatureUnit = settings[AppSetting.TEMPERATURE_UNIT],
+                defaultTravelMode = settings[AppSetting.DEFAULT_TRAVEL_MODE],
                 switches = SWITCHES.associateWith { settings[it] },
             )
 
@@ -320,6 +325,8 @@ public class SettingsViewModel
         public fun setCrossOutGesture(gesture: CrossOutGesture): Unit = write(AppSetting.CROSS_OUT_GESTURE, gesture)
 
         public fun setTemperatureUnit(unit: TemperatureUnit): Unit = write(AppSetting.TEMPERATURE_UNIT, unit)
+
+        public fun setDefaultTravelMode(mode: TravelMode): Unit = write(AppSetting.DEFAULT_TRAVEL_MODE, mode)
 
         public fun setSwitch(
             switch: AppSetting<Boolean>,

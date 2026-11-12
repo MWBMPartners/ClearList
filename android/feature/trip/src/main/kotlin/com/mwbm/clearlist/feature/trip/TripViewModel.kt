@@ -9,12 +9,15 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
+import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -63,6 +66,7 @@ public class TripViewModel
         private val engine: SharedListSyncEngine,
         private val weather: WeatherStore,
         private val places: PlaceSearch,
+        private val travel: TravelEtaStore,
         private val settings: AppSettings,
         auth: AuthClient,
         private val clock: Clock,
@@ -99,7 +103,8 @@ public class TripViewModel
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
                 combine(undo, prompt, alert, readOnlyFlow, ::Overlay),
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay ->
+                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, ::Pair),
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -127,6 +132,9 @@ public class TripViewModel
                     fahrenheit = unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
                     shiftLater = shiftLater,
                     crossOutGesture = gesture,
+                    defaultTravelMode = travelMode,
+                    travel = travel,
+                    travelRevision = travelRevision,
                     readOnly = overlay.readOnly,
                     canFindPlace = places.isAvailable,
                     placeSearch = search,
@@ -499,6 +507,37 @@ public class TripViewModel
 
         public fun setShiftLaterPlans(on: Boolean) {
             viewModelScope.launch { settings.set(AppSetting.SHIFT_LATER_PLANS, on) }
+        }
+
+        // Travel time between plans (M6)
+
+        /** A gap row on screen asks for its travel time (iOS `TravelETAStore.want`): debounced, batched and never fetched ahead. */
+        public fun wantTravel(
+            slot: String,
+            request: TravelRequest,
+        ) {
+            travel.want(slot, request)
+        }
+
+        /** The row left the screen: its request goes unless it has already been sent. */
+        public fun unwantTravel(
+            slot: String,
+            request: TravelRequest,
+        ) {
+            travel.unwant(slot, request)
+        }
+
+        /** The gap's menu: the mode is stored on the earlier plan (`travelModeToNext`), which syncs (iOS `TravelGapSlot.set`). */
+        public fun setTravelMode(
+            stopId: UUID,
+            itemId: UUID,
+            mode: TravelMode,
+        ) {
+            val stop = stop(stopId) ?: return
+            if (!state.value.access.canEdit) return
+            val current = state.value.items(stopId).firstOrNull { it.id == itemId } ?: return
+            if (current.travelModeToNext == mode.raw) return
+            viewModelScope.launch { repository.editItem(stop, itemId) { it.copy(travelModeToNext = mode.raw) } }
         }
 
         // Weather and places

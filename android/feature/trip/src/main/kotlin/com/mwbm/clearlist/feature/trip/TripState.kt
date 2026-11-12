@@ -3,7 +3,9 @@ package com.mwbm.clearlist.feature.trip
 import androidx.compose.runtime.Immutable
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.featureslogic.TimedPlan
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
@@ -90,6 +92,12 @@ public data class TripState(
     val fahrenheit: Boolean = false,
     val shiftLater: Boolean = true,
     val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
+    /** Settings ▸ Lists ▸ Default Travel Mode: the mode of a gap whose earlier plan sets none (M6). */
+    val defaultTravelMode: TravelMode = TravelMode.WALK,
+    /** The travel times the gap rows read (M6); null where none are fetched. */
+    val travel: TravelEtaStore? = null,
+    /** Bumped when an answer changes, so the rows that read [travel] redraw. */
+    val travelRevision: Int = 0,
     /** An archived trip reads as its screens with nothing to change (M5 design 6.3). */
     val readOnly: Boolean = false,
     val canFindPlace: Boolean = false,

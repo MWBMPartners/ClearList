@@ -269,8 +269,13 @@ class SettingsSheetTest {
             .onNodeWithText(
                 "Crossing out keeps an item on the list, struck through, without collecting it. " +
                     "With Double Tap, opening an item waits a moment for a second tap.\n\n" +
-                    "When a plan moves or runs longer, later plans that day move with it if they'd overlap.",
+                    "When a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\n" +
+                    "The travel time between two plans with places is for the default travel mode unless you change it for that gap.",
             ).assertExists()
+        // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:771-775), Walk by default.
+        compose.onNodeWithTag("settings-travel-mode").performScrollTo().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Walk"),
+        )
         // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:768-769), on by default.
         compose.onNodeWithTag("settings-shift-later").assertExists().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),

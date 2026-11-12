@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripDayRows
 import com.mwbm.clearlist.core.featureslogic.TripNowNext
@@ -83,7 +84,8 @@ internal fun TripDayPages(
     modifier: Modifier = Modifier,
 ) {
     HorizontalPager(pager, modifier.fillMaxSize().testTag("trip-day"), key = { days[it] }) { page ->
-        DayPage(stop, days[page], state, actions, onOpenDetail)
+        // Only the page on screen asks for travel times: a neighbouring page doesn't fetch ahead (iOS `isCurrent`).
+        DayPage(stop, days[page], state, actions, onOpenDetail, active = pager.currentPage == page)
     }
 }
 
@@ -95,6 +97,7 @@ private fun DayPage(
     state: TripState,
     actions: TripActions,
     onOpenDetail: (stop: UUID, item: UUID) -> Unit,
+    active: Boolean,
 ) {
     val colors = ClearlistTheme.colors
     val access = state.access
@@ -104,6 +107,9 @@ private fun DayPage(
     val rows = plans.map(TripPlanEdits::rowPlan)
     val overlaps = TripDayRows.overlaps(rows)
     val free = TripDayRows.freeTime(rows)
+    // The next live plan of each plan with a gap: a crossed-out plan between is skipped, as the rules do (iOS `gapTo`).
+    val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
+    val byId = plans.associateBy { it.id.toString() }
     val railWidth = with(LocalDensity.current) { RAIL_SP.sp.toDp() }
     val now = LocalTripNow.current()
     LazyColumn(
@@ -173,6 +179,9 @@ private fun DayPage(
                     PlanRailRow(item, zone, state.deviceZone, accent, access, railWidth, overlaps[item.id.toString()], planActions, state)
                 }
                 free[item.id.toString()]?.let { minutes -> FreeTimeRow(item.id, minutes, railWidth) }
+                gapTo[item.id.toString()]?.let(byId::get)?.let { next ->
+                    TravelGapRow(item, next, stop, zone, state, actions, leading = railWidth + RAIL_GAP_LEADING, active = active)
+                }
             }
         }
         item(key = "end") { Spacer(Modifier.height(8.dp)) }
@@ -180,6 +189,9 @@ private fun DayPage(
 }
 
 private const val RAIL_SP = 56f
+
+/** The dot's 10 dp and the two 8 dp gaps beside it: where the cards start, so a gap row lines up with them (iOS `railWidth + 26`). */
+private val RAIL_GAP_LEADING = 26.dp
 
 /**
  * A plan on the time rail (iOS `PlanRailRow`, :217-275; `plan-<uuid>` on the card): the start (15 semibold) and end (13) on the

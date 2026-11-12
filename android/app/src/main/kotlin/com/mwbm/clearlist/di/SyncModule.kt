@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
+import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
@@ -48,7 +49,9 @@ object SyncModule {
         engine: Provider<SharedListSyncEngine>,
         shoppingActivities: Provider<ShoppingActivityService>,
         settings: AppSettings,
-    ): SharedListAccountTransitions = SharedListAccountTransitions(scope, { shoppingActivities.get() }, settings) { engine.get() }
+        travelEtas: Provider<TravelEtaStore>,
+    ): SharedListAccountTransitions =
+        SharedListAccountTransitions(scope, { shoppingActivities.get() }, settings, travelEtas = { travelEtas.get() }) { engine.get() }
 
     @Provides
     @Singleton

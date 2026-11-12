@@ -85,6 +85,10 @@ internal class TripActions(
     val weatherHours: suspend (WeatherRequest, String) -> List<WeatherHour>? = { _, _ -> null },
     val placeQuery: (String) -> Unit = {},
     val resolvePlace: suspend (com.mwbm.clearlist.core.data.PlaceSearch.Suggestion) -> Place? = { null },
+    /** A gap row on screen asks for its travel time under its slot (`<from>|<to>`); leaving takes the request back (M6). */
+    val wantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
+    val unwantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
+    val setTravelMode: (stop: UUID, item: UUID, mode: com.mwbm.clearlist.core.featureslogic.TravelMode) -> Unit = { _, _, _ -> },
 )
 
 /**
