@@ -56,6 +56,11 @@ verify_jwt = true
 [functions.join]
 verify_jwt = false
 
+# Read-only trip pages: anonymous by design (the website's /trip page posts
+# the link's token). The token in the body is the capability; no JWT is read.
+[functions.trip-page]
+verify_jwt = false
+
 # Internal getUser authorization plus exact-proof completion retries after the
 # Auth user is deleted; gateway validation cannot perform that retry protocol.
 [functions.delete-account]
