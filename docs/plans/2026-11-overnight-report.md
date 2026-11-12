@@ -221,6 +221,57 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 | iOS UI | all suites (the original ones, cross out, trips, travel, weather, flip clock) |
 | iOS release and Watch builds | OK |
 
+### M7. Scan and split bills: done, being gated
+- **Commits:**
+  - design 8f9a0182; maths iOS 5290c8b4, Android c9943070; d33cb900 (`MinorUnits.parse` rounds, M5's plan cost
+    uses `parseExact`).
+  - backend: the bills migration a0349a2e, bill scans and the bill alert e4c18791, review fixes c2271bde,
+    stamps 7397ad08.
+  - iOS: data 9950f30f, probe a3fa29d9, screens 4ff0dcbe, review fixes 627cd241 and 97e26e6e, double save
+    7e3e7e0a.
+  - Android: data 11b2d2ae, screens 38e4224d, sync fixes b4e8f08e, the test-runner freeze 354a4e66, review
+    fixes fa788151.
+- **What it does:**
+  - Scan a restaurant bill (or type it in), then everyone taps what they had. A unit can be shared exactly
+    among up to 16 people.
+  - Service, tip, tax and discount split by the bill's rules. Each person's total and who owes whom are
+    exact to the penny; unclaimed money is shown apart.
+  - Shared lists' bills are server rows, with an offline outbox and live updates on the list's (or trip's)
+    channel. Personal bills stay on the device.
+  - The bill scan uses one of the 4 free scans a month and is refunded on any failure. The first person to
+    add a shared bill gets an alert out to the others ("Sam scanned a receipt at Dishoom — pick what you
+    had"), once per bill.
+- **Backend review (no blockers):**
+  - Fixed: a close racing a line, claim or join; a returning person over-claiming a removed line; scan
+    replies the table would refuse; invisible characters in alerts; refused writes taking row locks.
+  - Also fixed: the apps' "does this server have bills" probe scanned every bill on the server. It's now a
+    primary-key lookup.
+- **iOS review:**
+  - Blocker, fixed: Edit Bill saved the whole form, so it silently undid other managers' changes made
+    while it was open. It now applies only the user's own changes, field by field, against the bill as
+    loaded.
+  - Sync fixes:
+    - Offline close, reopen and delete are never merged with edits.
+    - Rows are ordered by the server's `updated_at`, not by who wrote them. The server now stamps it with
+      `clock_timestamp()` under the row lock, so stamps follow commit order.
+    - A re-join pulls the server's trimmed claims.
+  - Others fixed: the wrong "owes you" line, 142 s row builds at the caps (now 0.016 s), warning text
+    contrast (2:1 → 4.6:1), same-name guests, and refusals shown on every bill screen.
+  - 31 mutations of the sync layer are all caught.
+- **Android review:**
+  - Blocker, fixed: Save Bill tapped twice made two bills. iOS had the same hole, fixed in 7e3e7e0a.
+  - Also fixed:
+    - closed screens clearing refusals unseen;
+    - TalkBack reading a row twice;
+    - the unclaimed bar not drawn;
+    - cached bills not shown offline;
+    - a slow editor at 300 lines (~300 ms → ~10 ms a keystroke).
+- **Test-runner freeze (Android, all milestones):** `:app` tests could freeze the JVM for hours.
+  - The cause: macOS's `tmpfile()` changes the signal mask of every thread. Robolectric's SQLite calls it,
+    so two concurrent Room queries left the JVM with SIGSEGV blocked.
+  - A test-only shadow now serialises those calls (354a4e66).
+- **Gate:** see below.
+
 ### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
   every list outside a tree are proven unchanged.
@@ -327,6 +378,12 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   their own simulator (iPhone 17 Pro), agents' UI tests another (Pro Max), and unit tests the iPhone 17.
 - **CPU load:** three xcodebuilds at once pushed the 8-core Mac's load average to 250–666. After that I
   ran at most one iOS build and one Gradle build at a time where I could.
+- **Frozen test JVMs (M7, fixed):** `:app` test workers froze at 100% CPU for hours and ignored SIGTERM.
+  The cause is the macOS `tmpfile()` and signal-mask problem fixed in 354a4e66 (see M7). The owner allowed
+  killing hung processes, and `Bash(kill *)` is now allowed in their user settings.
+- **Load-sensitive test:** `link-handler` "a flood of one-byte chunks is refused by wire size, quickly"
+  answers `timeout` instead of `too_large` when the backend suite runs alongside the iOS and Android gates
+  (744 s instead of ~100 s). It passes on its own, so the gates now run the backend after the others.
 - **Hung test worker:** an `:app` test worker JVM hung at start-up (0% CPU, 10 MB resident, couldn't
   attach), as it had once in the earlier build loop. It was my own gate's worker, so I stopped it and
   reran `:app`.
@@ -358,7 +415,29 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   could stamp both from the writer's profile on the server.
 - **M7:** keeping an anonymised "Former member" share on other people's bills after an account is
   deleted, so their totals stay right. Is that acceptable under UK GDPR?
+- **M7 → M8 inputs (decided in the M8 design):**
+  - A bill's total can reach 4×10⁹ minor units (lines plus extras), but a settlement is capped at 10⁹.
+  - A settlement's currency isn't tied to its bill's.
+  - Either party can delete the other's settlement record.
+  - The owner can record any amount between two made-up guest names.
+- **M7:** a viewer whose place is the payer manages that bill (design §1.1). The access table now says
+  so; restricting it to editors would need a change on all three tiers.
 
 ## Owner steps (§10, plus the ones found along the way)
 - **CloudKit:** before the iOS build ships, deploy the CloudKit schema to Production. It gains new
   optional fields on `CD_ListItem` (`CD_link`, `CD_crossedOutAt`, `CD_crossedOutBy`, …).
+  M7 adds five record types for personal bills: `CD_Bill`, `CD_BillLine`, `CD_BillParticipant`,
+  `CD_BillClaim` and `CD_BillSettlement`.
+- **M7 rollout order** (supabase/ROLLOUT.md has the detail):
+  1. Apply `20261107160000_bills.sql`.
+  2. Deploy `parse-receipt` and `list-notify`.
+  3. Ship the app builds.
+
+  Why this order: against an older parse-receipt, a bill scan is read as a grocery scan and uses up one of
+  the month's scans. Older app builds are unaffected by the migration.
+- **M7 smoke checks on staging:**
+  - two-connection races: a close against a line, claim or join, and two people claiming the last unit;
+  - realtime delivery of the five bill tables on a trip's channel;
+  - the bill alert arriving once on both platforms.
+- **Store listings:** bill photos go to Anthropic for reading, as receipt photos already do. Check that the
+  Play Data Safety and App Privacy entries cover bills.
