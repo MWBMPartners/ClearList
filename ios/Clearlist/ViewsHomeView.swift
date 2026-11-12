@@ -1424,7 +1424,7 @@ struct HomeView: View {
     /// (including one inserted but not yet saved, like a just-started list).
     static func requestedList(_ id: String, in context: ModelContext) -> ClearList? {
         guard let id = UUID(uuidString: id) else { return nil }
-        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false })
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false && $0.parentListID == nil })
         return (try? context.fetch(descriptor))?.first { $0.isVisibleToCurrentAccount }
     }
 

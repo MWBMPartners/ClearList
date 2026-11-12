@@ -428,7 +428,7 @@ struct ContentView: View {
     private func updateListCompletionDates() {
         let descriptor = FetchDescriptor<ClearList>(
             predicate: #Predicate<ClearList> {
-                $0.isArchived == false && $0.isPermanent == false && $0.isTemplate == false
+                $0.isArchived == false && $0.parentListID == nil && $0.isPermanent == false && $0.isTemplate == false
             }
         )
         guard let activeLists = try? modelContext.fetch(descriptor) else { return }

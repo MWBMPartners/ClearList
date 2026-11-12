@@ -53,12 +53,26 @@ enum TripPlanEdits {
         TimedPlan(id: item.id.uuidString, name: item.name, start: item.startAt, end: item.planEnd, crossedOut: item.isCrossedOut)
     }
 
+    /// `notes` without its first "📍 query" line (the add bar's placeholder note), so the person's own lines stay.
+    /// With `query`, only that exact line goes. Empty notes read as nil.
+    static func removingPlaceLine(from notes: String?, query: String? = nil) -> String? {
+        guard let notes else { return nil }
+        var lines = notes.components(separatedBy: "\n")
+        if let first = lines.first, first.hasPrefix("📍 "), query.map({ first == "📍 \($0)" }) ?? true {
+            lines.removeFirst()
+        }
+        let rest = lines.joined(separator: "\n")
+        return rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : rest
+    }
+
     // MARK: Writing
 
-    /// Writes the slots' sort order and times to the day's items, only where they differ.
-    private static func write(_ slots: [PlanSlot], to items: [ListItem]) {
+    /// Writes the sort order and times of the slots in `changed` (the pure rules' `Result.changed`) to the day's
+    /// items, only where they differ. Untouched plans keep their stored times, sub-second parts included.
+    static func write(_ slots: [PlanSlot], changed: [String], to items: [ListItem]) {
         let byID = Dictionary(items.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
-        for slot in slots {
+        let changedIDs = Set(changed)
+        for slot in slots where changedIDs.contains(slot.id) {
             guard let item = byID[slot.id] else { continue }
             if item.sortOrder != slot.sortOrder { item.sortOrder = slot.sortOrder }
             let start = slot.start.map { Date(timeIntervalSince1970: TimeInterval($0)) }
@@ -75,7 +89,7 @@ enum TripPlanEdits {
                        enabled: Bool = ShiftLaterPlans.isOn) -> String? {
         let items = plans(of: stop).filter { $0.dayDate == day }
         let result = Reflow.apply(day: items.map(slot), changed: changed.id.uuidString, before: before, enabled: enabled, zone: zone)
-        write(result.slots, to: items)
+        write(result.slots, changed: result.changed, to: items)
         stop.markAsUpdated()
         return result.stoppedAt
     }
@@ -83,7 +97,9 @@ enum TripPlanEdits {
     /// Normalises the order of a day (after something left it).
     static func normalize(day: String, in stop: ClearList) {
         let items = plans(of: stop).filter { $0.dayDate == day }
-        write(DayOrder.normalize(items.map(slot)), to: items)
+        let before = items.map(slot)
+        let after = DayOrder.normalize(before)
+        write(after, changed: Reflow.changedIDs(before, after), to: items)
     }
 
     /// §7.3: the plan takes `index` among the day's plans.
@@ -91,8 +107,20 @@ enum TripPlanEdits {
                         enabled: Bool = ShiftLaterPlans.isOn) {
         let items = plans(of: stop).filter { $0.dayDate == day }
         let result = Reflow.reorder(day: items.map(slot), moving: plan.id.uuidString, to: index, enabled: enabled, zone: zone)
-        write(result.slots, to: items)
+        write(result.slots, changed: result.changed, to: items)
         stop.markAsUpdated()
+    }
+
+    /// Move Earlier / Move Later: the plan takes the place `delta` (±1) away among its day's plans. False when it
+    /// has no day or is already at that end.
+    @discardableResult
+    static func shift(_ plan: ListItem, by delta: Int, in stop: ClearList, zone: TimeZone,
+                      enabled: Bool = ShiftLaterPlans.isOn) -> Bool {
+        guard let day = plan.dayDate else { return false }
+        let plans = plans(of: stop, on: day)
+        guard let index = plans.firstIndex(where: { $0.id == plan.id }), plans.indices.contains(index + delta) else { return false }
+        reorder(day: day, in: stop, moving: plan, to: index + delta, zone: zone, enabled: enabled)
+        return true
     }
 
     /// §7.2: moves a plan of `stop` to `day` (nil: Ideas), keeping its time of day. The source day only normalises.
@@ -153,6 +181,40 @@ enum TripPlanEdits {
         }
         SharedListSyncEngine.shared.itemAdded(item, in: stop)
         return item
+    }
+
+    // MARK: Changing a stop's zone
+
+    /// The sub-stops whose zone follows `node`'s: each has no zone of its own, and neither has any stop between it
+    /// and `node` (a Paris stop under London keeps Paris time, and so do its sub-stops).
+    static func inheritingDescendants(of node: ClearList, in lists: [ClearList]) -> [ClearList] {
+        let byID = TripTree.index(lists)
+        return TripTree.descendants(of: node.id, in: lists).filter { child in
+            var current: ClearList? = child
+            for _ in 0..<TripLayout.maxDepth {
+                guard let list = current, list.id != node.id else { return true }
+                if TripTree.ownZone(of: list) != nil { return false }
+                current = list.parentListID.flatMap { byID[$0] }
+            }
+            return false
+        }
+    }
+
+    /// Keeps wall-clock times when `node`'s zone changes from `old` to `new`: the plans of the stop, and the plans
+    /// and dates of the sub-stops that inherit its zone. The stop's own range was just stored in the new zone.
+    static func rezone(_ node: ClearList, in lists: [ClearList], from old: TimeZone, to new: TimeZone) {
+        for list in [node] + inheritingDescendants(of: node, in: lists) {
+            if list.id != node.id {
+                if let start = list.eventDate, let moved = TripTime.rezone(start, from: old, to: new) { list.eventDate = moved }
+                if let end = list.eventEndDate, let moved = TripTime.rezone(end, from: old, to: new) { list.eventEndDate = moved }
+                list.markAsUpdated()
+            }
+            for item in list.items {
+                guard let start = item.startAt, let moved = TripTime.rezone(start, from: old, to: new) else { continue }
+                if let end = item.endAt { item.endAt = moved.addingTimeInterval(end.timeIntervalSince(start)) }
+                item.startAt = moved
+            }
+        }
     }
 
     // MARK: Shrinking a range (§7.4)

@@ -17,7 +17,7 @@ struct AddToTripSheet: View {
     @Query(filter: #Predicate<ClearList> { $0.layout == "itinerary" }, sort: \ClearList.name) private var itineraries: [ClearList]
 
     private var roots: [ClearList] {
-        TripTree.uniqueLists(itineraries.filter { !$0.isDeleted && $0.parentListID == nil && $0.id != list.id && $0.isVisibleToCurrentAccount })
+        TripTree.uniqueLists(itineraries.filter { !$0.isDeleted && !$0.isArchived && $0.parentListID == nil && $0.id != list.id && $0.isVisibleToCurrentAccount })
     }
 
     var body: some View {

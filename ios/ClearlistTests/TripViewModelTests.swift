@@ -250,4 +250,104 @@ private func at(_ day: String, _ minute: Int, _ zone: TimeZone = london) -> Date
         // Growing moves nothing.
         #expect(TripPlanEdits.shrink(stop, oldDays: days, newDays: days + ["2026-06-05"], oldStart: oldStart, oldEnd: oldEnd) == nil)
     }
+
+    // MARK: Review 2 fixes
+
+    @Test func theLateLookupNeverOverwritesThePersonsOwnPick() throws {
+        let (context, stop) = try makeStop()
+        let plan = TripPlanEdits.addPlan(PlanTextParser.parse("Lunch @ Dishoom", locale: gb)!, day: nil, to: stop, days: days,
+                                         zone: london, in: context)!
+        let mine = Place(name: "Dishoom Covent Garden", latitude: 51.5, longitude: -0.12)
+        plan.place = mine
+        plan.notes = nil
+        TripAddPlan.applyLateLookup(Place(name: "Dishoom Shoreditch", latitude: 51.52, longitude: -0.08), query: "Dishoom", to: plan)
+        #expect(plan.place == mine, "a place picked meanwhile stays")
+        let other = TripPlanEdits.addPlan(PlanTextParser.parse("Tea @ Fortnum", locale: gb)!, day: nil, to: stop, days: days,
+                                          zone: london, in: context)!
+        TripAddPlan.applyLateLookup(Place(name: "Fortnum & Mason", latitude: 51.5, longitude: -0.14), query: "Fortnum", to: other)
+        #expect(other.place?.name == "Fortnum & Mason" && other.notes == nil)
+    }
+
+    @Test func aDraggedPlansPayloadIsNotAPlanName() throws {
+        let (context, stop) = try makeStop()
+        #expect(!TripAddPlan.submit(PlanDrag.payload(UUID()), day: nil, stop: stop, days: days, zone: london, context: context))
+        #expect(TripPlanEdits.plans(of: stop).isEmpty)
+    }
+
+    @Test func onlyThePinLineGoesWhenAPlaceArrives() {
+        #expect(TripPlanEdits.removingPlaceLine(from: "📍 Dishoom") == nil)
+        #expect(TripPlanEdits.removingPlaceLine(from: "📍 Dishoom\nBook a table") == "Book a table")
+        #expect(TripPlanEdits.removingPlaceLine(from: "Book a table") == "Book a table")
+        #expect(TripPlanEdits.removingPlaceLine(from: "📍 Dishoom\nmine", query: "Other") == "📍 Dishoom\nmine")
+        #expect(TripPlanEdits.removingPlaceLine(from: nil) == nil)
+    }
+
+    @Test func rezoningFollowsOnlyTheSubStopsThatInheritTheZone() throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let context = ModelContext(container)
+        let root = ClearList(name: "Tour", emoji: "🧭")
+        root.layout = TripLayout.itinerary
+        context.insert(root)
+        let paris = Place(name: "Paris", latitude: 48.85, longitude: 2.35, timeZoneID: "Europe/Paris")
+        var lists = [root]
+        let inherits = TripTreeEdits.addStop(named: "Day trip", place: nil, firstDay: "2026-06-01", lastDay: "2026-06-02", under: root,
+                                             lists: lists, in: context)!
+        lists.append(inherits)
+        let own = TripTreeEdits.addStop(named: "Paris", place: paris, firstDay: "2026-06-03", lastDay: "2026-06-04", under: root,
+                                        lists: lists, in: context)!
+        lists.append(own)
+        let grandchild = TripTreeEdits.addStop(named: "Louvre", place: nil, firstDay: "2026-06-03", lastDay: "2026-06-03", under: own,
+                                               lists: lists, in: context)!
+        lists.append(grandchild)
+        #expect(TripPlanEdits.inheritingDescendants(of: root, in: lists).map(\.id) == [inherits.id])
+        func plan(_ list: ClearList, _ day: String, zone: TimeZone) -> ListItem {
+            let item = TripPlanEdits.addPlan(PlanDraft(name: "P", startMinute: 600), day: day, to: list, days: [day], zone: zone, in: context)!
+            return item
+        }
+        let parisZone = TimeZone(identifier: "Europe/Paris")!
+        let a = plan(inherits, "2026-06-01", zone: london)
+        let b = plan(own, "2026-06-03", zone: parisZone)
+        let c = plan(grandchild, "2026-06-03", zone: parisZone)
+        let aStart = a.startAt, bStart = b.startAt, cStart = c.startAt
+        let tokyoZone = TimeZone(identifier: "Asia/Tokyo")!
+        TripPlanEdits.rezone(root, in: lists, from: london, to: tokyoZone)
+        #expect(a.startAt == at("2026-06-01", 600, tokyoZone), "an inheriting sub-stop keeps its wall-clock time")
+        #expect(b.startAt == bStart && c.startAt == cStart, "a stop with its own zone, and what is under it, stay put")
+        #expect(a.startAt != aStart)
+    }
+
+    @Test func moveEarlierAndLaterStepOneAmongTheDaysPlans() throws {
+        let (context, stop) = try makeStop()
+        let day = "2026-06-02"
+        let plans = ["A", "B", "C"].enumerated().map { index, name in
+            TripPlanEdits.addPlan(PlanDraft(name: name, startMinute: 600 + index * 60, durationMinutes: 60), day: day, to: stop,
+                                  days: days, zone: london, in: context)!
+        }
+        #expect(!TripPlanEdits.shift(plans[0], by: -1, in: stop, zone: london, enabled: true), "the first can't go earlier")
+        #expect(TripPlanEdits.shift(plans[0], by: 1, in: stop, zone: london, enabled: true))
+        #expect(TripPlanEdits.plans(of: stop, on: day).map(\.name) == ["B", "A", "C"])
+        #expect(TripPlanEdits.shift(plans[2], by: -1, in: stop, zone: london, enabled: true))
+        #expect(TripPlanEdits.plans(of: stop, on: day).map(\.name) == ["B", "C", "A"])
+        #expect(!TripPlanEdits.shift(plans[0], by: 1, in: stop, zone: london, enabled: true), "the last can't go later")
+        let idea = TripPlanEdits.addPlan(PlanDraft(name: "Idea"), day: nil, to: stop, days: days, zone: london, in: context)!
+        #expect(!TripPlanEdits.shift(idea, by: 1, in: stop, zone: london), "Ideas have no order to step in")
+    }
+
+    @Test func writingTouchesOnlyTheChangedSlots() throws {
+        let (context, stop) = try makeStop()
+        let day = "2026-06-02"
+        let a = TripPlanEdits.addPlan(PlanDraft(name: "A", startMinute: 600, durationMinutes: 60), day: day, to: stop, days: days,
+                                      zone: london, in: context)!
+        let b = TripPlanEdits.addPlan(PlanDraft(name: "B", startMinute: 720, durationMinutes: 60), day: day, to: stop, days: days,
+                                      zone: london, in: context)!
+        // A start with a sub-second part (older data) must survive a write that doesn't name it.
+        let fractional = at(day, 600).addingTimeInterval(0.4)
+        a.startAt = fractional
+        var slots = [a, b].map(TripPlanEdits.slot)
+        slots[1].start = (slots[1].start ?? 0) + 3600
+        TripPlanEdits.write(slots, changed: [b.id.uuidString], to: [a, b])
+        #expect(a.startAt == fractional, "an unchanged plan isn't rewritten (nor truncated to whole seconds)")
+        #expect(b.startAt == at(day, 780))
+    }
 }

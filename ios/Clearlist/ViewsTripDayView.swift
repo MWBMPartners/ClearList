@@ -72,8 +72,9 @@ private struct TripDayContent: View {
                     DayQuickAddBar(stop: stop, day: current, days: days, zone: zone, accentHex: stop.accentColorHex)
                 }
             }
-            .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent) }
+            .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
             .onAppear { if day.isEmpty { day = initialDay } }
+            .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
             .background(Theme.current.canvas.ignoresSafeArea())
     }
 
@@ -183,7 +184,7 @@ private struct DayPage: View {
                             .tint(.orange)
                     }
                 }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     if access.canEdit {
                         Button { ops.toggleCheck(item) } label: {
                             Label(item.isChecked ? "Not Done" : "Done",
@@ -228,16 +229,16 @@ struct PlanRailRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let start = item.startAt {
                     Text(TripText.time(start, zone: zone))
-                        .font(.app(size: 15, weight: .semibold))
+                        .appFont(size: 15, weight: .semibold)
                         .monospacedDigit()
                     if let end = item.planEnd, end != start {
                         Text(TripText.time(end, zone: zone))
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                     if let mine = TripText.yourTime(start, stopZone: zone, deviceZone: .current) {
-                        Text(mine).font(.app(size: 11)).foregroundStyle(theme.textTertiary)
+                        Text(mine).appFont(size: 11).foregroundStyle(theme.textTertiary)
                     }
                 }
             }
@@ -262,7 +263,7 @@ struct PlanRailRow: View {
                 PlanCard(item: item, zone: zone, accent: accent, access: access, actions: actions, tapGate: tapGate)
                 if let overlap {
                     Text(overlap)
-                        .font(.app(size: 12, weight: .medium))
+                        .appFont(size: 12, weight: .medium)
                         .foregroundStyle(.orange)
                         .padding(.leading, 6)
                         .accessibilityIdentifier("plan-overlap-\(item.id.uuidString.lowercased())")
@@ -284,7 +285,7 @@ struct FreeTimeRow: View {
             Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 2, height: 24)
                 .frame(width: 10)
             Text("\(TripText.duration(minutes: minutes)) free")
-                .font(.app(size: 13))
+                .appFont(size: 13)
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -304,8 +305,8 @@ struct NowNextBanner: View {
             let next = result.next.flatMap { TripNowNext.nextLine($0, zone: zone) }
             if now != nil || next != nil {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let now { Text(now).font(.app(size: 15, weight: .semibold)) }
-                    if let next { Text(next).font(.app(size: 15)).foregroundStyle(now == nil ? Color.primary : Color.secondary) }
+                    if let now { Text(now).appFont(size: 15, weight: .semibold) }
+                    if let next { Text(next).appFont(size: 15).foregroundStyle(now == nil ? Color.primary : Color.secondary) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
@@ -336,7 +337,7 @@ struct DayQuickAddBar: View {
         PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, onSubmit: submit) {
             Button { showTime = true } label: {
                 Text(minute.map(timeText) ?? "Any time")
-                    .font(.app(size: 14, weight: .medium))
+                    .appFont(size: 14, weight: .medium)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
             }

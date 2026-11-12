@@ -16,7 +16,9 @@ enum TripAddPlan {
     @discardableResult
     static func submit(_ text: String, day: String?, fallbackMinute: Int? = nil, stop: ClearList, days: [String], zone: TimeZone,
                        context: ModelContext) -> Bool {
-        guard let draft = PlanTextParser.parse(text, locale: .current),
+        // A dragged plan's payload isn't a plan name.
+        guard PlanDrag.plan(in: text.trimmingCharacters(in: .whitespacesAndNewlines)) == nil,
+              let draft = PlanTextParser.parse(text, locale: .current),
               let item = TripPlanEdits.addPlan(draft, fallbackMinute: fallbackMinute, day: day, to: stop, days: days, zone: zone,
                                                in: context) else { return false }
         #if canImport(UIKit)
@@ -27,11 +29,18 @@ enum TripAddPlan {
             Task { @MainActor in
                 guard let place = await PlanPlaceResolver.resolve(query, near: near),
                       ListViewSafety.isAvailable(item, in: context) else { return }
-                item.place = place
-                if item.notes == "📍 \(query)" { item.notes = nil }
+                applyLateLookup(place, query: query, to: item)
             }
         }
         return true
+    }
+
+    /// The late lookup's result lands only if the person hasn't picked a place meanwhile, and replaces only the
+    /// "📍 query" note line.
+    static func applyLateLookup(_ place: Place, query: String, to item: ListItem) {
+        guard item.place == nil else { return }
+        item.place = place
+        item.notes = TripPlanEdits.removingPlaceLine(from: item.notes, query: query)
     }
 }
 
@@ -50,12 +59,12 @@ struct PlanAddBar<Trailing: View>: View {
         let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 12 : 100, style: .continuous)
         HStack(spacing: 6) {
             Image(systemName: "plus")
-                .font(.app(size: 17, weight: .semibold))
+                .appFont(size: 17, weight: .semibold)
                 .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(accentHex))
                 .frame(width: 28)
                 .accessibilityHidden(true)
             TextField(placeholder, text: $text)
-                .font(.app(size: theme.style == .compact ? 15 : 16))
+                .appFont(size: theme.style == .compact ? 15 : 16)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(onSubmit)
@@ -128,13 +137,17 @@ struct StopAgendaView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedDay: String?
-    @State private var ideasAtTop = true
+    @State private var firstHeaderBelowTop = true
     @State private var text = ""
     @State private var detailItem: ListItem?
     @State private var openDay: DayRoute?
     @State private var dropTarget: String?
     @State private var tapGate = RowTapGate()
     @State private var scrollRequest: String?
+    @State private var selectionPinned = false
+
+    /// Ideas are at the top until the first day's header sticks; a chip tap leaves them at once.
+    private var ideasAtTop: Bool { firstHeaderBelowTop && !selectionPinned }
 
     private var days: [String] { TripTree.days(of: node, in: lists) }
     private var tripDays: [String] { TripTree.tripDays(rootID: node.treeRootID, in: lists) }
@@ -161,7 +174,7 @@ struct StopAgendaView: View {
                            onSubmit: submit) { EmptyView() }
             }
         }
-        .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent) }
+        .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
         .navigationDestination(item: $openDay) { route in
             TripDayView(stopID: route.stop, rootID: node.treeRootID, initialDay: route.day, readOnly: !access.canEdit)
         }
@@ -216,8 +229,9 @@ struct StopAgendaView: View {
                                   onOpen: { openDay = DayRoute(stop: node.id, day: day) }, onDrop: drop)
                         if day == days.first {
                             // Ideas are at the top until the first day's header reaches the top and sticks.
-                            header.id("day-\(day)")
-                                .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { ideasAtTop = $0 }
+                            header
+                                .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { firstHeaderBelowTop = $0 }
+                                .id("day-\(day)")
                         } else {
                             header.id("day-\(day)")
                         }
@@ -233,9 +247,12 @@ struct StopAgendaView: View {
         .coordinateSpace(name: "agenda")
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
             let visibleDays = ids.compactMap { $0.hasPrefix("day-") ? String($0.dropFirst(4)) : nil }.sorted()
-            if let first = visibleDays.first { selectedDay = first }
+            // A chip tap's selection stands until the person scrolls the agenda themselves.
+            if !selectionPinned, let first = visibleDays.first { selectedDay = first }
         }
         .scrollIndicators(.hidden)
+        .onScrollPhaseChange { _, phase in if phase == .interacting { selectionPinned = false } }
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in selectionPinned = false })
         .onChange(of: scrollRequest) { _, id in
             guard let id else { return }
             if reduceMotion { proxy.scrollTo(id, anchor: .top) } else { withAnimation { proxy.scrollTo(id, anchor: .top) } }
@@ -258,8 +275,8 @@ struct StopAgendaView: View {
     private func ideasHeader(count: Int) -> some View {
         let theme = Theme.current
         return HStack {
-            Text("Ideas").font(.app(size: 15, weight: .semibold))
-            Text("\(count)").font(.app(size: 15)).foregroundStyle(.secondary)
+            Text("Ideas").appFont(size: 15, weight: .semibold)
+            Text("\(count)").appFont(size: 15).foregroundStyle(.secondary)
             Spacer()
         }
         .padding(.horizontal, 16)
@@ -317,7 +334,7 @@ struct StopAgendaView: View {
 
     private func select(_ day: String, _ proxy: ScrollViewProxy) {
         selectedDay = day
-        ideasAtTop = false
+        selectionPinned = true
         scrollRequest = "day-\(day)"
     }
 
@@ -407,7 +424,7 @@ struct DayChip: View {
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
             if let symbol {
                 Image(systemName: symbol)
-                    .symbolRenderingMode(.multicolor)
+                    .weatherGlyph()
                     .font(.app(size: symbolSize))
             } else {
                 Color.clear.frame(width: 1, height: symbolSize)
@@ -458,7 +475,7 @@ struct DayHeader: View {
             Spacer(minLength: 0)
             Button(action: onOpen) {
                 Image(systemName: "chevron.right.circle")
-                    .font(.app(size: 22))
+                    .appFont(size: 22)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -475,17 +492,17 @@ struct DayHeader: View {
     }
 
     private var title: some View {
-        Text(TripText.dayTitle(number: number, day: day)).font(.app(size: 15, weight: .semibold))
+        Text(TripText.dayTitle(number: number, day: day)).appFont(size: 15, weight: .semibold)
     }
 
     @ViewBuilder private var weatherText: some View {
         if let weather {
             HStack(spacing: 3) {
                 Text("·")
-                Image(systemName: weather.symbol).symbolRenderingMode(.multicolor)
+                Image(systemName: weather.symbol).weatherGlyph()
                 Text(weather.high).monospacedDigit()
             }
-            .font(.app(size: 15))
+            .appFont(size: 15)
             .foregroundStyle(.secondary)
         }
     }

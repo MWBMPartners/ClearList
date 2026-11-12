@@ -37,7 +37,7 @@ struct TripOverviewView: View {
                 if access.showsAddStop, !reordering, TripTree.canAddChild(to: node, in: lists) {
                     Button { actions.addStop(node) } label: {
                         Label("Add Stop", systemImage: "plus.circle.fill")
-                            .font(.app(size: 17, weight: .semibold))
+                            .appFont(size: 17, weight: .semibold)
                             .frame(minHeight: 44)
                     }
                     .tint(accent)
@@ -57,14 +57,15 @@ struct TripOverviewView: View {
         }
         .accessibilityIdentifier("trip-overview")
         .sheet(item: $detailItem) { item in
-            ItemDetailSheet(item: item, accentColor: accent)
+            ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit)
         }
     }
 
     // MARK: Timeline
 
     private func timelineRow(_ stop: ClearList, indent: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        let siblings = TripTree.children(of: stop.parentListID ?? node.id, in: lists)
+        return HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 0) {
                 Circle().fill(accent).frame(width: 10, height: 10).padding(.top, 20)
                 Rectangle().fill(accent.opacity(0.3)).frame(width: 2).frame(maxHeight: .infinity)
@@ -72,7 +73,7 @@ struct TripOverviewView: View {
             .frame(width: 10)
             .accessibilityHidden(true)
             StopCard(stop: stop, lists: lists, accent: accent, access: access, reordering: reordering,
-                     isFirst: stops.first?.id == stop.id, isLast: stops.last?.id == stop.id, actions: actions) { up in
+                     isFirst: siblings.first?.id == stop.id, isLast: siblings.last?.id == stop.id, actions: actions) { up in
                 TripTreeEdits.move(stop, up: up, in: lists)
                 try? modelContext.save()
             }
@@ -89,7 +90,7 @@ struct TripOverviewView: View {
         if !plans.isEmpty {
             let ops = TripPlanOps(context: modelContext, stop: node, lists: lists)
             Text("Not in a Stop")
-                .font(.app(size: 15, weight: .semibold))
+                .appFont(size: 15, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .padding(.top, 20)
                 .padding(.bottom, 6)
@@ -124,12 +125,12 @@ struct TripHeader: View {
         let phase = TripCountdown.phase(target: target, days: tripDays, today: TripTime.localDate(Date(), zone: zone), now: Date())
         VStack(alignment: .leading, spacing: 8) {
             Text(node.name)
-                .font(.app(size: 28, weight: .bold))
+                .appFont(size: 28, weight: .bold)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let first {
                 Text(TripText.dayRange(first: first, last: tripDays.last))
-                    .font(.app(size: 15))
+                    .appFont(size: 15)
                     .foregroundStyle(.secondary)
             }
             switch phase {
@@ -137,14 +138,14 @@ struct TripHeader: View {
                 VStack(alignment: .leading, spacing: 4) {
                     FlipClockView(date: date, accentHex: node.accentColorHex)
                     Text("until the trip")
-                        .font(.app(size: 13))
+                        .appFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trip-countdown")
             case .during(let day, let total):
                 Text("Day \(day) of \(total)")
-                    .font(.app(size: 17, weight: .semibold))
+                    .appFont(size: 17, weight: .semibold)
                     .accessibilityIdentifier("trip-progress")
             case .after:
                 EmptyView()
@@ -210,10 +211,10 @@ struct StopCard: View {
                     VStack {
                         Button { move(true) } label: { Image(systemName: "arrow.up").frame(width: 44, height: 44) }
                             .disabled(isFirst)
-                            .accessibilityLabel("Move Up")
+                            .accessibilityLabel("Move \(stop.name) Up")
                         Button { move(false) } label: { Image(systemName: "arrow.down").frame(width: 44, height: 44) }
                             .disabled(isLast)
-                            .accessibilityLabel("Move Down")
+                            .accessibilityLabel("Move \(stop.name) Down")
                     }
                 }
                 .accessibilityIdentifier("stop-card-\(uuid)")
@@ -236,15 +237,15 @@ struct StopCard: View {
         let dates = datesText
         return VStack(alignment: .leading, spacing: 4) {
             Text(stop.name)
-                .font(.app(size: 17, weight: .semibold))
+                .appFont(size: 17, weight: .semibold)
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.leading)
             if typeSize.isAccessibilitySize {
-                if let dates { Text(dates).font(.app(size: 15)).foregroundStyle(.secondary) }
+                if let dates { Text(dates).appFont(size: 15).foregroundStyle(.secondary) }
                 weatherRow(weather)
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    if let dates { Text(dates).font(.app(size: 15)).foregroundStyle(.secondary) }
+                    if let dates { Text(dates).appFont(size: 15).foregroundStyle(.secondary) }
                     Spacer(minLength: 8)
                     weatherRow(weather)
                 }
@@ -253,7 +254,7 @@ struct StopCard: View {
                 Text(TripText.planCount(planCount))
                 if subStops > 0 { Text("·"); Text(TripText.stopCount(subStops)) }
             }
-            .font(.app(size: 13))
+            .appFont(size: 13)
             .foregroundStyle(.secondary)
         }
         .task(id: request?.cacheKey) {
@@ -279,10 +280,10 @@ struct StopCard: View {
                 ForEach(weather) { day in
                     HStack(spacing: 2) {
                         Image(systemName: WeatherConditions.symbol(day.condition))
-                            .symbolRenderingMode(.multicolor)
-                            .font(.app(size: 14))
+                            .weatherGlyph()
+                            .appFont(size: 14)
                         Text(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit))
-                            .font(.app(size: 12, weight: .medium))
+                            .appFont(size: 12, weight: .medium)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }

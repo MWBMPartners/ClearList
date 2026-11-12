@@ -42,8 +42,6 @@ struct TripRootView: View {
     let rootID: UUID
     var readOnly = false
 
-    @Environment(\.modelContext) private var modelContext
-
     var body: some View {
         TripNodeView(nodeID: rootID, rootID: rootID, readOnly: readOnly)
             .navigationDestination(for: TripRoute.self) { route in
@@ -52,12 +50,19 @@ struct TripRootView: View {
                 case .day(let stop, let day): TripDayView(stopID: stop, rootID: rootID, initialDay: day, readOnly: readOnly)
                 }
             }
-            .task {
-                guard !readOnly, let root = try? modelContext.fetch(FetchDescriptor<ClearList>(
-                    predicate: #Predicate { $0.id == rootID })).first else { return }
-                SharedListSyncEngine.shared.subscribe(to: root)
-            }
-            .onDisappear { if !readOnly { SharedListSyncEngine.shared.unsubscribe(from: rootID) } }
+    }
+}
+
+/// Each trip screen holds the trip's realtime channel while it is on screen (the engine counts the holders per
+/// root), so pushing a stop or a Day screen over another never leaves the trip unsubscribed.
+struct TripChannelSubscription: ViewModifier {
+    let node: ClearList
+    let readOnly: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if !readOnly { SharedListSyncEngine.shared.subscribe(to: node) } }
+            .onDisappear { if !readOnly { SharedListSyncEngine.shared.unsubscribe(from: node.id) } }
     }
 }
 
@@ -95,6 +100,12 @@ struct TripPlanOps {
         withAnimation { TripPlanEdits.move(item, toDay: day, in: stop, zone: zone) }
     }
 
+    func shift(_ item: ListItem, by delta: Int) {
+        guard ListViewSafety.isAvailable(item, in: context) else { return }
+        withAnimation { TripPlanEdits.shift(item, by: delta, in: stop, zone: zone) }
+        try? context.save()
+    }
+
     func moveToStop(_ item: ListItem, _ target: ClearList) {
         guard ListViewSafety.isAvailable(item, in: context), target.id != stop.id else { return }
         let targetDays = TripTree.days(of: target, in: lists)
@@ -120,6 +131,8 @@ struct TripPlanOps {
 
     func actions(for item: ListItem, days: [String], open: @escaping () -> Void) -> PlanActions {
         let others = TripTree.tree(rootID: stop.treeRootID, in: lists).filter { $0.id != stop.id && $0.isStop }
+        let sameDay = item.dayDate.map { TripPlanEdits.plans(of: stop, on: $0) } ?? []
+        let index = sameDay.firstIndex { $0.id == item.id }
         return PlanActions(
             open: open,
             toggleCheck: { toggleCheck(item) },
@@ -129,7 +142,9 @@ struct TripPlanOps {
             moveToStop: { moveToStop(item, $0) },
             delete: { delete(item) },
             days: days,
-            stops: others)
+            stops: others,
+            moveEarlier: index.flatMap { $0 > 0 ? { shift(item, by: -1) } : nil },
+            moveLater: index.flatMap { $0 < sameDay.count - 1 ? { shift(item, by: 1) } : nil })
     }
 }
 
@@ -219,6 +234,7 @@ private struct TripNodeContent: View {
             }
         }
         .background(Theme.current.canvas.ignoresSafeArea())
+        .modifier(TripChannelSubscription(node: node, readOnly: readOnly))
         .toolbar { toolbar }
         .overlay(alignment: .bottom) {
             if let undo {
@@ -308,11 +324,13 @@ private struct TripNodeContent: View {
 
     private var moreMenu: some View {
         Menu {
-            if access.canShape {
+            if access.canEdit {
                 Button { sheet = .editStop(node.id) } label: {
                     Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
                 }
                 .accessibilityIdentifier("trip-details")
+            }
+            if access.canShape {
                 if TripTree.canAddChild(to: node, in: lists) {
                     Button { sheet = .addStop(parent: node.id) } label: { Label("Add Stop", systemImage: "plus") }
                 }
@@ -414,13 +432,13 @@ struct TripUndoToast: View {
     var body: some View {
         HStack {
             Text(message)
-                .font(.app(size: 14))
+                .appFont(size: 14)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .accessibilityIdentifier("trip-undo-message")
             Spacer()
             Button("Undo", action: onUndo)
-                .font(.app(size: 14, weight: .semibold))
+                .appFont(size: 14, weight: .semibold)
                 .foregroundStyle(.blue)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("trip-undo")

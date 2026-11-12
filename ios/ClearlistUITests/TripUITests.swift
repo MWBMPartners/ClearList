@@ -35,10 +35,19 @@ final class TripUITests: XCTestCase {
 
         element(app, "day-chip-\(day(2))").tap()
         XCTAssertTrue(waitUntil { self.element(app, "day-header-\(self.day(2))").isHittable }, "The chip scrolls to its day")
-        XCTAssertTrue(waitUntil { app.textFields["add-plan"].placeholderValue?.hasPrefix("Add a plan to ") == true },
-                      app.textFields["add-plan"].placeholderValue ?? "")
+        XCTAssertTrue(waitUntil { app.textFields["add-plan"].placeholderValue == self.addPlaceholder(2) },
+                      "The add bar targets the tapped day: \(app.textFields["add-plan"].placeholderValue ?? "")")
         XCTAssertTrue(element(app, "day-empty-\(day(2))").exists, "An empty day says so")
         capture("Stop agenda, third day", app: app)
+
+        // Scrolling the agenda by hand moves the selection and the add bar with it, exactly: back to the top, Ideas.
+        let agenda = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "13:00, 1 h, Lunch at Dishoom")).firstMatch
+        XCTAssertTrue(agenda.waitForExistence(timeout: 5))
+        let field = app.textFields["add-plan"]
+        for _ in 0..<6 where field.placeholderValue != "Add an idea…" { agenda.swipeDown() }
+        XCTAssertTrue(waitUntil { field.placeholderValue == "Add an idea…" }, "Scrolled to the top: \(field.placeholderValue ?? "")")
+        element(app, "day-chip-\(day(1))").tap()
+        XCTAssertTrue(waitUntil { field.placeholderValue == self.addPlaceholder(1) }, field.placeholderValue ?? "")
     }
 
     /// A header's open button pushes the Day screen; Next Day and a swipe move between days.
@@ -183,6 +192,18 @@ final class TripUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// The add bar's placeholder when day `offset` is selected ("Add a plan to 17 Nov…").
+    private func addPlaceholder(_ offset: Int) -> String {
+        let parts = day(offset).split(separator: "-").compactMap { Int($0) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))!
+        let formatter = DateFormatter()
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("dMMM")
+        return "Add a plan to \(formatter.string(from: date))…"
+    }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch

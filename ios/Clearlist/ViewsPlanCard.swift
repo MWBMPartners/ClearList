@@ -23,6 +23,9 @@ struct PlanActions {
     var days: [String]
     /// The other stops of the trip (for "Move to Stop…").
     var stops: [ClearList]
+    /// "Move Earlier" / "Move Later" within the plan's day; nil at the day's ends and for Ideas.
+    var moveEarlier: (() -> Void)?
+    var moveLater: (() -> Void)?
 }
 
 struct PlanCard: View {
@@ -78,6 +81,7 @@ struct PlanCard: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
+            .accessibilityHint(item.startAt.flatMap { TripText.yourTime($0, stopZone: zone, deviceZone: .current) } ?? "")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("plan-\(uuid)")
             .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
@@ -95,13 +99,13 @@ struct PlanCard: View {
             if let time = TripText.planTime(start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes,
                                             zone: zone) {
                 Text(time)
-                    .font(.app(size: 13, weight: .semibold))
+                    .appFont(size: 13, weight: .semibold)
                     .monospacedDigit()
                     .foregroundStyle(isIdea || item.isChecked ? theme.textTertiary : theme.textSecondary)
                     .opacity(fade)
             }
             Text(item.name)
-                .font(.app(size: 17))
+                .appFont(size: 17)
                 .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
                 .strikethrough(item.isChecked || item.isCrossedOut, color: item.isCrossedOut ? theme.text : theme.textSecondary)
                 .lineLimit(2)
@@ -109,7 +113,7 @@ struct PlanCard: View {
             if let details = TripText.planDetails(placeName: item.placeName, bookingRef: item.bookingRef,
                                                   costMinor: item.costMinor, currency: item.currency) {
                 Text(details)
-                    .font(.app(size: 13))
+                    .appFont(size: 13)
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(2)
                     .opacity(fade)
@@ -138,6 +142,8 @@ struct PlanCard: View {
                           systemImage: item.isCrossedOut ? "arrow.uturn.backward" : "strikethrough")
                 }
             }
+            if let earlier = actions.moveEarlier { Button(action: earlier) { Label("Move Earlier", systemImage: "arrow.up") } }
+            if let later = actions.moveLater { Button(action: later) { Label("Move Later", systemImage: "arrow.down") } }
             PlanMoveMenus(actions: actions, currentDay: item.dayDate)
             Divider()
             Button(role: .destructive) { actions.delete() } label: { Label("Delete", systemImage: "trash") }
@@ -185,7 +191,9 @@ private struct PlanAccessibilityActions: ViewModifier {
                 if canEdit {
                     Button(item.isChecked ? "Not done" : "Done") { actions.toggleCheck() }
                     if canCrossOut { Button(item.isCrossedOut ? "Restore" : "Cross Out") { actions.toggleCrossOut() } }
-                    ForEach(actions.days, id: \.self) { day in
+                    if let earlier = actions.moveEarlier { Button("Move Earlier", action: earlier) }
+                    if let later = actions.moveLater { Button("Move Later", action: later) }
+                    ForEach(actions.days.filter { $0 != item.dayDate }, id: \.self) { day in
                         Button("Move to \(TripText.headerDate(day))") { actions.moveToDay(day) }
                     }
                     if item.dayDate != nil { Button("Move to Ideas") { actions.moveToIdeas() } }

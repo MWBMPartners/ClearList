@@ -205,32 +205,11 @@ struct StopDetailsSheet: View {
             node.eventDate = nil
             node.eventEndDate = nil
         }
-        if oldZone.identifier != newZone.identifier { rezonePlans(of: node, from: oldZone, to: newZone) }
+        if oldZone.identifier != newZone.identifier { TripPlanEdits.rezone(node, in: lists, from: oldZone, to: newZone) }
         node.markAsUpdated()
         let newDays = TripTree.days(of: node, in: lists)
         let undo = TripPlanEdits.shrink(node, oldDays: oldDays, newDays: newDays, oldStart: oldStart, oldEnd: oldEnd)
         try? modelContext.save()
         return undo
-    }
-
-    /// Keeps wall-clock times when the zone changes: the stop's plans, and those of sub-stops that inherit its zone.
-    private func rezonePlans(of node: ClearList, from old: TimeZone, to new: TimeZone) {
-        var affected = [node]
-        for child in TripTree.descendants(of: node.id, in: lists) where child.effectivePlace?.timeZoneID == nil {
-            affected.append(child)
-        }
-        for list in affected {
-            // The stop's own range was just stored in the new zone; inheriting sub-stops keep their local dates.
-            if list.id != node.id {
-                if let start = list.eventDate, let moved = TripTime.rezone(start, from: old, to: new) { list.eventDate = moved }
-                if let end = list.eventEndDate, let moved = TripTime.rezone(end, from: old, to: new) { list.eventEndDate = moved }
-                list.markAsUpdated()
-            }
-            for item in list.items {
-                guard let start = item.startAt, let moved = TripTime.rezone(start, from: old, to: new) else { continue }
-                if let end = item.endAt { item.endAt = moved.addingTimeInterval(end.timeIntervalSince(start)) }
-                item.startAt = moved
-            }
-        }
     }
 }

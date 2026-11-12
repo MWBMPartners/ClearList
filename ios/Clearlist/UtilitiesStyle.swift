@@ -512,6 +512,46 @@ extension Font {
     }
 }
 
+/// `Font.app(size:)` that follows Dynamic Type: the size scales like `style` (picked from the size when not given).
+private struct ScaledAppFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design?
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design?, style: Font.TextStyle?) {
+        let style = style ?? Self.style(for: size)
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.weight = weight
+        self.design = design
+    }
+
+    static func style(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ..<12.5: .caption
+        case ..<14: .footnote
+        case ..<16: .subheadline
+        case ..<20: .body
+        case ..<26: .title3
+        default: .title
+        }
+    }
+
+    func body(content: Content) -> some View { content.font(.app(size: size, weight: weight, design: design)) }
+}
+
+extension View {
+    /// The current style's typeface at `size`, growing with Dynamic Type (use instead of `.font(.app(size:))`).
+    func appFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design? = nil,
+                 relativeTo style: Font.TextStyle? = nil) -> some View {
+        modifier(ScaledAppFont(size: size, weight: weight, design: design, style: style))
+    }
+
+    /// A multicolour weather symbol that stays readable on a white card: the cloud's white gets a thin shade.
+    func weatherGlyph() -> some View {
+        symbolRenderingMode(.multicolor).shadow(color: .black.opacity(0.4), radius: 0.8)
+    }
+}
+
 // MARK: - Styled screens
 
 extension View {

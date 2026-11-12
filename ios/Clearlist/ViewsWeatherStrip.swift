@@ -96,7 +96,7 @@ struct WeatherChip: View {
                     .font(.app(size: dayFont, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Image(systemName: WeatherConditions.symbol(day.condition))
-                    .symbolRenderingMode(.multicolor)
+                    .weatherGlyph()
                     .font(.app(size: symbolFont))
                     .frame(height: symbolFont * 1.3)
                 Text("\(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit)) / \(TemperatureText.degrees(day.lowC, fahrenheit: fahrenheit))")
@@ -248,7 +248,7 @@ struct WeatherDaySheet: View {
         Section {
             VStack(spacing: 6) {
                 Image(systemName: WeatherConditions.symbol(day.condition))
-                    .symbolRenderingMode(.multicolor)
+                    .weatherGlyph()
                     .font(.app(size: symbolFont))
                     .accessibilityHidden(true)
                 Text(WeatherConditions.name(day.condition))
@@ -279,7 +279,7 @@ struct WeatherDaySheet: View {
                         Text(WeatherText.hour(hour.time, in: zone))
                             .monospacedDigit()
                         Image(systemName: WeatherConditions.symbol(hour.condition, night: hour.night))
-                            .symbolRenderingMode(.multicolor)
+                            .weatherGlyph()
                         Spacer()
                         if WeatherText.showsRain(hour.precipChance) {
                             Text("\(hour.precipChance)%")

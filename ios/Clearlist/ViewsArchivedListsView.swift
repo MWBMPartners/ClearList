@@ -206,12 +206,8 @@ struct ArchivedListsView: View {
         // An orphaned stop (its trip isn't on this device) is restored as a list of its own (M5 design 3.3).
         if list.parentListID != nil {
             let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-            if !TripTreeEdits.moveOutOfTrip(list, lists: all) {
-                list.parentListID = nil
-                list.rootListID = nil
-                list.sortOrderInParent = nil
-                list.markAsUpdated()
-            }
+            // Refused (it has sub-stops, or isn't the owner's to reshape): leave it archived rather than strip it.
+            guard TripTreeEdits.moveOutOfTrip(list, lists: all) else { return }
         }
         list.restoreFromArchive()
         #if canImport(UIKit) && !os(watchOS)

@@ -16,7 +16,7 @@ struct StoreLocationsView: View {
     private var stores: [StoreLocation]
 
     @Query(
-        filter: #Predicate<ClearList> { $0.isArchived == false },
+        filter: #Predicate<ClearList> { $0.isArchived == false && $0.parentListID == nil },
         sort: \ClearList.updatedAt, order: .reverse
     ) private var storedLists: [ClearList]
     private var lists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount } }

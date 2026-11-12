@@ -18,6 +18,8 @@ struct ItemDetailSheet: View {
     /// Who it can go to; empty hides the row (personal lists nobody shares).
     var people: [AssignablePerson] = []
     var onAssign: (AssignablePerson?) -> Void = { _ in }
+    /// Shows the sheet read-only whatever the list's role says (a plan in an archived trip).
+    var forceReadOnly = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -35,7 +37,7 @@ struct ItemDetailSheet: View {
     #endif
 
     private var isReadOnly: Bool {
-        !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
+        forceReadOnly || !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
     }
 
     /// The item's emoji as it shows: one someone chose, else none (an emoji

@@ -90,7 +90,7 @@ private struct PlanDetailsFields: View {
     var body: some View {
         VStack(spacing: 0) {
             Text("Plan")
-                .font(.app(size: 13, weight: .semibold))
+                .appFont(size: 13, weight: .semibold)
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,7 +103,7 @@ private struct PlanDetailsFields: View {
                 placeRows
                 Divider()
                 HStack {
-                    Text("Booking reference").font(.app(size: 15)).foregroundStyle(.secondary)
+                    Text("Booking reference").appFont(size: 15).foregroundStyle(.secondary)
                     Spacer()
                     TextField("Optional", text: Binding(get: { item.bookingRef ?? "" }, set: { setBooking($0) }))
                         .multilineTextAlignment(.trailing)
@@ -120,7 +120,7 @@ private struct PlanDetailsFields: View {
         .navigationDestination(isPresented: $showPlaceSearch) {
             PlaceSearchView(initialQuery: item.placeName ?? notesQuery ?? "") { picked in
                 item.place = picked
-                if notesQuery != nil { item.notes = nil }
+                if notesQuery != nil { item.notes = TripPlanEdits.removingPlaceLine(from: item.notes) }
                 showPlaceSearch = false
             }
         }
@@ -131,7 +131,7 @@ private struct PlanDetailsFields: View {
 
     private var dayRow: some View {
         HStack {
-            Text("Day").font(.app(size: 15)).foregroundStyle(.secondary)
+            Text("Day").appFont(size: 15).foregroundStyle(.secondary)
             Spacer()
             Picker("Day", selection: Binding<String?>(get: { item.dayDate }, set: { setDay($0) })) {
                 Text("Ideas").tag(String?.none)
@@ -146,14 +146,14 @@ private struct PlanDetailsFields: View {
     private var timeRows: some View {
         HStack {
             Toggle("Time", isOn: Binding(get: { item.startAt != nil }, set: { setTimed($0) }))
-                .font(.app(size: 15))
+                .appFont(size: 15)
                 .accessibilityIdentifier("plan-time-toggle")
         }
         if let start = item.startAt {
             DatePicker("Starts", selection: Binding(get: { start }, set: { setStart($0) }), displayedComponents: .hourAndMinute)
                 .accessibilityIdentifier("plan-starts")
             HStack {
-                Text("Length").font(.app(size: 15)).foregroundStyle(.secondary)
+                Text("Length").appFont(size: 15).foregroundStyle(.secondary)
                 Spacer()
                 Picker("Length", selection: Binding(get: { length }, set: { setLength($0) })) {
                     ForEach(PlanLength.allCases) { Text($0.rawValue).tag($0) }
@@ -289,7 +289,7 @@ private struct PlanDetailsFields: View {
     private var costRows: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Cost").font(.app(size: 15)).foregroundStyle(.secondary)
+                Text("Cost").appFont(size: 15).foregroundStyle(.secondary)
                 Spacer()
                 TextField("0.00", text: $costText)
                     #if canImport(UIKit)
@@ -304,7 +304,7 @@ private struct PlanDetailsFields: View {
                 CurrencyPickerView(selection: $currency)
             } label: {
                 HStack {
-                    Text("Currency").font(.app(size: 15)).foregroundStyle(.secondary)
+                    Text("Currency").appFont(size: 15).foregroundStyle(.secondary)
                     Spacer()
                     Text(currency).foregroundStyle(.primary)
                 }
