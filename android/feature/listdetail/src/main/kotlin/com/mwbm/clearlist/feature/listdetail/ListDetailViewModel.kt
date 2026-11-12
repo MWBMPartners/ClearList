@@ -272,6 +272,7 @@ private data class Live(
     val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
     val weather: WeatherUi? = null,
     val placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    val canFindPlace: Boolean = false,
 )
 
 /**
@@ -441,10 +442,14 @@ public class ListDetailViewModel
                 )
             }.distinctUntilChanged()
 
-        /** A packing list with weather: its forecast items (iOS `PackingWeather.suggestions(for:)`), else null. */
+        /**
+         * A packing list with weather: its forecast items (iOS `PackingWeather.suggestions(for:)`), else null. Only once
+         * Apple's mark has loaded, the strip's own condition: forecast-based chips never appear while the strip is hidden.
+         */
         private val seasonalOverride: Flow<List<SuggestionBankItem>?> =
             combine(list.map { it?.list?.listType }.distinctUntilChanged(), weatherUi) { type, ui ->
-                type?.let { PackingWeather.suggestions(it, ui?.forecast?.days) }
+                val marked = ui != null && (ui.lightMark != null || ui.darkMark != null)
+                type?.let { PackingWeather.suggestions(it, ui?.forecast?.days.takeIf { marked }) }
             }.distinctUntilChanged()
         private val usedChips = MutableStateFlow<Set<String>>(emptySet())
         private val panel = MutableStateFlow(Panel())
@@ -586,9 +591,16 @@ public class ListDetailViewModel
                     linkPreviews.previews,
                     settings.flow(AppSetting.CROSS_OUT_GESTURE),
                     weatherUi,
-                    places.state,
-                ) { live, previews, gesture, forecast, place ->
-                    live.copy(linkPreviews = previews, crossOutGesture = gesture, weather = forecast, placeSearch = place)
+                    // Find on Map follows sign-in and the gate's expiry, not just the next time something else changes.
+                    combine(places.state, places.availability, ::Pair),
+                ) { live, previews, gesture, forecast, (place, available) ->
+                    live.copy(
+                        linkPreviews = previews,
+                        crossOutGesture = gesture,
+                        weather = forecast,
+                        placeSearch = place,
+                        canFindPlace = available,
+                    )
                 },
             ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
@@ -629,7 +641,7 @@ public class ListDetailViewModel
                     crossOutGesture = live.crossOutGesture,
                     weather = live.weather,
                     placeSearch = live.placeSearch,
-                    canFindPlace = places.isAvailable,
+                    canFindPlace = live.canFindPlace,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 

@@ -69,6 +69,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.RainInk
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -218,10 +219,11 @@ internal fun WeatherChip(
         )
         if (WeatherText.showsRain(day.precipChance)) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Symbol(WeatherConditions.RAIN_SYMBOL, 9f, system.blue)
+                val rain = RainInk.color(ClearlistTheme.tokens.darkMode)
+                Symbol(WeatherConditions.RAIN_SYMBOL, 9f, rain)
                 BasicText(
                     stringResource(R.string.weather_rain_percent, day.precipChance),
-                    style = AppFont.app(11f).copy(color = system.blue),
+                    style = AppFont.app(11f).copy(color = rain),
                 )
             }
         } else {
@@ -254,17 +256,23 @@ internal fun WeatherAttributionRow(
     val colors = ClearlistTheme.colors
     val mark = remember(markBytes) { markBytes?.let(WeatherMarkImage::image) }
     val label = stringResource(R.string.weather_attribution_label, attribution.serviceName)
+    // A link, as iOS's `.isLink` (Compose has no link role): the action is announced as what it opens.
+    val linkLabel = stringResource(R.string.weather_other_sources)
     val textStyle = AppFont.app(11f).copy(color = colors.textSecondary)
     val markHeight = with(LocalDensity.current) { 14.sp.toDp() }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clickable(role = Role.Button) { openLink(attribution.legalUrl) }
+            .clickable(role = Role.Button, onClickLabel = linkLabel) { openLink(attribution.legalUrl) }
             .clearAndSetSemantics {
                 testTag = "weather-attribution"
                 contentDescription = label
                 role = Role.Button
+                onClick(linkLabel) {
+                    openLink(attribution.legalUrl)
+                    true
+                }
             },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -393,12 +401,12 @@ private fun DayHeader(
             if (WeatherText.showsRain(day.precipChance)) {
                 BasicText(
                     stringResource(R.string.weather_rain_chance, stringResource(R.string.weather_rain_percent, day.precipChance)),
-                    style = formBody(ClearlistTheme.tokens.system.blue),
+                    style = formBody(RainInk.color(ClearlistTheme.tokens.darkMode)),
                 )
             }
             if (day.isTypical) {
                 BasicText(
-                    stringResource(R.string.weather_typical_note, day.samples ?: DEFAULT_SAMPLES),
+                    stringResource(R.string.weather_typical_detail, day.samples ?: DEFAULT_SAMPLES),
                     style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()).copy(textAlign = TextAlign.Center),
                 )
             }
@@ -423,7 +431,7 @@ private fun hourlySection(
             loaded is HoursLoad.Done ->
                 listOf { position ->
                     FormRow(position, Modifier.testTag("weather-hours-unavailable")) {
-                        BasicText(stringResource(R.string.weather_hours_unavailable), style = formBody(formSecondaryText()))
+                        BasicText(stringResource(R.string.weather_hourly_unavailable), style = formBody(formSecondaryText()))
                     }
                 }
             else ->
@@ -466,7 +474,7 @@ private fun HourRow(
         if (WeatherText.showsRain(hour.precipChance)) {
             BasicText(
                 stringResource(R.string.weather_rain_percent, hour.precipChance),
-                style = formTextStyle(AppTextStyle.FOOTNOTE, ClearlistTheme.tokens.system.blue),
+                style = formTextStyle(AppTextStyle.FOOTNOTE, RainInk.color(ClearlistTheme.tokens.darkMode)),
             )
             Spacer(Modifier.padding(start = 12.dp))
         }

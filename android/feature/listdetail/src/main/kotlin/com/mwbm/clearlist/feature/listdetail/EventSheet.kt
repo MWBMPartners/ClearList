@@ -72,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -379,7 +380,7 @@ private fun whereRows(
     val picked = form.picked
     return buildList {
         if (picked != null) {
-            add { position -> PickedPlaceRow(position, picked, canEdit, onFindPlace) }
+            add { position -> PickedPlaceRow(position, picked, canEdit && canFindPlace, onFindPlace) }
             add { position -> FormActionRow(position, openInMaps, onClick = { onOpenPlace(picked) }, symbol = "map") }
             if (canEdit) {
                 add { position ->
@@ -411,7 +412,11 @@ private fun whereRows(
     }
 }
 
-/** The picked place's row: `mappin.and.ellipse`, the name and, under it, the address in two lines at most. */
+/**
+ * The picked place's row: `mappin.and.ellipse`, the name and, under it, the address in two lines at most. Tapping it opens
+ * Find a Place, so it is [enabled] only for someone who can edit while place search is offered (signed in, gate open);
+ * otherwise it reads as disabled.
+ */
 @Composable
 private fun PickedPlaceRow(
     position: FormRowPosition,
@@ -436,6 +441,8 @@ private fun PickedPlaceRow(
                         onOpen()
                         true
                     }
+                } else {
+                    disabled()
                 }
             },
     ) {

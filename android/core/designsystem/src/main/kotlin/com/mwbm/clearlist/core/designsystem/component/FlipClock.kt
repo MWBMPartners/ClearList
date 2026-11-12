@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +30,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,16 @@ import kotlin.math.sin
 
 /** The test tag on the countdown, on the flip clock and the pill alike (iOS `accessibilityIdentifier("event-countdown")`). */
 internal const val EVENT_COUNTDOWN_TAG: String = "event-countdown"
+
+/**
+ * The digit size in sp (iOS `.font(.appNumber(size: 30))`, ViewsFlipClock.swift:90). [AppFont] applies the font scale
+ * itself, so this is the unscaled number: the card is sized from `30.sp.toDp()` and must not scale it a second time.
+ */
+internal const val FLIP_CLOCK_FONT_SP: Float = 30f
+
+/** Test tags on the two halves of a digit card (Android only; the halves are not separate nodes on iOS). */
+internal const val FLIP_HALF_TOP_TAG: String = "flip-half-top"
+internal const val FLIP_HALF_BOTTOM_TAG: String = "flip-half-bottom"
 
 /** Above this font scale (iOS: the accessibility text sizes, past xxxLarge) the cards won't fit and the pill stands in. */
 internal const val FLIP_CLOCK_MAX_FONT_SCALE: Float = 1.5f
@@ -104,7 +115,7 @@ public fun FlipClock(
                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 val digits = face.cards.filter { it.id.startsWith("${group.unit.raw}.") }
                                 digits.forEach { digit ->
-                                    key(digit.id) { FlipDigitCard(digit.digit, ink, motion, card.first, card.second, fontSize.value) }
+                                    key(digit.id) { FlipDigitCard(digit.digit, ink, motion, card.first, card.second, FLIP_CLOCK_FONT_SP) }
                                 }
                             }
                             BasicText(
@@ -208,7 +219,7 @@ private val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
  * Motion the digits cross-fade instead (ViewsFlipClock.swift:134-246).
  */
 @Composable
-private fun FlipDigitCard(
+internal fun FlipDigitCard(
     digit: Int,
     ink: Color,
     motion: FlipClockMotion,
@@ -299,21 +310,35 @@ private fun Half(
     modifier: Modifier,
     shade: Float = 0f,
 ) {
-    val darkness = (if (top) 0f else 0.07f) + shade
+    val darkness = (if (top) 0f else FlipClockInk.BOTTOM_HALF_DARKNESS) + shade
+    val heightPx = with(LocalDensity.current) { height.roundToPx() }
     Box(
-        modifier.size(width, height / 2).clipToBounds(),
-        contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter,
+        modifier
+            .size(width, height / 2)
+            .clipToBounds()
+            .testTag(if (top) FLIP_HALF_TOP_TAG else FLIP_HALF_BOTTOM_TAG),
     ) {
-        Box(Modifier.requiredSize(width, height)) {
+        // The whole card is measured at its own size and placed at 0 (top half) or -h/2 (bottom half) in the half-height
+        // box, so each half shows its own half of one digit. (A requiredSize child would be centred, and both halves
+        // would draw the middle band.)
+        Box(
+            Modifier.layout { measurable, constraints ->
+                val placeable =
+                    measurable.measure(
+                        constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Constraints.Infinity, maxHeight = Constraints.Infinity),
+                    )
+                layout(placeable.width, heightPx / 2) { placeable.placeRelative(0, if (top) 0 else -(heightPx - heightPx / 2)) }
+            },
+        ) {
             CardFace(digit, ink, width, height, fontSize)
-            if (darkness > 0f) Box(Modifier.requiredSize(width, height).background(Color.Black.copy(alpha = darkness.coerceAtMost(1f))))
+            if (darkness > 0f) Box(Modifier.size(width, height).background(Color.Black.copy(alpha = darkness.coerceAtMost(1f))))
         }
     }
 }
 
 /** The whole card with [digit]: the theme's surface (Ledger adds a 1 dp separator stroke) and the digit in [ink]. */
 @Composable
-private fun CardFace(
+internal fun CardFace(
     digit: Int,
     ink: Color,
     width: Dp,

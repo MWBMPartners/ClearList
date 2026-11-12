@@ -70,6 +70,7 @@ internal object SeededWeather {
     fun store(
         unconfigured: Boolean = false,
         now: Instant = Gallery.NOW,
+        withMark: Boolean = true,
     ): WeatherStore =
         WeatherStore(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -83,7 +84,7 @@ internal object SeededWeather {
             isSignedIn = { true },
             gate = ServiceGate(InMemoryPreferenceStore(), WeatherStore.GATE_KEY) { now },
             cache = null,
-            markFetch = { markPng() },
+            markFetch = { if (withMark) markPng() else null },
             clock = { now },
             language = { "en-GB" },
             io = Dispatchers.Unconfined,

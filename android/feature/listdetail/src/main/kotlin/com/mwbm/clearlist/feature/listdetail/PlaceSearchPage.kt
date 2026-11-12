@@ -21,12 +21,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -105,6 +108,9 @@ internal fun PlaceSearchPage(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()) {
             val prompt = stringResource(R.string.place_search_prompt)
             val focus = LocalFocusManager.current
+            // Focused on open, for typing at once (design §5; iOS `.searchable` with `isPresented`).
+            val requester = remember { FocusRequester() }
+            LaunchedEffect(Unit) { requester.requestFocus() }
             FormRow(FormRowPosition.ONLY) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) BasicText(prompt, style = formBody(formTertiaryLabel()), maxLines = 1)
@@ -116,6 +122,7 @@ internal fun PlaceSearchPage(
                         },
                         Modifier
                             .fillMaxWidth()
+                            .focusRequester(requester)
                             .testTag("place-search-field")
                             .semantics { contentDescription = prompt },
                         textStyle = formBody(colors.text),
@@ -127,9 +134,9 @@ internal fun PlaceSearchPage(
                 }
             }
             Spacer(Modifier.height(SECTION_GAP))
-            val error = stringResource(R.string.place_resolve_failed)
+            val error = stringResource(R.string.place_search_failed)
             when {
-                state.failed -> MessageRow(stringResource(R.string.place_search_error), formSecondaryText(), "place-search-error")
+                state.failed -> MessageRow(stringResource(R.string.place_search_unavailable), formSecondaryText(), "place-search-error")
                 state.showsNoResults -> MessageRow(stringResource(R.string.place_search_empty), formSecondaryText(), "place-search-empty")
             }
             if (state.suggestions.isNotEmpty()) {

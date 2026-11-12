@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -203,17 +206,20 @@ private fun RollingText(
 ) {
     val offset: FiniteAnimationSpec<IntOffset> = ClearlistMotion.iosSpring(ROLL_RESPONSE, ROLL_DAMPING)
     val fade: FiniteAnimationSpec<Float> = ClearlistMotion.iosSpring(ROLL_RESPONSE, ROLL_DAMPING)
-    Row {
-        text.forEachIndexed { index, character ->
-            key(index) {
-                AnimatedContent(
-                    character,
-                    transitionSpec = {
-                        (slideInVertically(offset) { it } + fadeIn(fade)) togetherWith
-                            (slideOutVertically(offset) { -it } + fadeOut(fade)) using SizeTransform(clip = true)
-                    },
-                    label = "countdown digit",
-                ) { BasicText(it.toString(), style = style) }
+    // Digits read left to right in every language: 05:12:08 must not mirror to 80:21:50 in RTL.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row {
+            text.forEachIndexed { index, character ->
+                key(index) {
+                    AnimatedContent(
+                        character,
+                        transitionSpec = {
+                            (slideInVertically(offset) { it } + fadeIn(fade)) togetherWith
+                                (slideOutVertically(offset) { -it } + fadeOut(fade)) using SizeTransform(clip = true)
+                        },
+                        label = "countdown digit",
+                    ) { BasicText(it.toString(), style = style) }
+                }
             }
         }
     }

@@ -64,7 +64,7 @@ public data class EventForm(
         on: Boolean,
         tripLike: Boolean,
         zone: ZoneId = ZoneId.systemDefault(),
-    ): EventForm = copy(hasEnd = on, end = if (on && end < date) EventRange.defaultEnd(date, tripLike, zone) else end)
+    ): EventForm = copy(hasEnd = on, end = if (on && end <= date) EventRange.defaultEnd(date, tripLike, zone) else end)
 
     private fun clampingEnd(): EventForm = copy(end = EventRangeInput.clampedEnd(end, date))
 

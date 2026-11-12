@@ -67,7 +67,7 @@ class PlaceSyncTest {
         list = list.copy(eventPlace = null)
         assertNull(EventPlace.effective(list))
         // Canonically equal isn't equal: the server compares scalars.
-        list = list.copy(eventPlace = "Sagrada Família")
+        list = list.copy(eventPlace = "Sagrada Fami\u0301lia")
         assertEquals(Normalizer.normalize(sagrada.name, Normalizer.Form.NFD), Normalizer.normalize(list.eventPlace, Normalizer.Form.NFD))
         assertNull(EventPlace.effective(list))
 
@@ -90,6 +90,14 @@ class PlaceSyncTest {
         assertEquals("Park Güell", list.eventPlace)
         // Clearing the place clears all six fields (one value on Android; ClearListDaoTest checks the six columns).
         assertNull(fields(list.copy(place = null)).place)
+    }
+
+    @Test
+    fun `a place the text no longer names is never sent`() {
+        val stale = list().copy(place = sagrada, eventPlace = "Sagrada Familia")
+        assertNull(fields(stale).place)
+        assertEquals("Sagrada Familia", fields(stale).eventPlace)
+        assertEquals(SyncedPlace.from(sagrada), fields(list().copy(place = sagrada, eventPlace = sagrada.name)).place)
     }
 
     /** Port of iOS `PlaceTests.eventEndDropsWithoutAStartOrBeforeIt` (PlaceTests.swift:150-174). */

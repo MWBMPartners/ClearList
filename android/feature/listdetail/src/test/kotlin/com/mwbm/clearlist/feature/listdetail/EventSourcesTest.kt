@@ -79,14 +79,14 @@ class EventSourcesTest {
             listOf("place_search_title", search, ".navigationTitle(\"Find a Place\")", "Find a Place"),
             listOf("place_search_prompt", search, "prompt: \"Search for a place\")", "Search for a place"),
             listOf(
-                "place_search_error",
+                "place_search_unavailable",
                 search,
                 "Text(\"Place search isn't available right now.\")",
                 "Place search isn't available right now.",
             ),
             listOf("place_search_empty", search, "Text(\"No places found\")", "No places found"),
             listOf(
-                "place_resolve_failed",
+                "place_search_failed",
                 search,
                 "Text(\"Couldn't find that place. Try another.\")",
                 "Couldn't find that place. Try another.",
@@ -105,18 +105,17 @@ class EventSourcesTest {
             listOf("weather_rain_chance", weather, "Text(\"\\(day.precipChance)% chance of rain\")", "%1\$s chance of rain"),
             listOf("weather_hourly", weather, "Section(\"Hourly\")", "Hourly"),
             listOf(
-                "weather_hours_unavailable",
+                "weather_hourly_unavailable",
                 weather,
                 "Text(\"Hourly forecast isn't available for this day yet.\")",
                 "Hourly forecast isn't available for this day yet.",
             ),
             listOf(
-                "weather_typical_note",
+                "weather_typical_detail",
                 weather,
                 "Text(\"Typical for this time of year, from the same dates in the last \\(day.samples ?? 3) years.\")",
                 "Typical for this time of year, from the same dates in the last %1\$d years.",
             ),
-            listOf("weather_high_low", weather, "\"High \\(TemperatureText.degrees(day.highC", "High %1\$s · Low %2\$s"),
         )
 
     @Test
@@ -169,7 +168,7 @@ class EventSourcesTest {
         }
         val body = swift(sheet).substringAfter("Section(\"When\")").substringBefore("whereSection")
         assertTrue("endDate = EventRangeInput.clampedEnd(endDate, start: start)" in body)
-        assertTrue("if on && endDate < date {" in body)
+        assertTrue("if on && endDate <= date {" in body)
         assertTrue("endDate = EventRange.defaultEnd(start: date, tripLike: EventRange.isTripLike(list))" in body)
         assertTrue("if canEdit && (list.eventDate != nil || list.eventPlace != nil || list.place != nil) {" in swift(sheet))
         assertTrue("start...start.addingTimeInterval(TimeInterval(ServerBounds.maxEventSpanSeconds))" in swift(sheet))

@@ -18,7 +18,7 @@ import java.util.UUID
  * .swift, EventCountdownActivityWidget.swift:56-69): "Starts soon · {name}" over a chronometer counting down to the
  * event (`setUsesChronometer` + `setChronometerCountDown` + `setWhen`), the list's emoji and accent colour, quiet, and
  * timed out when the event arrives. Named by the list's id, so it updates in place and one list's never replaces
- * another's. An inexact alarm (`setAndAllowWhileIdle`) at T-60 min wakes [receiver] to post it; the notification
+ * another's. An alarm at T-60 min (exact when the app may set one, else a ten-minute window, as due reminders do) wakes [receiver] to post it, and one at the event's moment wakes it to hand over to the next event; the notification
  * permission being off plays the part of Live Activities being off, and nothing is posted.
  */
 public class AndroidEventCountdown(
@@ -82,7 +82,19 @@ public class AndroidEventCountdown(
                 intent(id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), operation)
+        val millis = at.toEpochMilli()
+        // The due-reminder policy (AlarmManagerDueReminderAlarms.arm): exact when allowed, else a window of ten minutes.
+        // An allow-while-idle alarm may be deferred past the event, and then the notice never shows.
+        try {
+            if (AlarmManagerDueReminderAlarms.canBeExact(context)) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, operation)
+            } else {
+                alarms.setWindow(AlarmManager.RTC_WAKEUP, millis, AlarmManagerDueReminderAlarms.WINDOW, operation)
+            }
+        } catch (_: SecurityException) {
+            // Exact alarms were refused between the check and the call.
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, millis, AlarmManagerDueReminderAlarms.WINDOW, operation)
+        }
     }
 
     override fun disarm(id: String) {

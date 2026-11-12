@@ -91,9 +91,9 @@
     <!-- Find a Place (ViewsPlaceSearchView.swift:25-81). -->
     <string name="place_search_title">Find a Place</string>
     <string name="place_search_prompt">Search for a place</string>
-    <string name="place_search_error">Place search isn\'t available right now.</string>
+    <string name="place_search_unavailable">Place search isn\'t available right now.</string>
     <string name="place_search_empty">No places found</string>
-    <string name="place_resolve_failed">Couldn\'t find that place. Try another.</string>
+    <string name="place_search_failed">Couldn\'t find that place. Try another.</string>
 
     <!-- The weather strip and the day sheet (ViewsWeatherStrip.swift:60-315). -->
     <string name="weather_strip_label">Weather for %1$s</string>
@@ -105,12 +105,11 @@
     <!-- A chip's high and low: iOS builds "\(high) / \(low)" inline (ViewsWeatherStrip.swift:98). -->
     <string name="weather_temperatures">%1$s / %2$s</string>
     <string name="weather_rain_percent">%1$d%%</string>
-    <string name="weather_high_low">High %1$s · Low %2$s</string>
     <!-- "\(day.precipChance)% chance of rain" (ViewsWeatherStrip.swift:255), the percentage as weather_rain_percent. -->
     <string name="weather_rain_chance">%1$s chance of rain</string>
-    <string name="weather_typical_note" tools:ignore="PluralsCandidate">Typical for this time of year, from the same dates in the last %1$d years.</string>
+    <string name="weather_typical_detail" tools:ignore="PluralsCandidate">Typical for this time of year, from the same dates in the last %1$d years.</string>
     <string name="weather_hourly">Hourly</string>
-    <string name="weather_hours_unavailable">Hourly forecast isn\'t available for this day yet.</string>
+    <string name="weather_hourly_unavailable">Hourly forecast isn\'t available for this day yet.</string>
 
     <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
     <string name="empty_title">Your list is empty</string>

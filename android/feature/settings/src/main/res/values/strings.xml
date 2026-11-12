@@ -220,7 +220,7 @@
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
     <!-- Travel ▸ Temperature (ViewsSettingsView.swift:730-735; the options UtilitiesWeather.swift:85-91). -->
     <string name="settings_temperature">Temperature</string>
-    <string name="settings_temperature_auto">Automatic</string>
+    <string name="settings_temperature_automatic">Automatic</string>
     <string name="settings_temperature_celsius">Celsius (°C)</string>
     <string name="settings_temperature_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>

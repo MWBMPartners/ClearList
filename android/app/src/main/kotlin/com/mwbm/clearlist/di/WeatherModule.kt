@@ -74,6 +74,7 @@ object WeatherModule {
             gate = ServiceGate(prefs, PlaceSearch.GATE_KEY, clock::instant),
             clock = clock::instant,
             language = { WeatherRequest.language(Locale.getDefault()) },
+            signInChanges = auth.account,
         )
 
     /** The app's one connection pool, as the link image fetcher has it (NetworkModule). */

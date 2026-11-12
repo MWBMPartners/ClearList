@@ -151,7 +151,8 @@ public data class SyncedListMetadata(
                 eventAt = eventAt,
                 eventPlace = list.eventPlace?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                 eventEndAt = ServerBounds.eventEndSeconds(list.eventEndDate?.let(ServerBounds::epochSeconds), eventAt),
-                place = ServerBounds.place(list.place)?.let(SyncedPlace::from),
+                // The effective place (`EventPlace.effective`): one the text no longer names is never sent.
+                place = ServerBounds.place(list.place)?.takeIf { list.eventPlace == it.name }?.let(SyncedPlace::from),
             )
         }
 

@@ -89,6 +89,10 @@ class EventRangeTest {
         assertEquals(start.plusSeconds(7 * 86_400L), form.withEnd(true, tripLike = true, zone = london).end)
         val later = form.copy(end = start.plusSeconds(60))
         assertEquals(later.end, later.withEnd(true, tripLike = true, zone = london).end)
+        // Moving the start clamps the end to it; turning End Date on then applies the default, not an empty range.
+        val clamped = later.copy(hasEnd = false, end = start.plusSeconds(86_400L)).on(java.time.LocalDate.of(2030, 1, 1), london)
+        assertEquals(clamped.date, clamped.end)
+        assertEquals(clamped.date.plusSeconds(3 * 3_600L), clamped.withEnd(true, tripLike = false, zone = london).end)
         // Moving the start keeps the end inside its range (iOS `.onChange(of: date)`).
         val moved = later.copy(hasEnd = true, end = start.plusSeconds(10 * 86_400L)).on(java.time.LocalDate.of(2030, 1, 1), london)
         assertEquals(moved.date, moved.end)

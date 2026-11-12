@@ -36,7 +36,10 @@ public interface EventCountdownSurface {
     /** Removes the countdown posted for [id] (nothing happens if none is). */
     public fun cancel(id: String)
 
-    /** Arms an inexact alarm at [at] that brings the app to look again, named [id]; arming it again replaces it. */
+    /**
+     * Arms an alarm at [at] that brings the app to look again, named [id]; arming it again replaces it. Exact when the
+     * app may set one, else a window of ten minutes (the due-reminder policy).
+     */
     public fun arm(
         id: String,
         at: Instant,
@@ -52,8 +55,10 @@ public interface EventCountdownSurface {
  * ([EventCountdownWindow.soonest]: non-archived, non-template, one at a time), moved when the event moves and removed
  * when it is deleted, cleared, archived or its moment comes.
  *
- * Unlike a Live Activity, which only starts while the app runs, an inexact alarm at T-60 min brings it up
- * ([EventCountdownSurface.arm]); [refresh] also runs at launch and after a reboot, a time-zone or clock change, an
+ * Unlike a Live Activity, which only starts while the app runs, an alarm at T-60 min brings it up
+ * ([EventCountdownSurface.arm]), and while one is posted an alarm at its event's moment hands over to the next event
+ * (A at 10:00, B at 10:20: B shows once A has passed). Only the next T-60 is armed, not one per future event, since
+ * every alarm counts toward the system's cap of 500. [refresh] also runs at launch and after a reboot, a time-zone or clock change, an
  * update. [follow] keeps it in step with the store. What's posted and armed is recorded on this device so a stale one
  * is removed after a restart. Use from one thread.
  */
@@ -110,11 +115,15 @@ public class EventCountdownNotices(
                 surface.cancel(posted)
                 prefs.remove(POSTED_KEY)
             }
-            // An alarm at T-60 for each event still ahead of its window.
-            val wanted =
-                events
-                    .associate { it.id to it.date.minus(EventCountdownWindow.length) }
-                    .filterValues { it > now }
+            // Two alarms at most: the next T-60 still ahead, and the handover at the posted event's moment. They belong to
+            // different events (the posted one's T-60 is behind it), so one id each.
+            val wanted = linkedMapOf<String, Instant>()
+            events
+                .map { it to it.date.minus(EventCountdownWindow.length) }
+                .filter { (_, at) -> at > now }
+                .minByOrNull { (_, at) -> at }
+                ?.let { (event, at) -> wanted[event.id] = at }
+            if (show != null && show.date > now) wanted[show.id] = show.date
             val armed =
                 prefs
                     .getString(ARMED_KEY)

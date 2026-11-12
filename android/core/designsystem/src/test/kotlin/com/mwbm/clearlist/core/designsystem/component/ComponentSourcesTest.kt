@@ -172,7 +172,7 @@ class ComponentSourcesTest {
             ".foregroundStyle(theme.textSecondary)",
             ".easeIn(duration: FlipClockMotion.flipDuration)",
             "let shade = 0.28 * sin(progress * .pi)",
-            "top ? 0 : 0.07",
+            "top ? 0 : FlipClockInk.bottomShade",
             "rotation3DEffect(.degrees(-180 * progress)",
             "rotation3DEffect(.degrees(180 * (1 - progress))",
             "anchor: .bottom, perspective: 0.5",
@@ -183,7 +183,7 @@ class ComponentSourcesTest {
         val view = swift("ViewsFlipClock.swift").substringBefore("private struct FlipClockFaceView")
         for (text in listOf(
             ".accessibilityIdentifier(\"event-countdown\")",
-            "private var accent: Color { Theme.theme(for: style).listColors(accentHex).ink }",
+            "private var accent: Color { FlipClockInk.digit(accentHex, style: style) }",
             "let showsSeconds = !luminanceReduced",
             "ViewThatFits(in: .horizontal) {",
             ".accessibilityLabel(\"Countdown: \\(face.spokenText)\")",

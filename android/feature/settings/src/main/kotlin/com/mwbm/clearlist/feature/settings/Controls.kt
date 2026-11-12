@@ -326,7 +326,7 @@ internal fun TemperatureUnitPicker(
 internal fun temperatureUnitName(unit: TemperatureUnit): String =
     stringResource(
         when (unit) {
-            TemperatureUnit.AUTO -> R.string.settings_temperature_auto
+            TemperatureUnit.AUTO -> R.string.settings_temperature_automatic
             TemperatureUnit.CELSIUS -> R.string.settings_temperature_celsius
             TemperatureUnit.FAHRENHEIT -> R.string.settings_temperature_fahrenheit
         },

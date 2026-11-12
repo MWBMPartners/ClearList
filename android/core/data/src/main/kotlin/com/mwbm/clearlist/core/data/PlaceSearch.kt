@@ -13,13 +13,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.serialization.json.JsonObject
 import java.time.Duration
 import java.time.Instant
@@ -46,6 +53,8 @@ public class PlaceSearch(
     public val gate: ServiceGate,
     private val clock: () -> Instant = Instant::now,
     private val language: () -> String = { WeatherRequest.language() },
+    /** Emits when the person signs in or out, so [availability] re-reads [isSignedIn]. */
+    private val signInChanges: Flow<Any?> = emptyFlow(),
 ) {
     /** One row (iOS `PlaceSearch.Suggestion`): its position in the results is its id (`place-result-<id>`). */
     public data class Suggestion(
@@ -134,6 +143,22 @@ public class PlaceSearch(
     public val isAvailable: Boolean get() = isSignedIn() && gate.isOpen()
 
     /**
+     * [isAvailable] as it changes: when [signInChanges] emits, when the gate closes, and when a closed gate expires (a 503's
+     * `retryAfter` running out), so "Find on Map" comes back without anything else changing.
+     */
+    public val availability: Flow<Boolean> =
+        combine(signInChanges.onStart { emit(null) }, gate.unavailableUntil) { _, until -> until }
+            .transformLatest { until ->
+                emit(isAvailable)
+                val now = clock()
+                val wait = until - (now.epochSecond + now.nano / 1e9)
+                if (wait > 0 && isSignedIn()) {
+                    delay((wait * 1_000).toLong() + 1)
+                    emit(isAvailable)
+                }
+            }.distinctUntilChanged()
+
+    /**
      * The search text (iOS `query`'s `didSet`, ServicesPlaceSearch.swift:160-174). A query too short clears the results at
      * once; otherwise it's searched after the pause.
      */
@@ -143,9 +168,16 @@ public class PlaceSearch(
         current.value =
             if (searched == null) {
                 shown = emptyList()
-                current.value.copy(query = text, suggestions = emptyList(), failed = false, isSearching = false, resolveFailed = false)
+                current.value.copy(
+                    query = text,
+                    suggestions = emptyList(),
+                    failed = false,
+                    isSearching = false,
+                    isResolving = false,
+                    resolveFailed = false,
+                )
             } else {
-                current.value.copy(query = text, failed = false, isSearching = true, resolveFailed = false)
+                current.value.copy(query = text, failed = false, isSearching = true, isResolving = false, resolveFailed = false)
             }
         queries.value = text
     }
@@ -160,8 +192,16 @@ public class PlaceSearch(
         val picked = shown.getOrNull(suggestion.id) ?: return null
         if (picked.title != suggestion.title || picked.subtitle != suggestion.subtitle) return null
         current.value = current.value.copy(isResolving = true, resolveFailed = false)
-        val place = picked.place ?: geocode(picked.completion)
-        current.value = current.value.copy(isResolving = false, resolveFailed = place == null)
+        var place: Place? = null
+        var finished = false
+        try {
+            place = picked.place ?: geocode(picked.completion)
+            finished = true
+        } finally {
+            // A cancelled resolve (back, close, rotate) must not leave Find a Place spinning for every later search; it
+            // isn't a failure either.
+            current.value = current.value.copy(isResolving = false, resolveFailed = finished && place == null)
+        }
         return place
     }
 

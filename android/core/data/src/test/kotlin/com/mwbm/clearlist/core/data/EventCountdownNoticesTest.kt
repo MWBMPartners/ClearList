@@ -2,14 +2,19 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** The final-hour notification's decisions (iOS's Live Activity planner, review point 13) over a fake surface. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class EventCountdownNoticesTest {
     private class FakeSurface : EventCountdownSurface {
         val posted = linkedMapOf<String, CountdownEvent>()
@@ -38,7 +43,7 @@ class EventCountdownNoticesTest {
         }
     }
 
-    private val now = Instant.parse("2026-11-07T10:00:00Z")
+    private var now = Instant.parse("2026-11-07T10:00:00Z")
     private val prefs = InMemoryPreferenceStore()
     private val surface = FakeSurface()
     private val lists = MutableStateFlow<List<ClearList>>(emptyList())
@@ -66,7 +71,11 @@ class EventCountdownNoticesTest {
             lists.value = listOf(far, later, soon)
             notices.refresh()
             assertEquals(setOf(soon.id.toString().lowercase()), surface.posted.keys)
-            assertEquals(mapOf(far.id.toString().lowercase() to now.plusSeconds(3_600)), surface.alarms)
+            // The next T-60 (Far's), and the handover at the posted event's moment.
+            assertEquals(
+                mapOf(far.id.toString().lowercase() to now.plusSeconds(3_600), soon.id.toString().lowercase() to now.plusSeconds(600)),
+                surface.alarms,
+            )
         }
 
     @Test
@@ -126,5 +135,64 @@ class EventCountdownNoticesTest {
             lists.value = emptyList()
             again.refresh()
             assertEquals(emptyMap(), surface.posted)
+        }
+
+    private fun id(list: ClearList) = list.id.toString().lowercase()
+
+    @Test
+    fun `when the posted event passes the next one takes over (A 10 minutes out, B 30)`() =
+        runTest {
+            val a = list("A", 600)
+            val b = list("B", 1_800)
+            lists.value = listOf(b, a)
+            notices.refresh()
+            // Both are inside their last hour, A is nearer; B waits behind it, and A's moment is armed to hand over.
+            assertEquals(setOf(id(a)), surface.posted.keys)
+            assertEquals(mapOf(id(a) to a.eventDate), surface.alarms)
+            now = a.eventDate!!
+            notices.refresh()
+            assertEquals(setOf(id(b)), surface.posted.keys)
+            assertEquals(mapOf(id(b) to b.eventDate), surface.alarms)
+            now = b.eventDate!!
+            notices.refresh()
+            assertEquals(emptyMap(), surface.posted)
+            assertEquals(emptyMap(), surface.alarms)
+        }
+
+    @Test
+    fun `only the next T-60 is armed, however many events lie ahead`() =
+        runTest {
+            val ahead = (1..40L).map { list("E$it", 3_600 + it * 3_600) }
+            lists.value = ahead
+            notices.refresh()
+            assertEquals(mapOf(id(ahead[0]) to now.plusSeconds(3_600)), surface.alarms)
+            // Once that one is posted the next T-60 is armed instead of it, and the posted one's moment too.
+            now = now.plusSeconds(3_600)
+            notices.refresh()
+            assertEquals(setOf(id(ahead[0])), surface.posted.keys)
+            assertEquals(
+                mapOf(id(ahead[0]) to ahead[0].eventDate, id(ahead[1]) to now.plusSeconds(3_600)),
+                surface.alarms,
+            )
+        }
+
+    @Test
+    fun `follow keeps the notification in step with the store and a changed account`() =
+        runTest {
+            val mine = list("Mine", 600)
+            val theirs = list("Theirs", 900)
+            val scope = MutableStateFlow("guest")
+            val bySc = mapOf("guest" to flowOf(listOf(mine)), "acct" to flowOf(listOf(theirs)))
+            val following = EventCountdownNotices({ bySc.getValue(it) }, scope, surface, prefs, { now })
+            following.follow(backgroundScope)
+            advanceTimeBy(DueReminders.SETTLE * 2)
+            runCurrent()
+            assertEquals(setOf(id(mine)), surface.posted.keys)
+            scope.value = "acct"
+            advanceTimeBy(DueReminders.SETTLE * 2)
+            runCurrent()
+            // The other account's list replaces it; the first account's notification and alarm are gone.
+            assertEquals(setOf(id(theirs)), surface.posted.keys)
+            assertEquals(mapOf(id(theirs) to theirs.eventDate), surface.alarms)
         }
 }

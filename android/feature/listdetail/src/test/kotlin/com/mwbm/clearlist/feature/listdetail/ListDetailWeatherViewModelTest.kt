@@ -78,6 +78,26 @@ class ListDetailWeatherViewModelTest : ViewModelTestBase() {
         }
 
     @Test
+    fun `a packing list's forecast chips wait for Apple's mark, as the strip does`() =
+        runTest {
+            val screen = open(trip, SeededWeather.store(now = now, withMark = false))
+            val request = checkNotNull(screen.vm.state.value.weather).request
+            screen.vm.loadWeather(request, dark = false)
+            runCurrent()
+            val loaded = checkNotNull(screen.vm.state.value.weather)
+            assertEquals(16, loaded.forecast?.days?.size)
+            assertNull(loaded.mark(dark = false))
+            assertFalse(
+                screen.vm.addPanel.value.moreSections
+                    .any { it.subcategory == SuggestionBank.WEATHER_SUBCATEGORY },
+            )
+            assertFalse(
+                screen.vm.addPanel.value.chips
+                    .any { it.isSeasonal && it.name == "Umbrella" },
+            )
+        }
+
+    @Test
     fun `an unconfigured service shows nothing and a list that isn't packing keeps its seasonal items`() =
         runTest {
             val screen = open(trip, SeededWeather.store(unconfigured = true, now = now))

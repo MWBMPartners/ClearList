@@ -11,6 +11,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -58,6 +61,7 @@ class EventPlaceScreenTest {
     private var list: ClearList by mutableStateOf(Gallery.groceries.copy(listType = ListType.GROCERY))
     private val places = SeededWeather.places(CoroutineScope(SupervisorJob() + Dispatchers.Default))
     private val saved = mutableListOf<EventForm>()
+    private var canFind by mutableStateOf(true)
 
     private fun show() {
         compose.setContent {
@@ -79,7 +83,7 @@ class EventPlaceScreenTest {
                     LocalNow provides { Gallery.NOW },
                     LocalZone provides { Gallery.ZONE },
                     LocalSheetWindow provides inPlaceSheetWindow(),
-                ) { ListDetailScreen(Gallery.state(list, Gallery.groceryItems).copy(placeSearch = place), actions) }
+                ) { ListDetailScreen(Gallery.state(list, Gallery.groceryItems).copy(placeSearch = place, canFindPlace = canFind), actions) }
             }
         }
     }
@@ -123,6 +127,8 @@ class EventPlaceScreenTest {
         compose.onNodeWithTag("event-place-search").performScrollTo().performClick()
         compose.waitUntil(5_000) { shows("place-search-field") }
         compose.onNodeWithText("Find a Place").assertIsDisplayed()
+        // The field has focus on open (design section 5), so typing can start at once.
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("place-search-field").assertIsFocused() }.isSuccess }
         compose.onNodeWithTag("place-search-field").performTextInput("Sagr")
         compose.waitUntil(10_000) { shows("place-result-0") }
         compose.onNodeWithTag("place-result-0").assertTextContains("Sagrada Família", substring = true)
@@ -153,5 +159,20 @@ class EventPlaceScreenTest {
         compose.waitUntil(5_000) { !shows("event-card") || list.place == null }
         assertNull(list.place)
         assertNull(list.eventPlace)
+    }
+
+    /** The picked place's row opens Find a Place, so it is disabled while place search isn't offered (signed out, gate closed). */
+    @Test
+    fun testPickedPlaceRowIsDisabledWhilePlaceSearchIsNotOffered() {
+        list =
+            list.copy(eventDate = Gallery.NOW.plusSeconds(86_400), eventPlace = SeededWeather.sagrada.name, place = SeededWeather.sagrada)
+        canFind = false
+        show()
+        compose.onNodeWithTag("event-card").performClick()
+        compose.waitUntil(5_000) { shows("event-place") }
+        compose.onNodeWithTag("event-place").assertIsNotEnabled()
+        canFind = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("event-place").assertIsEnabled()
     }
 }

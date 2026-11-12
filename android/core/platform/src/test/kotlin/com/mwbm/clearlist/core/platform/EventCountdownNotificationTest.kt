@@ -17,6 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlarmManager
+import java.time.Duration
 import java.time.Instant
 
 /** The final-hour notification as Android shows it (iOS's event Live Activity): a chronometer counting down to the event. */
@@ -68,14 +70,31 @@ class EventCountdownNotificationTest {
     }
 
     @Test
-    fun `the T-60 alarm is inexact, named by the list, and replaced or removed with it`() {
+    fun `the T-60 alarm is exact when the app may set one, named by the list, and replaced or removed with it`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val alarms = shadowOf(context.getSystemService(AlarmManager::class.java))
-        surface.arm(id, Instant.ofEpochMilli(System.currentTimeMillis() + 3_600_000))
+        val at = Instant.ofEpochMilli(System.currentTimeMillis() + 3_600_000)
+        surface.arm(id, at)
         val scheduled = alarms.scheduledAlarms.single()
-        assertNotNull(scheduled)
+        assertEquals(AlarmManager.RTC_WAKEUP, scheduled.getType())
+        assertEquals(at.toEpochMilli(), scheduled.triggerAtMs)
+        assertTrue(scheduled.isAllowWhileIdle)
+        assertEquals(ShadowAlarmManager.WINDOW_EXACT, scheduled.windowLengthMs)
         surface.arm(id, Instant.ofEpochMilli(System.currentTimeMillis() + 7_200_000))
         assertEquals(1, alarms.scheduledAlarms.size)
         surface.disarm(id)
         assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+
+    @Test
+    fun `without exact alarms the T-60 alarm is a ten-minute window starting at T-60, never later`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val alarms = shadowOf(context.getSystemService(AlarmManager::class.java))
+        val at = Instant.ofEpochMilli(System.currentTimeMillis() + 3_600_000)
+        surface.arm(id, at)
+        val scheduled = alarms.scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, scheduled.getType())
+        assertEquals(at.toEpochMilli(), scheduled.triggerAtMs)
+        assertEquals(Duration.ofMinutes(10).toMillis(), scheduled.windowLengthMs)
     }
 }

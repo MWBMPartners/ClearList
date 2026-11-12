@@ -130,20 +130,6 @@ public class ListRepository(
     ): ClearList? = writeList(list, editable = true, change)
 
     /**
-     * The Event sheet's Done or Remove Event Details (iOS `ListEventSheet.save`): the list's event date and place, as
-     * given. Nothing is written (and null comes back) when the list as stored has them already, so the list isn't
-     * marked updated for nothing, or on a view-only copy.
-     */
-    public suspend fun setEvent(
-        list: ClearList,
-        date: Instant?,
-        place: String?,
-    ): ClearList? =
-        writeList(list, editable = true) { current ->
-            current.copy(eventDate = date, eventPlace = place).takeIf { date != current.eventDate || place != current.eventPlace }
-        }
-
-    /**
      * The event with its range and structured place (holiday plan M4, design §5): the start, the end, the text and the
      * place, written together so the text names the place (`EventPlace.effective`) and the two sync groups travel whole.
      * Nothing is written when they're what the list has already; a shared copy's are fitted where they're written

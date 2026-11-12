@@ -121,6 +121,8 @@ class VoiceInputFlowTest {
         val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
         shadowOf(Looper.getMainLooper()).idle()
         recognizer.triggerOnReadyForSpeech(Bundle())
+        // The view model writes it from a coroutine when the session starts, so it lands a moment after the mic reports ready.
+        waitFor { settings[AppSetting.TIP_SHOWN_COUNT] == 6 }
         assertEquals(6, settings[AppSetting.TIP_SHOWN_COUNT])
 
         recognizer.triggerOnPartialResults(results("pasta and"))

@@ -6,6 +6,8 @@ import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -40,6 +42,8 @@ class PlaceSearchTest {
         val completions = mutableListOf<String>()
         var cancelled = 0
 
+        val signInChanges = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
         fun search(scope: TestScope): PlaceSearch =
             PlaceSearch(
                 scope = scope.backgroundScope,
@@ -48,6 +52,7 @@ class PlaceSearchTest {
                 gate = ServiceGate(prefs, PlaceSearch.GATE_KEY) { now },
                 clock = { now },
                 language = { "en-GB" },
+                signInChanges = signInChanges,
             )
 
         private suspend fun answer(body: JsonObject): HttpResponse {
@@ -245,6 +250,59 @@ class PlaceSearchTest {
             assertEquals(listOf("/v1/search?q=b"), stub.completions)
             // A suggestion from another answer isn't resolved.
             assertNull(search.resolve(PlaceSearch.Suggestion(1, "Someplace else", "El Prat")))
+        }
+
+    @Test
+    fun `a cancelled resolve (back, close, rotate) leaves nothing spinning and is not a failure`() =
+        runTest {
+            val stub = Stub()
+            stub.autocomplete = { 200 to """{"results":[{"title":"BCN Airport","subtitle":"El Prat","completion":"/v1/search?q=b"}]}""" }
+            val search = stub.search(this)
+            search.setQuery("barcelona")
+            pause()
+            val airport =
+                search.state.value.suggestions
+                    .single()
+            stub.delay = 5_000.milliseconds
+            val resolving = launch { search.resolve(airport) }
+            runCurrent()
+            assertTrue(search.state.value.isResolving)
+            resolving.cancel()
+            runCurrent()
+            assertFalse(search.state.value.isResolving)
+            assertFalse(search.state.value.resolveFailed)
+            // The next Find a Place resolves as usual.
+            stub.delay = kotlin.time.Duration.ZERO
+            stub.geocode =
+                200 to """{"results":[{"name":"BCN Airport","address":"El Prat","lat":41.2974,"lng":2.0833,"tz":"Europe/Madrid"}]}"""
+            assertEquals("BCN Airport", search.resolve(airport)?.name)
+        }
+
+    @Test
+    fun `availability follows sign-in and a closed gate coming back at its expiry`() =
+        runTest {
+            val stub = Stub()
+            val search = stub.search(this)
+            val seen = mutableListOf<Boolean>()
+            backgroundScope.launch { search.availability.toList(seen) }
+            runCurrent()
+            assertEquals(listOf(true), seen)
+            // A 503 closes the gate for 60 s: hidden now, and back at the expiry with nothing else changing.
+            search.gate.close(60.0)
+            runCurrent()
+            assertEquals(listOf(true, false), seen)
+            stub.now = stub.now.plusSeconds(61)
+            advanceTimeBy(61_000)
+            runCurrent()
+            assertEquals(listOf(true, false, true), seen)
+            // Signing out hides it, signing in brings it back.
+            stub.signedIn = false
+            stub.signInChanges.emit(Unit)
+            runCurrent()
+            stub.signedIn = true
+            stub.signInChanges.emit(Unit)
+            runCurrent()
+            assertEquals(listOf(true, false, true, false, true), seen)
         }
 
     @Test
