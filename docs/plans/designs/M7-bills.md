@@ -1824,7 +1824,7 @@ Android module abbreviations: **b** = `feature/bills`, **ld** = `feature/listdet
 | `Claiming For`, `This bill is closed.`, `Bill` | `bill_claiming_for`, `bill_closed_banner`, `bill_untitled` (b) |
 | `%d × %@ · %@`, `%d × %@`, `%@ unclaimed` | `bill_line_title`, `bill_line_title_no_price`, `bill_line_unclaimed` (b) |
 | `Claim All`, `Claim Part`, `Half`, `A Third`, `A Quarter`, `Share Among…`, `Unclaim`, `Edit Line`, `Delete Line`, `Claim One More` | `bill_claim_all`, `bill_claim_part`, `bill_part_half`, `bill_part_third`, `bill_part_quarter`, `bill_share_among`, `bill_unclaim`, `bill_edit_line`, `bill_delete_line`, `bill_claim_one_more` (b) |
-| `Double-tap to claim one more.` | `bill_line_hint` = `double-tap to claim one more` (TalkBack hint precedent, `EventSourcesTest.kt:47-48`) |
+| `Double-tap to claim one more.` | `bill_line_hint` = `claim one more` (what follows TalkBack's own "Double-tap to", as `event_card_hint` = `show the event details`, `EventSourcesTest.kt:47-48`) |
 | `You have %@ of %d`, `%@ has %@ of %d` | `bill_line_mine`, `bill_line_theirs` (b) |
 | `Your total %@`, `%@'s total %@`, `Items`, `Tax` | `bill_your_total`, `bill_their_total`, `bill_items`, `bill_breakdown_tax` (b) |
 | `You owe %@ %@`, `%@ owes %@ %@`, `Everyone else owes you %@`, `Put in %@`, `%@ still unclaimed` | `bill_you_owe`, `bill_owes`, `bill_owed_to_you`, `bill_put_in`, `bill_still_unclaimed` (b) |

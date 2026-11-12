@@ -88,6 +88,19 @@ class BillPresentationTest {
         assertTrue(context.claimers(cake).isEmpty())
     }
 
+    /**
+     * iOS's `.abbreviated` date (the yMMMd skeleton), not java's numeric MEDIUM ("07.11.2026"). Pinned here for the JVM; ART
+     * (API 26+) builds the same text from the same `getLocalizedDateTimePattern`, which `:compat:device` runs this test against.
+     */
+    @Test
+    fun `the date is abbreviated as iOS writes it in each language`() {
+        assertEquals("7 Nov 2026", BillDates.text("2026-11-07", Locale.UK))
+        assertEquals("Nov 7, 2026", BillDates.text("2026-11-07", Locale.US))
+        assertEquals("7. Nov. 2026", BillDates.text("2026-11-07", Locale.GERMANY))
+        assertEquals("7 nov. 2026", BillDates.text("2026-11-07", Locale.FRANCE))
+        assertEquals("2026年11月7日", BillDates.text("2026-11-07", Locale.JAPAN))
+    }
+
     @Test
     fun `the date round trips as a calendar day`() {
         assertEquals(LocalDate.of(2026, 11, 7), BillDates.date("2026-11-07"))

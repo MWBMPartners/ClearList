@@ -35,6 +35,9 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.Prompt
+import com.mwbm.clearlist.core.designsystem.component.PromptButton
+import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -69,6 +72,9 @@ internal fun BillShareAmongSheet(
     onShare: (List<UUID>) -> Unit,
     onDismiss: () -> Unit,
     initialDetent: SheetDetent = SheetDetent.Medium,
+    /** A refusal explained over the sheet (iOS `billRefusalAlert`, ViewsBillShareAmongSheet.swift:77). */
+    alert: String? = null,
+    onDismissAlert: () -> Unit = {},
 ) {
     var chosen by rememberSaveable(preselected) { mutableStateOf(listOfNotNull(preselected).map { it.toString() }) }
     val colors = ClearlistTheme.colors
@@ -124,7 +130,22 @@ internal fun BillShareAmongSheet(
             Spacer(Modifier.height(32.dp))
         }
         NavigationBarClearance()
+        RefusalAlert(alert, onDismissAlert)
     }
+}
+
+/** "Couldn't Change This Bill" over a sheet (iOS `billRefusalAlert`, ViewsBillRefusals.swift:36-52). */
+@Composable
+internal fun RefusalAlert(
+    message: String?,
+    onDismiss: () -> Unit,
+) {
+    if (message == null) return
+    Prompt(
+        stringResource(R.string.bill_change_failed),
+        onDismiss = onDismiss,
+        buttons = { PromptButton(stringResource(R.string.bill_ok), onDismiss, bold = true) },
+    ) { PromptMessage(message) }
 }
 
 /**
@@ -138,6 +159,8 @@ internal fun BillTotalsSheet(
     sentences: BillSentences,
     onDismiss: () -> Unit,
     initialDetent: SheetDetent = SheetDetent.Medium,
+    alert: String? = null,
+    onDismissAlert: () -> Unit = {},
 ) {
     val colors = ClearlistTheme.colors
     val result = bill.result
@@ -201,6 +224,7 @@ internal fun BillTotalsSheet(
             Spacer(Modifier.height(32.dp))
         }
         NavigationBarClearance()
+        RefusalAlert(alert, onDismissAlert)
     }
 }
 

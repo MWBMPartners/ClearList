@@ -461,6 +461,12 @@ class StringResourcesTest {
                 "sheet_expand" to "TalkBack's action on a sheet's grabber (UIKit's grabber offers its own)",
                 "archive_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
                 "list_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
+                "bills_back_receipts" to "The back button, which UIKit's navigation bar labels with the screen before it (Receipts)",
+                "bill_claim_unit_more" to
+                    "TalkBack's custom action for VoiceOver's adjust gesture (accessibilityAdjustableAction), a bill line by whole units",
+                "bill_claim_unit_fewer" to
+                    "TalkBack's custom action for VoiceOver's adjust gesture (accessibilityAdjustableAction), a bill line by whole units",
+                "bill_currency_no_results" to "iOS's ContentUnavailableView.search(text:), whose words are the system's",
                 "currency_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
                 "back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",
                 "currency_close_search" to "iOS 26's search field ends a search with its own button",

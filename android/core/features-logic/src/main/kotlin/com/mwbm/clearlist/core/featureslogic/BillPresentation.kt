@@ -3,7 +3,9 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.common.SwiftText
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
@@ -180,11 +182,21 @@ public object BillDates {
         return BillDraft.validDate(text)
     }
 
-    /** "7 Nov 2026" for a stored day (an abbreviated date), or null. */
+    /**
+     * "7 Nov 2026" for a stored day, or null: iOS's abbreviated style (`.abbreviated`, the yMMMd skeleton), which is the locale's
+     * long date with the month abbreviated ("7. Nov. 2026", "2026年11月7日"), not its numeric `MEDIUM` ("07.11.2026").
+     *
+     * Built from `getLocalizedDateTimePattern`, which java.time has on ART from API 26 (it has no skeletons before JDK 19), so
+     * the same code gives the same answers there; `BillPresentationTest` pins them for en, de, fr and ja.
+     */
     public fun text(
         stored: String?,
         locale: Locale = Locale.getDefault(),
-    ): String? = date(stored)?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it) }
+    ): String? =
+        date(stored)?.let {
+            val long = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.LONG, null, IsoChronology.INSTANCE, locale)
+            DateTimeFormatter.ofPattern(long.replace("MMMM", "MMM"), locale).format(it)
+        }
 }
 
 /** The newest open bill the device's user is on and has claimed nothing of, unless dismissed (iOS `BillText.billToPick`, :188-199). */

@@ -70,7 +70,10 @@ public class BillsListViewModel
         private val isShared = listScope?.shared == true
         private val store = env.store(isShared)
         private val error = MutableStateFlow<String?>(null)
-        private val refusalsShown = MutableStateFlow(true)
+        private val showing = MutableStateFlow(true)
+        private val screenOver = MutableStateFlow(false)
+        private val refusalsShown = combine(showing, screenOver) { up, over -> up && !over }
+        private var pulled = false
 
         private val bills: Flow<List<BillSnapshot>> =
             when (scope) {
@@ -99,14 +102,21 @@ public class BillsListViewModel
             viewModelScope.launch { env.collectRefusals(listScope?.listId, null, refusalsShown) { message -> error.value = message } }
         }
 
-        /** The screen appeared: a shared list's bills are pulled. */
+        /** The screen appeared: a shared list's bills are pulled, once per showing. */
         public fun shown() {
+            if (pulled) return
+            pulled = true
             if (isShared) listScope?.listId?.let(env::open)
         }
 
         /** A screen over this one (a bill, the editor, the scanner) explains refusals itself (iOS `enabled:`). */
         public fun setScreenOver(over: Boolean) {
-            refusalsShown.value = !over
+            screenOver.value = over
+        }
+
+        /** The screen is up (true) or gone (false): a gone screen leaves refusals for the next one (iOS keeps `lastError`). */
+        public fun setShowing(up: Boolean) {
+            showing.value = up
         }
 
         public fun delete(bill: UUID) {

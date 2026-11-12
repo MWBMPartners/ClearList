@@ -47,6 +47,7 @@ tasks.withType<Test>().configureEach {
                     "ViewsBill*.swift",
                     "ViewsComponentsBillLineRow.swift",
                     "UtilitiesBill*.swift",
+                    "ViewsCurrencyPickerView.swift",
                 )
             },
         ).withPropertyName("iosSources")

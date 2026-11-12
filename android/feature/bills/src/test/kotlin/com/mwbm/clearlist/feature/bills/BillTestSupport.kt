@@ -150,7 +150,28 @@ internal class FakeBillEnvironment(
 
     override suspend fun canCreate(scope: BillScope): Boolean = canCreate
 
-    override fun householdNames(): Flow<List<String>> = flowOf(household)
+    /** How many times the household's names were asked for (the guest suggestions' reads). */
+    var householdReads = 0
+
+    override fun householdNames(): Flow<List<String>> {
+        householdReads++
+        return flowOf(household)
+    }
 
     override fun allPersonalBills(): Flow<List<BillSnapshot>> = flowOf(emptyList())
+}
+
+/** A store whose [addParticipant] waits for [gate]: a save that is still running while the test types. */
+internal class GatedStore(
+    private val inner: BillStore,
+) : BillStore by inner {
+    val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    override suspend fun addParticipant(
+        person: BillPerson,
+        bill: UUID,
+    ): UUID {
+        gate.await()
+        return inner.addParticipant(person, bill)
+    }
 }

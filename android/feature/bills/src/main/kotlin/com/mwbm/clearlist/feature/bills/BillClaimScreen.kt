@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,6 +64,8 @@ import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.StyleProgressBar
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
@@ -71,6 +74,9 @@ import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 // The claim screen (holiday plan M7, docs/plans/designs/M7-bills.md §5.5): a bill's lines to tap what you had, how much is still
@@ -95,6 +101,9 @@ internal class BillClaimActions(
     val delete: () -> Unit = {},
     val setClaimingFor: (UUID?) -> Unit = {},
     val setSheetsOpen: (Boolean) -> Unit = {},
+    val setAlertSheetOpen: (Boolean) -> Unit = {},
+    val setShowing: (Boolean) -> Unit = {},
+    val dismissAlert: () -> Unit = {},
     val shown: () -> Unit = {},
 )
 
@@ -107,8 +116,8 @@ public fun BillClaimSheet(
     ref: BillRef,
     onDismiss: () -> Unit,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val viewModel = hiltViewModel<BillClaimViewModel, BillClaimViewModel.Factory>(key = "bill-claim-$showing") { it.create(ref) }
+    val owner = rememberBillShowing()
+    val viewModel = hiltViewModel<BillClaimViewModel, BillClaimViewModel.Factory>(owner, key = "bill-claim") { it.create(ref) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { viewModel.actions() }
     BillSheet(onDismiss) { close ->
@@ -124,8 +133,8 @@ internal fun BillClaimEmbedded(
     ref: BillRef,
     onBack: () -> Unit,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val viewModel = hiltViewModel<BillClaimViewModel, BillClaimViewModel.Factory>(key = "bill-claim-$showing") { it.create(ref) }
+    val owner = rememberBillShowing()
+    val viewModel = hiltViewModel<BillClaimViewModel, BillClaimViewModel.Factory>(owner, key = "bill-claim") { it.create(ref) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { viewModel.actions() }
     Column(Modifier.fillMaxSize()) {
@@ -156,6 +165,9 @@ internal fun BillClaimViewModel.actions(): BillClaimActions =
         delete = ::deleteBill,
         setClaimingFor = ::setClaimingFor,
         setSheetsOpen = ::setSheetsOpen,
+        setAlertSheetOpen = ::setAlertSheetOpen,
+        setShowing = ::setShowing,
+        dismissAlert = ::dismissAlert,
         shown = ::shown,
     )
 
@@ -193,14 +205,26 @@ internal fun BillClaimPage(
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(initialMenuOpen) }
     var sharing by remember { mutableStateOf(false) }
-    val sheetsOpen = showTotals || showEditor || shareAmongLine != null || editingLine != null
+    // The editor and Edit Line explain refusals themselves (they wait); Share Among and Everyone's Totals show them as an alert.
+    val sheetsOpen = showEditor || editingLine != null
+    val alertSheetOpen = showTotals || shareAmongLine != null
     val setSheetsOpen by rememberUpdatedState(actions.setSheetsOpen)
+    val setAlertSheetOpen by rememberUpdatedState(actions.setAlertSheetOpen)
+    val setShowing by rememberUpdatedState(actions.setShowing)
     LaunchedEffect(sheetsOpen) { setSheetsOpen(sheetsOpen) }
-    DisposableEffect(Unit) { onDispose { setSheetsOpen(false) } }
+    LaunchedEffect(alertSheetOpen) { setAlertSheetOpen(alertSheetOpen) }
+    // A screen that is gone leaves refusals for the next one (iOS keeps `lastError` until a bill screen appears).
+    DisposableEffect(Unit) {
+        setShowing(true)
+        onDispose { setShowing(false) }
+    }
+    val haptics = rememberClearlistHaptics()
+    LaunchedEffect(state.revision) { if (state.revision > 0) haptics(ClearlistHaptic.LIGHT) }
 
     val names = sentences.names(state.members, state.myUserId)
     val result = bill?.result
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         SheetBar(
             title,
@@ -236,9 +260,15 @@ internal fun BillClaimPage(
                                     shareText = { result?.let { context.shareBillText(sentences.summary(bill, it, names)) } },
                                     shareImage = {
                                         result?.let {
+                                            // The picture is drawn and compressed off the main thread; the sheet opens back on it.
                                             val card =
                                                 BillCardColors(colors.surface.toArgb(), colors.text.toArgb(), colors.textSecondary.toArgb())
-                                            context.shareBillImage(renderBillCard(sentences.summary(bill, it, names), card), bill.id)
+                                            val summary = sentences.summary(bill, it, names)
+                                            scope.launch {
+                                                val file =
+                                                    withContext(Dispatchers.Default) { context.writeBillImage(summary, card, bill.id) }
+                                                context.shareBillImage(file)
+                                            }
                                         }
                                     },
                                     close = { if (result != null && result.unclaimed.total > 0) alert = Alert.CLOSE else actions.close() },
@@ -336,6 +366,8 @@ internal fun BillClaimPage(
             val line = bill.line(UUID.fromString(id))
             if (line != null) {
                 BillShareAmongSheet(
+                    alert = state.alert,
+                    onDismissAlert = actions.dismissAlert,
                     lineName = line.name,
                     people = names.ordered(bill).map { ShareAmongPerson(it.id, names.name(it), it.isGuest) },
                     preselected = state.claimingFor ?: state.myParticipantId,
@@ -353,7 +385,16 @@ internal fun BillClaimPage(
                 })
             }
         }
-        if (showTotals) BillTotalsSheet(bill, names, sentences, onDismiss = { showTotals = false })
+        if (showTotals) {
+            BillTotalsSheet(
+                bill,
+                names,
+                sentences,
+                onDismiss = { showTotals = false },
+                alert = state.alert,
+                onDismissAlert = actions.dismissAlert,
+            )
+        }
         if (showEditor) editor(ref) { showEditor = false }
     }
 }
@@ -494,6 +535,8 @@ private fun BillContent(
                         shareAmong = if (manages) ({ ask(line.id, LineAsk.SHARE) }) else null,
                         edit = if (manages) ({ ask(line.id, LineAsk.EDIT) }) else null,
                         delete = if (manages) ({ ask(line.id, LineAsk.DELETE) }) else null,
+                        increment = { actions.increment(line.id) },
+                        decrement = { actions.decrement(line.id) },
                     ),
             )
         }

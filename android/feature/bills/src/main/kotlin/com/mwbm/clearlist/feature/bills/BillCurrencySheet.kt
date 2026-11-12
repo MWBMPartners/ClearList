@@ -17,9 +17,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
@@ -27,7 +29,6 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
-import java.util.Locale
 
 /**
  * The bill's Currency (iOS pushes the existing `CurrencyPickerView`, ViewsBillEditorView.swift:175-180): the common currencies,
@@ -40,11 +41,11 @@ internal fun BillCurrencySheet(
     onSelect: (String) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val catalog = remember(locale) { CurrencyCatalog.entries(locale) }
     var query by rememberSaveable { mutableStateOf("") }
-    val shown =
-        remember(query, catalog) { if (query.isBlank()) catalog.common + catalog.others else CurrencyCatalog.matching(query, catalog.all) }
+    val searching = query.isNotBlank()
+    val results = remember(query, catalog) { if (searching) CurrencyCatalog.matching(query, catalog.all) else emptyList() }
     BillSheet(onDismiss, listOf(SheetDetent.Large)) { close ->
         SheetBar(
             stringResource(R.string.bill_currency),
@@ -55,27 +56,64 @@ internal fun BillCurrencySheet(
         BillTextField(
             query,
             { query = it },
-            stringResource(R.string.bill_currency),
+            stringResource(R.string.bill_currency_search),
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).testTag("currency-search"),
         )
         LazyColumn(Modifier.weight(1f)) {
-            items(shown, key = { it.code }) { entry ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) {
-                            onSelect(entry.code)
-                            close()
-                        }.padding(horizontal = 24.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BasicText(entry.name, Modifier.weight(1f), style = billText(AppTextStyle.BODY, colors.text))
-                    BasicText(entry.code, style = billText(AppTextStyle.BODY, colors.textSecondary))
-                    Spacer(Modifier.width(8.dp))
-                    if (entry.code == selection) BillSymbol("checkmark", 17f, colors.accent) else Spacer(Modifier.width(21.dp))
+            if (searching) {
+                if (results.isEmpty()) {
+                    item(key = "none") {
+                        BasicText(
+                            stringResource(R.string.bill_currency_no_results, query),
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            style = billText(AppTextStyle.BODY, colors.textSecondary),
+                        )
+                    }
                 }
+                items(results, key = { it.code }) { entry -> CurrencyRow(entry, selection, onSelect, close) }
+            } else {
+                items(catalog.common, key = { it.code }) { entry -> CurrencyRow(entry, selection, onSelect, close) }
+                item(key = "footer") {
+                    BasicText(
+                        stringResource(R.string.bill_currency_footer),
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                        style = billText(AppTextStyle.FOOTNOTE, colors.textSecondary),
+                    )
+                }
+                item(key = "all") {
+                    BasicText(
+                        stringResource(R.string.bill_currency_all),
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                        style = billText(AppTextStyle.SUBHEADLINE, colors.textSecondary, FontWeight.SemiBold),
+                    )
+                }
+                items(catalog.others, key = { it.code }) { entry -> CurrencyRow(entry, selection, onSelect, close) }
             }
         }
         NavigationBarClearance()
+    }
+}
+
+@Composable
+private fun CurrencyRow(
+    entry: CurrencyCatalog.Entry,
+    selection: String,
+    onSelect: (String) -> Unit,
+    close: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) {
+                onSelect(entry.code)
+                close()
+            }.padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(entry.name, Modifier.weight(1f), style = billText(AppTextStyle.BODY, colors.text))
+        BasicText(entry.code, style = billText(AppTextStyle.BODY, colors.textSecondary))
+        Spacer(Modifier.width(8.dp))
+        if (entry.code == selection) BillSymbol("checkmark", 17f, colors.accent) else Spacer(Modifier.width(21.dp))
     }
 }

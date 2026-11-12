@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -71,6 +72,9 @@ internal class BillLineActions(
     val shareAmong: (() -> Unit)? = null,
     val edit: (() -> Unit)? = null,
     val delete: (() -> Unit)? = null,
+    /** VoiceOver's adjust up and down: by whole units, never cycling (iOS :62-68); TalkBack gets them as custom actions. */
+    val increment: (() -> Unit)? = null,
+    val decrement: (() -> Unit)? = null,
 )
 
 /** The font scale from which iOS's `isAccessibilitySize` stacks a row's parts. */
@@ -97,6 +101,8 @@ internal fun BillLineRow(
     val unclaim = stringResource(R.string.bill_unclaim)
     val shareAmong = stringResource(R.string.bill_share_among)
     val hint = stringResource(R.string.bill_line_hint)
+    val unitMore = stringResource(R.string.bill_claim_unit_more)
+    val unitFewer = stringResource(R.string.bill_claim_unit_fewer)
 
     val semanticsModifier =
         Modifier.semantics(mergeDescendants = true) {
@@ -108,6 +114,8 @@ internal fun BillLineRow(
                     buildList {
                         add(CustomAccessibilityAction(claimOneMore) { actions.tap().let { true } })
                         add(CustomAccessibilityAction(claimAll) { actions.claimAll().let { true } })
+                        actions.increment?.let { run -> add(CustomAccessibilityAction(unitMore) { run().let { true } }) }
+                        actions.decrement?.let { run -> add(CustomAccessibilityAction(unitFewer) { run().let { true } }) }
                         actions.unclaim?.let { run -> add(CustomAccessibilityAction(unclaim) { run().let { true } }) }
                         actions.shareAmong?.let { run -> add(CustomAccessibilityAction(shareAmong) { run().let { true } }) }
                     }
@@ -133,19 +141,21 @@ internal fun BillLineRow(
             ),
     ) {
         if (highlightsUnclaimed) {
+            // The row's height is the content's, so the bar takes the parent's size and stands at its start (a plain fillMaxHeight in
+            // a wrap-content Box has no height to fill and draws nothing).
             Box(
                 Modifier
-                    .padding(
-                        vertical = 6.dp,
-                    ).width(3.dp)
-                    .fillMaxHeight()
+                    .matchParentSize()
+                    .padding(vertical = 6.dp)
+                    .wrapContentWidth(Alignment.Start)
+                    .width(3.dp)
                     .clip(RoundedCornerShape(1.5.dp))
-                    .background(orange)
-                    .align(Alignment.CenterStart),
+                    .background(orange),
             )
         }
         val parts: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The words are in the row's label and value: TalkBack reads them once, not again (iOS `.accessibilityElement(.ignore)`).
+            Column(Modifier.clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(content.title, style = AppFont.app(AppTextStyle.BODY).copy(color = colors.text))
                 if (content.claimers.isNotEmpty()) {
                     BasicText(content.claimers, style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = colors.textSecondary))
@@ -158,6 +168,7 @@ internal fun BillLineRow(
         val total: @Composable () -> Unit = {
             BasicText(
                 content.total,
+                Modifier.clearAndSetSemantics {},
                 style =
                     AppFont
                         .appNumber(

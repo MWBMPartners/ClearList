@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.analytics
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -96,6 +97,17 @@ class ReceiptsScreenTest : LondonTest() {
         row.assertContentDescriptionEquals("Bills, 3")
         row.performClick()
         assertEquals(listOf<Any>("bills"), asked)
+    }
+
+    @Test
+    fun `the bills row is read once, by its label and not again by its words`() {
+        showList(AnalyticsSamples.receiptsState().copy(billCount = 3), onOpenBills = { asked += "bills" })
+        val config = compose.onNodeWithTag(AnalyticsTags.BILLS).fetchSemanticsNode().config
+        assertEquals("Bills, 3", config.getOrNull(SemanticsProperties.ContentDescription)?.single())
+        assertTrue(
+            "TalkBack would read these words after the label (iOS: children .ignore): ${config.getOrNull(SemanticsProperties.Text)}",
+            config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
     }
 
     @Test

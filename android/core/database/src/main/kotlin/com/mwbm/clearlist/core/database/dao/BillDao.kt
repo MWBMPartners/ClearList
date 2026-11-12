@@ -82,6 +82,10 @@ public interface BillDao {
     @Query("SELECT * FROM bills ORDER BY createdAt DESC")
     public fun observeAllBills(): Flow<List<BillWithRows>>
 
+    /** How many bills there are, without reading their rows. */
+    @Query("SELECT COUNT(*) FROM bills")
+    public fun observeBillCount(): Flow<Int>
+
     /** One bill with its rows, again after every change; null once it has gone. */
     @Transaction
     @Query("SELECT * FROM bills WHERE id = :id")

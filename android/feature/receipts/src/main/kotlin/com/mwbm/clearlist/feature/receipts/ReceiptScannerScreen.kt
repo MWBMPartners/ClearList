@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -160,9 +161,11 @@ public fun ReceiptScannerSheet(
     onDismiss: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    remember(viewModel, purpose) { viewModel.purpose = purpose }
     val activity = LocalActivity.current
+    // Set as an effect, not inside `remember` (which must not have side effects): before `shown()` reads it, and again if it changes.
+    SideEffect { viewModel.purpose = purpose }
     DisposableEffect(viewModel) {
+        viewModel.purpose = purpose
         viewModel.shown()
         // Cancel, Back or a swipe closes the sheet mid-read: the read stops (iOS `onDisappear`). A rotation doesn't.
         onDispose { if (activity?.isChangingConfigurations != true) viewModel.close() }

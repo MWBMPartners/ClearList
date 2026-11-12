@@ -13,6 +13,11 @@ class FakeListBills : ListBillsSource {
     val openId = MutableStateFlow("")
     val sharedBills = mutableMapOf<UUID, BillSnapshot>()
     var cleared = 0
+    val opened = mutableListOf<UUID>()
+
+    override fun open(listId: UUID) {
+        opened += listId
+    }
 
     override fun bills(
         listId: UUID,

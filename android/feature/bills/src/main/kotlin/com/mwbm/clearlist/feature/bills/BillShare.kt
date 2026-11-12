@@ -21,7 +21,7 @@ import java.util.UUID
 /** The Android share sheet with [text] (iOS `ShareLink(item: BillText.summary(...))`). */
 internal fun Context.shareBillText(text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    startActivity(Intent.createChooser(send, getString(R.string.bill_summary_preview)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** The card's colours (the style's surface and text, as `BillSummaryCard` reads `Theme.current`). */
@@ -112,14 +112,25 @@ private const val CARD_TITLE = 20f
 private const val CARD_BODY = 17f
 private const val CARD_FOOTNOTE = 13f
 
-/** Writes [bitmap] to `cacheDir/exports/bill-<id>.png` and opens the share sheet for it, through the export provider. */
-internal fun Context.shareBillImage(
-    bitmap: Bitmap,
+/**
+ * Renders [text] as the summary picture and writes it to `cacheDir/exports/bill-<id>.png`. This is the slow part of Share as
+ * Image (a 1080 px bitmap and its PNG), so it is for a background thread; [shareBillImage] opens the share sheet.
+ */
+internal fun Context.writeBillImage(
+    text: String,
+    colors: BillCardColors,
     bill: UUID,
-) {
+): File {
     val directory = File(cacheDir, ExportFileProvider.DIRECTORY).apply { mkdirs() }
     val file = File(directory, "bill-$bill.png")
+    val bitmap = renderBillCard(text, colors)
     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return file
+}
+
+/** Opens the share sheet for the picture [file] (made by [writeBillImage]), through the export provider. */
+internal fun Context.shareBillImage(file: File) {
     val uri = ExportFileProvider.uriFor(this, file)
     val send =
         Intent(Intent.ACTION_SEND)
@@ -127,5 +138,6 @@ internal fun Context.shareBillImage(
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = ClipData.newRawUri(file.name, uri)
-    startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+    val chooser = Intent.createChooser(send, getString(R.string.bill_summary_preview))
+    startActivity(chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
 }

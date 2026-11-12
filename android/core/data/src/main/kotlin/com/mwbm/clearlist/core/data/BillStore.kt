@@ -195,6 +195,9 @@ public interface PersonalBillStore : BillStore {
 
     public suspend fun allBills(): List<BillSnapshot>
 
+    /** How many personal bills there are, again after each change: a count, without reading every bill's rows. */
+    public fun observeBillCount(): Flow<Int>
+
     // Settlements (M8 builds the UI)
 
     /** The settlements recorded on [listId] (null: those of no list), newest first. */

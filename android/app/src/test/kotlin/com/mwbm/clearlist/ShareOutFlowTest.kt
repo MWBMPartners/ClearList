@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -139,7 +140,8 @@ class ShareOutFlowTest {
         }
 
         compose.onNodeWithContentDescription("More options").performClick()
-        menuEntry("Share Out Items…").performClick()
+        // More has grown (Scan Bill, Bills): the popup scrolls, and a tap lands where the entry is only once it has been scrolled to.
+        menuEntry("Share Out Items…").performScrollTo().performClick()
         waitFor { shows("Add Someone") }
         compose.onNode(hasText("Add Someone") and hasClickAction()).performClick()
         waitFor {

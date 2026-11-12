@@ -17,12 +17,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,7 +56,6 @@ import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
-import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
@@ -67,6 +67,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.formSections
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDates
 import com.mwbm.clearlist.core.featureslogic.BillMath
@@ -81,7 +82,6 @@ import com.mwbm.clearlist.feature.listdetail.PickerCapsule
 import com.mwbm.clearlist.feature.receipts.AiFallbackBanner
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
 
 // The bill editor (holiday plan M7, docs/plans/designs/M7-bills.md §5.4): a scan's lines to check, a bill typed by hand, or a
 // saved bill's lines, extras, people and payer for a manager to change. It holds a [BillEditorForm] and saves through the bill's
@@ -122,13 +122,8 @@ internal fun BillEditorHost(
     onSaved: (BillRef) -> Unit,
     onSavedClose: () -> Unit,
 ) {
-    val showing =
-        rememberSaveable {
-            java.util.UUID
-                .randomUUID()
-                .toString()
-        }
-    val viewModel = hiltViewModel<BillEditorViewModel, BillEditorViewModel.Factory>(key = "bill-editor-$showing") { it.create(request) }
+    val owner = rememberBillShowing()
+    val viewModel = hiltViewModel<BillEditorViewModel, BillEditorViewModel.Factory>(owner, key = "bill-editor") { it.create(request) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sentences = rememberBillSentences()
     val actions = remember(viewModel) { viewModel.actions { viewModel.start(sentences.words) } }
@@ -171,7 +166,17 @@ internal fun BillEditorPage(
     }
     var addingGuest by rememberSaveable { mutableStateOf(initialAddGuest) }
     var guestName by rememberSaveable { mutableStateOf("") }
-    val canSave = form.canSave()
+    // Off while a save runs and once it has landed (the sheet is still sliding away), so Save Bill can't make a second bill.
+    val canSave = state.canSave
+    val sections =
+        listOf(
+            whereAndWhen(form, actions),
+            linesSection(form, actions),
+            extrasSection(form, actions),
+            totalsSection(form),
+            peopleSection(state, actions) { addingGuest = true },
+            payingSection(form, actions),
+        )
     Column(Modifier.fillMaxSize()) {
         SheetBar(
             stringResource(if (state.isNew) R.string.bill_new else R.string.bill_edit),
@@ -195,25 +200,13 @@ internal fun BillEditorPage(
                 )
             },
         )
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            state.aiFallbackMessage?.let { AiFallbackBanner(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-            FormSections(
-                listOf(
-                    whereAndWhen(form, actions),
-                    linesSection(form, actions),
-                    extrasSection(form, actions),
-                    totalsSection(form),
-                    peopleSection(state, actions) { addingGuest = true },
-                    payingSection(form, actions),
-                ),
-            )
-            Spacer(Modifier.height(32.dp))
+        // Lazy, and each line keyed by its id: a keystroke recomposes the rows on screen, not all 300 lines.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding()) {
+            state.aiFallbackMessage?.let { message ->
+                item(key = "ai-fallback") { AiFallbackBanner(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            }
+            formSections(sections)
+            item(key = "end") { Spacer(Modifier.height(32.dp)) }
         }
         NavigationBarClearance()
     }
@@ -289,7 +282,7 @@ private fun whereAndWhen(
 ): FormSection {
     val colors = ClearlistTheme.colors
     val zone = remember { ZoneId.systemDefault() }
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val rows = mutableListOf<@Composable (FormRowPosition) -> Unit>()
     rows += { position ->
         FormRow(position) {
@@ -304,10 +297,12 @@ private fun whereAndWhen(
     val date = form.date
     if (date != null) {
         rows += { position ->
-            var picking by remember { mutableStateOf(false) }
+            var picking by rememberSaveable { mutableStateOf(false) }
             FormRow(position) {
                 BasicText(stringResource(R.string.bill_date), Modifier.weight(1f), style = formBody(colors.text))
-                PickerCapsule(BillDates.text(BillDates.string(date), locale) ?: date.toString(), true, { picking = true })
+                Box(Modifier.testTag(BillTags.DATE)) {
+                    PickerCapsule(BillDates.text(BillDates.string(date), locale) ?: date.toString(), true, { picking = true })
+                }
                 Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier
@@ -342,7 +337,7 @@ private fun whereAndWhen(
         }
     }
     rows += { position ->
-        var choosing by remember { mutableStateOf(false) }
+        var choosing by rememberSaveable { mutableStateOf(false) }
         FormActionRow(
             position,
             stringResource(R.string.bill_currency),
@@ -403,7 +398,8 @@ private fun linesSection(
             }
         }
     }
-    return FormSection(stringResource(R.string.bill_section_lines), rows)
+    val keys: List<Any> = form.lines.map { it.id } + "add-line" + (if (form.hasTooManyLines) listOf("too-many") else emptyList())
+    return FormSection(stringResource(R.string.bill_section_lines), rows, rowKeys = keys)
 }
 
 @Composable
@@ -437,9 +433,15 @@ private fun LineRow(
             }, stringResource(R.string.bill_line_name), Modifier.fillMaxWidth().testTag(BillTags.lineName(index)))
             val quantity: @Composable () -> Unit = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // What is typed is kept as typed (it can be cleared and retyped); a number clamps to 1…999 (iOS :225-228).
+                    var typed by remember(line.id, line.quantity) { mutableStateOf(line.quantity.toString()) }
                     BillTextField(
-                        line.quantity.toString(),
-                        { text -> text.filter { it.isDigit() }.toIntOrNull()?.let { update(line.copy(quantity = it.coerceIn(1, 999))) } },
+                        typed,
+                        { text ->
+                            val quantity = BillQuantity.parse(text)
+                            typed = quantity?.toString() ?: ""
+                            if (quantity != null) update(line.copy(quantity = quantity))
+                        },
                         stringResource(R.string.bill_line_quantity),
                         Modifier.widthIn(min = 40.dp, max = 56.dp).testTag(BillTags.lineQuantity(index)),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -480,12 +482,15 @@ internal fun QuantityStepper(
     tag: String,
 ) {
     val colors = ClearlistTheme.colors
+    // iOS names the stepper "Qty" (`Stepper("Qty", ...)`, :238): each button says what it changes.
+    val label = stringResource(R.string.bill_line_quantity)
     Row(Modifier.then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).background(colors.field, CircleShape).clip(CircleShape)) {
         listOf("−" to -1, "+" to 1).forEach { (glyph, step) ->
             Box(
                 Modifier
                     .heightIn(min = 36.dp)
                     .widthIn(min = 44.dp)
+                    .semantics { contentDescription = "$label $glyph" }
                     .clickable(enabled = value + step in 1..999, role = Role.Button) { onChange((value + step).coerceIn(1, 999)) },
                 contentAlignment = Alignment.Center,
             ) { BasicText(glyph, style = billText(20f, if (value + step in 1..999) colors.text else formSecondaryText())) }

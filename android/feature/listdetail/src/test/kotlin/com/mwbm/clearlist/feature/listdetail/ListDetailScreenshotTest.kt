@@ -263,7 +263,19 @@ class ListDetailLinkScreenshotTest(
                     else -> item
                 }
             }
-        val state = Gallery.state(Gallery.loml, items).copy(linkPreviews = mapOf(kettle to LinkPreview(title = "Kettle", icon = favicon())))
+        val icon = favicon()
+        // The chip decodes its icon on Dispatchers.Default and draws it once that is done, which the capture doesn't wait for. So the icon is
+        // decoded first, at the size the chip asks for (14 dp), and the chip finds it in LinkIcons' cache when it is first drawn.
+        val chipPx =
+            (
+                14 *
+                    org.robolectric.RuntimeEnvironment
+                        .getApplication()
+                        .resources.displayMetrics.density
+            ).toInt()
+        com.mwbm.clearlist.core.designsystem.component.LinkIcons
+            .load(icon.base64, chipPx) { icon.bytes() }
+        val state = Gallery.state(Gallery.loml, items).copy(linkPreviews = mapOf(kettle to LinkPreview(title = "Kettle", icon = icon)))
         compose.captureListScreen("link", style, dark, state, panel = Gallery.panel(Gallery.loml, items))
     }
 

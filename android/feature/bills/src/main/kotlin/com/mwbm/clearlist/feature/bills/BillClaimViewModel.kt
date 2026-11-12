@@ -57,6 +57,10 @@ public data class BillClaimState(
     val claimingFor: UUID? = null,
     /** The bottom toast (a refusal, or a note). */
     val toast: String? = null,
+    /** A refusal explained over Share Among or Everyone's Totals, which hide the toast (iOS `billRefusalAlert`). */
+    val alert: String? = null,
+    /** Counts the changes that went through, for the selection haptic (iOS `revision`, ViewsBillClaimView.swift:74, :116, :501). */
+    val revision: Int = 0,
 ) {
     /** The person a tap claims for; null when the device's user isn't on the bill yet. */
     val target: UUID? get() = bill?.let { BillClaimTarget.resolve(claimingFor, manages, it, myParticipantId) }
@@ -88,11 +92,22 @@ public class BillClaimViewModel
         private data class Local(
             val claimingFor: UUID? = null,
             val toast: String? = null,
+            val alert: String? = null,
+            val revision: Int = 0,
         )
 
         private val store = env.store(ref.isShared)
         private val local = MutableStateFlow(Local())
-        private val refusalsShown = MutableStateFlow(true)
+
+        /** Whether the screen is up; a closed one never takes (or clears) a refusal (iOS keeps `lastError` until one shows). */
+        private val showing = MutableStateFlow(true)
+
+        /** A sheet that explains its own refusals (the editor, Edit Line) is open: they wait for it. */
+        private val sheetsOpen = MutableStateFlow(false)
+
+        /** Share Among or Everyone's Totals is open: a refusal is explained there as an alert, not as the toast under it. */
+        private val alertSheetOpen = MutableStateFlow(false)
+        private val refusalsShown = combine(showing, sheetsOpen) { up, held -> up && !held }
         private var toastTimer: Job? = null
 
         /** Changes the screen starts outlive it (a delete asked for, then the sheet closing), as iOS's `Task`s do. */
@@ -112,21 +127,45 @@ public class BillClaimViewModel
                         // A manager who no longer manages claims for themselves again.
                         claimingFor = local.claimingFor.takeIf { manages },
                         toast = local.toast,
+                        alert = local.alert,
+                        revision = local.revision,
                     )
                 }.stateIn(viewModelScope, SharingStarted.Eagerly, BillClaimState(myUserId = env.myUserId))
 
         init {
-            viewModelScope.launch { env.collectRefusals(ref.listId, ref.id, refusalsShown, ::show) }
+            viewModelScope.launch { env.collectRefusals(ref.listId, ref.id, refusalsShown, ::refused) }
         }
 
-        /** The screen appeared: a shared list's bills are pulled (iOS `.task`, :104-106). */
+        private var pulled = false
+
+        /** The screen appeared: a shared list's bills are pulled, once per showing (not again after a rotation; iOS `.task`, :104-106). */
         public fun shown() {
+            if (pulled) return
+            pulled = true
             if (ref.isShared) ref.listId?.let(env::open)
+        }
+
+        /** The screen is up (true) or its composition has ended (false): a gone screen leaves refusals for the next one. */
+        public fun setShowing(up: Boolean) {
+            showing.value = up
         }
 
         /** A sheet over this screen explains its own refusals; the toast would be hidden under it (iOS :113-114). */
         public fun setSheetsOpen(open: Boolean) {
-            refusalsShown.value = !open
+            sheetsOpen.value = open
+        }
+
+        /** Share Among or Everyone's Totals is open (iOS `billRefusalAlert`, ViewsBillShareAmongSheet.swift:77). */
+        public fun setAlertSheetOpen(open: Boolean) {
+            alertSheetOpen.value = open
+        }
+
+        public fun dismissAlert() {
+            local.update { it.copy(alert = null) }
+        }
+
+        private fun refused(message: String) {
+            if (alertSheetOpen.value) local.update { it.copy(alert = message) } else show(message)
         }
 
         public fun setClaimingFor(id: UUID?) {
@@ -213,6 +252,7 @@ public class BillClaimViewModel
             this.work.launch {
                 try {
                     work()
+                    local.update { it.copy(revision = it.revision + 1) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {

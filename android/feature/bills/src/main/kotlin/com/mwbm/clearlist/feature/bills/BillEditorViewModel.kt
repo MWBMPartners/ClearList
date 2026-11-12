@@ -13,6 +13,8 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,7 +56,12 @@ public data class BillEditorState(
     val suggestions: List<String> = emptyList(),
     /** Set once the bill is saved: a new bill's caller dismisses; an edit's editor does. */
     val saved: BillRef? = null,
+    /** A save is in flight: Save is off until it ends (iOS saves synchronously, so it can't be pressed twice). */
+    val saving: Boolean = false,
 ) {
+    /** Save Bill is on: the form can be saved, no save is running and the bill isn't saved already. */
+    val canSave: Boolean get() = form.canSave() && !saving && saved == null
+
     val removalName: String get() =
         form.people
             .firstOrNull { it.key == removal }
@@ -95,6 +102,10 @@ public class BillEditorViewModel
             )
         private val editing = MutableStateFlow(true)
         private var started = false
+
+        /** The changes made while a save runs, put back over each form the save lands (so typing during a save isn't lost). */
+        private val pendingEdits = mutableListOf<(BillEditorForm) -> BillEditorForm>()
+        private var suggesting: Job? = null
 
         public val state: StateFlow<BillEditorState> = ui.asStateFlow()
 
@@ -155,12 +166,13 @@ public class BillEditorViewModel
                         }
                     }
                 }
-                refreshSuggestions()
+                refreshSuggestions(immediately = true)
             }
         }
 
         /** Any change to the form; an amount past the bound shows the bound it is stored as (iOS `onChange(of: form)`, :114-119). */
         public fun edit(change: (BillEditorForm) -> BillEditorForm) {
+            if (ui.value.saving) pendingEdits += change
             ui.update { it.copy(form = change(it.form).clampingOversizedAmounts(locale)) }
             refreshSuggestions()
         }
@@ -198,36 +210,43 @@ public class BillEditorViewModel
             }
         }
 
-        /** Guest names worth offering: those on this list's other bills, or (personal) the household's (iOS `suggestions`, :408-420). */
-        private fun refreshSuggestions() {
-            viewModelScope.launch {
-                val form = ui.value.form
-                val taken = form.people.mapTo(HashSet()) { it.name.lowercase() }
-                val names =
-                    if (isShared && listId != null) {
-                        store.bills(listId).flatMap { bill -> bill.participants.filter { it.isGuest }.mapNotNull { it.name } }
-                    } else {
-                        env.householdNames().first()
-                    }
-                val seen = HashSet<String>()
-                val suggestions =
-                    names
-                        .filter {
-                            it.isNotEmpty() &&
-                                it.lowercase() !in taken &&
-                                seen.add(
-                                    it.lowercase(),
-                                )
-                        }.take(MAX_SUGGESTIONS)
-                ui.update { it.copy(suggestions = suggestions) }
-            }
+        /**
+         * Guest names worth offering: those on this list's other bills, or (personal) the household's (iOS `suggestions`,
+         * :408-420). A read follows the last keystroke by [SUGGESTION_DEBOUNCE_MILLIS] and replaces any still waiting or running,
+         * so an older read can't overwrite a newer one.
+         */
+        private fun refreshSuggestions(immediately: Boolean = false) {
+            suggesting?.cancel()
+            suggesting =
+                viewModelScope.launch {
+                    if (!immediately) delay(SUGGESTION_DEBOUNCE_MILLIS)
+                    val form = ui.value.form
+                    val taken = form.people.mapTo(HashSet()) { it.name.lowercase() }
+                    val names =
+                        if (isShared && listId != null) {
+                            store.bills(listId).flatMap { bill -> bill.participants.filter { it.isGuest }.mapNotNull { it.name } }
+                        } else {
+                            env.householdNames().first()
+                        }
+                    val seen = HashSet<String>()
+                    val suggestions =
+                        names
+                            .filter { it.isNotEmpty() && it.lowercase() !in taken && seen.add(it.lowercase()) }
+                            .take(MAX_SUGGESTIONS)
+                    ui.update { it.copy(suggestions = suggestions) }
+                }
         }
 
         /** Save Bill: creates the bill, or applies the user's own changes to the saved one (iOS `save`, :458-479). */
         public fun save() {
+            // One save at a time, and none once the bill is saved: a second tap (or one while the sheet slides away) would make
+            // a second bill from the same line ids.
+            val before = ui.value
+            if (before.saving || before.saved != null || !before.form.canSave()) return
+            ui.update { it.copy(saving = true) }
+            pendingEdits.clear()
             viewModelScope.launch {
-                val current = ui.value
-                val form = current.form
+                val form = before.form
                 try {
                     when (request) {
                         is BillEditorRequest.New -> {
@@ -243,7 +262,15 @@ public class BillEditorViewModel
                             ui.update { it.copy(saved = BillRef(bill.id, request.scope.listId, request.scope.shared)) }
                         }
                         is BillEditorRequest.Edit -> {
-                            val outcome = form.save(store, request.ref.id, locale) { landed -> ui.update { it.copy(form = landed) } }
+                            val outcome =
+                                form.save(store, request.ref.id, locale) { landed ->
+                                    // What was typed since the save began goes back over the form the step landed.
+                                    ui.update {
+                                        it.copy(
+                                            form = pendingEdits.fold(landed) { f, change -> change(f) }.clampingOversizedAmounts(locale),
+                                        )
+                                    }
+                                }
                             ui.update {
                                 it.copy(
                                     saved = request.ref,
@@ -259,6 +286,9 @@ public class BillEditorViewModel
                     throw cancelled
                 } catch (error: Exception) {
                     ui.update { it.copy(errorMessage = error.message ?: error.toString()) }
+                } finally {
+                    ui.update { it.copy(saving = false) }
+                    pendingEdits.clear()
                 }
             }
         }
@@ -278,5 +308,6 @@ public class BillEditorViewModel
 
         private companion object {
             const val MAX_SUGGESTIONS = 6
+            const val SUGGESTION_DEBOUNCE_MILLIS = 250L
         }
     }

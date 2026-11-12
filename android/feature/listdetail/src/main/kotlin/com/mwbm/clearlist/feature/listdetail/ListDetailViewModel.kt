@@ -1451,6 +1451,8 @@ public class ListDetailViewModel
                         flowOf(ListBills())
                     } else {
                         val (id, shared, current) = target
+                        // The list appeared (or became shared): its cached bills are read and pulled (iOS `.task(id: list.id)`, :331-334).
+                        if (shared) billsSource.open(id)
                         combine(
                             billsSource.bills(id, shared),
                             billsSource.canCreate(id, shared),

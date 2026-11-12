@@ -251,6 +251,41 @@ class BillEditorFormTest {
             )
         }
 
+    /**
+     * The plan's "lowered totals first" (UtilitiesBillEditPlan.swift, the `updates.sort`): near the 10⁹ bound a raised line that
+     * comes first in the form must wait for the lowered one after it. Without the sort the edit is refused as too large.
+     */
+    @Test
+    fun `a raised line before a lowered one near the bound saves`() =
+        runTest {
+            val bill =
+                store.create(
+                    BillDraft(
+                        currency = "GBP",
+                        lines =
+                            listOf(
+                                BillDraft.Line(name = "Banquet", quantity = 1, totalMinor = 500_000_000),
+                                BillDraft.Line(name = "Wine", quantity = 1, totalMinor = 499_000_000),
+                            ),
+                    ),
+                    null,
+                    listOf(com.mwbm.clearlist.core.data.BillPerson.Me),
+                    null,
+                    com.mwbm.clearlist.core.featureslogic.BillMode.PAY_AT_TABLE,
+                )
+            // Banquet goes up by 100 000.00, Wine down by 100 000.00: 999 000 000 before and after, but 1 099 000 000 in between.
+            val form =
+                opened(current(bill)).withLine(0) { it.copy(totalText = "6000000.00") }.withLine(1) { it.copy(totalText = "3990000.00") }
+            val steps = form.plan(current(bill), GB).steps
+            assertEquals(
+                "the lowered line is updated first",
+                listOf(bill.lines[1].id, bill.lines[0].id),
+                steps.filterIsInstance<BillEditPlan.Step.UpdateLine>().map { it.line },
+            )
+            form.save(store, bill.id, GB)
+            assertEquals(listOf(600_000_000L, 399_000_000L), current(bill).lines.map { it.totalMinor })
+        }
+
     @Test
     fun `saving again after a failure carries on without duplicates`() =
         runTest {

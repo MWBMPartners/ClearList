@@ -22,6 +22,23 @@ import java.util.UUID
 // and who paid) are tested without a screen. [draft] turns it back into the [BillDraft] the stores save. A port of iOS
 // `BillEditorForm` (UtilitiesBillEditorForm.swift).
 
+/** The Qty field's text (iOS `TextField("Qty", value:)` with `min(max($0, 1), 999)`, ViewsBillEditorView.swift:225-228). */
+public object BillQuantity {
+    /** The quantity [typed] means, 1…999 (any digits, however many), or null when it is cleared and so unchanged. */
+    public fun parse(typed: String): Int? {
+        val digits = typed.filter { it.isDigit() }
+        if (digits.isEmpty()) return null
+        val number = digits.toBigInteger()
+        return when {
+            number < java.math.BigInteger.ONE -> 1
+            number > MAX.toBigInteger() -> MAX
+            else -> number.toInt()
+        }
+    }
+
+    private const val MAX = 999
+}
+
 /** Amounts as editable text: the digits and the locale's decimal mark, no grouping (iOS `BillAmountText`, :14-26). */
 public object BillAmountText {
     /** [minor] of [code] as typed ("12.50", "1500" for yen); empty for 0 when [blankZero]. */

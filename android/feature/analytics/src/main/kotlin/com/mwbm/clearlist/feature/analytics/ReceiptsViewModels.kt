@@ -71,7 +71,7 @@ public class StoredPersonalBillCount
     constructor(
         private val store: PersonalBillStore,
     ) : PersonalBillCount {
-        override fun count(): Flow<Int> = store.observeAllBills().map { it.size }
+        override fun count(): Flow<Int> = store.observeBillCount()
     }
 
 @Module

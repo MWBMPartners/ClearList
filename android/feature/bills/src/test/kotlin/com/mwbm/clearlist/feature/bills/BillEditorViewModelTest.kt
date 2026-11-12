@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -190,6 +191,8 @@ class BillEditorViewModelTest {
             val vm = newEditor(env { household = listOf("Sam", "Ola", "you", "Sam", "") })
             assertEquals(listOf("Sam", "Ola"), vm.state.value.suggestions)
             vm.addGuest("Sam")
+            // The read follows the last keystroke after a short pause (N8).
+            advanceTimeBy(300)
             runCurrent()
             assertEquals(listOf("Ola"), vm.state.value.suggestions)
         }

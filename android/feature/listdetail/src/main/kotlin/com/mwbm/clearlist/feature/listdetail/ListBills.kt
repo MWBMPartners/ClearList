@@ -76,6 +76,13 @@ public interface ListBillsSource {
         shared: Boolean,
     ): Flow<Boolean>
 
+    /**
+     * A shared list's screen appeared: read its cached bills, then probe, pull and flush (iOS `SharedBills.shared.open(listID:)`,
+     * ViewsListDetailView.swift:331-334). Without it the cache is read only once a bill screen opens, so offline or before the
+     * probe answers the list has no "Bills (n)" and no pick banner.
+     */
+    public fun open(listId: UUID)
+
     /** The signed-in user's id, lowercase. */
     public val myUserId: String?
 
@@ -116,6 +123,8 @@ public class AppListBillsSource
             } else {
                 combine(this.shared.isAvailable, this.shared.billsByList) { _, _ -> Unit }.map { this.shared.canCreate(listId) }
             }
+
+        override fun open(listId: UUID): Unit = shared.open(listId)
 
         override val myUserId: String? get() = auth.currentUserId?.lowercase()
 

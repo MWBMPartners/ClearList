@@ -42,6 +42,8 @@ public class RoomBillStore(
 
     override fun observeAllBills(): Flow<List<BillSnapshot>> = dao.observeAllBills().map { bills -> bills.map { it.snapshot() } }
 
+    override fun observeBillCount(): Flow<Int> = dao.observeBillCount()
+
     override suspend fun bills(listId: UUID): List<BillSnapshot> = dao.bills(listId).map { it.snapshot() }
 
     override suspend fun allBills(): List<BillSnapshot> = dao.allBills().map { it.snapshot() }

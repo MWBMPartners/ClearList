@@ -64,6 +64,26 @@ class ListDetailBillsViewModelTest : ViewModelTestBase() {
             assertEquals("Bills (2) stays: viewers can claim", 2, screen.vm.bills.value.count)
         }
 
+    /** iOS `.task(id: list.id) { if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) } }`, ViewsListDetailView.swift:331-334. */
+    @Test
+    fun `a shared list's screen opens its bills when it appears, a personal list's does not`() =
+        runTest {
+            val sharedScreen = screen(shared) { it.insertList(shared, listOf(milk)) }
+            runCurrent()
+            assertEquals("the cache is read and the pull started before any bill screen", listOf(shared.id), fake.opened)
+            sharedScreen.vm.bills.value
+            runCurrent()
+            assertEquals("once per appearance", listOf(shared.id), fake.opened)
+        }
+
+    @Test
+    fun `a personal list's screen doesn't open shared bills`() =
+        runTest {
+            screen { it.insertList(groceries, listOf(milk)) }
+            runCurrent()
+            assertTrue(fake.opened.isEmpty())
+        }
+
     @Test
     fun `a viewer's copy and a template don't offer scan bill`() =
         runTest {

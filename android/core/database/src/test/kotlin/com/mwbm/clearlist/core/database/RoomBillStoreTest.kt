@@ -112,6 +112,7 @@ class RoomBillStoreTest : DatabaseTest() {
             assertEquals(listOf(bill.id), store.bills(list).map { it.id })
             assertEquals(listOf(bill.id), store.allBills().map { it.id })
             assertEquals(listOf(bill.id), store.observeAllBills().first().map { it.id })
+            assertEquals(1, store.observeBillCount().first())
             assertEquals(reread, store.observeBill(bill.id).first())
             assertEquals(
                 2,

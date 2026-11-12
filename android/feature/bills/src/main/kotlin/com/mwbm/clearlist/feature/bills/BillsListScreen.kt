@@ -23,7 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -82,9 +82,9 @@ public fun BillsSheet(
     scope: BillScope,
     onDismiss: () -> Unit,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
+    val owner = rememberBillShowing()
     val viewModel =
-        hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(key = "bills-$showing") { it.create(BillsScope.OfList(scope)) }
+        hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(owner, key = "bills") { it.create(BillsScope.OfList(scope)) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -97,7 +97,11 @@ public fun BillsSheet(
             pushed != null || opened != null || showScanner || showManual,
         )
     }
-    DisposableEffect(Unit) { onDispose { viewModel.setScreenOver(false) } }
+    // A screen that is gone leaves refusals for the next one (iOS keeps `lastError` until a bill screen appears).
+    DisposableEffect(viewModel) {
+        viewModel.setShowing(true)
+        onDispose { viewModel.setShowing(false) }
+    }
     val openPending = {
         pending?.let { opened = it }
         pending = null
@@ -149,8 +153,13 @@ public fun BillsSheet(
 /** Every personal bill, pushed from Receipts (iOS `BillsListView(scope: .personal)`). */
 @Composable
 public fun PersonalBillsScreen(onBack: () -> Unit) {
-    val viewModel = hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(key = "bills-personal") { it.create(BillsScope.Personal) }
+    val owner = rememberBillShowing()
+    val viewModel = hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(owner, key = "bills") { it.create(BillsScope.Personal) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) {
+        viewModel.setShowing(true)
+        onDispose { viewModel.setShowing(false) }
+    }
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,7 +175,7 @@ public fun PersonalBillsScreen(onBack: () -> Unit) {
             BillsPage(
                 state,
                 title = stringResource(R.string.bills_title),
-                leading = { BarIconButton("chevron.left", stringResource(R.string.bills_title), onBack) },
+                leading = { BarIconButton("chevron.left", stringResource(R.string.bills_back_receipts), onBack) },
                 onOpen = { pushed = it.encode() },
                 onScan = { showScanner = true },
                 onAdd = { showManual = true },
@@ -323,6 +332,8 @@ private fun BillRowItem(
     val subtitle = (parts + if (bill.isOpen) emptyList() else listOf(closed)).joinToString(" · ")
     val shape = RoundedCornerShape(ClearlistTheme.metrics.cardRadius)
     SwipeActionsRow(
+        // The tag is on the row's merged, clickable node (iOS tags the Button), so a test finds it and taps it.
+        modifier = Modifier.testTag(BillTags.row(title)),
         trailing =
             if (row.manages) {
                 listOf(SwipeAction(stringResource(R.string.bill_delete), "trash", ClearlistTheme.tokens.system.red) { askDelete(bill.id) })
@@ -335,7 +346,8 @@ private fun BillRowItem(
         Row(
             Modifier
                 .fillMaxWidth()
-                .testTag(BillTags.row(title))
+                // The row's label above has the words: TalkBack reads them once (iOS `.accessibilityElement(children: .ignore)`).
+                .clearAndSetSemantics {}
                 .background(colors.surface, shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

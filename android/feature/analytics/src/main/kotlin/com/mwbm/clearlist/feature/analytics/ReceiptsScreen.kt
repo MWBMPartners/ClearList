@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -162,9 +163,10 @@ private fun BillsRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The row's label has the words: TalkBack reads them once, not again after it (iOS `.accessibilityElement(children: .ignore)`).
         Symbol("person.2", 17f, colors.text)
-        Line(title, appText(17f, colors.text, FontWeight.SemiBold), Modifier.weight(1f))
-        Line("$count", appText(17f, colors.textSecondary))
+        Line(title, appText(17f, colors.text, FontWeight.SemiBold), Modifier.weight(1f).clearAndSetSemantics {})
+        Line("$count", appText(17f, colors.textSecondary), Modifier.clearAndSetSemantics {})
         Symbol("chevron.forward", 13f, colors.textTertiary)
     }
 }
