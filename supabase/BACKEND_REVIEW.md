@@ -904,7 +904,7 @@ Personal bills never reach the server.
   `notified_at`; nobody else.
 - **Money is bounded and exact.** Amounts are `bigint` minor units 0–10⁹, a
   settlement 1–10⁹, the live lines of a bill at most 10⁹ together and at most
-  300 (the bill row is locked `FOR UPDATE` while they're added up), at most 50
+  300 (the bill row is locked `FOR NO KEY UPDATE` while they're added up), at most 50
   live people, quantities 1–999, and claims integer parts (720720 per unit;
   999 units = 719,999,280 fits `integer`). So the maths' products stay below
   2⁶³ on every tier (design §2.3). Additions to the design, following M4/M5's
@@ -916,7 +916,12 @@ Personal bills never reach the server.
   the last Peroni queue on the lock and the second is refused (`23514`
   "Someone already claimed the rest of this line"); a quantity can't drop
   below what's claimed ("More of this line is claimed than its quantity").
-  Lock order is claims → line, line edits → bill, never the reverse. PGlite
+  A claim and a line edit both lock the line, then the bill. That isn't a
+  global order (the review's N7 corrected this text): `bills_guard` locks the
+  bill, then the payer's place (`FOR SHARE`); a returning place locks itself,
+  then its lines (and, through the cut's claim updates, the bill). So single-row
+  PATCHes can wait in a cycle (bill → place → line → bill), and Postgres
+  aborts one with `40P01` (a 5xx the apps retry); residual risk 3. PGlite
   serialises connections, so `bills-claims.test.mjs` proves the check (in
   sequence and within one statement) and reads the guard's body for the lock
   before the sum; ROLLOUT.md's bills smoke check 4 runs it on two real
@@ -925,17 +930,18 @@ Personal bills never reach the server.
   the deletion.** (1) Removed places' claims don't count, so others may take
   those units; the design let the place come back with its old claims and
   over-claim the line, and nobody could fix it while it was removed. A
-  returning place now keeps, on each live line, only what's still free (its
-  lines locked in id order first), and a removed line can't come back
-  over-claimed. (2) The design re-checked a claim on every update, so
+  returning place now keeps, on each line, only what's still free (its lines
+  locked in id order first; removed lines too since the review's S3, below),
+  and a removed line can't come back over-claimed. (2) The design re-checked a claim on every update, so
   `clearlist_release_bills` (which clears `last_modified_by`) would have
   failed, and stopped the account deletion, for anyone who had claimed a line
   later taken off the bill. Only a claim that grows is checked now;
   withdrawing or lowering one always passes. (Mutations M24, M30.)
 - **Closed bills are frozen.** An end user's change to any of the bill's own
   fields on a closed bill raises "Reopen the bill to change it" (unless it
-  reopens or deletes it), and the line, participant and claim policies require
-  an open bill. The payer can't be removed ("Choose another payer first"),
+  reopens it; the write that deletes it changes nothing else), and the line,
+  participant and claim policies require an open bill, which the guards check
+  again after their locks (below). The payer can't be removed ("Choose another payer first"),
   must be a live place of this bill, and that place is locked `FOR SHARE`
   while it's checked, so a concurrent removal of it waits or wins (an addition
   to the design).
@@ -969,17 +975,79 @@ Personal bills never reach the server.
   bare `last_modified_by` ids. Owner decision (design D8): keeping an unnamed
   place on others' bills rests on co-members' legitimate interest in an
   accurate shared record.
+- **M7 backend review (12 November), fixed in the same unreleased file.**
+  The review's ranked findings and what changed (each with a test that
+  failed before):
+  - **S1, a close racing a write.** RLS judged "open" on the statement's
+    snapshot, so a line write queued behind a close got the closed row and
+    passed, and claims and joins took no bill lock at all. Now
+    `bill_lines_guard` reads the status under its bill lock,
+    `bill_claims_guard` takes the bill `FOR SHARE` after the line (it
+    conflicts with the close's row lock, so they queue) and needs it open, and
+    `bill_participants_guard` reads it again without a lock (a lock there
+    would take place → bill against `bills_guard`'s bill → place). The
+    refusal is `42501` "Reopen the bill to change it" or "The bill was
+    deleted": what RLS gives for a closed bill, so the apps' mapping (a claim's
+    `23514` is "Someone already claimed…") is unchanged. PGlite has one
+    connection, so a data-modifying CTE stands in for the second session (its
+    close is invisible to the write's RLS check, as a concurrent commit is);
+    ROLLOUT.md bills check 4 runs it on two connections.
+  - **S3, the cut skipped removed lines.** A place restored while its line was
+    removed kept a claim others had taken, so the line couldn't be restored
+    (and, raced, came back over-claimed). The cut now covers every line the
+    place has claims on; a removed line's other claims can't grow, so it's
+    exact, and the line lock serialises it with a restore.
+  - **S4, N9–N11, N14, the scan reply** (`bill-validation.ts`): the merchant
+    is cut to 200 code points (it was 200 graphemes, which the table refused);
+    dates start in 1970; included VAT doesn't count toward the 10⁹ cap; a
+    display-only unit price, subtotal, printed total or included VAT over 10⁹
+    becomes null instead of failing the scan; unpaired surrogates are removed;
+    the 300-line cap counts the lines left after promotions and nameless lines
+    are dropped, as `TOO_LARGE` "This bill is too large to split." (it was a
+    502 "unexpected format").
+  - **N12, N13, text cleaning** (`_shared/notice-text.ts`, `\u` escapes now):
+    ZWJ and ZWNJ stay between two characters (emoji, Persian, Indic); the soft
+    hyphen, U+180E, the invisible operators, the deprecated format controls,
+    tag characters (an emoji tag flag excepted), U+FFF9–FFFB and the Hangul
+    fillers are removed too. Every kind's alert cleans the actor's name and
+    the list's name and emoji.
+  - **N2:** the write that deletes a closed bill changes nothing else.
+  - **N3:** `bill_settlements_guard` pins columns only for the caller's own
+    write (`pg_trigger_depth() = 1`), so a bill's `ON DELETE SET NULL` reaches
+    its settlements even in a session carrying a JWT.
+  - **N5:** the guards refuse a member who doesn't manage the bill (a line
+    insert, a claim for someone else) before any row lock, after the
+    off-the-list check, so the oracle fix above stands;
+    `clearlist_prepare_bill_notification` checks the creator before it locks
+    the bill and again under the lock. Tests read the row's `xmax` to show a
+    refused write locked nothing.
+  - **N6:** line edits lock the bill `FOR NO KEY UPDATE`, so the foreign-key
+    checks of new places, claims and settlements (`KEY SHARE`) don't wait.
+  - **N1 (decided, no change):** a viewer whose place pays the bill manages
+    it, as design §1.1 says; §1.4 and API_CONTRACT §2.11 now say so.
+  - **S2 (clients):** the availability probe is
+    `bills?select=id&id=eq.<zero uuid>`, a primary-key miss
+    (`select=id&limit=1` walked every bill through the RLS helpers for someone
+    who sees none); a test checks the plan.
+  - **Docs:** N7 (lock order, above), N16 (realtime DELETEs, API_CONTRACT
+    §4.7), N17 (ROLLOUT: an old parse-receipt reads a bill scan as a grocery
+    scan; a first claim arrives as an INSERT), N18 (`notified_at` is S/R).
+  - **Deferred** (residual risks 9–11): N4, N8, N15.
 - **Residual risks.**
-  1. The line lock, the payer's `FOR SHARE` lock and the returning-place cut
-     can't be shown concurrent on PGlite (ROLLOUT.md bills check 4).
+  1. The line lock, the payer's `FOR SHARE` lock, the returning-place cut and
+     a close racing a write can't be shown concurrent on PGlite (ROLLOUT.md
+     bills check 4).
   2. The 50-people cap counts committed rows without a lock (as M5's 50-list
      cap), so concurrent joins can overshoot by the number of racing
      requests; the maths handles any number. Accepted.
-  3. A multi-row UPDATE of several lines racing a claim on one of them can
-     deadlock (Postgres aborts one; the apps send one line per PATCH, and a
-     5xx is retried).
+  3. Deadlocks: a multi-row UPDATE of several lines racing a claim on one of
+     them; and single-row PATCHes in a cycle, a payer change (bill → place)
+     against a returning place (place → lines → bill, through the cut) and a
+     line edit (line → bill). Postgres aborts one with `40P01`; the apps send
+     one row per PATCH, and a 5xx is retried.
   4. A creator or payer demoted to viewer still manages the bill ("while
-     still on the list", as designed).
+     still on the list", as designed), and so does a viewer whose place is
+     made the payer (N1, design §1.1 and §1.4).
   5. A member's place keeps the name their profile had when they joined.
   6. A list that stops being shared keeps its bills on the server: the apps
      hide them (design D14), its former members can't read them, and they
@@ -991,6 +1059,25 @@ Personal bills never reach the server.
      same answer as for an id that doesn't exist, and they can read both.
   8. A former member's place still counts as the payer; in `one_paid` mode the
      others owe an unnamed former member until a manager changes the payer.
+  9. **M8 input (N4):** each amount is at most 10⁹ and so are the lines
+     together, but the extras aren't capped with them: a bill can total up to
+     4×10⁹ (lines + service + tip + tax), and one share can then exceed a
+     settlement's 10⁹ cap. The M8 design picks one bound (cap the total in the
+     guards, or widen `amount_minor`). parse-receipt already refuses a scanned
+     bill over 10⁹.
+  10. **Defence in depth (N8):** clients hold table-wide INSERT and UPDATE, so
+      the server-owned columns (`created_by`, `notified_at`, `closed_*`,
+      `list_id`, a claim's `bill_id`) are protected by the guards alone.
+      Column-level grants would add a second layer; deferred.
+  11. **M8 notes on settlements (N15):** the currency isn't tied to the
+      bill's; a party may delete the other party's record; an owner may record
+      up to 10⁹ between two guest names that aren't on any bill.
+  12. A join racing a close: the place guard reads the bill without a lock, so
+      a join whose guard ran just before the close committed still lands (as
+      if just before the close). Lines and claims queue on the bill and can't.
+  13. Realtime DELETEs (an owner's list delete, an account deletion) are
+      key-only and unfiltered, so other lists' bill-row UUIDs can reach a
+      subscriber; the apps ignore keys they don't hold (API_CONTRACT §4.7).
 - **Tests.** `bills-rls.test.mjs` (members read everything of their list and
   nobody else anything; the full matrix; the stamped creator and idempotent
   inserts; a stop's bills through the trip root and Stop Sharing; deleted
@@ -1028,3 +1115,34 @@ Personal bills never reach the server.
   was restored (`cmp`). One of them (managers who left still managing) first
   survived, because the guards' membership checks already refuse those
   writes; a test now asks the helpers directly.
+  The review's fixes added, in `bills-claims.test.mjs`, "a returning place is
+  cut on removed lines too…", "a close or delete that lands while a write
+  waits stops it…" (the CTE stand-in, plus the re-reads' and locks' places in
+  the guards' text), "the write that deletes a closed bill changes nothing
+  else" and "a bill's hard delete unlinks its settlements…"; in
+  `bills-rls.test.mjs`, "a member who may not make a change is refused
+  before any row lock is taken" (the row's `xmax` after a rolled-back
+  savepoint), "the apps' availability probe is one primary-key lookup…" (the
+  plan) and "a viewer whose place pays the bill manages it…"; in
+  `bill-notify.test.mjs`, "the caller is authorised before the bill is
+  locked…"; in `bill-parse.test.mjs`, the 300-line count after cleaning, the
+  table bounds (200 code points, 1970), included VAT, display-only amounts,
+  unpaired surrogates and the joiners and invisible characters; in
+  `bill-notify-handler.test.mjs` and `list-notify.test.mjs`, merchants and
+  every kind's actor and list name. Two existing assertions changed with the
+  behaviour they pinned: the line guard's lock is `FOR NO KEY UPDATE`, and a
+  place restored while its line was removed is now cut (the old assertion
+  that the line then couldn't come back was the S3 bug; a line still can't
+  come back over-claimed after its quantity was cut while removed); the
+  handler's 301-line reply is `TOO_LARGE`. 16 weakenings of the file (each
+  re-read removed, the claim's bill lock taken `FOR KEY SHARE` or not at all,
+  the line lock back to `FOR UPDATE`, each manager check before the locks
+  removed, the cut skipping removed lines again, the settlement guard pinning
+  a referential `SET NULL` or nothing, a delete rewriting a closed bill, the
+  notification locking before it authorises or not re-checking under the
+  lock, a viewer payer not managing) and 23 of the Edge code (each new
+  invisible character, joiners kept or all stripped, tag flags, surrogates,
+  the merchant by graphemes, dates before 1970, included VAT counted or
+  fatal, each display-only amount fatal, lines counted before cleaning or off
+  by one, alert names not cleaned) each made a test fail, and the files were
+  restored (`cmp`).

@@ -116,7 +116,8 @@ test("bill mode: every failure gives the scan back", async () => {
     ["HTTP_529", 502, null, () => new Response("overloaded", { status: 529 })],
     ["JSON_PARSE_ERROR", 502, null, () => Response.json({ stop_reason: "end_turn", content: {} })],
     ["JSON_PARSE_ERROR", 502, null, () => Response.json(text("not json at all"))],
-    ["JSON_PARSE_ERROR", 502, null, () => Response.json(text(bill({ lines: Array.from({ length: 301 }, () => line("A", 1)) })))],
+    // More than 300 lines left after cleaning: the bill couldn't hold them (bill_lines_guard), said as such.
+    ["TOO_LARGE", 422, "This bill is too large to split.", () => Response.json(text(bill({ lines: Array.from({ length: 301 }, () => line("A", 1)) })))],
     ["REFUSAL", 422, "Couldn't read this bill.", () => Response.json({ stop_reason: "refusal", content: [] })],
     ["MAX_TOKENS", 502, "This bill is too long to read in one scan.", () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] })],
     ["UNEXPECTED_STOP", 502, null, () => Response.json({ stop_reason: "pause_turn", content: [{ type: "text", text: "{}" }] })],

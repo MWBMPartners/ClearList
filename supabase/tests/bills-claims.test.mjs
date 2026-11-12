@@ -80,9 +80,11 @@ test("two people taking the last Peroni: the line lock queues them and the secon
     const body = (await f.db.query("SELECT prosrc FROM pg_proc WHERE oid = 'public.bill_claims_guard()'::regprocedure")).rows[0].prosrc;
     const lock = body.search(/FROM public\.bill_lines l WHERE l\.id = NEW\.line_id FOR UPDATE;/);
     assert.ok(lock > 0 && lock < body.indexOf("sum(c.parts)"), body);
-    // Line edits lock their bill first, and a returning place locks its lines (claims lock lines, lines lock bills, never the reverse).
+    // Line edits lock their bill (NO KEY UPDATE: line edits and closes queue, but the foreign-key checks of new
+    // places, claims and settlements, KEY SHARE, don't wait), and a returning place locks its lines.
     const lines = (await f.db.query("SELECT prosrc FROM pg_proc WHERE oid = 'public.bill_lines_guard()'::regprocedure")).rows[0].prosrc;
-    assert.match(lines, /FROM public\.bills b WHERE b\.id = NEW\.bill_id FOR UPDATE;/);
+    assert.match(lines, /FROM public\.bills b WHERE b\.id = NEW\.bill_id FOR NO KEY UPDATE;/);
+    assert.doesNotMatch(lines, /FOR UPDATE/);
     const people = (await f.db.query("SELECT prosrc FROM pg_proc WHERE oid = 'public.bill_participants_guard()'::regprocedure")).rows[0].prosrc;
     assert.match(people, /ORDER BY c\.line_id FOR UPDATE OF l/);
     assert.doesNotMatch(people, /FROM public\.bills b WHERE[^;]*FOR (UPDATE|SHARE|NO KEY UPDATE)/);
@@ -114,18 +116,148 @@ test("a place that comes back keeps only what nobody else claimed while it was a
     assert.deepEqual((await f.db.query("SELECT updated_at FROM bill_claims WHERE line_id=$1 AND participant_id=$2", [peroni, pE])).rows[0].updated_at, before);
     // Restoring the line after Vera's cut keeps it within its quantity (the Pasta had no one else).
     assert.deepEqual(await f.as(editor, "UPDATE bill_lines SET deleted_at=NULL WHERE id=$1 RETURNING id", [pasta]), [{ id: pasta }]);
-    // But a line can't come back over-claimed: Gus takes the Pasta while Vera's removed, then Vera returns, then the line.
+    // Removed lines are cut too: Gus takes the Pasta while Vera's removed, the line is removed, Vera returns. She
+    // keeps none of it, and the line comes back with Gus's claim alone (the cut used to skip removed lines, so the
+    // line couldn't be restored until someone unclaimed).
     await f.as(editor, "UPDATE bill_participants SET deleted_at=now() WHERE id=$1", [pV]);
     await f.claim(owner, pasta, pG, U);
     await f.as(editor, "UPDATE bill_lines SET deleted_at=now() WHERE id=$1", [pasta]);
     await f.as(editor, "UPDATE bill_participants SET deleted_at=NULL WHERE id=$1", [pV]);
-    await assert.rejects(f.as(editor, "UPDATE bill_lines SET deleted_at=NULL WHERE id=$1", [pasta]),
+    assert.deepEqual(await f.claims(pasta), { [pV]: 0, [pG]: U });
+    assert.deepEqual(await f.as(editor, "UPDATE bill_lines SET deleted_at=NULL WHERE id=$1 RETURNING id", [pasta]), [{ id: pasta }]);
+    // A line still can't come back over-claimed: its quantity cut while it was removed (3 Peroni claimed, now 2).
+    await f.as(editor, "UPDATE bill_lines SET deleted_at=now() WHERE id=$1", [peroni]);
+    await f.as(editor, "UPDATE bill_lines SET quantity=2 WHERE id=$1", [peroni]);
+    await assert.rejects(f.as(editor, "UPDATE bill_lines SET deleted_at=NULL WHERE id=$1", [peroni]),
       f.refusal("23514", "More of this line is claimed than its quantity"));
+    await f.as(editor, "UPDATE bill_lines SET quantity=3, deleted_at=NULL WHERE id=$1", [peroni]);
     // A member who has left the list can't come back to the bill.
     await f.as(viewer, "UPDATE bill_participants SET deleted_at=now() WHERE id=$1", [pV]);
     await f.db.query("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, viewer]);
     await assert.rejects(f.as(owner, "UPDATE bill_participants SET deleted_at=NULL WHERE id=$1", [pV]),
       f.refusal("23514", "Only members of the list can be on its bills"));
+  } finally { await f.db.close(); }
+});
+
+test("a returning place is cut on removed lines too, so the line can always come back within its quantity", async () => {
+  const f = await billFixture();
+  try {
+    // Gus has the Pasta (1 unit). A manager removes him and Eddie takes the freed unit; the Pasta is removed, then Gus
+    // is restored. He keeps none of it (Eddie's claim stays), and the Pasta comes back holding exactly one unit.
+    await f.claim(owner, pasta, pG, U);
+    await f.as(editor, "UPDATE bill_participants SET deleted_at=now() WHERE id=$1", [pG]);
+    await f.claim(editor, pasta, pE, U);
+    await f.as(editor, "UPDATE bill_lines SET deleted_at=now() WHERE id=$1", [pasta]);
+    await f.as(editor, "UPDATE bill_participants SET deleted_at=NULL WHERE id=$1", [pG]);
+    assert.deepEqual(await f.claims(pasta), { [pE]: U, [pG]: 0 });
+    assert.deepEqual(await f.as(editor, "UPDATE bill_lines SET deleted_at=NULL WHERE id=$1 RETURNING id", [pasta]), [{ id: pasta }]);
+    const live = async line => Number((await f.db.query(`SELECT COALESCE(sum(c.parts), 0)::bigint AS s FROM bill_claims c
+      JOIN bill_participants p ON p.id = c.participant_id AND p.deleted_at IS NULL WHERE c.line_id = $1`, [line])).rows[0].s);
+    assert.equal(await live(pasta), U);
+    // A removed line nobody else took keeps the place's claim whole.
+    await f.claim(viewer, peroni, pV, 2 * U);
+    await f.as(viewer, "UPDATE bill_participants SET deleted_at=now() WHERE id=$1", [pV]);
+    await f.as(editor, "UPDATE bill_lines SET deleted_at=now() WHERE id=$1", [peroni]);
+    await f.as(viewer, "UPDATE bill_participants SET deleted_at=NULL WHERE id=$1", [pV]);
+    assert.equal(await f.parts(peroni, pV), 2 * U);
+    // The cut locks every line the place has claims on, removed or not (a restore racing the return waits on it).
+    const people = (await f.db.query("SELECT prosrc FROM pg_proc WHERE oid = 'public.bill_participants_guard()'::regprocedure")).rows[0].prosrc;
+    const loop = people.match(/FOR v_claim IN[\s\S]*?FOR UPDATE OF l/)[0];
+    assert.match(loop, /JOIN public\.bill_lines l ON l\.id = c\.line_id\s/);
+    assert.doesNotMatch(loop, /deleted_at/);
+  } finally { await f.db.close(); }
+});
+
+test("a close or delete that lands while a write waits stops it: lines, claims and places read the bill again", async () => {
+  const f = await billFixture();
+  try {
+    // PGlite has one connection, so a data-modifying CTE stands in for the second session: its close is invisible
+    // to the write's RLS check, which judges "open" on the statement's snapshot, exactly as a close that commits
+    // while the write waits for its lock is. The guards (volatile) read the bill afresh, as after that lock.
+    const closed = f.refusal("42501", "Reopen the bill to change it");
+    const race = (bill, sql, params, change = "status='closed'") =>
+      f.as(editor, `WITH closing AS (UPDATE bills SET ${change} WHERE id=$1 RETURNING id) ${sql}`, [bill, ...params]);
+    // Lines: an insert and an edit (bill_lines_guard reads the status under its bill lock).
+    await assert.rejects(race(B, "INSERT INTO bill_lines(id,bill_id,name,total_minor) SELECT $2,$1,'Late dessert',700 FROM closing", [id(800)]), closed);
+    await assert.rejects(race(B, "UPDATE bill_lines SET total_minor=1 FROM closing WHERE bill_lines.id=$2", [pasta]), closed);
+    // Claims, as the apps upsert them, for oneself or a guest; an unclaim too (bill_claims_guard's FOR SHARE).
+    await f.claim(editor, peroni, pE, U);
+    for (const [line, place, parts] of [[pasta, pE, U], [pasta, pG, U], [peroni, pE, 0]]) {
+      await assert.rejects(race(B, `INSERT INTO bill_claims(line_id,participant_id,parts) SELECT $2,$3,$4 FROM closing
+        ON CONFLICT (line_id,participant_id) DO UPDATE SET parts=EXCLUDED.parts`, [line, place, parts]), closed, `${line} ${place} ${parts}`);
+    }
+    await assert.rejects(race(B, "UPDATE bill_claims SET parts=0 FROM closing WHERE line_id=$2 AND participant_id=$3", [peroni, pE]), closed);
+    // Places: joining, a manager adding a guest, removing someone (bill_participants_guard reads the status).
+    await assert.rejects(race(B2, "INSERT INTO bill_participants(id,bill_id,user_id) SELECT $2,$1,$3 FROM closing", [id(801), editor]), closed);
+    await assert.rejects(race(B, "INSERT INTO bill_participants(id,bill_id,name) SELECT $2,$1,'Hana' FROM closing", [id(802)]), closed);
+    await assert.rejects(race(B, "UPDATE bill_participants SET deleted_at=now() FROM closing WHERE bill_participants.id=$2", [pG]), closed);
+    // A delete stops them the same way.
+    await assert.rejects(race(B, "UPDATE bill_lines SET total_minor=1 FROM closing WHERE bill_lines.id=$2", [pasta], "deleted_at=now()"),
+      f.refusal("42501", "The bill was deleted"));
+    await assert.rejects(race(B, `INSERT INTO bill_claims(line_id,participant_id,parts) SELECT $2,$3,$4 FROM closing
+      ON CONFLICT (line_id,participant_id) DO UPDATE SET parts=EXCLUDED.parts`, [pasta, pE, U], "deleted_at=now()"), f.refusal("42501", "The bill was deleted"));
+    await assert.rejects(race(B, "INSERT INTO bill_participants(id,bill_id,name) SELECT $2,$1,'Hana' FROM closing", [id(803)], "deleted_at=now()"),
+      f.refusal("42501", "The bill was deleted"));
+    // Each refusal undid its statement: the bill is open and live, and nothing was written.
+    assert.deepEqual(await f.row("bills", B, "status, deleted_at"), { status: "open", deleted_at: null });
+    assert.equal(await f.parts(pasta, pE), undefined);
+    assert.equal(await f.parts(peroni, pE), U);
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM bill_lines WHERE id=$1", [id(800)])).rows[0].n, 0);
+    assert.equal((await f.row("bill_participants", pG, "deleted_at")).deleted_at, null);
+    // A write that isn't racing anything still passes, and the service role (account deletion) isn't held to it.
+    await f.claim(editor, pasta, pE, U);
+    await f.as(editor, "UPDATE bills SET status='closed' WHERE id=$1", [B]);
+    await f.service("UPDATE bill_claims SET last_modified_by=NULL WHERE line_id=$1", [pasta]);
+    await f.service("UPDATE bill_lines SET last_modified_by=NULL WHERE id=$1", [pasta]);
+    await f.service("UPDATE bill_participants SET last_modified_by=NULL WHERE id=$1", [pE]);
+    // The re-reads: the line guard's under its bill lock; the claim guard's FOR SHARE (it conflicts with a close's
+    // row lock, so a claim and a close queue) after the line lock and before the sum; the place guard's without a
+    // lock (bills_guard locks the bill, then the payer's place).
+    const source = async fn => (await f.db.query("SELECT prosrc FROM pg_proc WHERE oid = $1::regprocedure", [`public.${fn}`])).rows[0].prosrc;
+    assert.match(await source("bill_lines_guard()"), /SELECT b\.list_id, b\.status, b\.deleted_at INTO v_bill FROM public\.bills b WHERE b\.id = NEW\.bill_id FOR NO KEY UPDATE;\s+IF auth\.uid\(\) IS NOT NULL AND \(v_bill\.status IS DISTINCT FROM 'open' OR v_bill\.deleted_at IS NOT NULL\) THEN/);
+    const claims = await source("bill_claims_guard()");
+    const lineLock = claims.search(/FROM public\.bill_lines l WHERE l\.id = NEW\.line_id FOR UPDATE;/);
+    const billLock = claims.search(/SELECT b\.status, b\.deleted_at INTO v_bill FROM public\.bills b WHERE b\.id = v_line\.bill_id FOR SHARE;\s+IF v_bill\.status IS DISTINCT FROM 'open' OR v_bill\.deleted_at IS NOT NULL THEN/);
+    assert.ok(lineLock > 0 && billLock > lineLock && billLock < claims.indexOf("sum(c.parts)"), claims);
+    const people = await source("bill_participants_guard()");
+    assert.equal(people.match(/SELECT (b\.list_id, )?b\.status, b\.deleted_at INTO v_bill FROM public\.bills b WHERE b\.id = NEW\.bill_id;/g)?.length, 2, people);
+    assert.equal(people.match(/v_bill\.status IS DISTINCT FROM 'open' OR v_bill\.deleted_at IS NOT NULL\) THEN|v_bill\.status IS DISTINCT FROM 'open' OR v_bill\.deleted_at IS NOT NULL THEN/g)?.length, 2, people);
+    assert.doesNotMatch(people, /FROM public\.bills b[^;]*FOR (UPDATE|SHARE|NO KEY UPDATE|KEY SHARE)/);
+  } finally { await f.db.close(); }
+});
+
+test("the write that deletes a closed bill changes nothing else", async () => {
+  const f = await billFixture();
+  try {
+    // BC is closed. A delete that also rewrites its amounts, its merchant or its payer is refused, for every manager.
+    for (const set of ["tip_minor=999999", "merchant='Rewritten'", `payer_participant_id='${pEC}'`, "currency='EUR'"]) {
+      for (const uid of [owner, editor, payer]) {
+        await assert.rejects(f.as(uid, `UPDATE bills SET ${set}, deleted_at=now() WHERE id=$1`, [BC]), f.refusal("23514", "Reopen the bill to change it"), `${uid} ${set}`);
+      }
+    }
+    assert.deepEqual(await f.row("bills", BC, "merchant, tip_minor, currency, payer_participant_id, deleted_at"),
+      { merchant: "Closed one", tip_minor: 0, currency: "GBP", payer_participant_id: pPC, deleted_at: null });
+    // The delete alone passes and keeps the bill as it was closed (members still read deleted rows).
+    assert.deepEqual(await f.as(payer, "UPDATE bills SET merchant=merchant, deleted_at=now() WHERE id=$1 RETURNING merchant, tip_minor, status", [BC]),
+      [{ merchant: "Closed one", tip_minor: 0, status: "closed" }]);
+  } finally { await f.db.close(); }
+});
+
+test("a bill's hard delete unlinks its settlements, whoever's session runs it; clients can't unlink one", async () => {
+  const f = await billFixture();
+  try {
+    await f.as(owner, "INSERT INTO bill_settlements(id,list_id,bill_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,$5,550,'GBP')",
+      [id(810), L, B, viewer, owner]);
+    // A client's UPDATE keeps the link (only settled_at and deleted_at change).
+    await f.as(owner, "UPDATE bill_settlements SET bill_id=NULL WHERE id=$1", [id(810)]);
+    assert.equal((await f.row("bill_settlements", id(810), "bill_id")).bill_id, B);
+    // ON DELETE SET NULL runs as an UPDATE from a trigger. In a session carrying a user's JWT (an operator's SQL
+    // session) the guard used to pin bill_id back, leaving it naming a bill that's gone.
+    await f.db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [owner]);
+    await f.db.query("DELETE FROM bills WHERE id=$1", [B]);
+    await f.admin();
+    assert.deepEqual(await f.row("bill_settlements", id(810), "bill_id, from_user_id, to_user_id, amount_minor, currency"),
+      { bill_id: null, from_user_id: viewer, to_user_id: owner, amount_minor: 550, currency: "GBP" });
   } finally { await f.db.close(); }
 });
 

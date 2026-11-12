@@ -232,6 +232,92 @@ test("the guards' refusals tell someone off the list nothing: totals, claims, pe
   } finally { await f.db.close(); }
 });
 
+test("a viewer whose place pays the bill manages it, until the payer changes", async () => {
+  const f = await billFixture();
+  try {
+    // Design §1.1 and §1.4: managers are the creator, the member who paid and the list's owner, the first two in
+    // any role. Vera is a viewer; Eddie (the creator) makes her place the payer.
+    await f.as(editor, "UPDATE bills SET payer_participant_id=$1 WHERE id=$2", [pV, B]);
+    assert.deepEqual(await f.as(viewer, "SELECT clearlist_manages_bill($1) AS m, clearlist_edits_bill($1) AS e", [B]), [{ m: true, e: true }]);
+    // She edits the bill and its lines and people, claims for a guest, closes and reopens it.
+    assert.deepEqual(await f.as(viewer, "UPDATE bills SET tip_minor=300 WHERE id=$1 RETURNING id", [B]), [{ id: B }]);
+    await f.as(viewer, "INSERT INTO bill_lines(id,bill_id,name,total_minor) VALUES ($1,$2,'Naan',350)", [id(560), B]);
+    await f.as(viewer, "INSERT INTO bill_participants(id,bill_id,name) VALUES ($1,$2,'Hana')", [id(561), B]);
+    await f.claim(viewer, pasta, pG, U);
+    assert.equal(await f.parts(pasta, pG), U);
+    assert.deepEqual(await f.as(viewer, "UPDATE bills SET status='closed' WHERE id=$1 RETURNING closed_by", [B]), [{ closed_by: viewer }]);
+    assert.deepEqual(await f.as(viewer, "UPDATE bills SET status='open' WHERE id=$1 RETURNING status", [B]), [{ status: "open" }]);
+    // She still can't create a bill: that's owners and editors.
+    await assert.rejects(f.as(viewer, "INSERT INTO bills(id,list_id,currency) VALUES ($1,$2,'GBP')", [id(562), L]), f.refusal("42501"));
+    // Once someone else pays, she's a member like any other.
+    await f.as(editor, "UPDATE bills SET payer_participant_id=$1 WHERE id=$2", [pE, B]);
+    assert.deepEqual(await f.as(viewer, "SELECT clearlist_manages_bill($1) AS m", [B]), [{ m: false }]);
+    await assert.rejects(f.claim(viewer, pasta, pG, 0), f.refusal("42501"));
+    assert.deepEqual(await f.as(viewer, "UPDATE bills SET tip_minor=0 WHERE id=$1 RETURNING id", [B]), []);
+    // Paying again, she may delete it.
+    await f.as(editor, "UPDATE bills SET payer_participant_id=$1 WHERE id=$2", [pV, B]);
+    assert.deepEqual(await f.as(viewer, "UPDATE bills SET deleted_at=now() WHERE id=$1 RETURNING id", [B]), [{ id: B }]);
+  } finally { await f.db.close(); }
+});
+
+test("a member who may not make a change is refused before any row lock is taken", async () => {
+  const f = await billFixture();
+  try {
+    const xmax = async (table, rowId) => (await f.db.query(`SELECT xmax::text AS x FROM ${table} WHERE id=$1`, [rowId])).rows[0].x;
+    // Runs one write as [uid] in a savepoint and says how it was refused and whether it locked [table]'s row
+    // [rowId]: a lock the refused statement took stays visible as the row's xmax (the aborted savepoint's id).
+    const attempt = async (uid, sql, params, table, rowId) => {
+      await f.db.exec("BEGIN");
+      try {
+        const before = await xmax(table, rowId);
+        await f.db.exec("SAVEPOINT attempt");
+        await f.asUser(uid, "authenticated");
+        let error = "none";
+        try { await f.db.query(sql, params); } catch (e) { error = `${e.code} ${e.message}`; }
+        await f.db.exec("ROLLBACK TO SAVEPOINT attempt");
+        await f.admin();
+        return { error, locked: (await xmax(table, rowId)) !== before };
+      } finally { await f.db.exec("ROLLBACK"); await f.admin(); }
+    };
+    const line = (uid, total = 1) => attempt(uid, "INSERT INTO bill_lines(id,bill_id,name,total_minor) VALUES ($1,$2,'x',$3)", [id(550), B, total], "bills", B);
+    const claim = (uid, place, parts = 1) => attempt(uid, CLAIM, [pasta, place, parts], "bill_lines", pasta);
+    // A viewer or an editor who doesn't manage the bill: a line, or a claim for a guest or another member.
+    for (const uid of [viewer, editor2]) {
+      assert.deepEqual(await line(uid), { error: "42501 Only the bill's managers change its lines", locked: false }, uid);
+      for (const place of [pG, pE]) {
+        assert.deepEqual(await claim(uid, place), { error: "42501 Only the bill's managers claim for someone else", locked: false }, `${uid} ${place}`);
+      }
+    }
+    // Someone off the list is still refused first, before anything is read or locked.
+    assert.deepEqual(await line(stranger), { error: "42501 Not a member of this list", locked: false });
+    assert.deepEqual(await claim(stranger, pG), { error: "42501 Not a member of this list", locked: false });
+    // The control: a manager's write refused after its checks did lock the bill, or the line.
+    assert.deepEqual(await line(editor, 1000000000), { error: "23514 The bill is too large to split", locked: true });
+    assert.deepEqual(await claim(owner, pG, 2 * U), { error: "23514 Someone already claimed the rest of this line", locked: true });
+    // And a member's own claim goes ahead (it locks the line, then the bill FOR SHARE).
+    assert.deepEqual(await claim(viewer, pV), { error: "none", locked: true });
+  } finally { await f.db.close(); }
+});
+
+test("the apps' availability probe is one primary-key lookup that finds nothing, for anyone", async () => {
+  const f = await billFixture();
+  try {
+    await f.db.exec(`INSERT INTO bills(id,list_id,currency) SELECT gen_random_uuid(), '${L}', 'GBP' FROM generate_series(1, 2000)`);
+    await f.db.exec("ANALYZE bills");
+    // GET /rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000 (API_CONTRACT §4.2): [] whether the
+    // caller sees bills or none, and the member-read policy is judged only on the row the index finds (none).
+    const probe = "SELECT id FROM bills WHERE id = '00000000-0000-0000-0000-000000000000'";
+    for (const uid of [viewer, stranger]) {
+      assert.deepEqual(await f.as(uid, probe), [], uid);
+      const plan = (await f.as(uid, `EXPLAIN ${probe}`)).map(r => r["QUERY PLAN"]).join("\n");
+      assert.match(plan, /Index (Only )?Scan using bills_pkey on bills/, plan);
+      assert.doesNotMatch(plan, /Seq Scan/, plan);
+    }
+    // The old probe (select=id&limit=1) walked the table, calling the policy's helpers on every row, for someone who sees none.
+    assert.match((await f.as(stranger, "EXPLAIN SELECT id FROM bills LIMIT 1")).map(r => r["QUERY PLAN"]).join("\n"), /Seq Scan on bills/);
+  } finally { await f.db.close(); }
+});
+
 test("bill helpers answer only for the caller; the internal ones and the RPCs are refused to clients", async () => {
   const f = await seeded();
   try {

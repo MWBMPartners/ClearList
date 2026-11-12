@@ -99,7 +99,16 @@ each only while still on the list.
 
 ### 1.3 Server: `supabase/migrations/20261107160000_bills.sql`
 
-The SQL below is the complete file. It follows the house style: comments that say why, `SET search_path = ''`
+> **As built.** The migration is the authority; it differs from the SQL below where `supabase/BACKEND_REVIEW.md`
+> ("7 November: bills") says so. In short: every guard refuses someone off the list before it reads the bill;
+> after the M7 backend review the guards also re-read the bill's status after their locks (a close or delete
+> that commits while a line, claim or place write waits stops it, `42501` "Reopen the bill to change it" or
+> "The bill was deleted"), refuse a member who isn't a manager before any lock, lock the bill
+> `FOR NO KEY UPDATE` for line edits and `FOR SHARE` for claims, cut a returning place's claims on removed lines
+> too, let a referential `SET NULL` through to settlements, and keep a closed bill's fields fixed in the write
+> that deletes it; the notification RPC authorises before it locks.
+
+The SQL below is the complete file as designed. It follows the house style: comments that say why, `SET search_path = ''`
 on every function, fully-qualified names, and grants like `20261018120000_shared_list_push.sql:42-49`. The list
 helpers `is_list_owner` / `is_list_member` / `has_list_role` refuse cross-user probes
 (`20260926190855_guard_deleting_account_rpc_access.sql:251-282`). So every bill policy goes through new
@@ -766,16 +775,22 @@ Notes for the SQL builder:
 | Actor | Read | Create bill | Edit bill / lines / people | Own claim | Others' claims | Join | Close, reopen, delete |
 |---|---|---|---|---|---|---|---|
 | List owner | ✓ | ✓ | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
-| Editor, creator of the bill | ✓ | ✓ | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
-| Editor, payer of the bill | ✓ | ✓ | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
-| Editor, other | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✗ |
-| Viewer | ✓ | ✗ | ✗ | ✓ | ✗ | ✓ | ✗ |
+| Creator of the bill, in any role (one made a viewer later included) | ✓ | owner or editor | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
+| Payer of the bill (a member whose place pays it), in any role, **a viewer included** | ✓ | owner or editor | ✓ (manager) | ✓ | ✓ | ✓ | ✓ |
+| Editor, neither | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✗ |
+| Viewer, neither | ✓ | ✗ | ✗ | ✓ | ✗ | ✓ | ✗ |
 | Not a member, or the list is deleted | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Account pending deletion | ✗ (restrictive policy) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Anyone, on a closed bill | ✓ | – | only reopen or delete | ✗ | ✗ | ✗ | managers |
 
 Guests have no accounts. Only managers write their claims, which is the plan's "the payer or creator can
 claim for guests".
+
+Managers are exactly §1.1's: the creator, the participant who paid when that's a member, and the list's
+owner, each only while still on the list. The list role doesn't matter for the creator or the payer: a viewer
+whose place a manager makes the payer manages the bill (edits it and its people, claims for guests, closes,
+reopens and deletes it) until the payer changes (decision after the M7 backend review, N1; the SQL and iOS
+already behave so, and `bills-rls.test.mjs` "a viewer whose place pays the bill manages it" pins it).
 
 ### 1.5 iOS: SwiftData models (`ModelsBill.swift`, new)
 
@@ -1294,8 +1309,9 @@ CRITICAL RULES:
 ### 3.4 Validation, clamping and reply
 
 `parseBillJson(raw, hint)` works like this:
-1. Size, fences and parse: as `parseReceiptJson` (`validation.ts:74-75`). A `lines` array longer than 300 is
-   an error (502).
+1. Size, fences and parse: as `parseReceiptJson` (`validation.ts:74-75`). `lines` must be an array (else 502);
+   its length is checked in step 4, once promotions and nameless lines are gone (M7 backend review, N14: the
+   raw count used to give 502 "…unexpected format" for a bill that would have held 300 lines).
 2. **Currency:**
    - c = `trim(currency).toUpperCase()`. It's valid when it matches `^[A-Z]{3}$`, `knownCurrency(c)` holds,
      and it isn't in `NO_MINOR_UNIT`. Then `currencyFromReceipt = true`.
@@ -1306,9 +1322,11 @@ CRITICAL RULES:
    - the result must be ≤ 1,000,000,000.
 4. **Each line:**
    - **name:**
-     - remove C0 and C1 controls and the bidi and zero-width characters (the list in §4.2);
+     - `cleanText` (`_shared/notice-text.ts`; the list in §4.2): line breaks become spaces; unpaired
+       surrogates (Swift's `JSONDecoder` refuses them), controls and invisible characters are removed; ZWJ and
+       ZWNJ stay only between two characters;
      - collapse whitespace and trim;
-     - cut to 200 code points at a grapheme boundary (`Intl.Segmenter`);
+     - cut to 200 code points at a grapheme boundary (`Intl.Segmenter`), then trim again;
      - drop the line if the name is empty.
    - **quantity:**
      - an integer 1–999 is kept;
@@ -1317,20 +1335,29 @@ CRITICAL RULES:
    - **total:**
      - a negative total adds |minor| to the discount and drops the line;
      - one over the cap throws `TOO_LARGE`.
-   - **unitPrice:**
-     - a number ≥ 0 → `toMinor`, else null;
+   - **unitPrice** (display only):
+     - a number ≥ 0 → `toMinor`; null when it's negative, missing or over the cap (it never fails the scan);
      - when null and total mod q = 0, use total ÷ q.
+   - **More than 300 lines** left (`bill_lines_guard`'s cap) throws `TOO_LARGE`.
 5. **Extras:**
-   - service, tip and tax: a number ≥ 0 → minor; a negative value or null → null;
+   - service, tip and tax added on top: a number ≥ 0 → minor (over the cap throws `TOO_LARGE`); a negative
+     value or null → null;
    - discount: |n| → minor.
    - When `taxIncluded` is true, tax goes to `taxIncludedMinor` (for information) and `taxMinor` is null.
-6. `subtotal` and `total`: a number ≥ 0 → minor, else null.
+     Included VAT is display only: over the cap it's null, not fatal.
+6. `subtotal` and `total` (display only): a number ≥ 0 within the cap → minor, else null.
 7. **Sizes:**
-   - Σ lines + service + tip + tax > 10⁹ throws `TOO_LARGE`.
+   - Σ lines + service + tip + tax added on top > 10⁹ throws `TOO_LARGE`. Included VAT doesn't count: it's
+     already inside the lines (M7 backend review, N9).
    - The discount is clamped to Σ lines.
-8. **Merchant:** cleaned as names are, cut to 200 graphemes; empty → null. **Date:** a real `YYYY-MM-DD`,
-   else null. Being lenient here means a scan isn't wasted on a smudged date.
+8. **Merchant:** cleaned as names are and cut to **200 code points** at a grapheme boundary, then trimmed,
+   which is what `bills_merchant_length` counts (it said 200 graphemes, which can be thousands of code points;
+   review S4); empty → null. **Date:** a real `YYYY-MM-DD` from **1970** on (`bills_bill_date_range`), else
+   null. Being lenient here means a scan isn't wasted on a smudged date.
 9. If no lines are left, throw `NO_LINES`.
+
+Every value in the reply therefore fits the bill tables as it is; the apps still re-bound it
+(`BillDraft.bounded()`).
 
 Reply 200:
 ```json
@@ -1355,7 +1382,7 @@ out calls `finish`, and every failure refunds:
 | `max_tokens` | 502 "This bill is too long to read in one scan." | `MAX_TOKENS` |
 | Other stop reason | 502 | `UNEXPECTED_STOP` |
 | `NO_LINES` | 422 "Couldn't find any items on this bill." | `NO_LINES` |
-| `TOO_LARGE` | 422 "This bill is too large to split." | `TOO_LARGE` |
+| `TOO_LARGE` (an amount over 10⁹ that the maths uses, the total over 10⁹, or more than 300 lines) | 422 "This bill is too large to split." | `TOO_LARGE` |
 | Crash | (the `finally`) | `INTERNAL` |
 
 The 401, 402, 403, 413, 422 and 429 denials before reservation are as for grocery (`handler.ts:82-94`).
@@ -1380,6 +1407,13 @@ Parse vectors (`bill-parse.test.mjs`):
 | a name of 250 "é" | 200 graphemes |
 | lines all with empty names | `NO_LINES` |
 | a line of 20,000,000.00 GBP | `TOO_LARGE` |
+| 301 named lines | `TOO_LARGE` |
+| 300 named lines, 11 promotions, 2 nameless lines | 300 lines; the promotions in the discount |
+| a merchant of 200 × ("a" + 30 combining marks) | 6 of them (186 code points) |
+| `date:"1969-12-31"` | `date:null` |
+| 9,000,000.00 of lines, `tax:1,500,000, taxIncluded:true` | accepted; `taxIncludedMinor:150000000` |
+| `unitPrice`, `subtotal` or `total` of 20,000,000.00 | that field null; the scan succeeds |
+| a name with an unpaired surrogate | the surrogate removed |
 
 ---
 
@@ -1415,7 +1449,10 @@ Parse vectors (`bill-parse.test.mjs`):
 
 ### 4.2 Wording (exact)
 
-- **Title:** `${emoji} ${listName}`.trim(), as other kinds (`handler.ts:116`).
+- **Title:** `${emoji} ${listName}`.trim(), as other kinds (`handler.ts:116`). For every kind the emoji, the
+  list's name and the actor's display name go through `cleanText` first (step 2 below, then collapse and
+  trim), and an actor with nothing left is "Someone" (M7 backend review, N13: a display name or list name
+  with a bidi override or a line break reached the lock screen as it was).
 - **Body:** M = `noticeMerchant(bill.merchant)`.
 
   | `source` | With M | Without M |
@@ -1427,11 +1464,19 @@ Parse vectors (`bill-parse.test.mjs`):
   spaces. The actor is the profile's display name, or "Someone".
 - **`noticeMerchant(raw)` bounds the merchant:**
   1. Not a string → null.
-  2. Remove these code points:
-     - U+0000–001F;
-     - U+007F–009F;
+  2. `cleanText` (`_shared/notice-text.ts`, written with `\u` escapes): line breaks become spaces, then remove
+     - unpaired surrogates;
+     - U+0000–001F and U+007F–009F;
      - the bidi marks U+061C, 200E, 200F, 202A–202E, 2066–2069;
-     - the zero-width characters U+200B–200D, 2060, FEFF.
+     - the zero-width space U+200B, the word joiner U+2060, the invisible operators U+2061–2064, the
+       deprecated format controls U+206A–206F and the byte order mark U+FEFF;
+     - the soft hyphen U+00AD, the Mongolian vowel separator U+180E, the interlinear annotation characters
+       U+FFF9–FFFB and the Hangul fillers U+115F, 1160, 3164, FFA0;
+     - the tag characters U+E0000–E007F, except in an emoji tag sequence (U+1F3F4, tag letters or digits,
+       U+E007F: the flags of England, Scotland and Wales), which stays whole;
+     - ZWNJ U+200C and ZWJ U+200D at either end, beside a space or next to another joiner. Between two
+       characters they stay: they join emoji sequences and spell Persian and Indic words (the first version
+       removed them; review N12).
   3. Collapse `\s+` (with the `u` flag) to one space, then trim.
   4. Empty → null.
   5. More than **40 graphemes** (`Intl.Segmenter`) → the first 39, trimmed, + `…`.
@@ -1864,8 +1909,12 @@ Rules:
 
 ### 7.1 Availability, pull and cache
 
-- **Availability probe.** Once per signed-in session, `GET /rest/v1/bills?select=id&limit=1`:
-  - 200 → available;
+- **Availability probe.** Once per signed-in session,
+  `GET /rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000`: one primary-key lookup that finds
+  nothing. (It was `select=id&limit=1`, which for someone who sees no bill walks the whole table through the
+  member-read policy's helpers, row by row, into the statement timeout; M7 backend review S2.
+  `bills-rls.test.mjs` checks the plan.)
+  - 200 (`[]`) → available;
   - 404 with `PGRST205`, or 400 `42P01` → unavailable;
   - other errors → unknown, retried at the next reconnect.
 

@@ -139,23 +139,27 @@ export function noticeMerchant(raw: unknown): string | null {
   return parts.length > 40 ? `${parts.slice(0, 39).join("").trim()}\u2026` : text;
 }
 
+/** Every kind's alert. The actor's display name and the list's name and emoji are people's own text: they're
+ *  cleaned as a merchant is (no controls, bidi or invisible marks, no line breaks), and an actor with nothing
+ *  left is "Someone". */
 export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>, batch: Batch): { title: string; body: string } {
-  const title = `${send.list.emoji} ${send.list.name}`.trim();
+  const title = `${cleanText(send.list.emoji)} ${cleanText(send.list.name)}`.trim();
+  const actor = cleanText(send.actor) || "Someone";
   if (kind === "bill") {
     const merchant = noticeMerchant(send.bill?.merchant);
     const what = send.bill?.source === "manual" ? "added a bill" : "scanned a receipt";
-    return { title, body: `${send.actor} ${what}${merchant ? ` at ${merchant}` : ""} \u2014 pick what you had` };
+    return { title, body: `${actor} ${what}${merchant ? ` at ${merchant}` : ""} \u2014 pick what you had` };
   }
   const items = itemPhrase(batch.count, batch.names);
-  if (kind === "shopping") return { title, body: `${send.actor} is at the shop. Add anything you need now.` };
-  if (kind === "given") return { title, body: `${send.actor} gave you ${items}` };
+  if (kind === "shopping") return { title, body: `${actor} is at the shop. Add anything you need now.` };
+  if (kind === "given") return { title, body: `${actor} gave you ${items}` };
   if (kind === "noted") {
     return { title, body: batch.count === 1 && batch.note && batch.names[0]
-      ? `${send.actor} on ${batch.names[0]}: \u201C${batch.note}\u201D`
-      : `${send.actor} left notes on ${items}` };
+      ? `${actor} on ${batch.names[0]}: \u201C${batch.note}\u201D`
+      : `${actor} left notes on ${items}` };
   }
   const verb = send.list.type === "todo" ? "ticked off" : "collected";
-  return { title, body: batch.all_done ? `${send.actor} ${verb} ${items}. Everything's done 🎉` : `${send.actor} ${verb} ${items}` };
+  return { title, body: batch.all_done ? `${actor} ${verb} ${items}. Everything's done 🎉` : `${actor} ${verb} ${items}` };
 }
 
 // ── Handler ─────────────────────────────────────────────────────────────────

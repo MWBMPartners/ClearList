@@ -83,6 +83,21 @@ test("wording: scanned or added, with or without a merchant; merchants are bound
   assert.equal(body("scan", "x".repeat(60)), `Sam scanned a receipt at ${"x".repeat(39)}… — pick what you had`);
 });
 
+test("merchants: ZWJ and ZWNJ are kept inside emoji and words; every invisible character goes", () => {
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+  assert.equal(noticeMerchant(`${family} Family`), `${family} Family`);
+  assert.equal(noticeMerchant("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"), "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645");
+  // An emoji ZWJ sequence counts as one grapheme toward the 40.
+  assert.equal(noticeMerchant(family.repeat(41)), family.repeat(39) + "\u2026");
+  // A joiner alone, or beside a space, goes; so do the characters the first cleaner missed.
+  assert.equal(noticeMerchant("\u200DDishoom \u200C"), "Dishoom");
+  assert.equal(noticeMerchant("Dish\u00ADoom\u180E\u2061\u{E0041}\uFFF9\u3164\uFFA0\u115F\u1160\u206A"), "Dishoom");
+  assert.equal(noticeMerchant("\u00AD\u3164\u{E0041}"), null);
+  // The flag of England (an emoji tag sequence) stays whole.
+  const england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+  assert.equal(noticeMerchant(`The ${england} Arms`), `The ${england} Arms`);
+});
+
 test("list-notify bill: billId is required, the bill must be the list's, and APNs and FCM payloads carry billID", async () => {
   const h = await harness(sendResult("scan", "Dishoom Covent Garden", [iphone, android]));
   for (const bad of [{ listId: list, kind: "bill" }, { listId: list, kind: "bill", billId: "nope" }, { listId: list, kind: "bill", billId: 7 },

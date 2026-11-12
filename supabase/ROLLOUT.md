@@ -308,7 +308,13 @@ the list and its trip are live. If `supabase_realtime` exists, the five
 tables are added to it with no column list. Older apps never read the new
 tables. Deploy it, then `parse-receipt`, `list-notify` and `delete-account`,
 before either app ships bills; until then new apps hide bills on shared lists
-(their availability probe gets `PGRST205`) and scan bills on-device. The new
+(their availability probe, `GET /rest/v1/bills?select=id&id=eq.<zero uuid>`,
+gets `PGRST205`) and scan bills on-device. The functions must be live before
+the builds: a parse-receipt from before `e4c18791` ignores `mode` and reads a
+bill scan as a grocery scan, so the new app gets a `receipt` instead of a
+`bill` and falls back to on-device OCR; whenever that grocery read succeeds,
+**one of the user's four free scans for the month is used up** for nothing
+(a failed read is given back, as usual). The new
 `delete-account` calls `clearlist_release_bills`: deployed before this file,
 every account deletion stops before the Auth delete with a retryable 500
 (nothing is removed); an older `delete-account` deployed after it still
@@ -852,11 +858,28 @@ before a launch spike.
      other and the result never exceeds the quantity. Then a member re-joining
      a bill (`deleted_at` back to null on their place) while another claims
      the last unit: their returned claims are cut to what's left.
+     **A close racing a write:** A (a manager) runs `BEGIN;` and
+     `UPDATE bills SET status='closed' WHERE id=…`; B (a member) then claims
+     a unit of one of its lines: B's claim **waits** (it takes the bill
+     `FOR SHARE` after the line). A commits; B is refused with **`42501`**
+     "Reopen the bill to change it" (HTTP 403) and no claim is stored. The
+     same with B, a second manager, adding a line (`INSERT INTO bill_lines`)
+     or editing one: it waits on the bill lock and is refused the same way.
+     The other way round, B's claim first (`BEGIN;` and the claim): A's
+     close waits until B commits, and the bill closes with B's claim in it.
+     A join (`INSERT INTO bill_participants` with B's own `user_id`) takes
+     no bill lock: while A's close is uncommitted, B's join doesn't wait and
+     lands (it counts as before the close); once A has committed, B's join
+     is refused (`42501`).
   5. `SELECT tablename FROM pg_publication_tables WHERE pubname='supabase_realtime'`
      lists the five bill tables, and a member's channel with the five
      `list_id=eq.<list>` bindings (API_CONTRACT §4.2) is acknowledged and
-     receives another member's claim as one `bill_claims` UPDATE; the
-     stranger's channel receives nothing.
+     receives another member's first claim on a line as one `bill_claims`
+     INSERT (the upsert creates the row) and a change to it, or an unclaim
+     (`parts` 0), as one UPDATE; the stranger's channel receives nothing.
+     The availability probe, `GET /rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000`,
+     answers `200 []` quickly for the stranger and for a member
+     (`EXPLAIN` shows an index scan on `bills_pkey`).
   6. `list-notify` `{"listId","kind":"bill","billId"}` from the bill's creator
      alerts the other member participants once ("… scanned a receipt at … —
      pick what you had"); a second call answers `{"sent":0}`.

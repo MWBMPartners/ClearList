@@ -77,6 +77,33 @@ test("a bill is announced once, by its creator, to its other member participants
   } finally { await f.db.close(); }
 });
 
+test("the caller is authorised before the bill is locked: only its creator's call locks the row", async () => {
+  const f = await fixture();
+  try {
+    const xmax = async bill => (await f.db.query("SELECT xmax::text AS x FROM bills WHERE id=$1", [bill])).rows[0].x;
+    // One call in a transaction that's rolled back: its answer, and whether it locked the bill (the row's xmax
+    // becomes this transaction's id).
+    const call = async (actor, bill) => {
+      await f.db.exec("BEGIN");
+      try {
+        const before = await xmax(bill);
+        await f.asUser(null, "service_role");
+        const r = (await f.db.query("SELECT clearlist_prepare_bill_notification($1,$2,$3) AS r", [L, bill, actor])).rows[0].r;
+        await f.admin();
+        return { status: r.status, locked: (await xmax(bill)) !== before };
+      } finally { await f.db.exec("ROLLBACK"); await f.admin(); }
+    };
+    // Anyone who calls list-notify can name any bill: none of them locks it.
+    for (const actor of [stranger, other, viewer, owner, payer, pending]) assert.deepEqual(await call(actor, B), { status: "forbidden", locked: false }, actor);
+    // Its creator's call does (B2 has nobody else on it, so nothing is sent or marked).
+    assert.deepEqual(await call(editor, B2), { status: "nothing", locked: true });
+    const body = (await f.db.query("SELECT prosrc FROM pg_proc WHERE oid = 'public.clearlist_prepare_bill_notification(uuid,uuid,uuid)'::regprocedure")).rows[0].prosrc;
+    assert.ok(body.indexOf("created_by IS DISTINCT FROM p_actor") < body.indexOf("FOR UPDATE"), body);
+    // Under the lock it's read again: deleted, or its creator released, while the call waited.
+    assert.match(body, /FOR UPDATE;\s+(--[^\n]*\n\s+)?IF NOT FOUND OR v_bill\.created_by IS DISTINCT FROM p_actor THEN\s+RETURN json_build_object\('status', 'forbidden'\);/);
+  } finally { await f.db.close(); }
+});
+
 test("guests, former members, muted lists and inactive accounts hear nothing; one bill a minute per person and list", async () => {
   const f = await fixture();
   try {

@@ -172,7 +172,8 @@ REVOKE ALL ON FUNCTION public.clearlist_bill_list_role(uuid, uuid) FROM PUBLIC, 
 GRANT EXECUTE ON FUNCTION public.clearlist_bill_list_role(uuid, uuid) TO service_role;
 
 -- Whether p_user manages p_bill: its creator, the member who paid, or the
--- list's owner, while still on the list. Internal, as above.
+-- list's owner, while still on the list. The creator and the payer manage in
+-- any role, a viewer included (design §1.1). Internal, as above.
 CREATE FUNCTION public.clearlist_bill_manager(p_bill uuid, p_user uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -240,7 +241,9 @@ END $$;
 -- ── Guards (server-owned columns, shapes, limits) ───────────────────────────
 
 -- Who created it, when it closed and whether it was announced are the
--- server's. A closed bill changes only by being reopened or deleted. The
+-- server's. A closed bill changes only by being reopened or deleted, and the
+-- write that deletes it changes nothing else (a reopen in the same write is a
+-- reopen, then an edit). The
 -- service role (account deletion) may clear people; nobody else can. The
 -- payer row is locked FOR SHARE, so removing that person at the same moment
 -- (bill_participants_guard reads the payer) waits and then refuses, or wins
@@ -273,7 +276,7 @@ BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     NEW.closed_at := CASE WHEN NEW.status = 'closed' THEN now() END;
     NEW.closed_by := CASE WHEN NEW.status = 'closed' THEN v_uid END;
-  ELSIF OLD.status = 'closed' AND v_uid IS NOT NULL AND NEW.deleted_at IS NOT DISTINCT FROM OLD.deleted_at
+  ELSIF OLD.status = 'closed' AND v_uid IS NOT NULL
      AND (NEW.source, NEW.mode, NEW.payer_participant_id, NEW.currency, NEW.merchant, NEW.bill_date,
           NEW.service_minor, NEW.service_split, NEW.tip_minor, NEW.tip_split, NEW.tax_minor, NEW.tax_split,
           NEW.discount_minor, NEW.discount_split, NEW.receipt_total_minor)
@@ -296,8 +299,15 @@ $$;
 
 -- A line sits on its bill's list, the bill's lines add up to at most
 -- 1,000,000,000 and number at most 300, and a line never holds more claims
--- than its quantity. Locks the bill row, so concurrent line edits on one bill
--- queue (lines lock their bill; claims lock their line; never the reverse).
+-- than its quantity. Locks the bill row FOR NO KEY UPDATE, so concurrent line
+-- edits on one bill queue, as do a close (an UPDATE of the bill) and claims
+-- (FOR SHARE), while the foreign-key checks of new places, claims and
+-- settlements (KEY SHARE) don't wait. A line edit locks its line, then the
+-- bill, as a claim does.
+--
+-- RLS judges "an open bill" on the statement's snapshot, so a line write
+-- queued behind a manager's close would otherwise get the closed row and
+-- pass. The bill's status is read again under the lock, for end users.
 --
 -- BEFORE triggers run before RLS judges an INSERT, so every guard first
 -- refuses an end user who can't read the bill (42501, as RLS would) before
@@ -305,11 +315,13 @@ $$;
 -- people", "someone already claimed", "between two people on the list")
 -- would tell a stranger who knows a UUID a bill's totals, its claims or who
 -- is on a list, and a stranger could lock its rows. An UPDATE's triggers only
--- run on rows RLS already let the caller update.
+-- run on rows RLS already let the caller update. A member who may not make
+-- the change (not a manager; a claim for someone else's place) is refused
+-- next, before any row lock, as RLS would refuse them after it.
 CREATE FUNCTION public.bill_lines_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_list uuid;
+  v_bill record;
   v_total bigint;
   v_count integer;
   v_claimed bigint;
@@ -324,9 +336,16 @@ BEGIN
          (SELECT b.list_id FROM public.bills b WHERE b.id = NEW.bill_id), auth.uid()) IS NULL) THEN
       RAISE EXCEPTION 'Not a member of this list' USING ERRCODE = '42501';
     END IF;
+    IF auth.uid() IS NOT NULL AND NOT public.clearlist_bill_manager(NEW.bill_id, auth.uid()) THEN
+      RAISE EXCEPTION 'Only the bill''s managers change its lines' USING ERRCODE = '42501';
+    END IF;
   END IF;
-  SELECT b.list_id INTO v_list FROM public.bills b WHERE b.id = NEW.bill_id FOR UPDATE;
-  NEW.list_id := v_list;
+  SELECT b.list_id, b.status, b.deleted_at INTO v_bill FROM public.bills b WHERE b.id = NEW.bill_id FOR NO KEY UPDATE;
+  IF auth.uid() IS NOT NULL AND (v_bill.status IS DISTINCT FROM 'open' OR v_bill.deleted_at IS NOT NULL) THEN
+    RAISE EXCEPTION '%', CASE WHEN v_bill.deleted_at IS NOT NULL THEN 'The bill was deleted' ELSE 'Reopen the bill to change it' END
+      USING ERRCODE = '42501';
+  END IF;
+  NEW.list_id := v_bill.list_id;
   IF NEW.deleted_at IS NULL THEN
     SELECT COALESCE(sum(l.total_minor), 0), count(*) INTO v_total, v_count
     FROM public.bill_lines l WHERE l.bill_id = NEW.bill_id AND l.deleted_at IS NULL AND l.id <> NEW.id;
@@ -355,13 +374,23 @@ $$;
 -- unnamed 'former' place, so everyone else's split still adds up.
 --
 -- A place that comes back (a member re-joining, a manager undoing a removal)
--- keeps, on each live line, only what nobody else claimed while it was away:
+-- keeps, on each line, only what nobody else claimed while it was away:
 -- removed places' claims don't count, so others may have taken those units.
--- Its lines are locked first, in id order, as a claim locks its line.
+-- Removed lines are cut too (their claims can't grow while they're removed,
+-- so the cut is exact), so a line can always be restored, and a restore
+-- racing the return waits on the line's lock and counts the cut. Its lines
+-- are locked first, in id order, as a claim locks its line.
+--
+-- For end users the bill must still be open and live when the guard runs
+-- (RLS judged it on the statement's snapshot, so a close that committed
+-- since would otherwise let the write through). It's read without a lock:
+-- bills_guard locks the bill and then the payer's place, and a lock here
+-- would take them the other way round.
 CREATE FUNCTION public.bill_participants_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_list uuid;
+  v_bill record;
   v_count integer;
   v_claim record;
   v_others bigint;
@@ -373,6 +402,13 @@ BEGIN
     IF OLD.user_id IS NOT NULL AND NEW.user_id IS NULL AND auth.uid() IS NULL THEN
       NEW.kind := 'former'; NEW.name := NULL;
       RETURN NEW;
+    END IF;
+    IF auth.uid() IS NOT NULL THEN
+      SELECT b.status, b.deleted_at INTO v_bill FROM public.bills b WHERE b.id = NEW.bill_id;
+      IF v_bill.status IS DISTINCT FROM 'open' OR v_bill.deleted_at IS NOT NULL THEN
+        RAISE EXCEPTION '%', CASE WHEN v_bill.deleted_at IS NOT NULL THEN 'The bill was deleted' ELSE 'Reopen the bill to change it' END
+          USING ERRCODE = '42501';
+      END IF;
     END IF;
     NEW.user_id := OLD.user_id; NEW.kind := OLD.kind;
     IF OLD.kind <> 'guest' THEN NEW.name := OLD.name; END IF;
@@ -387,10 +423,15 @@ BEGIN
       RAISE EXCEPTION 'Only members of the list can be on its bills' USING ERRCODE = '23514';
     END IF;
   ELSE
-    SELECT b.list_id INTO v_list FROM public.bills b WHERE b.id = NEW.bill_id;
+    SELECT b.list_id, b.status, b.deleted_at INTO v_bill FROM public.bills b WHERE b.id = NEW.bill_id;
+    v_list := v_bill.list_id;
     IF auth.uid() IS NOT NULL AND (NOT public.clearlist_account_active()
                                    OR public.clearlist_bill_list_role(v_list, auth.uid()) IS NULL) THEN
       RAISE EXCEPTION 'Not a member of this list' USING ERRCODE = '42501';
+    END IF;
+    IF auth.uid() IS NOT NULL AND (v_bill.status IS DISTINCT FROM 'open' OR v_bill.deleted_at IS NOT NULL) THEN
+      RAISE EXCEPTION '%', CASE WHEN v_bill.deleted_at IS NOT NULL THEN 'The bill was deleted' ELSE 'Reopen the bill to change it' END
+        USING ERRCODE = '42501';
     END IF;
     NEW.list_id := v_list;
     NEW.created_at := now();
@@ -413,7 +454,7 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     FOR v_claim IN
       SELECT c.line_id, c.parts, l.quantity FROM public.bill_claims c
-      JOIN public.bill_lines l ON l.id = c.line_id AND l.deleted_at IS NULL
+      JOIN public.bill_lines l ON l.id = c.line_id
       WHERE c.participant_id = NEW.id AND c.parts > 0
       ORDER BY c.line_id FOR UPDATE OF l
     LOOP
@@ -436,11 +477,19 @@ $$;
 -- queue here and the second is refused. A claim's key never changes (realtime
 -- and the apps key claims by it). Only a claim that grows is checked, so
 -- unclaiming, or a server write that leaves the parts alone, always passes.
+--
+-- After the line, an end user's claim takes the bill FOR SHARE and needs it
+-- open and live: that conflicts with a close's row lock, so a claim and a
+-- close of its bill queue, and a claim queued behind a close is refused
+-- (RLS judged the bill open on the statement's snapshot). The lock order
+-- stays line, then bill, as for a line edit. The refusal is 42501, as RLS
+-- gives for a closed bill, so the apps never read it as an over-claim.
 CREATE FUNCTION public.bill_claims_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_line record;
-  v_bill uuid;
+  v_place record;
+  v_bill record;
   v_others bigint;
 BEGIN
   NEW.updated_at := now();
@@ -454,11 +503,24 @@ BEGIN
       RAISE EXCEPTION 'Not a member of this list' USING ERRCODE = '42501';
     END IF;
   END IF;
+  -- A line's and a place's bill never change, so this needs no lock.
+  SELECT l.bill_id INTO v_line FROM public.bill_lines l WHERE l.id = NEW.line_id;
+  SELECT p.bill_id, p.user_id INTO v_place FROM public.bill_participants p WHERE p.id = NEW.participant_id;
+  IF v_line.bill_id IS NULL OR v_place.bill_id IS DISTINCT FROM v_line.bill_id THEN
+    RAISE EXCEPTION 'The claim is for another bill' USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'INSERT' AND auth.uid() IS NOT NULL AND v_place.user_id IS DISTINCT FROM auth.uid()
+     AND NOT public.clearlist_bill_manager(v_line.bill_id, auth.uid()) THEN
+    RAISE EXCEPTION 'Only the bill''s managers claim for someone else' USING ERRCODE = '42501';
+  END IF;
   SELECT l.bill_id, l.list_id, l.quantity, l.deleted_at INTO v_line
   FROM public.bill_lines l WHERE l.id = NEW.line_id FOR UPDATE;
-  SELECT p.bill_id INTO v_bill FROM public.bill_participants p WHERE p.id = NEW.participant_id;
-  IF v_line.bill_id IS NULL OR v_bill IS DISTINCT FROM v_line.bill_id THEN
-    RAISE EXCEPTION 'The claim is for another bill' USING ERRCODE = '23514';
+  IF auth.uid() IS NOT NULL THEN
+    SELECT b.status, b.deleted_at INTO v_bill FROM public.bills b WHERE b.id = v_line.bill_id FOR SHARE;
+    IF v_bill.status IS DISTINCT FROM 'open' OR v_bill.deleted_at IS NOT NULL THEN
+      RAISE EXCEPTION '%', CASE WHEN v_bill.deleted_at IS NOT NULL THEN 'The bill was deleted' ELSE 'Reopen the bill to change it' END
+        USING ERRCODE = '42501';
+    END IF;
   END IF;
   NEW.bill_id := v_line.bill_id;
   NEW.list_id := v_line.list_id;
@@ -478,14 +540,17 @@ END;
 $$;
 
 -- A settlement names two different parties on the list. After it's recorded,
--- people change only when it was settled and whether it's deleted.
+-- people change only when it was settled and whether it's deleted. A
+-- referential action (a bill's or an account's ON DELETE SET NULL) runs from
+-- a trigger, below the caller's own write, and is let through: pinning it
+-- would leave bill_id naming a bill that's gone, or refuse the delete.
 CREATE FUNCTION public.bill_settlements_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   NEW.updated_at := now();
   IF auth.uid() IS NOT NULL THEN NEW.last_modified_by := auth.uid(); END IF;
   IF TG_OP = 'UPDATE' THEN
-    IF auth.uid() IS NOT NULL THEN
+    IF auth.uid() IS NOT NULL AND pg_trigger_depth() = 1 THEN
       NEW.list_id := OLD.list_id; NEW.bill_id := OLD.bill_id;
       NEW.from_user_id := OLD.from_user_id; NEW.from_guest := OLD.from_guest;
       NEW.to_user_id := OLD.to_user_id; NEW.to_guest := OLD.to_guest;
@@ -603,7 +668,9 @@ ALTER TABLE public.clearlist_list_notifications ADD CONSTRAINT clearlist_list_no
 -- list a minute. 'nothing' (unmarked) while nobody else is on the bill, so a
 -- later call can still announce it. As clearlist_prepare_list_notification
 -- (20261107150000), mutes are read on the trip's root (memberships live
--- there), while the rate-limit row stays the bill's own list.
+-- there), while the rate-limit row stays the bill's own list. The caller is
+-- authorised before the bill is locked, so nobody but its creator can make
+-- this lock a bill (its list and creator don't change under an end user).
 CREATE FUNCTION public.clearlist_prepare_bill_notification(p_list uuid, p_bill uuid, p_actor uuid)
 RETURNS json
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
@@ -617,10 +684,15 @@ BEGIN
   IF p_list IS NULL OR p_bill IS NULL OR p_actor IS NULL THEN
     RAISE EXCEPTION 'Invalid bill notification' USING ERRCODE = '22023';
   END IF;
-  SELECT b.list_id, b.created_by, b.merchant, b.source, b.status, b.notified_at INTO v_bill
-  FROM public.bills b WHERE b.id = p_bill AND b.deleted_at IS NULL FOR UPDATE;
+  SELECT b.list_id, b.created_by INTO v_bill FROM public.bills b WHERE b.id = p_bill AND b.deleted_at IS NULL;
   IF NOT FOUND OR v_bill.list_id <> p_list OR v_bill.created_by IS DISTINCT FROM p_actor
      OR NOT public.clearlist_user_active(p_actor) OR public.clearlist_bill_list_role(p_list, p_actor) IS NULL THEN
+    RETURN json_build_object('status', 'forbidden');
+  END IF;
+  SELECT b.list_id, b.created_by, b.merchant, b.source, b.status, b.notified_at INTO v_bill
+  FROM public.bills b WHERE b.id = p_bill AND b.deleted_at IS NULL FOR UPDATE;
+  -- Deleted, or its creator released by an account deletion, while this waited.
+  IF NOT FOUND OR v_bill.created_by IS DISTINCT FROM p_actor THEN
     RETURN json_build_object('status', 'forbidden');
   END IF;
   IF v_bill.notified_at IS NOT NULL OR v_bill.status <> 'open'
