@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SpeechRecognition
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
@@ -363,6 +364,7 @@ public class ListDetailViewModel
         @Assisted private val listId: UUID,
         private val store: ListStore,
         private val repository: ListRepository,
+        private val trips: TripRepository,
         private val engine: SharedListSyncEngine,
         auth: AuthClient,
         private val settings: AppSettings,
@@ -913,6 +915,16 @@ public class ListDetailViewModel
                 repository.saveAsTemplate(content.list) ?: return@launch
                 showToast(ListToast(ListToast.Kind.TEMPLATE_SAVED, content.list.name))
             }
+        }
+
+        /**
+         * More ▸ "Make This a Trip" (iOS `makeTrip`, ViewsListDetailView.swift:1270-1276): the list's layout becomes an
+         * itinerary and its items Ideas. True when it changed (the screen plays the success haptic); the shell then shows
+         * the list as a trip.
+         */
+        public suspend fun makeTrip(): Boolean {
+            val list = currentList ?: return false
+            return trips.makeTrip(list) != null
         }
 
         // Alerts (iOS `setAlertsMuted`, ViewsListDetailView.swift:1414-1431)

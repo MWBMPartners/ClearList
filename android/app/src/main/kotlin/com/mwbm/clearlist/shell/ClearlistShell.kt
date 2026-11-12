@@ -74,6 +74,9 @@ import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
+import com.mwbm.clearlist.feature.trip.AddToTripSheet
+import com.mwbm.clearlist.feature.trip.ListOrTrip
+import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
 
 /**
@@ -117,6 +120,8 @@ fun ClearlistAppShell(
                     var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
                     // Export Data while it shows (iOS `showExportSheet` on Analytics): a new showing each time it opens.
                     var export by rememberSaveable { mutableStateOf<String?>(null) }
+                    // An archived trip, opened from the Archive: its screens with nothing to change (iOS `ArchivedListDetailView`).
+                    var archivedTrip by rememberSaveable { mutableStateOf<String?>(null) }
                     // A list asked for from outside (a notification's tap, a widget, a link, a shortcut) is what the
                     // person wants to see. These sheets are windows of their own over every screen, so the list would
                     // open behind whichever was up: they go first. (iOS pushes the list under its sheet: Settings stays
@@ -141,6 +146,7 @@ fun ClearlistAppShell(
                                 onNewList = onNewList,
                                 tabBar = tabBar,
                                 onShowSettings = { settingsShown = true },
+                                onOpenArchivedTrip = { archivedTrip = it.toString() },
                                 // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
                                 onBuyAgain = {
                                     home.state.value.content.primaryWritableList
@@ -151,12 +157,21 @@ fun ClearlistAppShell(
                         list = { route, onBack ->
                             // Home opens lists by their UUID.
                             RouteId(route, onBack) { listId ->
-                                ListDetailScreen(
-                                    hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
-                                    onBack = onBack,
-                                    onStartFromTemplate = { templateStartId = listId.toString() },
-                                    // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
-                                    callerPresenting = templateStartId == listId.toString(),
+                                // A trip or a stop opens the trip's screens on the trip's root (iOS `openListColumn`,
+                                // ViewsHomeView.swift:226-235); any other list its own.
+                                ListOrTrip(
+                                    listId,
+                                    trip = { rootId -> TripRoot(rootId, onBack = onBack) },
+                                    list = {
+                                        ListDetailScreen(
+                                            hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
+                                            onBack = onBack,
+                                            onStartFromTemplate = { templateStartId = listId.toString() },
+                                            // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
+                                            callerPresenting = templateStartId == listId.toString(),
+                                            addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
+                                        )
+                                    },
                                 )
                             }
                         },
@@ -231,6 +246,9 @@ fun ClearlistAppShell(
                             }
                         },
                     )
+                    archivedTrip?.let(Ids::parse)?.let { id ->
+                        key(id) { TripRoot(id, onBack = { archivedTrip = null }, readOnly = true) }
+                    }
                     // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
                     // where it's saved (M11c).
                     receiptScan?.let { showing ->

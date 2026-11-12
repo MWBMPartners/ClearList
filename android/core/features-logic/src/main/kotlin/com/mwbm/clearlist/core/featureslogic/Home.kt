@@ -120,7 +120,7 @@ public object OpenListRequest {
         scope: String,
     ): ClearList? {
         val wanted = Ids.parse(id) ?: return null
-        return lists.firstOrNull { it.id == wanted && !it.isArchived && it.isVisible(scope) }
+        return lists.firstOrNull { it.id == wanted && it.isEverydayList && it.isVisible(scope) }
     }
 }
 

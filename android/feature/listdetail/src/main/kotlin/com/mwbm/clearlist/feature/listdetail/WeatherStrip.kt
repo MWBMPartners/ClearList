@@ -106,7 +106,7 @@ import java.util.Locale
  * Reduce Motion.
  */
 @Composable
-internal fun WeatherStrip(
+public fun WeatherStrip(
     ui: WeatherUi,
     accent: Color,
     dark: Boolean,
@@ -305,7 +305,7 @@ internal object WeatherMarkImage {
  * typical day has no Hourly section and says where its numbers come from. `weather-day-sheet`.
  */
 @Composable
-internal fun WeatherDaySheet(
+public fun WeatherDaySheet(
     day: WeatherDay,
     ui: WeatherUi,
     dark: Boolean,

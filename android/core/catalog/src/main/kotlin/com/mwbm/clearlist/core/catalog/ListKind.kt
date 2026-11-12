@@ -157,6 +157,17 @@ public data class ListKind(
                     listOf("holiday", "vacation", "beach", "getaway"),
                 ),
                 ListKind("camping", "Camping", "tent", "🏕️", ListType.PACKING, "#34C759", listOf("camping", "camp", "hike", "hiking")),
+                // A trip (holiday plan M5; ViewsComponentsListKinds.swift:72-75): created with the itinerary layout. `general`
+                // keeps shopping, packing suggestions and purchase history off. Older builds see a General list.
+                ListKind(
+                    "trip",
+                    "Trip",
+                    "signpost.right.and.left",
+                    "🧭",
+                    ListType.GENERAL,
+                    "#2DD4BF",
+                    listOf("itinerary", "road trip", "city break", "interrail", "tour"),
+                ),
                 ListKind(
                     "moving",
                     "Moving house",

@@ -20,6 +20,9 @@
     <string name="menu_scan_receipt">Scan Receipt</string>
     <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
     <string name="menu_start_from_template">Start List from Template</string>
+    <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
+    <string name="list_make_trip">Make This a Trip</string>
+    <string name="list_add_to_trip">Add to Trip…</string>
     <string name="menu_save_as_template">Save Copy as Template</string>
     <string name="template_saved">Saved %1$s as a template</string>
     <!-- More's last section on a shared list (ViewsListDetailView.swift:1052-1059) and its toasts (:1414-1431). -->

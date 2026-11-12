@@ -43,7 +43,7 @@ Each Activity (`MainActivity`, `ShareActivity`, the widget's `SelectListActivity
 |---|---|---|
 | `:core:model` | aisle categories' and units' display names ("Produce", "Dairy & Eggs"), list types, accent colour names, trip types, loyalty templates, nutrition labels | the raw values (`produce`) are what's stored and synced, never the display names |
 | `:core:catalog` | the 335-item catalog, 36 list kinds, suggestion bank, seasonal chips, packing items | item names become user data once added |
-| `:core:features-logic` | due dates ("Due Fri, 18:00", "Overdue · Mon, 18:00"), countdowns, quantities ("6 each"), packing lists (`Travel.kt`), shopping notices, analytics captions, basket and style gallery samples, CSV headers | CSV headers stay fixed: they're a file format |
+| `:core:features-logic` | due dates ("Due Fri, 18:00", "Overdue · Mon, 18:00"), countdowns, quantities ("6 each"), packing lists (`Travel.kt`), shopping notices, analytics captions, basket and style gallery samples, trip text (`TripText.kt`: "Day 2 · Sun 2 Jun", plan labels, "1 h 30 min free", "Overlaps …", "Now · … · until 12:00", "Moved 2 plans to Ideas"), CSV headers | CSV headers stay fixed: they're a file format |
 | `:core:data` | App Actions' replies (`AppIntents.kt`), activity feed entries ("added Milk"), undo and sharing errors | the feed sets the name and the entry side by side, as iOS's HStack does |
 | `:core:network` | server and sign-in errors shown in alerts | |
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -462,6 +463,16 @@ private fun listsSection(
             { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
             switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
             { position -> CrossOutGesturePicker(position, state.crossOutGesture, actions.setCrossOutGesture) },
+            // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later" (ViewsSettingsView.swift:768-769).
+            { position ->
+                FormToggleRow(
+                    position,
+                    stringResource(R.string.settings_shift_later),
+                    state.isOn(AppSetting.SHIFT_LATER_PLANS),
+                    { actions.setSwitch(AppSetting.SHIFT_LATER_PLANS, it) },
+                    modifier = Modifier.testTag("settings-shift-later"),
+                )
+            },
         ),
         footer = stringResource(R.string.settings_lists_footer),
     )

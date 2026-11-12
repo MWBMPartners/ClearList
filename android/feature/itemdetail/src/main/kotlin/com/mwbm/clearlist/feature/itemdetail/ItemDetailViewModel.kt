@@ -25,10 +25,13 @@ import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.LinkImageFetcher
 import com.mwbm.clearlist.core.network.LinkPreview
@@ -108,9 +111,16 @@ public data class ItemDetailState(
     val linkPreview: LinkPreview? = null,
     /** The preview's picture, once fetched; null where there is none or it failed (iOS `LinkImageView` shows nothing then). */
     val linkPicture: LinkPicture? = null,
+    /** A plan's trip: its lists (the plan's stop among them), the plans of every list in it, and Settings ▸ Shift Later Plans. */
+    val trip: PlanTrip? = null,
+    /** The item shows but can't be changed (an archived trip, a trip the person can't edit; iOS `forceReadOnly`). */
+    val forceReadOnly: Boolean = false,
 ) {
+    /** iOS `ListItem.isPlan` (ModelsTrip.swift:85): the item is in a trip's list, so Item Details shows the Plan section. */
+    val isPlan: Boolean get() = list?.isTripNode == true && trip != null
+
     /** iOS `isReadOnly`: a view-only shared copy (or nothing to edit) shows its details but changes nothing. */
-    val isReadOnly: Boolean get() = item == null || list == null || list.isSharedViewer
+    val isReadOnly: Boolean get() = forceReadOnly || item == null || list == null || list.isSharedViewer
 
     /** The item's emoji as it shows: one someone chose, else none (iOS `ItemEmoji.shown(for:)`). */
     val shownEmoji: String? get() = item?.let { ItemEmoji.shown(it.emoji, it.name, rememberedEmoji) }
@@ -129,6 +139,14 @@ public data class ItemDetailState(
             )
     }
 }
+
+/** A plan's trip as Item Details reads it (iOS `TripTreeReader`, ViewsPlanDetailsSection.swift:68-76). */
+public data class PlanTrip(
+    val lists: List<ClearList>,
+    val items: Map<UUID, List<ListItem>>,
+    /** Settings ▸ Lists ▸ Shift Later Plans. */
+    val shiftLaterPlans: Boolean = true,
+)
 
 /** The list and the item as last read, with the list's items (who they're given to counts among its people). */
 private data class Read(
@@ -196,6 +214,10 @@ public class ItemDetailViewModel
         /** The name last typed, which may not be stored yet. */
         private var typedName: String? = null
 
+        /** Set by the screen that shows the item read-only (iOS `forceReadOnly`). */
+        @Volatile
+        public var forceReadOnly: Boolean = false
+
         private val writes = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val writeOrder = Mutex()
 
@@ -253,6 +275,24 @@ public class ItemDetailViewModel
                     }
                 }
 
+        /** The plan's trip, followed while its list is one (iOS `TripTreeReader`'s `@Query`). */
+        private val trip: Flow<PlanTrip?> =
+            store
+                .observeList(listId, scope)
+                .map { it?.takeIf { list -> list.isTripNode }?.treeRootId }
+                .distinctUntilChanged()
+                .flatMapLatest { rootId ->
+                    if (rootId == null) {
+                        flowOf(null)
+                    } else {
+                        combine(
+                            store.observeTree(rootId, scope),
+                            store.observeTreeItems(rootId, scope),
+                            settings.flow(AppSetting.SHIFT_LATER_PLANS),
+                        ) { lists, items, shift -> PlanTrip(lists, items, shift) }
+                    }
+                }
+
         private val people =
             combine(store.householdMembers(), engine.members) { household, members ->
                 People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
@@ -264,8 +304,9 @@ public class ItemDetailViewModel
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                combine(people, preview, picture, ::Triple),
-            ) { current, image, emoji, (figures, currency), (everyone, found, linkImage) ->
+                combine(combine(people, preview, picture, ::Triple), trip, ::Pair),
+            ) { current, image, emoji, (figures, currency), (extras, planTrip) ->
+                val (everyone, found, linkImage) = extras
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
@@ -278,6 +319,7 @@ public class ItemDetailViewModel
                     people = current?.list?.let { list -> assignable(list, current.items, everyone) }.orEmpty(),
                     linkPreview = found.takeIf { current?.item != null },
                     linkPicture = linkImage.takeIf { current?.item != null },
+                    trip = planTrip.takeIf { current?.item != null },
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
 
@@ -296,7 +338,7 @@ public class ItemDetailViewModel
         /** The list and item when they can be changed: shown, and not a viewer's copy. */
         private fun editable(): Pair<ClearList, ListItem>? {
             val current = state.value
-            if (current.isReadOnly) return null
+            if (current.isReadOnly || forceReadOnly) return null
             return checkNotNull(current.list) to checkNotNull(current.item)
         }
 
@@ -418,6 +460,68 @@ public class ItemDetailViewModel
             if (state.value.people.isEmpty()) return
             write { repository.assign(list, itemId, person) }
         }
+
+        // Plan (iOS `PlanDetailsFields`, ViewsPlanDetailsSection.swift; holiday plan M5 design 6.3)
+
+        /** The plan's zone, as its stop reads it (iOS `TripTree.zone(of:in:)`), and the stop's days. */
+        private fun planZone(
+            list: ClearList,
+            trip: PlanTrip,
+        ): ZoneId = TripTree.zone(list, trip.lists, ZoneId.systemDefault())
+
+        /** Runs [change] on the stop's plans as the screen has them, writing only the items it changed. */
+        private fun planEdit(change: (PlanEditing, ListItem) -> List<ListItem>) {
+            val (list, item) = editable() ?: return
+            val trip = state.value.trip ?: return
+            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }
+            val zone = planZone(list, trip)
+            val editing =
+                PlanEditing(
+                    stopItems,
+                    itemId,
+                    zone,
+                    TripTree.days(list, trip.lists, ZoneId.systemDefault()),
+                    trip.shiftLaterPlans,
+                ) { TripTime.localDate(clock.instant(), zone) }
+            val changed = change(editing, item)
+            val before = stopItems.associateBy { it.id }
+            for (edited in changed) {
+                val original = before[edited.id] ?: continue
+                if (original == edited) continue
+                write { repository.editItem(list, edited.id) { stored -> PlanEditing.applying(stored, original, edited) } }
+            }
+        }
+
+        /** "Day": a day of the stop, or Ideas with null. */
+        public fun setPlanDay(day: String?): Unit = planEdit { editing, _ -> editing.setDay(day) }
+
+        /** "Time" switched on or off. */
+        public fun setPlanTimed(on: Boolean): Unit = planEdit { editing, _ -> editing.setTimed(on) }
+
+        /** "Starts": the minute of the day (0…1439) in the stop's zone. */
+        public fun setPlanStart(minute: Int): Unit = planEdit { editing, _ -> editing.setStart(minute) }
+
+        /** "Length": 0 No End, 1 Ends At, 2 Duration. */
+        public fun setPlanLength(index: Int): Unit = planEdit { editing, _ -> editing.setLength(PlanLength.entries[index]) }
+
+        /** "Ends": the minute of the day (never before the start). */
+        public fun setPlanEnd(minute: Int): Unit = planEdit { editing, _ -> editing.setEnd(minute) }
+
+        /** "Duration": minutes, 15 to 1440 in steps of 15. */
+        public fun setPlanDuration(minutes: Int): Unit = planEdit { editing, _ -> editing.setDuration(minutes.coerceIn(15, 1440)) }
+
+        /** A place picked in Find on Map, or null for Remove Place. */
+        public fun setPlanPlace(place: Place?): Unit = planEdit { _, item -> listOf(PlanEditing.placed(item, place)) }
+
+        /** "Booking reference". */
+        public fun setPlanBookingRef(text: String): Unit = planEdit { _, item -> listOf(PlanEditing.booked(item, text)) }
+
+        /** "Cost" and "Currency": what [text] and [currency] mean together, or nothing while [text] isn't an amount. */
+        public fun setPlanCost(
+            text: String,
+            currency: String,
+            locale: Locale = Locale.getDefault(),
+        ): Unit = planEdit { _, item -> listOf(PlanEditing.costed(item, text, currency, locale)) }
 
         // Link (iOS `ItemLinkSection`, ViewsItemLinkSection.swift)
 

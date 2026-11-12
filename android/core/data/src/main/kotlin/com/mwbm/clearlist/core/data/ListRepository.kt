@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.featureslogic.ListSchedule
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
 import com.mwbm.clearlist.core.featureslogic.ToggleRequest
+import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -18,6 +19,7 @@ import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.fitServerBounds
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -167,8 +169,23 @@ public class ListRepository(
     ): ClearList? = writeList(list, editable = false) { if (it.isPermanent) null else it.copy(isArchived = true, archiveReason = reason) }
 
     /** Back from the archive, an open list again: no "done, archive it?" nudge (iOS `restoreFromArchive`). */
-    public suspend fun restoreFromArchive(list: ClearList): ClearList? =
-        writeList(list, editable = false) { it.copy(isArchived = false, completedAt = null) }
+    public suspend fun restoreFromArchive(list: ClearList): ClearList? {
+        // An orphaned stop (its trip isn't on this device) is restored as a list of its own (iOS `restore`,
+        // ViewsArchivedListsView.swift:203-215; M5 design 3.3): out of its trip first. When that refuses (a member's copy,
+        // a stop with stops of its own) it keeps its place in the tree, still filed, and nothing is restored.
+        val lists = if (list.parentListId != null) store.observeTree(list.treeRootId, auth.accountScope).first() else emptyList()
+        return writeList(list, editable = false) { current ->
+            val out =
+                if (current.parentListId !=
+                    null
+                ) {
+                    TripTreeEdits.moveOutOfTrip(current, lists, clock()) ?: return@writeList null
+                } else {
+                    current
+                }
+            out.copy(isArchived = false, completedAt = null)
+        }
+    }
 
     /**
      * "Save Copy as Template" (iOS `ListTemplates.saveAsTemplate`): a new personal template copied from [list] and its

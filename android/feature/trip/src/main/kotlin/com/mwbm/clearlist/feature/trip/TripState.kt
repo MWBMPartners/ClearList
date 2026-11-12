@@ -1,0 +1,185 @@
+package com.mwbm.clearlist.feature.trip
+
+import androidx.compose.runtime.Immutable
+import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.featureslogic.TimedPlan
+import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripText
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
+import com.mwbm.clearlist.core.featureslogic.WeatherConditions
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.CrossOutGesture
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.WeatherDay
+import com.mwbm.clearlist.feature.listdetail.WeatherUi
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+/** Where the trip's screens are: a node's overview or agenda, or one day of a stop (iOS `TripRoute`, ViewsTripRootView.swift:14-17). */
+public sealed interface TripRoute {
+    public data class Node(
+        val id: UUID,
+    ) : TripRoute
+
+    public data class Day(
+        val stop: UUID,
+        val day: String,
+    ) : TripRoute
+
+    public companion object {
+        /** A route as saved across a recreation. */
+        public fun encode(route: TripRoute): String =
+            when (route) {
+                is Node -> "n:${route.id}"
+                is Day -> "d:${route.stop}|${route.day}"
+            }
+
+        public fun decode(text: String): TripRoute? =
+            try {
+                when {
+                    text.startsWith("n:") -> Node(UUID.fromString(text.substring(2)))
+                    text.startsWith("d:") -> text.substring(2).split("|").let { Day(UUID.fromString(it[0]), it[1]) }
+                    else -> null
+                }
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+    }
+}
+
+/** What Undo restores, and what it says (iOS `TripPlanEdits.Undo`, shown by `TripUndoToast`). */
+public typealias TripUndo = TripPlanEdits.Undo
+
+/** A message the trip's screen shows in an alert. */
+public enum class TripAlert { MOVE_OUT_OFFLINE, }
+
+/** What an added stop asks the screen to follow up with (iOS `StopSaveResult`, ViewsStopDetailsSheet.swift:20-25). */
+public data class FirstStopPrompt(
+    val stopId: UUID,
+    val stopName: String,
+    val fromId: UUID,
+)
+
+/** The stop sheet's form, as saved (iOS `StopDetailsSheet.save`, :183-197). */
+public data class StopForm(
+    val name: String,
+    val place: Place?,
+    val firstDay: String?,
+    val lastDay: String?,
+)
+
+/**
+ * What the trip's screens read (iOS `TripTreeReader`'s lists plus the `@Query`/`@AppStorage` values the views use): the
+ * trip's lists and their plans, forecasts, the settings that shape the cards, and what sits over them.
+ */
+@Immutable
+public data class TripState(
+    val rootId: UUID,
+    /** False until the tree has been read once. */
+    val loaded: Boolean = true,
+    val lists: List<ClearList> = emptyList(),
+    /** Each list's plans, by list id. */
+    val items: Map<UUID, List<ListItem>> = emptyMap(),
+    /** The weather held for each node's place and range (the strip's inputs, M4), by list id. */
+    val weatherUis: Map<UUID, WeatherUi> = emptyMap(),
+    val fahrenheit: Boolean = false,
+    val shiftLater: Boolean = true,
+    val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
+    /** An archived trip reads as its screens with nothing to change (M5 design 6.3). */
+    val readOnly: Boolean = false,
+    val canFindPlace: Boolean = false,
+    val placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    val undo: TripUndo? = null,
+    val firstStopPrompt: FirstStopPrompt? = null,
+    val alert: TripAlert? = null,
+    val activity: List<ActivityEntry> = emptyList(),
+    /** The trip was deleted, left or moved out: the screen closes. */
+    val isGone: Boolean = false,
+    /** The device's clock and zone, as the screens read "today", "now" and "your time". */
+    val now: Instant = Instant.now(),
+    val deviceZone: ZoneId = ZoneId.systemDefault(),
+) {
+    public fun list(id: UUID): ClearList? = lists.firstOrNull { it.id == id }
+
+    public val root: ClearList? get() = lists.firstOrNull { it.id == rootId }
+
+    public fun items(id: UUID): List<ListItem> = items[id].orEmpty()
+
+    public fun children(id: UUID): List<ClearList> = TripTree.children(id, lists)
+
+    public fun days(node: ClearList): List<String> = TripTree.days(node, lists, deviceZone)
+
+    public fun tripDays(): List<String> = TripTree.tripDays(rootId, lists, deviceZone)
+
+    public fun zone(node: ClearList): ZoneId = TripTree.zone(node, lists, deviceZone)
+
+    /** Who may do what (iOS `TripNodeContent.access`, ViewsTripRootView.swift:166-169). */
+    public val access: TripAccess
+        get() =
+            if (readOnly) {
+                TripAccess(canShape = false, canEdit = false)
+            } else {
+                root.let { TripAccess(it?.isSharedRemotely == true, it?.shareRole?.raw) }
+            }
+
+    /** The stops a plan can move to: every other stop of the trip (iOS `TripPlanOps.actions`, :119-131). */
+    public fun otherStops(stop: ClearList): List<ClearList> = TripTree.tree(rootId, lists).filter { it.id != stop.id && it.isStop }
+
+    public fun planCount(node: ClearList): Int = TripTree.tree(node.id, lists).sumOf { items(it.id).size }
+
+    /** [node]'s forecast for the days it has: the day's symbol, condition name and high (iOS `StopWeather`, ViewsStopAgendaView.swift:111-132). */
+    public fun weatherUi(node: ClearList): WeatherUi? = weatherUis[node.id]
+
+    public fun weather(node: ClearList): Map<String, TripText.DayWeather> {
+        val forecast = weatherUis[node.id]?.forecast ?: return emptyMap()
+        return forecast.days.associate { it.date to dayWeather(it) }
+    }
+
+    private fun dayWeather(day: WeatherDay): TripText.DayWeather =
+        TripText.DayWeather(
+            WeatherConditions.table[day.condition]?.name ?: day.condition,
+            WeatherConditions.symbol(day.condition),
+            com.mwbm.clearlist.core.featureslogic.TemperatureText
+                .degrees(day.highC, fahrenheit),
+        )
+
+    /** The first days' forecast for a stop card (up to four of the stop's own days). */
+    public fun cardWeather(node: ClearList): List<WeatherDay> {
+        val forecast = weatherUis[node.id]?.forecast ?: return emptyList()
+        val days = days(node).toSet()
+        return forecast.days.filter { it.date in days }.take(CARD_WEATHER_DAYS)
+    }
+
+    /** Whether [node]'s weather is worth loading: only for stops under way or starting within 14 days (ViewsTripOverviewView.swift:196-203). */
+    public fun wantsWeather(node: ClearList): Boolean {
+        val days = days(node)
+        val first = days.firstOrNull() ?: return false
+        val last = days.last()
+        val today = TripTime.localDate(now, zone(node))
+        val soon =
+            TripTime
+                .parseDay(today)
+                ?.plusDays(WEATHER_SOON_DAYS)
+                ?.toString() ?: today
+        return last >= today && first <= soon
+    }
+
+    /** The plans of [node] with a time on its first trip day, for the countdown (iOS `TripHeader`, :134-137). */
+    public fun startsOnFirstDay(first: String?): List<Instant> =
+        TripTree.tree(rootId, lists).flatMap { list -> items(list.id).filter { it.dayDate == first }.mapNotNull { it.startAt } }
+
+    public fun timedPlans(
+        stop: ClearList,
+        day: String,
+    ): List<TimedPlan> = TripPlanEdits.plans(items(stop.id), day).map(TripPlanEdits::timedPlan)
+
+    public companion object {
+        internal const val CARD_WEATHER_DAYS: Int = 4
+        internal const val WEATHER_SOON_DAYS: Long = 14
+    }
+}

@@ -1,0 +1,277 @@
+package com.mwbm.clearlist.feature.trip
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
+import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.core.featureslogic.PlanTextParser
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
+import com.mwbm.clearlist.core.featureslogic.WeatherRequest
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.TripLayout
+import com.mwbm.clearlist.core.model.WeatherAttribution
+import com.mwbm.clearlist.core.model.WeatherDay
+import com.mwbm.clearlist.core.model.WeatherForecast
+import com.mwbm.clearlist.feature.listdetail.WeatherUi
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * The seeded "Spring tour" (iOS `UITestTripSeed`) as the screens read it, at the time of iOS's captures: Thursday 12 November 2026,
+ * 05:21 in London, three days before the trip, with a canned forecast for both stops ([TripSeed] for the data).
+ */
+internal object TripGallery {
+    val NOW: Instant = Instant.parse("2026-11-12T05:21:00Z")
+    const val TODAY: String = "2026-11-12"
+    val LONDON: ZoneId = ZoneId.of("Europe/London")
+    val seed: TripSeed.Seeded = TripSeed.build(TODAY, NOW)
+
+    fun day(offset: Int): String = TripSeed.day(TODAY, offset)
+
+    private val attribution =
+        WeatherAttribution(
+            "Apple Weather",
+            "https://example.invalid/light.png",
+            "https://example.invalid/dark.png",
+            "https://example.invalid/legal",
+        )
+
+    /** The forecast the iOS capture shows: London 17°, 18°, 14° (cloud, sun with rain, sun), Paris 15° and 16°. */
+    fun weather(lists: List<ClearList>): Map<UUID, WeatherUi> =
+        lists
+            .mapNotNull { list ->
+                val place = list.place ?: return@mapNotNull null
+                val days = TripTree.days(list, lists, LONDON).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val conditions =
+                    if (list.name ==
+                        TripSeed.PARIS_NAME
+                    ) {
+                        listOf("SunShowers" to 15.0, "Rain" to 16.0)
+                    } else {
+                        listOf(
+                            "Cloudy" to 17.0,
+                            "SunShowers" to 18.0,
+                            "Clear" to 14.0,
+                        )
+                    }
+                val forecast =
+                    WeatherForecast(
+                        place.timeZoneId.orEmpty(),
+                        days.zip(conditions) { date, (condition, high) -> WeatherDay(date, false, condition, high, high - 6, 20) },
+                        attribution,
+                        3_600,
+                    )
+                list.id to
+                    WeatherUi(
+                        WeatherRequest(place.latitude, place.longitude, place.timeZoneId, days.first(), days.last()),
+                        place.name,
+                        forecast,
+                        TODAY,
+                        null,
+                        null,
+                        false,
+                    )
+            }.toMap()
+
+    /** A trip with nothing in it yet: what New List ▸ Trip makes. */
+    fun emptyTrip(): TripSeed.Seeded {
+        val root =
+            ClearList(
+                id = UUID.nameUUIDFromBytes("empty-trip".toByteArray()),
+                name = "UI Trip",
+                emoji = "🧭",
+                layout = TripLayout.ITINERARY,
+                accentColorHex = "#2DD4BF",
+                createdAt = NOW,
+                updatedAt = NOW,
+            )
+        return TripSeed.Seeded(listOf(root), mapOf(root.id to emptyList()))
+    }
+}
+
+/**
+ * A trip's screens over values held in memory, its actions the pure rules the view model runs ([TripPlanEdits]), so a Compose test
+ * drives the screens end to end without a database. The view model itself is tested over Room in `TripViewModelRoomTest`.
+ */
+internal class TripHarness(
+    seeded: TripSeed.Seeded = TripGallery.seed,
+    private val withWeather: Boolean = true,
+) {
+    var lists by mutableStateOf(seeded.lists)
+    var items by mutableStateOf(seeded.items)
+    var undo by mutableStateOf<TripUndo?>(null)
+    var shiftLater by mutableStateOf(true)
+    var readOnly by mutableStateOf(false)
+    val calls = mutableListOf<String>()
+    val root: ClearList get() = lists.first { it.parentListId == null }
+
+    val state: TripState
+        get() =
+            TripState(
+                rootId = root.id,
+                lists = lists,
+                items = items,
+                weatherUis = if (withWeather) TripGallery.weather(lists) else emptyMap(),
+                shiftLater = shiftLater,
+                readOnly = readOnly,
+                undo = undo,
+                now = TripGallery.NOW,
+                deviceZone = TripGallery.LONDON,
+            )
+
+    private fun zone(stop: UUID) = state.zone(lists.first { it.id == stop })
+
+    private fun update(
+        stop: UUID,
+        change: (List<ListItem>) -> List<ListItem>,
+    ) {
+        items = items + (stop to change(items[stop].orEmpty()))
+    }
+
+    val actions =
+        TripActions(
+            toggleCheck = { stop, item ->
+                calls += "check $item"
+                update(stop) { all -> all.map { if (it.id == item) it.copy(isChecked = !it.isChecked) else it } }
+            },
+            moveToDay = { stop, item, day ->
+                calls += "move $item $day"
+                update(stop) { TripPlanEdits.move(it, item, day, zone(stop), shiftLater) }
+            },
+            drop = { stop, payloads, day ->
+                val here = items[stop].orEmpty().map { it.id }.toSet()
+                val ids = payloads.mapNotNull(com.mwbm.clearlist.core.featureslogic.PlanDrag::plan).filter { it in here }
+                ids.forEach { id -> update(stop) { TripPlanEdits.move(it, id, day, zone(stop), shiftLater) } }
+                ids.isNotEmpty()
+            },
+            shift = { stop, item, delta -> update(stop) { TripPlanEdits.shift(it, item, delta, zone(stop), shiftLater) } },
+            reorder = { stop, day, item, index -> update(stop) { TripPlanEdits.reorder(it, day, item, index, zone(stop), shiftLater) } },
+            addPlan = { stop, text, day, minute ->
+                val draft = PlanTextParser.parse(text, Locale.UK)
+                val current = state
+                val node = lists.first { it.id == stop }
+                val added =
+                    draft?.let {
+                        TripPlanEdits.addPlan(
+                            it,
+                            minute,
+                            day,
+                            items[stop].orEmpty(),
+                            current.days(node),
+                            zone(stop),
+                            null,
+                            TripGallery.NOW,
+                            shiftLater,
+                        )
+                    }
+                if (added != null) update(stop) { added.items }
+                added != null
+            },
+            addStop = { parent, form ->
+                calls += "addStop ${form.name}"
+                val parentList = lists.first { it.id == parent }
+                val stop =
+                    com.mwbm.clearlist.core.featureslogic.TripTreeEdits.addStop(
+                        form.name,
+                        form.place,
+                        form.firstDay,
+                        form.lastDay,
+                        parentList,
+                        lists,
+                        TripGallery.NOW,
+                        TripGallery.LONDON,
+                    )
+                if (stop != null) {
+                    lists = lists + stop
+                    items = items + (stop.id to emptyList())
+                }
+            },
+            saveStop = { nodeId, form ->
+                val node = lists.first { it.id == nodeId }
+                val oldDays = state.days(node)
+                val zone = zone(nodeId)
+                val start = form.firstDay?.let { TripTime.noon(it, zone) }
+                val end =
+                    if (form.firstDay != null &&
+                        form.lastDay != null &&
+                        form.lastDay > form.firstDay
+                    ) {
+                        TripTime.noon(form.lastDay, zone)
+                    } else {
+                        null
+                    }
+                val updated = node.copy(name = form.name.ifBlank { node.name }, eventDate = start, eventEndDate = end)
+                lists = lists.map { if (it.id == nodeId) updated else it }
+                val shrunk =
+                    TripPlanEdits.shrink(
+                        updated,
+                        items[nodeId].orEmpty(),
+                        oldDays,
+                        state.days(updated),
+                        node.eventDate,
+                        node.eventEndDate,
+                    )
+                if (shrunk != null) {
+                    items = items + (nodeId to shrunk.items)
+                    undo = shrunk.undo
+                }
+            },
+            undoShrink = {
+                val value = undo
+                if (value != null) {
+                    val stop = lists.first { it.id == value.stopId }
+                    TripPlanEdits.undo(value, stop, items[stop.id].orEmpty())?.let { (restoredStop, restored) ->
+                        lists = lists.map { if (it.id == stop.id) restoredStop else it }
+                        items = items + (stop.id to restored)
+                    }
+                    undo = null
+                }
+            },
+            setShiftLater = { shiftLater = it },
+        )
+}
+
+/** The screen as the screenshots draw it: under a phone's status bar (Robolectric draws no system bars), sheets and prompts in place. */
+@Composable
+internal fun TripFrame(
+    style: ClearlistStyle = ClearlistStyle.NATIVE,
+    dark: Boolean = false,
+    rtl: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    ClearlistTheme(style = style, darkMode = dark) {
+        CompositionLocalProvider(
+            LocalTripNow provides { TripGallery.NOW },
+            LocalStopSheetDetent provides com.mwbm.clearlist.core.designsystem.component.SheetDetent.Large,
+            LocalSheetWindow provides inPlaceSheetWindow(62.dp),
+            LocalPromptWindow provides InPlacePrompts,
+            androidx.compose.ui.platform.LocalLayoutDirection provides
+                if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+        ) {
+            Column(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
+                Spacer(Modifier.fillMaxWidth().height(62.dp))
+                content()
+            }
+        }
+    }
+}

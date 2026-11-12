@@ -25,7 +25,7 @@ class ListKindTest {
     @Test
     fun `every kind is distinct`() {
         val kinds = ListKind.all
-        assertEquals(36, kinds.size)
+        assertEquals(37, kinds.size)
         assertEquals(kinds.size, kinds.map { it.id }.toSet().size)
         assertEquals(kinds.size, kinds.map { ListIcon.normalized(it.emoji) }.toSet().size)
         assertEquals(kinds.size, kinds.map { it.symbol }.toSet().size)

@@ -328,6 +328,8 @@ class SettingsViewModelTest {
                     AppSetting.AI_CHECKING_OFF to true,
                     AppSetting.TRAVEL_DETECTION_ENABLED to true,
                     AppSetting.SMART_SUGGESTIONS to true,
+                    // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:768).
+                    AppSetting.SHIFT_LATER_PLANS to true,
                 ),
                 state.switches,
             )
@@ -374,6 +376,7 @@ class SettingsViewModelTest {
                     "clearlist.ai.checkingOff" to false,
                     "clearlist.travelDetectionEnabled" to false,
                     "clearlist.smartSuggestions" to false,
+                    "clearlist.trip.shiftLaterPlans" to false,
                 ),
                 onDisk(),
             )

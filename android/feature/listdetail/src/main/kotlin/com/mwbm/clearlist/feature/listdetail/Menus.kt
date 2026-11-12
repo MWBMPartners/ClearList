@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -38,7 +39,7 @@ import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 
 /** One entry of a menu: iOS's `Label(title, systemImage:)` in a `Menu` or `.contextMenu`. */
 @Immutable
-internal data class MenuEntry(
+public data class MenuEntry(
     val title: String,
     val symbol: String?,
     /** iOS `role: .destructive`: red. */
@@ -52,6 +53,8 @@ internal data class MenuEntry(
     val checked: Boolean = false,
     /** A section's title (iOS `Section("Give To")`): small, grey, not a button. */
     val header: Boolean = false,
+    /** The row's test tag: iOS's `accessibilityIdentifier` on the button. */
+    val tag: String? = null,
     val onClick: () -> Unit = {},
 )
 
@@ -60,7 +63,7 @@ internal data class MenuEntry(
  * edge, as iOS lays them out, destructive ones in red, sections divided by a wider gap. Picking an entry closes it.
  */
 @Composable
-internal fun ContextMenu(
+public fun ContextMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     entries: List<MenuEntry>,
@@ -108,6 +111,7 @@ internal fun ContextMenu(
                         }
                     }
                 },
+                modifier = if (entry.tag != null) Modifier.testTag(entry.tag) else Modifier,
                 onClick = {
                     entry.onClick()
                     if (closesOnPick(entry)) onDismiss()
@@ -125,7 +129,7 @@ internal fun ContextMenu(
  * from the row; TalkBack offers it as the row's long-press action.
  */
 @Composable
-internal fun Modifier.longPressMenu(
+public fun Modifier.longPressMenu(
     enabled: Boolean,
     onLongPress: () -> Unit,
 ): Modifier {

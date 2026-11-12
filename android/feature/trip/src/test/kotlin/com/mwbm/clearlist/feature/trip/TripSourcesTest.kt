@@ -1,0 +1,266 @@
+package com.mwbm.clearlist.feature.trip
+
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.model.ListType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * The trip screens' words and identifiers against the Swift they come from (holiday plan M5: ViewsTripRootView.swift,
+ * ViewsTripOverviewView.swift, ViewsStopAgendaView.swift, ViewsTripDayView.swift, ViewsPlanCard.swift, ViewsStopDetailsSheet.swift,
+ * ViewsAddToTripSheet.swift, ViewsComponentsListKinds.swift), so a change on iOS fails here until Android follows: each string, each
+ * accessibility identifier (every one is in the Swift and in a testTag here) and the Trip kind.
+ */
+class TripSourcesTest {
+    private val strings: Map<String, String> by lazy {
+        val nodes =
+            DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .parse(File("src/main/res/values/strings.xml"))
+                .getElementsByTagName("string")
+        (0 until nodes.length).associate { index ->
+            val node = nodes.item(index) as Element
+            node.getAttribute("name") to node.textContent.replace("\\'", "'")
+        }
+    }
+
+    private val ios: File by lazy {
+        generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
+            .map { File(it, "ios/Clearlist") }
+            .first { it.isDirectory }
+    }
+
+    private fun swift(file: String): String = File(ios, file).readText()
+
+    private val kotlin: String by lazy {
+        File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
+    }
+
+    private val root = "ViewsTripRootView.swift"
+    private val overview = "ViewsTripOverviewView.swift"
+    private val agenda = "ViewsStopAgendaView.swift"
+    private val day = "ViewsTripDayView.swift"
+    private val card = "ViewsPlanCard.swift"
+    private val stop = "ViewsStopDetailsSheet.swift"
+    private val addToTrip = "ViewsAddToTripSheet.swift"
+
+    /** Each string: its name, the Swift file, the Swift text there (as the source writes it), and the Android text. */
+    private val table =
+        listOf(
+            listOf("trip_reorder_done", root, "Button(\"Done\") { withAnimation { reordering = false } }", "Done"),
+            listOf(
+                "trip_delete_stop",
+                root,
+                "Button(\"Delete Stop\", role: .destructive) { if let stop = stopToDelete { delete(stop) } }",
+                "Delete Stop",
+            ),
+            listOf("trip_cancel", root, "Button(\"Cancel\", role: .cancel) {}", "Cancel"),
+            listOf("trip_delete_stop_title", root, "\"Delete \\(\$0.name)?\"", "Delete %1\$s?"),
+            listOf(
+                "trip_delete_stop_shared",
+                root,
+                "\"Its plans and sub-stops are deleted for everyone on the trip.\"",
+                "Its plans and sub-stops are deleted for everyone on the trip.",
+            ),
+            listOf("trip_delete_stop_personal", root, "\"Its plans and sub-stops are deleted.\"", "Its plans and sub-stops are deleted."),
+            listOf("trip_move_out", root, ".alert(\"Move Out of Trip\"", "Move Out of Trip"),
+            listOf("trip_move_out_confirm", root, "Button(\"Move Out\")", "Move Out"),
+            listOf("trip_move_out_failed_title", root, ".alert(\"Couldn't Move the Stop\"", "Couldn't Move the Stop"),
+            listOf(
+                "trip_move_out_offline",
+                root,
+                "moveOutError = \"Connect to the internet to move a stop out of a shared trip.\"",
+                "Connect to the internet to move a stop out of a shared trip.",
+            ),
+            listOf("trip_first_stop_move", root, "Button(\"Move Plans\")", "Move Plans"),
+            listOf("trip_first_stop_keep", root, "Button(\"Keep Them in the Trip\", role: .cancel) {}", "Keep Them in the Trip"),
+            listOf("stop_details", root, "node.isStop ? \"Stop Details\" : \"Trip Details\"", "Stop Details"),
+            listOf("trip_details", root, "node.isStop ? \"Stop Details\" : \"Trip Details\"", "Trip Details"),
+            listOf("trip_reorder_stops", root, "Label(\"Reorder Stops\", systemImage: \"arrow.up.arrow.down.circle\")", "Reorder Stops"),
+            listOf("settings_shift_later", root, "Label(\"Shift Later Plans\", systemImage: \"arrow.right.to.line\")", "Shift Later Plans"),
+            listOf("trip_activity", root, "Label(\"Activity\", systemImage: \"clock.arrow.circlepath\")", "Activity"),
+            listOf("trip_turn_back", root, "Label(\"Turn Back into a List\", systemImage: \"list.bullet\")", "Turn Back into a List"),
+            listOf("trip_undo", root, "Button(\"Undo\", action: onUndo)", "Undo"),
+            listOf("trip_countdown_label", overview, "Text(\"until the trip\")", "until the trip"),
+            listOf("trip_progress", overview, "Text(\"Day \\(day) of \\(total)\")", "Day %1\$d of %2\$d"),
+            listOf("trip_add_stop", overview, "Label(\"Add Stop\", systemImage: \"plus.circle.fill\")", "Add Stop"),
+            listOf("trip_owner_only", overview, "Text(\"Only the trip's owner can add stops.\")", "Only the trip's owner can add stops."),
+            listOf("trip_not_in_stop", overview, "Text(\"Not in a Stop\")", "Not in a Stop"),
+            listOf("stop_card_hint", overview, ".accessibilityHint(\"Opens the stop\")", "open the stop"),
+            listOf("trip_edit_stop", overview, "Label(\"Edit Stop\", systemImage: \"pencil\")", "Edit Stop"),
+            listOf("trip_add_substop", overview, "Label(\"Add Sub-stop\", systemImage: \"plus\")", "Add Sub-stop"),
+            listOf("trip_move_up", overview, "Label(\"Move Up\", systemImage: \"arrow.up\")", "Move Up"),
+            listOf("trip_move_down", overview, "Label(\"Move Down\", systemImage: \"arrow.down\")", "Move Down"),
+            listOf("trip_move_stop_up", overview, ".accessibilityLabel(\"Move \\(stop.name) Up\")", "Move %1\$s Up"),
+            listOf("trip_move_stop_down", overview, ".accessibilityLabel(\"Move \\(stop.name) Down\")", "Move %1\$s Down"),
+            listOf("stop_ideas", agenda, "Text(\"Ideas\")", "Ideas"),
+            listOf(
+                "stop_ideas_empty",
+                agenda,
+                "Text(\"Ideas without a day go here. Drag one onto a day to plan it.\")",
+                "Ideas without a day go here. Drag one onto a day to plan it.",
+            ),
+            listOf("stop_ideas_label", agenda, ".accessibilityLabel(\"Ideas, \\(count)\")", "Ideas, %1\$d"),
+            listOf("day_empty", agenda, "Text(\"Nothing planned\")", "Nothing planned"),
+            listOf("day_chip_hint", agenda, ".accessibilityHint(\"Scrolls to the day\")", "scroll to the day"),
+            listOf("day_open", agenda, ".accessibilityLabel(\"Open Day \\(number)\")", "Open Day %1\$d"),
+            listOf("day_open_action", agenda, ".accessibilityAction(named: \"Open Day\", onOpen)", "Open Day"),
+            listOf("stop_no_dates", agenda, "Text(\"Add dates to plan by day\")", "Add dates to plan by day"),
+            listOf("stop_add_dates", agenda, "Button(\"Add Dates\") { actions.editStop(node) }", "Add Dates"),
+            listOf("trip_empty_title", agenda, "Text(\"Where and when?\")", "Where and when?"),
+            listOf(
+                "trip_empty_message",
+                agenda,
+                "Text(\"Add the trip's place and dates, then plan by day or add stops.\")",
+                "Add the trip's place and dates, then plan by day or add stops.",
+            ),
+            listOf("trip_add_details", agenda, "Button(\"Add Dates and Place\") { actions.editStop(node) }", "Add Dates and Place"),
+            listOf("day_previous", day, ".accessibilityLabel(\"Previous Day\")", "Previous Day"),
+            listOf("day_next", day, ".accessibilityLabel(\"Next Day\")", "Next Day"),
+            listOf("day_free_time", day, "Text(\"\\(TripText.duration(minutes: minutes)) free\")", "%1\$s free"),
+            listOf("day_add_plan", day, "placeholder: \"Add a plan…\"", "Add a plan…"),
+            listOf("plan_any_time", day, "Text(minute.map(timeText) ?? \"Any time\")", "Any time"),
+            listOf("plan_any_time_button", day, "Button(\"Any Time\") { minute = nil; showTime = false }", "Any Time"),
+            listOf("day_time_any", day, "\"Time, any time\"", "Time, any time"),
+            listOf("swipe_not_done", day, "Label(item.isChecked ? \"Not Done\" : \"Done\"", "Not Done"),
+            listOf("plan_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Done"),
+            listOf("plan_not_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Not done"),
+            listOf("menu_view_details", card, "Label(\"View Details\", systemImage: \"info.circle\")", "View Details"),
+            listOf("plan_move_earlier", card, "Label(\"Move Earlier\", systemImage: \"arrow.up\")", "Move Earlier"),
+            listOf("plan_move_later", card, "Label(\"Move Later\", systemImage: \"arrow.down\")", "Move Later"),
+            listOf("plan_move_to_day", card, "Label(\"Move to Day…\", systemImage: \"calendar\")", "Move to Day…"),
+            listOf("plan_move_to_ideas", card, "Label(\"Move to Ideas\", systemImage: \"lightbulb\")", "Move to Ideas"),
+            listOf("plan_move_to_stop", card, "Label(\"Move to Stop…\", systemImage: \"arrow.right.circle\")", "Move to Stop…"),
+            listOf("plan_move_to_action", card, "Button(\"Move to \\(TripText.headerDate(day))\")", "Move to %1\$s"),
+            listOf("plan_delete", card, "Label(\"Delete\", systemImage: \"trash\")", "Delete"),
+            listOf("stop_name", stop, "TextField(\"Name\", text: \$name)", "Name"),
+            listOf("stop_place", stop, "Section(\"Place\")", "Place"),
+            listOf("stop_dates_toggle", stop, "Toggle(\"Add Dates\", isOn: \$hasDates)", "Add Dates"),
+            listOf("stop_first_day", stop, "DatePicker(\"First Day\"", "First Day"),
+            listOf("stop_last_day", stop, "DatePicker(\"Last Day\"", "Last Day"),
+            listOf("stop_add", stop, "Button(node == nil ? \"Add\" : \"Done\")", "Add"),
+            listOf("event_find_on_map", stop, "Label(\"Find on Map\", systemImage: \"magnifyingglass\")", "Find on Map"),
+            listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
+            listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No trips yet\"", "No trips yet"),
+            listOf(
+                "list_add_to_trip_none_message",
+                addToTrip,
+                "description: Text(\"Make a list a trip first, then add lists to it.\")",
+                "Make a list a trip first, then add lists to it.",
+            ),
+        )
+
+    @Test
+    fun `the trip strings are iOS's words`() {
+        for ((name, file, source, text) in table) {
+            assertTrue("$name: `$source` isn't in $file", source in swift(file))
+            assertEquals(name, text, strings[name])
+        }
+    }
+
+    /** Every identifier of design §6.4, in the Swift views and as a testTag here. */
+    @Test
+    fun `every accessibility identifier is iOS's and a testTag here`() {
+        val views = listOf(root, overview, agenda, day, card, stop, addToTrip).joinToString("\n") { swift(it) }
+        val identifiers =
+            listOf(
+                "trip-share",
+                "trip-more",
+                "trip-details",
+                "trip-turn-back",
+                "trip-move-out",
+                "trip-undo",
+                "trip-undo-message",
+                "trip-overview",
+                "trip-header",
+                "trip-countdown",
+                "trip-progress",
+                "trip-weather",
+                "trip-add-stop",
+                "trip-owner-only",
+                "trip-not-in-stop",
+                "trip-empty",
+                "trip-add-details",
+                "stop-agenda",
+                "stop-ideas",
+                "stop-add-dates",
+                "day-strip",
+                "add-plan",
+                "trip-day",
+                "day-previous",
+                "day-next",
+                "day-now-next",
+                "day-add-plan",
+                "day-add-time",
+                "day-add-any-time",
+                "stop-name",
+                "stop-place",
+                "stop-place-remove",
+                "stop-dates-toggle",
+                "stop-first-day",
+                "stop-last-day",
+                "stop-save",
+                "stop-details-sheet",
+            )
+        for (id in identifiers) {
+            assertTrue("$id isn't in the Swift", "\"$id\"" in views)
+            assertTrue("$id isn't a testTag", "\"$id\"" in kotlin)
+        }
+        // The identifiers with an id or a date in them.
+        for (prefix in listOf(
+            "stop-card-",
+            "day-chip-",
+            "day-header-",
+            "day-open-",
+            "day-empty-",
+            "day-free-",
+            "day-page-",
+            "plan-check-",
+            "plan-overlap-",
+            "plan-",
+            "add-to-trip-",
+        )) {
+            assertTrue("$prefix… isn't in the Swift", "accessibilityIdentifier(\"$prefix" in views)
+            assertTrue("$prefix… isn't a testTag", "\"$prefix" in kotlin)
+        }
+    }
+
+    /** The Trip kind (ViewsComponentsListKinds.swift:72-75): after camping, general, teal, with its keywords. */
+    @Test
+    fun `the trip kind is iOS's`() {
+        val kinds = swift("ViewsComponentsListKinds.swift")
+        assertTrue(
+            (
+                ".init(id: \"trip\", name: \"Trip\", symbol: \"signpost.right.and.left\", " +
+                    "emoji: \"🧭\", type: .general, colorHex: \"#2DD4BF\","
+            ) in
+                kinds,
+        )
+        assertTrue("keywords: [\"itinerary\", \"road trip\", \"city break\", \"interrail\", \"tour\"]" in kinds)
+        val trip = ListKind.all.first { it.id == "trip" }
+        assertEquals(
+            listOf("Trip", "signpost.right.and.left", "🧭", ListType.GENERAL, "#2DD4BF"),
+            listOf(trip.name, trip.symbol, trip.emoji, trip.type, trip.colorHex),
+        )
+        assertEquals(listOf("itinerary", "road trip", "city break", "interrail", "tour"), trip.keywords)
+        assertEquals("camping", ListKind.all[ListKind.all.indexOf(trip) - 1].id)
+    }
+
+    /** The seed's trip: Spring tour, London (3 days) and Paris (2), as ServicesTripSeed.swift lays it out. */
+    @Test
+    fun `the seed is iOS's trip`() {
+        val seed = swift("ServicesTripSeed.swift")
+        assertTrue(
+            "static let tripName = \"Spring tour\"" in seed && "static let londonDays = 3" in seed && "static let parisDays = 2" in seed,
+        )
+        assertEquals("Spring tour", TripSeed.TRIP_NAME)
+        assertEquals(3, TripSeed.LONDON_DAYS)
+        assertEquals(2, TripSeed.PARIS_DAYS)
+        assertEquals(3L, TripSeed.FIRST_DAY_OFFSET)
+    }
+}

@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
@@ -38,6 +39,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.TripType
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -159,13 +161,15 @@ class HomeViewModelTest {
         backend.offline = true
         engine.configure()
         val repository = ListRepository(store, engine, auth, clock = { now })
+        val trips = TripRepository(RoomSharedListStore(db), engine, auth, { now })
         val vm =
             HomeViewModel(
                 store,
                 auth,
                 settings,
-                ListDeleterFactory(repository, backgroundScope),
+                ListDeleterFactory(repository, backgroundScope, trips),
                 repository,
+                trips,
                 RoomHomeCardsStore(db),
                 engine,
                 RoomRememberedEmoji(db),
@@ -687,6 +691,65 @@ class HomeViewModelTest {
             val plain = home.store.items(party.key).single()
             assertEquals(1.0, plain.quantity, 0.0)
             assertEquals("each", plain.unit)
+        }
+
+    // Trips (holiday plan M5, design 3.3; iOS ViewsHomeView.swift `archiveShown`, ViewsArchivedListsView.swift restore)
+
+    private val trip = ClearList(id = id(30), name = "Spring tour", layout = TripLayout.ITINERARY, createdAt = t0, updatedAt = t0)
+    private val stop =
+        ClearList(
+            id = id(31),
+            name = "London",
+            layout = TripLayout.ITINERARY,
+            parentListId = trip.id,
+            rootListId = trip.id,
+            isArchived = true,
+            archiveReason = TripLayout.FILED_REASON,
+            createdAt = t0,
+            updatedAt = t0,
+        )
+    private val orphan =
+        stop.copy(id = id(32), name = "Paris", parentListId = id(99), rootListId = id(99), updatedAt = t0.plusSeconds(5))
+
+    @Test
+    fun `stops never show on home or in the archive`() =
+        runTest {
+            val home =
+                home {
+                    insertList(trip)
+                    insertList(stop, listOf(milk))
+                    insertList(orphan)
+                }
+            // Home lists the trip, never its stops.
+            assertEquals(listOf("Spring tour"), home.names(home.content.sections.regular))
+            // The archive lists no stop of a trip that is here; an orphan (its trip isn't) shows.
+            assertEquals(
+                listOf("Paris"),
+                home.vm.state.value.archive.entries
+                    .map { it.list.name },
+            )
+        }
+
+    @Test
+    fun `restoring an orphaned stop makes it an everyday list`() =
+        runTest {
+            val home =
+                home {
+                    insertList(trip)
+                    insertList(orphan)
+                }
+            home.vm.restore(orphan)
+            runCurrent()
+            val restored = home.store.list(orphan.key)!!
+            assertFalse(restored.isArchived)
+            assertNull(restored.parentListId)
+            assertNull(restored.rootListId)
+            assertTrue(restored.isEverydayList)
+            assertEquals(listOf("Paris", "Spring tour"), home.names(home.content.sections.regular).sorted())
+            assertTrue(
+                home.vm.state.value.archive.entries
+                    .isEmpty(),
+            )
         }
 
     // The archive (iOS ArchivedListsView, fed by Home's archive query and deleter)

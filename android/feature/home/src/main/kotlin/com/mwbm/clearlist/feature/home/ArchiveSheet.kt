@@ -166,7 +166,21 @@ internal fun ArchiveSheet(
             label = "archive push",
         ) { shown ->
             if (shown == null) {
-                ArchiveListContent(state, onDone = close, onOpen = { opened = it.key }, onRestore = restore, onDelete = delete)
+                ArchiveListContent(
+                    state,
+                    onDone = close,
+                    // A trip opens as its own screens over the lists, read-only; the archive closes behind it.
+                    onOpen = { list ->
+                        if (list.isItinerary) {
+                            close()
+                            actions.onOpenArchivedTrip(list.id)
+                        } else {
+                            opened = list.key
+                        }
+                    },
+                    onRestore = restore,
+                    onDelete = delete,
+                )
             } else {
                 ArchivedListContent(
                     shown,

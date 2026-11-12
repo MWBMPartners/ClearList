@@ -26,7 +26,7 @@ class CrossOutSourcesTest {
                 .getElementsByTagName("string")
         return (0 until nodes.length).associate { index ->
             val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'")
+            node.getAttribute("name") to node.textContent.replace("\\'", "'").replace("\\n", "\n")
         }
     }
 
@@ -84,10 +84,13 @@ class CrossOutSourcesTest {
                     "settings_lists_footer",
                     settings,
                     "Text(\"Crossing out keeps an item on the list, struck through, without collecting it. " +
-                        "With Double Tap, opening an item waits a moment for a second tap.\")",
+                        "With Double Tap, opening an item waits a moment for a second tap." +
+                        "\\n\\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.\")",
                     "Crossing out keeps an item on the list, struck through, without collecting it. " +
-                        "With Double Tap, opening an item waits a moment for a second tap.",
+                        "With Double Tap, opening an item waits a moment for a second tap." +
+                        "\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.",
                 ),
+                listOf("settings_shift_later", settings, "Toggle(\"Shift Later Plans\", isOn: \$shiftLaterPlans)", "Shift Later Plans"),
             )
         for ((name, file, source, text) in table) {
             assertTrue("$name: `$source` isn't in $file", source in swift(file))
@@ -98,6 +101,10 @@ class CrossOutSourcesTest {
     @Test
     fun `the cross out identifier, symbols and values are iOS's`() {
         assertTrue("accessibilityIdentifier(\"cross-out-gesture\")" in swift(settings))
+        // Holiday plan M5: the Shift Later Plans toggle (ViewsSettingsView.swift:768-769).
+        assertTrue("accessibilityIdentifier(\"settings-shift-later\")" in swift(settings))
+        val sections = kotlin("feature/settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/SettingsSections.kt")
+        assertTrue("testTag(\"settings-shift-later\")" in sections && "AppSetting.SHIFT_LATER_PLANS" in sections)
         // The picker row tags itself with the identifier it is given (the Temperature row shares it, M4).
         val controls = kotlin("feature/settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/Controls.kt")
         assertTrue("MenuPickerRow(position, title, \"cross-out-gesture\"" in controls && "testTag = tag" in controls)

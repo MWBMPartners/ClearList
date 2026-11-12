@@ -77,4 +77,26 @@
     <string name="emoji_title">Emoji</string>
     <string name="emoji_message">Pick any emoji from the keyboard. Clearlist uses it for this item from now on.</string>
     <string name="emoji_remove">Remove Emoji</string>
+
+    <!-- Plan (ViewsPlanDetailsSection.swift:92-307; holiday plan M5, design 6.3). -->
+    <string name="plan_section">Plan</string>
+    <string name="plan_day">Day</string>
+    <string name="stop_ideas">Ideas</string>
+    <string name="plan_time">Time</string>
+    <string name="plan_starts">Starts</string>
+    <string name="plan_length">Length</string>
+    <string name="plan_length_none">No End</string>
+    <string name="plan_length_end">Ends At</string>
+    <string name="plan_length_duration">Duration</string>
+    <string name="plan_ends">Ends</string>
+    <string name="plan_booking_ref">Booking reference</string>
+    <string name="plan_booking_placeholder">Optional</string>
+    <string name="plan_cost">Cost</string>
+    <string name="plan_cost_placeholder" translatable="false">0.00</string>
+    <string name="plan_currency">Currency</string>
+    <string name="plan_remove_place">Remove Place</string>
+    <string name="plan_find_on_map">Find on Map</string>
+    <string name="plan_find_query_on_map">Find “%1$s” on Map</string>
+    <!-- Follows TalkBack's "Double-tap to": iOS's "Changes the place" (ViewsPlanDetailsSection.swift:267). -->
+    <string name="event_place_hint">change the place</string>
 </resources>

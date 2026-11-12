@@ -212,6 +212,7 @@ public class SettingsViewModel
                     listOf(
                         AppSetting.TRAVEL_DETECTION_ENABLED,
                         AppSetting.SMART_SUGGESTIONS,
+                        AppSetting.SHIFT_LATER_PLANS,
                     )
 
             /** How long "Saved ✓" shows (iOS `asyncAfter(deadline: .now() + 2)`). */

@@ -71,6 +71,8 @@ internal data class HomeActions(
     val onMoveToLists: ((ClearList) -> Unit)? = null,
     // The archive (delete is [onDelete], undo [onUndoDelete]).
     val onRestore: (ClearList) -> Unit = {},
+    /** A trip in the archive opens as the trip's own screens, read-only (iOS `ArchivedListDetailView`, ViewsArchivedListDetailView.swift:25-34). */
+    val onOpenArchivedTrip: (UUID) -> Unit = {},
     /** The route learned for an archived list's store, which orders its read-only view. */
     val learnedLayout: suspend (ClearList) -> LearnedStoreLayout? = { null },
     /** The emoji the person chose per item name: only those show on the read-only view's rows. */
@@ -94,6 +96,7 @@ public fun HomeScreen(
     modifier: Modifier = Modifier,
     onShowSettings: () -> Unit = {},
     onBuyAgain: (Receipt) -> Unit = {},
+    onOpenArchivedTrip: (UUID) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -101,7 +104,7 @@ public fun HomeScreen(
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain) {
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
@@ -128,6 +131,7 @@ public fun HomeScreen(
                 onMoveToTemplates = viewModel::moveToTemplates,
                 onMoveToLists = viewModel::moveToLists,
                 onRestore = viewModel::restore,
+                onOpenArchivedTrip = onOpenArchivedTrip,
                 learnedLayout = viewModel::learnedLayout,
                 rememberedEmoji = viewModel::rememberedEmoji,
             )

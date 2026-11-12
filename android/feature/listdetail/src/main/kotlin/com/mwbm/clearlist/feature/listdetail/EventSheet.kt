@@ -509,7 +509,7 @@ internal enum class StartsPart { DATE, TIME }
 
 /** A capsule of iOS's compact date picker: the value in the system body font, on the card darkened (12% black, 11% white in dark). */
 @Composable
-internal fun PickerCapsule(
+public fun PickerCapsule(
     text: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -532,7 +532,7 @@ internal fun PickerCapsule(
 /** Android's date picker for "Starts" and "Ends", in the style's accent: the day picked keeps the time. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EventDateDialog(
+public fun EventDateDialog(
     date: Instant,
     zone: ZoneId,
     accent: Color,
@@ -576,7 +576,7 @@ internal fun EventDateDialog(
 /** Android's time picker for "Starts", on the device's 12- or 24-hour clock, in the style's accent: the time picked keeps the day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EventTimeDialog(
+public fun EventTimeDialog(
     date: Instant,
     zone: ZoneId,
     accent: Color,
@@ -817,14 +817,14 @@ private val PLACE_ICON_GAP = 10.dp
 private val EVENT_DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** iOS 26's bar over a Form: the content 66 below the sheet's top, the title and Done 37 down (event-*.png, as settings-*.png). */
-internal val FORM_BAR_HEIGHT = 66.dp
-internal val FORM_BAR_CENTRE = 37.dp
+public val FORM_BAR_HEIGHT: Dp = 66.dp
+public val FORM_BAR_CENTRE: Dp = 37.dp
 
 /** The "Starts" row is 66 tall: the 36-point capsules with 15 above and below (event-rsvp-*.png). */
-internal val STARTS_ROW_PADDING = 15.dp
+public val STARTS_ROW_PADDING: Dp = 15.dp
 private val PICKER_HEIGHT = 36.dp
 private val PICKER_PADDING = 11.dp
-internal val PICKER_GAP = 5.dp
+public val PICKER_GAP: Dp = 5.dp
 
 /** A member's row is 56 tall: the 26-point avatar with 15 above and below, the name 10 after it (event-rsvp-*.png). */
 private val PERSON_ROW_PADDING = 15.dp

@@ -384,6 +384,9 @@ class StringResourcesTest {
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
                 "event_place_hint" to ".accessibilityHint(\"Changes the place\")",
                 "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
+                // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
+                "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
+                "day_chip_hint" to ".accessibilityHint(\"Scrolls to the day\")",
                 // The percentage is its own string (weather_rain_percent), as "%% " would read as a format flag.
                 "weather_rain_chance" to "\"\\(day.precipChance)% chance of rain\"",
                 "weather_temperatures" to

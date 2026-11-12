@@ -16,6 +16,7 @@ import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
@@ -200,6 +201,7 @@ abstract class ViewModelTestBase {
                 list.id,
                 reads(store),
                 repository,
+                TripRepository(RoomSharedListStore(db), engine, auth, { now }),
                 engine,
                 auth,
                 settings,

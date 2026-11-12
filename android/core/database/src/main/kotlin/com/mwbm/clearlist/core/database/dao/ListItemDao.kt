@@ -55,6 +55,18 @@ public interface ListItemDao {
     )
     public fun observeOpenDueItems(scope: String): Flow<List<ListItemEntity>>
 
+    /** The plans of every list in a trip's tree visible to [scope] (the root and the lists whose `rootListId` is [rootId]). */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE (lists.id = :rootId OR lists.rootListId = :rootId) AND $VISIBLE_TO_SCOPE " +
+            "ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeTreeItems(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ListItemEntity>>
+
     /** Records who added an item, touching nothing else on the row. Returns the rows changed. */
     @Query("UPDATE list_items SET addedBy = :name WHERE accountScope = :accountScope AND id = :id")
     public suspend fun setAddedBy(

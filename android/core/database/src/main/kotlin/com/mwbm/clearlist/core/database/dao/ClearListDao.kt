@@ -106,6 +106,13 @@ public interface ClearListDao {
         scope: String,
     ): List<ClearListEntity>
 
+    /** [listsInTree], followed as it changes: what a trip's screens draw. */
+    @Query("SELECT * FROM lists WHERE (id = :rootId OR rootListId = :rootId) AND $VISIBLE_TO_SCOPE")
+    public fun observeListsInTree(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ClearListEntity>>
+
     /** [scope]'s shared copies; none for a guest. */
     @Query("SELECT * FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope AND :scope != 'guest'")
     public suspend fun sharedLists(scope: String): List<ClearListEntity>

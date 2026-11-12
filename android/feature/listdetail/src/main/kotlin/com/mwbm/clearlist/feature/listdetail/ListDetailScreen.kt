@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -89,6 +90,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.platform.AskForNotifications
@@ -107,6 +109,7 @@ import com.mwbm.clearlist.feature.shopping.StartShopping
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -168,6 +171,10 @@ public class ListDetailActions(
     public val onStartFromTemplate: (() -> Unit)? = null,
     /** More's "Save Copy as Template", with its toast. */
     public val onSaveCopyAsTemplate: (() -> Unit)? = null,
+    /** More ▸ "Make This a Trip" (iOS `makeTrip`): null where the list can't become one. */
+    public val onMakeTrip: (() -> Unit)? = null,
+    /** More ▸ "Add to Trip…" (iOS `showAddToTrip`): a personal list only. */
+    public val onAddToTrip: (() -> Unit)? = null,
     /** The Event sheet is showing: a shared list's replies are read again (iOS the sheet's `loadReplies`). */
     public val eventShown: () -> Unit = {},
     /** A change in Schedule & Reminders: the list as stored and the time give the list to write. */
@@ -269,6 +276,8 @@ public fun ListDetailScreen(
     receiptScanner: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
         ReceiptScanner(onDismiss, targetListId = listId)
     },
+    /** More ▸ Add to Trip… (iOS `AddToTripSheet`, ViewsAddToTripSheet.swift): the caller supplies the sheet. */
+    addToTripSheet: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { _, _ -> },
     /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
 ) {
@@ -306,6 +315,12 @@ public fun ListDetailScreen(
     var scanningBarcode by rememberSaveable { mutableStateOf(false) }
     // The add bar's camera, Scan text with camera (iOS `showScanSheet`).
     var scanningText by rememberSaveable { mutableStateOf(false) }
+    // More ▸ Add to Trip… (iOS `showAddToTrip`), for the list as it was when opened.
+    var addingToTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tripScope = rememberCoroutineScope()
+    val tripHaptics = rememberClearlistHaptics()
+    // More ▸ Make This a Trip (iOS `makeTrip`): the success haptic once it changed.
+    val makeTrip: () -> Unit = { tripScope.launch { if (viewModel.makeTrip()) tripHaptics(ClearlistHaptic.SUCCESS) } }
     // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
     var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
     // More ▸ Scan Receipt (iOS `showReceiptScanner`), for the list as it was when opened.
@@ -347,6 +362,8 @@ public fun ListDetailScreen(
                 onStartShopping = { currentListId?.let { shoppingListId = it.toString() } },
                 onStartFromTemplate = onStartFromTemplate,
                 onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+                onMakeTrip = { makeTrip() },
+                onAddToTrip = { currentListId?.let { addingToTripId = it.toString() } },
                 onOpenActivity = { showingActivity = true },
                 setAlertsMuted = viewModel::setAlertsMuted,
                 eventShown = viewModel::eventShown,
@@ -384,6 +401,7 @@ public fun ListDetailScreen(
             scanningText ||
             scanningReceiptFor != null ||
             importingRecipeFor != null ||
+            addingToTripId != null ||
             callerPresenting
     ListDetailScreen(
         state,
@@ -408,6 +426,7 @@ public fun ListDetailScreen(
         key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
     }
     if (showingActivity) activitySheet(activity) { showingActivity = false }
+    addingToTripId?.let(UUID::fromString)?.let { adding -> key(adding) { addToTripSheet(adding) { addingToTripId = null } } }
     shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
@@ -1052,6 +1071,31 @@ private fun MoreMenu(
                             onClick = onClearAssignments,
                         ),
                     )
+                }
+                // "Make This a Trip" and "Add to Trip…" (ViewsListDetailView.swift:1213-1226, `tripActionsShown`, `addToTripShown`).
+                val list = content.list
+                val makeTrip = actions.onMakeTrip
+                if (makeTrip != null &&
+                    !content.isReadOnly &&
+                    !list.isTemplate &&
+                    !list.isArchived &&
+                    !list.isPermanent &&
+                    list.recurrence == RecurrenceFrequency.OFF &&
+                    list.canShapeTree &&
+                    !list.isTripNode
+                ) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.list_make_trip),
+                            "signpost.right.and.left",
+                            divided = true,
+                            tag = "list-make-trip",
+                            onClick = makeTrip,
+                        ),
+                    )
+                    actions.onAddToTrip?.takeIf { !list.isSharedRemotely }?.let { open ->
+                        add(MenuEntry(stringResource(R.string.list_add_to_trip), "suitcase", tag = "list-add-to-trip", onClick = open))
+                    }
                 }
                 // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
                 val sectionStart = size

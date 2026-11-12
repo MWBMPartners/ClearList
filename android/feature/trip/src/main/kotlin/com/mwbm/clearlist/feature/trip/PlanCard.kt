@@ -1,0 +1,318 @@
+package com.mwbm.clearlist.feature.trip
+
+import android.content.ClipData
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.common.LinkUrl
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.CheckboxButton
+import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
+import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
+import com.mwbm.clearlist.core.designsystem.component.LinkChip
+import com.mwbm.clearlist.core.featureslogic.PlanDrag
+import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripText
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.CrossOutGesture
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.openLink
+import com.mwbm.clearlist.feature.listdetail.ContextMenu
+import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import java.time.ZoneId
+
+/**
+ * What a plan card's menu, swipes and TalkBack actions do; the screen supplies them (iOS `PlanActions`,
+ * ViewsPlanCard.swift:14-28). [moveEarlier] and [moveLater] are null at the day's ends and in Ideas.
+ */
+internal class PlanActions(
+    val open: () -> Unit,
+    val toggleCheck: () -> Unit,
+    val toggleCrossOut: () -> Unit,
+    val moveToDay: (String) -> Unit,
+    val moveToIdeas: () -> Unit,
+    val moveToStop: (ClearList) -> Unit,
+    val delete: () -> Unit,
+    /** The stop's days (for "Move to Day…") with their "Sun 2 Jun" titles. */
+    val days: List<String>,
+    /** The other stops of the trip (for "Move to Stop…"). */
+    val stops: List<ClearList>,
+    val moveEarlier: (() -> Unit)? = null,
+    val moveLater: (() -> Unit)? = null,
+)
+
+/**
+ * A plan as a card (iOS `PlanCard`, ViewsPlanCard.swift:30-155), shared by the stop agenda and the Day screen: a check button
+ * (`plan-check-<uuid>`), the time, the name, one secondary line (place, booking, cost) and the link chip, in one card
+ * (`plan-<uuid>`) that opens Item Details. It checks and crosses out like a list row (M2): with Double Tap a double tap crosses
+ * out and a single tap waits for the window; the long-press menu always has Cross Out. Dragging it (a long press, then moving)
+ * carries `clearlist-plan:<uuid>`; every drag has the menu's and TalkBack's equivalents.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PlanCard(
+    item: ListItem,
+    zone: ZoneId,
+    deviceZone: ZoneId,
+    accent: androidx.compose.ui.graphics.Color,
+    access: TripAccess,
+    actions: PlanActions,
+    crossOutGesture: CrossOutGesture,
+    modifier: Modifier = Modifier,
+    isIdea: Boolean = false,
+) {
+    val colors = ClearlistTheme.colors
+    val context = LocalContext.current
+    val uuid = item.id.toString().lowercase()
+    val canCrossOut = access.canEdit && !item.isChecked
+    // Double Tap mode: only an unchecked plan an editor can change waits for a second tap (iOS `usesDoubleTap`).
+    val doubleTapCrossesOut = canCrossOut && crossOutGesture == CrossOutGesture.DOUBLE_TAP
+    val fade = CrossOutFade.alpha(item.isCrossedOut, false)
+    var menuOpen by remember { mutableStateOf(false) }
+    val done = stringResource(R.string.plan_done)
+    val notDone = stringResource(R.string.plan_not_done)
+    val label =
+        TripText.planLabel(
+            item.name,
+            item.startAt,
+            item.endAt,
+            item.durationMinutes,
+            zone,
+            item.place?.name,
+            item.bookingRef,
+            item.costMinor,
+            item.currency,
+            item.isChecked,
+            item.isCrossedOut,
+        )
+    val yourTime = item.startAt?.let { TripText.yourTime(it, zone, deviceZone) }
+    val moveTo = stringResource(R.string.plan_move_to_action)
+    val crossOut = stringResource(if (item.isCrossedOut) R.string.menu_restore_crossed_out else R.string.menu_cross_out)
+    val moveEarlier = stringResource(R.string.plan_move_earlier)
+    val moveLater = stringResource(R.string.plan_move_later)
+    val ideasLabel = stringResource(R.string.plan_move_to_ideas)
+    val deleteLabel = stringResource(R.string.plan_delete)
+    val a11yActions =
+        buildList {
+            if (access.canEdit) {
+                add(CustomAccessibilityAction(if (item.isChecked) notDone else done) { true.also { actions.toggleCheck() } })
+                if (canCrossOut) add(CustomAccessibilityAction(crossOut) { true.also { actions.toggleCrossOut() } })
+                actions.moveEarlier?.let { go -> add(CustomAccessibilityAction(moveEarlier) { true.also { go() } }) }
+                actions.moveLater?.let { go -> add(CustomAccessibilityAction(moveLater) { true.also { go() } }) }
+                // Never "Move to <the plan's current day>".
+                for (day in actions.days.filter { it != item.dayDate }) {
+                    add(CustomAccessibilityAction(moveTo.format(TripText.headerDate(day))) { true.also { actions.moveToDay(day) } })
+                }
+                if (item.dayDate != null) add(CustomAccessibilityAction(ideasLabel) { true.also { actions.moveToIdeas() } })
+                for (stop in actions.stops) {
+                    add(
+                        CustomAccessibilityAction(moveTo.format(stop.name)) { true.also { actions.moveToStop(stop) } },
+                    )
+                }
+                add(CustomAccessibilityAction(deleteLabel) { true.also { actions.delete() } })
+            }
+        }
+    val menu = planMenu(item, access, canCrossOut, actions)
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.surface, shape)
+                .planLift(access.allowsDrag, menu.isNotEmpty(), PlanDrag.payload(item.id)) { menuOpen = true }
+                .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement =
+                androidx.compose.foundation.layout.Arrangement
+                    .spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                Modifier
+                    .testTag("plan-check-$uuid")
+                    .semantics { contentDescription = if (item.isChecked) done else notDone },
+            ) {
+                CheckboxButton(item.name, item.isChecked, accent, onToggle = { if (access.canEdit) actions.toggleCheck() })
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClick = actions.open,
+                        onDoubleClick = if (doubleTapCrossesOut) actions.toggleCrossOut else null,
+                    ).semantics {
+                        testTag = "plan-$uuid"
+                        contentDescription = label
+                        role = Role.Button
+                        if (yourTime != null) stateDescription = yourTime
+                        customActions = a11yActions
+                    }.padding(vertical = 6.dp),
+                verticalArrangement =
+                    androidx.compose.foundation.layout.Arrangement
+                        .spacedBy(2.dp),
+            ) {
+                val secondary = if (isIdea || item.isChecked) colors.textTertiary else colors.textSecondary
+                TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone)?.let { time ->
+                    BasicText(time, Modifier.alpha(fade), style = appNumber(13f, secondary, FontWeight.SemiBold))
+                }
+                BasicText(
+                    item.name,
+                    Modifier.alpha(fade),
+                    style =
+                        appText(17f, if (item.isChecked) colors.textSecondary else colors.text).copy(
+                            textDecoration = if (item.isChecked || item.isCrossedOut) TextDecoration.LineThrough else null,
+                        ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TripText.planDetails(item.place?.name, item.bookingRef, item.costMinor, item.currency)?.let { details ->
+                    BasicText(
+                        details,
+                        Modifier.alpha(fade),
+                        style = appText(13f, colors.textSecondary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val link = item.link
+                val host = link?.let(LinkUrl::displayHost)
+                if (link != null && host != null) {
+                    LinkChip(item.name, ItemLinkChip(host, null) { context.openLink(link) }, item.isChecked, Modifier.alpha(fade))
+                }
+            }
+        }
+        ContextMenu(menuOpen, onDismiss = { menuOpen = false }, entries = menu, modifier = Modifier.widthIn(min = 250.dp))
+    }
+}
+
+/** The card's context menu (iOS `PlanCard.menu` and `PlanMoveMenus`, ViewsPlanCard.swift:127-179). */
+@Composable
+private fun planMenu(
+    item: ListItem,
+    access: TripAccess,
+    canCrossOut: Boolean,
+    actions: PlanActions,
+): List<MenuEntry> {
+    val viewDetails = stringResource(R.string.menu_view_details)
+    val cross = stringResource(if (item.isCrossedOut) R.string.menu_restore_crossed_out else R.string.menu_cross_out)
+    val earlier = stringResource(R.string.plan_move_earlier)
+    val later = stringResource(R.string.plan_move_later)
+    val toDay = stringResource(R.string.plan_move_to_day)
+    val toIdeas = stringResource(R.string.plan_move_to_ideas)
+    val toStop = stringResource(R.string.plan_move_to_stop)
+    val delete = stringResource(R.string.plan_delete)
+    val moveTo = stringResource(R.string.plan_move_to_action)
+    return buildList {
+        add(MenuEntry(viewDetails, "info.circle", onClick = actions.open))
+        if (!access.canEdit) return@buildList
+        if (canCrossOut) {
+            add(MenuEntry(cross, if (item.isCrossedOut) "arrow.uturn.backward" else "strikethrough", onClick = actions.toggleCrossOut))
+        }
+        actions.moveEarlier?.let { go -> add(MenuEntry(earlier, "arrow.up", onClick = go)) }
+        actions.moveLater?.let { go -> add(MenuEntry(later, "arrow.down", onClick = go)) }
+        // Move to Day… and Move to Stop… are menus in iOS; here each destination is a row under a small heading.
+        if (actions.days.isNotEmpty()) {
+            add(MenuEntry(toDay, null, header = true))
+            for (day in actions.days) {
+                add(MenuEntry(TripText.headerDate(day), "calendar", enabled = day != item.dayDate, onClick = { actions.moveToDay(day) }))
+            }
+        }
+        if (item.dayDate != null) add(MenuEntry(toIdeas, "lightbulb", onClick = actions.moveToIdeas))
+        if (actions.stops.isNotEmpty()) {
+            add(MenuEntry(toStop, null, header = true))
+            for (stop in actions.stops) {
+                add(
+                    MenuEntry(moveTo.format(stop.name), "arrow.right.circle", onClick = { actions.moveToStop(stop) }),
+                )
+            }
+        }
+        add(MenuEntry(delete, "trash", destructive = true, divided = true, onClick = actions.delete))
+    }
+}
+
+private const val PLAN_CLIP_LABEL = "plan"
+
+/**
+ * A long press lifts the card (iOS `.draggable` with `.contextMenu`, which share the long press): moving the finger after it
+ * carries [payload] (`clearlist-plan:<uuid>`) to a drop target; letting go without moving opens the menu ([onMenu]). TalkBack's long
+ * click opens the menu too; every drag has the card's menu and actions as its equivalents.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("DEPRECATION")
+@Composable
+internal fun Modifier.planLift(
+    drags: Boolean,
+    menu: Boolean,
+    payload: String,
+    onMenu: () -> Unit,
+): Modifier {
+    if (!menu && !drags) return this
+    val haptics =
+        com.mwbm.clearlist.core.designsystem.haptics
+            .rememberClearlistHaptics()
+    val open by androidx.compose.runtime.rememberUpdatedState(onMenu)
+    return semantics { onLongClick { true.also { open() } } }
+        .dragAndDropSource(
+            block = {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    haptics(com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic.MEDIUM)
+                    // The press that lifted the card isn't also a tap on it.
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed) {
+                            if (menu) open()
+                            break
+                        }
+                        if (drags && (change.position - press.position).getDistance() > viewConfiguration.touchSlop) {
+                            startTransfer(DragAndDropTransferData(ClipData.newPlainText(PLAN_CLIP_LABEL, payload)))
+                            break
+                        }
+                    }
+                }
+            },
+        )
+}

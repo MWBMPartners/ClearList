@@ -60,6 +60,8 @@ if (androidSdkAvailable) {
         ":core:platform",
         ":feature:home",
         ":feature:listdetail",
+        // Trips: the overview, a stop's agenda, a day and Stop Details (holiday plan M5, iOS ViewsTrip*.swift).
+        ":feature:trip",
         ":feature:newlist",
         ":feature:sharing",
         ":feature:itemdetail",

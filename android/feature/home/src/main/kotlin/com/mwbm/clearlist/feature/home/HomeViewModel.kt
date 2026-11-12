@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
@@ -134,6 +135,7 @@ public class HomeViewModel
         private val settings: AppSettings,
         deleters: ListDeleterFactory,
         private val repository: ListRepository,
+        private val trips: TripRepository,
         private val cardsStore: HomeCardsStore,
         engine: SharedListSyncEngine,
         private val rememberedEmoji: RememberedEmoji,
@@ -191,7 +193,10 @@ public class HomeViewModel
                             Locale.getDefault(),
                         )
                     } ?: HomeContent.EMPTY
-                val archive = lists?.let { ArchiveContent.of(it.archived, it.items, scope, deletion.hiddenIds) } ?: ArchiveContent.EMPTY
+                // Stops are filed in the archive but never listed there; orphaned ones (their trip isn't here) are (ViewsHomeView.swift:100-105).
+                val archive =
+                    lists?.let { ArchiveContent.of(it.archived, it.items, scope, deletion.hiddenIds, allLists = it.all) }
+                        ?: ArchiveContent.EMPTY
                 Shown(lists, content, text, archive)
             }
 

@@ -1,0 +1,58 @@
+plugins {
+    id("clearlist.android.library")
+    id("clearlist.android.compose")
+    id("clearlist.android.hilt")
+    id("clearlist.android.roborazzi")
+}
+
+android {
+    namespace = "com.mwbm.clearlist.feature.trip"
+}
+
+dependencies {
+    // The tree and item stores, the trip repository, the weather and place services and the sync engine the screens subscribe to.
+    implementation(project(":core:data"))
+    // TripText, TripPlanEdits, Reflow and the other rules behind the screens.
+    implementation(project(":core:features-logic"))
+    implementation(project(":core:designsystem"))
+    // The weather strip and day sheet, the menus and Find a Place, from the list screen (M4).
+    implementation(project(":feature:listdetail"))
+    // Item Details, opened by a plan's tap.
+    implementation(project(":feature:itemdetail"))
+    // Share List (on the trip's root) and the activity feed.
+    implementation(project(":feature:sharing"))
+    implementation(project(":core:platform"))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(project(":core:catalog"))
+    testImplementation(project(":core:database"))
+    testImplementation(testFixtures(project(":core:data")))
+}
+
+// TripSourcesTest reads the Swift views the trip screens' words and identifiers come from: a change there reruns it.
+val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            fileTree(iosSources) {
+                include(
+                    "ViewsTrip*.swift",
+                    "ViewsStop*.swift",
+                    "ViewsPlanCard.swift",
+                    "ViewsAddToTripSheet.swift",
+                    "UtilitiesTripText.swift",
+                    "ServicesTripSeed.swift",
+                    "ViewsComponentsListKinds.swift",
+                )
+            },
+        ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

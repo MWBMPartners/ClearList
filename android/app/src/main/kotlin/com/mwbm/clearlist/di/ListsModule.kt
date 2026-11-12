@@ -73,7 +73,8 @@ object ListsModule {
     fun listDeleterFactory(
         repository: ListRepository,
         @ApplicationScope writes: CoroutineScope,
-    ): ListDeleterFactory = ListDeleterFactory(repository, writes)
+        trips: TripRepository,
+    ): ListDeleterFactory = ListDeleterFactory(repository, writes, trips)
 
     @Provides
     @Singleton

@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.TrackedBasketStore
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.database.dao.CustomEmojiMappingDao
 import com.mwbm.clearlist.core.database.dao.ReceiptDao
 import com.mwbm.clearlist.core.database.entity.itemEntities
@@ -18,6 +19,8 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.feature.trip.TripSeed
+import com.mwbm.clearlist.feature.trip.TripSeedDay
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -48,14 +51,28 @@ class DebugLaunchArguments
         private val clock: Clock,
         private val receipts: ReceiptDao,
         private val baskets: TrackedBasketStore,
+        private val trips: TripRepository,
     ) : LaunchArguments {
         override suspend fun apply(extras: Bundle?) {
             if (extras == null) return
             AppStyle.fromRaw(extras.getString(STYLE))?.let { settings.set(AppSetting.APP_STYLE, it) }
             AppColorScheme.fromRaw(extras.getString(COLOR_SCHEME))?.let { settings.set(AppSetting.COLOR_SCHEME, it) }
-            val gallery = extras.getString(GALLERY) ?: return
+            val gallery = extras.getString(GALLERY)
+            // `-clearlist.uiTestSeedTrip YES` or `-ClearlistGallery trip` (iOS UITestTripSeed, ServicesTripSeed.swift): "Spring tour".
+            if (extras.getString(SEED_TRIP) == "YES" || gallery == "trip") seedTrip()
+            if (gallery == null) return
             seedGallery()
             if (gallery.startsWith(BASKET_GALLERY)) seedBaskets()
+        }
+
+        /** Every launch starts from the same trip: the old one, stops and all, goes first (iOS `seedIfRequested`). */
+        private suspend fun seedTrip() {
+            val scope = auth.account.value.lease.scope
+            val old = store.activeLists(scope).first().filter { it.name == TripSeed.TRIP_NAME && it.parentListId == null }
+            for (list in old) trips.deleteTrip(list)
+            val backup = if (auth.isAuthenticated) auth.accountScope else ClearList.UNASSIGNED_SCOPE
+            val seed = TripSeed.build(TripSeedDay.today(clock), clock.instant(), backup)
+            for (list in seed.lists) store.insertList(list, seed.items.getValue(list.id))
         }
 
         private suspend fun seedBaskets() {
@@ -90,6 +107,7 @@ class DebugLaunchArguments
             const val COLOR_SCHEME = "clearlist.colorScheme"
             const val GALLERY = "ClearlistGallery"
             const val BASKET_GALLERY = "basket"
+            const val SEED_TRIP = "clearlist.uiTestSeedTrip"
         }
     }
 

@@ -22,6 +22,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -283,6 +284,30 @@ class NewListViewModelTest {
             assertTrue(sheet.store.items(created.key).isEmpty())
             // Personal lists tell the server nothing.
             assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `the trip kind makes an itinerary`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.typeName("Spring tour")
+            runCurrent()
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val stored = checkNotNull(sheet.store.list(created.key))
+            assertEquals(TripLayout.ITINERARY, stored.layout)
+            assertTrue(stored.isTripNode)
+            assertEquals(ListType.GENERAL, stored.listType)
+            assertEquals("🧭", stored.emoji)
+
+            // Any other kind stays a plain list.
+            val plain = sheet()
+            plain.vm.typeName("Tea")
+            runCurrent()
+            val tea = checkNotNull(plain.vm.create())
+            runCurrent()
+            assertNull(plain.store.list(tea.key)!!.layout)
         }
 
     @Test

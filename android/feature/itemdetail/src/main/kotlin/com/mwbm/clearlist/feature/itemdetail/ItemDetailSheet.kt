@@ -127,6 +127,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -163,6 +164,8 @@ internal class ItemDetailActions(
     val delete: () -> Unit = {},
     /** The sheet has closed (iOS `onDisappear`). */
     val dismissed: () -> Unit = {},
+    /** The Plan section's writes (holiday plan M5), for an item in a trip. */
+    val plan: PlanActions = PlanActions(),
 )
 
 /**
@@ -176,8 +179,17 @@ internal class ItemDetailActions(
 public fun ItemDetailSheet(
     viewModel: ItemDetailViewModel,
     onDismiss: () -> Unit,
+    /**
+     * Find on Map for a plan (iOS `PlaceSearchView`, pushed over the sheet): the page for [initialQuery], handing the place
+     * found to `onPicked` and closing with `onBack`. The caller supplies it (the trip screens' module); empty by default.
+     */
+    planPlacePicker: @Composable (initialQuery: String, onPicked: (Place) -> Unit, onBack: () -> Unit) -> Unit = { _, _, _ -> },
+    /** The item shows but can't be changed (iOS `forceReadOnly`: a trip the person can't edit, an archived one). */
+    forceReadOnly: Boolean = false,
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    viewModel.forceReadOnly = forceReadOnly
+    val loaded by viewModel.state.collectAsStateWithLifecycle()
+    val state = if (forceReadOnly) loaded.copy(forceReadOnly = true) else loaded
     val actions =
         remember(viewModel) {
             ItemDetailActions(
@@ -199,9 +211,25 @@ public fun ItemDetailSheet(
                 setDueTime = viewModel::setDueTime,
                 delete = viewModel::delete,
                 dismissed = viewModel::dismissed,
+                plan =
+                    PlanActions(
+                        setDay = viewModel::setPlanDay,
+                        setTimed = viewModel::setPlanTimed,
+                        setStart = viewModel::setPlanStart,
+                        setLength = viewModel::setPlanLength,
+                        setEnd = viewModel::setPlanEnd,
+                        setDuration = viewModel::setPlanDuration,
+                        removePlace = { viewModel.setPlanPlace(null) },
+                        setBookingRef = viewModel::setPlanBookingRef,
+                        setCost = { text, currency -> viewModel.setPlanCost(text, currency) },
+                    ),
             )
         }
-    if (state.loaded) ItemDetailSheet(state, actions, onDismiss)
+    if (state.loaded) {
+        ItemDetailSheet(state, actions, onDismiss, planPlacePicker = { query, onBack ->
+            planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack)
+        })
+    }
 }
 
 /**
@@ -216,6 +244,7 @@ internal fun ItemDetailSheet(
     initialDetent: SheetDetent = SheetDetent.Medium,
     initialEmojiPicker: Boolean = false,
     initialDeleteConfirm: Boolean = false,
+    planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
     val scope = rememberCoroutineScope()
@@ -239,12 +268,19 @@ internal fun ItemDetailSheet(
     LaunchedEffect(state.isGone) { if (state.isGone) close() }
     var picking by rememberSaveable { mutableStateOf(initialEmojiPicker) }
     var confirmingDelete by rememberSaveable { mutableStateOf(initialDeleteConfirm) }
+    // Find on Map for a plan, pushed over the sheet's content (iOS `navigationDestination` of its place search).
+    var placeQuery by rememberSaveable { mutableStateOf<String?>(null) }
     val list = state.list
     val item = state.item
     val accent = list?.let { ClearlistTheme.tokens.listBaseColor(it.accentColorHex) } ?: ClearlistTheme.colors.accent
     val background by animateColorAsState(sheetColor(sheet.currentDetent, ClearlistTheme.tokens.darkMode), label = "sheet")
 
     LocalSheetWindow.current.Show(sheet, finish, showsGrabber = true, containerColor = background) {
+        val searching = placeQuery
+        if (searching != null) {
+            planPlacePicker(searching) { placeQuery = null }
+            return@Show
+        }
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 stringResource(R.string.item_title),
@@ -260,6 +296,7 @@ internal fun ItemDetailSheet(
                     actions,
                     onPickEmoji = { picking = true },
                     onDelete = { confirmingDelete = true },
+                    onFindPlace = { placeQuery = it },
                 )
             }
         }
@@ -293,6 +330,7 @@ private fun ItemDetailContent(
     actions: ItemDetailActions,
     onPickEmoji: () -> Unit,
     onDelete: () -> Unit,
+    onFindPlace: (String) -> Unit,
 ) {
     val readOnly = state.isReadOnly
     val locale = LocalConfiguration.current.locales[0]
@@ -310,8 +348,13 @@ private fun ItemDetailContent(
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
         // Not disabled for a view-only copy, which can still open and copy a link (iOS :100-102).
         LinkSection(item.link, state.linkPreview, state.linkPicture, accent, readOnly, actions.setLink)
-        DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
-        state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
+        if (state.isPlan) {
+            // A plan has a day, a time, a place, a booking and a cost instead of an amount and an aisle (iOS :99-108).
+            PlanDetailsSection(item, state, accent, readOnly, actions.plan, onFindPlace)
+        } else {
+            DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
+            state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
+        }
         NotesSection(item.notes, readOnly, actions.setNotes)
         InfoSection(item, locale)
         if (!readOnly) DeleteButton(onDelete)
@@ -678,7 +721,7 @@ private enum class DuePart { DATE, TIME }
 
 /** A capsule of iOS's compact date picker: the value in the body font, on the card darkened (12% black, 11% white in dark). */
 @Composable
-private fun DuePill(
+internal fun DuePill(
     text: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -735,7 +778,7 @@ private fun DueDateDialog(
 /** Android's time picker for "Due by", on the device's 12- or 24-hour clock, in the list's colour: the time picked keeps the day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DueTimeDialog(
+internal fun DueTimeDialog(
     due: Instant,
     zone: ZoneId,
     accent: Color,
@@ -803,7 +846,7 @@ private fun QuantityRow(
 }
 
 @Composable
-private fun StepperButton(
+internal fun StepperButton(
     symbol: String,
     label: String,
     tint: Color,
@@ -824,11 +867,12 @@ private fun StepperButton(
  * text colour with ⌃⌄; a tap opens the options with the chosen one ticked.
  */
 @Composable
-private fun PickerRow(
+internal fun PickerRow(
     label: String,
     options: List<String>,
     selectedIndex: Int,
     enabled: Boolean,
+    tag: String? = null,
     onSelect: (Int) -> Unit,
 ) {
     val labels = systemLabels()
@@ -837,6 +881,7 @@ private fun PickerRow(
     LabelValueRow(
         Modifier
             .fillMaxWidth()
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .semantics(mergeDescendants = true) {},
         label = { RowLabel(label) },
     ) {
@@ -1187,13 +1232,13 @@ internal fun Card(
 
 /** A row's label: 15, secondary. */
 @Composable
-private fun RowLabel(text: String) {
+internal fun RowLabel(text: String) {
     BasicText(text, style = appText(15f, systemLabels().secondary))
 }
 
 /** SwiftUI's `Divider()`: a hairline in the separator colour. */
 @Composable
-private fun Divider() {
+internal fun Divider() {
     val color = ClearlistTheme.colors.separator
     Spacer(
         Modifier.fillMaxWidth().height(1.dp).drawBehind {
@@ -1205,7 +1250,7 @@ private fun Divider() {
 
 /** Text iOS sets without a font of its own: the system body (SF Pro 17 there, the platform sans here). */
 @Composable
-private fun systemText(color: Color) = AppFont.app(com.mwbm.clearlist.core.designsystem.ClearlistStyle.NATIVE, 17f).copy(color = color)
+internal fun systemText(color: Color) = AppFont.app(com.mwbm.clearlist.core.designsystem.ClearlistStyle.NATIVE, 17f).copy(color = color)
 
 /**
  * UIKit's label colours (`.primary`, `.secondary`, `.tertiary`), which iOS draws this sheet's text in whatever the
@@ -1260,6 +1305,6 @@ internal const val ITEM_DUE_TOGGLE_TAG: String = "item-due-toggle"
  * capsules 36 tall, 11 in at the sides and 5 apart.
  */
 private val DUE_BY_HEIGHT = 34.dp
-private val DUE_PILL_HEIGHT = 36.dp
-private val DUE_PILL_PADDING = 11.dp
-private val DUE_PILL_GAP = 5.dp
+internal val DUE_PILL_HEIGHT = 36.dp
+internal val DUE_PILL_PADDING = 11.dp
+internal val DUE_PILL_GAP = 5.dp

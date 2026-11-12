@@ -142,6 +142,10 @@ class RightToLeftComponentsTest {
         assertEquals(
             setOf(
                 "chevron.right",
+                "chevron.left",
+                "chevron.right.circle",
+                "arrow.right.circle",
+                "arrow.right.to.line",
                 "arrow.uturn.backward",
                 "arrow.uturn.backward.circle.fill",
                 "arrow.uturn.left",

@@ -56,6 +56,17 @@ public class RoomListStore(
             rows.groupBy({ it.listKey }, { it.toDomain() })
         }
 
+    override fun observeTree(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ClearList>> = listDao.observeListsInTree(rootId, scope).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeTreeItems(
+        rootId: UUID,
+        scope: String,
+    ): Flow<Map<UUID, List<ListItem>>> =
+        itemDao.observeTreeItems(rootId, scope).map { rows -> rows.groupBy({ it.listId }, { it.toDomain() }) }
+
     override fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
         combine(listDao.observeHomeLists(scope), itemDao.observeOpenDueItems(scope)) { lists, rows ->
             val byKey = lists.associate { row -> row.toDomain().let { it.key to it } }

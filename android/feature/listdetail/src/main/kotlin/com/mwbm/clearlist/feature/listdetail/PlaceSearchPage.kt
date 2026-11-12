@@ -63,13 +63,14 @@ import kotlinx.coroutines.launch
  * "No places found" stand in for the rows (`place-search-error`, `place-search-empty`).
  */
 @Composable
-internal fun PlaceSearchPage(
+public fun PlaceSearchPage(
     state: PlaceSearch.State,
     initialQuery: String,
     onQuery: (String) -> Unit,
     onResolve: suspend (PlaceSearch.Suggestion) -> Place?,
     onPicked: (Place) -> Unit,
     onBack: () -> Unit,
+    backLabel: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     val title = stringResource(R.string.place_search_title)
@@ -90,7 +91,7 @@ internal fun PlaceSearchPage(
             centre = FORM_BAR_CENTRE,
             leading = {
                 SheetButton(
-                    stringResource(R.string.event_title),
+                    backLabel ?: stringResource(R.string.event_title),
                     appText(17f, colors.text, FontWeight.SemiBold),
                     onClick = onBack,
                 )

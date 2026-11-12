@@ -42,6 +42,18 @@ public interface ListStore {
      */
     public fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>>
 
+    /** A trip's lists as [scope] sees them, the root and every stop (iOS `@Query` of `id == rootID || rootListID == rootID`; M5 design §6.3). */
+    public fun observeTree(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ClearList>>
+
+    /** The plans of every list in that tree, by list id. */
+    public fun observeTreeItems(
+        rootId: UUID,
+        scope: String,
+    ): Flow<Map<UUID, List<ListItem>>>
+
     /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
     public fun householdMeName(): Flow<String?>
 

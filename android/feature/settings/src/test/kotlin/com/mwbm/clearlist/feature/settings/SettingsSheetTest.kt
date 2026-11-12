@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -267,8 +268,13 @@ class SettingsSheetTest {
         compose
             .onNodeWithText(
                 "Crossing out keeps an item on the list, struck through, without collecting it. " +
-                    "With Double Tap, opening an item waits a moment for a second tap.",
+                    "With Double Tap, opening an item waits a moment for a second tap.\n\n" +
+                    "When a plan moves or runs longer, later plans that day move with it if they'd overlap.",
             ).assertExists()
+        // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:768-769), on by default.
+        compose.onNodeWithTag("settings-shift-later").assertExists().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
+        )
         picker.performClick()
         compose.onNodeWithText("Double Tap").assertExists()
         compose.onNodeWithText("Long-Press Menu").performClick()
