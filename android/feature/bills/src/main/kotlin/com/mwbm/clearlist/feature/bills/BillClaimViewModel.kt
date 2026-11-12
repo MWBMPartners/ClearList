@@ -1,0 +1,238 @@
+package com.mwbm.clearlist.feature.bills
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.BillPerson
+import com.mwbm.clearlist.core.data.BillStoreError
+import com.mwbm.clearlist.core.featureslogic.BillMath
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * Who a tap claims for: the device's user, or the person a manager chose. Someone who isn't (or is no longer) a manager always
+ * claims for themselves (iOS `BillClaimTarget.resolve`, ViewsBillClaimView.swift:42-47).
+ */
+public object BillClaimTarget {
+    public fun resolve(
+        claimingFor: UUID?,
+        manages: Boolean,
+        bill: BillSnapshot,
+        myId: UUID?,
+    ): UUID? = if (!manages || claimingFor == null || bill.participant(claimingFor) == null) myId else claimingFor
+}
+
+/** What the claim screen shows. */
+@Immutable
+public data class BillClaimState(
+    val loaded: Boolean = false,
+    /** Null once the bill has gone (or before it is read). */
+    val bill: BillSnapshot? = null,
+    /** The list's members' names by user id, with [myUserId], for [com.mwbm.clearlist.core.featureslogic.BillNames]. */
+    val members: Map<String, String> = emptyMap(),
+    val myUserId: String? = null,
+    /** Whether the device's user manages this bill now (it can change while the screen is open). */
+    val manages: Boolean = false,
+    val myParticipantId: UUID? = null,
+    /** Who taps claim for (a manager's choice); null is the device's user. */
+    val claimingFor: UUID? = null,
+    /** The bottom toast (a refusal, or a note). */
+    val toast: String? = null,
+) {
+    /** The person a tap claims for; null when the device's user isn't on the bill yet. */
+    val target: UUID? get() = bill?.let { BillClaimTarget.resolve(claimingFor, manages, it, myParticipantId) }
+}
+
+/** What a claim action works out from: the target's parts on the line now, and what they could have. */
+public data class ClaimState(
+    val current: Long,
+    val available: Long,
+)
+
+/**
+ * The claim screen's view model (iOS `BillClaimView`, ViewsBillClaimView.swift:49-488): the bill, live from its store, and every
+ * change. Each goes through the bill's store, which refuses what the rules refuse; the reason shows as a toast.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel(assistedFactory = BillClaimViewModel.Factory::class)
+public class BillClaimViewModel
+    @AssistedInject
+    constructor(
+        @Assisted public val ref: BillRef,
+        private val env: BillEnvironment,
+    ) : ViewModel() {
+        @AssistedFactory
+        public interface Factory {
+            public fun create(ref: BillRef): BillClaimViewModel
+        }
+
+        private data class Local(
+            val claimingFor: UUID? = null,
+            val toast: String? = null,
+        )
+
+        private val store = env.store(ref.isShared)
+        private val local = MutableStateFlow(Local())
+        private val refusalsShown = MutableStateFlow(true)
+        private var toastTimer: Job? = null
+
+        /** Changes the screen starts outlive it (a delete asked for, then the sheet closing), as iOS's `Task`s do. */
+        private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        public val state: StateFlow<BillClaimState> =
+            combine(store.observeBill(ref.id), env.members(ref.listId), local) { bill, members, local -> Triple(bill, members, local) }
+                .mapLatest { (bill, members, local) ->
+                    val manages = bill?.let { store.canManage(it) } ?: false
+                    BillClaimState(
+                        loaded = true,
+                        bill = bill,
+                        members = members.mapNotNull { m -> m.displayName?.takeIf { it.isNotEmpty() }?.let { m.userId to it } }.toMap(),
+                        myUserId = env.myUserId,
+                        manages = manages,
+                        myParticipantId = bill?.let { store.myParticipantId(it) },
+                        // A manager who no longer manages claims for themselves again.
+                        claimingFor = local.claimingFor.takeIf { manages },
+                        toast = local.toast,
+                    )
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, BillClaimState(myUserId = env.myUserId))
+
+        init {
+            viewModelScope.launch { env.collectRefusals(ref.listId, ref.id, refusalsShown, ::show) }
+        }
+
+        /** The screen appeared: a shared list's bills are pulled (iOS `.task`, :104-106). */
+        public fun shown() {
+            if (ref.isShared) ref.listId?.let(env::open)
+        }
+
+        /** A sheet over this screen explains its own refusals; the toast would be hidden under it (iOS :113-114). */
+        public fun setSheetsOpen(open: Boolean) {
+            refusalsShown.value = !open
+        }
+
+        public fun setClaimingFor(id: UUID?) {
+            local.update { it.copy(claimingFor = id) }
+        }
+
+        // Claiming (§2.5)
+
+        /** A tap: one more, up to the next whole unit, then back to none. */
+        public fun tap(line: UUID): Unit = claim(line) { BillMath.nextTapParts(it.current, it.available) }
+
+        public fun claimAll(line: UUID): Unit = claim(line) { BillMath.claimAllParts(it.available) }
+
+        public fun claimPart(
+            line: UUID,
+            divisor: Long,
+        ): Unit = claim(line) { BillMath.claimPartParts(divisor, it.available) }
+
+        public fun unclaim(line: UUID): Unit = claim(line) { 0L }
+
+        /** TalkBack's adjust up: to the next whole unit, never cycling. */
+        public fun increment(line: UUID): Unit = claim(line) { BillMath.nextWholeUnitParts(it.current, it.available) }
+
+        /** TalkBack's adjust down: to the previous whole unit, or none. */
+        public fun decrement(line: UUID): Unit = claim(line) { BillMath.previousWholeUnitParts(it.current) }
+
+        /**
+         * Sets the claiming-for person's parts on a line to what [parts] works out, joining the bill first when the device's
+         * user isn't on it yet (iOS `claim`, :466-481).
+         */
+        private fun claim(
+            line: UUID,
+            parts: (ClaimState) -> Long,
+        ) {
+            act {
+                var bill = store.bill(ref.id) ?: throw BillStoreError.NotFound()
+                var who = BillClaimTarget.resolve(local.value.claimingFor, store.canManage(bill), bill, store.myParticipantId(bill))
+                if (who == null) {
+                    if (!bill.isOpen) throw BillStoreError.Closed()
+                    who = store.addParticipant(BillPerson.Me, bill.id)
+                    bill = store.bill(ref.id) ?: bill
+                }
+                if (!store.canClaim(who, bill)) throw if (bill.isOpen) BillStoreError.Forbidden() else BillStoreError.Closed()
+                val claimState = ClaimState(bill.parts(who, line), bill.available(who, line))
+                store.setClaim(parts(claimState), line, who, bill.id)
+            }
+        }
+
+        /** Share Among (managers): the line split evenly between [group]. */
+        public fun shareAmong(
+            line: UUID,
+            group: List<UUID>,
+        ) {
+            act {
+                val current = store.bill(ref.id) ?: throw BillStoreError.NotFound()
+                store.setClaims(BillMath.shareAmong(group, line, current.input), current.id)
+            }
+        }
+
+        public fun splitTheRestEvenly() {
+            act {
+                val current = store.bill(ref.id) ?: return@act
+                store.setClaims(BillMath.splitTheRestEvenly(current.input), current.id)
+            }
+        }
+
+        public fun close(): Unit = act { store.close(ref.id) }
+
+        public fun reopen(): Unit = act { store.reopen(ref.id) }
+
+        public fun deleteBill(): Unit = act { store.delete(ref.id) }
+
+        public fun removeLine(line: UUID): Unit = act { store.removeLine(line, ref.id) }
+
+        /** Edit Line: only what was changed in the sheet, onto the line as it is now (iOS :170-173). */
+        public fun saveLine(
+            original: BillSnapshot.Line,
+            edited: BillSnapshot.Line,
+        ) {
+            act { BillLineChange.save(original, edited, ref.id, store) }
+        }
+
+        private fun act(work: suspend () -> Unit) {
+            this.work.launch {
+                try {
+                    work()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    show(error.message ?: error.toString())
+                }
+            }
+        }
+
+        /** A toast for 3.5 seconds (iOS `show`, :483-491). */
+        public fun show(message: String) {
+            local.update { it.copy(toast = message) }
+            toastTimer?.cancel()
+            toastTimer =
+                viewModelScope.launch {
+                    delay(TOAST_MILLIS)
+                    local.update { it.copy(toast = null) }
+                }
+        }
+
+        private companion object {
+            const val TOAST_MILLIS = 3_500L
+        }
+    }

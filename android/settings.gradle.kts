@@ -62,6 +62,8 @@ if (androidSdkAvailable) {
         ":feature:listdetail",
         // Trips: the overview, a stop's agenda, a day and Stop Details (holiday plan M5, iOS ViewsTrip*.swift).
         ":feature:trip",
+        // Bills: scan and split (holiday plan M7, iOS ViewsBill*.swift).
+        ":feature:bills",
         ":feature:newlist",
         ":feature:sharing",
         ":feature:itemdetail",

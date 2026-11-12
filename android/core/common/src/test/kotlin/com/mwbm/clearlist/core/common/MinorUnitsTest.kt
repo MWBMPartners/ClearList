@@ -82,4 +82,15 @@ class MinorUnitsTest {
             )
         for ((text, locale) in refused) assertNull(MinorUnits.parse(text, "GBP", locale), text)
     }
+
+    /** iOS `BillEditorFormTests` "an amount past the bound is replaced by the bound" (N7): the parse says it was clamped. */
+    @Test
+    fun `an amount past the bound says it was clamped`() {
+        val gb = Locale.UK
+        assertEquals(MinorUnits.Checked(1250L, false), MinorUnits.parseChecked("12.50", "GBP", gb))
+        assertEquals(MinorUnits.Checked(ServerBounds.BILL_MAX_MINOR, false), MinorUnits.parseChecked("10000000.00", "GBP", gb))
+        assertEquals(MinorUnits.Checked(ServerBounds.BILL_MAX_MINOR, true), MinorUnits.parseChecked("10000000.01", "GBP", gb))
+        assertEquals(MinorUnits.Checked(ServerBounds.BILL_MAX_MINOR, true), MinorUnits.parseChecked("99999999999999999999999", "GBP", gb))
+        assertNull(MinorUnits.parseChecked("abc", "GBP", gb))
+    }
 }

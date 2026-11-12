@@ -1,0 +1,127 @@
+package com.mwbm.clearlist.feature.bills
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/** Whose bills the list shows (iOS `BillsListView.Scope`, ViewsBillsListView.swift:13-18). */
+public sealed interface BillsScope {
+    /** The bills of one list (a sheet), or of no list. */
+    public data class OfList(
+        val scope: BillScope,
+    ) : BillsScope
+
+    /** Every personal bill (pushed from Receipts). */
+    public data object Personal : BillsScope
+}
+
+/** One row of the bills list: the bill, where the device's user stands on it, and whether they manage it. */
+@Immutable
+public data class BillRow(
+    val bill: BillSnapshot,
+    val ref: BillRef,
+    val me: UUID?,
+    val manages: Boolean,
+)
+
+@Immutable
+public data class BillsListState(
+    val rows: List<BillRow> = emptyList(),
+    val members: Map<String, String> = emptyMap(),
+    val myUserId: String? = null,
+    /** Owners and editors start bills on a shared list; on a personal list everyone can. */
+    val canCreate: Boolean = false,
+    val errorMessage: String? = null,
+    val loaded: Boolean = false,
+)
+
+/** The bills list's view model (iOS `BillsListView`, ViewsBillsListView.swift:20-185). */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel(assistedFactory = BillsListViewModel.Factory::class)
+public class BillsListViewModel
+    @AssistedInject
+    constructor(
+        @Assisted private val scope: BillsScope,
+        private val env: BillEnvironment,
+    ) : ViewModel() {
+        @AssistedFactory
+        public interface Factory {
+            public fun create(scope: BillsScope): BillsListViewModel
+        }
+
+        private val listScope = (scope as? BillsScope.OfList)?.scope
+        private val isShared = listScope?.shared == true
+        private val store = env.store(isShared)
+        private val error = MutableStateFlow<String?>(null)
+        private val refusalsShown = MutableStateFlow(true)
+
+        private val bills: Flow<List<BillSnapshot>> =
+            when (scope) {
+                is BillsScope.OfList -> scope.scope.listId?.let { store.observeBills(it) } ?: env.allPersonalBills()
+                BillsScope.Personal -> env.allPersonalBills()
+            }
+
+        public val state: StateFlow<BillsListState> =
+            combine(bills, env.members(listScope?.listId), error) { bills, members, error -> Triple(bills, members, error) }
+                .mapLatest { (bills, members, error) ->
+                    BillsListState(
+                        rows =
+                            bills.map { bill ->
+                                BillRow(bill, BillRef(bill.id, bill.listId, isShared), store.myParticipantId(bill), store.canManage(bill))
+                            },
+                        members = members.mapNotNull { m -> m.displayName?.takeIf { it.isNotEmpty() }?.let { m.userId to it } }.toMap(),
+                        myUserId = env.myUserId,
+                        canCreate = listScope?.let { env.canCreate(it) } ?: true,
+                        errorMessage = error,
+                        loaded = true,
+                    )
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, BillsListState(myUserId = env.myUserId))
+
+        init {
+            // Refusals of changes made from here (a swipe-delete), or that arrive while the list is showing (iOS :140-145).
+            viewModelScope.launch { env.collectRefusals(listScope?.listId, null, refusalsShown) { message -> error.value = message } }
+        }
+
+        /** The screen appeared: a shared list's bills are pulled. */
+        public fun shown() {
+            if (isShared) listScope?.listId?.let(env::open)
+        }
+
+        /** A screen over this one (a bill, the editor, the scanner) explains refusals itself (iOS `enabled:`). */
+        public fun setScreenOver(over: Boolean) {
+            refusalsShown.value = !over
+        }
+
+        public fun delete(bill: UUID) {
+            viewModelScope.launch {
+                try {
+                    store.delete(bill)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    error.update { failure.message ?: failure.toString() }
+                }
+            }
+        }
+
+        public fun dismissError() {
+            error.value = null
+        }
+    }

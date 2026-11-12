@@ -367,7 +367,15 @@ class StringResourcesTest {
          * due date and note beside who's getting it (ViewsComponentsItemRow.swift:167, :181).
          */
         val SET_BESIDE_ANOTHER =
-            setOf("chips_suggested", "household_store", "frequency_every", "item_due_beside_person", "item_note_beside_due")
+            setOf(
+                "chips_suggested",
+                "household_store",
+                "frequency_every",
+                "item_due_beside_person",
+                "item_note_beside_due",
+                // Bills: VoiceOver's value for a line adds what is unclaimed after who has what (UtilitiesBillText.swift:339).
+                "bill_line_value_unclaimed",
+            )
 
         /**
          * Strings iOS builds rather than writes whole, each with the Swift that builds it, found in the file cited:
@@ -376,6 +384,11 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:55), and the summary text's
+                // pieces are joined as iOS joins them (UtilitiesBillText.swift:200-205).
+                "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
+                "bill_summary_total_paid_by" to "total += \" · paid by \\(names.name(payer))\"",
+                "bill_summary_put_in" to "row += \" (put in \\(money(cash, currency, locale)))\"",
                 // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:309).
                 "checkbox_action_collect" to "\"Double-tap to mark collected\"",
                 "checkbox_action_uncollect" to "\"Double-tap to mark not collected\"",

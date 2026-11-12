@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.NutritionRepository
+import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptDetail
@@ -14,14 +15,19 @@ import com.mwbm.clearlist.core.featureslogic.ReceiptSort
 import com.mwbm.clearlist.core.featureslogic.ReceiptsHistory
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LoyaltyCard
+import dagger.Binds
+import dagger.Module
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import dagger.hilt.InstallIn
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,8 +54,31 @@ public data class ReceiptsState(
     /** "This Month" over every receipt, whatever the search. */
     val month: ReceiptsHistory.MonthSummary = ReceiptsHistory.MonthSummary(0.0, 0),
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
+    /** Personal bills (Split a Bill, holiday plan M7): their count shows the Bills row. */
+    val billCount: Int = 0,
 ) {
     val isEmpty: Boolean get() = loaded && all.isEmpty()
+}
+
+/** How many personal bills there are (iOS `@Query private var personalBills: [Bill]`, ViewsReceiptsHistoryView.swift:25). */
+public fun interface PersonalBillCount {
+    public fun count(): Flow<Int>
+}
+
+/** [PersonalBillCount] over the personal bill store. */
+public class StoredPersonalBillCount
+    @Inject
+    constructor(
+        private val store: PersonalBillStore,
+    ) : PersonalBillCount {
+        override fun count(): Flow<Int> = store.observeAllBills().map { it.size }
+    }
+
+@Module
+@InstallIn(SingletonComponent::class)
+public interface PersonalBillCountModule {
+    @Binds
+    public fun personalBillCount(count: StoredPersonalBillCount): PersonalBillCount
 }
 
 /**
@@ -63,13 +92,21 @@ public class ReceiptsViewModel
         store: AnalyticsStore,
         settings: AppSettings,
         private val clock: Clock,
+        bills: PersonalBillCount,
     ) : ViewModel() {
         private val query = MutableStateFlow("")
         private val sort = MutableStateFlow(ReceiptSort.DEFAULT)
 
         public val state: StateFlow<ReceiptsState> =
-            combine(store.receipts(), query, sort, settings.flow(AppSetting.CURRENCY_CODE)) { receipts, text, order, currency ->
+            combine(
+                store.receipts(),
+                query,
+                sort,
+                settings.flow(AppSetting.CURRENCY_CODE),
+                bills.count(),
+            ) { receipts, text, order, currency, billCount ->
                 ReceiptsState(
+                    billCount = billCount,
                     loaded = true,
                     all = receipts,
                     shown = ReceiptsHistory.filtered(receipts, text, order),

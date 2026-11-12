@@ -72,6 +72,8 @@ internal object AnalyticsTags {
     const val LOOKUP_FIELD = "analytics-item-lookup"
     const val RECEIPTS_SEARCH = "receipts-search"
     const val RECEIPTS_LIST = "receipts-list"
+    const val SPLIT_BILL = "receipts-split-bill"
+    const val BILLS = "receipts-bills"
     const val RECEIPT_LIST = "receipt-detail"
 
     fun section(section: AnalyticsSection): String = "analytics-section-${section.raw}"

@@ -224,6 +224,14 @@ public class ListDetailActions(
     /** The add bar's camera, "Scan text with camera": Scan List. */
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
+    /** More ▸ "Scan Bill" (holiday plan M7): the bill scanner for this list. */
+    public val onScanBill: (() -> Unit)? = null,
+    /** More ▸ "Bills (n)": the list's bills. */
+    public val onOpenBills: (() -> Unit)? = null,
+    /** The pick banner's Pick: that bill's claim screen. */
+    public val onPickBill: (UUID) -> Unit = {},
+    /** The pick banner's close button. */
+    public val dismissBillPick: (UUID) -> Unit = {},
 )
 
 /**
@@ -278,10 +286,21 @@ public fun ListDetailScreen(
     },
     /** More ▸ Add to Trip… (iOS `AddToTripSheet`, ViewsAddToTripSheet.swift): the caller supplies the sheet. */
     addToTripSheet: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { _, _ -> },
+    /**
+     * More ▸ Scan Bill (iOS `ReceiptScannerView(targetList:, purpose: .bill, onBillSaved:)`): the bill scanner for the list;
+     * [onBillSaved] hands over the saved bill, whose claim screen opens once the scanner has closed.
+     */
+    billScanner: @Composable (listId: UUID, shared: Boolean, onBillSaved: (UUID) -> Unit, onDismiss: () -> Unit) -> Unit =
+        { _, _, _, _ -> },
+    /** More ▸ Bills (n) (iOS `BillsListView(scope: .list(list))`). */
+    billsSheet: @Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
+    /** A bill's claim screen (iOS `BillClaimView(ref:)`): the pick banner's Pick, a saved bill, a notification's. */
+    billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val bills by viewModel.bills.collectAsStateWithLifecycle()
     val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
     val listensForShakes by viewModel.listensForShakes.collectAsStateWithLifecycle()
     val aiHint by viewModel.aiHint.collectAsStateWithLifecycle()
@@ -325,6 +344,12 @@ public fun ListDetailScreen(
     var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
     // More ▸ Scan Receipt (iOS `showReceiptScanner`), for the list as it was when opened.
     var scanningReceiptFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Scan Bill, Bills (n) and a bill's claim screen (iOS `showBillScanner`, `showBills`, `openBill`, `pendingBill`).
+    var scanningBillFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingBillsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var openBill by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBill by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(viewModel) { viewModel.requestedBill.collect { openBill = it.toString() } }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
@@ -385,6 +410,10 @@ public fun ListDetailScreen(
                 onScanText = { scanningText = true },
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
                 onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
+                onScanBill = { currentListId?.let { scanningBillFor = it.toString() } },
+                onOpenBills = { currentListId?.let { showingBillsFor = it.toString() } },
+                onPickBill = { openBill = it.toString() },
+                dismissBillPick = viewModel::dismissBillPick,
                 setListKind = viewModel::setKind,
                 setListColour = viewModel::setColour,
                 dismissAiHint = viewModel::dismissAiHint,
@@ -400,6 +429,9 @@ public fun ListDetailScreen(
             scanningBarcode ||
             scanningText ||
             scanningReceiptFor != null ||
+            scanningBillFor != null ||
+            showingBillsFor != null ||
+            openBill != null ||
             importingRecipeFor != null ||
             addingToTripId != null ||
             callerPresenting
@@ -415,6 +447,7 @@ public fun ListDetailScreen(
         listensForShakes = listensForShakes,
         presentingOver = presentingOver,
         aiHint = aiHint,
+        bills = bills,
     )
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
@@ -450,6 +483,22 @@ public fun ListDetailScreen(
     scanningReceiptFor?.let(UUID::fromString)?.let { receiptListId ->
         key(receiptListId) { receiptScanner(receiptListId) { scanningReceiptFor = null } }
     }
+    val shared = state.content?.list?.isSharedRemotely == true
+    scanningBillFor?.let(UUID::fromString)?.let { billListId ->
+        key(billListId) {
+            billScanner(billListId, shared, { pendingBill = it.toString() }) {
+                scanningBillFor = null
+                // A just-saved bill's claim screen opens once the scanner has closed (iOS `openPending`).
+                pendingBill?.let { saved -> openBill = saved }
+                pendingBill = null
+            }
+        }
+    }
+    showingBillsFor?.let(UUID::fromString)?.let { billsListId ->
+        key(billsListId) { billsSheet(billsListId, shared) { showingBillsFor = null } }
+    }
+    val billOpen = openBill?.let(UUID::fromString)
+    if (listId != null && billOpen != null) key(billOpen) { billSheet(billOpen, listId, shared) { openBill = null } }
 }
 
 /**
@@ -496,6 +545,8 @@ internal fun ListDetailScreen(
     initialLookSheet: Boolean = false,
     /** The AI hint under the header (AI & Automation on, not dismissed). */
     aiHint: Boolean = false,
+    /** Scan Bill, Bills (n) and the pick banner. */
+    bills: ListBills = ListBills(),
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -618,6 +669,7 @@ internal fun ListDetailScreen(
                 state.currencyCode,
                 state.alertsMuted,
                 actions,
+                bills,
                 onSetBudget = { askingBudget = true },
                 onClearCollected = { askingClear = true },
                 onClearAssignments = { askingClearAssignments = true },
@@ -634,6 +686,9 @@ internal fun ListDetailScreen(
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
+            bills.pick?.let { pick ->
+                BillPickBanner(pick, listAccent(content.list), { actions.onPickBill(pick.id) }, { actions.dismissBillPick(pick.id) })
+            }
             if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
             // The weather under the event card (iOS `WeatherStrip`, ViewsListDetailView.swift:423-425).
             state.weather?.let { weather ->
@@ -850,6 +905,7 @@ private fun TopBar(
     currencyCode: String,
     alertsMuted: Boolean,
     actions: ListDetailActions,
+    bills: ListBills,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
@@ -916,6 +972,7 @@ private fun TopBar(
                         currencyCode,
                         alertsMuted,
                         actions,
+                        bills,
                         onSetBudget,
                         onClearCollected,
                         onClearAssignments,
@@ -958,6 +1015,7 @@ private fun MoreMenu(
     currencyCode: String,
     alertsMuted: Boolean,
     actions: ListDetailActions,
+    bills: ListBills,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
@@ -1037,6 +1095,35 @@ private fun MoreMenu(
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = size == lookStart, onClick = onSetBudget))
+                }
+                // Scan Bill and Bills (n), one section (iOS :1204-1219; templates have none).
+                val scanBill = actions.onScanBill?.takeIf { bills.offersScan }
+                val openBills = actions.onOpenBills?.takeIf { bills.count > 0 }
+                if ((scanBill != null || openBills != null) && !content.list.isTemplate) {
+                    var first = true
+                    scanBill?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_scan_bill),
+                                "person.2.crop.square.stack",
+                                divided = true,
+                                tag = "list-scan-bill",
+                                onClick = run,
+                            ),
+                        )
+                        first = false
+                    }
+                    openBills?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_bills, bills.count),
+                                "list.bullet.rectangle",
+                                divided = first,
+                                tag = "list-bills",
+                                onClick = run,
+                            ),
+                        )
+                    }
                 }
                 // Schedule & Reminders and the event, one section.
                 if (content.offersSchedule) {

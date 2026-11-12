@@ -237,4 +237,16 @@
     <string name="basket_highlights">Highlights</string>
     <string name="basket_biggest_increase">Biggest increase:</string>
     <string name="basket_best_saving">Best saving:</string>
+
+
+
+
+
+
+
+    <!-- Bills (holiday plan M7): Receipts. -->
+    <!-- ViewsReceiptsHistoryView.swift:88 -->
+    <string name="receipts_split_bill">Split a Bill</string>
+    <!-- ViewsReceiptsHistoryView.swift:168 -->
+    <string name="receipts_bills">Bills</string>
 </resources>

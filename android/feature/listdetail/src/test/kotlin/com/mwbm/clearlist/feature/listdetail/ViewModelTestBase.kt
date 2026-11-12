@@ -149,6 +149,9 @@ abstract class ViewModelTestBase {
         return linkFetch(link)
     }
 
+    /** The bills the screen reads: none, unless a test fills them. */
+    protected val billsSource: ListBillsSource = FakeListBills()
+
     /** The screen for [list] over what [seed] stored, signed in; Room, the engine and the view model on the test scheduler. */
     protected suspend fun TestScope.screen(
         list: ClearList = groceries,
@@ -217,6 +220,7 @@ abstract class ViewModelTestBase {
                 ItemDeleteUndoFactory(repository, PendingItemDelete(prefs), backgroundScope),
                 Clock.fixed(now, ZoneOffset.UTC),
                 speech,
+                billsSource,
             )
         runCurrent()
         return Screen(vm, store, db, repository, engine, auth)

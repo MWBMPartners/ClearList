@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -43,6 +44,10 @@ internal fun ImageSourcePicker(
     onCamera: (() -> Unit)?,
     onLibrary: () -> Unit,
     onFiles: (() -> Unit)? = null,
+    /** A fourth way in that needs no photo (Enter Bill Manually), with its title and test tag (iOS `manualTitle`, `manualIdentifier`). */
+    manualTitle: String? = null,
+    manualTag: String? = null,
+    onManual: (() -> Unit)? = null,
     footer: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -58,6 +63,7 @@ internal fun ImageSourcePicker(
             if (onCamera != null) SourceButton(cameraTitle, "camera.fill", accent, onCamera)
             SourceButton(libraryTitle, "photo.on.rectangle.angled", null, onLibrary)
             if (onFiles != null) SourceButton(stringResource(R.string.scanner_import_files), "folder.fill", null, onFiles)
+            if (manualTitle != null && onManual != null) SourceButton(manualTitle, "square.and.pencil", null, onManual, manualTag)
         }
         Spacer(Modifier.weight(1f))
         footer()
@@ -71,12 +77,14 @@ private fun SourceButton(
     symbol: String,
     accent: Color?,
     onClick: () -> Unit,
+    tag: String? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = if (accent != null) tokens.onListColor else SystemLabel.primary()
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .fillMaxWidth()
             .clip(shape)
             .background(accent ?: tokens.colors.field, shape)

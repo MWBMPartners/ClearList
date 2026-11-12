@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +62,12 @@ import com.mwbm.clearlist.feature.analytics.ReceiptDetailViewModel
 import com.mwbm.clearlist.feature.analytics.ReceiptsScreen
 import com.mwbm.clearlist.feature.analytics.ReceiptsViewModel
 import com.mwbm.clearlist.feature.auth.SignInScreen
+import com.mwbm.clearlist.feature.bills.BillClaimSheet
+import com.mwbm.clearlist.feature.bills.BillRef
+import com.mwbm.clearlist.feature.bills.BillScanner
+import com.mwbm.clearlist.feature.bills.BillScope
+import com.mwbm.clearlist.feature.bills.BillsSheet
+import com.mwbm.clearlist.feature.bills.PersonalBillsScreen
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
@@ -115,6 +122,12 @@ fun ClearlistAppShell(
                     // showing each time it opens.
                     var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
                     val onScanReceipt = { receiptScan = UUID.randomUUID().toString() }
+                    // Split a Bill on Receipts (iOS `showBillScanner` there), the personal bills (its Bills row), and a saved
+                    // bill's claim screen, which opens once the scanner has closed (holiday plan M7).
+                    var billScan by rememberSaveable { mutableStateOf<String?>(null) }
+                    var personalBills by rememberSaveable { mutableStateOf(false) }
+                    var savedBill by rememberSaveable { mutableStateOf<String?>(null) }
+                    var openedBill by rememberSaveable { mutableStateOf<String?>(null) }
                     // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
                     // opened it.
                     var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
@@ -131,6 +144,8 @@ fun ClearlistAppShell(
                         newListPresentation = null
                         templateStartId = null
                         receiptScan = null
+                        billScan = null
+                        openedBill = null
                         buyAgain = null
                         export = null
                     }
@@ -170,6 +185,18 @@ fun ClearlistAppShell(
                                             // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
                                             callerPresenting = templateStartId == listId.toString(),
                                             addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
+                                            billScanner = { id, shared, onSaved, onDismiss ->
+                                                BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                            },
+                                            billsSheet = { id, shared, onDismiss -> BillsSheet(BillScope(id, shared), onDismiss) },
+                                            billSheet = {
+                                                billId,
+                                                id,
+                                                shared,
+                                                onDismiss,
+                                                ->
+                                                BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                            },
                                         )
                                     },
                                 )
@@ -233,6 +260,8 @@ fun ClearlistAppShell(
                                 onBack = onBack,
                                 onOpenReceipt = openReceipt,
                                 onScanReceipt = onScanReceipt,
+                                onSplitBill = { billScan = UUID.randomUUID().toString() },
+                                onOpenBills = { personalBills = true },
                             )
                         },
                         receipt = { route, onBack ->
@@ -256,6 +285,24 @@ fun ClearlistAppShell(
                             ReceiptScanner(onDismiss = { receiptScan = null })
                         }
                     }
+                    // Over whichever tab opened it, as iOS's sheets cover the tab bar.
+                    billScan?.let { showing ->
+                        key(showing) {
+                            BillScanner(
+                                BillScope(null, false),
+                                onDismiss = {
+                                    billScan = null
+                                    savedBill?.let { openedBill = it }
+                                    savedBill = null
+                                },
+                                onBillSaved = { savedBill = it.encode() },
+                            )
+                        }
+                    }
+                    if (personalBills) {
+                        Box(Modifier.fillMaxSize()) { PersonalBillsScreen(onBack = { personalBills = false }) }
+                    }
+                    openedBill?.let(BillRef::decode)?.let { ref -> key(ref) { BillClaimSheet(ref, onDismiss = { openedBill = null }) } }
                     buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
                     export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }

@@ -71,6 +71,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
 import com.mwbm.clearlist.core.network.ScanBalanceText
 import kotlinx.coroutines.launch
@@ -101,6 +102,20 @@ public fun interface ReceiptReview {
 }
 
 /**
+ * The bill editor the scanner hands a read bill to (iOS `BillEditorView(mode: .new(draft, list:), aiFallbackMessage:)` in the
+ * scanner's review step, holiday plan M7): drawn in the scanner's sheet; [done] closes the scanner once the bill is saved or
+ * dropped.
+ */
+public fun interface BillReview {
+    @Composable
+    public fun Content(
+        draft: BillDraft,
+        aiFallbackMessage: String?,
+        done: () -> Unit,
+    )
+}
+
+/**
  * The receipt scanner (iOS `ReceiptScannerView` in a sheet): for a scan started from a list, [targetListId] names it
  * (check-off ticks that list's items). Its view models, the review's too, live as long as this showing does. A receipt
  * read goes to [review], where it's saved; with none the scanner closes there, and nothing is saved. [onDismiss] runs
@@ -112,6 +127,9 @@ public fun ReceiptScanner(
     onDismiss: () -> Unit,
     targetListId: UUID? = null,
     review: ReceiptReview? = ReviewReceipt,
+    /** What the camera is for ([ScanPurpose.BILL]: a restaurant bill to split, read into [billReview]'s editor). */
+    purpose: ScanPurpose = ScanPurpose.GROCERIES,
+    billReview: BillReview? = null,
 ) {
     val showing = rememberSaveable { UUID.randomUUID().toString() }
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "The receipt scanner needs a ViewModelStoreOwner" }
@@ -124,7 +142,7 @@ public fun ReceiptScanner(
     DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
     // The review's view model is made in the same showing.
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        ReceiptScannerSheet(viewModel, targetListId, review) {
+        ReceiptScannerSheet(viewModel, targetListId, review, purpose, billReview) {
             stores.clear(showing)
             onDismiss()
         }
@@ -137,9 +155,12 @@ public fun ReceiptScannerSheet(
     viewModel: ReceiptScannerViewModel,
     targetListId: UUID?,
     review: ReceiptReview?,
+    purpose: ScanPurpose = ScanPurpose.GROCERIES,
+    billReview: BillReview? = null,
     onDismiss: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    remember(viewModel, purpose) { viewModel.purpose = purpose }
     val activity = LocalActivity.current
     DisposableEffect(viewModel) {
         viewModel.shown()
@@ -163,9 +184,10 @@ public fun ReceiptScannerSheet(
                 importFiles = { files.launch(arrayOf("image/*", "application/pdf")) },
                 tryAnotherPhoto = viewModel::tryAnotherPhoto,
                 enterManually = viewModel::enterManually,
+                enterBillManually = viewModel::enterBillManually,
             )
         }
-    ReceiptScannerSheet(state, actions, cameraAvailable, targetListId, review, onDismiss)
+    ReceiptScannerFrame(state, actions, cameraAvailable, targetListId, review, purpose, billReview, onDismiss)
     camera?.let { access ->
         ReceiptCameraScreen(
             access = access,
@@ -188,6 +210,7 @@ internal class ReceiptScannerActions(
     val importFiles: () -> Unit = {},
     val tryAnotherPhoto: () -> Unit = {},
     val enterManually: () -> Unit = {},
+    val enterBillManually: () -> Unit = {},
 )
 
 /**
@@ -204,6 +227,22 @@ internal fun ReceiptScannerSheet(
     review: ReceiptReview?,
     onDismiss: () -> Unit,
 ) {
+    ReceiptScannerFrame(state, actions, cameraAvailable, targetListId, review, ScanPurpose.GROCERIES, null, onDismiss)
+}
+
+/** [ReceiptScannerSheet] for a [purpose]: a bill's sources, words and review ([billReview]) as well as a receipt's. */
+@Composable
+internal fun ReceiptScannerFrame(
+    state: ReceiptScannerState,
+    actions: ReceiptScannerActions,
+    cameraAvailable: Boolean,
+    targetListId: UUID?,
+    review: ReceiptReview?,
+    purpose: ScanPurpose,
+    billReview: BillReview?,
+    onDismiss: () -> Unit,
+) {
+    val isBill = purpose == ScanPurpose.BILL
     val reviewing = state.phase == ScanPhase.REVIEW
     // A swipe must not throw away a reviewed receipt, or close mid-save (iOS `interactiveDismissDisabled` on the
     // review); Cancel still leaves.
@@ -222,7 +261,7 @@ internal fun ReceiptScannerSheet(
     }
     // With no review screen a read receipt closes the scanner (a frame on, so a sheet that has only just appeared has
     // begun to slide in, and its slide away isn't cut short by it).
-    if (reviewing && review == null) {
+    if (reviewing && (if (isBill) billReview else review) == null) {
         LaunchedEffect(Unit) {
             withFrameNanos {}
             close()
@@ -233,7 +272,7 @@ internal fun ReceiptScannerSheet(
         Column(Modifier.fillMaxSize()) {
             if (!reviewing) {
                 SheetBar(
-                    stringResource(R.string.scanner_title),
+                    stringResource(if (isBill) R.string.scanner_bill_title else R.string.scanner_title),
                     SHEET_BAR_HEIGHT,
                     SHEET_BAR_CENTRE,
                     sheetBarTitle(),
@@ -250,12 +289,16 @@ internal fun ReceiptScannerSheet(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.phase) {
-                    ScanPhase.PICK_SOURCE -> PickSource(state, actions, cameraAvailable)
-                    ScanPhase.PROCESSING -> Processing(state)
-                    ScanPhase.NO_ITEMS -> NoItems(state, actions)
+                    ScanPhase.PICK_SOURCE -> PickSource(state, actions, cameraAvailable, isBill)
+                    ScanPhase.PROCESSING -> Processing(state, isBill)
+                    ScanPhase.NO_ITEMS -> NoItems(state, actions, isBill)
                     ScanPhase.REVIEW ->
-                        state.parsed?.let { parsed ->
-                            review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage), close)
+                        if (isBill) {
+                            state.billDraft?.let { draft -> billReview?.Content(draft, state.aiFallbackMessage, close) }
+                        } else {
+                            state.parsed?.let { parsed ->
+                                review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage), close)
+                            }
                         }
                 }
             }
@@ -290,16 +333,20 @@ private fun PickSource(
     state: ReceiptScannerState,
     actions: ReceiptScannerActions,
     cameraAvailable: Boolean,
+    isBill: Boolean = false,
 ) {
     ImageSourcePicker(
-        title = stringResource(R.string.scanner_add_receipt),
-        message = stringResource(R.string.scanner_add_receipt_message),
+        title = stringResource(if (isBill) R.string.scanner_add_bill else R.string.scanner_add_receipt),
+        message = stringResource(if (isBill) R.string.scanner_add_bill_message else R.string.scanner_add_receipt_message),
         accent = ScannerAccent,
         cameraTitle = stringResource(R.string.scanner_scan_paper),
         libraryTitle = stringResource(R.string.scanner_upload_photo),
         onCamera = actions.scanPaperReceipt.takeIf { cameraAvailable },
         onLibrary = actions.uploadPhoto,
         onFiles = actions.importFiles,
+        manualTitle = if (isBill) stringResource(R.string.scanner_enter_bill_manually) else null,
+        manualTag = "scanner-bill-manual",
+        onManual = if (isBill) actions.enterBillManually else null,
     ) {
         // iOS `safeAreaInset(edge: .bottom)`: the line sits on the foot, the rest centred above it.
         state.allowance?.let { balance ->
@@ -324,19 +371,34 @@ private fun PickSource(
  * spinner with "Reading receipt…"; and, when the AI read failed, why, while the device reads it.
  */
 @Composable
-private fun Processing(state: ReceiptScannerState) {
+private fun Processing(
+    state: ReceiptScannerState,
+    isBill: Boolean = false,
+) {
     CentredColumn {
         state.photo?.let { photo -> PhotoPreview(photo) }
         if (state.usingAi) {
             Box(Modifier.size(56.dp).background(ScannerAccent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
                 Symbol("sparkles", 24f, ScannerAccent)
             }
-            BasicText(stringResource(R.string.scanner_analysing), style = appText(17f, SystemLabel.primary(), FontWeight.Medium))
-            BasicText(stringResource(R.string.scanner_claude_reading), style = appText(14f, SystemLabel.secondary()))
+            BasicText(
+                stringResource(if (isBill) R.string.scanner_reading_bill else R.string.scanner_analysing),
+                style = appText(17f, SystemLabel.primary(), FontWeight.Medium),
+            )
+            BasicText(
+                stringResource(if (isBill) R.string.scanner_finding_lines else R.string.scanner_claude_reading),
+                style = appText(14f, SystemLabel.secondary()),
+            )
         } else {
             CircularProgressIndicator(Modifier.size(28.dp), color = SystemLabel.secondary(), strokeWidth = 3.dp)
-            BasicText(stringResource(R.string.scanner_reading), style = appText(17f, SystemLabel.secondary()))
-            BasicText(stringResource(R.string.scanner_extracting), style = appText(14f, SystemLabel.tertiary()))
+            BasicText(
+                stringResource(if (isBill) R.string.scanner_reading_bill_ocr else R.string.scanner_reading),
+                style = appText(17f, SystemLabel.secondary()),
+            )
+            BasicText(
+                stringResource(if (isBill) R.string.scanner_extracting_lines else R.string.scanner_extracting),
+                style = appText(14f, SystemLabel.tertiary()),
+            )
         }
         state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp)) }
     }
@@ -369,17 +431,18 @@ private fun PhotoPreview(photo: Bitmap) {
 private fun NoItems(
     state: ReceiptScannerState,
     actions: ReceiptScannerActions,
+    isBill: Boolean = false,
 ) {
     CentredColumn {
         Symbol("doc.text.magnifyingglass", 56f, SystemLabel.secondary())
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(
-                stringResource(R.string.scanner_no_items),
+                stringResource(if (isBill) R.string.scanner_no_lines else R.string.scanner_no_items),
                 Modifier.semantics { heading() },
                 style = appText(22f, SystemLabel.primary(), FontWeight.Bold),
             )
             BasicText(
-                stringResource(R.string.scanner_no_items_message),
+                stringResource(if (isBill) R.string.scanner_no_lines_message else R.string.scanner_no_items_message),
                 style = appText(15f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
             )
         }
@@ -398,9 +461,20 @@ private fun NoItems(
             Box(
                 Modifier
                     .heightIn(min = 44.dp)
-                    .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = actions.enterManually),
+                    .testTag(if (isBill) "scanner-bill-manual" else "scanner-items-manual")
+                    .clickable(
+                        interactionSource = null,
+                        indication = ripple(),
+                        role = Role.Button,
+                        onClick = if (isBill) actions.enterBillManually else actions.enterManually,
+                    ),
                 contentAlignment = Alignment.Center,
-            ) { BasicText(stringResource(R.string.scanner_enter_manually), style = appText(15f, ScannerAccent, FontWeight.Medium)) }
+            ) {
+                BasicText(
+                    stringResource(if (isBill) R.string.scanner_enter_bill_manually else R.string.scanner_enter_manually),
+                    style = appText(15f, ScannerAccent, FontWeight.Medium),
+                )
+            }
         }
     }
 }
@@ -418,7 +492,7 @@ private fun CentredColumn(content: @Composable ColumnScope.() -> Unit) {
 
 /** The AI read failed and the device read the receipt instead (iOS `ReceiptAIFallbackBanner`). */
 @Composable
-internal fun AiFallbackBanner(
+public fun AiFallbackBanner(
     message: String,
     modifier: Modifier = Modifier,
 ) {

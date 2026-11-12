@@ -319,4 +319,24 @@
     <string name="look_title">Icon &amp; Colour</string>
     <string name="look_icon">Icon</string>
     <string name="look_colour">Colour</string>
+
+
+
+
+
+
+
+    <!-- Bills (holiday plan M7): the More menu and the pick banner. -->
+    <!-- ViewsListDetailView.swift:1208 -->
+    <string name="menu_scan_bill">Scan Bill</string>
+    <!-- ViewsListDetailView.swift:1214 -->
+    <string name="menu_bills">Bills (%1$d)</string>
+    <!-- UtilitiesBillText.swift:264 -->
+    <string name="bill_pick_banner_at">Pick what you had at %1$s</string>
+    <!-- UtilitiesBillText.swift:263 -->
+    <string name="bill_pick_banner">Pick what you had</string>
+    <!-- ViewsListDetailView.swift:1333 -->
+    <string name="bill_pick">Pick</string>
+    <!-- ViewsListDetailView.swift:1351 -->
+    <string name="bill_pick_dismiss">Dismiss</string>
 </resources>

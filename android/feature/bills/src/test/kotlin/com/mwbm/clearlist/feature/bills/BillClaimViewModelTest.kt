@@ -1,0 +1,303 @@
+package com.mwbm.clearlist.feature.bills
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.BillStore
+import com.mwbm.clearlist.core.data.BillSyncError
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+/** Someone who only claims: the bill's participant is theirs, and they manage nothing (a shared list's member). */
+private class ClaimerStore(
+    private val inner: BillStore,
+) : BillStore by inner {
+    override suspend fun canManage(bill: BillSnapshot): Boolean = false
+
+    override suspend fun canClaim(
+        participant: UUID,
+        bill: BillSnapshot,
+    ): Boolean = bill.isOpen && participant == inner.myParticipantId(bill)
+}
+
+/**
+ * The claim screen's view model (holiday plan M7 §5.5, §8.3; iOS `BillClaimView`'s actions): a tap cycles up to the next whole
+ * unit then back to none, Claim Part and the adjust actions step by whole units, Share Among and Split the Rest Evenly are the
+ * managers', a closed bill only reads, and a refusal arrives as a toast.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class BillClaimViewModelTest {
+    private lateinit var room: BillRoom
+
+    @After
+    fun tearDown() {
+        if (::room.isInitialized) room.close()
+        Dispatchers.resetMain()
+    }
+
+    private class Screen(
+        val vm: BillClaimViewModel,
+        val bill: BillSnapshot,
+        val env: FakeBillEnvironment,
+        val scope: TestScope,
+    ) {
+        val state get() = vm.state.value
+        val current get() = checkNotNull(state.bill)
+        val pasta get() = bill.lines[0].id
+        val wine get() = bill.lines[1].id
+        val me get() = bill.participants[0].id
+        val sam get() = bill.participants[1].id
+
+        fun parts(
+            who: UUID,
+            line: UUID,
+        ): Long = current.parts(who, line)
+
+        fun settle() = scope.runCurrent()
+    }
+
+    private suspend fun TestScope.screen(wrap: (BillStore) -> BillStore = { it }): Screen {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        room = BillRoom(StandardTestDispatcher(testScheduler))
+        val bill = room.makeBill()
+        val store = wrap(room.store)
+        val env = FakeBillEnvironment(store)
+        val vm = BillClaimViewModel(BillRef(bill.id, null, false), env)
+        runCurrent()
+        return Screen(vm, bill, env, this)
+    }
+
+    @Test
+    fun `a tap claims one more up to the next whole unit then none`() =
+        runTest {
+            val s = screen()
+            s.vm.tap(s.pasta)
+            s.settle()
+            assertEquals(UNIT, s.parts(s.me, s.pasta))
+            s.vm.tap(s.pasta)
+            s.settle()
+            assertEquals("a tap at all of it unclaims", 0L, s.parts(s.me, s.pasta))
+            // Two units: 1, 2, none.
+            val seen = mutableListOf<Long>()
+            repeat(3) {
+                s.vm.tap(s.wine)
+                s.settle()
+                seen += s.parts(s.me, s.wine)
+            }
+            assertEquals(listOf(UNIT, 2 * UNIT, 0L), seen)
+        }
+
+    @Test
+    fun `claim part takes a half a third or a quarter`() =
+        runTest {
+            val s = screen()
+            s.vm.claimPart(s.pasta, 2)
+            s.settle()
+            assertEquals(UNIT / 2, s.parts(s.me, s.pasta))
+            s.vm.claimPart(s.pasta, 3)
+            s.settle()
+            assertEquals(UNIT / 3, s.parts(s.me, s.pasta))
+            s.vm.claimPart(s.pasta, 4)
+            s.settle()
+            assertEquals(UNIT / 4, s.parts(s.me, s.pasta))
+        }
+
+    @Test
+    fun `increment and decrement step by whole units and never cycle`() =
+        runTest {
+            val s = screen()
+            s.vm.claimPart(s.wine, 2)
+            s.settle()
+            s.vm.increment(s.wine)
+            s.settle()
+            assertEquals("half goes up to one", UNIT, s.parts(s.me, s.wine))
+            s.vm.increment(s.wine)
+            s.vm.increment(s.wine)
+            s.settle()
+            assertEquals("at all of it, increment stays", 2 * UNIT, s.parts(s.me, s.wine))
+            s.vm.decrement(s.wine)
+            s.settle()
+            assertEquals(UNIT, s.parts(s.me, s.wine))
+            s.vm.decrement(s.wine)
+            s.vm.decrement(s.wine)
+            s.settle()
+            assertEquals(0L, s.parts(s.me, s.wine))
+        }
+
+    @Test
+    fun `claim all takes what the others have not and unclaim gives it back`() =
+        runTest {
+            val s = screen()
+            s.vm.setClaimingFor(s.sam)
+            s.vm.claimPart(s.wine, 2)
+            s.settle()
+            s.vm.setClaimingFor(null)
+            s.vm.claimAll(s.wine)
+            s.settle()
+            assertEquals(2 * UNIT - UNIT / 2, s.parts(s.me, s.wine))
+            assertEquals(UNIT / 2, s.parts(s.sam, s.wine))
+            s.vm.unclaim(s.wine)
+            s.settle()
+            assertEquals(0L, s.parts(s.me, s.wine))
+        }
+
+    @Test
+    fun `a manager claims for the person chosen`() =
+        runTest {
+            val s = screen()
+            assertTrue(s.state.manages)
+            s.vm.setClaimingFor(s.sam)
+            s.settle()
+            assertEquals(s.sam, s.state.target)
+            s.vm.tap(s.pasta)
+            s.settle()
+            assertEquals(UNIT, s.parts(s.sam, s.pasta))
+            assertEquals(0L, s.parts(s.me, s.pasta))
+        }
+
+    @Test
+    fun `a non manager claims for themselves whoever is chosen`() =
+        runTest {
+            val s = screen { ClaimerStore(it) }
+            assertTrue(!s.state.manages)
+            s.vm.setClaimingFor(s.sam)
+            s.settle()
+            assertEquals("the choice is ignored", s.me, s.state.target)
+            s.vm.tap(s.pasta)
+            s.settle()
+            assertEquals(UNIT, s.parts(s.me, s.pasta))
+            assertEquals(0L, s.parts(s.sam, s.pasta))
+        }
+
+    @Test
+    fun `share among splits a line evenly between the people chosen`() =
+        runTest {
+            val s = screen()
+            s.vm.shareAmong(s.wine, listOf(s.me, s.sam))
+            s.settle()
+            assertEquals(UNIT, s.parts(s.me, s.wine))
+            assertEquals(UNIT, s.parts(s.sam, s.wine))
+            assertNull("no refusal", s.state.toast)
+        }
+
+    @Test
+    fun `split the rest evenly shares what is unclaimed and running it again changes nothing`() =
+        runTest {
+            val s = screen()
+            s.vm.tap(s.pasta)
+            s.settle()
+            s.vm.splitTheRestEvenly()
+            s.settle()
+            val result = checkNotNull(s.current.result)
+            assertEquals("everything is claimed", 0L, result.unclaimed.total)
+            val before = s.current.claims.sortedBy { it.lineId.toString() + it.participantId }
+            s.vm.splitTheRestEvenly()
+            s.settle()
+            assertEquals(before, s.current.claims.sortedBy { it.lineId.toString() + it.participantId })
+        }
+
+    @Test
+    fun `a closed bill is read only and says so`() =
+        runTest {
+            val s = screen()
+            s.vm.close()
+            s.settle()
+            assertTrue(!s.current.isOpen)
+            s.vm.tap(s.pasta)
+            s.settle()
+            assertEquals(0L, s.parts(s.me, s.pasta))
+            assertEquals("This bill is closed.", s.state.toast)
+            s.vm.reopen()
+            s.settle()
+            s.vm.tap(s.pasta)
+            s.settle()
+            assertEquals(UNIT, s.parts(s.me, s.pasta))
+        }
+
+    @Test
+    fun `a toast goes after three and a half seconds`() =
+        runTest {
+            val s = screen()
+            s.vm.show("Hello")
+            s.settle()
+            assertEquals("Hello", s.state.toast)
+            testScheduler.advanceTimeBy(3_400)
+            s.settle()
+            assertEquals("Hello", s.state.toast)
+            testScheduler.advanceTimeBy(200)
+            s.settle()
+            assertNull(s.state.toast)
+        }
+
+    @Test
+    fun `a refusal of this bills list is shown once and cleared`() =
+        runTest {
+            val s = screen()
+            val list = UUID.randomUUID()
+            val env = FakeBillEnvironment(room.store)
+            val vm = BillClaimViewModel(BillRef(s.bill.id, list, false), env)
+            runCurrent()
+            val error = BillSyncError(list, s.bill.id, "You can't change this bill.")
+            env.refused.value = error
+            runCurrent()
+            assertEquals("You can't change this bill.", vm.state.value.toast)
+            assertEquals(listOf(error), env.cleared)
+            // A sheet over the screen explains its own refusals: the toast waits.
+            vm.setSheetsOpen(true)
+            val second = BillSyncError(list, null, "Someone already claimed the rest of Wine.")
+            env.refused.value = second
+            runCurrent()
+            assertEquals(listOf(error), env.cleared)
+            vm.setSheetsOpen(false)
+            runCurrent()
+            assertEquals(listOf(error, second), env.cleared)
+            // Another list's refusal isn't ours.
+            env.refused.value = BillSyncError(UUID.randomUUID(), null, "elsewhere")
+            runCurrent()
+            assertEquals(2, env.cleared.size)
+        }
+
+    @Test
+    fun `delete removes the bill`() =
+        runTest {
+            val s = screen()
+            s.vm.deleteBill()
+            s.settle()
+            assertNull(s.state.bill)
+            assertNull(room.store.bill(s.bill.id))
+        }
+
+    @Test
+    fun `removing a line unclaims it and edit line changes only what was edited`() =
+        runTest {
+            val s = screen()
+            s.vm.tap(s.wine)
+            s.settle()
+            val wine = s.current.line(s.wine)!!
+            s.vm.saveLine(wine, wine.copy(totalMinor = 3200, unitPriceMinor = null))
+            s.settle()
+            assertEquals(3200L, s.current.line(s.wine)!!.totalMinor)
+            s.vm.removeLine(s.wine)
+            s.settle()
+            assertNull(s.current.line(s.wine))
+            assertTrue(s.current.claims.none { it.lineId == s.wine })
+            // The sheet that read it and the bill it names: a vanished line is a toast, not a crash.
+            s.vm.saveLine(wine, wine.copy(name = "Red"))
+            s.settle()
+            assertEquals("“Wine” was removed by someone else, so your change to it was skipped.", s.state.toast)
+        }
+}

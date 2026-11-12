@@ -45,6 +45,12 @@ public class BillScanner(
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
+    /** Whether a scan goes to the AI first: signed in (iOS `usingClaudeVision = SupabaseManager.shared.isAuthenticated`). */
+    public val usesAi: Boolean get() = auth.isAuthenticated
+
+    /** An empty draft in the device's currency, for "Enter Bill Manually" (iOS `BillDraft(currency: CurrencyFormat.currencyCode)`). */
+    public fun emptyDraft(): BillDraft = BillDraft(currency = currency())
+
     /**
      * Reads [photo] as a bill (iOS `scan(image:)`, :90-117): signed in, through parse-receipt's bill mode (recording the
      * allowance it reports), then on-device OCR when that fails; signed out, OCR only.

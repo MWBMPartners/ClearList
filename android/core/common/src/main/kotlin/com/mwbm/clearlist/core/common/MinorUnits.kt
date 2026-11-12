@@ -41,12 +41,25 @@ public object MinorUnits {
      * The separators are [DecimalFormatSymbols]' (the JDK's and ART's CLDR data); [MinorUnitsTest] pins en-GB, de-DE and
      * fr-FR on both.
      */
-    @Suppress("ReturnCount")
     public fun parse(
         text: String,
         code: String,
         locale: Locale = Locale.getDefault(),
-    ): Long? {
+    ): Long? = parseChecked(text, code, locale)?.minor
+
+    /** An amount read by [parseChecked]: [minor], and whether what was typed was past [ServerBounds.BILL_MAX_MINOR]. */
+    public data class Checked(
+        val minor: Long,
+        val clamped: Boolean,
+    )
+
+    /** [parse], and whether the amount typed was past the bound and so was clamped to it (iOS `parseChecked`, UtilitiesBillMath.swift:521-562). */
+    @Suppress("ReturnCount")
+    public fun parseChecked(
+        text: String,
+        code: String,
+        locale: Locale = Locale.getDefault(),
+    ): Checked? {
         val input = SwiftText.trimmed(text)
         val symbols = DecimalFormatSymbols.getInstance(locale)
         val decimal = symbols.decimalSeparator
@@ -75,14 +88,14 @@ public object MinorUnits {
         var minor = 0L
         for (digit in digits.trimStart('0') + fraction.take(places)) {
             minor = minor * 10 + (digit - '0')
-            if (minor > ServerBounds.BILL_MAX_MINOR) return ServerBounds.BILL_MAX_MINOR
+            if (minor > ServerBounds.BILL_MAX_MINOR) return Checked(ServerBounds.BILL_MAX_MINOR, true)
         }
         repeat(maxOf(0, places - fraction.length)) {
             minor *= 10
-            if (minor > ServerBounds.BILL_MAX_MINOR) return ServerBounds.BILL_MAX_MINOR
+            if (minor > ServerBounds.BILL_MAX_MINOR) return Checked(ServerBounds.BILL_MAX_MINOR, true)
         }
         if (fraction.length > places && fraction[places] >= '5') minor += 1
-        return minOf(minor, ServerBounds.BILL_MAX_MINOR)
+        return Checked(minOf(minor, ServerBounds.BILL_MAX_MINOR), minor > ServerBounds.BILL_MAX_MINOR)
     }
 
     private val SPACES = setOf(' ', ' ', ' ')

@@ -141,6 +141,7 @@ class RightToLeftComponentsTest {
         val mirrored = ClearlistIcons.symbols.filter { context.getDrawable(ClearlistIcons.forSymbol(it)!!)!!.isAutoMirrored }.toSet()
         assertEquals(
             setOf(
+                "chevron.forward",
                 "chevron.right",
                 "chevron.left",
                 "chevron.right.circle",

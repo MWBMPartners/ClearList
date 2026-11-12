@@ -25,7 +25,7 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
     fun `receipts come newest first under this month's total, and search and sort them`() =
         runTest {
             database()
-            val vm = viewModel { ReceiptsViewModel(store, settings, clock()) }
+            val vm = viewModel { ReceiptsViewModel(store, settings, clock(), PersonalBillCount { kotlinx.coroutines.flow.flowOf(0) }) }
             val state = vm.state.value
             assertTrue(state.loaded)
             assertFalse(state.isEmpty)
@@ -57,10 +57,22 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
         }
 
     @Test
+    fun `the bills row follows the count of personal bills`() =
+        runTest {
+            database()
+            val count = kotlinx.coroutines.flow.MutableStateFlow(0)
+            val vm = viewModel { ReceiptsViewModel(store, settings, clock(), PersonalBillCount { count }) }
+            assertEquals(0, vm.state.value.billCount)
+            count.value = 2
+            runCurrent()
+            assertEquals(2, vm.state.value.billCount)
+        }
+
+    @Test
     fun `without receipts the screen is empty`() =
         runTest {
             database(emptyList())
-            val vm = viewModel { ReceiptsViewModel(store, settings, clock()) }
+            val vm = viewModel { ReceiptsViewModel(store, settings, clock(), PersonalBillCount { kotlinx.coroutines.flow.flowOf(0) }) }
             assertTrue(vm.state.value.isEmpty)
             assertNull(vm.state.value.month.average)
         }
@@ -106,7 +118,7 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
         runTest {
             database()
             val vm = viewModel { ReceiptDetailViewModel(AnalyticsSamples.superstore.id, store, nutrition(clock()), settings) }
-            val list = viewModel { ReceiptsViewModel(store, settings, clock()) }
+            val list = viewModel { ReceiptsViewModel(store, settings, clock(), PersonalBillCount { kotlinx.coroutines.flow.flowOf(0) }) }
             assertFalse(vm.state.value.isGone)
             vm.delete()
             runCurrent()

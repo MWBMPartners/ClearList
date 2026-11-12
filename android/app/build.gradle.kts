@@ -237,6 +237,7 @@ dependencies {
     implementation(project(":feature:analytics"))
     // The receipt scanner, opened from Analytics and Receipts.
     implementation(project(":feature:receipts"))
+    implementation(project(":feature:bills"))
     // The sign-in screen the app opens on, and its sheet.
     implementation(project(":feature:auth"))
     // The name prompt before a join.

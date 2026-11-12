@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.AisleMemoryStore
@@ -35,6 +36,7 @@ import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
+import com.mwbm.clearlist.core.featureslogic.BillText
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.EventForm
@@ -56,6 +58,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.UserCustomItem
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
+import com.mwbm.clearlist.core.featureslogic.billToPick
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -78,6 +81,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -87,6 +91,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -95,6 +100,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -380,6 +386,7 @@ public class ListDetailViewModel
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
         speech: SpeechRecognition,
+        private val billsSource: ListBillsSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -1428,6 +1435,71 @@ public class ListDetailViewModel
             return true
         }
 
+        // Bills (holiday plan M7, iOS ViewsListDetailView.swift:1296-1376)
+
+        /** More's Scan Bill and Bills (n), and the pick banner's bill. */
+        public val bills: StateFlow<ListBills> =
+            list
+                .map { stored -> stored?.list?.let { Triple(it.id, it.isSharedRemotely, it) } }
+                .distinctUntilChanged { old, new ->
+                    old?.first == new?.first &&
+                        old?.second == new?.second &&
+                        old?.third?.isTemplate == new?.third?.isTemplate &&
+                        old?.third?.isSharedViewer == new?.third?.isSharedViewer
+                }.flatMapLatest { target ->
+                    if (target == null) {
+                        flowOf(ListBills())
+                    } else {
+                        val (id, shared, current) = target
+                        combine(
+                            billsSource.bills(id, shared),
+                            billsSource.canCreate(id, shared),
+                            billsSource.dismissed,
+                        ) { bills, canCreate, dismissed ->
+                            ListBills(
+                                count = bills.size,
+                                offersScan = canCreate && !current.isSharedViewer && !current.isTemplate,
+                                pick =
+                                    if (shared) {
+                                        BillText.billToPick(bills, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }
+                                    } else {
+                                        null
+                                    },
+                            )
+                        }
+                    }
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, ListBills())
+
+        /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */
+        public fun dismissBillPick(bill: UUID) {
+            viewModelScope.launch { billsSource.dismiss(bill) }
+        }
+
+        private val requestedBills = Channel<UUID>(Channel.BUFFERED)
+
+        /** A notification tap's bill to open once this list's bills have loaded (iOS `openRequestedBill`, :1360-1375); each arrives once. */
+        public val requestedBill: Flow<UUID> = requestedBills.receiveAsFlow()
+
+        init {
+            viewModelScope.launch {
+                billsSource.openBillId.collectLatest { text ->
+                    val id = Ids.parse(text) ?: return@collectLatest
+                    val current = list.filterNotNull().first().list ?: return@collectLatest
+                    if (!current.isSharedRemotely) return@collectLatest
+                    repeat(REQUESTED_BILL_POLLS) {
+                        billsSource.sharedBill(id)?.let { bill ->
+                            if (bill.listId != current.id) return@collectLatest
+                            billsSource.clearOpenBill()
+                            requestedBills.send(id)
+                            return@collectLatest
+                        }
+                        delay(REQUESTED_BILL_POLL_MILLIS)
+                    }
+                    if (billsSource.sharedBill(id) == null) billsSource.clearOpenBill()
+                }
+            }
+        }
+
         // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:351-354)
 
         /** The hint shows while AI & Automation is on and it hasn't been dismissed (`clearlist.ai.hint.listdetail.dismissed`). */
@@ -1544,6 +1616,10 @@ public class ListDetailViewModel
 
             /** How long "Added N items" stays (iOS `voiceConfirmationTask`'s 2 s). */
             const val VOICE_ADDED_MILLIS = 2_000L
+
+            /** A notification's bill is waited for 20 s: 40 looks, half a second apart (iOS `openRequestedBill`). */
+            const val REQUESTED_BILL_POLLS = 40
+            const val REQUESTED_BILL_POLL_MILLIS = 500L
         }
     }
 

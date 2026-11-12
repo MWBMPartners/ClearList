@@ -137,4 +137,32 @@
     <string name="ocr_no_text">No Text Found</string>
     <string name="ocr_no_text_message">Couldn\'t find any text in that photo.\nTry a clearer image with better lighting.</string>
     <string name="ocr_try_again">Try Again</string>
+
+
+
+
+
+
+
+    <!-- Bills (holiday plan M7): the scanner for a bill. -->
+    <!-- ViewsReceiptScannerView.swift:89 -->
+    <string name="scanner_bill_title">Scan Bill</string>
+    <!-- ViewsReceiptScannerView.swift:125 -->
+    <string name="scanner_add_bill">Add Bill</string>
+    <!-- ViewsReceiptScannerView.swift:128 -->
+    <string name="scanner_add_bill_message">Photograph the bill, or upload a photo or screenshot of it.</string>
+    <!-- ViewsReceiptScannerView.swift:132 -->
+    <string name="scanner_enter_bill_manually">Enter Bill Manually</string>
+    <!-- ViewsReceiptScannerView.swift:233 -->
+    <string name="scanner_reading_bill">Reading your bill…</string>
+    <!-- ViewsReceiptScannerView.swift:236 -->
+    <string name="scanner_finding_lines">Finding lines, service and tip</string>
+    <!-- ViewsReceiptScannerView.swift:242 -->
+    <string name="scanner_reading_bill_ocr">Reading bill…</string>
+    <!-- ViewsReceiptScannerView.swift:245 -->
+    <string name="scanner_extracting_lines">Extracting lines and prices</string>
+    <!-- ViewsReceiptScannerView.swift:272 -->
+    <string name="scanner_no_lines">No Lines Found</string>
+    <!-- ViewsReceiptScannerView.swift:274 -->
+    <string name="scanner_no_lines_message">We couldn\'t read any lines on this bill. Try a sharper photo, or enter it by hand.</string>
 </resources>
