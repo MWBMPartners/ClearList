@@ -239,6 +239,13 @@ DO $$ DECLARE fn text; BEGIN
 END $$;
 
 -- ── Guards (server-owned columns, shapes, limits) ───────────────────────────
+--
+-- Every guard stamps updated_at with clock_timestamp(), not now(). A BEFORE ROW
+-- trigger fires with the row already locked, so a later writer of the same row
+-- stamps after the earlier one committed: per row, the stamps follow commit
+-- order. now() is the transaction's start, so two overlapping writes could
+-- commit in the opposite order to their stamps, and the apps order rows by
+-- this stamp (SYNC_SPEC §12, the M7 iOS sync fix).
 
 -- Who created it, when it closed and whether it was announced are the
 -- server's. A closed bill changes only by being reopened or deleted, and the
@@ -253,7 +260,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_uid uuid := auth.uid();
 BEGIN
-  NEW.updated_at := now();
+  NEW.updated_at := clock_timestamp();
   IF v_uid IS NOT NULL THEN NEW.last_modified_by := v_uid; END IF;
   IF TG_OP = 'INSERT' THEN
     IF v_uid IS NOT NULL THEN NEW.created_by := v_uid; END IF;
@@ -326,7 +333,7 @@ DECLARE
   v_count integer;
   v_claimed bigint;
 BEGIN
-  NEW.updated_at := now();
+  NEW.updated_at := clock_timestamp();
   IF auth.uid() IS NOT NULL THEN NEW.last_modified_by := auth.uid(); END IF;
   IF TG_OP = 'UPDATE' THEN
     NEW.id := OLD.id; NEW.bill_id := OLD.bill_id; NEW.created_at := OLD.created_at;
@@ -395,7 +402,7 @@ DECLARE
   v_claim record;
   v_others bigint;
 BEGIN
-  NEW.updated_at := now();
+  NEW.updated_at := clock_timestamp();
   IF auth.uid() IS NOT NULL THEN NEW.last_modified_by := auth.uid(); END IF;
   IF TG_OP = 'UPDATE' THEN
     NEW.id := OLD.id; NEW.bill_id := OLD.bill_id; NEW.list_id := OLD.list_id; NEW.created_at := OLD.created_at;
@@ -492,7 +499,7 @@ DECLARE
   v_bill record;
   v_others bigint;
 BEGIN
-  NEW.updated_at := now();
+  NEW.updated_at := clock_timestamp();
   IF auth.uid() IS NOT NULL THEN NEW.last_modified_by := auth.uid(); END IF;
   IF TG_OP = 'UPDATE' THEN
     NEW.line_id := OLD.line_id; NEW.participant_id := OLD.participant_id; NEW.created_at := OLD.created_at;
@@ -547,7 +554,7 @@ $$;
 CREATE FUNCTION public.bill_settlements_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  NEW.updated_at := now();
+  NEW.updated_at := clock_timestamp();
   IF auth.uid() IS NOT NULL THEN NEW.last_modified_by := auth.uid(); END IF;
   IF TG_OP = 'UPDATE' THEN
     IF auth.uid() IS NOT NULL AND pg_trigger_depth() = 1 THEN

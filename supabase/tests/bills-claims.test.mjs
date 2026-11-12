@@ -523,3 +523,28 @@ test("bills are too large past 1,000,000,000 or 300 lines or 50 people", async (
     assert.deepEqual(await f.as(editor, "UPDATE bills SET bill_date='2026-11-07' WHERE id=$1 RETURNING bill_date::text AS d", [id(730)]), [{ d: "2026-11-07" }]);
   } finally { await f.db.close(); }
 });
+
+test("every guard stamps updated_at with clock_timestamp(), so a row's stamps follow commit order", async () => {
+  const f = await billFixture();
+  try {
+    // now() is the transaction's start; a stamp taken under the row lock is later than it. The CTE sleeps 10 ms
+    // before the row is written (PGlite's clock has millisecond steps), so with now() these would be equal.
+    const later = "updated_at >= now() + interval '5 milliseconds' AS later";
+    const nap = "EXISTS (SELECT 1 FROM nap)";
+    assert.deepEqual(await f.as(owner, `WITH nap AS (SELECT pg_sleep(0.01)) UPDATE bills SET merchant='Dishoom Covent Garden'
+      WHERE id=$1 AND ${nap} RETURNING ${later}`, [B]), [{ later: true }]);
+    assert.deepEqual(await f.as(owner, `WITH nap AS (SELECT pg_sleep(0.01)) UPDATE bill_lines SET name='Peroni 330ml'
+      WHERE id=$1 AND ${nap} RETURNING ${later}`, [peroni]), [{ later: true }]);
+    assert.deepEqual(await f.as(editor, `WITH nap AS (SELECT pg_sleep(0.01)) INSERT INTO bill_claims(line_id,participant_id,parts)
+      SELECT $1::uuid,$2::uuid,$3::int FROM nap ON CONFLICT (line_id,participant_id) DO UPDATE SET parts=EXCLUDED.parts RETURNING ${later}`,
+      [peroni, pE, U]), [{ later: true }]);
+    // All five guards, by their source (the settlements and places guards too).
+    const guards = (await f.db.query(`SELECT proname, prosrc FROM pg_proc WHERE pronamespace='public'::regnamespace
+      AND proname IN ('bills_guard','bill_lines_guard','bill_participants_guard','bill_claims_guard','bill_settlements_guard') ORDER BY proname`)).rows;
+    assert.equal(guards.length, 5);
+    for (const g of guards) {
+      assert.match(g.prosrc, /NEW\.updated_at := clock_timestamp\(\);/, g.proname);
+      assert.doesNotMatch(g.prosrc, /NEW\.updated_at := now\(\)/, g.proname);
+    }
+  } finally { await f.db.close(); }
+});
