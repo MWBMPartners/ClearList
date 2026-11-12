@@ -1,6 +1,9 @@
 /** Reads a page's title, picture, price and icon candidates (docs/plans/designs/M1-links.md §3.4). Pure. */
 
 import { normalizeLink } from "./address.ts";
+import { decimalToMinor, exponent, knownCurrency, NO_MINOR_UNIT } from "../_shared/money.ts";
+
+export { exponent };
 
 export interface Price { amountMinor: number; currency: string }
 export interface PagePreview { title?: string; imageURL?: string; price?: Price; iconCandidates: string[] }
@@ -39,23 +42,6 @@ export function decodeEntities(text: string): string {
 const clean = (text: string): string => decodeEntities(text).replace(/\s+/g, " ").trim();
 
 // ── Money ────────────────────────────────────────────────────────────────
-const NO_MINOR_UNIT = new Set("XAG XAU XBA XBB XBC XBD XDR XPD XPT XSU XTS XUA XXX".split(" "));
-const EXPONENTS: Record<string, number> = {};
-for (const c of "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" ")) EXPONENTS[c] = 0;
-for (const c of "BHD IQD JOD KWD LYD OMR TND".split(" ")) EXPONENTS[c] = 3;
-for (const c of "CLF UYW".split(" ")) EXPONENTS[c] = 4;
-
-/** ISO 4217 minor-unit exponent (not CLDR's digits). */
-export function exponent(currency: string): number {
-  return Object.hasOwn(EXPONENTS, currency) ? EXPONENTS[currency] : 2;
-}
-
-let supported: Set<string> | null = null;
-function knownCurrency(code: string): boolean {
-  supported ??= new Set((Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf("currency"));
-  return supported.has(code);
-}
-
 /** Decimal digits "int.frac" for a price string, or null. */
 function decimalText(value: string): string | null {
   let s = value.replace(/\s+/g, "").replace(/^[^0-9]+/, "").replace(/[^0-9]+$/, "");
@@ -86,10 +72,7 @@ export function minorUnits(value: unknown, currency: unknown): Price | null {
     return null;
   }
   if (text === null) return null;
-  const [whole, fraction = ""] = text.split(".");
-  const e = exponent(code);
-  let amount = BigInt(whole + fraction.slice(0, e).padEnd(e, "0"));
-  if (fraction.length > e && fraction[e] >= "5") amount += 1n;
+  const amount = decimalToMinor(text, exponent(code));
   if (amount < 1n || amount > MAX_MINOR) return null;
   return { amountMinor: Number(amount), currency: code };
 }

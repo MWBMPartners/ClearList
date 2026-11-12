@@ -16,10 +16,13 @@
  *   { "listId": "<uuid>", "kind": "collected" }
  *   { "listId": "<uuid>", "kind": "shopping" }
  *   { "listId": "<uuid>", "kind": "given" | "noted", "itemIds": ["<uuid>", …] }
+ *   { "listId": "<uuid>", "kind": "bill", "billId": "<uuid>" }
+ *       "Sam scanned a receipt at Dishoom — pick what you had" / "Sam added a bill …"; once per bill,
+ *       from its creator to the other member participants (clearlist_prepare_bill_notification)
  *
  * RESPONSES
  *   200 { "sent": <alerts delivered> }   (0 when there was nothing new)
- *   400 invalid body · 401 JWT · 403 not an owner/editor of the list
+ *   400 invalid body · 401 JWT · 403 not an owner/editor of the list (bill: not the bill's creator)
  *   429 { "retryAfter": <seconds> }      (a batch went out too recently)
  *   503 { "code": "push_unconfigured" }   (neither APNS_* nor FCM_* secrets set)
  *

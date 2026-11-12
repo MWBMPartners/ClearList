@@ -1,6 +1,6 @@
 import { BodyError, readJson } from "../_shared/http.ts";
 
-export interface RequestBody { imageBase64?: string; ocrText?: string }
+export interface RequestBody { imageBase64?: string; ocrText?: string; mode?: "bill"; currencyHint?: string }
 export interface ReceiptItem {
   name: string; normalizedName: string; quantity: number;
   unitPrice: number; totalPrice: number; confidence: number;
@@ -42,6 +42,9 @@ export async function readRequestBody(req: Request): Promise<RequestBody> {
 
 export function validateRequestBody(body: unknown): RequestBody {
   if (!object(body)) throw new RequestValidationError(400, "Expected a JSON object");
+  // Absent means grocery. Anything but "bill" (null included) is refused before any reservation.
+  const billMode = Object.hasOwn(body, "mode");
+  if (billMode && body.mode !== "bill") throw new RequestValidationError(422, "Unsupported mode");
   for (const key of ["imageBase64", "ocrText"]) {
     if (body[key] !== undefined && typeof body[key] !== "string") {
       throw new RequestValidationError(422, `${key} must be a string`);
@@ -57,7 +60,9 @@ export function validateRequestBody(body: unknown): RequestBody {
   if (imageBase64 && (!imageBase64.startsWith("/9j/") || imageBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64))) {
     throw new RequestValidationError(422, "Receipt photo must be a base64-encoded JPEG.");
   }
-  return { imageBase64, ocrText };
+  if (!billMode) return { imageBase64, ocrText };
+  const hint = typeof body.currencyHint === "string" && /^[A-Z]{3}$/.test(body.currencyHint) ? body.currencyHint : undefined;
+  return { mode: "bill", imageBase64, ocrText, ...(hint ? { currencyHint: hint } : {}) };
 }
 
 function stringField(value: unknown, name: string, max: number): string {

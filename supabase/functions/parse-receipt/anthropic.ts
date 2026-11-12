@@ -5,11 +5,11 @@ export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 export const MODEL = "claude-sonnet-5-5";
 // Thinking counts toward max_tokens even when its text is not returned; a
 // 300-item receipt fits with room to spare at low effort.
-const MAX_TOKENS = 8_000;
-const ANTHROPIC_TIMEOUT_MS = 75_000; // under the client's 90 s request timeout
+export const MAX_TOKENS = 8_000;
+export const ANTHROPIC_TIMEOUT_MS = 75_000; // under the client's 90 s request timeout
 // Server-side fallback (`fallbacks: "default"`, Claude API only): a declined
 // request is re-run on Anthropic's recommended fallback model in the same call.
-const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 const RECEIPT_PARSING_PROMPT = `You are a receipt parser. Look at the receipt image (or OCR text if no image) and extract all purchased items with their prices.
 
@@ -53,7 +53,7 @@ Output this exact JSON structure:
 // Structured outputs (`output_config.format`): the reply is guaranteed to be
 // JSON of this shape, so a malformed reply cannot waste a paid attempt. Numeric
 // and length bounds are not expressible here; validation.ts still enforces them.
-const nullable = (type: Record<string, unknown>) => ({ anyOf: [type, { type: "null" }] });
+export const nullable = (type: Record<string, unknown>) => ({ anyOf: [type, { type: "null" }] });
 export const RECEIPT_SCHEMA = {
   type: "object",
   properties: {

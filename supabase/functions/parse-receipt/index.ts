@@ -15,11 +15,17 @@
  *   { "imageBase64": "<base64 JPEG>", "ocrText": "optional OCR text" }
  *   or { "ocrText": "TESCO\n26/03/2026\nGreek Yogurt 500g  £1.50\n..." }
  *
+ *   or { "mode": "bill", "imageBase64": "…" | "ocrText": "…", "currencyHint": "GBP" }  (restaurant bill to split)
+ *       any other "mode" is 422 "Unsupported mode"; the bill takes one of the same 4 scans, refunded on failure.
+ *
  * RESPONSE 200
  *   { "receipt": { ... },
  *     "scansUsedToday": <AI scans this month>, "scansRemaining": 3,
  *     "freeScansRemaining": 3, "freeScansPerMonth": 4,
  *     "resetsAt": "2026-11-01T00:00:00Z" }
+ *   bill mode: { "bill": { merchant, date, currency, currencyFromReceipt, lines: [{ name, quantity,
+ *     unitPriceMinor, totalMinor }], subtotalMinor, serviceMinor, tipMinor, taxMinor, taxIncludedMinor,
+ *     discountMinor, totalMinor }, "freeScansRemaining", "freeScansPerMonth", "resetsAt" }
  *
  * ERRORS
  *   401 missing or invalid JWT

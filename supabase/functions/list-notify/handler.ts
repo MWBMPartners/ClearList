@@ -1,10 +1,11 @@
 import { error, json, postHandler } from "../_shared/http.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device, type PushResult } from "./apns.ts";
+import { cleanText, graphemes } from "../_shared/notice-text.ts";
 import { fcmAccessToken, isDeadFcmToken, sendFcm, type FcmConfig } from "./fcm.ts";
 
-export type Kind = "collected" | "given" | "shopping" | "noted";
-const KINDS: readonly string[] = ["collected", "given", "shopping", "noted"];
+export type Kind = "collected" | "given" | "shopping" | "noted" | "bill";
+const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill"];
 
 /** Which push service reaches a device: APNs (iPhone) or FCM (Android). */
 export type Platform = "apns" | "fcm";
@@ -31,7 +32,9 @@ export interface Batch {
 
 /** clearlist_prepare_list_notification result (see 20261018120000_shared_list_push). */
 export type Prepared =
-  | { status: "send"; actor: string; list: { name: string; emoji: string; type: string }; batches: Batch[] }
+  | { status: "send"; actor: string; list: { name: string; emoji: string; type: string }; batches: Batch[];
+      /** Kind "bill" only (clearlist_prepare_bill_notification). */
+      bill?: { id: string; merchant: string | null; source: "scan" | "manual" } }
   | { status: "nothing" }
   | { status: "forbidden" }
   | { status: "wait"; retry_after: number };
@@ -41,6 +44,8 @@ export type Prepared =
 export interface NotifyStore {
   user(jwt: string): Promise<{ id: string } | null>;
   prepare(listID: string, actorID: string, kind: Kind, itemIDs: string[]): Promise<Prepared>;
+  /** Kind "bill": once per bill, from its creator to the other member participants. */
+  prepareBill(listID: string, billID: string, actorID: string): Promise<Prepared>;
   forget(tokens: string[]): Promise<void>;
 }
 
@@ -77,8 +82,12 @@ function prepared(value: unknown): Prepared {
       }),
     };
   });
+  const rawBill = p.bill as Record<string, unknown> | null | undefined;
+  const bill = rawBill && typeof rawBill.id === "string" && (rawBill.source === "scan" || rawBill.source === "manual")
+    ? { id: rawBill.id.toLowerCase(), merchant: typeof rawBill.merchant === "string" ? rawBill.merchant : null, source: rawBill.source as "scan" | "manual" }
+    : undefined;
   return {
-    status: "send", actor: p.actor, batches,
+    status: "send", actor: p.actor, batches, ...(bill ? { bill } : {}),
     list: { name: list.name, emoji: typeof list.emoji === "string" ? list.emoji : "", type: typeof list.type === "string" ? list.type : "" },
   };
 }
@@ -91,6 +100,15 @@ export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
         { p_list: listID, p_actor: actorID, p_kind: kind, p_items: itemIDs });
       if (error) throw new Error("Notification batch failed");
       return prepared(data);
+    },
+    async prepareBill(listID, billID, actorID) {
+      const { data, error } = await client.rpc("clearlist_prepare_bill_notification",
+        { p_list: listID, p_bill: billID, p_actor: actorID });
+      if (error) throw new Error("Notification batch failed");
+      const result = prepared(data);
+      // The database must answer for the bill that was asked about.
+      if (result.status === "send" && result.bill?.id !== billID) throw new Error("Invalid notification batch");
+      return result;
     },
     async forget(tokens) {
       const { error } = await client.rpc("clearlist_forget_push_devices", { p_tokens: tokens });
@@ -112,8 +130,22 @@ export function itemPhrase(count: number, names: string[]): string {
   return shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }
 
+/** A merchant as it appears in an alert: controls and bidi/zero-width marks removed, whitespace collapsed, at most 40 graphemes. */
+export function noticeMerchant(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = cleanText(raw);
+  if (!text) return null;
+  const parts = graphemes(text);
+  return parts.length > 40 ? `${parts.slice(0, 39).join("").trim()}\u2026` : text;
+}
+
 export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>, batch: Batch): { title: string; body: string } {
   const title = `${send.list.emoji} ${send.list.name}`.trim();
+  if (kind === "bill") {
+    const merchant = noticeMerchant(send.bill?.merchant);
+    const what = send.bill?.source === "manual" ? "added a bill" : "scanned a receipt";
+    return { title, body: `${send.actor} ${what}${merchant ? ` at ${merchant}` : ""} \u2014 pick what you had` };
+  }
   const items = itemPhrase(batch.count, batch.names);
   if (kind === "shopping") return { title, body: `${send.actor} is at the shop. Add anything you need now.` };
   if (kind === "given") return { title, body: `${send.actor} gave you ${items}` };
@@ -128,17 +160,21 @@ export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>,
 
 // ── Handler ─────────────────────────────────────────────────────────────────
 
-function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[] } | null {
+function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]; billID?: string } | null {
   const b = (raw !== null && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (typeof b.listId !== "string" || !UUID.test(b.listId) || typeof b.kind !== "string" || !KINDS.includes(b.kind)) return null;
   const kind = b.kind as Kind;
   const itemIDs = b.itemIds ?? [];
+  if (kind === "bill") {
+    if (typeof b.billId !== "string" || !UUID.test(b.billId) || !Array.isArray(itemIDs) || itemIDs.length > 0) return null;
+    return { listID: b.listId.toLowerCase(), kind, itemIDs: [], billID: b.billId.toLowerCase() };
+  }
   if (!Array.isArray(itemIDs) || itemIDs.length > 500 || !itemIDs.every(id => typeof id === "string" && UUID.test(id))) return null;
   if ((kind === "given" || kind === "noted") && itemIDs.length === 0) return null;
   return { listID: b.listId.toLowerCase(), kind, itemIDs: itemIDs.map(id => (id as string).toLowerCase()) };
 }
 
-/** POST { listId, kind: "collected" | "shopping" | "given" | "noted", itemIds? } as the acting member. */
+/** POST { listId, kind: "collected" | "shopping" | "given" | "noted", itemIds? } or { listId, kind: "bill", billId } as the acting member. */
 export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetcher: typeof fetch = fetch) {
   return postHandler(async req => {
     const user = await authenticate(req, jwt => store.user(jwt));
@@ -151,12 +187,16 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
 
     let batch: Prepared;
     try {
-      batch = await store.prepare(body.listID, user.id, body.kind, body.itemIDs);
+      batch = body.billID
+        ? await store.prepareBill(body.listID, body.billID, user.id)
+        : await store.prepare(body.listID, user.id, body.kind, body.itemIDs);
     } catch {
       console.error("Notification batch failed");
       return error(500, "Could not prepare notifications");
     }
-    if (batch.status === "forbidden") return error(403, "Not a member who can edit this list");
+    if (batch.status === "forbidden") {
+      return error(403, body.billID ? "Not allowed to announce this bill" : "Not a member who can edit this list");
+    }
     if (batch.status === "wait") return json({ error: "Too soon", retryAfter: batch.retry_after }, 429);
     if (batch.status === "nothing") return json({ sent: 0 });
 
@@ -175,10 +215,12 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
       : null;
     const results = await Promise.all(sends.flatMap(({ device, alert }): Promise<[Platform, PushResult]>[] => {
       if (device.platform === "apns") {
-        const payload = { aps: { alert, sound: "default", "thread-id": body.listID }, listID: body.listID };
+        const payload = { aps: { alert, sound: "default", "thread-id": body.listID }, listID: body.listID,
+          ...(body.billID ? { billID: body.billID } : {}) };
         return apns ? [sendPush(fetcher, apns.config, apns.jwt, device, payload).then(r => ["apns", r])] : [];
       }
-      return fcm ? [sendFcm(fetcher, fcm.config, fcm.token, device.token, alert, body.listID).then(r => ["fcm", r])] : [];
+      return fcm ? [sendFcm(fetcher, fcm.config, fcm.token, device.token, alert, body.listID,
+        body.billID ? { listID: body.listID, billID: body.billID } : undefined).then(r => ["fcm", r])] : [];
     }));
     const dead = ([platform, r]: [Platform, PushResult]) => platform === "apns" ? isDeadToken(r) : isDeadFcmToken(r);
     const forgotten = results.filter(dead).map(([, r]) => r.token);

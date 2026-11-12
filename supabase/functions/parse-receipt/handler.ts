@@ -1,6 +1,7 @@
 import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedReceipt, type RequestBody } from "./validation.ts";
 import { ANTHROPIC_URL, MODEL, readReply, receiptRequest, type ProviderReply } from "./anthropic.ts";
 import { error as jsonError, json, postHandler } from "../_shared/http.ts";
+import { scanBill } from "./bill-scan.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
@@ -123,7 +124,9 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
     }
     if (!q.allowed) return denied(q);
 
-    return await scan(store, user.id, q, body, config.anthropicKey, fetcher);
+    return body.mode === "bill"
+      ? await scanBill(store, user.id, q, body, config.anthropicKey, fetcher)
+      : await scan(store, user.id, q, body, config.anthropicKey, fetcher);
   });
 }
 
