@@ -41,6 +41,7 @@ function harness({ identities = [{ provider: "google", identity_data: { sub: "go
     async signOut() { events.push("sessions"); },
     async removeStorage() { events.push("storage"); },
     async handOverSharedItems() { events.push("handover"); },
+    async releaseBills() { events.push("release"); },
     async deleteUser(id) { assert.equal(id, userID); events.push("delete"); for (const row of rows.values()) row.user_id = null; },
   };
   const calls = [];
@@ -77,7 +78,7 @@ test("Google (Android) proof: verified against Google's keys, no Apple call, the
   const result = await h.post(proof);
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { deleted: true });
-  assert.deepEqual(h.events, ["user", "remember", "sessions", "storage", "handover", "delete", "finish"]);
+  assert.deepEqual(h.events, ["user", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
   assert.equal(h.calls.some(url => url.includes("apple.com")), false);
   const before = h.events.length;
   assert.equal((await h.post(proof)).status, 200);
@@ -121,7 +122,7 @@ test("Apple on Android: a Services ID proof is accepted and revoked as that clie
   const h = harness({ identities: [{ provider: "apple", identity_data: { sub: "apple-subject" } }] });
   const result = await h.post({ authorizationCode: "android-code", identityToken: await apple(), nonce });
   assert.equal(result.status, 200);
-  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "delete", "finish"]);
+  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
   // Without a configured Services ID the same proof is refused before any Apple call.
   const strict = harness({ identities: [{ provider: "apple", identity_data: { sub: "apple-subject" } }],
                            handlerConfig: { ...config, servicesID: "" } });

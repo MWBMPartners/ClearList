@@ -32,7 +32,9 @@ test("guarded bootstrap restores snapshot, exact history, auth trigger, publicat
     const history = (await db.query("SELECT version,name,statements FROM supabase_migrations.schema_migrations ORDER BY version")).rows;
     for (const row of expectedHistory) assert.deepEqual(history.find(h => h.version === row.version), row);
     assert.ok(history.length >= expectedHistory.length + 3);
-    assert.equal((await db.query("SELECT count(*)::int AS count FROM pg_publication_tables WHERE pubname='supabase_realtime'")).rows[0].count, 4);
+    // The recovered four (grocery_lists, list_items, list_shares, list_activity), plus the five bill
+    // tables 20261107160000 adds (bills, bill_lines, bill_participants, bill_claims, bill_settlements).
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM pg_publication_tables WHERE pubname='supabase_realtime'")).rows[0].count, 9);
     // The recovered snapshot still has the legacy schema; the pending drop removes it.
     assert.ok(history.some(h => h.version === DROP_UNUSED_SCHEMA));
     for (const name of [...droppedTables, ...droppedViews]) assert.equal((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);

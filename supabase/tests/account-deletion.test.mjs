@@ -27,6 +27,7 @@ async function harness(options = {}) {
   let failStorage = options.failStorage;
   let failFinish = options.failFinish;
   let failHandover = options.failHandover;
+  let failRelease = options.failRelease;
   let authenticated = !options.unauthenticated;
   const userID = "00000000-0000-4000-8000-000000000001";
   const store = {
@@ -37,6 +38,7 @@ async function harness(options = {}) {
     async signOut() { events.push("sessions"); },
     async removeStorage(id) { assert.equal(id, userID); events.push("storage"); if (failStorage) { failStorage = false; throw new Error("storage unavailable"); } },
     async handOverSharedItems(id) { assert.equal(id, userID); events.push("handover"); if (failHandover) { failHandover = false; throw new Error("database unavailable"); } },
+    async releaseBills(id) { assert.equal(id, userID); events.push("release"); if (failRelease) { failRelease = false; throw new Error("database unavailable"); } },
     async deleteUser(id) { assert.equal(id, userID); events.push("delete"); for (const row of rows.values()) row.user_id = null; },
   };
   const counts = { keys: 0 };
@@ -71,7 +73,7 @@ test("fresh Apple proof revokes provider and sessions before storage/auth deleti
   const result = await h.handler(h.request({ userId: "victim-ignored" }));
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { deleted: true });
-  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "delete", "finish"]);
+  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
   // Both Apple tokens verify against one memoized JWKS fetch (G-13).
   assert.equal(h.counts.keys, 1);
   const before = h.events.length;
@@ -106,7 +108,14 @@ test("failed revocation leaves data intact; failed cleanup resumes without reusi
   assert.equal((await handover.handler(handover.request())).status, 500);
   assert.equal(handover.events.includes("delete"), false);
   assert.equal((await handover.handler(handover.request())).status, 200);
-  assert.deepEqual(handover.events.slice(-3), ["handover", "delete", "finish"]);
+  assert.deepEqual(handover.events.slice(-4), ["handover", "release", "delete", "finish"]);
+  // Nor are places on others' bills: a failed release stops before Auth deletion too, and the retry resumes.
+  const release = await harness({ failRelease: true });
+  assert.equal((await release.handler(release.request())).status, 500);
+  assert.equal(release.events.includes("delete"), false);
+  assert.equal((await release.handler(release.request())).status, 200);
+  assert.deepEqual(release.events.slice(-4), ["handover", "release", "delete", "finish"]);
+  assert.deepEqual(release.events.filter(e => e === "release" || e === "delete"), ["release", "release", "delete"]);
 });
 
 test("lost completion checkpoint after auth cascade is safely recognized on retry", async () => {
@@ -192,20 +201,23 @@ test("delete-account store: the ledger calls, and their errors propagate", async
   await store.remember("proof", user.id);
   await store.finish("proof");
   await store.handOverSharedItems(user.id);
+  await store.releaseBills(user.id);
   assert.deepEqual(ok.calls, [
     ["clearlist_find_deletion_request", { p_hash: "proof" }],
     ["upsert clearlist_account_deletions", { request_hash: "proof", user_id: user.id, phase: "apple_revoked" }, { onConflict: "request_hash", ignoreDuplicates: true }],
     ["update clearlist_account_deletions", { phase: "complete", user_id: null }, "request_hash", "proof"],
     ["clearlist_handover_shared_items", { p_user: user.id }],
+    ["clearlist_release_bills", { p_user: user.id }],
   ]);
   assert.equal(await supabaseDeletionStore(fakeClient({ clearlist_find_deletion_request: { data: [], error: null } }).client).find("proof"), null);
 
   const broken = failure(500);
   const failing = supabaseDeletionStore(fakeClient({
     clearlist_find_deletion_request: broken, "upsert clearlist_account_deletions": broken,
-    "update clearlist_account_deletions": broken, clearlist_handover_shared_items: broken,
+    "update clearlist_account_deletions": broken, clearlist_handover_shared_items: broken, clearlist_release_bills: broken,
   }).client);
-  for (const call of [() => failing.find("proof"), () => failing.remember("proof", user.id), () => failing.finish("proof"), () => failing.handOverSharedItems(user.id)]) {
+  for (const call of [() => failing.find("proof"), () => failing.remember("proof", user.id), () => failing.finish("proof"), () => failing.handOverSharedItems(user.id),
+    () => failing.releaseBills(user.id)]) {
     await assert.rejects(call(), error => error === broken.error);
   }
 });
@@ -296,6 +308,7 @@ test("delete-account store: storage goes in batches per bucket, any failure thro
   assert.deepEqual(await response.json(), { error: "Your photos are still being removed. Please try again to finish deletion.", retryWithFreshAppleAuthorization: false });
   assert.equal(retry.names().includes("deleteUser"), false);
   assert.equal(retry.names().includes("clearlist_handover_shared_items"), false);
+  assert.equal(retry.names().includes("clearlist_release_bills"), false);
 });
 
 // Trips (20261107150000): what delete-account's SQL steps do to a shared tree,

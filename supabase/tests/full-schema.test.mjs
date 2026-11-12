@@ -672,8 +672,130 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     await asUser(owner);
     assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 10);
     assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
+    // Shared bills (20261107160000), as the apps write them: the owner and the editor run them, the viewer joins and claims.
+    const bill = id(50), viewerPlace = id(51), editorPlace = id(52), peroni = id(53), claim = `INSERT INTO bill_claims(line_id,participant_id,parts) VALUES ($1,$2,$3)
+      ON CONFLICT (line_id,participant_id) DO UPDATE SET line_id=EXCLUDED.line_id, participant_id=EXCLUDED.participant_id, parts=EXCLUDED.parts`;
+    await asUser(editor);
+    await db.query(`INSERT INTO bills(id,list_id,source,mode,currency,service_minor,service_split,tip_minor,tip_split,tax_minor,tax_split,discount_minor,discount_split,status,merchant)
+      VALUES ($1,$2,'scan','one_paid','GBP',206,'pro_rata',0,'pro_rata',0,'pro_rata',0,'equal','open','Dishoom') ON CONFLICT (id) DO NOTHING`, [bill, list]);
+    await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$2,$3,0) ON CONFLICT (id) DO NOTHING", [editorPlace, bill, editor]);
+    await db.query("INSERT INTO bill_lines(id,bill_id,name,quantity,unit_price_minor,total_minor,position) VALUES ($1,$2,'Peroni',3,550,1650,0) ON CONFLICT (id) DO NOTHING", [peroni, bill]);
+    assert.deepEqual((await db.query("UPDATE bills SET payer_participant_id=$1 WHERE id=$2 RETURNING id", [editorPlace, bill])).rows, [{ id: bill }]);
+    await asUser(viewer);
+    await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$2,$3,1) ON CONFLICT (id) DO NOTHING", [viewerPlace, bill, viewer]);
+    await db.query(claim, [peroni, viewerPlace, 2 * 720720]);
+    assert.deepEqual((await db.query("SELECT parts FROM bill_claims WHERE list_id=$1 AND parts > 0", [list])).rows, [{ parts: 1441440 }]);
+    await assert.rejects(db.query("INSERT INTO bills(id,list_id,currency) VALUES ($1,$2,'GBP')", [id(54), list]), e => e.code === "42501");
+    await db.query("INSERT INTO bill_settlements(id,list_id,bill_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,$5,1100,'GBP')",
+      [id(55), list, bill, viewer, editor]);
+    assert.deepEqual((await db.query("UPDATE bill_settlements SET settled_at='2026-11-07T21:00:00Z' WHERE id=$1 RETURNING amount_minor", [id(55)])).rows, [{ amount_minor: 1100 }]);
+    await asUser(owner);
+    await db.query(claim, [peroni, editorPlace, 720720]);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM bill_participants WHERE list_id=$1 AND deleted_at IS NULL", [list])).rows[0].n, 2);
+    await assert.rejects(db.query(claim, [peroni, viewerPlace, 2 * 720720 + 1]), e => e.code === "23514");
+    assert.deepEqual((await db.query("SELECT from_user_id, settled_at IS NOT NULL AS settled FROM bill_settlements WHERE list_id=$1", [list])).rows,
+      [{ from_user_id: viewer, settled: true }]);
+    // list-notify and delete-account's service-role RPCs.
+    await asUser(null, "service_role");
+    const announced = (await db.query("SELECT clearlist_prepare_bill_notification($1,$2,$3) AS r", [list, bill, editor])).rows[0].r;
+    assert.deepEqual([announced.status, announced.bill], ["send", { id: bill, merchant: "Dishoom", source: "scan" }]);
+    await assert.rejects(db.query("SELECT clearlist_release_bills($1)", [viewer]), /No authorized pending deletion/);
     await admin();
   } finally { await db.close(); }
+});
+
+test("deleting an account leaves former places on others' bills, keeps every split, and takes the bills of their own lists", async () => {
+  const U = 720720;
+  // Every participant's line amounts, as the rounding-free part of the split
+  // (claims and lines unchanged means BillMath gives everyone the same totals).
+  const split = db => db.query(`SELECT p.id, sum(l.total_minor * c.parts / (l.quantity::bigint * ${U}))::int AS items, string_agg(c.line_id || '=' || c.parts, ',' ORDER BY c.line_id) AS claims
+    FROM bill_participants p JOIN bill_claims c ON c.participant_id = p.id JOIN bill_lines l ON l.id = c.line_id
+    WHERE p.deleted_at IS NULL GROUP BY p.id ORDER BY p.id`).then(r => r.rows);
+  // Everyone else's places, as members see them (the release only clears who last edited them).
+  const placesSql = "SELECT id, bill_id, list_id, user_id, kind, name, position, created_at, deleted_at FROM bill_participants WHERE id = ANY($1) ORDER BY id";
+  for (const path of ["release RPC", "foreign keys only"]) {
+    const { db, asUser, admin } = await fixture();
+    try {
+      await db.exec(`UPDATE clearlist_profiles SET display_name='Eddie' WHERE id='${editor}';
+        UPDATE clearlist_profiles SET display_name='Vera' WHERE id='${viewer}';`);
+      const bill = id(50), places = { owner: id(51), editor: id(52), viewer: id(53), guest: id(54) }, peroni = id(55), pasta = id(56);
+      const editorList = id(60), editorBill = id(61), onEditorsBill = id(62);
+      const run = async (uid, sql, params = []) => { await asUser(uid); try { return (await db.query(sql, params)).rows; } finally { await admin(); } };
+      // Eddie runs a bill on Olive's list: Olive, Vera and the guest Gus are on it, and Eddie paid.
+      await run(editor, "INSERT INTO bills(id,list_id,currency,merchant) VALUES ($1,$2,'GBP','Dishoom')", [bill, list]);
+      await run(editor, `INSERT INTO bill_participants(id,bill_id,user_id,name) VALUES ($1,$5,$6,NULL),($2,$5,$7,NULL),($3,$5,$8,NULL),($4,$5,NULL,'Gus')`,
+        [places.owner, places.editor, places.viewer, places.guest, bill, owner, editor, viewer]);
+      await run(editor, "INSERT INTO bill_lines(id,bill_id,name,quantity,total_minor) VALUES ($1,$3,'Peroni',3,1650),($2,$3,'Pasta',1,1200)", [peroni, pasta, bill]);
+      await run(editor, "UPDATE bills SET payer_participant_id=$1 WHERE id=$2", [places.editor, bill]);
+      await run(editor, "INSERT INTO bill_claims(line_id,participant_id,parts) VALUES ($1,$2,$4),($3,$2,$4),($1,$5,$4)", [peroni, places.editor, pasta, U, places.guest]);
+      await run(viewer, "INSERT INTO bill_claims(line_id,participant_id,parts) VALUES ($1,$2,$3)", [peroni, places.viewer, U]);
+      // He'd claimed the wine before taking it off the bill: a removed line's claim, which the release must still get past.
+      await run(editor, "INSERT INTO bill_lines(id,bill_id,name,total_minor) VALUES ($1,$2,'Wine',2000)", [id(59), bill]);
+      await run(editor, "INSERT INTO bill_claims(line_id,participant_id,parts) VALUES ($1,$2,$3)", [id(59), places.editor, U]);
+      await run(editor, "UPDATE bill_lines SET deleted_at=now() WHERE id=$1", [id(59)]);
+      await run(editor, "UPDATE bills SET status='closed' WHERE id=$1", [bill]);
+      // Vera paid Eddie; Eddie recorded that Gus paid him.
+      await run(viewer, "INSERT INTO bill_settlements(id,list_id,bill_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,$5,550,'GBP')",
+        [id(57), list, bill, viewer, editor]);
+      await run(editor, "INSERT INTO bill_settlements(id,list_id,bill_id,from_guest,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,'Gus',$4,550,'GBP')",
+        [id(58), list, bill, editor]);
+      // Eddie's own list, shared with Vera, with Vera's bill on it.
+      await run(editor, "INSERT INTO grocery_lists(id,user_id,name) VALUES ($1,$2,'Eddie''s')", [editorList, editor]);
+      await run(editor, "INSERT INTO list_shares(list_id,user_id,role) VALUES ($1,$2,'owner')", [editorList, editor]);
+      await db.query("INSERT INTO list_shares(list_id,user_id,role) VALUES ($1,$2,'editor')", [editorList, viewer]);
+      await run(viewer, "INSERT INTO bills(id,list_id,currency) VALUES ($1,$2,'GBP')", [editorBill, editorList]);
+      await run(viewer, "INSERT INTO bill_participants(id,bill_id,user_id) VALUES ($1,$2,$3),($4,$2,$5)", [id(63), editorBill, viewer, onEditorsBill, editor]);
+      const before = await split(db);
+      const others = (await db.query(placesSql, [[places.owner, places.viewer, places.guest]])).rows;
+
+      if (path === "release RPC") {
+        // Clients can't call it, and the service role only for a pending deletion.
+        for (const uid of [editor, owner]) await assert.rejects(run(uid, "SELECT clearlist_release_bills($1)", [editor]), /permission denied/);
+        await asUser(null, "service_role");
+        await assert.rejects(db.query("SELECT clearlist_release_bills($1)", [editor]), e => e.code === "42501" && /No authorized pending deletion/.test(e.message));
+        await admin();
+        await db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES ($1,$2,'apple_revoked')", ["e".repeat(64), editor]);
+        await asUser(null, "service_role");
+        // Two places (Olive's bill and his own list's), retried safely.
+        assert.equal((await db.query("SELECT clearlist_release_bills($1) AS n", [editor])).rows[0].n, 2);
+        assert.equal((await db.query("SELECT clearlist_release_bills($1) AS n", [editor])).rows[0].n, 0);
+        await admin();
+        // Nothing in any bill table names him any more, before the Auth delete.
+        for (const [table, columns] of [["bills", ["created_by", "closed_by", "last_modified_by"]], ["bill_lines", ["last_modified_by"]],
+          ["bill_participants", ["user_id", "last_modified_by"]], ["bill_claims", ["last_modified_by"]],
+          ["bill_settlements", ["from_user_id", "to_user_id", "created_by", "last_modified_by"]]]) {
+          for (const column of columns) {
+            assert.equal((await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE ${column} = $1`, [editor])).rows[0].n, 0, `${table}.${column}`);
+          }
+        }
+      }
+      await db.query("DELETE FROM auth.users WHERE id=$1", [editor]);
+
+      // His place stays, unnamed, with its claims; it still pays; everyone else's place, claims and amounts are as they were.
+      assert.deepEqual((await db.query("SELECT kind, user_id, name, deleted_at FROM bill_participants WHERE id=$1", [places.editor])).rows,
+        [{ kind: "former", user_id: null, name: null, deleted_at: null }]);
+      assert.deepEqual(await split(db), before.filter(r => r.id !== onEditorsBill));
+      assert.deepEqual((await db.query(placesSql, [[places.owner, places.viewer, places.guest]])).rows, others);
+      assert.deepEqual((await db.query("SELECT status, created_by, closed_by, payer_participant_id FROM bills WHERE id=$1", [bill])).rows,
+        [{ status: "closed", created_by: null, closed_by: null, payer_participant_id: places.editor }]);
+      // His settlements keep the amount without naming him.
+      assert.deepEqual((await db.query("SELECT id, from_user_id, from_guest, to_user_id, amount_minor, created_by FROM bill_settlements ORDER BY id")).rows, [
+        { id: id(57), from_user_id: viewer, from_guest: null, to_user_id: null, amount_minor: 550, created_by: viewer },
+        { id: id(58), from_user_id: null, from_guest: "Gus", to_user_id: null, amount_minor: 550, created_by: null }]);
+      // Vera still reads the bill and sees a former member's place; the line's capacity still counts it.
+      await asUser(viewer);
+      assert.deepEqual((await db.query("SELECT kind, name FROM bill_participants WHERE bill_id=$1 ORDER BY position, id", [bill])).rows.map(r => r.kind).sort(),
+        ["former", "guest", "member", "member"]);
+      await admin();
+      // His own list's bills went with the list.
+      for (const table of ["bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements"]) {
+        assert.equal((await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE list_id=$1`, [editorList])).rows[0].n, 0, `${path} ${table}`);
+      }
+      // Without the RPC only the bare editor ids (last_modified_by, no foreign key) are left; the RPC clears those too.
+      const left = (await db.query("SELECT count(*)::int AS n FROM bill_claims WHERE last_modified_by=$1", [editor])).rows[0].n;
+      assert.equal(left, path === "release RPC" ? 0 : 4, path);
+    } finally { await db.close(); }
+  }
 });
 
 // PostgREST upserts name the conflict target, and ON CONFLICT (cols) needs

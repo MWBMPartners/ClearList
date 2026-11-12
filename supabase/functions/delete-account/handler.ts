@@ -21,6 +21,8 @@ export interface DeletionStore {
   removeStorage(userID: string): Promise<void>;
   /** Hands items the user added to other owners' shared lists to those owners. */
   handOverSharedItems(userID: string): Promise<void>;
+  /** Leaves the user's places on other people's bills as unnamed former members (clearlist_release_bills). */
+  releaseBills(userID: string): Promise<void>;
   deleteUser(userID: string): Promise<void>;
 }
 
@@ -103,6 +105,10 @@ export function supabaseDeletionStore(client: DeletionClient): DeletionStore {
       const { error } = await client.rpc("clearlist_handover_shared_items", { p_user: userID });
       if (error) throw error;
     },
+    async releaseBills(userID) {
+      const { error } = await client.rpc("clearlist_release_bills", { p_user: userID });
+      if (error) throw error;
+    },
     async deleteUser(userID) {
       const { error } = await client.auth.admin.deleteUser(userID, false);
       if (error && error.status !== 404) throw error;
@@ -183,6 +189,9 @@ export function createDeletionHandler(store: DeletionStore, config: DeletionConf
       await store.removeStorage(userID);
       // Before the Auth delete: list_items.user_id cascades from auth.users.
       await store.handOverSharedItems(userID);
+      // Also before the Auth delete: others' bills keep the user's places,
+      // unnamed, so their splits still add up (20261107160000_bills).
+      await store.releaseBills(userID);
       await store.deleteUser(userID);
       await store.finish(digest);
       return json({ deleted: true }, 200);

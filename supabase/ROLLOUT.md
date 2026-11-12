@@ -62,13 +62,13 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-two files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-three files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Thirteen step A files sort after the drop
+file, waits for the legacy-table export. Fourteen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`), so production applies
+`20261107150000`, `20261107160000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -99,7 +99,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last seven (20261027120000 onwards):
+# lists only the last eight (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -122,6 +122,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107140000_list_places_and_weather
 #   20261107140100_apple_call_budget
 #   20261107150000_trips
+#   20261107160000_bills
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -293,6 +294,26 @@ iPhone of the trip's owner gets the stops through iCloud, filed in Archive
 the server has the stop, and deleting one there deletes its sub-stops and
 plans for members too. No Edge function needs redeploying: list-notify calls
 the same function, whose body now reads the root.
+`20261107160000` adds shared-list bills (holiday plan M7): five tables
+(`bills`, `bill_lines`, `bill_participants`, `bill_claims`,
+`bill_settlements`, each with `list_id` for realtime), their access helpers
+and guard triggers, two service-only RPCs (`clearlist_prepare_bill_notification`
+for list-notify's kind `bill`, `clearlist_release_bills` for delete-account),
+and it widens `clearlist_list_notifications_kind_check` to allow `bill`
+(dropped and re-added by that name: Postgres's own name for
+20261018120000's inline CHECK; `bills-schema.test.mjs` pins it). Every bill
+policy asks `clearlist_bill_list_role`, which delegates to M5's
+`clearlist_list_role` (a stop's bills follow the trip's root) and adds that
+the list and its trip are live. If `supabase_realtime` exists, the five
+tables are added to it with no column list. Older apps never read the new
+tables. Deploy it, then `parse-receipt`, `list-notify` and `delete-account`,
+before either app ships bills; until then new apps hide bills on shared lists
+(their availability probe gets `PGRST205`) and scan bills on-device. The new
+`delete-account` calls `clearlist_release_bills`: deployed before this file,
+every account deletion stops before the Auth delete with a retryable 500
+(nothing is removed); an older `delete-account` deployed after it still
+anonymises through the foreign keys. It changes no existing rows, policies
+or grants.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -495,7 +516,10 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # which the currently deployed parse-receipt may still call: until the new
 # version is live, receipt scans fail closed with 500 (no provider call).
 # The new delete-account calls clearlist_handover_shared_items, created by
-# step A. The pre-retirement collab-notify reads shared_lists and writes
+# step A, and clearlist_release_bills (20261107160000): before that file it
+# stops every deletion before the Auth delete (500, retryable, nothing
+# removed). list-notify's kind "bill" calls clearlist_prepare_bill_notification
+# (20261107160000); the other kinds don't need it. The pre-retirement collab-notify reads shared_lists and writes
 # shared_list_activity (dropped by step B; it has no caller); its retired
 # replacement touches no database, so it may also be deployed before step A,
 # and must be live before step B.
@@ -803,6 +827,42 @@ before a launch spike.
   7. With the current App Store build on a second iPhone (same iCloud as the
      owner): stops appear only in Archive with "In a trip", and an older
      Android build as a member sees the trip and its own plans only.
+- Bills (`20261107160000`, `parse-receipt`, `list-notify`, `delete-account`),
+  with four disposable staging accounts (owner, editor, viewer, stranger) on
+  one shared list, over PostgREST with each account's JWT:
+  1. A bill scan (`parse-receipt` `mode: "bill"`) reserves one of the month's
+     scans (`clearlist_scan_balance` drops by one) and a refused or failed
+     scan gives it back.
+  2. The viewer's `POST /rest/v1/bills` answers **403** (`42501`); the
+     editor's answers 201, and `created_by` reads back as the editor whatever
+     was sent. The stranger's `GET /rest/v1/bills?list_id=eq.<list>` is `[]`,
+     and anon's request is refused.
+  3. A claim past a line's quantity (`POST bill_claims?on_conflict=line_id,participant_id`,
+     `Prefer: resolution=merge-duplicates`) answers **400** with `code`
+     `23514` and `message` "Someone already claimed the rest of this line".
+     A stranger's claim, line or settlement naming the list's people answers
+     **403** "Not a member of this list" whatever the bill holds.
+  4. **Two real connections** (PGlite serialises them, so the local tests
+     can't show it): with `psql` sessions A and B as two members (`SET ROLE
+     authenticated` and each one's JWT claims), on a line with one unit left,
+     A runs `BEGIN;` and its claim of the unit; B's claim of the same unit
+     then **waits**; A commits; B is refused with `23514` and the line adds up
+     to its quantity. The same with A changing the line's quantity
+     (`UPDATE bill_lines SET quantity=…`) while B claims: one waits for the
+     other and the result never exceeds the quantity. Then a member re-joining
+     a bill (`deleted_at` back to null on their place) while another claims
+     the last unit: their returned claims are cut to what's left.
+  5. `SELECT tablename FROM pg_publication_tables WHERE pubname='supabase_realtime'`
+     lists the five bill tables, and a member's channel with the five
+     `list_id=eq.<list>` bindings (API_CONTRACT §4.2) is acknowledged and
+     receives another member's claim as one `bill_claims` UPDATE; the
+     stranger's channel receives nothing.
+  6. `list-notify` `{"listId","kind":"bill","billId"}` from the bill's creator
+     alerts the other member participants once ("… scanned a receipt at … —
+     pick what you had"); a second call answers `{"sent":0}`.
+  7. Deleting a disposable member account leaves their place on the bill as a
+     former member (`kind` `former`, no name) with its claims, and the other
+     members' totals don't change.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

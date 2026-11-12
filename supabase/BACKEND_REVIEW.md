@@ -832,3 +832,199 @@ into a group. `20261107150000_trips` (step A) is the whole server side.
   another's name, a stop keeping any layout, the booking CHECK without C1, no
   cost pair, a stop under a deleted one arriving live) each made a test fail,
   and the file was restored (`cmp`).
+
+## 7 November: bills (local only, not deployed)
+
+Holiday plan M7 (`docs/plans/designs/M7-bills.md` §1): scan or type a
+restaurant bill on a shared list and everyone on it picks what they had.
+`20261107160000_bills` (step A) is the whole server side: five tables
+(`bills`, `bill_lines`, `bill_participants`, `bill_claims`,
+`bill_settlements`), seven helpers, five guard triggers, twenty policies, the
+realtime publication, the `bill` notification kind and two service-only RPCs.
+Personal bills never reach the server.
+
+- **Threat model.** This is financial personal data (what each person ate and
+  owes, who paid whom, guests' names) shared among a list's members. The risks:
+  someone off the list reading a bill or learning who is on a list (member
+  probing); a member forging who created, closed or paid a bill, or naming
+  someone else; a member claiming or editing for others; two people taking the
+  same last unit; edits to a settled (closed) bill; amounts that overflow the
+  maths; an account deletion that either leaks the person (their name stays)
+  or breaks everyone else's split (their place vanishes).
+- **The access model** (design §1.4; `bills-rls.test.mjs` runs every cell as
+  the list's owner, the bill's creator, its payer, another editor, a viewer, a
+  stranger, another owner, an account being deleted and anon, each attempt
+  rolled back). Members of the list (viewers included) read every bill row,
+  join an open bill and set their own claims; owners and editors create bills;
+  a bill's managers (its creator, the member whose place pays it, and the
+  list's owner, each only while still on the list) edit it, its lines and its
+  people, claim for anyone (guests included) and close, reopen or delete it. A
+  closed bill is read-only until a manager reopens it; a deleted one has no
+  managers. Clients have SELECT, INSERT and UPDATE only (soft deletes, `parts
+  = 0` to unclaim), anon nothing, and every table has the restrictive
+  active-account policy.
+- **One function maps a list to a role.** Every policy asks one of five
+  caller-only helpers (`clearlist_bill_role`, `_manages_bill`, `_edits_bill`,
+  `_can_join_bill`, `_can_claim`; SECURITY DEFINER, `search_path = ''`, they
+  answer only for `auth.uid()` and give NULL/false for ids that don't exist),
+  and they reach a role only through the internal
+  `clearlist_bill_list_role(list, user)` (service role only, so nobody can ask
+  about anyone else). Its body delegates to M5's `clearlist_list_role` (the
+  conductor's correction: a stop answers with the role on its trip's root, so
+  a trip's members reach its stops' bills with their root role) and adds what
+  that helper leaves to callers: the list, and its trip's root, must be live.
+  `bills-rls.test.mjs` reads the policy and function text back and fails if a
+  policy names a membership table or list helper directly.
+- **Found while building (design fix): the guards were an oracle.** BEFORE
+  triggers run before RLS judges an INSERT, so the design's guards answered a
+  stranger who knows a bill's UUID with its data before RLS refused: a line
+  insert said "The bill is too large to split" or not (a binary search reveals
+  a bill's total), a claim said "Someone already claimed the rest of this line"
+  (reveals how much is claimed), a participant insert "too many people", and a
+  settlement naming someone said whether they're on the list (member probing,
+  the thing the internal helpers exist to stop); each also took a row lock.
+  Each guard's INSERT path now first refuses an end user who can't read the
+  bill (`42501` "Not a member of this list", the same for ids that don't
+  exist) and only then reads it. UPDATE triggers run only on rows RLS already
+  let the caller update. ("the guards' refusals tell someone off the list
+  nothing"; mutations M28, M31.)
+- **Server-owned columns are stamped, whatever is sent.** `bills_guard`:
+  `created_by` (the caller; the INSERT policy's `created_by = auth.uid()` sees
+  the stamped value), `created_at`, `updated_at`, `last_modified_by`,
+  `notified_at` (only the notification RPC sets it), `closed_at`/`closed_by`
+  (stamped when `status` changes), no payer at insert, and `id`, `list_id`,
+  `created_by` fixed on update. `bill_lines_guard`: `list_id` from the bill,
+  `bill_id` fixed. `bill_participants_guard`: `kind`, `list_id`; a member's
+  `name` from their profile (a client can't label someone else) and fixed;
+  `user_id` and `kind` fixed. `bill_claims_guard`: `bill_id`/`list_id` from
+  the line, and the key fixed (an addition: the design let an UPDATE move a
+  claim to another line or person, which other members' apps, keyed by
+  (line, person), would have shown twice until a refresh). The service role
+  (account deletion, the notification) may clear people and set
+  `notified_at`; nobody else.
+- **Money is bounded and exact.** Amounts are `bigint` minor units 0–10⁹, a
+  settlement 1–10⁹, the live lines of a bill at most 10⁹ together and at most
+  300 (the bill row is locked `FOR UPDATE` while they're added up), at most 50
+  live people, quantities 1–999, and claims integer parts (720720 per unit;
+  999 units = 719,999,280 fits `integer`). So the maths' products stay below
+  2⁶³ on every tier (design §2.3). Additions to the design, following M4/M5's
+  CHECKs: `bills_bill_date_range` (1970–9999, so no `infinity`) and
+  `bill_settlements_settled_at_finite`.
+- **The line lock: a line is never over-claimed.** `bill_claims_guard` locks
+  the line row `FOR UPDATE`, then adds up the live places' other claims with
+  a fresh snapshot (the trigger function is volatile), so two people taking
+  the last Peroni queue on the lock and the second is refused (`23514`
+  "Someone already claimed the rest of this line"); a quantity can't drop
+  below what's claimed ("More of this line is claimed than its quantity").
+  Lock order is claims → line, line edits → bill, never the reverse. PGlite
+  serialises connections, so `bills-claims.test.mjs` proves the check (in
+  sequence and within one statement) and reads the guard's body for the lock
+  before the sum; ROLLOUT.md's bills smoke check 4 runs it on two real
+  connections.
+- **Found while building (design fixes): two ways to break that invariant, or
+  the deletion.** (1) Removed places' claims don't count, so others may take
+  those units; the design let the place come back with its old claims and
+  over-claim the line, and nobody could fix it while it was removed. A
+  returning place now keeps, on each live line, only what's still free (its
+  lines locked in id order first), and a removed line can't come back
+  over-claimed. (2) The design re-checked a claim on every update, so
+  `clearlist_release_bills` (which clears `last_modified_by`) would have
+  failed, and stopped the account deletion, for anyone who had claimed a line
+  later taken off the bill. Only a claim that grows is checked now;
+  withdrawing or lowering one always passes. (Mutations M24, M30.)
+- **Closed bills are frozen.** An end user's change to any of the bill's own
+  fields on a closed bill raises "Reopen the bill to change it" (unless it
+  reopens or deletes it), and the line, participant and claim policies require
+  an open bill. The payer can't be removed ("Choose another payer first"),
+  must be a live place of this bill, and that place is locked `FOR SHARE`
+  while it's checked, so a concurrent removal of it waits or wins (an addition
+  to the design).
+- **Settlements** (no UI until M8): two different parties on the list (an
+  account or a guest name), recorded by a party, the list's owner or a manager
+  of the bill; afterwards an end user changes only `settled_at` and
+  `deleted_at`.
+- **Notification** (`clearlist_prepare_bill_notification`, service only):
+  creator-only, once per bill (`notified_at` under the bill's row lock;
+  nothing is recorded while nobody else is on the bill), one bill a minute per
+  person and list, to the other live member places that are active, still on
+  the list and not muting it. As M5's list notification does, mutes are read
+  on a stop's trip root (where memberships live), and the rate-limit row stays
+  the stop's: a deviation from the design's body, which read mutes on the
+  stop and so would have alerted members who muted the trip.
+  `bill-notify.test.mjs` covers it; list-notify's handler is tested in
+  `bill-notify-handler.test.mjs`. The Edge side (parse-receipt's `mode:
+  "bill"`, with the grocery path pinned byte for byte by
+  `receipt-snapshots.mjs`, and list-notify's kind `bill`) came separately
+  (`e4c18791`) with its own tests; this entry covers the database.
+- **Account deletion (GDPR).** `delete-account` calls
+  `clearlist_release_bills` after the handover and before the Auth delete
+  (needs a pending deletion; retry-safe). The person's places on other
+  people's bills become `former` (no account, no name) with their claims, so
+  co-members' amounts don't change; their settlements keep the amount without
+  naming them; every `created_by`, `closed_by` and `last_modified_by` naming
+  them is cleared. Bills on lists they own go with those lists. The foreign
+  keys (`ON DELETE SET NULL`) and `bill_participants_guard` (a referential
+  `SET NULL` runs as an UPDATE with no caller, verified on PGlite) give the
+  same result at the Auth delete for an older `delete-account`, except the
+  bare `last_modified_by` ids. Owner decision (design D8): keeping an unnamed
+  place on others' bills rests on co-members' legitimate interest in an
+  accurate shared record.
+- **Residual risks.**
+  1. The line lock, the payer's `FOR SHARE` lock and the returning-place cut
+     can't be shown concurrent on PGlite (ROLLOUT.md bills check 4).
+  2. The 50-people cap counts committed rows without a lock (as M5's 50-list
+     cap), so concurrent joins can overshoot by the number of racing
+     requests; the maths handles any number. Accepted.
+  3. A multi-row UPDATE of several lines racing a claim on one of them can
+     deadlock (Postgres aborts one; the apps send one line per PATCH, and a
+     5xx is retried).
+  4. A creator or payer demoted to viewer still manages the bill ("while
+     still on the list", as designed).
+  5. A member's place keeps the name their profile had when they joined.
+  6. A list that stops being shared keeps its bills on the server: the apps
+     hide them (design D14), its former members can't read them, and they
+     come back if it's shared again; they go with the list or the owner's
+     account. A soft-deleted list's bills are hidden from everyone, its owner
+     included, until it's restored.
+  7. Someone who knows a line's and a place's UUIDs and is on the list learns
+     whether they're on the same bill ("The claim is for another bill") — the
+     same answer as for an id that doesn't exist, and they can read both.
+  8. A former member's place still counts as the payer; in `one_paid` mode the
+     others owe an unnamed former member until a manager changes the payer.
+- **Tests.** `bills-rls.test.mjs` (members read everything of their list and
+  nobody else anything; the full matrix; the stamped creator and idempotent
+  inserts; a stop's bills through the trip root and Stop Sharing; deleted
+  lists and trips, leaving a list; the guards' refusals hide everything from
+  someone off the list; the helpers' answers and EXECUTE grants; every policy
+  through the bill helpers and the grants), `bills-claims.test.mjs` (over-claim
+  and quantity, the line lock, a returning place, closed bills, forged
+  server-owned columns, the payer, settlements, the bounds),
+  `bill-notify.test.mjs` (once per bill by the creator to the other members;
+  guests, former members, mutes, inactive accounts and the throttle; nothing
+  marked while nobody else is on it; a stop's mutes on the trip),
+  `bills-schema.test.mjs` (a catalog diff: the file adds only its tables,
+  indexes, constraints, the twenty policies with their exact expressions, five
+  triggers, fourteen SECURITY DEFINER functions with `search_path = ''` and
+  their EXECUTE grants, and only widens the kind CHECK; realtime publishes the
+  five tables, every column), `full-schema.test.mjs` (deleting an account,
+  by the RPC and by the foreign keys alone; the bill tables beside every other
+  surface the apps use), `account-deletion*.test.mjs` (the release step's
+  order, failure and retry, and its RPC) and `bootstrap.test.mjs` (nine
+  published tables). 32 weakenings of the file in a scratch copy (the create
+  policy without the role check; the claim limit off by one both ways; the
+  guard not keeping `created_by`; the role helper without `search_path`,
+  ignoring a deleted list or a deleted trip, or reading `list_shares` on the
+  list itself instead of delegating to the trip root; anyone claiming for
+  anyone; managers who left the list still managing; closed bills not frozen;
+  lines and people editable on a closed bill; members added who aren't on the
+  list; member names not stamped; no restrictive policy; a table left out of
+  the publication; the internal helper granted to clients; the release keeping
+  a payee, or a former member's name; the payer removable; a settlement with
+  one party twice; alert mutes read on the stop; a bill announced twice; a
+  returning place keeping claims others took; a claim's key movable; the
+  quantity allowed below the claims; 301 lines; the claim and settlement
+  guards checking before the caller's access; no line lock; every claim update
+  re-checked; a payer from another bill) each made a test fail, and the file
+  was restored (`cmp`). One of them (managers who left still managing) first
+  survived, because the guards' membership checks already refuse those
+  writes; a test now asks the helpers directly.
