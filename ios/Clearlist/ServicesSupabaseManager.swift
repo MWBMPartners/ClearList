@@ -149,6 +149,73 @@ struct SupabaseReceiptResponse: Decodable {
     }
 }
 
+/// parse-receipt's `mode: "bill"` reply (M7 §3.4). `bill` is nil from a server before bill mode, which
+/// answers with a grocery `receipt` instead (`billResponse` then throws `BillScanError.unavailable`).
+struct SupabaseBillResponse: Decodable {
+    let bill:               SupabaseBill?
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let resetsAt:           String?
+
+    var balance: ScanBalance? {
+        guard let freeScansRemaining else { return nil }
+        return ScanBalance(remaining: freeScansRemaining,
+                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
+                           resetsAt: SupabaseTimestamp.parse(resetsAt))
+    }
+}
+
+/// A scanned bill in integer minor units of `currency` (the server's `parseBillJson`). A line that doesn't
+/// decode is skipped rather than failing the scan; `BillScanService.draft(from:hint:)` bounds the rest.
+struct SupabaseBill: Decodable {
+    let merchant:            String?
+    let date:                String?
+    let currency:            String?
+    let currencyFromReceipt: Bool?
+    let lines:               [SupabaseBillLine]
+    let subtotalMinor:       Int64?
+    let serviceMinor:        Int64?
+    let tipMinor:            Int64?
+    let taxMinor:            Int64?
+    let taxIncludedMinor:    Int64?
+    let discountMinor:       Int64?
+    let totalMinor:          Int64?
+
+    private enum CodingKeys: String, CodingKey {
+        case merchant, date, currency, currencyFromReceipt, lines, subtotalMinor, serviceMinor, tipMinor, taxMinor,
+             taxIncludedMinor, discountMinor, totalMinor
+    }
+
+    private struct Lossy: Decodable {
+        let line: SupabaseBillLine?
+        init(from decoder: Decoder) throws { line = try? SupabaseBillLine(from: decoder) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func minor(_ key: CodingKeys) -> Int64? { (try? c.decodeIfPresent(Int64.self, forKey: key)) ?? nil }
+        merchant = (try? c.decodeIfPresent(String.self, forKey: .merchant)) ?? nil
+        date = (try? c.decodeIfPresent(String.self, forKey: .date)) ?? nil
+        currency = (try? c.decodeIfPresent(String.self, forKey: .currency)) ?? nil
+        currencyFromReceipt = (try? c.decodeIfPresent(Bool.self, forKey: .currencyFromReceipt)) ?? nil
+        lines = try c.decode([Lossy].self, forKey: .lines).compactMap(\.line)
+        subtotalMinor = minor(.subtotalMinor)
+        serviceMinor = minor(.serviceMinor)
+        tipMinor = minor(.tipMinor)
+        taxMinor = minor(.taxMinor)
+        taxIncludedMinor = minor(.taxIncludedMinor)
+        discountMinor = minor(.discountMinor)
+        totalMinor = minor(.totalMinor)
+    }
+}
+
+struct SupabaseBillLine: Decodable {
+    let name:           String
+    let quantity:       Int64?
+    let unitPriceMinor: Int64?
+    let totalMinor:     Int64
+}
+
 struct SupabaseReceipt: Decodable {
     let storeName:     String
     let date:          String?
@@ -919,6 +986,44 @@ final class SupabaseManager: ObservableObject {
         }
     }
 
+    /// Reads a restaurant bill (parse-receipt `mode: "bill"`, M7 §3.1). It reserves one of the same
+    /// monthly AI scans as a receipt, and the server gives it back on any failure. `currencyHint` (the
+    /// device's currency) is sent only when it's three letters A-Z; the server uses it only when the bill
+    /// doesn't show its currency. Throws as `parseReceipt` does, and `BillScanError.unavailable` when the
+    /// server has no bill mode yet.
+    func parseBill(imageBase64: String, currencyHint: String?) async throws -> SupabaseBillResponse {
+        let reply = try await edgeFunction("parse-receipt", body: Self.billScanBody(imageBase64: imageBase64, currencyHint: currencyHint),
+                                           timeout: 90)
+        return try Self.billResponse(status: reply.status, data: reply.data)
+    }
+
+    /// `{"mode":"bill","imageBase64":…,"currencyHint":…}`, the hint only when it's valid.
+    nonisolated static func billScanBody(imageBase64: String, currencyHint: String?) -> [String: Any] {
+        var body: [String: Any] = ["mode": "bill", "imageBase64": imageBase64]
+        if let hint = BillDraft.validCurrency(currencyHint), hint == currencyHint { body["currencyHint"] = hint }
+        return body
+    }
+
+    /// `receiptResponse`'s mapping (402 `scan_limit`, 429, other statuses), for a bill; a 200 without a
+    /// `bill` (an older server's grocery `receipt`) is `BillScanError.unavailable`.
+    static func billResponse(status: Int, data: Data) throws -> SupabaseBillResponse {
+        let decoder = JSONDecoder()
+        if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
+        let message = { (fallback: String) in
+            (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
+        }
+        if status == 429 { throw SupabaseError.rateLimited(message("Too many scan attempts. Try again later.")) }
+        guard status == 200 else { throw SupabaseError.httpError(statusCode: status, message: message("HTTP \(status)")) }
+        let response: SupabaseBillResponse
+        do {
+            response = try decoder.decode(SupabaseBillResponse.self, from: data)
+        } catch {
+            throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+        guard response.bill != nil else { throw BillScanError.unavailable }
+        return response
+    }
+
     /// The signed-in account's AI scan allowance this month.
     func fetchScanBalance() async throws -> ScanBalance {
         let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_scan_balance", method: "POST",
@@ -977,6 +1082,13 @@ final class SupabaseManager: ObservableObject {
         var body: [String: Any] = ["listId": listID.uuidString.lowercased(), "kind": kind]
         if !itemIDs.isEmpty { body["itemIds"] = itemIDs.map { $0.uuidString.lowercased() } }
         return try await edgeFunction("list-notify", body: body, timeout: 20)
+    }
+
+    /// Asks list-notify to announce a shared bill to its other members (kind `bill`, M7 §4.1):
+    /// `{listId, kind: "bill", billId}`. The server sends it once per bill, for its creator only.
+    func notifyBill(listID: UUID, billID: UUID) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "bill",
+                                                     "billId": billID.uuidString.lowercased()], timeout: 20)
     }
 
     /// Asks link-preview for a page's title, picture and price (see
@@ -1573,6 +1685,15 @@ final class SupabaseManager: ObservableObject {
         return data
     }
 
+    /// A shared bill's REST request (M7 §7), answered with its status and body whatever the status: the bill
+    /// outbox decides per status and PostgREST code what to do (`SharedBills`). Throws only when the request
+    /// couldn't be made or sent (no session, an account transition, the network).
+    func billRequest(path: String, method: String, body: Any? = nil,
+                     prefer: String? = nil) async throws -> (status: Int, data: Data) {
+        let reply = try await sharingResponse(path: path, method: method, body: body, prefer: prefer)
+        return (reply.http.statusCode, reply.data)
+    }
+
     /// Shared request runner for the sharing endpoints. Throws on non-2xx.
     private func sharingRequest(
         path: String,
@@ -1580,6 +1701,30 @@ final class SupabaseManager: ObservableObject {
         body: Any? = nil,
         prefer: String? = nil
     ) async throws -> Data {
+        let (data, http) = try await sharingResponse(path: path, method: method, body: body, prefer: prefer)
+        guard (200..<300).contains(http.statusCode) else {
+            let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
+            var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
+            if let hint = SupabaseError.treeRefusalHint(status: http.statusCode, data: data) {
+                #if DEBUG
+                print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")
+                #endif
+            } else if msg.hasPrefix(SupabaseError.treeRefusalPrefix) {
+                // Only the guard's 23514 refusals may read as one (`isTreeRefusal`).
+                msg = "HTTP \(http.statusCode): \(msg)"
+            }
+            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
+        }
+        return data
+    }
+
+    /// One sharing request, answered whatever its status (`sharingRequest` throws on non-2xx).
+    private func sharingResponse(
+        path: String,
+        method: String,
+        body: Any?,
+        prefer: String?
+    ) async throws -> (data: Data, http: HTTPURLResponse) {
         let lease = accountLease
         try validate(lease)
         guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
@@ -1598,20 +1743,7 @@ final class SupabaseManager: ObservableObject {
 
         let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
-        guard (200..<300).contains(http.statusCode) else {
-            let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
-            var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
-            if let hint = SupabaseError.treeRefusalHint(status: http.statusCode, data: data) {
-                #if DEBUG
-                print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")
-                #endif
-            } else if msg.hasPrefix(SupabaseError.treeRefusalPrefix) {
-                // Only the guard's 23514 refusals may read as one (`isTreeRefusal`).
-                msg = "HTTP \(http.statusCode): \(msg)"
-            }
-            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
-        }
-        return data
+        return (data, http)
     }
 
     private func checkedData(for request: URLRequest) async throws -> (Data, URLResponse) {

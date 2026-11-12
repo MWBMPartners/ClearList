@@ -557,3 +557,209 @@ extension MinorUnits {
         return min(minor, BillMath.maxMinor)
     }
 }
+
+// MARK: - Bills as values (every tier)
+
+/// One bill as both stores and every screen see it (M7 §1.1): a personal bill's SwiftData records
+/// (`Bill.snapshot()`), or a shared bill's server rows (`SharedBills`). Lines are in step order and
+/// participants in position order; only claims with parts > 0 are kept.
+nonisolated struct BillSnapshot: Hashable, Sendable, Identifiable {
+    nonisolated struct Line: Hashable, Sendable, Identifiable {
+        var id: UUID
+        var name: String
+        var quantity: Int64
+        /// For display only; the maths shares `totalMinor`.
+        var unitPriceMinor: Int64?
+        var totalMinor: Int64
+        var position: Int
+
+        var mathLine: BillMath.Line { BillMath.Line(id: id, position: position, quantity: quantity, totalMinor: totalMinor) }
+        /// The price of one: `unitPriceMinor`, else the total ÷ the quantity when it divides exactly.
+        var displayUnitPriceMinor: Int64? {
+            if let unitPriceMinor { return unitPriceMinor }
+            return quantity > 0 && totalMinor % quantity == 0 ? totalMinor / quantity : nil
+        }
+    }
+
+    nonisolated struct Participant: Hashable, Sendable, Identifiable {
+        nonisolated enum Kind: Hashable, Sendable {
+            /// The device's user, on a personal bill ("You").
+            case me
+            /// A member of the list (a lowercase user id); `name` is stamped from their profile by the server.
+            case member(userID: String)
+            /// Known only by the name whoever added them typed.
+            case guest
+            /// An account that was deleted: the place and its claims stay, unnamed ("Former member").
+            case former
+        }
+        var id: UUID
+        var kind: Kind
+        /// A guest's name, or a member's profile name (prefer the list's member name when there is one).
+        var name: String?
+        var position: Int
+
+        var userID: String? { if case let .member(userID) = kind { userID } else { nil } }
+        var isGuest: Bool { kind == .guest }
+    }
+
+    var id: UUID
+    /// The list it's on (shared) or was started from (personal); nil from Receipts ▸ Split a Bill.
+    var listID: UUID?
+    /// The creating member's lowercase user id (shared bills only).
+    var createdBy: String?
+    var source: BillSource = .manual
+    var mode: BillMode = .onePaid
+    var payerParticipantID: UUID?
+    var currency: String = "GBP"
+    var merchant: String?
+    /// The day of the meal, "yyyy-MM-dd".
+    var billDate: String?
+    var service: BillMath.Extra = .zero
+    var tip: BillMath.Extra = .zero
+    var tax: BillMath.Extra = .zero
+    var discount: BillMath.Extra = .zero
+    var receiptTotalMinor: Int64?
+    /// An unknown stored status reads as `.closed`: read-only.
+    var status: BillStatus = .open
+    var closedAt: Date?
+    /// Who closed it (shared bills only).
+    var closedBy: String?
+    /// When `list-notify` announced it (shared bills only; set by the server).
+    var notifiedAt: Date?
+    var createdAt: Date?
+    var updatedAt: Date?
+    var lines: [Line] = []
+    var participants: [Participant] = []
+    var claims: [BillMath.Claim] = []
+
+    var isOpen: Bool { status == .open }
+
+    /// The maths' view of the bill.
+    var input: BillMath.Input {
+        BillMath.Input(billID: id, participants: participants.map(\.id), lines: lines.map(\.mathLine), claims: claims,
+                       service: service, tip: tip, tax: tax, discount: discount, receiptTotalMinor: receiptTotalMinor)
+    }
+    var problems: [BillMath.Problem] { BillMath.problems(input) }
+    /// The split; nil when the bill is too large.
+    var result: BillMath.Result? { BillMath.split(input) }
+
+    func line(_ id: UUID) -> Line? { lines.first { $0.id == id } }
+    func participant(_ id: UUID) -> Participant? { participants.first { $0.id == id } }
+    var payer: Participant? { payerParticipantID.flatMap(participant) }
+
+    /// The device user's place: `.me` on a personal bill, else the member with `userID` (lowercase compare).
+    func myParticipant(userID: String?) -> Participant? {
+        if let me = participants.first(where: { $0.kind == .me }) { return me }
+        guard let userID = userID?.lowercased() else { return nil }
+        return participants.first { $0.userID == userID }
+    }
+
+    /// The parts `participant` holds on `line` (0 when none).
+    func parts(of participant: UUID, line: UUID) -> Int64 { BillMath.parts(of: participant, line: line, in: input) }
+    /// What `participant` could hold on `line`: all of it minus the others' parts.
+    func available(for participant: UUID, line: UUID) -> Int64 { BillMath.available(for: participant, line: line, in: input) }
+
+    /// Lines in step order (`BillMath.stepOrder`): position, then the id's lowercase string.
+    static func sortedLines(_ lines: [Line]) -> [Line] {
+        lines.sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
+    }
+}
+
+/// A settlement: who paid whom (M7 §1.1; M8 builds balances and the UI on it). A party is a member, a
+/// guest by name, the device's user on a personal settlement, or nobody: a former member.
+nonisolated struct BillSettlementSnapshot: Hashable, Sendable, Identifiable {
+    nonisolated enum Party: Hashable, Sendable {
+        case me
+        case member(userID: String)
+        case guest(name: String)
+        case former
+    }
+    var id: UUID
+    var listID: UUID?
+    var billID: UUID?
+    var from: Party
+    var to: Party
+    var amountMinor: Int64
+    var currency: String
+    var settledAt: Date?
+    var createdBy: String?
+    var createdAt: Date?
+}
+
+/// A bill before it's saved: what a scan read, or what was typed (M7 §5.3, §5.4). `bounded()` makes it
+/// what the server accepts; both stores save only bounded drafts.
+nonisolated struct BillDraft: Hashable, Sendable {
+    nonisolated struct Line: Hashable, Sendable, Identifiable {
+        var id: UUID = UUID()
+        var name: String = ""
+        var quantity: Int64 = 1
+        var unitPriceMinor: Int64? = nil
+        var totalMinor: Int64 = 0
+    }
+
+    var source: BillSource = .manual
+    var currency: String
+    /// False when the currency is a guess (the device's setting): the editor asks to check it.
+    var currencyFromReceipt: Bool = false
+    var merchant: String? = nil
+    /// "yyyy-MM-dd".
+    var billDate: String? = nil
+    var lines: [Line] = []
+    var service: BillMath.Extra = .zero
+    var tip: BillMath.Extra = .zero
+    var tax: BillMath.Extra = .zero
+    var discount: BillMath.Extra = .zero
+    /// VAT already in the prices, for information ("VAT of £16.40 is already in the prices.").
+    var taxIncludedMinor: Int64? = nil
+    /// The total printed on the receipt, for `.totalMismatch`.
+    var receiptTotalMinor: Int64? = nil
+
+    init(currency: String = "GBP", source: BillSource = .manual) {
+        self.currency = currency
+        self.source = source
+    }
+
+    /// Within the server's bounds (M7 §1.7, `ServerBounds`): text trimmed and cut, empty names and
+    /// merchants dropped, quantities 1…999, amounts 0…1,000,000,000, at most 300 lines, a valid
+    /// currency (else GBP) and a real date (else none).
+    func bounded() -> BillDraft {
+        var copy = self
+        copy.currency = BillDraft.validCurrency(currency) ?? "GBP"
+        copy.merchant = ServerBounds.billText(merchant, limit: ServerBounds.billMerchantLength)
+        copy.billDate = BillDraft.validDate(billDate)
+        copy.lines = lines.compactMap { line in
+            guard let name = ServerBounds.billText(line.name, limit: ServerBounds.billLineNameLength) else { return nil }
+            return Line(id: line.id, name: name, quantity: ServerBounds.billQuantity(line.quantity),
+                        unitPriceMinor: line.unitPriceMinor.map(ServerBounds.billAmount),
+                        totalMinor: ServerBounds.billAmount(line.totalMinor))
+        }
+        if copy.lines.count > ServerBounds.billMaxLines { copy.lines = Array(copy.lines.prefix(ServerBounds.billMaxLines)) }
+        for path in [\BillDraft.service, \.tip, \.tax, \.discount] {
+            copy[keyPath: path].amountMinor = ServerBounds.billAmount(copy[keyPath: path].amountMinor)
+        }
+        copy.taxIncludedMinor = taxIncludedMinor.map(ServerBounds.billAmount)
+        copy.receiptTotalMinor = receiptTotalMinor.map(ServerBounds.billAmount)
+        return copy
+    }
+
+    /// `code` uppercased when it's three letters A-Z, else nil.
+    static func validCurrency(_ code: String?) -> String? {
+        guard let code = code?.trimmingCharacters(in: .whitespaces).uppercased(), code.count == 3,
+              code.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) }) else { return nil }
+        return code
+    }
+
+    /// `text` when it's a real calendar date written "yyyy-MM-dd" in 1970…9999 (`bills_bill_date_range`), else nil.
+    static func validDate(_ text: String?) -> String? {
+        guard let text, text.count == 10 else { return nil }
+        let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let year = Int(parts[0]), year >= 1970, let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let components = DateComponents(year: year, month: month, day: day)
+        guard components.isValidDate(in: calendar) else { return nil }
+        return text
+    }
+}

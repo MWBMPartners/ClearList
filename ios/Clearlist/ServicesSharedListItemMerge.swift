@@ -83,6 +83,36 @@ nonisolated enum ServerBounds {
         return String(value[..<end])
     }
 
+    // MARK: Bills (20261107160000, M7 §1.7; personal bills too, so a bill behaves the same anywhere)
+
+    /// `bills.merchant`'s CHECK: 1-200 characters.
+    static let billMerchantLength = 200
+    /// `bill_lines.name`: 1-200 characters.
+    static let billLineNameLength = 200
+    /// A guest's name (`bill_participants.name`) and a settlement's guest names: 1-60 characters.
+    static let billGuestNameLength = 60
+    /// Each amount, and a bill's lines together: at most 1,000,000,000 minor units (`BillMath.maxMinor`).
+    static let billMaxMinor: Int64 = 1_000_000_000
+    /// `bill_lines.quantity`: 1-999 (`BillMath.maxQuantity`).
+    static let billMaxQuantity: Int64 = 999
+    /// The editor's limits, as `bill_lines_guard` and `bill_participants_guard` enforce them.
+    static let billMaxLines = 300
+    static let billMaxPeople = 50
+
+    /// A bill's text (merchant, line name, guest name): trimmed, cut to `limit` scalars at a character
+    /// boundary (`text`) and trimmed again; nil when nothing is left.
+    static func billText(_ value: String?, limit: Int) -> String? {
+        guard let value else { return nil }
+        let cut = trimmed(text(trimmed(value), limit: limit))
+        return cut.isEmpty ? nil : cut
+    }
+
+    /// An amount clamped to 0…`billMaxMinor`.
+    static func billAmount(_ minor: Int64) -> Int64 { min(max(minor, 0), billMaxMinor) }
+
+    /// A quantity clamped to 1…`billMaxQuantity`.
+    static func billQuantity(_ quantity: Int64) -> Int64 { min(max(quantity, 1), billMaxQuantity) }
+
     // MARK: Places and date ranges (20261107140000, 20261107140100)
 
     /// `grocery_lists.place_address`'s CHECK: 1-500 characters.

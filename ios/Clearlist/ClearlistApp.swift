@@ -38,11 +38,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         [.banner, .list, .sound]
     }
 
-    /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key).
+    /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key). A bill
+    /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard let listID = response.notification.request.content.userInfo["listID"] as? String else { return }
-        await MainActor.run { UserDefaults.standard.set(listID, forKey: "clearlist.openListID") }
+        let info = response.notification.request.content.userInfo
+        guard let listID = info["listID"] as? String else { return }
+        let billID = (info["billID"] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
+        await MainActor.run {
+            if let billID { UserDefaults.standard.set(billID, forKey: "clearlist.openBillID") }
+            UserDefaults.standard.set(listID, forKey: "clearlist.openListID")
+        }
     }
 }
 #endif
@@ -117,6 +123,12 @@ struct ClearlistApp: App {
             CustomEmojiMapping.self,
             StoreLocation.self,
             Recipe.self,
+            // Personal bills (M7 §1.5): new CloudKit record types, so older builds ignore them.
+            Bill.self,
+            BillLine.self,
+            BillParticipant.self,
+            BillClaim.self,
+            BillSettlement.self,
         ])
         return openContainer(
             schema: schema,

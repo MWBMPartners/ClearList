@@ -86,6 +86,9 @@ final class SharedListSyncEngine: ObservableObject {
     private let realtime: RealtimeClient
     /// False for a test's engine: its channels register and join, but the client never opens a socket.
     private let connectsRealtime: Bool
+    /// Shared-list bills (M7 §7): their bindings ride on each list's channel once the server has bills.
+    /// Nil for a test engine that doesn't exercise them.
+    private let bills: SharedBills?
 
     private var storedContext: ModelContext?
     private var configuredLease: AccountLease?
@@ -110,6 +113,7 @@ final class SharedListSyncEngine: ObservableObject {
         realtime.disconnect()
         pushFlushTask?.cancel()
         pushFlushTask = nil
+        bills?.suspend()
     }
 
     func saveBeforeAccountTransition() throws {
@@ -144,6 +148,8 @@ final class SharedListSyncEngine: ObservableObject {
         treeOf = [:]; sharedRootIDs = []; presenterRoots = [:]; boundTreeBindings = [:]; treeCatchUps = TreeCatchUps()
         listDeleteQueue = ListDeleteQueue(); listDeletesInFlight = []
         pendingTreeUploads = []; treeEvents = [:]; treePullsRunning = []; treePullsOwed = []
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1).
+        bills?.resetForAccountTransition()
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -161,6 +167,8 @@ final class SharedListSyncEngine: ObservableObject {
         pendingPushItemIDs = []; pendingPushListIDs = []
         listDeleteQueue = ListDeleteQueue(); treeOf = [:]; sharedRootIDs = []
         pendingTreeUploads = []; treeEvents = [:]
+        // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
+        bills?.removeDeletedAccountData(scope: scope)
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where
             key.hasPrefix("clearlist.coopQueue.\(scope).") || key.hasPrefix("clearlist.sharedSync.\(scope).")
@@ -259,16 +267,18 @@ final class SharedListSyncEngine: ObservableObject {
     private var myUserID: String? { supabase.currentUserId }
 
     private convenience init() {
-        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true)
+        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared)
     }
 
     /// For tests (`TripTreeEngineTests`): an engine whose requests go through `supabase` (a manager with a
     /// scripted transport) and whose channels join on `realtime` without a socket, so a test delivers their
-    /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`).
-    init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool) {
+    /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`). `bills` (`SharedBillsTests`) joins
+    /// shared bills to its channels.
+    init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil) {
         self.supabase = supabase
         self.realtime = realtime
         self.connectsRealtime = connectsRealtime
+        self.bills = bills
     }
 
     // MARK: - Configuration
@@ -293,8 +303,11 @@ final class SharedListSyncEngine: ObservableObject {
                 await self.supabase.refreshIfNeeded()
                 await self.reconcileAllShared()
                 await self.flushQueues()
+                await self.catchUpBills()
             }
         }
+        bills?.listRole = { [weak self] listID in self?.fetchList(listID)?.shareRole }
+        bills?.onAvailable = { [weak self] in self?.billsBecameAvailable() }
         refreshObserver = NotificationCenter.default.addObserver(
             forName: .supabaseSessionRefreshed, object: nil, queue: .main
         ) { [weak self] _ in
@@ -310,6 +323,7 @@ final class SharedListSyncEngine: ObservableObject {
             await supabase.loadMyDisplayName()
             await reconcileAllShared()
             await flushQueues()
+            await bills?.probeIfNeeded()
         }
     }
 
@@ -321,6 +335,7 @@ final class SharedListSyncEngine: ObservableObject {
             realtime.refreshAccessToken()
             await reconcileAllShared()
             await flushQueues()
+            await bills?.flush()
         }
     }
 
@@ -395,7 +410,10 @@ final class SharedListSyncEngine: ObservableObject {
         channel.onJoined = { [weak self] in
             guard let self, self.supabase.accountLease == channelLease, !self.supabase.hasPendingAccountDeletion,
                   self.treeCatchUps.joined(listID) else { return }
-            self.launch { [self] in await self.reconcileUnit(listID) }
+            self.launch { [self] in
+                await self.reconcileUnit(listID)
+                await self.refreshBills(of: listID)
+            }
         }
 
         // One channel per tree (M5 §4.5): a plain list keeps the single-list bindings; a trip, even without
@@ -411,6 +429,7 @@ final class SharedListSyncEngine: ObservableObject {
 
         launch { [self] in
             await reconcileUnit(listID)
+            await refreshBills(of: listID)
             try? await refreshMembers(listID: listID)
             await refreshActivity(listID: listID)
             await flushQueues()
@@ -426,9 +445,38 @@ final class SharedListSyncEngine: ObservableObject {
         treeCatchUps.forget(listID)
     }
 
-    /// A unit's channel bindings: its live lists, as a tree when the root is one (`isTreeRoot`).
+    /// A unit's channel bindings: its live lists, as a tree when the root is one (`isTreeRoot`), and their
+    /// bills once the server is known to have them (M7 §7.4: a server without the tables could refuse the join).
     private func treeBindings(_ rootID: UUID) -> [RealtimePostgresBinding] {
-        TripTreeSync.bindings(rootID: rootID, listIDs: liveTreeIDs(rootID), isTree: fetchList(rootID).map(isTreeRoot) ?? false)
+        let ids = liveTreeIDs(rootID)
+        let bindings = TripTreeSync.bindings(rootID: rootID, listIDs: ids, isTree: fetchList(rootID).map(isTreeRoot) ?? false)
+        guard bills?.isAvailable == true else { return bindings }
+        return bindings + BillWire.bindings(listIDs: ids + [rootID])
+    }
+
+    // MARK: Bills (M7 §7)
+
+    /// Pulls the bills of a channel's lists (a trip's stops ride on its root's channel).
+    private func refreshBills(of rootID: UUID) async {
+        guard let bills, bills.isAvailable == true, isCurrentOperation, subscribedLists.contains(rootID) else { return }
+        await bills.refresh(listIDs: liveTreeIDs(rootID))
+    }
+
+    /// Reconnect: ask again whether the server has bills if that's unknown, pull every open channel's
+    /// bills, and send the outbox.
+    private func catchUpBills() async {
+        guard let bills else { return }
+        await bills.probeIfNeeded()
+        for rootID in subscribedLists { await refreshBills(of: rootID) }
+        await bills.flush()
+    }
+
+    /// The probe found bills: open channels join again with the bill bindings, then pull their bills.
+    private func billsBecameAvailable() {
+        for rootID in subscribedLists {
+            rebindTreeChannelIfNeeded(rootID)
+            launch { [self] in await refreshBills(of: rootID) }
+        }
     }
 
     /// When a joined channel's bindings changed (a stop created, adopted, uploaded or removed; a list turned
@@ -1333,6 +1381,10 @@ final class SharedListSyncEngine: ObservableObject {
     /// `listID` is the channel's list: a tree's root, whose one channel carries every list of the tree. Events
     /// are routed by row (M5 §4.5, `TripTreeSync.route`).
     private func handleRemoteChange(_ change: RealtimePostgresChange, listID: UUID) {
+        if SharedBills.tableNames.contains(change.table) {
+            bills?.apply(change)   // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
+            return
+        }
         switch TripTreeSync.route(table: change.table, record: change.record, rootID: listID, treeRootOf: { self.treeOf[$0] }) {
         case .item(let itemListID):
             guard let remote: RemoteListItem = decodeRecord(change.record) else { return }

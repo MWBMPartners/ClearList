@@ -26,6 +26,10 @@ All iOS paths are relative to `ios/Clearlist/` unless they start with `Clearlist
 | `ContentView.swift` | launch, foreground and background pipeline, join deep links |
 | `ViewsHomeView.swift` (`ListDeletion`, line 1374) and `ViewsComponentsListDeletionUndo.swift` (`ListDeleter`) | list deletion flow |
 | `ModelsList.swift`, `ModelsListItem.swift`, `ModelsEnums.swift` | local models and enum raw values |
+| `ServicesSharedBills.swift` | shared-list bills (M7, §12): availability probe, pull and cache, outbox, realtime apply, `BillWire` rows |
+| `ServicesBillStore.swift` | `BillStore` (the bill screens' API), `BillRules`, `LocalBillStore` (personal bills in SwiftData) |
+| `ModelsBill.swift`, `UtilitiesBillMath.swift` | personal-bill models and their snapshots; `BillMath`, `BillSnapshot`, `BillDraft` |
+| `ServicesBillScanService.swift` | parse-receipt bill mode, then on-device OCR |
 
 ---
 
@@ -1371,6 +1375,35 @@ Android ports these under the same names: `core/sync` `TripTreeSyncTest`, `Synce
 
 ---
 
+### 9.17 SharedBillsTests.swift, BillModelTests.swift, BillScanTests.swift (holiday plan M7, §12)
+
+Android ports these under the same names (design §8.3): `core/data` `SharedBillsTest` (a fake `HttpTransport`, a fake realtime and virtual time, temporary files) and `BillScannerTest`; `core/database` `BillDaoTest` and `core/data` `RoomBillStoreTest` for the model tests. iOS's harness is `BillServer` (a scripted PostgREST with the five tables, the guards the client meets — a line's capacity, a closed bill, one place per member, a payer on the bill — and scripted list-notify replies), `BillClock` (a sleep that records its seconds, moves the clock and answers whether to go on) and `BillDevice` (a signed-in `SupabaseManager(transport:session:)` and a `SharedBills` on temporary files; `restart()` is a new store on the same files).
+
+**SharedBillsTests.swift**:
+
+| Test | Rule |
+|---|---|
+| `insertsSendOnlySetColumnsAndNeverServerOwnedOnes` | A new bill sends `POST bills` with exactly the 14 required keys (no merchant, date or printed total until set; never the payer), participants and lines one POST per column group (members `{id,bill_id,user_id,position}`, guests `{id,bill_id,name,position}`, lines with `unit_price_minor` only when set), all `ignore-duplicates,return=minimal`, then `PATCH bills?id=eq.<B>` `{payer_participant_id}` alone, then list-notify. No body has a server-owned key; children never send `list_id`; every UUID is lowercase. Set optional columns are sent. |
+| `editsPatchChangedFieldsAndClearWithNull` | An edit PATCHes only what changed (an extra with its split), `return=representation`; a cleared merchant or unit price is an explicit `null`; a removed line is `{"deleted_at":"<whole-second Z>"}`; close is `{"status":"closed"}`; the PATCH's returned row is what's shown. |
+| `claimsUpsertOnLineAndParticipant` | `POST bill_claims?on_conflict=line_id,participant_id`, `merge-duplicates,return=minimal`, body exactly `{line_id, participant_id, parts}`; the server holds one row per pair (absolute); an unclaim is `parts: 0` and the claim disappears; a non-manager editor claims only for themselves and can't close; a claim shows before its upload. |
+| `outboxCoalescesAndKeepsOrder` | Offline: three taps on one pair are one claim op in the first tap's place; a new line's edit merges into its unsent insert; two bill edits merge into one PATCH; order `insert, insertMany, insertMany, patch(payer), claim, claim, insertMany, patch`; online they're sent in that order (participants and lines split by column group), the first offline attempt backed off 1 s. |
+| `offlineClaimsSurviveARestartAndReplayInOrder` | Offline claims are in the outbox file; a new store on the same files (a relaunch, still offline) shows them over the cached bill; online they're sent in order and the outbox empties. |
+| `refreshReappliesPendingOps` | A pull replaces the list's rows with the server's (another member's claim and rename arrive) and the waiting claim stays on top. |
+| `aStaleCopyReconcilesWithTheServer` | A pull after missed changes (a line removed, a bill deleted, a member left) leaves exactly the server's bills, lines and people. |
+| `aClosedBillRefusesEdits` | A closed bill refuses claims, lines, people and edits (`BillStoreError.closed`) and queues nothing; reopened, a claim goes up after the reopen PATCH. |
+| `aRefusedClaimIsDroppedRefreshedAndExplained` | A stale claim meeting `23514` is dropped (not retried), the list pulled, and `lastError` reads "Someone already claimed the rest of Dal."; a claim on a bill another manager closed (403 `42501`) reads "This bill is closed." |
+| `aDuplicateMemberIsRemapped` | A member added from two devices: the insert's `409 23505` refetches the participants, the claim goes to the server's place, nothing is shown as an error, and the bill shows Sam once. |
+| `realtimeRowsApplyPerTableAndEchoesAreIgnored` | Each table's INSERT/UPDATE applies by key (a claim by line and participant); a claim of 0 and a tombstone remove; a settlement shows; this account's stale echo of a row it has is ignored; a key-only DELETE removes; an undecodable row is skipped. |
+| `bindingsWaitForAvailability` | The probe's answers (200 → true; 404 `PGRST205`, 400 `42P01` → false; others → unknown); a trip's bindings are one `list_id=in.(…)` per table; a real engine joins no bill binding until the probe says yes, then joins the five `eq` bindings, pulls, and routes a channel row to the bills; a server without bills offers none (`canCreate` false, `create` → `.unavailable`). |
+| `notifyRunsAfterTheInsertsAndRetriesOnce` | `needsAnnouncement` (creator, open, unannounced, a line, another member; never guests); the notify goes after the inserts with `{listId, kind:"bill", billId}` in 20 s; a 429 waits `retryAfter` capped at 120 s once, a second 429 drops it, a 503 drops it silently; a guest-only bill never asks; adding a member later announces it. |
+| `signOutClearsCacheAndOutbox` | Another account's deletion leaves them; sign-out deletes the cache and the outbox and forgets the bills and availability; an outbox written for another account is never loaded. |
+| `offlineCacheRoundTrips` | The cache file is `{"v":1,"scope","fetchedAt","rows":{the five tables}}` of raw rows; relaunched offline, a bill screen opens it from the cache. |
+| `settlementsAreStoredWithoutUI` | A settlement is one insert with exactly its set columns and a `settled_at` PATCH; parties read back as members. |
+
+**BillModelTests.swift**: `personalBillsRoundTripThroughSnapshots` (bounded text, You first, claims and the split survive, writing a snapshot back changes nothing), `unknownStoredValuesDecodeSafely` (defaults everywhere, `status: "settled"` reads closed and read-only and is never overwritten, unknown mode/split/source read safely, a claim without its links is ignored), `duplicateClaimsKeepTheNewest` (two CloudKit records for one pair: the latest counts, the next write keeps one), `orphanedClaimsAreIgnored` (a claim whose line went is ignored, then pruned), `deletingAListKeepsItsBills` (decision D14), `personalBillsApplyTheSharedRules` (capacity, quantity below claims, You and the payer stay, bounds, closed bills, hard delete with children), `personalSettlementsAreRecordedWithoutUI`.
+
+**BillScanTests.swift**: `billRepliesDecodeToDrafts` (the design's sample reply; the device re-bounds names, quantities, amounts, lines, dates and currencies, and skips an undecodable line), `scanLimitAndRateLimitMapAsForReceipts` (402 `scan_limit`, 429, 422 map as `receiptResponse` does; a refused AI scan falls back to OCR with its message), `anOldServerReplyFallsBackToOCR` (a `receipt` without `bill` → "Bill reading isn't available yet." and OCR; signed out the AI isn't asked), `ocrLinesBecomeDraftLinesInMinorUnits` (half up at the ISO exponent, a negative item is discount, "Unknown Store" isn't a merchant, JPY and KWD), `requestsCarryTheModeAndCurrencyHint` (`{mode, imageBase64, currencyHint}`, 90 s, the hint only when it's 3 letters A-Z; list-notify's `{listId, kind, billId}` lowercase, 20 s).
+
 ## 10. Interop checklist (summary of the MUSTs)
 
 1. **Echo suppression:**
@@ -1519,4 +1552,55 @@ Mutations (each line deleted or made inert alone; the tests that then failed):
 | M13 | S5: `uploadItems` keeps the adder (`setAddedBy`) | deleted | — (none: iOS's `firstPushRow` writes the model) | a list moved in over a tombstone elsewhere goes up under new IDs |
 
 No mutation left both suites green. `needsRebind` itself stays `bound != wanted`; its test is now the engine's (M8), not a restatement of `!=`.
+
+## 12. Shared bills (holiday plan M7)
+
+Design: `docs/plans/designs/M7-bills.md` §7. iOS: `SharedBills` (`ServicesSharedBills.swift`), the engine's glue in `ServicesSharedListSyncEngine.swift` (`treeBindings`, `refreshBills`, `catchUpBills`, `billsBecameAvailable`, `handleRemoteChange`). Wire patterns: API_CONTRACT §4.2 (bindings), §5.20 (REST and the iOS client), §3.10 and §3.12 (scan and announcement).
+
+### 12.1 Model
+
+- **Shared-list bills are server rows, not SwiftData** (design D6): the device keeps a read cache and an outbox. Other people's financial details never reach the user's iCloud, and there's no three-way merge: a claim is an absolute value per (`line_id`, `participant_id`) row, and edits are field-level PATCHes (per-field last writer wins, like list metadata, §5).
+- **Personal bills** (a personal list's, or Receipts ▸ Split a Bill) are SwiftData models (`ModelsBill.swift`) in the user's CloudKit store, written at once by `LocalBillStore`; they never use the outbox, never reach our server and aren't in the personal backup (§8 of API_CONTRACT). A personal list shared later keeps its bills personal; stopping sharing hides the list's server bills (design §1.2).
+- Both stores implement `BillStore` (`ServicesBillStore.swift`) and apply `BillRules` before a change, so a screen behaves the same on either.
+- **What's shown** = the server's rows per list (pull, realtime, accepted writes) ⊕ the unsent ops, recomputed after every change (`rebuild`). Rows are keyed by their own `list_id`: a trip's stop has its own bills, which ride on the trip's channel.
+
+### 12.2 Lifecycle
+
+| Event | What happens |
+|---|---|
+| Engine `configure` (signed in) | after the first reconcile, `probeIfNeeded` (`GET bills?select=id&limit=1`, once per session; unknown answers are asked again) |
+| Probe says available | `onAvailable` → every open channel joins again with the five bill bindings, its bills are pulled; the outbox flushes |
+| A list's channel opens | after `reconcileUnit`, its unit's bills are pulled (`refreshBills(of:)`: the root and its live stops in one pull) |
+| A rebind's join is acknowledged (`onJoined` catch-up) | the unit's bills are pulled with its tree |
+| Realtime reconnect | `catchUpBills`: probe if unknown, pull every open channel's bills, flush |
+| Foreground | the outbox flushes |
+| A bill screen opens | `open(listID:)`: the cache shows at once if nothing's in memory; probe, pull, flush |
+| An op is refused | dropped, the list pulled, `lastError` set |
+| Sign-out, account switch | `resetForAccountTransition`: cache directory and outbox file deleted, memory cleared, availability forgotten |
+| Account deletion | `removeDeletedAccountData(scope:)`: the same for that account; personal bills stay (design §1.8) |
+
+### 12.3 Availability
+
+`BillWire.availability(status:data:)`: 2xx → available; 404 `PGRST205` or 400 `42P01` → unavailable for the session (no bindings, `canCreate` false, changes refused with `.unavailable`); anything else → unknown (nil), asked again on reconnect or a bill screen. Bindings are added by `treeBindings` only while available, so a new build on a server without the migration never asks Realtime for a table it doesn't publish. While unknown (a launch offline), bills already in memory or the cache can still change; their ops wait for the probe.
+
+### 12.4 Pull
+
+Five parallel paged GETs over the unit's lists (`eq.` for one, `in.(…)` for several), 500 rows a page (`SupabaseManager.itemPageSize`), ids ascending, claims by (`line_id`, `participant_id`) with an `or=` keyset. Each list's rows are replaced, the cache written, and realtime changes that arrived during the pull replayed on top. A list being pulled is pulled once more after, not concurrently.
+
+### 12.5 Outbox
+
+`Application Support/bill-outbox.json` (`{"v":1,"scope","ops":[…]}`; API_CONTRACT §5.20). Kinds: `insert` (bill, settlement), `insertMany` (participants, lines), `patch`, `claim`, `notify`. Optimistic: each change is applied in memory and queued.
+
+- **Coalescing:** a patch merges into the bill's last waiting op when it writes the same row, was never sent and isn't in flight (the payer never merges into an insert); a claim replaces the waiting claim of its pair in place unless an op on that line came after it (then it moves to the end).
+- **Sending:** FIFO, one at a time. 2xx → the server's state; 401 → refresh once; network, 408, 425, 429, 5xx → stop and back off 1, 2, 4, 8, 16, 30 s, then 30 s; other statuses → drop, pull, explain ("Someone already claimed the rest of <line>." for a claim's `23514`; "This bill is closed." when the pulled bill is closed; else "You can't change this bill."). A refused bill insert drops the bill's other ops.
+- **Duplicate member** (`23505` on a participants insert): refetch the bill's participants, remap the local id to the server's in every later op, restore a removed server place with `deleted_at: null`, send the rest, pull.
+- **Announcement** (`notify`): queued after the inserts when `needsAnnouncement` (§3.12 of API_CONTRACT); a 429 defers it (`notBefore`) once, other ops continue; any other answer removes it silently.
+
+### 12.6 Realtime
+
+`SharedBills.apply(change)`: upsert by key into the row's list (only lists already pulled; rows during a pull are buffered for replay); a tombstone or a claim of 0 removes; a DELETE's key removes it wherever it's held; **this account's echo** (`last_modified_by` = my uid) of a row already held is ignored, since accepted writes already updated the rows — so another device of the same account shows its changes at the next pull, not live. Undecodable rows are skipped (DEBUG logs the table only).
+
+### 12.7 Conflicts
+
+Design §7.5: different claim rows never conflict; the last unit taken twice is queued by the server's line lock and the second gets `23514` (dropped, explained, pulled); a manager and the claimer on one row: last writer wins; two managers: per-field last writer wins; an edit after close is refused and dropped ("This bill is closed."); a quantity cut below its claims is refused locally first (`unclaimFirst`); a removed participant's claims count as unclaimed and later ops for them are refused and dropped.
 
