@@ -43,7 +43,7 @@ struct RealtimePostgresChange {
 }
 
 /// One subscription spec passed at join time.
-struct RealtimePostgresBinding {
+struct RealtimePostgresBinding: Equatable {
     let event: String      // "*", "INSERT", "UPDATE", "DELETE"
     let table: String
     let filter: String?    // e.g. "list_id=eq.<uuid>"

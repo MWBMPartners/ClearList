@@ -44,6 +44,37 @@ final class ListItem {
     /// Optional with a default so older builds keep decoding; set after construction (not in `init`).
     /// CloudKit: deploy the schema (`CD_link` on `CD_ListItem`) to Production before a build with it ships.
     var link: String? = nil
+
+    // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
+    // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,
+    // `CD_placeName`, `CD_placeAddress`, `CD_placeLatitude`, `CD_placeLongitude`, `CD_placeMapsID`,
+    // `CD_placeTimeZoneID`, `CD_bookingRef`, `CD_costMinor`, `CD_currency` and `CD_travelModeToNext` on
+    // `CD_ListItem` to Production before a build with them ships.
+
+    /// When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`).
+    var startAt: Date? = nil
+    /// When it ends: nil without a start, before it, or more than 7 days after it (`ServerBounds.planTimes`).
+    var endAt: Date? = nil
+    /// How long it takes, 1…10 080 minutes; nil whenever `endAt` is set.
+    var durationMinutes: Int? = nil
+    /// The plan's local day, "yyyy-MM-dd" in its stop's zone; nil puts it in Ideas.
+    var dayDate: String? = nil
+    /// The plan's place, flat as the list's (see `place`, ModelsTrip.swift).
+    var placeName: String? = nil
+    var placeAddress: String? = nil
+    var placeLatitude: Double? = nil
+    var placeLongitude: Double? = nil
+    var placeMapsID: String? = nil
+    var placeTimeZoneID: String? = nil
+    /// A booking reference: one line, at most 200 characters (`ServerBounds.bookingRef`).
+    var bookingRef: String? = nil
+    /// The cost in minor units (pence, cents), with `currency`; both or neither (`ServerBounds.cost`).
+    var costMinor: Int? = nil
+    /// ISO 4217 code ("GBP") of `costMinor`.
+    var currency: String? = nil
+    /// How to get to the next plan ("walk", "drive", "transit"; M6). No UI in M5.
+    var travelModeToNext: String? = nil
+
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?

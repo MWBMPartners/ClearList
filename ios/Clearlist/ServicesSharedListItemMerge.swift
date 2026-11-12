@@ -173,6 +173,108 @@ nonisolated enum ServerBounds {
         return end
     }
 
+    // MARK: Trips and plans (20261107150000)
+
+    /// `list_items.booking_ref`'s CHECK: 1-200 characters, no C0/C1 control.
+    static let bookingRefLength = 200
+    /// `list_items.cost_minor`'s CHECK: 0…1 000 000 000 minor units (M7 shares it).
+    static let maxMinor = 1_000_000_000
+    /// `list_items.duration_minutes`'s CHECK: 1…10 080 (a week).
+    static let maxDurationMinutes = 10_080
+    /// The longest plan (`list_items_plan_times`): an end more than 7 days after the start is dropped.
+    static let maxPlanSpanSeconds = 7 * 86_400
+    /// `grocery_lists.sort_order_in_parent`'s CHECK: −1 000 000…1 000 000.
+    static let maxSortOrderInParent = 1_000_000
+
+    /// A booking reference on one line: Unicode White_Space (line breaks included) collapses to single
+    /// U+0020s, other C0 (U+0000-U+001F) and C1 (U+007F-U+009F) controls are removed (they don't break a
+    /// run of spaces), leading and trailing spaces go, then `text(_, limit: 200)` and a trailing space
+    /// left by the cut goes too. Empty → nil. Idempotent: `bookingRef(bookingRef(x)) == bookingRef(x)`.
+    static func bookingRef(_ value: String?) -> String? {
+        guard let value else { return nil }
+        var scalars = String.UnicodeScalarView()
+        var space = false
+        for scalar in value.unicodeScalars {
+            if scalar.properties.isWhitespace {
+                space = true
+            } else if scalar.value <= 0x1F || (0x7F...0x9F).contains(scalar.value) {
+                continue
+            } else {
+                if space, !scalars.isEmpty { scalars.append(" ") }
+                space = false
+                scalars.append(scalar)
+            }
+        }
+        var line = text(String(scalars), limit: bookingRefLength)
+        while line.unicodeScalars.last == " " { line.unicodeScalars.removeLast() }
+        return line.isEmpty ? nil : line
+    }
+
+    /// A cost the server's CHECKs accept, or nil: both parts set, `0 ≤ minor ≤ maxMinor`, and `currency`
+    /// exactly 3 ASCII letters (uppercased). Never cut.
+    static func cost(_ minor: Int?, _ currency: String?) -> (minor: Int, currency: String)? {
+        guard let minor, let currency, (0...maxMinor).contains(minor) else { return nil }
+        let scalars = Array(currency.unicodeScalars)
+        guard scalars.count == 3, scalars.allSatisfy(isASCIILetter) else { return nil }
+        var code = String.UnicodeScalarView()
+        for scalar in scalars {
+            code.append(("a"..."z").contains(scalar) ? Unicode.Scalar(scalar.value - 32)! : scalar)
+        }
+        return (minor, String(code))
+    }
+
+    /// A duration in minutes within 1…`maxDurationMinutes`, else nil.
+    static func duration(_ minutes: Int?) -> Int? {
+        guard let minutes, (1...maxDurationMinutes).contains(minutes) else { return nil }
+        return minutes
+    }
+
+    /// A real Gregorian date "yyyy-MM-dd" in ASCII digits, years 1970…9999, unchanged; else nil.
+    static func dayDate(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let scalars = Array(value.unicodeScalars)
+        guard scalars.count == 10, scalars[4] == "-", scalars[7] == "-" else { return nil }
+        func number(_ range: Range<Int>) -> Int? {
+            var result = 0
+            for index in range {
+                guard ("0"..."9").contains(scalars[index]) else { return nil }
+                result = result * 10 + Int(scalars[index].value - 48)
+            }
+            return result
+        }
+        guard let year = number(0..<4), let month = number(5..<7), let day = number(8..<10),
+              (1970...9999).contains(year), (1...12).contains(month) else { return nil }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        return (1...days).contains(day) ? value : nil
+    }
+
+    /// The times triple as the server stores it (`list_items_plan_times`), in whole seconds: the end is nil
+    /// unless the start is set and `start ≤ end ≤ start + maxPlanSpanSeconds`; the duration goes through
+    /// `duration(_:)`, then is nil whenever the end is kept.
+    static func planTimes(start: Int?, end: Int?, duration minutes: Int?) -> (start: Int?, end: Int?, duration: Int?) {
+        var kept: Int?
+        if let start, let end, end >= start, end - start <= maxPlanSpanSeconds { kept = end }
+        return (start, kept, kept == nil ? duration(minutes) : nil)
+    }
+
+    /// `grocery_lists.layout`: 1-32 ASCII lowercase letters, else nil.
+    static func layout(_ value: String?) -> String? { lowercaseWord(value, limit: 32) }
+
+    /// `list_items.travel_mode_to_next`: 1-16 ASCII lowercase letters, else nil.
+    static func travelMode(_ value: String?) -> String? { lowercaseWord(value, limit: 16) }
+
+    /// `sort_order_in_parent` clamped into its CHECK's range.
+    static func sortOrderInParent(_ value: Int?) -> Int? {
+        value.map { min(max($0, -maxSortOrderInParent), maxSortOrderInParent) }
+    }
+
+    private static func lowercaseWord(_ value: String?, limit: Int) -> String? {
+        guard let value, !value.isEmpty, value.unicodeScalars.count <= limit,
+              value.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }) else { return nil }
+        return value
+    }
+
     /// Trimmed of whitespace and newlines (Android `SwiftText.trimmed`).
     private static func trimmed(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -200,6 +302,24 @@ extension ListItem {
         if link != self.link { self.link = link }
         let crossedOutBy = crossedOutBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
         if crossedOutBy != self.crossedOutBy { self.crossedOutBy = crossedOutBy }
+        // Plan fields (M5 design §1.6).
+        let rawPlace = self.place
+        let place = ServerBounds.place(rawPlace)
+        if place != rawPlace { self.place = place }
+        let bookingRef = ServerBounds.bookingRef(self.bookingRef)
+        if bookingRef != self.bookingRef { self.bookingRef = bookingRef }
+        let cost = ServerBounds.cost(costMinor, currency)
+        if costMinor != cost?.minor { costMinor = cost?.minor }
+        if currency != cost?.currency { currency = cost?.currency }
+        let times = ServerBounds.planTimes(start: startAt.flatMap(ServerBounds.epochSeconds),
+                                           end: endAt.flatMap(ServerBounds.epochSeconds), duration: durationMinutes)
+        if startAt != nil, times.start == nil { startAt = nil }
+        if endAt != nil, times.end == nil { endAt = nil }
+        if durationMinutes != times.duration { durationMinutes = times.duration }
+        let dayDate = ServerBounds.dayDate(self.dayDate)
+        if dayDate != self.dayDate { self.dayDate = dayDate }
+        let travelMode = ServerBounds.travelMode(travelModeToNext)
+        if travelMode != travelModeToNext { travelModeToNext = travelMode }
     }
 }
 
@@ -220,6 +340,10 @@ extension ClearList {
         if place != raw { self.place = place }
         let end = ServerBounds.eventEnd(eventEndDate, start: eventDate)
         if end != eventEndDate { eventEndDate = end }
+        let layout = ServerBounds.layout(self.layout)
+        if layout != self.layout { self.layout = layout }
+        let order = ServerBounds.sortOrderInParent(sortOrderInParent)
+        if order != sortOrderInParent { sortOrderInParent = order }
     }
 }
 
@@ -255,6 +379,21 @@ struct SyncedItemFields: Equatable, Codable {
     /// Who crossed it out: a display name, like `checkedBy`, within `displayNameLength`.
     var crossedOutBy: String?
 
+    // Plan fields (20261107150000, M5 design §1.7), five merge groups: times (`startAt`, `endAt`,
+    // `durationMinutes`, `dayDate`), place, cost (`costMinor`, `currency`), `bookingRef` and
+    // `travelModeToNext`. Each within its `ServerBounds` rule; journals written before M5 decode them as nil.
+    /// Whole seconds, like `checkedAt`.
+    var startAt: Int? = nil
+    var endAt: Int? = nil
+    var durationMinutes: Int? = nil
+    /// "yyyy-MM-dd".
+    var dayDate: String? = nil
+    var place: Place? = nil
+    var bookingRef: String? = nil
+    var costMinor: Int? = nil
+    var currency: String? = nil
+    var travelModeToNext: String? = nil
+
     init(_ item: ListItem) {
         name = item.name
         emoji = item.emoji
@@ -274,6 +413,27 @@ struct SyncedItemFields: Equatable, Codable {
         link = ServerBounds.link(item.link)
         crossedOutAt = item.crossedOutAt.flatMap(ServerBounds.epochSeconds)
         crossedOutBy = item.crossedOutBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        setPlan(start: item.startAt, end: item.endAt, duration: item.durationMinutes, day: item.dayDate,
+                place: item.place, bookingRef: item.bookingRef, costMinor: item.costMinor, currency: item.currency,
+                travelMode: item.travelModeToNext)
+    }
+
+    /// The plan groups through their `ServerBounds` rules, from the model or a remote row alike: a remote
+    /// value is re-bounded so another writer's value can't look like a local edit.
+    private mutating func setPlan(start: Date?, end: Date?, duration: Int?, day: String?, place: Place?,
+                                  bookingRef: String?, costMinor: Int?, currency: String?, travelMode: String?) {
+        let times = ServerBounds.planTimes(start: start.flatMap(ServerBounds.epochSeconds),
+                                           end: end.flatMap(ServerBounds.epochSeconds), duration: duration)
+        startAt = times.start
+        endAt = times.end
+        durationMinutes = times.duration
+        dayDate = ServerBounds.dayDate(day)
+        self.place = ServerBounds.place(place)
+        self.bookingRef = ServerBounds.bookingRef(bookingRef)
+        let cost = ServerBounds.cost(costMinor, currency)
+        self.costMinor = cost?.minor
+        self.currency = cost?.currency
+        travelModeToNext = ServerBounds.travelMode(travelMode)
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
@@ -298,6 +458,12 @@ struct SyncedItemFields: Equatable, Codable {
         link = ServerBounds.link(remote.link)
         crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt).flatMap(ServerBounds.epochSeconds)
         crossedOutBy = remote.crossedOutBy
+        setPlan(start: SupabaseTimestamp.parse(remote.startAt), end: SupabaseTimestamp.parse(remote.endAt),
+                duration: remote.durationMinutes, day: remote.dayDate,
+                place: Place.complete(name: remote.placeName, address: remote.placeAddress, latitude: remote.placeLat,
+                                      longitude: remote.placeLng, appleMapsID: remote.placeMapsID, timeZoneID: remote.placeTz),
+                bookingRef: remote.bookingRef, costMinor: remote.costMinor, currency: remote.currency,
+                travelMode: remote.travelModeToNext)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -342,7 +508,48 @@ struct SyncedItemFields: Equatable, Codable {
             result.crossedOutAt = local.crossedOutAt
             result.crossedOutBy = local.crossedOutBy
         }
+        // Plan groups (M5 design §1.7, §4.8): each merges as a whole, so one member's day never lands with
+        // another member's time, nor one's amount with another's currency.
+        if local.hasTimesEdit(since: base) {
+            result.startAt = local.startAt
+            result.endAt = local.endAt
+            result.durationMinutes = local.durationMinutes
+            result.dayDate = local.dayDate
+        }
+        keep(\.place); keep(\.bookingRef); keep(\.travelModeToNext)
+        if local.costMinor != base.costMinor || local.currency != base.currency {
+            result.costMinor = local.costMinor
+            result.currency = local.currency
+        }
         return result
+    }
+
+    /// Any of the times group differs from `base`.
+    private func hasTimesEdit(since base: SyncedItemFields) -> Bool {
+        startAt != base.startAt || endAt != base.endAt || durationMinutes != base.durationMinutes || dayDate != base.dayDate
+    }
+
+    /// The plan columns of a full row, group by group and only once set: the four times columns (values or
+    /// null) when any is set, the six `place_*` with a place, the cost pair, `booking_ref`, `travel_mode_to_next`.
+    private var planBodyFields: [String: Any] {
+        var fields: [String: Any] = [:]
+        if startAt != nil || endAt != nil || durationMinutes != nil || dayDate != nil { fields.merge(timesColumns) { _, new in new } }
+        if let place { fields.merge(place.columns) { _, new in new } }
+        if costMinor != nil || currency != nil { fields.merge(costColumns) { _, new in new } }
+        if let bookingRef { fields["booking_ref"] = bookingRef }
+        if let travelModeToNext { fields["travel_mode_to_next"] = travelModeToNext }
+        return fields
+    }
+
+    private var timesColumns: [String: Any] {
+        ["start_at": startAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull(),
+         "end_at": endAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull(),
+         "duration_minutes": durationMinutes.map { $0 as Any } ?? NSNull(),
+         "day_date": dayDate.map { $0 as Any } ?? NSNull()]
+    }
+
+    private var costColumns: [String: Any] {
+        ["cost_minor": costMinor.map { $0 as Any } ?? NSNull(), "currency": currency.map { $0 as Any } ?? NSNull()]
     }
 
     /// The optional item columns `fullBodyFields` leaves out until set, each with
@@ -357,7 +564,11 @@ struct SyncedItemFields: Equatable, Codable {
     static let optionalColumns = ["assignee_id", "assignee_name",       // 20261017120000 (live)
                                   "due_at",                            // 20261019120000 (live)
                                   "link",                              // 20261107120000
-                                  "crossed_out_at", "crossed_out_by"]  // 20261107130000
+                                  "crossed_out_at", "crossed_out_by",  // 20261107130000
+                                  // 20261107150000 (trips): ROLLOUT pushes it before either app ships trips.
+                                  "start_at", "end_at", "duration_minutes", "day_date",
+                                  "place_name", "place_address", "place_lat", "place_lng", "place_maps_id", "place_tz",
+                                  "booking_ref", "cost_minor", "currency", "travel_mode_to_next"]
 
     /// Every replicated column → value, with explicit NULLs, for full-row upserts.
     /// The assignee columns only when set: a server without them (before
@@ -379,6 +590,7 @@ struct SyncedItemFields: Equatable, Codable {
             fields["crossed_out_at"] = crossedOutAtValue
             fields["crossed_out_by"] = crossedOutBy.map { $0 as Any } ?? NSNull()
         }
+        fields.merge(planBodyFields) { _, new in new }
         return fields
     }
 
@@ -438,6 +650,13 @@ struct SyncedItemFields: Equatable, Codable {
             patch["crossed_out_at"] = crossedOutAtValue
             patch["crossed_out_by"] = crossedOutBy ?? NSNull()
         }
+        // Plan groups, each whole when any of it differs (a difference always has a value on one side, so a
+        // list that never planned never sends these keys); clearing sends explicit nulls.
+        if hasTimesEdit(since: base) { patch.merge(timesColumns) { _, new in new } }
+        if place != base.place { patch.merge(place?.columns ?? Place.clearedColumns) { _, new in new } }
+        if costMinor != base.costMinor || currency != base.currency { patch.merge(costColumns) { _, new in new } }
+        add("booking_ref", \.bookingRef) { $0.map { $0 as Any } ?? NSNull() }
+        add("travel_mode_to_next", \.travelModeToNext) { $0.map { $0 as Any } ?? NSNull() }
         return patch
     }
 
@@ -467,6 +686,22 @@ struct SyncedItemFields: Equatable, Codable {
             item.crossedOutAt = crossedOutAt.map(ServerBounds.date(epochSeconds:))
         }
         if item.crossedOutBy != crossedOutBy { item.crossedOutBy = crossedOutBy }
+        // Plan fields; the instants in whole seconds, keeping a local sub-second one (as `checkedAt`).
+        let startSeconds = item.startAt.flatMap(ServerBounds.epochSeconds)
+        if startSeconds != startAt || (item.startAt != nil && startSeconds == nil) {
+            item.startAt = startAt.map(ServerBounds.date(epochSeconds:))
+        }
+        let endSeconds = item.endAt.flatMap(ServerBounds.epochSeconds)
+        if endSeconds != endAt || (item.endAt != nil && endSeconds == nil) {
+            item.endAt = endAt.map(ServerBounds.date(epochSeconds:))
+        }
+        if item.durationMinutes != durationMinutes { item.durationMinutes = durationMinutes }
+        if item.dayDate != dayDate { item.dayDate = dayDate }
+        if item.place != place { item.place = place }
+        if item.bookingRef != bookingRef { item.bookingRef = bookingRef }
+        if item.costMinor != costMinor { item.costMinor = costMinor }
+        if item.currency != currency { item.currency = currency }
+        if item.travelModeToNext != travelModeToNext { item.travelModeToNext = travelModeToNext }
     }
 }
 

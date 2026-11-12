@@ -76,10 +76,13 @@ private struct AuthUser: Decodable {
     let email: String?
 }
 
-private struct SupabaseErrorBody: Decodable {
+nonisolated private struct SupabaseErrorBody: Decodable {
     let message: String?
     let error:   String?
     let msg:     String?
+    /// PostgREST's SQLSTATE and hint (a tree refusal: `23514` and `has_children`, `too_deep`, …).
+    var code:    String? = nil
+    var hint:    String? = nil
 
     var displayMessage: String {
         message ?? error ?? msg ?? "Unknown Supabase error"
@@ -338,9 +341,25 @@ struct RemoteListItem: Decodable {
     /// Crossed out, when and by whom (servers before 20261107130000 send neither).
     var crossedOutAt:   String? = nil
     var crossedOutBy:   String? = nil
+    /// Plan fields (servers before 20261107150000 send none of them). `cost_minor` is a `bigint`,
+    /// which PostgREST returns as a JSON number.
+    var startAt:          String? = nil
+    var endAt:            String? = nil
+    var durationMinutes:  Int?    = nil
+    var dayDate:          String? = nil
+    var placeName:        String? = nil
+    var placeAddress:     String? = nil
+    var placeLat:         Double? = nil
+    var placeLng:         Double? = nil
+    var placeMapsID:      String? = nil
+    var placeTz:          String? = nil
+    var bookingRef:       String? = nil
+    var costMinor:        Int?    = nil
+    var currency:         String? = nil
+    var travelModeToNext: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, quantity, unit, category, notes, price, link
+        case id, name, emoji, quantity, unit, category, notes, price, link, currency
         case listId         = "list_id"
         case sortOrder      = "sort_order"
         case isChecked      = "is_checked"
@@ -357,6 +376,19 @@ struct RemoteListItem: Decodable {
         case dueAt          = "due_at"
         case crossedOutAt   = "crossed_out_at"
         case crossedOutBy   = "crossed_out_by"
+        case startAt          = "start_at"
+        case endAt            = "end_at"
+        case durationMinutes  = "duration_minutes"
+        case dayDate          = "day_date"
+        case placeName        = "place_name"
+        case placeAddress     = "place_address"
+        case placeLat         = "place_lat"
+        case placeLng         = "place_lng"
+        case placeMapsID      = "place_maps_id"
+        case placeTz          = "place_tz"
+        case bookingRef       = "booking_ref"
+        case costMinor        = "cost_minor"
+        case travelModeToNext = "travel_mode_to_next"
     }
 }
 
@@ -383,9 +415,17 @@ struct RemoteList: Decodable {
     var placeLng:       Double? = nil
     var placeMapsID:    String? = nil
     var placeTz:        String? = nil
+    /// The tree columns (servers before 20261107150000 send none of them; `root_list_id` is the server's).
+    var layout:            String? = nil
+    var parentListID:      String? = nil
+    var rootListID:        String? = nil
+    var sortOrderInParent: Int?    = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, budget
+        case id, name, emoji, budget, layout
+        case parentListID      = "parent_list_id"
+        case rootListID        = "root_list_id"
+        case sortOrderInParent = "sort_order_in_parent"
         case userId         = "user_id"
         case listType       = "list_type"
         case accentColorHex = "accent_color_hex"
@@ -402,6 +442,26 @@ struct RemoteList: Decodable {
         case placeMapsID    = "place_maps_id"
         case placeTz        = "place_tz"
     }
+}
+
+/// A `grocery_lists` row's tree columns, as `patchListMetadataRow` asks for them back
+/// (`select=id,layout,parent_list_id,root_list_id,sort_order_in_parent`): the shape the server stored.
+struct RemoteListShape: Decodable, Equatable {
+    var id:                String? = nil
+    var layout:            String? = nil
+    var parentListID:      String? = nil
+    var rootListID:        String? = nil
+    var sortOrderInParent: Int?    = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, layout
+        case parentListID      = "parent_list_id"
+        case rootListID        = "root_list_id"
+        case sortOrderInParent = "sort_order_in_parent"
+    }
+
+    /// The `select` that returns it.
+    static let select = "id,layout,parent_list_id,root_list_id,sort_order_in_parent"
 }
 
 /// The one body shape per table this app writes. Shared pushes, the first
@@ -428,13 +488,15 @@ enum SupabaseRows {
             "is_permanent":     list.isPermanent,
             "budget":           ServerBounds.amount(list.budget).map { $0 as Any } ?? NSNull()
         ]
-        if list.shareRole == nil || list.shareRole == "owner" {
-            row["is_pinned"] = list.isPinned
-            row["is_archived"] = list.isArchived
-        }
         // Only once set (a server without these columns still takes every other
         // list), unless the owner is the only writer: then all of them.
         let metadata = SyncedListMetadata(list)
+        if list.shareRole == nil || list.shareRole == "owner" {
+            row["is_pinned"] = list.isPinned
+            row["is_archived"] = list.isArchived
+            // Only the owner's or a personal copy ever writes a tree's shape (M5 §1.7), as one group.
+            for (column, value) in soleWriter ? metadata.soleWriterStructureFields : metadata.structureFields { row[column] = value }
+        }
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
         if let userID { row["user_id"] = userID }
         return row
@@ -532,6 +594,25 @@ enum SupabaseError: LocalizedError {
         case .missingConfig:           return "Supabase anon key is not configured."
         case .invalidInput(let m):     return m
         }
+    }
+
+    /// The message every tree refusal starts with (`grocery_lists_tree_guard`, 20261107150000).
+    static let treeRefusalPrefix = "clearlist_tree:"
+
+    /// The server refused a tree shape (M5 §4.9): HTTP 400 whose body has `code` 23514 and a message
+    /// starting `clearlist_tree:` (`sharingRequest` keeps only such a message under that prefix; a plain
+    /// CHECK violation, also 23514, names its constraint instead).
+    var isTreeRefusal: Bool {
+        guard case .httpError(400, let message) = self else { return false }
+        return message.hasPrefix(Self.treeRefusalPrefix)
+    }
+
+    /// The refusal's hint (`has_children`, `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`,
+    /// `shared`, `too_many`), or nil when `data` with `status` isn't a tree refusal. For logs.
+    static func treeRefusalHint(status: Int, data: Data) -> String? {
+        guard status == 400, let body = try? JSONDecoder().decode(SupabaseErrorBody.self, from: data),
+              body.code == "23514", body.message?.hasPrefix(treeRefusalPrefix) == true else { return nil }
+        return body.hint ?? ""
     }
 }
 
@@ -768,6 +849,22 @@ final class SupabaseManager: ObservableObject {
                                      body: body, prefer: "return=minimal")
         _ = try await sharingRequest(path: "/rest/v1/list_items?list_id=eq.\(id)&deleted_at=is.null",
                                      method: "PATCH", body: body, prefer: "return=minimal")
+    }
+
+    /// Soft-deletes one list row only (M5 §4.9): a stop, whose sub-stops and plans the server deletes
+    /// (`grocery_lists_tree_delete`). `deletedAt` is the queued instant, so a retry sends the same one. Any
+    /// 2xx is done (a row already gone matches nothing and still answers 204).
+    func softDeleteListOnly(id: String, deletedAt: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/grocery_lists?id=eq.\(id.lowercased())", method: "PATCH",
+                                     body: ["deleted_at": deletedAt], prefer: "return=minimal")
+    }
+
+    /// Every row of a trip's tree below its root (M5 §4.9), tombstones included. A tree has at most 50 lists.
+    func fetchTree(rootID: String) async throws -> [RemoteList] {
+        let data = try await sharingRequest(
+            path: "/rest/v1/grocery_lists?root_list_id=eq.\(rootID.lowercased())&select=*&order=id.asc&limit=100",
+            method: "GET")
+        return try decoder.decode([RemoteList].self, from: data)
     }
 
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
@@ -1140,6 +1237,16 @@ final class SupabaseManager: ObservableObject {
         return try decoder.decode([ListActivityRow].self, from: data)
     }
 
+    /// One feed for a whole trip (M5 §4.9): every list of the tree, newest first.
+    func fetchActivity(listIDs: [UUID], limit: Int = 50) async throws -> [ListActivityRow] {
+        let ids = listIDs.map { $0.uuidString.lowercased() }.sorted().joined(separator: ",")
+        let data = try await sharingRequest(
+            path: "/rest/v1/list_activity?list_id=in.(\(ids))&order=created_at.desc&limit=\(limit)&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListActivityRow].self, from: data)
+    }
+
     // ── Pull / reconcile primitives ──────────────────────────────────────────
 
     func fetchRemoteList(listId: String) async throws -> RemoteList? {
@@ -1251,15 +1358,21 @@ final class SupabaseManager: ObservableObject {
         return !(rows?.isEmpty ?? true)
     }
 
-    /// Shared metadata patches exclude ownership and personal pin/archive flags.
-    func patchListMetadataRow(id: String, fields: [String: Any]) async throws {
+    /// Shared metadata patches exclude ownership and personal pin/archive flags. A patch with structure
+    /// columns (M5 §4.6) asks for the stored shape back and returns it: the server may have corrected the
+    /// root, kept a trip's layout, or kept the old shape for a non-owner. Nil for a patch without them.
+    @discardableResult
+    func patchListMetadataRow(id: String, fields: [String: Any]) async throws -> RemoteListShape? {
+        let hasStructure = !SyncedListMetadata.structureColumnNames.isDisjoint(with: fields.keys)
         let data = try await sharingRequest(
-            path: "/rest/v1/grocery_lists?id=eq.\(id)&deleted_at=is.null&select=id",
+            path: "/rest/v1/grocery_lists?id=eq.\(id)&deleted_at=is.null&select=\(hasStructure ? RemoteListShape.select : "id")",
             method: "PATCH", body: fields, prefer: "return=representation"
         )
         guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], !rows.isEmpty else {
             throw SupabaseError.httpError(statusCode: 403, message: "This shared list is no longer editable.")
         }
+        guard hasStructure else { return nil }
+        return try decoder.decode([RemoteListShape].self, from: data).first
     }
 
     // ── Upserts ──────────────────────────────────────────────────────────────
@@ -1272,8 +1385,10 @@ final class SupabaseManager: ObservableObject {
     // (`columnGroups`). Upserts are idempotent (merge-duplicates): a group that
     // fails after an earlier one landed is simply retried as before.
 
+    /// Parents before children across POSTs (`listBatches`): the tree guard reads a stop's parent as the
+    /// earlier rows of the statement left it.
     func upsertListRows(_ bodies: [[String: Any]]) async throws {
-        for group in Self.columnGroups(bodies) {
+        for group in Self.listBatches(bodies) {
             _ = try await sharingRequest(
                 path:   "/rest/v1/grocery_lists",
                 method: "POST",
@@ -1292,6 +1407,49 @@ final class SupabaseManager: ObservableObject {
                 prefer: "resolution=merge-duplicates,return=minimal"
             )
         }
+    }
+
+    /// Rows in layers by their parents within this batch (a row whose parent isn't here goes in layer 0),
+    /// then each layer split by key set (`columnGroups`). One POST per element, in order: a parent is always
+    /// written before a child in another POST. Rows keep their order within a group. A row in a parent
+    /// cycle, which can't happen, goes last (M5 §1.7).
+    nonisolated static func listBatches(_ rows: [[String: Any]]) -> [[[String: Any]]] {
+        func key(_ value: Any?) -> String? { (value as? String)?.lowercased() }
+        let ids = Set(rows.compactMap { key($0["id"]) })
+        var layerOf: [String: Int] = [:]
+        var layers: [[[String: Any]]] = []
+        var waiting: [[String: Any]] = []
+        for row in rows {
+            if let parent = key(row["parent_list_id"]), ids.contains(parent) {
+                waiting.append(row)
+            } else {
+                if let id = key(row["id"]) { layerOf[id] = 0 }
+                if layers.isEmpty { layers.append([]) }
+                layers[0].append(row)
+            }
+        }
+        while !waiting.isEmpty {
+            var next: [[String: Any]] = []
+            var placed = false
+            var layer: [[String: Any]] = []
+            let depth = layers.count
+            for row in waiting {
+                if let parent = key(row["parent_list_id"]), let parentLayer = layerOf[parent], parentLayer == depth - 1 {
+                    layer.append(row)
+                    placed = true
+                } else {
+                    next.append(row)
+                }
+            }
+            for row in layer { if let id = key(row["id"]) { layerOf[id] = depth } }
+            guard placed else {
+                layers.append(next)   // a cycle
+                break
+            }
+            layers.append(layer)
+            waiting = next
+        }
+        return layers.flatMap(columnGroups)
     }
 
     /// `rows` split into groups whose rows have identical key sets, in order of
@@ -1401,8 +1559,16 @@ final class SupabaseManager: ObservableObject {
         let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
         guard (200..<300).contains(http.statusCode) else {
-            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage
-                ?? "HTTP \(http.statusCode)"
+            let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
+            var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
+            if let hint = SupabaseError.treeRefusalHint(status: http.statusCode, data: data) {
+                #if DEBUG
+                print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")
+                #endif
+            } else if msg.hasPrefix(SupabaseError.treeRefusalPrefix) {
+                // Only the guard's 23514 refusals may read as one (`isTreeRefusal`).
+                msg = "HTTP \(http.statusCode): \(msg)"
+            }
             throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
         }
         return data

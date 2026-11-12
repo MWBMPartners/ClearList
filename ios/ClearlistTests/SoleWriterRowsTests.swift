@@ -79,7 +79,10 @@ private func makeContext() throws -> (ModelContainer, ModelContext) {
         item.list = list
         let shared = SupabaseRows.item(item, listID: list.id, userID: "user-1")
         let sole = SupabaseRows.item(item, listID: list.id, userID: "user-1", soleWriter: true)
-        let optional = ["assignee_id", "assignee_name", "due_at", "link", "crossed_out_at", "crossed_out_by"]
+        // M5 adds the plan columns (20261107150000), which ROLLOUT pushes before the apps ship trips.
+        let optional = ["assignee_id", "assignee_name", "due_at", "link", "crossed_out_at", "crossed_out_by",
+                        "start_at", "end_at", "duration_minutes", "day_date", "place_name", "place_address", "place_lat",
+                        "place_lng", "place_maps_id", "place_tz", "booking_ref", "cost_minor", "currency", "travel_mode_to_next"]
         #expect(SyncedItemFields.optionalColumns == optional)
         for column in optional {
             #expect(shared[column] == nil, "\(column)")

@@ -976,6 +976,18 @@ After the join is acknowledged, presence is tracked immediately (§4.5). After a
 
 Leaving: `{"topic":"…","event":"phx_leave","payload":{},"ref":"…"}`. The socket is closed when no channels remain (`ServicesRealtimeClient.swift:212-224`).
 
+**Trips (M5): one channel per tree.** A stop's screen holds its trip's channel: presenters are counted by the root (`subscribe(to:)`, `channelRoot(of:)`, `ServicesSharedListSyncEngine.swift:303-327`), and the topic stays `realtime:coop:<root lowercase>`, so presence, members and the feed are the trip's. A list without synced stops keeps the four bindings above, byte for byte. A tree binds (`TripTreeSync.bindings`, `ServicesTripTreeSync.swift`):
+
+| event | table | filter |
+|---|---|---|
+| `*` | `list_items` | `list_id=in.(<every live list id of the tree, lowercase, sorted>)` |
+| `*` | `grocery_lists` | `id=eq.<root>` |
+| `*` | `grocery_lists` | `root_list_id=eq.<root>` |
+| `INSERT` | `list_activity` | `list_id=in.(<same ids>)` |
+| `*` | `list_shares` | `list_id=eq.<root>` |
+
+When the live id set changes (a stop created, adopted, uploaded or removed) the channel is joined again with the new bindings (`rebindTreeChannelIfNeeded`, `:392-400`); a repeated `phx_join` supersedes the old join (its frames are dropped as stale, §4.2), so iOS sends no `phx_leave` first and the socket stays up. A tree has at most 50 lists; hosted Realtime takes up to 100 `in` values (ROLLOUT smoke check).
+
 ### 4.3 Incoming `postgres_changes`
 
 The client reads `payload.data.type` (`INSERT`, `UPDATE` or `DELETE`), `payload.data.table`, `payload.data.record` and `payload.data.old_record` (`ServicesRealtimeClient.swift:391-402`). Handling (`ServicesSharedListSyncEngine.swift:891-931`):
@@ -986,6 +998,8 @@ The client reads `payload.data.type` (`INSERT`, `UPDATE` or `DELETE`), `payload.
 | `grocery_lists` | ignore own echo. Non-null `deleted_at` on a non-owner copy means revocation. Otherwise three-way merge of name, emoji, accent, budget, `event_at`, `event_place`. `is_pinned` and `is_archived` are never applied (they are personal). |
 | `list_activity` | prepend to the feed (max 50). |
 | `list_shares` | for DELETE, only the PK is in `old_record`; react only if that `id` belongs to a known member of this list. Otherwise refetch members (§5.12), which can detect our own role change or removal. |
+
+**Trips (M5): routing by row** (`handleRemoteChange`, `ServicesSharedListSyncEngine.swift:1194-1258`; `TripTreeSync.route`): a `list_items` row goes to its own `list_id` when that list is in this channel's tree (else it's dropped); a `grocery_lists` row whose `id` is the root takes the path above; one whose `root_list_id` is the root goes through the tree plan with that single row (create, update or remove a stop, §5.17) and a rebind; `list_activity` rows of any list go into the root's feed. Echo suppression is unchanged, which also drops the owner's other devices' writes: those devices get the owner's stops through iCloud and the next tree pull.
 
 ### 4.4 Token refresh on the socket
 
@@ -1042,6 +1056,18 @@ The row comes from `SupabaseRows.list(list, userID:, soleWriter: true)` (`Servic
 - There is no explicit `on_conflict`, so PostgREST uses the primary key `id`.
 - The batch is a single statement: one rejected row fails the whole batch (`:1200-1213`).
 
+**Trips (M5).** An owner's or personal row also carries the **structure group** `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent` (`SyncedListMetadata.structureFields`, `ServicesListMetadataJournal.swift:107-128`; `SupabaseRows.list`, `ServicesSupabaseManager.swift:493-499`): all four (ids lowercase, `null` for a missing one) once any is set, none for a list that was never in a trip; a sole-writer row always has all four, `null` when unset, so a list moved out of a personal trip or turned back into a list is reshaped by the next backup. An editor's or viewer's row never has them. `root_list_id` is sent with the group but the server sets it. A stop's full row (owner):
+```json
+{"id":"…","name":"Rome","emoji":"🧭","list_type":"general","accent_color_hex":"#2DD4BF","is_permanent":false,
+ "budget":null,"is_pinned":false,"is_archived":true,
+ "event_at":"2026-06-01T10:00:00Z","event_end_at":"2026-06-04T10:00:00Z","event_place":"Rome",
+ "place_name":"Rome","place_lat":41.893,"place_lng":12.483,"place_address":"Lazio, Italy","place_maps_id":null,"place_tz":"Europe/Rome",
+ "layout":"itinerary","parent_list_id":"<trip>","root_list_id":"<trip>","sort_order_in_parent":0,"user_id":"<me>"}
+```
+**Parents first.** `upsertListRows` sends `SupabaseManager.listBatches(rows)` (`ServicesSupabaseManager.swift:1386-1452`) instead of `columnGroups`: rows in layers by their parent within the batch (a row whose parent isn't in the batch is layer 0), each layer split by key set, one POST per element in order, so a parent is always written before a child (the guard reads a parent as the statement's earlier rows left it, `parent_missing`). Vector: `[C(parent B, +event_at), A(root), B(parent A), D(parent A, +event_at)]` → `[[A], [B], [D], [C]]`. Item rows keep `columnGroups`. Android: `SupabaseRows.listBatches` in `core/sync`, used by `SupabaseRest.upsertListRows`.
+
+**Sharing a trip** (`shareTree`, `ServicesSharedListSyncEngine.swift:2232-2304`) sends every list of the tree as sole-writer rows in one `upsertListRows`, bootstraps the owner membership on the **root** only (a stop's is refused, §2.3), then tombstones (§5.18) any live row under the root that isn't in the local tree (a stop deleted while the trip was personal: the backup never deletes) or re-sends the sole-writer row of a list that moved away, then upserts every list's items (§5.2), and creates the invite on the root.
+
 ### 5.2 Upsert item rows (insert / full body)
 
 ```
@@ -1061,12 +1087,14 @@ The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` 
 ```
 (*) In a sole-writer row, always, `null` when unset (below). `deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
 
+Plan fields (M5, `20261107150000`) are optional columns in **groups**, each only once any of it is set (`SyncedItemFields.planBodyFields`, `ServicesSharedListItemMerge.swift:534-561`): **times** `start_at`, `end_at` (whole-second `Z`), `duration_minutes`, `day_date` (`"yyyy-MM-dd"`), all four with explicit nulls when any is set; **place** the six `place_*` (as lists'); **cost** `cost_minor` (a JSON integer, minor units) and `currency`; `booking_ref`; `travel_mode_to_next`. A list that never planned sends none of these keys.
+
 **Two shapes of full row.**
-- **A shared list's full row** (the insert of an item the server hasn't seen, or the fallback when a PATCH matched no live row, §5.3) carries the optional columns `assignee_*`, `due_at`, `link` and `crossed_out_*` only once set. Such a row can land on a row other members write, and a merge-duplicates upsert with `null` would erase what they set.
+- **A shared list's full row** (the insert of an item the server hasn't seen, or the fallback when a PATCH matched no live row, §5.3) carries the optional columns `assignee_*`, `due_at`, `link`, `crossed_out_*` and the plan groups only once set. Such a row can land on a row other members write, and a merge-duplicates upsert with `null` would erase what they set.
 - **A sole-writer row** (`SupabaseRows.item(…, soleWriter: true)`, `ServicesSupabaseManager.swift:407-417, :443-457`; `SyncedItemFields.soleWriterBodyFields` and `optionalColumns`, `ServicesSharedListItemMerge.swift:348-360, :385-392`) carries every one of them, `null` when unset. Only the first share (`ItemAttribution.firstPushRow(…, soleWriter: true)`, §9) and the personal backup (§8) send it. Those are the owner's own rows: nobody else writes them yet, and they are the same ids (a shared list keeps its personal ids). Without the nulls, a value cleared after a backup (a restored cross-out, a removed link, due date or assignee) survives on the server, and the sharer's first pull, whose baseline is the local copy it sent, brings it back to every member (M2 review item 2; `SoleWriterRowsTests.aCrossOutRestoredBeforeSharingIsNotCrossedOutOnTheServer` and `aLinkDueDateOrAssigneeClearedBeforeSharingIsClearedOnTheServer`).
 - Android: `SupabaseRows.item(soleWriter = true)` (`core/sync/…/SupabaseRows.kt:65-80`), `SyncedItemFields.soleWriterBodyFields` and `OPTIONAL_COLUMNS` (`core/sync/…/SyncedItemFields.kt:141-144`, `:227-235`), `ItemAttribution.firstPushRow(soleWriter = true)`; the first share (`SharedListSyncEngine.shareList`, `core/data/…/SharedListSyncEngine.kt:663-671`) and `PersonalBackup.Snapshot.of` (`core/data/…/PersonalBackup.kt:50-60`) pass it.
 
-**Why nulls, and the rollout order (the decision).** A body naming a column the server lacks is refused with `PGRST204`, and that fails the whole bulk upsert: with sole-writer rows, every first share and every backup on such a server, not only the rows that use the feature. So a column joins `optionalColumns` only once its migration is live in production or `supabase/ROLLOUT.md` requires it before the apps ship. Today `assignee_*` (20261017120000) and `due_at` (20261019120000) are live, and `link` (20261107120000) and `crossed_out_*` (20261107130000), like the list's end and place (20261107140000), must be pushed before any build of this release reaches anyone, TestFlight included. The alternative, seeding the first share's baselines from the rows the server returns (`return=representation`) and PATCHing the differences, was rejected: it leaves the backup copy stale, costs a second request per stale item after every share (and shows the stale value to an early joiner until it lands), and adds a new step to the share path on both platforms, for a risk the rollout order already removes.
+**Why nulls, and the rollout order (the decision).** A body naming a column the server lacks is refused with `PGRST204`, and that fails the whole bulk upsert: with sole-writer rows, every first share and every backup on such a server, not only the rows that use the feature. So a column joins `optionalColumns` only once its migration is live in production or `supabase/ROLLOUT.md` requires it before the apps ship. Today `assignee_*` (20261017120000) and `due_at` (20261019120000) are live, and `link` (20261107120000) and `crossed_out_*` (20261107130000), like the list's end and place (20261107140000), must be pushed before any build of this release reaches anyone, TestFlight included. M5 adds the fourteen plan columns to `optionalColumns` (`ServicesSharedListItemMerge.swift:564-570`) and the four tree columns to every sole-writer list row, so `20261107150000` must be live before a build with trips ships (ROLLOUT). The alternative, seeding the first share's baselines from the rows the server returns (`return=representation`) and PATCHing the differences, was rejected: it leaves the backup copy stale, costs a second request per stale item after every share (and shows the stale value to an early joiner until it lands), and adds a new step to the share path on both platforms, for a risk the rollout order already removes.
 
 `crossed_out_by` is `null` on a personal list's backup, which never signs a cross-out.
 
@@ -1098,6 +1126,7 @@ Prefer: return=representation
     so a link cleared then can come back on the next pull. It leaves unset columns out on purpose, since
     other members write that row (§5.2). The first share and the personal backup don't have the gap:
     they send sole-writer rows.
+- **Plan groups** (M5, `changes(since:)`, `ServicesSharedListItemMerge.swift:649-656`): the times group (all four), the place (all six, nulls when cleared) and the cost pair go whole when any of their fields differs; `booking_ref` and `travel_mode_to_next` alone. A group that differs always has a value on one side, so an item that never planned never sends their keys. Example, a plan moved to 3 June keeping 10:30 Rome time: `{"start_at":"2026-06-03T08:30:00Z","end_at":null,"duration_minutes":90,"day_date":"2026-06-03"}`.
 - Nulls are explicit.
 
 Response handling:
@@ -1113,6 +1142,8 @@ Prefer: return=representation
 ```
 The event columns go in two **groups**, each PATCHed whole when any of it changed (M4 design §1.6): the dates (`event_at`, plus `event_end_at` once either side has an end) and the place (`event_place`, plus all six `place_*` once either side has a place, `null` for each missing optional and all six `null` when cleared). iOS `changes(since:)` (`ServicesListMetadataJournal.swift:93-119`); Android `SyncedListMetadata.changes` (`core/sync/…/SyncedListMetadata.kt:85-101`).
 (`ServicesSupabaseManager.swift:1190-1198`; `ServicesListMetadataJournal.swift:58-72`). `user_id`, `is_pinned`, `is_archived` and `deleted_at` are never sent here. An empty array means "no longer editable", which iOS reports as 403.
+
+**Structure (M5, owner only).** The owner's patch adds the structure group (all four) when it differs from the baseline (`changes(since:includeStructure:)`, `ServicesListMetadataJournal.swift:192-198`, with `includeStructure: shareRole == "owner"`, `ServicesSharedListSyncEngine.swift:1060`); no one else ever sends a structure column. A patch with structure columns uses `select=id,layout,parent_list_id,root_list_id,sort_order_in_parent` and returns the stored shape (`patchListMetadataRow`, `ServicesSupabaseManager.swift:1365-1381`, `RemoteListShape`). If it differs from what was sent (the server corrected the root, kept a trip's layout, or kept an editor's shape), the client applies it and acknowledges it as the baseline: **the server's shape snaps back** (`ListMetadataJournal.acknowledge(_:listID:storedShape:)`). A **refusal** (HTTP 400 `{"code":"23514","message":"clearlist_tree: …","hint":"…"}`, `SupabaseError.isTreeRefusal`, `ServicesSupabaseManager.swift:600-617`) drops only the structure part: the pending entry's shape goes back to its baseline's (`dropStructure`), the rest is sent again, the local list snaps back, and a tree pull is scheduled. A plain CHECK violation (also 23514, no `clearlist_tree:` message) is an ordinary error. Moving a leaf stop out of a shared trip is online only: `PATCH` `{"layout":…,"parent_list_id":null,"root_list_id":null,"sort_order_in_parent":null}`, then the local copy is detached (new ids) (`moveStopOutOfSharedTrip`, `:865-888`).
 
 ### 5.5 Fetch a list row
 
@@ -1143,7 +1174,7 @@ Cursor rules (`ServicesSharedListSyncEngine.swift:1156-1215,1871-1913`):
 - After a full pull, local items missing from the server are pushed as inserts (unless the user is a viewer).
 - Reset to a full pull: when joining or re-joining, on a role change, on viewer edits, when baselines are seeded, and during a 1-hour forced-full window after de-duplication.
 
-The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?`, `crossed_out_at?`, `crossed_out_by?` (`ServicesSupabaseManager.swift:310-360`). Servers before `20261107120000` send no `link` key, and servers before `20261107130000` send neither cross-out key (Android `RemoteListItem.link`, `crossedOutAt` and `crossedOutBy`, `core/sync/…/RemoteListItem.kt:35-39`, default to null).
+The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?`, `crossed_out_at?`, `crossed_out_by?`, and (M5) `start_at?`, `end_at?`, `duration_minutes?`, `day_date?`, `place_name?`, `place_address?`, `place_lat?`, `place_lng?`, `place_maps_id?`, `place_tz?`, `booking_ref?`, `cost_minor?` (a JSON number), `currency?`, `travel_mode_to_next?` (`ServicesSupabaseManager.swift:310-391`). `RemoteList` adds `layout?`, `parent_list_id?`, `root_list_id?`, `sort_order_in_parent?`; servers before `20261107150000` send none of them. Servers before `20261107120000` send no `link` key, and servers before `20261107130000` send neither cross-out key (Android `RemoteListItem.link`, `crossedOutAt` and `crossedOutBy`, `core/sync/…/RemoteListItem.kt:35-39`, default to null).
 
 ### 5.7 Soft-delete an item
 
@@ -1165,6 +1196,8 @@ Prefer: return=representation
   - `(crossed_out_at, crossed_out_by)` merge as a third unit, **independent of the check group** (`ServicesSharedListItemMerge.swift:332-344`), with one exception: **when the remote tick wins** (the check group comes from the remote, which is checked, and the base wasn't), the remote pair is taken too. The server's trigger has already cleared it, so a local cross-out sent then would only be dropped, yet the write would restamp `last_modified_by` with this user, and `clearlist_prepare_list_notification`'s `ticked` CTE (which filters on `last_modified_by = p_actor`) would report the other person's tick in this user's next "collected" batch (M2 review item 4). So nothing is sent (`aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent`). A local tick still sends the cross-out nulls with it. A cross-out already in flight when the tick lands is dropped by the trigger; until the next pull that copy holds both and shows the item as collected, because a tick wins (`isCrossedOut = crossedOutAt != nil && !isChecked`, `ModelsListItem.swift:108`; `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`). Android: `SyncedItemFields.merging` (`core/sync/…/SyncedItemFields.kt:79-96`).
 - **`link`** is an ordinary field. It merges on its own, like `notes` (Android `SyncedItemFields.merging`, `core/sync/…/SyncedItemFields.kt:66-67`).
 - **Lists:** the same rule over `{name, emoji, accent, budget}`, and two merge groups: the dates (`event_at`, `event_end_at`) and the place (`event_place` and the six `place_*`). A group with any local change keeps all its local fields, so a text edit and a place pick (or a start and an end) made on two devices never mix. With no baseline, the server copy wins (`ServicesListMetadataJournal.swift:67-91`; Android `SyncedListMetadata.merging`, `core/sync/…/SyncedListMetadata.kt:57-77`). Remote places are re-bounded on receive (`ServerBounds.place`, rounding is idempotent), so another writer's extra decimals are no local edit (`from(remote)`, `:152-165`).
+- **Plan groups (M5)** merge each as a whole (`ServicesSharedListItemMerge.swift:509-523`): times (`start_at`, `end_at`, `duration_minutes`, `day_date`), place, cost (`cost_minor`, `currency`); `booking_ref` and `travel_mode_to_next` alone. Two members moving one plan to different days: the PATCH that lands last wins for the whole times group, never one member's day with the other's time. Remote plan values are re-bounded on receive (`setPlan`), so another writer's extra decimals or a lowercase currency are no local edit.
+- **Structure group (M5)** merges as a whole for the owner; every other copy takes the server's shape before the merge, always (`applyRemoteList`, `ServicesSharedListSyncEngine.swift:1330-1352`). A list whose parent changed is filed (it joined a trip) or un-filed (it left one).
 - **Unknown remote values:** an unknown `category` keeps the local category; an empty or null `emoji` keeps the local emoji (`ServicesSharedListItemMerge.swift:140-145`). Numbers are clamped.
 - **Echo suppression:** ignore realtime rows where `last_modified_by == me`.
 - **Outbound timing:** a 400 ms debounce after local saves (`ServicesSharedListSyncEngine.swift:864-872`). Hot paths (add, toggle, assign) push immediately and post activity (`:622-653`). One request is in flight per item at a time, and edits are journalled before I/O (`ServicesOfflineItemJournal.swift`).
@@ -1200,6 +1233,8 @@ PATCH /rest/v1/grocery_lists?id=eq.{id}                        Prefer: return=mi
 PATCH /rest/v1/list_items?list_id=eq.{id}&deleted_at=is.null   Prefer: return=minimal  {"deleted_at":"<now Z>"}
 ```
 
+**Trips (M5).** Deleting a trip runs Stop Sharing on the root (one membership DELETE cuts the tree), then this soft delete of the old root id: the server's `grocery_lists_tree_delete` soft-deletes every stop and sub-stop and tombstones their plans; the local tree is deleted (`deleteList`, `ServicesSharedListSyncEngine.swift:627-669`). Deleting one stop is §5.18.
+
 ### 5.11 Owner membership bootstrap
 
 `ServicesSupabaseManager.swift:910-932`:
@@ -1226,6 +1261,7 @@ POST /rest/v1/list_shares   Prefer: return=minimal
 
   Afterwards the local copy becomes personal and gets **new UUIDs** for the list and every item. The server row is left orphaned, or soft-deleted if the user was deleting the list (`ServicesSupabaseManager.swift:1049-1052`; `ServicesSharedListSyncEngine.swift:522-574`).
 - Revocation is detected when the list GET is empty, a non-owner sees `deleted_at` set, or my own membership row disappears. The local list is then archived read-only, with local-only role `"revoked"` (`ServicesSharedListSyncEngine.swift:1033-1039,1251-1262`).
+- **Trips (M5): tree-wide.** Members, roles, invites, leave and Stop Sharing are the root's (memberships exist only there). Leaving deletes every list of the tree locally (`leaveList`, `ServicesSharedListSyncEngine.swift:560-581`); Stop Sharing detaches every list with new ids, parents and roots rewritten (`stopSharing`, `:584-622`; `TripTreeEdits.reidentify`); revocation revokes every list, the root archived and stops still filed (`handleRevocation`, `:1360-1365`; `TripTreeSync.revoke`); a role change reaches every stop (`setTreeShareRole`, `:1503-1505`). Mute and RSVP on the root (§3.7, §3.8).
 
 ### 5.13 Invites
 
@@ -1259,13 +1295,40 @@ GET /rest/v1/recipe_ingredients?recipe_id=eq.<id>&order=sort_order.asc&select=*
   Errors are ignored (`:889-895`; `ContentView.swift:771-810`).
 - Imported items are created with name, quantity (default 1), unit (default `"each"`), and `recipe_source` = the recipe title.
 
+### 5.17 Tree pull (M5)
+
+```
+GET /rest/v1/grocery_lists?root_list_id=eq.<root lowercase>&select=*&order=id.asc&limit=100
+```
+`fetchTree` (`ServicesSupabaseManager.swift:862-868`): every row below a trip's root, tombstones included (a tree holds at most 50 live lists). `reconcileTree` (`ServicesSharedListSyncEngine.swift:1535-1565`) first fetches the root (§5.5: revocation, metadata), then this, then turns it into a plan (`TripTreeSync.plan`, `ServicesTripTreeSync.swift`):
+
+| Local | Remote | Outcome |
+|---|---|---|
+| — | live | create the stop (parents first): the server's metadata and shape, filed, the root's sharing; the server's copy is its baseline; a full item pull |
+| live | live | merge metadata and structure (§5.8); with no baseline the server's copy wins |
+| live | tombstoned | delete the stop locally, with its sub-stops (no request) |
+| live, a server baseline | absent | member: delete locally; **owner: detach** it as a personal top-level list (another owner device moved it out; only a tombstone deletes on the owner's devices, whose deletes iCloud mirrors) |
+| live, no server baseline | absent | owner: upload its row (owner full row, parents first), then its items as first-push rows; member: nothing |
+| — | tombstoned | nothing |
+| live, its parent removed or missing here and remotely | — | delete locally |
+
+A "server baseline" is a state the server was seen to hold (pulled, adopted or acknowledged), not a baseline seeded for a copy iCloud delivered (`ListMetadataJournal.hasServerBaseline`). An upload the server refuses (`23514 clearlist_tree:`) detaches the stop instead of retrying. Items are then pulled per list (§5.6), root first.
+
+### 5.18 Stop delete (M5)
+
+```
+PATCH /rest/v1/grocery_lists?id=eq.<stop lowercase>   Prefer: return=minimal   {"deleted_at":"<queued instant Z>"}
+```
+`softDeleteListOnly` (`ServicesSupabaseManager.swift:857-861`), owner only. The server soft-deletes the stop's sub-stops with the same instant and tombstones the plans of each, so every member's pull and realtime remove them; the client sends no item tombstones. The delete is queued before the local subtree delete (`treeListsWillBeDeleted`, `ServicesSharedListSyncEngine.swift:842-862`; `QueuedListDelete` persisted at `clearlist.coopQueue.<scope>.listDeletes`, an absent key or a body without `listDeletes` decoding as empty), with the instant of the delete so a retry sends the same one. Any 2xx is done (a row already gone still answers 204); 401, 5xx and offline keep it queued; any other 4xx drops it. `flushQueues` order: metadata, **list deletes**, item deletes, upserts. A stop this device never tracked is deleted locally only.
+
 ### 5.16 Summary of Prefer headers
 
 | Call | Prefer |
 |---|---|
 | Upserts (lists, items, profile) | `resolution=merge-duplicates,return=minimal` |
 | PATCH where the caller needs to know a row matched | `return=representation` with `&select=id` |
-| Inserts (activity, membership, recipe_imports), owner list soft-delete, invite revoke | `return=minimal` |
+| Inserts (activity, membership, recipe_imports), owner list soft-delete, stop delete (§5.18), invite revoke | `return=minimal` |
+| List metadata PATCH with structure columns (§5.4) | `return=representation` with `&select=id,layout,parent_list_id,root_list_id,sort_order_in_parent` |
 | Invite insert | `return=representation` |
 | Role PATCH, DELETEs, RPCs | none |
 
@@ -1385,7 +1448,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 
 ### 7.10 Local-only values (never synced)
 
-`archive_reason` presets (`Completed`, `Seasonal`, `On Hold`, `Replaced`), `TripType`, `RecurringInterval`, `NutriScore`, `NOVAGroup`.
+`archive_reason` presets (`Completed`, `Seasonal`, `On Hold`, `Replaced`), `TripType`, `RecurringInterval`, `NutriScore`, `NOVAGroup`. M5: a stop is stored filed under its trip, `isArchived = true` with `archiveReason = "In a trip"` (`TripLayout.filedReason`, `ModelsTrip.swift`), which older iPhones print in their Archive; its row's `is_archived` is `true` (owner rows send it), and new builds never read a stop's archive flags.
 
 ---
 
@@ -1399,6 +1462,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
   - `SupabaseRows.item(item, listID, userID, soleWriter: true)` for each item, sorted by id. These include `added_by` from local state, `source: "manual"` and every optional item column, `null` when unset.
   - Everything is bounded by `ServerBounds` first (`:30-46`).
   - Android: `PersonalBackup.Snapshot.of` (`core/data/…/PersonalBackup.kt:50-60`).
+- **Trips (M5)** (`SupabaseSyncService.backedUp`, `ServicesSupabaseService.swift:79-93`): the eligible lists above are the **roots** (also `parentListID == nil`); each is followed by its eligible live stops by depth, whatever their (filed) archive flag. A stop of an ineligible trip, or an orphan, is never backed up. Every row names the four tree columns (sole-writer), and `upsertListRows` sends them parents first (§5.1); a stop whose parent row failed is retried alone, as any list.
 - **Change detection:** a SHA-256 of the canonical (sorted-keys) JSON of `[listRow, itemRows]`, base64-encoded, stored per list in UserDefaults `clearlist.backup.<scope>.fingerprints`. Only changed lists are uploaded (`:71-76,86-108`).
 - **Upload:**
   1. `POST /rest/v1/grocery_lists` with all changed list rows (merge-duplicates).
@@ -1423,7 +1487,9 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 6. Mark the list shared locally (role `owner`, `shareOwnerId = me`) and open the channel (§4.2).
 7. Create an invite (§6).
 
-**Join:** `accept_invite`, then create the local list, then open the channel, which runs a full pull and fetches members and activity (`:339-344`).
+**Share a trip (M5):** the same on the whole tree: every list's sole-writer row parents first, the owner membership on the root only, stale rows under the root tombstoned, every list's items, the invite on the root (§5.1).
+
+**Join:** `accept_invite`, then create the local list, then open the channel, which runs a full pull and fetches members and activity (`:339-344`). For a trip the invite is always the root's; the first pull reads its layout, then the tree pull (§5.17) creates the stops.
 
 **Leave / Stop sharing / Delete:** see §5.12. Deleting an owned shared list runs Stop Sharing, then the soft-delete in §5.10. A member deleting a list is the same as leaving. A revoked copy is deleted locally only (`:556-574`).
 
@@ -1431,7 +1497,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 1. Refresh the token if needed.
 2. Push the new token to realtime.
 3. Import memberships (`list_shares?user_id=eq.me`), then for each one missing locally, `grocery_lists?id=eq.…` and create it.
-4. Reconcile every shared list (list GET plus delta item pull).
+4. Reconcile every shared list (list GET plus delta item pull); a trip once, through its root (§5.17), with one item pull per live list.
 5. Flush the queues (`:231-276,1045-1059`).
 
 ---
@@ -1452,5 +1518,10 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 12. Register FCM with `p_platform: "fcm"`, create the `shared_lists` notification channel, and open the list from `data.listID`.
 13. Treat HTTP 403 `"Account unavailable"` as account deletion in progress and stop all sync.
 14. Invite tokens are 32 lowercase hex characters. Keep raw tokens on the device only, and use `https://clearl1st.mwbm.io/join?token=…` as the link.
-15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. In a shared list's full rows, optional keys (`assignee_*`, `due_at`, `event_*`, `place_*`, `link`, `crossed_out_*`) are left out until set, so one list can have rows with different keys; they are never filled in with `null`, which would erase what another member set. The first share's and the personal backup's rows are the owner's alone (sole-writer rows, §5.2): they carry every optional key, `null` when unset, so a value cleared after a backup can't survive on the server, and they form one group. A column joins those rows only once its migration is live or ROLLOUT requires it before the apps ship, because a server without it refuses the whole body (`PGRST204`). Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.
+15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. In a shared list's full rows, optional keys (`assignee_*`, `due_at`, `event_*`, `place_*`, `link`, `crossed_out_*`, the plan groups and the list structure group) are left out until set, so one list can have rows with different keys; they are never filled in with `null`, which would erase what another member set. The first share's and the personal backup's rows are the owner's alone (sole-writer rows, §5.2): they carry every optional key, `null` when unset, so a value cleared after a backup can't survive on the server, and they form one group. A column joins those rows only once its migration is live or ROLLOUT requires it before the apps ship, because a server without it refuses the whole body (`PGRST204`). Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.
 16. **A place counts only while `event_place` names it; send the place group and the dates group whole.** The structured place (`place_*`) is read only while `event_place` equals its name, UTF-16/scalar for scalar with no normalising (iOS `effectivePlace`, `ModelsPlace.swift:86-100`; Android `EventPlace.effective`, `core/features-logic/…/EventDetails.kt:88`), so an older app's text edit drops it, as the server's trigger does. Write the text and the place together, fit them as a pair (`fitServerBounds`, Android `core/sync/…/ServerBoundsFitting.kt:27-41`), and PATCH `event_place` with all six `place_*`, and `event_at` with `event_end_at`, whenever either side of a group has ever been set (§5.4). An end before the start or more than 366 days after it is dropped, never sent; `infinity` timestamps read as absent.
+17. **Memberships and invites only on roots; stops follow the root's role.** Share, invite, leave, mute, RSVP and Stop Sharing act on the trip's root; a stop's channel, members, presence and feed are the root's (§4.2, §5.12).
+18. **Only the owner writes `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent`; send them as one group.** Members always take the server's shape; a corrected shape snaps back and a refused one (`23514 clearlist_tree:`) is dropped, never retried (§5.4).
+19. **Stops are stored filed** (`is_archived` true, `archive_reason` `In a trip`); never read a stop's archive flags (§7.10).
+20. **List rows go parents first across POSTs** (`listBatches`, §5.1).
+21. **`list_id` of an item never changes; moving a plan is an insert plus a delete** (`TripTreeEdits.movePlan`, `ModelsTrip.swift`).

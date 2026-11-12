@@ -146,6 +146,22 @@ final class ClearList {
     /// Exact fire date for a one-time reminder on a non-recurring list.
     var reminderDate: Date? = nil
 
+    // MARK: Trips (holiday plan M5, ModelsTrip.swift)
+    //
+    // CloudKit: deploy the schema (`CD_layout`, `CD_parentListID`, `CD_rootListID`,
+    // `CD_sortOrderInParent` on `CD_ClearList`) to Production before a build with them ships.
+
+    /// How the list is shown: nil for a plain list, "itinerary" for a trip or a stop (`TripLayout`).
+    /// Unknown values read as a plain list. Optional, no enum: older builds keep decoding.
+    var layout: String? = nil
+    /// The trip or stop this list sits in; nil at the top level. A plain id, not a relationship:
+    /// CloudKit can deliver a stop before its trip, and older builds must be able to delete either alone.
+    var parentListID: UUID? = nil
+    /// The trip at the top of this list's tree; nil at the top level.
+    var rootListID: UUID? = nil
+    /// Order among the parent's stops (nil reads as 0).
+    var sortOrderInParent: Int? = nil
+
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
 
     init(
@@ -600,6 +616,16 @@ enum ListTemplates {
         copy.assignedToUserID = item.assignedToUserID
         // Templates, archives and account copies keep the item's web page.
         copy.link = item.link
+        // And a plan's fields (M5: `TripTreeEdits.movePlan`; nil on every plain list's items).
+        copy.startAt = item.startAt
+        copy.endAt = item.endAt
+        copy.durationMinutes = item.durationMinutes
+        copy.dayDate = item.dayDate
+        copy.place = item.place
+        copy.bookingRef = item.bookingRef
+        copy.costMinor = item.costMinor
+        copy.currency = item.currency
+        copy.travelModeToNext = item.travelModeToNext
         return copy
     }
 

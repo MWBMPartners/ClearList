@@ -280,7 +280,10 @@ tombstones their plans, and the assignee, release and push functions read
 memberships on the root. It changes no rows, grants or the realtime
 publication. Push it **before either app ships trips**: an app that sends the
 tree or plan columns to a server without them gets PGRST204 for every list or
-item that uses them. Older apps are unaffected: they never send the new
+item that uses them, and iOS's personal backup and first share (sole-writer
+rows, API_CONTRACT §5.2, §8) name all four tree columns on every list row and
+all fourteen plan columns on every item row from the build that adds trips, so
+on such a server every backup and every share fails. Older apps are unaffected: they never send the new
 columns, and their full rows and PATCHes leave them as they are (merge-duplicates
 upserts and PATCHes touch only the columns they name). An older member app
 lists shared lists through its own `list_shares` rows, so it sees a trip as a

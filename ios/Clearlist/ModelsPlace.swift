@@ -46,6 +46,15 @@ extension Place {
                   appleMapsID: remote.placeMapsID, timeZoneID: remote.placeTz)
     }
 
+    /// A place from six flat optionals (a `list_items` row's `place_*`, M5), unbounded: nil unless the
+    /// name and both coordinates are present (`list_items_place_complete`).
+    static func complete(name: String?, address: String?, latitude: Double?, longitude: Double?,
+                         appleMapsID: String?, timeZoneID: String?) -> Place? {
+        guard let name, let latitude, let longitude else { return nil }
+        return Place(name: name, address: address, latitude: latitude, longitude: longitude,
+                     appleMapsID: appleMapsID, timeZoneID: timeZoneID)
+    }
+
     /// The six `place_*` columns, with an explicit null for each missing optional
     /// (they always travel together: SYNC_SPEC §5.2).
     nonisolated var columns: [String: Any] {

@@ -64,13 +64,10 @@ enum SupabaseSyncService {
         guard (try? manager.validate(lease)) != nil else { return }
         await AccountOperation.$lease.withValue(lease) {
             guard manager.isAuthenticated, let userID = manager.currentUserId else { return }
-            let lists = (try? context.fetch(
-                FetchDescriptor<ClearList>(predicate: #Predicate { $0.isArchived == false && $0.isTemplate == false })
-            )) ?? []
+            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
             // Shared lists sync through SharedListSyncEngine. Backing them up here
             // would push stale local snapshots over collaborators' newer edits.
-            let snapshots = lists.filter { $0.isEligibleForBackup(in: manager.accountScope) }
-                .map { Snapshot($0, userID: userID) }
+            let snapshots = backedUp(lists, scope: manager.accountScope).map { Snapshot($0, userID: userID) }
             let key = "clearlist.backup.\(lease.scope).fingerprints"
             var uploaded = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
             await upload(snapshots, uploaded: &uploaded,
@@ -78,6 +75,19 @@ enum SupabaseSyncService {
             guard (try? manager.validate(lease)) != nil else { return }
             UserDefaults.standard.set(uploaded, forKey: key)
         }
+    }
+
+    /// The lists a backup sends, parents first (M5 §4.10): every eligible top-level list that isn't archived
+    /// or a template, each followed by its eligible live stops by depth, whatever their (filed) archive flag.
+    /// A stop of an ineligible trip, or an orphan, is never backed up; `upsertListRows` sends them by depth.
+    static func backedUp(_ lists: [ClearList], scope: String) -> [ClearList] {
+        let roots = lists.filter {
+            !$0.isDeleted && !$0.isArchived && !$0.isTemplate && $0.parentListID == nil && $0.isEligibleForBackup(in: scope)
+        }
+        var seen: Set<UUID> = []
+        return roots.flatMap { root in
+            [root] + TripTree.descendants(of: root.id, in: lists).filter { !$0.isTemplate && $0.isEligibleForBackup(in: scope) }
+        }.filter { seen.insert($0.id).inserted }
     }
 
     /// Sends every snapshot whose fingerprint differs from `uploaded` in one
