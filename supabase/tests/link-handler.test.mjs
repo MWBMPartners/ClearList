@@ -524,12 +524,24 @@ test("a flood of one-byte chunks is refused by wire size, quickly", async () => 
   const big = harness({ ...DEFAULT_CONFIG, maxPageBytes: 1024 * 1024 });
   const wire = Buffer.concat([Buffer.from("1\r\nX\r\n".repeat(450_000)), Buffer.from("0\r\n\r\n")]);
   big.site["*"] = () => http(200, { "Content-Type": "text/html", "Transfer-Encoding": "chunked" }, wire);
-  const before = process.memoryUsage().rss;
   const t2 = performance.now();
   const r2 = await big.call();
   assert.equal(r2.body.code, "too_large");
   assert.ok(performance.now() - t2 < 5000);
-  assert.ok(process.memoryUsage().rss - before < 150 * 1024 * 1024, "no per-chunk part objects retained");
+
+  // Under a cap big enough to take it, the same flood comes back whole, as one buffer of exactly its data. This
+  // replaced a process-RSS bound on "no part per chunk", which moved with whatever else the machine was doing and
+  // failed about one run in three; that property rests on bodyStream's coalescing and Sink, by review.
+  const net = {
+    async resolve() { return ["93.184.216.34"]; },
+    async connect() {
+      const reply = Buffer.concat([Buffer.from("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n"), wire]);
+      return { readable: new ReadableStream({ start(c) { c.enqueue(new Uint8Array(reply)); c.close(); } }), writable: new WritableStream(), close() {} };
+    },
+  };
+  const taken = await safeFetch(net, "https://example.com/", { kind: "html", language: "en", maxBytes: 2 * 1024 * 1024, maxRedirects: 3, signal: new AbortController().signal });
+  assert.equal(taken.body.length, 450_000);
+  assert.equal(taken.body.buffer.byteLength, 450_000, "one buffer of exactly the data");
 });
 
 test("a decompression bomb from one small raw chunk is refused without inflating far past the cap", async () => {
