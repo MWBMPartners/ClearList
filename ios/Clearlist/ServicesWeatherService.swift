@@ -408,6 +408,11 @@ nonisolated enum WeatherCache {
             .appendingPathComponent("weather", isDirectory: true)
     }
 
+    /// Deletes every cached forecast (account deletion).
+    static func removeAll() {
+        if let directory { try? FileManager.default.removeItem(at: directory) }
+    }
+
     /// Lowercase hex SHA-256.
     static func hash(_ text: String) -> String {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -436,7 +441,7 @@ nonisolated enum WeatherCache {
         let manager = FileManager.default
         try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let data = try? JSONEncoder().encode(entry) else { return }
-        try? data.write(to: fileURL(entry.key, in: directory), options: .atomic)
+        try? data.write(to: fileURL(entry.key, in: directory), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         prune(in: directory, limit: limit)
     }
 

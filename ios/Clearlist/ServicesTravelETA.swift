@@ -22,8 +22,13 @@ nonisolated struct TravelETA: Equatable, Sendable {
 }
 
 nonisolated enum TravelETAError: Error, Equatable {
+    var isThrottled: Bool { if case .failed = self { false } else { true } }
+    var serverSeconds: Int? { if case .throttledFor(let seconds) = self { return seconds } else { return nil } }
+
     /// The service asked us to slow down.
     case throttled
+    /// The same, and it said how long to wait (MKError's `timeUntilReset`), in seconds.
+    case throttledFor(seconds: Int)
     /// Anything else: offline, no answer.
     case failed
 }
@@ -53,7 +58,11 @@ struct MapKitTravelProvider: TravelETAProviding {
             return TravelETA(seconds: Int(response.expectedTravelTime.rounded()), meters: Int(response.distance.rounded()))
         } catch let error as MKError {
             switch error.code {
-            case .loadingThrottled: throw TravelETAError.throttled
+            case .loadingThrottled:
+                if let reset = (error.userInfo["timeUntilReset"] as? NSNumber)?.doubleValue, reset.isFinite, reset > 0 {
+                    throw TravelETAError.throttledFor(seconds: Int(min(reset, 86_400).rounded(.up)))
+                }
+                throw TravelETAError.throttled
             case .directionsNotFound: return nil
             default: throw TravelETAError.failed
             }
@@ -96,6 +105,18 @@ final class TravelCache {
 
     func entry(_ key: String) -> TravelCacheEntry? { entries[key] }
 
+    /// The newest answer for the same mode and places at any hour (display only: "Leave by" shouldn't blink out
+    /// because the hour of the week changed). `keyPrefix` is the key up to and including the last "|".
+    func newestEntry(keyPrefix: String) -> TravelCacheEntry? {
+        entries.filter { $0.key.hasPrefix(keyPrefix) && $0.value.seconds != nil }.values.max { $0.storedAt < $1.storedAt }
+    }
+
+    /// Forgets everything, in memory and on disk (account deletion).
+    func removeAll() {
+        entries = [:]
+        if let file { try? FileManager.default.removeItem(at: file) }
+    }
+
     func isFresh(_ entry: TravelCacheEntry, now: Int) -> Bool {
         now - entry.storedAt < (entry.seconds == nil ? Self.noRouteFreshSeconds : Self.freshSeconds)
     }
@@ -112,7 +133,8 @@ final class TravelCache {
 
     private func save() {
         guard let file, let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: file, options: .atomic)
+        // Where people go is personal: readable only after the first unlock, like the rest of the app's files.
+        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }
 
@@ -138,6 +160,8 @@ final class TravelETAStore {
     @ObservationIgnored private let provider: any TravelETAProviding
     @ObservationIgnored private let cache: TravelCache
     @ObservationIgnored private let clock: @MainActor () -> Date
+    /// Milliseconds on a clock that doesn't jump (queue, budget, back-off); `clock` is wall time, for `storedAt` only.
+    @ObservationIgnored private let ticks: @MainActor () -> Int
     @ObservationIgnored private let sleep: @MainActor (Int) async -> Void
     @ObservationIgnored private var queue = TravelQueue()
     @ObservationIgnored private var budget: TravelBudget
@@ -145,7 +169,6 @@ final class TravelETAStore {
     @ObservationIgnored private var throttleFailures = 0
     @ObservationIgnored private var backoffUntilMs = 0
     @ObservationIgnored private var failedAtMs: [String: Int] = [:]
-    @ObservationIgnored private var started: Date
     /// How many provider calls have been made (tests).
     @ObservationIgnored private(set) var calls = 0
 
@@ -154,13 +177,29 @@ final class TravelETAStore {
 
     init(provider: any TravelETAProviding, cache: TravelCache, budget: TravelBudget = TravelBudget(),
          now: @escaping @MainActor () -> Date = { Date() },
+         ticks: @escaping @MainActor () -> Int = TravelETAStore.monotonicMilliseconds,
          sleep: @escaping @MainActor (Int) async -> Void = { try? await Task.sleep(for: .milliseconds($0)) }) {
         self.provider = provider
         self.cache = cache
         self.budget = budget
         self.clock = now
+        self.ticks = ticks
         self.sleep = sleep
-        self.started = now()
+    }
+
+    private static let origin = ContinuousClock.now
+
+    /// Milliseconds since the first call, on `ContinuousClock` (not changed by the wall clock being set).
+    static let monotonicMilliseconds: @MainActor () -> Int = {
+        let parts = origin.duration(to: ContinuousClock.now).components
+        return Int(parts.seconds) * 1_000 + Int(parts.attoseconds / 1_000_000_000_000_000)
+    }
+
+    /// Forgets every stored answer (account deletion).
+    func clearCache() {
+        cache.removeAll()
+        failedAtMs = [:]
+        revision += 1
     }
 
     static func makeDefault() -> TravelETAStore {
@@ -174,16 +213,22 @@ final class TravelETAStore {
     var now: Date { clock() }
 
     private var nowSeconds: Int { TripTime.epoch(clock()) }
-    private var nowMs: Int { Int(clock().timeIntervalSince(started) * 1000) }
+    private var nowMs: Int { ticks() }
 
     // MARK: Asking
 
     /// The answer to show for a request, from the cache only.
     func value(for request: TravelRequest) -> TravelValue? {
         _ = revision
-        guard let entry = cache.entry(request.key), let seconds = entry.seconds else { return nil }
         let failed = failedAtMs[request.key] != nil
-        return TravelValue(seconds: seconds, isStale: failed || !cache.isFresh(entry, now: nowSeconds))
+        if let entry = cache.entry(request.key) {
+            guard let seconds = entry.seconds else { return nil }
+            return TravelValue(seconds: seconds, isStale: failed || !cache.isFresh(entry, now: nowSeconds))
+        }
+        // Nothing for this hour yet: show the newest answer for the same places and mode, greyed, until it arrives.
+        let prefix = TravelKey.withoutHour(request.key)
+        guard let near = cache.newestEntry(keyPrefix: prefix), let seconds = near.seconds else { return nil }
+        return TravelValue(seconds: seconds, isStale: true)
     }
 
     /// Asks for a request: nothing when the cache is fresh; else it waits a second (a change of place or time
@@ -193,6 +238,12 @@ final class TravelETAStore {
         if let failed = failedAtMs[request.key], nowMs - failed < Self.retryAfterFailureMs { return }
         queue.add(slot: slot, request, now: nowMs)
         startPump()
+    }
+
+    /// Takes a request back: its row scrolled away or its page isn't current any more. Only if the slot still
+    /// holds that request, so the second of waiting is a dwell time and flinging past rows asks for nothing.
+    func unwant(slot: String, _ request: TravelRequest) {
+        queue.remove(slot: slot, request: request)
     }
 
     private func startPump() {
@@ -239,9 +290,9 @@ final class TravelETAStore {
                     cache.put(request.key, eta, now: nowSeconds)
                     failedAtMs[request.key] = nil
                     throttleFailures = 0
-                } catch TravelETAError.throttled {
+                } catch let error as TravelETAError where error.isThrottled {
                     throttleFailures += 1
-                    backoffUntilMs = nowMs + TravelBackoff.delayMs(failures: throttleFailures)
+                    backoffUntilMs = nowMs + TravelBackoff.delayMs(failures: throttleFailures, serverSeconds: error.serverSeconds)
                     queue.defer_(slot: slot, request, until: backoffUntilMs)
                 } catch {
                     failedAtMs[request.key] = nowMs

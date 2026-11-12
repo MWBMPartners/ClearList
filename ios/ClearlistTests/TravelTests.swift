@@ -112,6 +112,24 @@ private final class TravelVectorsBundleToken {}
         }
     }
 
+    @Test func aQueuedRequestCanBeTakenBackAndADeferralNeverOverwrites() {
+        func request(_ key: String) -> TravelRequest {
+            TravelRequest(key: key, from: TravelPoint(lat: 0, lng: 0), to: TravelPoint(lat: 1, lng: 1), mode: .walk, departure: nil)
+        }
+        var queue = TravelQueue()
+        queue.add(slot: "s", request("k1"), now: 0)
+        queue.remove(slot: "s", request: request("other"))
+        #expect(!queue.isEmpty, "Only the request the slot holds can be taken back")
+        queue.remove(slot: "s", request: request("k1"))
+        #expect(queue.isEmpty)
+        queue.add(slot: "s", request("new"), now: 0)
+        queue.defer_(slot: "s", request("old"), until: 50_000)
+        #expect(queue.nextReadyAt == 1_000, "A deferred old request does not replace a newer one")
+        #expect(queue.take(now: 1_000).map(\.request.key) == ["new"])
+        queue.defer_(slot: "s", request("old"), until: 50_000)
+        #expect(queue.nextReadyAt == 50_000, "An empty slot takes the deferral")
+    }
+
     @Test func theBudgetAllowsALimitPerMinute() {
         let spec = TravelVectors.root["budget"] as! [String: Any]
         var budget = TravelBudget(limit: spec["limit"] as! Int)
@@ -157,9 +175,12 @@ private final class TravelVectorsBundleToken {}
 private final class StubETA: TravelETAProviding, @unchecked Sendable {
     var script: [Result<TravelETA?, TravelETAError>] = []
     var calls: [TravelRequest] = []
+    /// Runs inside each call, after it is counted.
+    var onCall: (@MainActor () -> Void)?
 
     func eta(for request: TravelRequest) async throws -> TravelETA? {
         calls.append(request)
+        if let onCall { await MainActor.run { onCall() } }
         let result = script.isEmpty ? .success(TravelETA(seconds: 840, meters: 1_100)) : script.removeFirst()
         return try result.get()
     }
@@ -168,7 +189,9 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
 /// A clock that only the store's sleeps move.
 @MainActor private final class FakeClock {
     var date = Date(timeIntervalSince1970: 1_800_000_000)
-    func advance(ms: Int) { date.addTimeInterval(TimeInterval(ms) / 1000) }
+    /// The monotonic clock the queue, budget and back-off run on.
+    var ms = 0
+    func advance(ms: Int) { date.addTimeInterval(TimeInterval(ms) / 1000); self.ms += ms }
 }
 
 @MainActor
@@ -180,8 +203,9 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
     }
 
     private func store(_ provider: StubETA, _ clock: FakeClock, cache: TravelCache? = nil,
-                       budget: TravelBudget = TravelBudget()) -> TravelETAStore {
-        TravelETAStore(provider: provider, cache: cache ?? TravelCache(directory: nil), budget: budget, now: { clock.date }, sleep: { clock.advance(ms: $0) })
+                       budget: TravelBudget = TravelBudget(), onSleep: (@MainActor (Int) -> Void)? = nil) -> TravelETAStore {
+        TravelETAStore(provider: provider, cache: cache ?? TravelCache(directory: nil), budget: budget, now: { clock.date }, ticks: { clock.ms },
+                       sleep: { clock.advance(ms: $0); onSleep?($0) })
     }
 
     @Test func aRequestWaitsASecondThenFetchesOnceAndIsCached() async {
@@ -206,6 +230,82 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
         store.want(slot: "s", request(2, mode: .drive))
         await store.settle()
         #expect(stub.calls.map(\.mode) == [.drive], "Only the latest request for a gap is fetched")
+    }
+
+    @Test func aRequestTakenBackBeforeItsDwellIsNeverFetched() async {
+        let stub = StubETA(), clock = FakeClock()
+        let store = store(stub, clock)
+        let a = request(1), b = request(2)
+        store.want(slot: "s", a)
+        store.want(slot: "t", b)
+        store.unwant(slot: "s", a) // its row scrolled off
+        store.unwant(slot: "t", request(3)) // some other request: slot t keeps b
+        await store.settle()
+        #expect(stub.calls.map(\.key) == [b.key])
+        // A slot that has since asked for something else is not emptied by the old row's goodbye.
+        store.want(slot: "u", a)
+        store.want(slot: "u", request(4, mode: .drive))
+        store.unwant(slot: "u", a)
+        await store.settle()
+        #expect(stub.calls.map(\.mode) == [.walk, .drive])
+    }
+
+    @Test func aNewerWantDuringAThrottledWaitIsNotReplacedByTheOlderRequest() async {
+        let stub = StubETA(), clock = FakeClock()
+        stub.script = [.failure(.throttled)]
+        let old = request(1), newer = request(2, mode: .drive)
+        let store = store(stub, clock)
+        // While the first call is in flight (and about to be throttled) the row asks for something newer.
+        stub.onCall = { [unowned stub] in
+            if stub.calls.count == 1 { store.want(slot: "s", newer) }
+        }
+        store.want(slot: "s", old)
+        await store.settle()
+        #expect(stub.calls.map(\.key) == [old.key, newer.key], "The old request is not put back over the newer one")
+        #expect(store.value(for: newer)?.seconds == 840)
+        #expect(store.value(for: old) == nil)
+    }
+
+    @Test func aServerBackoffOverridesTheDoublingAndEarlierHoursAreShownGreyed() async {
+        let stub = StubETA(), clock = FakeClock()
+        stub.script = [.failure(.throttledFor(seconds: 7))]
+        let store = store(stub, clock)
+        let r = request(0, mode: .drive)
+        let started = clock.date
+        store.want(slot: "s", r)
+        await store.settle()
+        let waited = clock.date.timeIntervalSince(started)
+        #expect(waited >= 8 && waited < 30, "1 s debounce plus the 7 s the service asked for, not 30 s")
+        // The same trip an hour later has no entry of its own yet: the old answer shows, greyed.
+        let later = request(0, mode: .drive, departure: 1_800_003_600 + 3_600)
+        #expect(later.key != r.key)
+        #expect(store.value(for: later) == TravelValue(seconds: 840, isStale: true))
+        #expect(store.value(for: request(5, mode: .drive, departure: 1_800_007_200)) == nil, "Other places have nothing to fall back on")
+    }
+
+    @Test func walkingIsOneKeyAllWeek() {
+        #expect(request(0, mode: .walk, departure: 1_800_003_600).key == request(0, mode: .walk, departure: 1_800_090_000).key)
+        #expect(request(0, mode: .drive, departure: 1_800_003_600).key != request(0, mode: .drive, departure: 1_800_090_000).key)
+    }
+
+    @Test func theCacheFileIsProtectedAndCanBeWiped() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("travel-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let clock = FakeClock()
+        let store = store(StubETA(), clock, cache: TravelCache(directory: directory))
+        let r = request()
+        store.want(slot: "s", r)
+        await store.settle()
+        let file = directory.appendingPathComponent("travel-eta-v1.json")
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        #if !targetEnvironment(simulator)
+        let protection = try FileManager.default.attributesOfItem(atPath: file.path)[.protectionKey] as? FileProtectionType
+        #expect(protection == .completeUntilFirstUserAuthentication)
+        #endif
+        store.clearCache()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(store.value(for: r) == nil)
     }
 
     @Test func manyRequestsAreFetchedOnceEachInBatchOrder() async {

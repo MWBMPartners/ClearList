@@ -109,12 +109,20 @@ nonisolated enum TravelMath {
 
 nonisolated enum TravelKey {
     /// A coordinate at 4 decimals (about 11 m), halves away from zero, never "-0.0000": 51.51945 -> "51.5195".
+    /// The rounding is decided on the shortest decimal text of the Double ("51.51945"), not on its binary value
+    /// (51.519449999...), so a half is a half. Kotlin: `BigDecimal(value.toString()).setScale(4, RoundingMode.HALF_UP)`.
     static func coordinate(_ value: Double) -> String {
-        let scaled = Int((value * 10_000).rounded(.toNearestOrAwayFromZero))
+        let exact = Decimal(string: "\(value)", locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(value)
+        var source = exact, rounded = Decimal()
+        NSDecimalRound(&rounded, &source, 4, .plain) // .plain: halves go away from zero
+        let scaled = NSDecimalNumber(decimal: rounded * 10_000).intValue
         let magnitude = abs(scaled)
         let fraction = String(magnitude % 10_000)
         return (scaled < 0 ? "-" : "") + "\(magnitude / 10_000)." + String(repeating: "0", count: 4 - fraction.count) + fraction
     }
+
+    /// A key up to and including the "|" before its hour: the same mode and places at any hour.
+    static func withoutHour(_ key: String) -> String { key.lastIndex(of: "|").map { String(key[...$0]) } ?? key }
 
     static func point(_ point: TravelPoint) -> String { "\(coordinate(point.lat)),\(coordinate(point.lng))" }
 
@@ -127,9 +135,13 @@ nonisolated enum TravelKey {
         return weekday * 24 + hour
     }
 
-    /// `v1|<mode>|<from>|<to>|h<hour of week>` (`hx` without a departure time).
+    /// The departure a request carries: walking takes the same time at any hour, so a walk has none (and one key
+    /// for the whole week); driving and transit keep it.
+    static func departure(_ departure: Int?, mode: TravelMode) -> Int? { mode == .walk ? nil : departure }
+
+    /// `v1|<mode>|<from>|<to>|h<hour of week>` (`hx` without a departure time, and always for a walk).
     static func key(from: TravelPoint, to: TravelPoint, mode: TravelMode, departure: Int?, zone: TimeZone) -> String {
-        let hour = departure.map { String(hourOfWeek(epoch: $0, zone: zone)) } ?? "x"
+        let hour = Self.departure(departure, mode: mode).map { String(hourOfWeek(epoch: $0, zone: zone)) } ?? "x"
         return "v1|\(mode.rawValue)|\(point(from))|\(point(to))|h\(hour)"
     }
 }
@@ -191,9 +203,17 @@ nonisolated struct TravelQueue: Equatable, Sendable {
         entries[slot] = Entry(request: request, readyAt: now + delay)
     }
 
-    /// Puts a request back to wait until `readyAt` (after a back-off or a full budget).
+    /// Puts a request back to wait until `readyAt` (after a back-off or a full budget). A slot that has asked for
+    /// something since (it was taken, so it is free again) keeps the newer request.
     mutating func defer_(slot: String, _ request: TravelRequest, until readyAt: Int) {
+        guard entries[slot] == nil else { return }
         entries[slot] = Entry(request: request, readyAt: readyAt)
+    }
+
+    /// Takes a request back (its row scrolled away, or its page is no longer current), only if the slot still holds
+    /// that very request. The debounce is thereby a dwell time.
+    mutating func remove(slot: String, request: TravelRequest) {
+        if entries[slot]?.request == request { entries[slot] = nil }
     }
 
     /// The requests whose wait is over, oldest first (ties by slot), as (slot, request); they leave the queue.
@@ -241,6 +261,12 @@ nonisolated enum TravelBackoff {
     static func delayMs(failures: Int) -> Int {
         guard failures > 0 else { return 0 }
         return min(maxMs, baseMs << min(failures - 1, 10))
+    }
+
+    /// The same, but when the service said how long to wait (seconds), wait that long (at least 1 s, at most 15 min).
+    static func delayMs(failures: Int, serverSeconds: Int?) -> Int {
+        guard let serverSeconds, serverSeconds > 0 else { return delayMs(failures: failures) }
+        return min(maxMs, max(1_000, serverSeconds * 1_000))
     }
 }
 

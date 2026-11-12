@@ -216,11 +216,12 @@ struct StopAgendaView: View {
                                 .padding(.horizontal, 16)
                                 .accessibilityIdentifier("day-empty-\(day)")
                         }
-                        let gaps = TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan))
+                        let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
+                        let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
                         ForEach(plans, id: \.id) { plan in
                             card(plan, idea: false)
-                            if let next = plans.firstIndex(where: { $0.id == plan.id }).flatMap({ plans.indices.contains($0 + 1) ? plans[$0 + 1] : nil }),
-                               gaps.contains(TravelPair(from: plan.id.uuidString, to: next.id.uuidString)) {
+                            // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
+                            if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
                                 TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit)
                             }
                         }

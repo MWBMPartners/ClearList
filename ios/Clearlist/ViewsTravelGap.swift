@@ -50,7 +50,7 @@ struct TravelGapSlot: View {
 
     private var request: TravelRequest? {
         guard let a = from.travelPoint, let b = to.travelPoint else { return nil }
-        let departure = from.planEnd.map(TripTime.epoch)
+        let departure = TravelKey.departure(from.planEnd.map(TripTime.epoch), mode: mode) // none for a walk: one key all week
         return TravelRequest(key: TravelKey.key(from: a, to: b, mode: mode, departure: departure, zone: zone),
                              from: a, to: b, mode: mode, departure: departure)
     }
@@ -58,25 +58,25 @@ struct TravelGapSlot: View {
     private var value: TravelValue? { request.flatMap { store.value(for: $0) } }
     private var minutes: Int? { value?.seconds.map(TravelMath.minutes(seconds:)) }
 
-    private var verdict: TravelMath.Verdict {
+    private func verdict(at now: Date) -> TravelMath.Verdict {
         guard let minutes else { return .none }
-        let today = TripTime.localDate(store.now, zone: zone)
+        let today = TripTime.localDate(now, zone: zone)
         let shows = TravelMath.showsLeaveBy(day: from.dayDate ?? "", today: today, tripFirst: tripDays.first, tripLast: tripDays.last)
         return TravelMath.verdict(travelMinutes: minutes, end: from.planEnd.map(TripTime.epoch), nextStart: to.startAt.map(TripTime.epoch),
-                                  showsLeaveBy: shows, now: TripTime.epoch(store.now))
+                                  showsLeaveBy: shows, now: TripTime.epoch(now))
     }
 
-    private var leaveByText: String? {
+    private func leaveByText(_ verdict: TravelMath.Verdict) -> String? {
         guard case .leaveBy(let epoch) = verdict else { return nil }
         return TripText.time(Date(timeIntervalSince1970: TimeInterval(epoch)), zone: zone)
     }
 
-    private var spoken: String {
+    private func spoken(_ verdict: TravelMath.Verdict) -> String {
         guard let minutes else { return "Directions \(TravelText.spokenMode(mode)) to \(to.name)" }
         var text = "\(TravelText.spoken(minutes: minutes)) \(TravelText.spokenMode(mode)) to \(to.name)"
         switch verdict {
         case .late(let late): text += "; \(TravelText.spoken(minutes: late)) late"
-        case .leaveBy: if let clock = leaveByText { text += "; leave by \(clock)" }
+        case .leaveBy: if let clock = leaveByText(verdict) { text += "; leave by \(clock)" }
         case .none: break
         }
         if value?.isStale == true { text += "; last known" }
@@ -85,15 +85,23 @@ struct TravelGapSlot: View {
 
     var body: some View {
         if let request {
-            row
+            // "Leave by" moves with the clock: the row is redrawn every minute while it is on screen.
+            TimelineView(.everyMinute) { _ in row(verdict: verdict(at: store.now)) }
                 .task(id: "\(active)|\(request.key)") {
-                    if active { store.want(slot: "\(fromID)|\(to.id.uuidString.lowercased())", request) }
+                    // Ask only while this row is on screen on the current page; leaving (scrolling away, swiping to
+                    // another day) takes a still-waiting request back, so the second of waiting is a dwell time.
+                    guard active else { return }
+                    let slot = "\(fromID)|\(to.id.uuidString.lowercased())"
+                    store.want(slot: slot, request)
+                    try? await Task.sleep(for: .seconds(86_400))
+                    store.unwant(slot: slot, request)
                 }
         }
     }
 
-    private var row: some View {
+    private func row(verdict: TravelMath.Verdict) -> some View {
         let stale = value?.isStale == true
+        let leaveClock = leaveByText(verdict)
         return HStack(spacing: 8) {
             Color.clear.frame(width: leading)
             Menu { menu } label: {
@@ -107,7 +115,7 @@ struct TravelGapSlot: View {
                         Image(systemName: "exclamationmark.triangle.fill").imageScale(.small).foregroundStyle(.orange)
                         Text(TravelText.late(minutes: late)).foregroundStyle(.orange)
                     case .leaveBy:
-                        if let leaveByText { Text("· " + TravelText.leaveBy(leaveByText)) }
+                        if let leaveClock { Text("· " + TravelText.leaveBy(leaveClock)) }
                     case .none:
                         EmptyView()
                     }
@@ -119,7 +127,7 @@ struct TravelGapSlot: View {
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
-            .accessibilityLabel(spoken)
+            .accessibilityLabel(spoken(verdict))
             .accessibilityHint("Change how you travel, or open directions")
             .accessibilityIdentifier("gap-\(fromID)")
             Spacer(minLength: 0)

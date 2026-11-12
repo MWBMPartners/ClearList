@@ -142,7 +142,8 @@ private struct DayPage: View {
         let rows = plans.map(TripPlanEdits.rowPlan)
         let overlaps = TripDayRows.overlaps(rows)
         let free = TripDayRows.freeTime(rows)
-        let gaps = TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan))
+        let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
+        let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
         List {
             if TripTime.localDate(Date(), zone: zone) == day {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
@@ -158,7 +159,7 @@ private struct DayPage: View {
                     .accessibilityIdentifier("day-empty-\(day)")
             }
             ForEach(Array(plans.enumerated()), id: \.element.id) { offset, item in
-                let next = plans.indices.contains(offset + 1) ? plans[offset + 1] : nil
+                let next = gapTo[item.id.uuidString].flatMap { byID[$0] } // skips crossed-out plans, like the rules
                 VStack(spacing: 0) {
                     PlanRailRow(item: item, zone: zone, accent: accent, access: access, railWidth: railWidth,
                                 overlap: overlaps[item.id.uuidString], tapGate: tapGate,
@@ -166,7 +167,7 @@ private struct DayPage: View {
                     if let minutes = free[item.id.uuidString] {
                         FreeTimeRow(id: item.id, minutes: minutes, railWidth: railWidth)
                     }
-                    if let next, gaps.contains(TravelPair(from: item.id.uuidString, to: next.id.uuidString)) {
+                    if let next {
                         TravelGapSlot(from: item, to: next, stop: stop, zone: zone, tripDays: tripDays, leading: railWidth + 26,
                                       active: isCurrent, canEdit: access.canEdit)
                     }

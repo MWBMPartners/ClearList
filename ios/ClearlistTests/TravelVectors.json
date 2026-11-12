@@ -1,5 +1,5 @@
 {
- "about": "Travel time between plans (holiday plan M6). Read by ClearlistTests/TravelTests.swift; Android's TravelLogicTest must give the same answers. Times are whole seconds since 1970 (queue and budget: milliseconds).",
+ "about": "Travel time between plans (holiday plan M6). Read by ClearlistTests/TravelTests.swift; Android's TravelLogicTest must give the same answers. Times are whole seconds since 1970 (queue and budget: milliseconds). Coordinates round on the shortest decimal text of the Double (51.51945 is a half, whatever its binary value), halves away from zero: Kotlin BigDecimal(value.toString()).setScale(4, RoundingMode.HALF_UP). A walk takes no departure, so its key always ends in hx; drive and transit keep the hour of the week.",
  "gaps": [
   {
    "name": "consecutive plans with places",
@@ -485,6 +485,14 @@
   [
    151.2093,
    "151.2093"
+  ],
+  [
+   51.51945,
+   "51.5195"
+  ],
+  [
+   -0.12705,
+   "-0.1271"
   ]
  ],
  "hourOfWeek": [
@@ -523,6 +531,48 @@
    "zone": "Europe/London",
    "epoch": 1774746000,
    "expect": 146
+  },
+  {
+   "name": "london fall-back: 01:30 BST (first), Sunday",
+   "zone": "Europe/London",
+   "epoch": 1792888200,
+   "expect": 145
+  },
+  {
+   "name": "london fall-back: 01:30 GMT (second), Sunday",
+   "zone": "Europe/London",
+   "epoch": 1792891800,
+   "expect": 145
+  },
+  {
+   "name": "kolkata +5:30: Tuesday 00:15 local",
+   "zone": "Asia/Kolkata",
+   "epoch": 1794249900,
+   "expect": 24
+  },
+  {
+   "name": "kathmandu +5:45: Tuesday 00:00:00 local",
+   "zone": "Asia/Kathmandu",
+   "epoch": 1794248100,
+   "expect": 24
+  },
+  {
+   "name": "kathmandu +5:45: Monday 23:59:59 local",
+   "zone": "Asia/Kathmandu",
+   "epoch": 1794248099,
+   "expect": 23
+  },
+  {
+   "name": "sydney summer (AEDT +11): Tuesday 00:30 local",
+   "zone": "Australia/Sydney",
+   "epoch": 1794231000,
+   "expect": 24
+  },
+  {
+   "name": "sydney winter (AEST +10): Tuesday 00:30 local",
+   "zone": "Australia/Sydney",
+   "epoch": 1783348200,
+   "expect": 24
   }
  ],
  "key": [
@@ -535,10 +585,10 @@
     51.508112,
     -0.075949
    ],
-   "mode": "walk",
+   "mode": "drive",
    "departure": 1794216600,
    "zone": "Europe/London",
-   "expect": "v1|walk|51.5194,-0.1270|51.5081,-0.0759|h9"
+   "expect": "v1|drive|51.5194,-0.1270|51.5081,-0.0759|h9"
   },
   {
    "from": [
@@ -563,10 +613,24 @@
     51.50811,
     -0.07596
    ],
-   "mode": "walk",
+   "mode": "drive",
    "departure": 1794218399,
    "zone": "Europe/London",
-   "expect": "v1|walk|51.5194,-0.1270|51.5081,-0.0760|h9"
+   "expect": "v1|drive|51.5194,-0.1270|51.5081,-0.0760|h9"
+  },
+  {
+   "from": [
+    51.519413,
+    -0.126957
+   ],
+   "to": [
+    51.508112,
+    -0.075949
+   ],
+   "mode": "walk",
+   "departure": 1794216600,
+   "zone": "Europe/London",
+   "expect": "v1|walk|51.5194,-0.1270|51.5081,-0.0759|hx"
   }
  ],
  "batches": [

@@ -79,6 +79,17 @@ final class TravelUITests: XCTestCase {
         capture("Gap changed to drive", app: app)
     }
 
+    /// The Day screen and the agenda skip a crossed-out plan: lunch to the Tower is still one gap, across the
+    /// crossed-out picnic, and nothing is drawn to or from the picnic itself.
+    @MainActor
+    func testGapJoinsTheTwoPlansAroundACrossedOutOne() {
+        let app = launch()
+        openDay(0, in: app)
+        XCTAssertTrue(gap(app, "walking to Tower of London").waitForExistence(timeout: 10), "Lunch to the Tower, across the picnic")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "gap-", "Hyde Park picnic")).firstMatch.exists)
+        XCTAssertTrue(gap(app, "walking to Lunch at Dishoom").exists)
+    }
+
     /// Too little time: an amber "late"; a faster mode makes it fit.
     @MainActor
     func testLateWarningAndAFasterMode() {
@@ -106,6 +117,7 @@ final class TravelUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
         XCTAssertTrue(gap(app, "walking to Lunch at Dishoom").waitForExistence(timeout: 10))
+        XCTAssertTrue(gap(app, "walking to Tower of London").exists, "Across the crossed-out picnic, as on the Day screen")
         capture("Stop agenda, travel gaps", app: app)
     }
 }

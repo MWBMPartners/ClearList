@@ -60,7 +60,7 @@ enum UITestTripSeed {
         if let stopParis { lists.append(stopParis) }
 
         func plan(_ name: String, in stop: ClearList?, day: String?, minute: Int?, duration: Int?, zone: TimeZone, order: Int,
-                  place: Place? = nil, ref: String? = nil, cost: Int? = nil) {
+                  place: Place? = nil, ref: String? = nil, cost: Int? = nil, crossedOut: Bool = false) {
             guard let stop else { return }
             let item = ListItem(name: name, emoji: "", category: .other, sortOrder: order)
             item.dayDate = day
@@ -68,6 +68,7 @@ enum UITestTripSeed {
             item.durationMinutes = duration
             item.place = place
             item.bookingRef = ref
+            if crossedOut { item.setCrossedOut(true, by: nil) }
             if let cost { item.costMinor = cost; item.currency = "GBP" }
             context.insert(item)
             stop.items.append(item)
@@ -85,6 +86,11 @@ enum UITestTripSeed {
              place: spot("Dishoom Covent Garden", 51.5128, -0.1269))
         plan("Tower of London", in: stopLondon, day: dayAt(0), minute: 900, duration: 120, zone: zone, order: 2,
              place: spot("Tower of London", 51.5081, -0.0759))
+        if travel {
+            // Crossed out between lunch and the Tower: the gap joins the two plans on either side of it.
+            plan("Hyde Park picnic", in: stopLondon, day: dayAt(0), minute: 840, duration: 60, zone: zone, order: 3,
+                 place: spot("Hyde Park", 51.5073, -0.1657), crossedOut: true)
+        }
         plan("West End show", in: stopLondon, day: dayAt(1), minute: 1170, duration: 150, zone: zone, order: 0,
              place: spot("Palace Theatre", 51.5133, -0.1318))
         if travel {
