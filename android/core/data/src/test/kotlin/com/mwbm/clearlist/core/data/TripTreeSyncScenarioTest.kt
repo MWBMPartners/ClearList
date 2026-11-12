@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.TripTree
+import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.RealtimePostgresBinding
@@ -8,6 +9,7 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.sync.ListMetadataJournal
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
@@ -27,6 +29,8 @@ import kotlin.test.assertTrue
  * (ClearlistTests/TripTreeSyncScenarioTests.swift), under the same names. iOS's "iCloud" is another of the owner's devices;
  * Android has none, but answers the same rows the same way.
  */
+private const val OWNER_ID = "11111111-1111-1111-1111-111111111111"
+
 class TripTreeSyncScenarioTest {
     private fun lower(id: UUID) = id.toString()
 
@@ -297,12 +301,11 @@ class TripTreeSyncScenarioTest {
             ),
             TripTreeSync.bindings(rootId, listOf(rootId), isTree = true),
         )
-        // A plain list keeps today's four; turning it into a trip changes them, so the channel joins again.
+        // A plain list keeps today's four. When a channel joins again, and what it owes then, is the engine's
+        // (`TripTreeEngineTest` › a trip's channel rejoins and catches up only when its bindings change).
         val plain = TripTreeSync.bindings(rootId, listOf(rootId), isTree = false)
         assertEquals(4, plain.size)
         assertEquals("list_id=eq.$root", plain[0].filter)
-        assertTrue(TripTreeSync.needsRebind(plain, TripTreeSync.bindings(rootId, listOf(rootId), isTree = true)))
-        assertFalse(TripTreeSync.needsRebind(plain, plain))
 
         // A realtime row that creates a stop pulls its items at once: its plans' events were filtered out until the rebind.
         val trip = tripList(shared = true, role = ShareRole.EDITOR)
@@ -439,5 +442,122 @@ class TripTreeSyncScenarioTest {
                 }
             assertTrue(offline.accepted.isEmpty() && offline.refused.isEmpty() && offline.stopped)
             assertEquals(2, calls)
+        }
+
+    // Review 2, S2: absence a member's pull may act on
+
+    /** iOS `membersDecideAbsenceOnlyForListsTheFetchAskedAbout` (TripTreeSyncScenarioTests.swift:380-402). */
+    @Test
+    fun `members decide absence only for lists the fetch asked about`() {
+        val root = tripList(shared = true, role = ShareRole.EDITOR)
+        val known = stopList("Known", root)
+        val brought = stopList("Brought", root) // arrived after the fetch began
+        val sub = stopList("Sub", stopList("Not here", root))
+        val asked = setOf(root.id, known.id)
+        val member = TripTreeSync.plan(root.id, emptyList(), listOf(root, known, brought, sub), { true }, isOwner = false, asked = asked)
+        // Only what the fetch asked about is gone; an unasked sub-stop whose parent isn't here waits too.
+        assertEquals(listOf(known.id), member.remove)
+        assertTrue(member.upload.isEmpty() && member.detach.isEmpty())
+        // Asked about, the same lists go (deepest first), as before.
+        assertEquals(
+            setOf(known.id, brought.id, sub.id),
+            TripTreeSync
+                .plan(
+                    root.id,
+                    emptyList(),
+                    listOf(root, known, brought, sub),
+                    { true },
+                    isOwner = false,
+                    asked =
+                        asked + brought.id + sub.id,
+                ).remove
+                .toSet(),
+        )
+        // A tombstone removes whatever the fetch asked.
+        val tombstoned =
+            TripTreeSync.plan(
+                root.id,
+                listOf(treeRow(brought.id, root.id, root.id, deleted = true)),
+                listOf(root, brought),
+                { true },
+                isOwner = false,
+                asked = setOf(root.id),
+            )
+        assertEquals(listOf(brought.id), tombstoned.remove)
+        // The owner's rules don't depend on it.
+        val owner = tripList(shared = true)
+        val added = stopList("Added", owner)
+        assertEquals(
+            listOf(added.id),
+            TripTreeSync.plan(owner.id, emptyList(), listOf(owner, added), { false }, isOwner = true, asked = setOf(owner.id)).upload,
+        )
+    }
+
+    // Review 2, S3: a backup reshapes only a row it shaped itself
+
+    /** iOS `aBackupClearsAShapeOnlyItLastSent` (TripTreeSyncScenarioTests.swift:406-451). */
+    @Test
+    fun `a backup clears a shape only it last sent`() =
+        runTest {
+            val root = tripList()
+            var rome = stopList("Rome", root)
+            val plain = ClearList(name = "Groceries", backupAccountScope = "acct")
+            val sent = mutableListOf<List<JsonObject>>()
+            val uploader = PersonalBackup.Uploader(lists = { sent += it }, items = {})
+            val uploaded = mutableMapOf<String, String>()
+
+            suspend fun backUp() {
+                sent.clear()
+                val snapshots =
+                    PersonalBackup.backedUp(listOf(root, rome, plain), "acct").map {
+                        PersonalBackup.Snapshot.of(it, emptyList(), OWNER_ID, uploaded[it.id.toString()])
+                    }
+                PersonalBackup.upload(snapshots, uploaded, uploader)
+            }
+
+            fun row(list: ClearList) = sent.flatten().firstOrNull { (it["id"] as JsonPrimitive).content == lower(list.id) }
+            val shape = listOf("layout", "parent_list_id", "root_list_id", "sort_order_in_parent")
+
+            // The stop's shape goes up, and the ledger remembers that it did; a plain list sends none.
+            backUp()
+            assertEquals(JsonPrimitive(lower(root.id)), row(rome)?.get("parent_list_id"))
+            assertTrue(PersonalBackup.Snapshot.hadStructure(uploaded[rome.id.toString()]))
+            assertFalse(PersonalBackup.Snapshot.hadStructure(uploaded[plain.id.toString()]))
+            assertTrue(shape.none { row(plain)?.containsKey(it) == true })
+
+            // Moved out of the personal trip and turned back into a plain list before the next backup: this device's own last
+            // backup sent a shape, so the four nulls follow. (Moved out only, it keeps its layout, whose row carries all four
+            // anyway.)
+            rome = TripTreeEdits.moveOutOfTrip(rome, listOf(root, rome))!!
+            rome = TripTreeEdits.turnBackIntoList(rome, listOf(root, rome))!!
+            assertFalse(SyncedListMetadata.from(rome).hasStructure)
+            backUp()
+            assertTrue(shape.all { row(rome)?.get(it) == JsonNull })
+            assertFalse(PersonalBackup.Snapshot.hadStructure(uploaded[rome.id.toString()]))
+            // Once they've landed, nothing changed: no upload, and never nulls again.
+            backUp()
+            assertTrue(sent.isEmpty())
+            rome = rome.copy(name = "Roma")
+            backUp()
+            assertEquals(JsonPrimitive("Roma"), row(rome)?.get("name"))
+            assertTrue(shape.none { row(rome)?.containsKey(it) == true })
+            // A list the ledger never saw with a shape never sends nulls (a device that hasn't yet received a move into a
+            // shared trip must not move the list back out).
+            assertTrue(
+                shape.none {
+                    PersonalBackup.Snapshot
+                        .of(plain, emptyList(), OWNER_ID, null)
+                        .list
+                        .containsKey(it)
+                },
+            )
+            assertTrue(
+                shape.none {
+                    PersonalBackup.Snapshot
+                        .of(plain, emptyList(), OWNER_ID, "abc=")
+                        .list
+                        .containsKey(it)
+                },
+            )
         }
 }

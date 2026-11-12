@@ -30,14 +30,19 @@ public object SupabaseRows {
      * row. [backup] (the personal backup's sole-writer rows) sends the structure
      * only once set, never as nulls: a device that hasn't yet received a move of
      * the list into a shared trip must not move it back out (M5 review finding 8).
-     * The first share sends all four, null when unset, so its row is reshaped
-     * (iOS `SupabaseRows.list`, ServicesSupabaseManager.swift:479-508).
+     * The first share sends all four, null when unset, so its row is reshaped.
+     * [structureBackedUp] (a backup only): this device's last backup of the list
+     * sent a shape, so a list it has since moved out of a personal trip, or turned
+     * back into a plain list, sends the four nulls (review 2, S3): otherwise its row
+     * stays live under the old root and counts toward that trip's 50 lists
+     * (iOS `SupabaseRows.list`, ServicesSupabaseManager.swift:479-515).
      */
     public fun list(
         list: ClearList,
         userId: String?,
         soleWriter: Boolean = false,
         backup: Boolean = false,
+        structureBackedUp: Boolean = false,
     ): JsonObject {
         val metadata = SyncedListMetadata.from(list)
         return JsonObject(
@@ -52,7 +57,13 @@ public object SupabaseRows {
                 if (list.shareRole == null || list.shareRole == ShareRole.OWNER) {
                     put("is_pinned", JsonPrimitive(list.isPinned))
                     put("is_archived", JsonPrimitive(list.isArchived))
-                    putAll(if (soleWriter && !backup) metadata.soleWriterStructureFields() else metadata.structureFields())
+                    putAll(
+                        if (soleWriter && (!backup || structureBackedUp)) {
+                            metadata.soleWriterStructureFields()
+                        } else {
+                            metadata.structureFields()
+                        },
+                    )
                 }
                 putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
                 if (userId != null) put("user_id", JsonPrimitive(userId))

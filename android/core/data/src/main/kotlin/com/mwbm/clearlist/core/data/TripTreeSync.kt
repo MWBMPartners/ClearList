@@ -218,8 +218,12 @@ public object TripTreeSync {
      * says whether the server was seen to hold a list (`ListMetadataJournal.hasServerBaseline`: a seeded assumption doesn't
      * count). [complete] is false for a single realtime row, which says nothing about the lists it doesn't name, and for a
      * pull that filled its page ([isCompletePull]). [changedDuringPull] holds the lists this device confirmed, adopted, added
-     * or removed after the pull's fetch began: the snapshot is older than what the device knows of them
-     * (ServicesTripTreeSync.swift:177-285).
+     * or removed after the pull's fetch began: the snapshot is older than what the device knows of them. [asked] is the
+     * lists the fetch asked about ([treePath]'s known ids: this device's lists of the tree when it began; null, every list):
+     * a member decides by absence only for those, as one that arrived since (on iOS, iCloud bringing a copy the member's
+     * other iPhone adopted) was adopted from a server row this snapshot may predate (review 2, S2). A member's copies only
+     * ever come from the server, so one the device had when the fetch began was on the server then
+     * (ServicesTripTreeSync.swift:177-293).
      *
      * | Local | Remote | Outcome |
      * |---|---|---|
@@ -232,6 +236,7 @@ public object TripTreeSync {
      * | — | tombstoned | nothing |
      * | live, its parent tombstoned in the pull | — | remove |
      * | live, its parent neither here nor in the pull | — | member: remove; owner: nothing (the parent hasn't arrived) |
+     * | member, not asked about (arrived after the fetch began) | absent | nothing |
      * | below a removed list | — | remove |
      */
     public fun plan(
@@ -242,6 +247,7 @@ public object TripTreeSync {
         isOwner: Boolean,
         complete: Boolean = true,
         changedDuringPull: Set<UUID> = emptySet(),
+        asked: Set<UUID>? = null,
     ): TreePlan {
         val root = Ids.wire(rootId)
         val rows = HashMap<UUID, RemoteList>()
@@ -288,6 +294,9 @@ public object TripTreeSync {
         val detach = LinkedHashSet<UUID>()
         if (complete) {
             val waiting = HashSet<UUID>()
+
+            // A member's list the fetch didn't ask about arrived after it began: the snapshot can't speak for it.
+            fun unasked(id: UUID) = !isOwner && asked != null && id !in asked
             // A list whose parent is neither the root, nor here, nor live in the pull: only the parent's tombstone removes it on
             // the owner's devices (the parent may not have arrived yet). A member's copy can't stay.
             for (list in live) {
@@ -297,12 +306,13 @@ public object TripTreeSync {
                 val parentRow = rows[up]
                 when {
                     parentRow != null -> if (parentRow.deletedAt != null) gone += list.id
-                    isOwner -> waiting += list.id
+                    isOwner || unasked(list.id) -> waiting += list.id
                     else -> gone += list.id
                 }
             }
             for (list in live) {
                 if (list.id in rows || list.id in gone || list.id in waiting || list.id in changedDuringPull) continue
+                if (unasked(list.id)) continue
                 when {
                     !isOwner -> gone += list.id
                     hasBaseline(list.id) -> detach += list.id

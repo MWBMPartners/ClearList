@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -34,8 +35,9 @@ public object PersonalBackup {
     public const val ITEM_CHUNK: Int = 400
 
     /**
-     * One list's rows, captured before any request. Unchanged [fingerprint] means nothing to upload. [of] brings the
-     * rows within the server bounds; [syncAll] cuts the stored list and items first, as iOS's `Snapshot` cuts its models.
+     * One list's rows, captured before any request. Unchanged [fingerprint] means nothing to upload; it's marked
+     * ([STRUCTURE_MARK]) when the row carries a shape, so the next backup knows the server holds one. [of] brings the rows
+     * within the server bounds; [syncAll] cuts the stored list and items first, as iOS's `Snapshot` cuts its models.
      */
     public data class Snapshot(
         val listId: String,
@@ -44,27 +46,49 @@ public object PersonalBackup {
         val fingerprint: String,
     ) {
         public companion object {
+            /** [previous] is this device's last backed-up fingerprint of the list (null for none). */
             public fun of(
                 list: ClearList,
                 items: List<ListItem>,
                 userId: String,
+                previous: String? = null,
             ): Snapshot {
                 val bounded = list.fitServerBounds()
                 // Only the owner writes these rows, so each carries every optional column, null when unset: a value
                 // cleared since the last backup is cleared on the server too, and can't return if the list is shared
-                // (ServicesSupabaseService.swift:34-40). The tree's structure goes only once set (`backup`): a device that
-                // hasn't yet received a move into a shared trip must never move the list back out (M5 §4.10).
+                // (ServicesSupabaseService.swift:34-61). The tree's structure goes only once set (`backup`): a device that
+                // hasn't yet received a move into a shared trip must never move the list back out (M5 §4.10). The one
+                // exception is this device's own last backup having sent a shape: the four nulls then reshape the row, so a
+                // list moved out of a personal trip leaves it (review 2, S3).
                 val listRow = SupabaseRows.list(bounded, userId, soleWriter = true, backup = true)
+                val sentRow =
+                    if (hadStructure(previous)) {
+                        SupabaseRows.list(bounded, userId, soleWriter = true, backup = true, structureBackedUp = true)
+                    } else {
+                        listRow
+                    }
                 // Item order isn't stable across launches; the fingerprint must be.
                 val itemRows =
                     items
                         .map { it.fitServerBounds() }
                         .sortedBy { it.id.toString() }
                         .map { SupabaseRows.item(it, bounded.id, userId, soleWriter = true) }
+                // The hash leaves the nulls out: once they've landed, the next backup's row (without them) is unchanged.
                 val canonical = canonical(JsonArray(listOf(listRow, JsonArray(itemRows)))).toString()
                 val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
-                return Snapshot(bounded.id.toString(), listRow, itemRows, Base64.getEncoder().encodeToString(digest))
+                val hash = Base64.getEncoder().encodeToString(digest)
+                val fingerprint = if (SyncedListMetadata.from(bounded).hasStructure) STRUCTURE_MARK + hash else hash
+                return Snapshot(bounded.id.toString(), sentRow, itemRows, fingerprint)
             }
+
+            /**
+             * Prefixes the fingerprint of a row that sent a shape (base64 never holds a ":"). Fingerprints from before it read
+             * as shapeless: no nulls are sent for them (ServicesSupabaseService.swift:63-68).
+             */
+            public const val STRUCTURE_MARK: String = "tree:"
+
+            /** Whether the backup that recorded [fingerprint] sent a shape. */
+            public fun hadStructure(fingerprint: String?): Boolean = fingerprint?.startsWith(STRUCTURE_MARK) == true
 
             /** Object keys sorted at every level, so equal rows always hash alike. */
             private fun canonical(element: JsonElement): JsonElement =
@@ -131,6 +155,8 @@ public object PersonalBackup {
             // iOS's `Snapshot` cuts the list and its items to the server bounds on the device too, so what's kept here
             // is what the server gets.
             val all = store.allLists()
+            val key = ledgerKey(lease.scope)
+            val uploaded = readLedger(prefs.getString(key))
             val snapshots =
                 backedUp(all, lease.scope)
                     .mapNotNull { list ->
@@ -144,10 +170,8 @@ public object PersonalBackup {
                             } else {
                                 bounded.isEligibleForBackup(lease.scope)
                             }
-                        if (eligible && !bounded.isTemplate) Snapshot.of(bounded, items, userId) else null
+                        if (eligible && !bounded.isTemplate) Snapshot.of(bounded, items, userId, uploaded[bounded.id.toString()]) else null
                     }
-            val key = ledgerKey(lease.scope)
-            val uploaded = readLedger(prefs.getString(key))
             try {
                 upload(snapshots, uploaded, uploader)
             } catch (_: CancellationException) {

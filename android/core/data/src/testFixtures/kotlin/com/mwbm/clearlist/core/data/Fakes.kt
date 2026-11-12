@@ -268,6 +268,13 @@ public class FakeBackend : SharedListBackend {
     /** Every `fetchTree` asked for: the root and the known ids. */
     public val treeFetches: MutableList<Pair<UUID, List<UUID>>> = mutableListOf()
 
+    /**
+     * Holds the next tree fetch until completed, after it has read its rows: its answer is a snapshot older than what
+     * happens while it's held. [treeHeld] says one is waiting.
+     */
+    public var treeGate: CompletableDeferred<Unit>? = null
+    public var treeHeld: Boolean = false
+
     override suspend fun fetchTree(
         rootId: UUID,
         knownIds: List<UUID>,
@@ -282,6 +289,13 @@ public class FakeBackend : SharedListBackend {
                     it.rootListId?.lowercase() == root &&
                         (it.deletedAt == null || knownIds.any { id -> id.toString() == it.id.lowercase() })
                 }.sortedBy { it.id.lowercase() }
+                .take(TripTreeSync.TREE_PAGE_LIMIT)
+        treeGate?.let {
+            treeGate = null
+            treeHeld = true
+            it.await()
+            treeHeld = false
+        }
         return TreeRows(rows, SupabaseRest.isCompletePull(rows.size))
     }
 
@@ -415,9 +429,19 @@ public class FakeBackend : SharedListBackend {
         calls += name
     }
 
+    /** [upsertListRows] also stores its rows in [remoteLists], over what's there (merge-duplicates), as PostgREST does. */
+    public var listRowsLand: Boolean = false
+
     override suspend fun upsertListRows(rows: List<JsonObject>) {
         step("listRow")
         listRows += rows
+        if (!listRowsLand) return
+        for (row in rows) {
+            val id = (row["id"] as? JsonPrimitive)?.contentOrNull?.let(UUID::fromString) ?: continue
+            val stored = remoteLists[id]?.let { SyncJson.encodeToJsonElement(RemoteList.serializer(), it) as JsonObject }.orEmpty()
+            val merged = stored + row + mapOf("updated_at" to JsonPrimitive("2026-11-12T10:00:00+00:00"))
+            remoteLists[id] = SyncJson.decodeFromJsonElement(RemoteList.serializer(), JsonObject(merged))
+        }
     }
 
     override suspend fun bootstrapOwnerMembership(

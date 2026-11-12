@@ -184,6 +184,10 @@ public class SharedListSyncEngine(
     private var treeGeneration = 0
     private val treeEvents = HashMap<UUID, Int>()
 
+    /** Tree pulls started for own-account rows ([requestTreePull]), and those owed one more. */
+    private val treePullsRunning = HashSet<UUID>()
+    private val treePullsOwed = HashSet<UUID>()
+
     /** Inbound changes apply one at a time, in arrival order, even when the database suspends. */
     private val inbound = Mutex()
 
@@ -373,6 +377,8 @@ public class SharedListSyncEngine(
         listDeletesInFlight.clear()
         pendingTreeUploads.clear()
         treeEvents.clear()
+        treePullsRunning.clear()
+        treePullsOwed.clear()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -969,6 +975,8 @@ public class SharedListSyncEngine(
             lists.flatMap { list ->
                 store.items(list.id, list.copyScope).map { item ->
                     val (attributed, row) = ItemAttribution.firstPushRow(item, list.id, uid, cachedDisplayName, soleWriter = true)
+                    // Attributed once, where it's kept, as iOS's `firstPushRow` writes the model (review 2, S5).
+                    if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it, list.copyScope) }
                     Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
                 }
             }
@@ -1187,9 +1195,10 @@ public class SharedListSyncEngine(
             for (action in TripTreeSync.shareCleanup(stale.rows, wireIds) { byId[it] }) {
                 when (action) {
                     is ShareCleanup.Reshape -> {
-                        val moved = store.list(action.id, accountScope) ?: continue
+                        // Cut where it's kept, so the row is what this device holds (review 2, S5).
+                        val moved = store.list(action.id, accountScope)?.let { store.fitListToServerBounds(it, accountScope) } ?: continue
                         try {
-                            backend.upsertListRows(listOf(SupabaseRows.list(moved.fitServerBounds(), uid, soleWriter = true)))
+                            backend.upsertListRows(listOf(SupabaseRows.list(moved, uid, soleWriter = true)))
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -1621,6 +1630,27 @@ public class SharedListSyncEngine(
     /** The lists with an event after a pull that began at [started]. */
     private fun treeChanges(started: Int): Set<UUID> = treeEvents.filterValues { it > started }.keys
 
+    /**
+     * Pulls [rootId]'s tree for an own-account row (review 2, S4), one pull at a time per tree: rows arriving during it (a
+     * burst of reorders, say) owe it exactly one more (ServicesSharedListSyncEngine.swift:468-482).
+     */
+    private fun requestTreePull(rootId: UUID) {
+        if (!treePullsRunning.add(rootId)) {
+            treePullsOwed += rootId
+            return
+        }
+        launch {
+            try {
+                do {
+                    treePullsOwed -= rootId
+                    reconcileUnit(rootId)
+                } while (rootId in treePullsOwed && isCurrentOperation())
+            } finally {
+                treePullsRunning -= rootId
+            }
+        }
+    }
+
     /** Shopping mode on a shared list shows "<name> is shopping now" to everyone else on it. */
     public fun setShopping(
         shopping: Boolean,
@@ -1653,8 +1683,15 @@ public class SharedListSyncEngine(
             TreeRoute.TreeList -> {
                 // A stop's row (created, edited, moved or deleted): the tree plan of that one row.
                 val remote = decodeRecord(change.record, RemoteList.serializer()) ?: return
-                if (isMine(remote.lastModifiedBy)) return
                 val root = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
+                // This account's own row: this device's echo, or another of its devices' change (an iPhone's, which iCloud
+                // doesn't bring here; review 2, S4). The tree is pulled instead of the row applied: the pull reads it against
+                // what this device knows since its fetch began (an upload this device's echo races is newer than the
+                // snapshot), where a lone row would overwrite it (ServicesSharedListSyncEngine.swift:1345-1357).
+                if (isMine(remote.lastModifiedBy)) {
+                    requestTreePull(listId)
+                    return
+                }
                 val plan = applyTreePlan(listOf(remote), root, complete = false)
                 // A new stop's plans: their events were filtered out until the rebind (finding 5).
                 for (created in TripTreeSync.itemPulls(plan, complete = false)) launch { pullItems(created) }
@@ -1946,13 +1983,16 @@ public class SharedListSyncEngine(
                 val isOwner = root.shareRole == ShareRole.OWNER
                 val candidates = if (isOwner) readoptCandidates(rootId) else emptyList()
                 val started = beginTreePull()
-                val fetched = backend.fetchTree(rootId, unitLists(root).map { it.id } + candidates.map { it.id })
+                val known = unitLists(root).map { it.id } + candidates.map { it.id }
+                val fetched = backend.fetchTree(rootId, known)
                 root = availableList(rootId) ?: return
                 if (root.shareRole == ShareRole.REVOKED || rootId !in sharedListIds) return
                 // Only those the fetch asked about (one that arrived meanwhile waits for the next pull).
                 val asked = candidates.mapTo(HashSet()) { it.id }
                 if (isOwner) readopt(readoptCandidates(rootId).filter { it.id in asked }, fetched.rows, root)
-                val plan = applyTreePlan(fetched.rows, root, fetched.complete, started)
+                // A member's absences count only for lists the fetch asked about (review 2, S2): one that arrived since was on
+                // the server after this snapshot was taken.
+                val plan = applyTreePlan(fetched.rows, root, fetched.complete, started, asked = known.toSet())
                 if (plan.upload.isNotEmpty()) uploadTreeLists(plan.upload, rootId)
                 true
             } catch (e: CancellationException) {
@@ -1970,13 +2010,14 @@ public class SharedListSyncEngine(
     /**
      * Applies a tree pull's plan ([TripTreeSync.plan]) and returns it (its upload is the caller's: owner, complete pulls).
      * [started] is the generation the pull's fetch began at (null for a realtime row): lists with an event after it are
-     * newer than the snapshot (ServicesSharedListSyncEngine.swift:1686-1720).
+     * newer than the snapshot. [asked] is the lists the fetch asked about (ServicesSharedListSyncEngine.swift:1732-1767).
      */
     private suspend fun applyTreePlan(
         rows: List<RemoteList>,
         root: ClearList,
         complete: Boolean,
         started: Int? = null,
+        asked: Set<UUID>? = null,
     ): TreePlan {
         val rootId = root.id
         val plan =
@@ -1988,6 +2029,7 @@ public class SharedListSyncEngine(
                 isOwner = root.shareRole == ShareRole.OWNER,
                 complete = complete,
                 changedDuringPull = started?.let(::treeChanges) ?: emptySet(),
+                asked = asked,
             )
         if (plan.isEmpty) return plan
         // Deletion wins (§4.8): a removed stop's unsent edits and queued item edits go with it.
