@@ -68,7 +68,7 @@ file, waits for the legacy-table export. Sixteen step A files sort after the dro
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`), so production applies
+`20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`, `20261107200000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -125,6 +125,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107160000_bills
 #   20261107160100_trip_bill_seams
 #   20261107170000_balances
+#   20261107200000_bill_extras
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -432,6 +433,38 @@ settle-ups, payment links, shared quick expenses (an `expense` source
 fails M7's CHECK) and shared Mark as Paid (an M7 server has no `status`, so
 it would count a payer's word at once), keeping balances; without `fx` they
 show amounts unconverted.
+
+`20261107200000` (holiday plan M9.9 and M9.10) adds two things to bills.
+Grocery splits: `bills.receipt_id` (nullable uuid, the scanning device's own
+receipt record id; no foreign key, receipts stay on the devices) with the
+partial unique index `bills_one_per_receipt` on (`list_id`, `receipt_id`)
+over live bills, so a receipt is split at most once per list: a closed split
+still counts, a deleted one frees the receipt, and a second insert with
+another id is `23505` (HTTP 409), also under `resolution=ignore-duplicates`,
+whose conflict target is the primary key (a retried insert of the same id is
+still ignored). The `bills_receipt_fixed` trigger keeps the inserted value
+for every writer, the service role included. "I didn't have any":
+`bill_claims.had_none` (boolean, NOT NULL, default false; CHECK
+`bill_claims_had_none_no_parts`: a mark has no parts) and the
+`bill_claims_had_none` trigger (SECURITY DEFINER; it fires after
+`bill_claims_guard`, in name order, so the guard's refusals stay first):
+any parts clear the mark (a claim wins), and an end user setting a mark on
+another member's place is refused `42501` "Only they can say they had
+none" (managers mark guests and former members only). It changes no rows
+(the default fills existing claims with `false` without firing a trigger);
+RLS, grants, the realtime publication (no column list) and every existing
+function are unchanged. Older apps never read the columns: their bill
+inserts and PATCHes leave `receipt_id` alone, their claim upserts
+(`{line_id, participant_id, parts}`) clear a mark when they claim and keep
+it when they unclaim, and they pull claims with `parts=gt.0`, so a marked
+person looks to them like someone who hasn't picked (an older manager's
+Split the Rest Evenly gives marked people a share, which clears their marks;
+accepted, BACKEND_REVIEW 12 November). New apps hide grocery splits and "I
+didn't have any" until the probe finds the column:
+`GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`
+answers `200 []` with it and `400 42703` without. Their claims pull has no
+`parts` filter, which works with and without the file. No Edge function
+needs redeploying.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -1079,6 +1112,30 @@ before a launch spike.
      answers `200 []` for the stranger and a member; a member's channel with
      the `bill_recurrences` binding `list_id=eq.<list>` is acknowledged and
      receives a template insert; `pg_publication_tables` lists it.
+
+- Bill extras (`20261107200000`), with the bills check's accounts and an open
+  bill with the viewer on it:
+  1. The extras probe, `GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`,
+     answers `200 []` for a member and for the stranger.
+  2. **A second split of one receipt gives 409.** The editor's
+     `POST /rest/v1/bills` (`Prefer: resolution=ignore-duplicates,return=representation`)
+     `{"id":"<new>","list_id":"<list>","source":"scan","mode":"one_paid","currency":"GBP","status":"open","receipt_id":"<r>"}`
+     answers 201 with that `receipt_id`; the same body with another `id`
+     answers **HTTP 409**, `code` `23505`, `message` `duplicate key value
+     violates unique constraint "bills_one_per_receipt"`; the first body again
+     answers `201 []`. The viewer's POST with another id answers 403 `42501`
+     (RLS), not 409. `PATCH bills?id=eq.<first>` `{"receipt_id":"<other uuid>"}`
+     by the editor answers 200 with the original `receipt_id`. After
+     `PATCH … {"deleted_at":"<now>"}` the second body answers 201.
+  3. The viewer's mark, `POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`
+     (`Prefer: resolution=merge-duplicates,return=representation`)
+     `{"line_id":"<line>","participant_id":"<her place>","parts":0,"had_none":true}`,
+     answers 201 with `had_none` `true`, and a member's channel receives it
+     as one `bill_claims` change carrying `had_none`. The bill's creator's
+     same body for the viewer's place answers **403** `42501` `Only they can
+     say they had none`; the stranger's answers 403 `Not a member of this list`.
+     The viewer's plain claim `{"line_id","participant_id","parts":720720}`
+     answers with `had_none` `false`.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

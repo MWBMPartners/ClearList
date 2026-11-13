@@ -681,6 +681,10 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$2,$3,0) ON CONFLICT (id) DO NOTHING", [editorPlace, bill, editor]);
     await db.query("INSERT INTO bill_lines(id,bill_id,name,quantity,unit_price_minor,total_minor,position) VALUES ($1,$2,'Peroni',3,550,1650,0) ON CONFLICT (id) DO NOTHING", [peroni, bill]);
     assert.deepEqual((await db.query("UPDATE bills SET payer_participant_id=$1 WHERE id=$2 RETURNING id", [editorPlace, bill])).rows, [{ id: bill }]);
+    // Bill extras (20261107200000): the extras probe, and a grocery split's insert with its receipt.
+    assert.deepEqual((await db.query("SELECT receipt_id FROM bills WHERE id='00000000-0000-0000-0000-000000000000'")).rows, []);
+    assert.deepEqual((await db.query("INSERT INTO bills(id,list_id,source,mode,currency,receipt_id) VALUES ($1,$2,'scan','one_paid','GBP',$3) ON CONFLICT (id) DO NOTHING RETURNING receipt_id",
+      [id(56), list, id(57)])).rows, [{ receipt_id: id(57) }]);
     await asUser(viewer);
     await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$2,$3,1) ON CONFLICT (id) DO NOTHING", [viewerPlace, bill, viewer]);
     await db.query(claim, [peroni, viewerPlace, 2 * 720720]);
@@ -689,6 +693,12 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     await db.query("INSERT INTO bill_settlements(id,list_id,bill_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,$5,1100,'GBP')",
       [id(55), list, bill, viewer, editor]);
     assert.deepEqual((await db.query("UPDATE bill_settlements SET settled_at='2026-11-07T21:00:00Z' WHERE id=$1 RETURNING amount_minor", [id(55)])).rows, [{ amount_minor: 1100 }]);
+    // "I didn't have any" (20261107200000): the mark op, then the unfiltered claims pull.
+    assert.deepEqual((await db.query(`INSERT INTO bill_claims(line_id,participant_id,parts,had_none) VALUES ($1,$2,0,true) ON CONFLICT (line_id,participant_id)
+      DO UPDATE SET line_id=EXCLUDED.line_id, participant_id=EXCLUDED.participant_id, parts=EXCLUDED.parts, had_none=EXCLUDED.had_none RETURNING parts, had_none`,
+    [peroni, viewerPlace])).rows, [{ parts: 0, had_none: true }]);
+    assert.deepEqual((await db.query("SELECT participant_id, parts, had_none FROM bill_claims WHERE list_id=$1 ORDER BY line_id, participant_id", [list])).rows,
+      [{ participant_id: viewerPlace, parts: 0, had_none: true }]);
     await asUser(owner);
     await db.query(claim, [peroni, editorPlace, 720720]);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM bill_participants WHERE list_id=$1 AND deleted_at IS NULL", [list])).rows[0].n, 2);

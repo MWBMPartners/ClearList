@@ -22,8 +22,6 @@ jobs:
     timeout-minutes: 20
     env:
       VITE_RELEASE_URL: ${{ vars.CLEARLIST_RELEASE_URL }}
-      # The read-only trip page (M9 extra 7) is built off unless this repository variable is "1".
-      VITE_TRIP_PAGES: ${{ vars.CLEARLIST_TRIP_PAGES }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

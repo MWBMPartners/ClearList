@@ -511,11 +511,15 @@ public class FakeBackend : SharedListBackend {
         step("role:$role")
     }
 
+    /** Every mute asked for: the list it named and whether it mutes. */
+    public val mutes: MutableList<Pair<UUID, Boolean>> = mutableListOf()
+
     override suspend fun setListMuted(
         listId: UUID,
         muted: Boolean,
     ) {
         step("mute:$muted")
+        mutes += listId to muted
     }
 
     /** Replies to each list's event by user id, as `list_rsvps` holds them. */

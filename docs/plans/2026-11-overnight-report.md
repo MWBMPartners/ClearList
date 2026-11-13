@@ -221,7 +221,7 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 | iOS UI | all suites (the original ones, cross out, trips, travel, weather, flip clock) |
 | iOS release and Watch builds | OK |
 
-### M7. Scan and split bills: done, being gated
+### M7. Scan and split bills: done, pushed (17346465)
 - **Commits:**
   - design 8f9a0182; maths iOS 5290c8b4, Android c9943070; d33cb900 (`MinorUnits.parse` rounds, M5's plan cost
     uses `parseExact`).
@@ -283,6 +283,28 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   The first Android run failed in `:feature:sharing`: "no tests discovered". A test-class transform had been
   restored from a cache entry stored while two Gradle builds overlapped. Re-running that transform
   (`--rerun`) fixed it: 116 tests passed, then the whole check.
+
+### After M7: seams, M8 and M9 in progress (13 November)
+- **Trips × bills seams.** A review of where M5 and M7 meet found that bills were unreachable on trips and stops: "Make This a Trip" hid a list's bills from every member.
+  - Fixed on the backend in `5a1c193b`:
+    - a stop that has bills can't change trips (23514, hint `has_bills`);
+    - muting a stop mutes the trip;
+    - a sub-stop restored under a deleted stop shows no bills.
+  - Fixed on iOS in `1a1752b1`: bills, the pick banner, mute and alerts on every trip screen; a stop's bills name the trip's people; leftover bills are forgotten.
+  - Fixed on Android's sync side in `5fabb176`.
+  - Android's trip screens are done (`283345b3`). An existing iOS bug, where Back from a stop closed the whole trip, is fixed in `ec18f8a4`; Android didn't have it.
+  - **Gate on `ec18f8a4`, pushed:** backend 300/300 and deno OK; Android 6085 tests, 0 failures; iOS 963 unit tests, 40 UI tests, release and Watch builds.
+- **Designs:** M8 (`ae493047`) and all four M9 designs (`f0f73b78`, `2621b3cd`, `cffa0b39`, `17346465`) are committed.
+- **M8:** building in worktree ClearList-m8.
+  - Done there: `fx` (`0dab3398`), the migration (`23ea559c`, 344 backend tests, 83/83 mutants), and iOS maths (`bb364d63`, 983 unit tests).
+  - In progress: the redesign to two-sided settlements, and the Android maths port.
+- **M9:** parts are built ahead of order, in their own worktrees; this is a deviation, listed below.
+  - Website trip page: dropped by the owner on 13 November (removed in `5ec6de88`).
+  - Bill extras backend: on the branch (`ef3a6613`).
+  - Booking mode with its security fixes: local/m9b.
+  - Idea ordering and voting on both platforms: local/m9c (its trip-page function is dropped).
+  - Optimise maths on both platforms: local/m9a.
+  - The rest is paused; at most 3–4 agents now run at once.
 
 ### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
@@ -371,6 +393,17 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 - **M5:** "Trip" is a new kind in New List, and "Make This a Trip" is in a list's More menu. The
   add-bar parser runs on the device only; the AI hook is defined and off.
 
+- **M8 (owner, 13 November):** the same payment recorded twice within **5 minutes** is refused (was 10). The aim is to stop both people recording one transfer.
+- **M8 (owner, 13 November):** settlements are **two-sided**.
+  - The payer's "I've sent it" waits for the recipient to confirm. The recipient's own record counts at once, and so does one to a guest or former member.
+  - Balances count confirmed payments only.
+  - The recipient can decline and the payer can cancel. A confirmed payment is undone only by the recipient or the list owner.
+  - A pending payment goes to the recipient as an alert; confirmed or declined goes back to the payer.
+- **M9.11 (owner, 13 November):** the price check on links is dropped. Links stay for opening; nothing records or compares prices.
+- **M9.7 (owner, 13 November):** the read-only web trip page is dropped (the website part is removed in 5ec6de88; the trip-page function and the web-links migration built on local/m9c are discarded). M9c keeps ideas voting.
+- **M1 (owner, 13 November):** the link preview no longer shows the page's price; links keep their title, image and tap-to-open.
+- **Trips × bills:** a stop with bills can't move to another trip (its bills would reach the other trip's members). Muting is per trip.
+
 ## Deviations from the plan
 - **M2:** the iOS double tap uses a 300 ms tap gate on the row's Button rather than
   `onTapGesture(count: 2)`. The reasons are under the decisions above.
@@ -383,6 +416,7 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   else. Everyone else gets Claim all, Claim part (½ ⅓ ¼) and Unclaim.
 - **M7:** "Split a bill" sits on the Receipts screen (Analytics ▸ Receipts). Neither app has a Receipts tab.
 - **M7:** a summary can be shared only for personal bills.
+- **M9 order:** extras 7, 9 and 10 (website, bill extras; the website trip page and extra 11, the link price check, were later dropped) and parts of 1, 3 and 4 were built before M8 finished, to use parallel capacity the owner asked for on 12 November. All are still built and reviewed milestone by milestone before pushing.
 (filled in as they arise)
 
 ## Infrastructure notes
@@ -407,6 +441,12 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 - **Stale screenshots:** Gradle's build cache restored screenshots from tests deleted on main
   (`receipt-detected-*`, `settings-delete-apple-*`) into `src/test/screenshots`. They're untracked, and
   `.git/info/exclude` keeps them out of commits.
+
+- **Parallelism:** about 16 agents at once burned a 5-hour usage window in 4–5 h and pushed the load past 900. The owner then capped it at 3–4 agents.
+  - iOS builds run in two lanes, each with its own lock and unit-test simulator.
+  - A full Gradle check never overlaps iOS UI tests.
+  - Agents never run `./gradlew --stop`, which kills every agent's daemon.
+- **Durable notes:** contracts and porting notes are copied to `~/.claude/projects/-Users-xavim-ClearList/run-notes/`, because the /tmp scratchpad is wiped after 3 days.
 
 ## Open questions for the owner
 - **M4:**

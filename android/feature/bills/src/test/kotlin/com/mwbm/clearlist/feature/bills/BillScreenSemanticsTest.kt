@@ -344,4 +344,37 @@ class BillScreenSemanticsTest {
         compose.onNodeWithText("Couldn't Change This Bill").assertExists()
         compose.onNodeWithText("You can't change this bill.").assertExists()
     }
+
+    @Test
+    fun `a trip's bills list has a heading per list and its rows under it`() {
+        val rome = dishoom()
+        val naples = dishoom().copy(id = UUID.randomUUID(), merchant = "Pizzeria")
+
+        fun row(bill: BillSnapshot) = BillRow(bill, BillRef(bill.id, null, false), meId, true)
+        val state =
+            BillsListState(
+                rows = listOf(row(rome), row(naples)),
+                sections =
+                    listOf(
+                        BillsSection(UUID.randomUUID(), "Rome", listOf(row(rome))),
+                        BillsSection(UUID.randomUUID(), "Naples", listOf(row(naples))),
+                    ),
+                canCreate = true,
+                loaded = true,
+            )
+        frame { BillsPage(state, "Bills", {}, {}, {}, {}, {}, {}) }
+        for (title in listOf("Rome", "Naples")) {
+            val header =
+                compose.onNode(
+                    androidx.compose.ui.test
+                        .hasText(title) and
+                        androidx.compose.ui.test.SemanticsMatcher
+                            .keyIsDefined(SemanticsProperties.Heading),
+                )
+            header.assertExists()
+        }
+        compose.onNodeWithTag("bill-row-Dishoom").assertExists()
+        compose.onNodeWithTag("bill-row-Pizzeria").assertExists()
+        compose.onNodeWithTag("bills-scan").assertExists()
+    }
 }

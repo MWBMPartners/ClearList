@@ -118,9 +118,17 @@ public object OpenListRequest {
         id: String,
         lists: List<ClearList>,
         scope: String,
+        /**
+         * The stop [id] names, when it names one (Home's lists are the top level's): a shared trip's alert names the stop its plan or
+         * bill is on, and that opens its trip, whose screen goes to the stop. A trip that is archived, or not a trip, opens nothing
+         * (iOS `HomeView.requestedList`, ViewsHomeView.swift:1427-1433; seams review S1).
+         */
+        stop: ClearList? = null,
     ): ClearList? {
         val wanted = Ids.parse(id) ?: return null
-        return lists.firstOrNull { it.id == wanted && it.isEverydayList && it.isVisible(scope) }
+        lists.firstOrNull { it.id == wanted && it.isEverydayList && it.isVisible(scope) }?.let { return it }
+        if (stop == null || stop.id != wanted || !stop.isStop || !stop.isVisible(scope)) return null
+        return lists.firstOrNull { it.id == stop.treeRootId && it.isEverydayList && it.isTripNode && it.isVisible(scope) }
     }
 }
 

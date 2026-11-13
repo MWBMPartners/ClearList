@@ -563,7 +563,8 @@ final class ClearlistUITests: XCTestCase {
     }
 
     /// A seeded preview (title, price and a picture already in memory) shows its picture on the
-    /// card in Item Details: the card is much taller than its title and price alone.
+    /// card in Item Details: the card is much taller than its title alone. The price is never
+    /// shown (the link is for opening), so it isn't in the card's text or VoiceOver label.
     @MainActor
     func testLinkPreviewCardShowsItsPicture() {
         let app = XCUIApplication()
@@ -591,6 +592,8 @@ final class ClearlistUITests: XCTestCase {
         while card.frame.height <= 150, Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertGreaterThan(card.frame.height, 150, "the picture never appeared")
         XCTAssertTrue(card.label.contains("Kettle 1.7L"))
+        XCTAssertFalse(card.label.contains("24.99"), "the preview's price must not be read out")
+        XCTAssertFalse(app.staticTexts["£24.99"].exists, "the preview's price must not be shown")
     }
 
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an

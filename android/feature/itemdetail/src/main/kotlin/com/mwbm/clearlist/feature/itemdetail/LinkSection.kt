@@ -53,7 +53,6 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.mwbm.clearlist.core.common.LinkUrl
-import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.network.LinkPreview
@@ -62,7 +61,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The Link section of Item Details (iOS `ItemLinkSection`, ViewsItemLinkSection.swift:12-208): add, paste, edit, open, copy
- * and remove the item's https link, with a [preview] card (picture, title, price) when the link-preview function has one.
+ * and remove the item's https link, with a [preview] card (picture, title) when the link-preview function has one.
  * Nothing shows for a view-only copy without a link. A copy that has one can open and copy it. Loading the preview is the
  * view model's, silent: one that fails just doesn't appear.
  *
@@ -334,7 +333,7 @@ private fun LinkRow(
                 }
             }
         }
-        if (host != null && preview != null) LinkPreviewCard(preview, picture, accent) { context.openLink(link) }
+        if (host != null && preview != null) LinkPreviewCard(preview, picture) { context.openLink(link) }
     }
 }
 
@@ -366,12 +365,11 @@ private fun LinkIcon(preview: LinkPreview?) {
     }
 }
 
-/** The page's picture, title and price; tapping it opens the link (iOS `LinkPreviewCard`, :213-247). */
+/** The page's picture and title, never its price (the link is for opening); tapping it opens the link (iOS `LinkPreviewCard`, :217-259). */
 @Composable
 private fun LinkPreviewCard(
     preview: LinkPreview,
     picture: LinkPicture?,
-    accent: Color,
     onOpen: () -> Unit,
 ) {
     val hint = stringResource(R.string.item_link_preview_hint)
@@ -389,9 +387,6 @@ private fun LinkPreviewCard(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        preview.price?.let { price ->
-            BasicText(MinorUnits.text(price.amountMinor, price.currency), style = appText(15f, accent, FontWeight.SemiBold))
-        }
     }
 }
 

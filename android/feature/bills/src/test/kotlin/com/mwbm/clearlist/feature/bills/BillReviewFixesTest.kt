@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -312,5 +313,86 @@ class BillReviewFixesTest {
             bills.shown()
             bills.shown()
             assertEquals(listOf(list, list), env.opened)
+        }
+
+    // Seams review S1: a trip screen's Bills sheet (iOS `BillsListView.Scope.trip`).
+
+    private suspend fun BillRoom.makeBillOn(
+        list: UUID,
+        merchant: String,
+    ): BillSnapshot =
+        store.create(
+            BillDraft(currency = "GBP", merchant = merchant, lines = listOf(BillDraft.Line(name = "Tea", quantity = 1, totalMinor = 250))),
+            list,
+            listOf(BillPerson.Me),
+            BillPerson.Me,
+            com.mwbm.clearlist.core.featureslogic.BillMode.ONE_PAID,
+        )
+
+    @Test
+    fun `a trip's bills list is a section per list that has bills, in the scope's order, headed by the list's name`() =
+        runTest {
+            val env = setUp()
+            val trip = UUID.randomUUID()
+            val rome = UUID.randomUUID()
+            val naples = UUID.randomUUID()
+            room.makeBillOn(naples, "Pizzeria")
+            room.makeBillOn(trip, "Airport café")
+            val lists =
+                listOf(
+                    com.mwbm.clearlist.feature.listdetail
+                        .BillListName(trip, "Italy"),
+                    com.mwbm.clearlist.feature.listdetail
+                        .BillListName(rome, "Rome"),
+                    com.mwbm.clearlist.feature.listdetail
+                        .BillListName(naples, "Naples"),
+                )
+            val vm = BillsListViewModel(BillsScope.OfTrip(BillScope(trip, false), lists), env)
+            val state = vm.state.first { it.loaded && it.rows.size == 2 }
+            // Rome has no bills, so no section; the trip's own comes first.
+            assertEquals(listOf("Italy", "Naples"), state.sections.map { it.title })
+            assertEquals(listOf("Airport café"), state.sections[0].rows.map { it.bill.merchant })
+            assertEquals(listOf("Pizzeria"), state.sections[1].rows.map { it.bill.merchant })
+            assertEquals(2, state.rows.size)
+            // New bills go on the node, whose people name them.
+            assertTrue(state.canCreate)
+        }
+
+    @Test
+    fun `a trip's bills list over one list is a plain list, and a shared one pulls every list of its scope`() =
+        runTest {
+            val env = setUp()
+            val stop = UUID.randomUUID()
+            val other = UUID.randomUUID()
+            room.makeBillOn(stop, "Trattoria")
+            val one =
+                BillsListViewModel(
+                    BillsScope.OfTrip(
+                        BillScope(stop, false),
+                        listOf(
+                            com.mwbm.clearlist.feature.listdetail
+                                .BillListName(stop, "Rome"),
+                        ),
+                    ),
+                    env,
+                )
+            val state = one.state.first { it.loaded && it.rows.isNotEmpty() }
+            assertTrue("no sections over one list", state.sections.isEmpty())
+            val shared =
+                BillsListViewModel(
+                    BillsScope.OfTrip(
+                        BillScope(stop, true),
+                        listOf(
+                            com.mwbm.clearlist.feature.listdetail
+                                .BillListName(stop, "Rome"),
+                            com.mwbm.clearlist.feature.listdetail
+                                .BillListName(other, "Naples"),
+                        ),
+                    ),
+                    env,
+                )
+            shared.shown()
+            shared.shown()
+            assertEquals(listOf(stop, other), env.opened)
         }
 }

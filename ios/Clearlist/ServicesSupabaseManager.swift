@@ -687,12 +687,33 @@ enum SupabaseError: LocalizedError {
     }
 
     /// The refusal's hint (`has_children`, `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`,
-    /// `shared`, `too_many`), or nil when `data` with `status` isn't a tree refusal. For logs.
+    /// `shared`, `too_many`, `has_bills`), or nil when `data` with `status` isn't a tree refusal.
     static func treeRefusalHint(status: Int, data: Data) -> String? {
         guard status == 400, let body = try? JSONDecoder().decode(SupabaseErrorBody.self, from: data),
               body.code == "23514", body.message?.hasPrefix(treeRefusalPrefix) == true else { return nil }
         return body.hint ?? ""
     }
+
+    /// The guard's hint for a stop that holds bills moving to another trip or out of its tree (20261107160100):
+    /// its bills, claims and settlements stay with the trip's people (seams review S3).
+    static let stopHasBillsHint = "has_bills"
+
+    /// A tree refusal's message with its hint kept at the end, as " [hint]" (`sharingRequest`), so callers can
+    /// tell the refusals apart (`treeRefusalReason`); still prefixed `clearlist_tree:`.
+    static func treeRefusalMessage(_ message: String, hint: String) -> String {
+        hint.isEmpty ? message : "\(message) [\(hint)]"
+    }
+
+    /// The tree refusal's hint (`has_bills`, `too_deep`, …), nil for any other error or a refusal without one.
+    var treeRefusalReason: String? {
+        guard isTreeRefusal, case .httpError(_, let message) = self, message.hasSuffix("]"),
+              let open = message.range(of: " [", options: .backwards) else { return nil }
+        let hint = message[open.upperBound..<message.index(before: message.endIndex)]
+        return hint.isEmpty ? nil : String(hint)
+    }
+
+    /// The server kept a stop in its trip because it has bills.
+    var isStopWithBillsRefusal: Bool { treeRefusalReason == Self.stopHasBillsHint }
 }
 
 // MARK: - SupabaseManager
@@ -1760,6 +1781,8 @@ final class SupabaseManager: ObservableObject {
                 #if DEBUG
                 print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")
                 #endif
+                // The hint names which rule refused it (a stop with bills is explained, not just snapped back).
+                msg = SupabaseError.treeRefusalMessage(msg, hint: hint)
             } else if msg.hasPrefix(SupabaseError.treeRefusalPrefix) {
                 // Only the guard's 23514 refusals may read as one (`isTreeRefusal`).
                 msg = "HTTP \(http.statusCode): \(msg)"

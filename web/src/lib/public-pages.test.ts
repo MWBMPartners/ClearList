@@ -6,9 +6,6 @@ import invite from "../../public/invite.html?raw";
 import get from "../../public/open-app.html?raw";
 import apache from "../../public/.htaccess?raw";
 import redirects from "../../public/_redirects?raw";
-import headers from "../../public/_headers?raw";
-import robots from "../../public/robots.txt?raw";
-import sitemap from "../../public/sitemap.xml?raw";
 import appSource from "../App.tsx?raw";
 import authSource from "../auth.tsx?raw";
 import { sessionStorageKey } from "./config";
@@ -57,25 +54,10 @@ describe("release configuration", () => {
     expect(invite).toContain('data-page="invite"');
     expect(get).toContain('href="clearlist://"');
   });
-  it("routes /trip to the static trip page, with its policy, noindex and a module MIME type", () => {
-    const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://awflqeelefizohkgcopn.supabase.co; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
-    expect(apache).toContain("RewriteRule ^trip/?$ trip.html [L]");
-    expect(apache).not.toMatch(/RewriteRule \^trip\/\?\$ trip.html \[[^\]]*QSA/);
-    expect(apache).toMatch(/<Files "trip.html">[\s\S]*Content-Security-Policy "/);
-    expect(apache).toContain(csp);
-    expect(apache).toContain('X-Robots-Tag "noindex, nofollow"');
+  it("serves .mjs as JavaScript on Apache, since both pages load /site.mjs as a module", () => {
+    expect(invite).toContain('<script type="module" src="/site.mjs">');
+    expect(get).toContain('<script type="module" src="/site.mjs">');
     expect(apache).toMatch(/<IfModule mod_mime.c>\s*AddType text\/javascript .mjs\s*<\/IfModule>/);
-    expect(redirects.indexOf("/trip /trip.html 200")).toBeGreaterThan(-1);
-    expect(redirects.indexOf("/trip/ /trip.html 200")).toBeGreaterThan(-1);
-    expect(redirects.indexOf("/trip /trip.html 200")).toBeLessThan(redirects.indexOf("/* /index.html 200"));
-    for (const path of ["/trip", "/trip/", "/trip.html"]) {
-      const block = headers.split("\n\n").find(b => b.startsWith(`${path}\n`));
-      expect(block).toContain(`Content-Security-Policy: ${csp}`);
-      expect(block).toContain("X-Robots-Tag: noindex, nofollow");
-      expect(block).toContain("Cache-Control: no-cache");
-    }
-    expect(robots).toContain("Disallow: /trip");
-    expect(sitemap).not.toContain("/trip");
   });
 });
 describe("actual public-page controller", () => {
@@ -138,8 +120,8 @@ describe("dev and preview servers", () => {
     const response = await fetch(new URL(path, base));
     return `${response.status} ${(await response.text()).match(/data-page="\w+"|id="root"/)?.[0] ?? "other"}`;
   }));
-  const production = ["join?token=abc123", "join/?token=abc123", "get", "get/", "trip", "trip/"];
-  const asProduction = ['200 data-page="invite"', '200 data-page="invite"', '200 data-page="get"', '200 data-page="get"', '200 data-page="trip"', '200 data-page="trip"'];
+  const production = ["join?token=abc123", "join/?token=abc123", "get", "get/"];
+  const asProduction = ['200 data-page="invite"', '200 data-page="invite"', '200 data-page="get"', '200 data-page="get"'];
 
   it("serve /join and /get as the static pages, as production's route files do", async () => {
     const dev = await createServer({ ...options, server: { host: "127.0.0.1", port: 0, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
@@ -148,7 +130,7 @@ describe("dev and preview servers", () => {
       const base = dev.resolvedUrls!.local[0];
       expect(await pages(base, production)).toEqual(asProduction);
       // Only those exact paths: anything below /join is the app, as in production.
-      expect(await pages(base, ["join/abc", "trip/abc", "/"])).toEqual(['200 id="root"', '200 id="root"', '200 id="root"']);
+      expect(await pages(base, ["join/abc", "/"])).toEqual(['200 id="root"', '200 id="root"']);
     } finally { await dev.close(); }
 
     // public/ stands in for dist/: the build copies these pages unchanged.

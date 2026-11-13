@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /trip
 
 Sitemap: https://clearl1st.mwbm.io/sitemap.xml

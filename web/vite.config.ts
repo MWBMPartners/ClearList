@@ -1,13 +1,12 @@
 import { defineConfig, loadEnv, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
-import { androidReleaseURL, assetLinks, releaseURL, tripPageConfig } from "./public/release.mjs";
+import { androidReleaseURL, assetLinks, releaseURL } from "./public/release.mjs";
 
 // Production serves these as static pages ahead of the app (public/_redirects,
 // public/.htaccess), keeping the query string. Dev and preview do the same, so
 // the React app never sees /join or /get.
 const staticPages = new Map([
   ["/join", "/invite.html"], ["/join/", "/invite.html"], ["/get", "/open-app.html"], ["/get/", "/open-app.html"],
-  ["/trip", "/trip.html"], ["/trip/", "/trip.html"],
 ]);
 const serveStaticPages: Connect.NextHandleFunction = (req, _res, next) => {
   const url = req.url ?? "";
@@ -21,7 +20,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ""); // prefix "": every process.env key, overriding .env
   const url = releaseURL(env.VITE_RELEASE_URL, env.REQUIRE_RELEASE_URL === "1");
   const android = androidReleaseURL(env.VITE_ANDROID_RELEASE_URL);
-  const source = `window.CLEARLIST_CONFIG=Object.freeze(${JSON.stringify({ releaseURL: url, androidReleaseURL: android, ...tripPageConfig(env) })});`;
+  const source = `window.CLEARLIST_CONFIG=Object.freeze(${JSON.stringify({ releaseURL: url, androidReleaseURL: android })});`;
   // Only with real signing fingerprints: a wrong file would make Android refuse the links.
   const links = assetLinks(env.ANDROID_CERT_SHA256);
   return {
