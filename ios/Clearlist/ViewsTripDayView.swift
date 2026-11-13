@@ -40,6 +40,7 @@ private struct TripDayContent: View {
     @State private var day = ""
     @State private var detailItem: ListItem?
     @State private var tapGate = RowTapGate()
+    @State private var showMap = false
 
     private var days: [String] { TripTree.days(of: stop, in: lists) }
     private var tripDays: [String] { TripTree.tripDays(rootID: stop.treeRootID, in: lists) }
@@ -66,6 +67,7 @@ private struct TripDayContent: View {
                 }
             }
             .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
+            .sheet(isPresented: $showMap) { DayMapSheet(stop: stop, lists: lists, day: current) }
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
             .background(Theme.current.canvas.ignoresSafeArea())
@@ -98,8 +100,9 @@ private struct TripDayContent: View {
 
     @ViewBuilder
     private var buttons: some View {
-        if TripFeatures.dayMap {
-            Button {} label: { BarIcon("Map", systemImage: "map") }
+        if TripFeatures.dayMap, DayMap.isAvailable(TripPlanEdits.plans(of: stop, on: current).map(DayMapPlan.init)) {
+            Button { showMap = true } label: { BarIcon("Map", systemImage: "map") }
+                .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
         }
         Button { step(-1) } label: { BarIcon("Previous Day", systemImage: "chevron.left").flipsForRightToLeftLayoutDirection(true) }
