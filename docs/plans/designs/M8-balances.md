@@ -1169,7 +1169,7 @@ $$;
 ```
 
 **Checked while designing** (a throwaway PGlite probe over `billFixture`, not committed): the file applies after
-every migration through `20261107160100`, and `20261107200000` / `20261107200100` apply after it. On that database:
+every migration through `20261107160100`, and `20261107200000` applies after it (`20261107200100`, the M9.11 price check, was dropped by the owner on 13 November). On that database:
 the trigger order is `bills_guard`, `bills_limits`, `bills_receipt_fixed`; `normalize(…, NFC)` works; a template
 normalises its shares (" Gus " → "Gus") and refuses a bad sum, a share without parts and a viewer; a forged
 `next_index` stays 0; the RPC answers a viewer `forbidden`, makes one closed `recurring` bill for an editor (3
