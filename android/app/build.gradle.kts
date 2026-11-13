@@ -203,6 +203,20 @@ tasks.withType<Test>().configureEach {
             ),
         ).withPropertyName("billVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // M9VectorsSourcesTest: iOS's M9 vectors and the copies :core:features-logic's tests read (a file not written yet is
+    // tracked as missing).
+    inputs
+        .files(
+            listOf("NowNext", "DayMap", "Optimise").flatMap { name ->
+                listOf(
+                    iosSources.file("ClearlistTests/${name}Vectors.json"),
+                    rootProject.layout.projectDirectory.file(
+                        "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/${name}Vectors.kt",
+                    ),
+                )
+            },
+        ).withPropertyName("m9Vectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {
