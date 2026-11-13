@@ -747,7 +747,7 @@ into a group. `20261107150000_trips` (step A) is the whole server side.
   | `clearlist_prepare_list_notification` | Role, audience and mutes on the root. |
   | `accept_invite`, `preview_invite` | Unchanged: invites exist only on roots (above). |
   | `set_display_name` | Unchanged: renames the caller's own memberships, all on roots. |
-  | `clearlist_set_list_muted` | Unchanged: mutes live on the root membership; a stop's id matches no row and returns false, and the apps mute the trip. |
+  | `clearlist_set_list_muted` | Unchanged: mutes live on the root membership; a stop's id matches no row and returns false, and the apps mute the trip. (Since `20261107160100` a stop's id resolves to the root and mutes the trip; "12 November: trips × bills seams" below.) |
   | `clearlist_set_rsvp`, `list_shares_release_extras` | Unchanged: RSVPs are the trip's. On a stop members get "Not a member of this list"; the owner could reply there and only the owner reads it. No exposure. |
   | `clearlist_handover_shared_items` | Unchanged: a stop's `user_id` is the trip owner's, so a deleted member's plans go to the owner (tested). |
 
@@ -872,7 +872,8 @@ Personal bills never reach the server.
   about anyone else). Its body delegates to M5's `clearlist_list_role` (the
   conductor's correction: a stop answers with the role on its trip's root, so
   a trip's members reach its stops' bills with their root role) and adds what
-  that helper leaves to callers: the list, and its trip's root, must be live.
+  that helper leaves to callers: the list, and its trip's root, must be live
+  (and, since `20261107160100`, its parent stop too).
   `bills-rls.test.mjs` reads the policy and function text back and fails if a
   policy names a membership table or list helper directly.
 - **Found while building (design fix): the guards were an oracle.** BEFORE
@@ -1049,11 +1050,15 @@ Personal bills never reach the server.
      still on the list", as designed), and so does a viewer whose place is
      made the payer (N1, design §1.1 and §1.4).
   5. A member's place keeps the name their profile had when they joined.
-  6. A list that stops being shared keeps its bills on the server: the apps
-     hide them (design D14), its former members can't read them, and they
-     come back if it's shared again; they go with the list or the owner's
-     account. A soft-deleted list's bills are hidden from everyone, its owner
-     included, until it's restored.
+  6. A list that stops being shared keeps its bills on the server, out of the
+     apps' reach (design D14), and its former members can't read them.
+     Sharing it again doesn't bring them back. Stop Sharing gives the
+     owner's copy new ids (API_CONTRACT §5.12), so the next share uploads a
+     new row, and the old row is left with its bills. Only the owner can
+     still read them, through the API. They go with the owner's account.
+     (Corrected by the seams review, S5: this said they came back.) A
+     soft-deleted list's bills are hidden from everyone, its owner included,
+     until it's restored.
   7. Someone who knows a line's and a place's UUIDs and is on the list learns
      whether they're on the same bill ("The claim is for another bill") — the
      same answer as for an id that doesn't exist, and they can read both.
@@ -1146,3 +1151,137 @@ Personal bills never reach the server.
   fatal, each display-only amount fatal, lines counted before cleaning or off
   by one, alert names not cleaned) each made a test fail, and the files were
   restored (`cmp`).
+
+## 12 November: trips × bills seams (local only, not deployed)
+
+`20261107160100_trip_bill_seams.sql` fixes the review of the seams between
+M5 (trips), M6 and M7 (bills). The backend findings are S2, S3, S8 and the
+docs of S5. S1, S4 and S5's re-keying are the apps', S6 is kept as designed,
+and S7 is M8 input. The file replaces three function bodies. Signatures,
+SECURITY DEFINER, volatility, `search_path`, owners and grants are
+unchanged, and there are no table, policy, trigger or row changes. Each fix
+has a test in `trip-bill-seams.test.mjs` that failed without the file.
+
+- **S3, a stop's bills followed it to another tree.** A bill's access is
+  read from its list's current root, and `bills.list_id` never changes. So
+  the owner moving a stop to another trip, or out to the top level, handed
+  the bill's people, guest names, claims and settlements to the new tree's
+  members and cut the trip's own off. Any build that knows trees could do
+  it: the personal backup's stale shape (SYNC_SPEC §11.8), a tree upload's
+  "live elsewhere → upload (it moves)", or Move Out of Trip.
+  `grocery_lists_tree_guard` now refuses it: SQLSTATE `23514`, message
+  `clearlist_tree: a list with bills can't change trips`, hint `has_bills`.
+  - **What pins a list:** any `bills` or `bill_settlements` row whose
+    `list_id` is the list, live or soft-deleted. The member read policies
+    don't filter `deleted_at`, so a deleted bill's rows and a deleted
+    settlement's parties stay readable as tombstones, and the apps pull them.
+    Lines, places and claims carry their bill's list and cascade with it, so
+    checking `bills` covers them. A settlement without a bill still names two
+    of the trip's people. Only a hard delete (service role) unpins a list.
+    End users can't restore a deleted bill (`clearlist_bill_manager` needs it
+    live).
+  - **Which moves:** an owner's UPDATE whose new root differs from
+    `COALESCE(OLD.root_list_id, OLD.id)`. That covers out to the top level,
+    under another trip or one of its stops, and a top-level list (such as
+    the row Stop Sharing leaves) into a trip. Within the tree a list moves
+    freely. The check runs only on the UPDATE pass. A merge-duplicates upsert
+    runs the INSERT pass on the proposed row first, and only the UPDATE pass
+    knows the stored row; a new row has no bills. So a tree upload's or the
+    first share's rows that keep a stop where it is pass (tested; a mutation
+    checking the INSERT pass is caught).
+  - **Order of checks:** after `has_children`, and after `shared`, so a
+    shared list still gets `shared` as before. Then `too_many`. A
+    non-owner's write keeps the old shape before any check, as before, so an
+    editor's stale row is never refused.
+  - **The other paths that change a list's root, checked:**
+    - Make This a Trip and Turn Back into a List are layout writes on a
+      root, with no root change (tested).
+    - Stop Sharing, the owner's tree-plan detach, `detachRefusedStop` and the
+      re-adoption give the copy new ids. They INSERT new rows (no bills) and
+      leave the old rows where they are (tested).
+    - Move Out of Trip's PATCH is refused (tested).
+- **S2, no way to mute a trip from a stop.** `clearlist_set_list_muted`
+  matched `list_shares` on `p_list`, and memberships, so mutes, exist only on
+  roots. A stop's id matched nothing and returned `false`, which
+  `trips-rls.test.mjs` pinned. It now resolves `p_list` to
+  `COALESCE(root_list_id, id)` first. A list outside a tree is its own root,
+  so every existing call gets the same answer. It still returns whether a row
+  matched: a non-member, by a stop or the root, and an id that isn't a list
+  get `false` and change no row. "Account unavailable" and "Invalid mute" are
+  unchanged. list-notify already read mutes on the root, so a stop's bill
+  alert now skips someone who muted from the stop (tested).
+- **S8, a sub-stop restored under a deleted stop showed its bills.**
+  `clearlist_bill_list_role` checked only the list and its root. It now also
+  needs the parent to be live. A tree is at most three levels, so the parent
+  and the root are every ancestor. No app restores a list; a hand-made PATCH
+  could. The bills are hidden from everyone again, owner included, until the
+  stop is back, and the role answers as before everywhere else (tested).
+- **S5 (docs):** residual risk 6 of "7 November: bills" and M7 design §1.2
+  said a list's server bills come back if it's shared again. Stop Sharing
+  re-identifies the owner's copy, so they don't; both now say so.
+- **Older builds.** Pre-M5 builds never send the tree columns, and no build
+  sends a stop's id to the mute RPC or restores a list. M5 and M7 builds
+  treat any `clearlist_tree:` 23514 as a tree refusal whatever its hint (the
+  hint is only logged: iOS `SupabaseError.isTreeRefusal`, Android
+  `SupabaseError.TreeRefused`). So a move refused with `has_bills` behaves
+  like any other tree refusal on those builds:
+  - a structure PATCH drops the shape, the stop snaps back into its trip and
+    a tree pull follows (`sendListMetadata`);
+  - Move Out of Trip throws and changes nothing, under the generic "Connect
+    to the internet to move a stop out of a shared trip.";
+  - a tree upload detaches the refused row on that device as a personal
+    top-level list with new ids, never retried, and the server row keeps its
+    trip and bills (`detachRefusedStop`);
+  - the personal backup skips the refused list (bulk rejection, then per
+    list; the ledger isn't updated), so the list is re-sent and refused on
+    each run until the device's copy matches the server. One extra POST a
+    run; the rest of the backup lands.
+
+  Mapping `has_bills` to its own message, and dropping the backup's shape on
+  a refusal, are the apps' changes (review S3).
+- **Residual risks.**
+  1. A first bill or settlement created on a stop at the moment the owner
+     moves that stop can land after the guard's check. The guard sees only
+     committed rows. The insert's foreign-key check takes `KEY SHARE` on the
+     list row, which doesn't conflict with the move's row lock, and its RLS
+     check reads the statement's snapshot. Closing this needs bill and
+     settlement inserts to lock the list row `FOR SHARE` and re-check the
+     role under the lock, a change to M7's guards. It's deferred: it needs a
+     stale device's, a backup's or Move Out's move to meet a member's first
+     bill on that stop within one transaction. PGlite can't show it either
+     way.
+  2. A list's bills pin only that list. That's enough, because a stop with a
+     sub-stop can't move at all (`has_children`), nor can a trip.
+- **Tests.** `trip-bill-seams.test.mjs`, 7 tests:
+  - the refusal by PATCH, structure group and upsert, across, into a personal
+    trip and out, with trip R's people keeping the bill and R2's never
+    seeing it;
+  - moves within the tree;
+  - a deleted bill alone, a settlement alone (deleted or not), and a hard
+    delete unpinning;
+  - a top-level list (Make This a Trip allowed; after Stop Sharing, refused
+    into a trip) and Turn Back into a List;
+  - upserts in place and re-identified rows;
+  - the mute from stops, roots and plain lists, for non-members and unknown
+    ids, and in a stop's bill alert;
+  - the restored sub-stop;
+  - a catalog diff: only the three bodies change, with check function bodies
+    on, as in production.
+
+  Existing assertions changed with what they pinned. `trips-rls` now expects
+  a stop's mute to answer `true` and set the root's row. `bills-schema.test.mjs`
+  and `trips-rls`'s realtime test now start from the schema just before their
+  file (`version >=`, as `trips-structure` does), because a later file
+  replaces their functions. 14 weakenings of the file each made a test fail,
+  and the file was restored (`cmp`):
+  - no refusal out, or across;
+  - settlements not pinning;
+  - only live bills pinning;
+  - every move of a list with bills refused;
+  - the check on the INSERT pass;
+  - the top-level check without the move test;
+  - the mute on `p_list` only, or always `true`;
+  - the role ignoring the parent, or joining the root twice;
+  - the mute without SECURITY DEFINER;
+  - the role VOLATILE;
+  - the guard without `search_path`.
