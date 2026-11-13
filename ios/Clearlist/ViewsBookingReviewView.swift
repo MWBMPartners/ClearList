@@ -43,7 +43,8 @@ struct BookingReviewView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: onAdd) { Text(verbatim: review.addLabel).bold() }
-                        .disabled(!review.canAdd || model.adding)
+                        // While another "Add to" trip is being prepared the review is still the old trip's.
+                        .disabled(!review.canAdd || model.adding || model.findingPlaces)
                         .accessibilityIdentifier("booking-add")
                 }
             }
@@ -116,7 +117,7 @@ struct BookingReviewView: View {
 
     private func row(_ draft: BookingDraft, index: Int, review: BookingReview) -> some View {
         let target = BookingRowText.targetLine(draft, choices: review.choices, tripName: tripName(review))
-        let label = BookingRowText.label(draft, targetLine: target)
+        let label = BookingRowText.spokenLabel(draft, targetLine: target)
         return HStack(alignment: .top, spacing: 12) {
             Button { model.mutate { $0.setIncluded(draft.key, !draft.included) } } label: {
                 Image(systemName: draft.included ? "checkmark.circle.fill" : "circle")
@@ -133,25 +134,14 @@ struct BookingReviewView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).frame(width: 24)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: draft.name).font(.app(size: 17)).foregroundStyle(.primary).lineLimit(2)
-                        Text(verbatim: BookingRowText.detailLine(draft)).font(.app(.subheadline)).foregroundStyle(.secondary)
-                        Text(verbatim: target).font(.app(.subheadline)).foregroundStyle(.secondary)
-                        if draft.flags.duplicate {
-                            Text("Already in the trip").font(.app(.caption)).foregroundStyle(.orange)
-                                .accessibilityIdentifier("booking-duplicate-\(index)")
-                        }
-                        if draft.flags.zoneGuessed {
-                            Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(.orange)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    BookingRowWords(draft: draft, target: target, index: index)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label + (draft.flags.duplicate ? ", already in the trip" : ""))
+            .accessibilityLabel(label)
             .accessibilityValue(draft.included ? "included" : "not included")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: draft.included ? "Exclude" : "Include") {
@@ -164,6 +154,31 @@ struct BookingReviewView: View {
 
     private func tripName(_ review: BookingReview) -> String {
         review.choices.first { $0.target == .notInStop }?.name ?? review.choices.first?.name ?? "Trip"
+    }
+}
+
+/// A plan row's words: the name (17 pt, scaling with Dynamic Type, 2 lines), line 2, the target line and the badges.
+/// Every booking string is `Text(verbatim:)`, so markdown in it stays as typed and nothing in it becomes a link
+/// (`BookingImportFlowTests.rowWordsRenderAsTypedNotAsMarkdown` renders this view to check).
+struct BookingRowWords: View {
+    let draft: BookingDraft
+    let target: String
+    let index: Int
+    var locale: Locale = .current
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: draft.name).appFont(size: 17).foregroundStyle(.primary).lineLimit(2)
+            Text(verbatim: BookingRowText.detailLine(draft, locale: locale)).font(.app(.subheadline)).foregroundStyle(.secondary)
+            Text(verbatim: target).font(.app(.subheadline)).foregroundStyle(.secondary)
+            if draft.flags.duplicate {
+                Text("Already in the trip").font(.app(.caption)).foregroundStyle(.orange)
+                    .accessibilityIdentifier("booking-duplicate-\(index)")
+            }
+            if draft.flags.zoneGuessed {
+                Text("Check the time: the time zone was guessed").font(.app(.caption)).foregroundStyle(.orange)
+            }
+        }
     }
 }
 

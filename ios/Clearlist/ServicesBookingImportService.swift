@@ -587,17 +587,20 @@ final class BookingImportModel: ObservableObject {
 
     // MARK: Review
 
-    /// "Add to" (shared imports): another trip, or a new one. Rebuilds without a new scan.
+    /// "Add to" (shared imports): another trip, or a new one. Rebuilds without a new scan. Until the rebuild lands,
+    /// `findingPlaces` holds Add off (the review on screen is still the old trip's); a choice overtaken by a later one
+    /// while its places were looked up is dropped, so the review always matches `tripChoice`.
     func choose(_ choice: BookingTripChoice, lists: [ClearList]) async {
-        guard case .shared = target, choice != tripChoice, let read, review != nil else { return }
+        guard case .shared = target, choice != tripChoice, !adding, let read, review != nil else { return }
         tripChoice = choice
         var context = makeContext(lists: lists)
         findingPlaces = true
         var found = resolved, tried = attempted
         await BookingImportService.resolvePlaces(for: read.entries, context: context, resolved: &found,
                                                  attempted: &tried, backend: backend)
-        resolved = found
-        attempted = tried
+        resolved.merge(found) { _, new in new }
+        attempted.formUnion(tried)
+        guard tripChoice == choice, !adding else { return }
         findingPlaces = false
         context.resolved = resolved
         review?.setContext(context)
@@ -626,9 +629,11 @@ final class BookingImportModel: ObservableObject {
     // MARK: Add
 
     /// Add. It runs once: a second tap (or a double tap) while the first is being written, or after it, does nothing.
+    /// It waits while another trip is being prepared (`findingPlaces`): the review then still belongs to the old trip,
+    /// and writing it into the new one would put plans in the wrong place or overwrite that trip's dates.
     @discardableResult
     func add(lists: [ClearList], in context: ModelContext) -> BookingAddResult? {
-        guard !adding, phase == .review, let review, review.canAdd else { return nil }
+        guard !adding, !findingPlaces, phase == .review, let review, review.canAdd else { return nil }
         adding = true
         let root = rootList(lists)
         guard let result = BookingWriter.apply(review, root: root, lists: lists, in: context) else {
@@ -816,5 +821,14 @@ nonisolated enum BookingRowText {
         if let place = placeName(draft), place != draft.name { parts.append(place) }
         parts.append("goes to \(targetLine)")
         return parts.joined(separator: ", ")
+    }
+
+    /// What VoiceOver reads for the row: `label`, then the row's badges, which are only drawn (the row ignores its
+    /// children): ", already in the trip" and ", check the time: the time zone was guessed".
+    static func spokenLabel(_ draft: BookingDraft, targetLine: String, locale: Locale = .current) -> String {
+        var text = label(draft, targetLine: targetLine, locale: locale)
+        if draft.flags.duplicate { text += ", already in the trip" }
+        if draft.flags.zoneGuessed { text += ", check the time: the time zone was guessed" }
+        return text
     }
 }
