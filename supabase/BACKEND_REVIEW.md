@@ -1381,6 +1381,10 @@ publication. Personal trips have no votes; nothing is stored for them.
   `CASCADE`; no restrictive policy; a composite `(item_id, user_id)` key; the
   RPC granted to anon or without `search_path`; the table left out of the
   publication.
+- **Dropped.** The read-only trip pages (M9.7, the trip links and the
+  `trip-page` function) were dropped by the owner on 13 November. No trip-link
+  table, RPC or function is built or kept on this branch, so this review
+  covers votes only.
 
 ## 12 November: bill extras (local only, not deployed)
 

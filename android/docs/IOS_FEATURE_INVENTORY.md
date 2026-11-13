@@ -1082,6 +1082,8 @@ Labels to preserve (contentDescription / semantics): "Settings", "Archived lists
 
 UI-test launch arguments (useful to mirror as debug intents): `-clearlist.skippedAuth YES|NO`, `-clearlist.defaultListType grocery`, `-clearlist.colorScheme dark`, `-ClearlistStyle <style>`, `-clearlist.tipShownCount 9`, `-clearlist.uiTestSeedReceipts YES`, `-ClearlistGallery <screen>` (debug gallery seeding lists "Groceries", "Generic packing", "Things to do with the LOML", "Example", archived "Weekend away").
 
+Ideas board votes (holiday plan M9c; design `docs/plans/designs/M9c-votes-web-trip.md` §A6, §A8.2). On a shared trip's stop, each Idea card that isn't crossed out has a vote button: identifier `plan-vote-<uuid lowercase>` (the card is `plan-<uuid>`), accessibility label `Vote`, value `VoteText` ("No votes", "Your vote", "1 vote", "N votes", "N votes, including yours"), selected when it's mine. The thumb is `hand.thumbsup` / `hand.thumbsup.fill` (Android `thumb_up` / `thumb_up:fill`, 44 pt minimum); the count sits beside it once anyone has voted, and the button goes under the text at the largest accessibility sizes (Android: font scale 1.5 and up). The card's context menu has `Vote` / `Remove Vote` after View Details. When votes order the board, the Ideas header reads `Ideas, N, most votes first` (trailing "Most votes first"; identifier `stop-ideas-sorted`, which iOS can't query because the header is one element). The DEBUG launch argument for the UI tests is `-clearlist.uiTestSeedVotes YES|viewer|owner|personal`, with `-clearlist.uiTestSeedTrip YES` (iOS only; Android's votes screens are tested over a fake source).
+
 ---
 
 ## 7. Android architecture notes and parity risks
