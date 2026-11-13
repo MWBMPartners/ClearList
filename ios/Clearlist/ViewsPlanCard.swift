@@ -43,6 +43,7 @@ struct PlanCard: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deviceZone) private var deviceZone
 
     private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
     private var canCrossOut: Bool { access.canEdit && !item.isChecked }
@@ -81,7 +82,7 @@ struct PlanCard: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
-            .accessibilityHint(item.startAt.flatMap { TripText.yourTime($0, stopZone: zone, deviceZone: .current) } ?? "")
+            .accessibilityHint(item.startAt.flatMap { TripText.yourTime($0, stopZone: zone, deviceZone: deviceZone) } ?? "")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("plan-\(uuid)")
             .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,

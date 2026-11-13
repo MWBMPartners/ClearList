@@ -182,6 +182,7 @@ struct TripNodeView: View {
                 Color.clear
             }
         }
+        .modifier(FollowsDeviceZone())
     }
 }
 

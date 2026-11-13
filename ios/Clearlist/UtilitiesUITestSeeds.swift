@@ -7,6 +7,9 @@
 //    -clearlist.uiTestSeedPlaces YES              the place picker searches a fixed list
 //    -clearlist.uiTestSeedWeather forecast        the weather function answers a made-up forecast
 //    -clearlist.uiTestSeedWeather unconfigured    ... or "not available" (a 503), so the strip hides
+//    -clearlist.uiTestSeedWeather stale           a forecast fetched 30 hours ago, and every fetch fails as offline
+//    -clearlist.uiTestSeedTravel stale            travel times fetched 30 hours ago, and every request fails
+//    -clearlist.uiTestSeedTravel none             the stub times, with lunch ending elsewhere (no gap after it)
 //  `-ClearlistGallery weather` (UtilitiesStyleGallery.swift) gives the gallery list a London trip.
 //
 
@@ -51,11 +54,22 @@ enum UITestPlaceSeed {
 /// "Leave by" shows.
 enum UITestTravelSeed {
     static let launchKey = "clearlist.uiTestSeedTravel"
-    static var isOn: Bool { UserDefaults.standard.string(forKey: launchKey) == "stub" }
+    static var mode: String? { UserDefaults.standard.string(forKey: launchKey) }
+    static var isOn: Bool { ["stub", "none", "stale"].contains(mode) }
+    /// `none`: the trip seed makes lunch end elsewhere (`travelModeToNext == "none"`).
+    static var isNone: Bool { mode == "none" }
+    static var isStale: Bool { mode == "stale" }
+
+    /// Every request fails, as it does offline.
+    struct OfflineProvider: TravelETAProviding {
+        func eta(for request: TravelRequest) async throws -> TravelETA? { throw TravelETAError.failed }
+    }
 
     /// Walking, driving and transit times from the straight-line distance, so the same pair always gives the same
     /// answer: walk 1.34 m/s; drive 6.7 m/s + 2 min; transit 5.5 m/s + 5 min.
     struct StubProvider: TravelETAProviding {
+        static func meters(_ a: TravelPoint, _ b: TravelPoint) -> Int { Int(StubProvider().distance(a, b).rounded()) }
+
         func eta(for request: TravelRequest) async throws -> TravelETA? {
             let meters = distance(request.from, request.to)
             let seconds: Double
@@ -77,6 +91,7 @@ enum UITestTravelSeed {
 
     @MainActor static func store() -> TravelETAStore? {
         guard isOn else { return nil }
+        if isStale { return staleStore() }
         let zone = TimeZone(identifier: "Europe/London") ?? .current
         let today = TripTime.localDate(Date(), zone: zone)
         let first = TripTime.addingDays(UITestTripSeed.firstDayOffset, to: today) ?? today
@@ -84,6 +99,22 @@ enum UITestTravelSeed {
         let launched = Date()
         return TravelETAStore(provider: StubProvider(), cache: TravelCache(directory: nil),
                               now: { base.addingTimeInterval(Date().timeIntervalSince(launched)) })
+    }
+}
+
+extension UITestTravelSeed {
+    /// The seed trip's walking times as they were 30 hours ago (older than the day they stay fresh for, so they show
+    /// greyed), with the provider failing: a phone that was online yesterday and isn't now.
+    @MainActor fileprivate static func staleStore() -> TravelETAStore {
+        let cache = TravelCache(directory: nil)
+        let zone = TimeZone(identifier: "Europe/London") ?? .current
+        let stored = TripTime.epoch(Date()) - 30 * 3_600
+        for (from, to) in UITestTripSeed.travelPairs {
+            let key = TravelKey.key(from: from, to: to, mode: .walk, departure: nil, zone: zone)
+            let meters = StubProvider.meters(from, to)
+            cache.put(key, TravelETA(seconds: Int((Double(meters) / 1.34).rounded()), meters: meters), now: stored)
+        }
+        return TravelETAStore(provider: OfflineProvider(), cache: cache)
     }
 }
 
@@ -98,13 +129,14 @@ enum UITestWeatherSeed {
     @MainActor static func store(arguments: [String] = ProcessInfo.processInfo.arguments) -> WeatherStore? {
         guard let index = arguments.firstIndex(of: "-\(launchKey)"), index + 1 < arguments.count else { return nil }
         let mode = arguments[index + 1]
-        guard mode == "forecast" || mode == "unconfigured" else { return nil }
+        guard mode == "forecast" || mode == "unconfigured" || mode == "stale" else { return nil }
         // A gate left by an earlier launch must not hide this one's strip.
         let suite = "clearlist.uitest.weather"
         UserDefaults.standard.removePersistentDomain(forName: suite)
         let defaults = UserDefaults(suiteName: suite) ?? .standard
-        return WeatherStore(
+        let store = WeatherStore(
             fetch: { _, body in
+                if mode == "stale" { throw URLError(.notConnectedToInternet) }
                 if mode == "unconfigured" {
                     return (503, Data(#"{"code":"weather_unconfigured","retryAfter":21600}"#.utf8))
                 }
@@ -116,6 +148,15 @@ enum UITestWeatherSeed {
             now: { Date() },
             markFetch: { _ in markPNG() }
         )
+        if mode == "stale" {
+            // A forecast fetched 30 hours ago (its 3 hours of freshness are long gone), as the cache would hold it.
+            let fetchedAt = Date().addingTimeInterval(-30 * 3_600)
+            store.debugSeed = { request in
+                guard case .forecast(let forecast) = WeatherReplies.days(status: 200, data: reply(for: request.body)) else { return nil }
+                return WeatherStore.Reply(forecast: forecast, fetchedAt: fetchedAt)
+            }
+        }
+        return store
     }
 
     private static let attribution: [String: Any] = [

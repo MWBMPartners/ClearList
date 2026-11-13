@@ -111,10 +111,13 @@ struct StopWeather {
     var byDay: [String: TripText.DayWeather] = [:]
     var symbols: [String: String] = [:]
     var attribution: WeatherAttribution?
+    /// When the shown forecast was fetched, if it is no longer fresh ("Updated 14:05" under the attribution).
+    var updated: Date?
 
     @MainActor
     init(node: ClearList) {
         guard let request = WeatherRequest.forList(node), let forecast = WeatherStore.shared.forecast(request) else { return }
+        updated = WeatherStore.shared.updatedAt(request)
         let fahrenheit = TemperatureUnit.from(UserDefaults.standard.string(forKey: TemperatureUnit.defaultsKey) ?? "auto").resolved()
         for day in forecast.days {
             let name = WeatherConditions.table[day.condition]?.name ?? day.condition
@@ -124,6 +127,7 @@ struct StopWeather {
             symbols[day.date] = symbol
         }
         attribution = byDay.isEmpty ? nil : forecast.attribution
+        if byDay.isEmpty { updated = nil }
     }
 }
 
@@ -136,6 +140,7 @@ struct StopAgendaView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.deviceZone) private var deviceZone
     @State private var selectedDay: String?
     @State private var firstHeaderBelowTop = true
     @State private var text = ""
@@ -159,15 +164,25 @@ struct StopAgendaView: View {
         let weather = StopWeather(node: node)
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                if !days.isEmpty {
-                    DayStrip(days: days, selected: selectedDay ?? days.first, weather: weather, dropTarget: $dropTarget,
-                             canDrop: access.allowsDrag, onSelect: { select($0, proxy) }, onOpen: { openDay = DayRoute(stop: node.id, day: $0) },
-                             onDrop: drop)
+                // The identifier sits on the strip and the agenda, not on the whole column: an identifier on the column
+                // would replace the zone note's.
+                Group {
+                    if !days.isEmpty {
+                        DayStrip(days: days, selected: selectedDay ?? days.first, weather: weather, dropTarget: $dropTarget,
+                                 canDrop: access.allowsDrag, onSelect: { select($0, proxy) }, onOpen: { openDay = DayRoute(stop: node.id, day: $0) },
+                                 onDrop: drop)
+                    }
+                }
+                .accessibilityIdentifier("stop-agenda")
+                if let banner = zoneBanner {
+                    TripZoneNoteView(banner: banner) { actions.editStop(node) }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
                 }
                 agenda(weather, proxy)
+                    .accessibilityIdentifier("stop-agenda")
             }
         }
-        .accessibilityIdentifier("stop-agenda")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if access.showsAddBar {
                 PlanAddBar(text: $text, placeholder: placeholder, identifier: "add-plan", accentHex: node.accentColorHex,
@@ -181,6 +196,13 @@ struct StopAgendaView: View {
         .task(id: WeatherRequest.forList(node)?.cacheKey) {
             if let request = WeatherRequest.forList(node) { await WeatherStore.shared.load(request) }
         }
+    }
+
+    /// The zone note (or the zone-less note) under the day strip; also on a stop without days.
+    private var zoneBanner: TripZoneBanner? {
+        TripZoneText.banner(stopZone: zone, hasZone: TripTree.hasZone(of: node, in: lists),
+                            timedPlanCount: TripPlanEdits.plans(of: node).filter { $0.startAt != nil }.count,
+                            deviceZone: deviceZone, days: days, now: Date(), canEdit: access.canEdit)
     }
 
     private var placeholder: String {
@@ -241,6 +263,14 @@ struct StopAgendaView: View {
                 }
                 if let attribution = weather.attribution {
                     WeatherAttributionRow(attribution: attribution).padding(.top, 8)
+                    if let updated = weather.updated {
+                        Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
+                            .font(.app(size: 13))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("weather-updated")
+                    }
                 }
                 Color.clear.frame(height: 8)
             }

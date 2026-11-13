@@ -150,6 +150,24 @@ nonisolated enum WeatherText {
         return parts.joined(separator: ", ")
     }
 
+    /// When the forecast was fetched, for the strip's "Updated 14:05": the time when it was today in the phone's zone,
+    /// else the date ("Mon 9 Nov").
+    static func updatedWhen(_ fetchedAt: Date, now: Date, deviceZone: TimeZone, locale: Locale = .current) -> String {
+        let fetchedDay = TripTime.localDate(fetchedAt, zone: deviceZone)
+        if fetchedDay == TripTime.localDate(now, zone: deviceZone) { return TripText.time(fetchedAt, zone: deviceZone, locale: locale) }
+        return TripText.headerDate(fetchedDay, locale: locale)
+    }
+
+    /// "Updated 14:05" (today) or "Updated Mon 9 Nov" (earlier).
+    static func updated(_ fetchedAt: Date, now: Date, deviceZone: TimeZone, locale: Locale = .current) -> String {
+        "Updated " + updatedWhen(fetchedAt, now: now, deviceZone: deviceZone, locale: locale)
+    }
+
+    /// The strip's spoken tail: ", updated 14:05".
+    static func updatedSpoken(_ fetchedAt: Date, now: Date, deviceZone: TimeZone, locale: Locale = .current) -> String {
+        ", updated " + updatedWhen(fetchedAt, now: now, deviceZone: deviceZone, locale: locale)
+    }
+
     /// Rain chances under 10% aren't shown.
     static func showsRain(_ precipChance: Int) -> Bool { precipChance >= 10 }
 

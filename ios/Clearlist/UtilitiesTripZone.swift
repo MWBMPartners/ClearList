@@ -18,6 +18,72 @@ extension EnvironmentValues {
     @Entry var deviceZone: TimeZone = .autoupdatingCurrent
 }
 
+/// Keeps a snapshot of the phone's zone and takes a new one when the system says it changed. The snapshot is a
+/// fixed zone (so a change is a change of value and the screens that read it redraw), read from
+/// `.autoupdatingCurrent` (which follows the system, unlike the cached `TimeZone.current`).
+@MainActor @Observable
+final class DeviceZoneFollower {
+    private(set) var zone: TimeZone
+    /// How many times the zone changed (tests).
+    private(set) var changes = 0
+    @ObservationIgnored private let system: () -> TimeZone
+
+    init(system: @escaping () -> TimeZone = { .autoupdatingCurrent }) {
+        self.system = system
+        zone = Self.snapshot(system())
+    }
+
+    /// Reads the system zone again; true when it changed.
+    @discardableResult
+    func refresh() -> Bool {
+        let latest = Self.snapshot(system())
+        guard latest != zone else { return false }
+        zone = latest
+        changes += 1
+        return true
+    }
+
+    /// The zone as a fixed value: a system zone that is itself "autoupdating" would never compare unequal.
+    static func snapshot(_ zone: TimeZone) -> TimeZone { TimeZone(identifier: zone.identifier) ?? zone }
+}
+
+/// Applied once on the trip screens (`TripNodeView`, `TripDayView`): injects `\.deviceZone` and takes the system's
+/// zone again when it changes (`NSSystemTimeZoneDidChange`) and when the app becomes active, so a flight that lands
+/// in another zone is followed without a restart.
+struct FollowsDeviceZone: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var follower = DeviceZoneFollower()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.deviceZone, follower.zone)
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in follower.refresh() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { follower.refresh() } }
+    }
+}
+
+extension TripTree {
+    /// Whether the node has an own or inherited zone (`ownZone` up to the root); false for a trip with no place.
+    static func hasZone(of node: ClearList, in lists: [ClearList]) -> Bool {
+        let byID = index(lists)
+        var current: ClearList? = node
+        for _ in 0..<TripLayout.maxDepth {
+            guard let list = current else { return false }
+            if ownZone(of: list) != nil { return true }
+            current = list.parentListID.flatMap { byID[$0] }
+        }
+        return false
+    }
+}
+
+/// What a trip screen shows in the zone note's place (`trip-zone-note` or `trip-zone-none`).
+nonisolated enum TripZoneBanner: Equatable, Sendable {
+    /// The one line, and what VoiceOver reads instead.
+    case note(text: String, spoken: String)
+    /// "Times follow this phone's time zone."; `canAddPlace` shows the "Add a Place" button (the person can edit).
+    case zoneless(canAddPlace: Bool)
+}
+
 nonisolated enum TripZoneText {
     /// `GMT` for 0; else `GMT+9`, `GMT-3`, `GMT+5:30`, `GMT+12:45` (ASCII sign, hours without a leading zero,
     /// `:mm` when the minutes aren't 0; seconds are ignored).
@@ -90,6 +156,17 @@ nonisolated enum TripZoneText {
     /// Whether the zone-less note ("Times follow this phone's time zone.") replaces the zone note: the node has no
     /// own or inherited zone and at least one timed plan.
     static func showsZonelessNote(hasZone: Bool, timedPlanCount: Int) -> Bool { !hasZone && timedPlanCount > 0 }
+
+    /// The zone note's place: the zone-less note when the node has no zone and a timed plan, else the note when the
+    /// stop's zone differs from the phone's at the reference instant, else nothing.
+    static func banner(stopZone: TimeZone, hasZone: Bool, timedPlanCount: Int, deviceZone: TimeZone, days: [String], now: Date,
+                       canEdit: Bool, locale: Locale = .current) -> TripZoneBanner? {
+        if showsZonelessNote(hasZone: hasZone, timedPlanCount: timedPlanCount) { return .zoneless(canAddPlace: canEdit) }
+        guard hasZone, let text = note(stopZone: stopZone, deviceZone: deviceZone, days: days, now: now),
+              let spoken = spokenNote(stopZone: stopZone, deviceZone: deviceZone, days: days, now: now, locale: locale)
+        else { return nil }
+        return .note(text: text, spoken: spoken)
+    }
 
     static let zonelessText = "Times follow this phone's time zone."
     static let addPlaceText = "Add a Place"
