@@ -3,12 +3,12 @@ package com.mwbm.clearlist.feature.bills
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
-import com.mwbm.clearlist.core.data.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillDates
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit

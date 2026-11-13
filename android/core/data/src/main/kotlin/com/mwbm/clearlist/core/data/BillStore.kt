@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.model.ClearList
@@ -16,22 +17,6 @@ import java.util.UUID
 // offline outbox); a personal list's bills, and Receipts ▸ Split a Bill, go through [PersonalBillStore] (Room, written at
 // once; `RoomBillStore` in `:core:database`). Both apply the same rules ([BillRules]): a closed bill changes only by being
 // reopened or deleted, managers edit it, everyone else claims only for themselves, and nothing passes the server's bounds.
-
-/** Someone to put on a bill (iOS `BillPerson`, ServicesBillStore.swift:17-25). */
-public sealed interface BillPerson {
-    /** The device's user: "You" on a personal bill, their membership on a shared one. */
-    public data object Me : BillPerson
-
-    /** A member of the shared list (shared bills only). */
-    public data class Member(
-        val userId: String,
-    ) : BillPerson
-
-    /** A guest, by name (bounded to [ServerBounds.BILL_GUEST_NAME_LENGTH]). */
-    public data class Guest(
-        val name: String,
-    ) : BillPerson
-}
 
 /**
  * Why a bill change was refused before it was made (iOS `BillStoreError`, ServicesBillStore.swift:27-62); [message] is

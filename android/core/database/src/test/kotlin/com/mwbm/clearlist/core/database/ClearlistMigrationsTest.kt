@@ -342,10 +342,10 @@ class ClearlistMigrationsTest {
                         draft,
                         id(1),
                         listOf(
-                            com.mwbm.clearlist.core.data.BillPerson
+                            com.mwbm.clearlist.core.featureslogic.BillPerson
                                 .Guest("Sam"),
                         ),
-                        com.mwbm.clearlist.core.data.BillPerson.Me,
+                        com.mwbm.clearlist.core.featureslogic.BillPerson.Me,
                         com.mwbm.clearlist.core.featureslogic.BillMode.ONE_PAID,
                     )
                 store.setClaim(

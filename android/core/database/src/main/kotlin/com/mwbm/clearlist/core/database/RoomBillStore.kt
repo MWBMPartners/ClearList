@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.database
 
 import com.mwbm.clearlist.core.common.ServerBounds
-import com.mwbm.clearlist.core.data.BillPerson
 import com.mwbm.clearlist.core.data.BillRules
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.data.PersonalBillStore
@@ -15,6 +14,7 @@ import com.mwbm.clearlist.core.database.entity.snapshot
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillStatus

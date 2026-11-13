@@ -53,12 +53,18 @@ public enum class BillStatus(
     }
 }
 
-/** Where a bill came from. iOS `BillSource`. */
+/** Where a bill came from. iOS `BillSource` (UtilitiesBillMath.swift:49-59). */
 public enum class BillSource(
     public val raw: String,
 ) {
     SCAN("scan"),
     MANUAL("manual"),
+
+    /** A quick expense (M8 §6): one line, split equally or by shares. */
+    EXPENSE("expense"),
+
+    /** Made by the server from a recurring template (M8 §7). */
+    RECURRING("recurring"),
     ;
 
     public companion object {
@@ -208,7 +214,7 @@ public data class BillSnapshot(
 }
 
 /**
- * A settlement: who paid whom (iOS `BillSettlementSnapshot`, UtilitiesBillMath.swift:670-689; M8 builds balances and the
+ * A settlement: who paid whom (iOS `BillSettlementSnapshot`, UtilitiesBillMath.swift:682-711; M8 builds balances and the
  * UI on it). A party is a member, a guest by name, the device's user on a personal settlement, or nobody: a former member.
  */
 public data class BillSettlementSnapshot(
@@ -222,6 +228,20 @@ public data class BillSettlementSnapshot(
     val settledAt: Instant? = null,
     val createdBy: String? = null,
     val createdAt: Instant? = null,
+    /** The rows of one converted settle-up, or of one payment past 10⁹, share a group (M8 §2.6). */
+    val groupId: UUID? = null,
+    /**
+     * A converted settle-up: what was paid, in which currency, at which day's rates ("yyyy-MM-dd"). All three or none, and
+     * only with a group.
+     */
+    val paidMinor: Long? = null,
+    val paidCurrency: String? = null,
+    val fxDate: String? = null,
+    /**
+     * Pending until its recipient confirms it (M8, the owner's settlement status); M7 rows have none and read as confirmed.
+     * Balances net only confirmed settlements.
+     */
+    val status: BillSettlementStatus = BillSettlementStatus.CONFIRMED,
 ) {
     public sealed interface Party {
         public data object Me : Party
@@ -236,6 +256,49 @@ public data class BillSettlementSnapshot(
 
         public data object Former : Party
     }
+}
+
+/**
+ * A settlement's status (`bill_settlements.status`; iOS `BillSettlementStatus`, UtilitiesBillMath.swift:714-725): the payer
+ * said "I've sent it" and the recipient hasn't confirmed yet, or it's confirmed (the recipient confirmed or recorded it, or
+ * has no account to confirm with: a guest or a former member).
+ */
+public enum class BillSettlementStatus(
+    public val raw: String,
+) {
+    PENDING("pending"),
+    CONFIRMED("confirmed"),
+    ;
+
+    public companion object {
+        /**
+         * The stored text's status: none (an M7 row) reads as [CONFIRMED]; a value this build doesn't know reads as [PENDING],
+         * so it never nets a payment nobody confirmed (iOS `BillSettlementStatus(stored:)`).
+         */
+        public fun fromRaw(raw: String?): BillSettlementStatus {
+            raw ?: return CONFIRMED
+            return entries.firstOrNull { it.raw == raw } ?: PENDING
+        }
+    }
+}
+
+/**
+ * Someone to put on a bill (iOS `BillPerson`, ServicesBillStore.swift:17-25). Here rather than in `:core:data`'s bill stores,
+ * where M7 had it, so [QuickExpense] (iOS UtilitiesRecurrence.swift, one module with the stores there) can name its people.
+ */
+public sealed interface BillPerson {
+    /** The device's user: "You" on a personal bill, their membership on a shared one. */
+    public data object Me : BillPerson
+
+    /** A member of the shared list (shared bills only). */
+    public data class Member(
+        val userId: String,
+    ) : BillPerson
+
+    /** A guest, by name (bounded to [ServerBounds.BILL_GUEST_NAME_LENGTH]). */
+    public data class Guest(
+        val name: String,
+    ) : BillPerson
 }
 
 /**

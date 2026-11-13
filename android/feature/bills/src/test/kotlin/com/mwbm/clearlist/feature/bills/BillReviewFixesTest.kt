@@ -1,10 +1,10 @@
 package com.mwbm.clearlist.feature.bills
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.BillPerson
 import com.mwbm.clearlist.core.data.BillStore
 import com.mwbm.clearlist.core.data.BillSyncError
 import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillWords
 import kotlinx.coroutines.Dispatchers

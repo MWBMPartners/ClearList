@@ -203,6 +203,16 @@ tasks.withType<Test>().configureEach {
             ),
         ).withPropertyName("billVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // BalanceVectorsSourcesTest (M8): iOS's balance vectors and the copy :core:features-logic's BalanceMathTest, FxTest,
+    // PaymentLinkTest, RecurrenceTest and QuickExpenseTest read. (BalanceTextSourcesTest's Swift is in iosSwiftSources.)
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/BalanceVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/BalanceVectors.kt",
+            ),
+        ).withPropertyName("balanceVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {
