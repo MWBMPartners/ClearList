@@ -64,6 +64,7 @@ struct BillClaimView: View {
     @State private var editingLine: LineRef?
     @State private var showTotals = false
     @State private var showEditor = false
+    @State private var showExpenseEditor = false
     @State private var showSplitRest = false
     @State private var showClose = false
     @State private var showDelete = false
@@ -188,6 +189,9 @@ struct BillClaimView: View {
             NavigationStack {
                 BillEditorView(mode: .edit(ref)) { _ in revision += 1 }
             }
+        }
+        .sheet(isPresented: $showExpenseEditor) {
+            NavigationStack { QuickExpenseSheet(list: nil, editing: ref) { revision += 1; showExpenseEditor = false } }
         }
         .alert("Split the rest evenly?", isPresented: $showSplitRest) {
             Button("Split Evenly") {
@@ -421,7 +425,10 @@ struct BillClaimView: View {
     private func optionsMenu(_ bill: BillSnapshot, result: BillMath.Result?, names: BillNames, manages: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu {
-                if manages, bill.isOpen {
+                if manages, bill.source == .expense {
+                    Button { showExpenseEditor = true } label: { Label("Edit Expense", systemImage: "pencil") }
+                        .accessibilityIdentifier("bill-edit-expense")
+                } else if manages, bill.isOpen {
                     Button { showEditor = true } label: { Label("Edit Bill", systemImage: "pencil") }
                         .accessibilityIdentifier("bill-edit")
                 }
