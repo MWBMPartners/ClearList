@@ -217,7 +217,9 @@ final class SharedVotes {
 
     /// This account's vote on a plan of `listID`: true to vote, false to take it back. Shows at once and is sent
     /// once the plan is on the server. A waiting vote for the plan takes the new value in its place; a vote back
-    /// to what the server holds (a tap and its undo) is dropped, unless one for the plan is in flight.
+    /// to what the server holds (a tap and its undo) is dropped, unless one for the plan is in flight. The one in
+    /// flight is never changed: a tap meanwhile waits behind it, unless it's the value in flight (a double tap faster
+    /// than the screen redraws, or a tap back and forth meanwhile), which has nothing to add.
     func setVote(_ voted: Bool, itemID: UUID, listID: UUID) {
         guard let me, isAvailable != false, isMember(listID) else { return }
         if let index = outbox.firstIndex(where: { $0.itemID == itemID && $0.id != inFlightOpID }) {
@@ -225,9 +227,14 @@ final class SharedVotes {
         } else {
             outbox.append(VoteOp(listID: listID, itemID: itemID, voted: voted))
         }
-        let inFlight = outbox.contains { $0.itemID == itemID && $0.id == inFlightOpID }
         let held = serverRows[listID]?["\(lower(itemID))|\(me)"].flatMap { VoteWire.voted($0["voted"]) } ?? false
-        if !inFlight, voted == held { outbox.removeAll { $0.itemID == itemID } }
+        if let inFlight = outbox.first(where: { $0.itemID == itemID && $0.id == inFlightOpID }) {
+            // What's in flight is what the server will hold (it stays queued if the send fails): the same value waiting
+            // behind it would only be sent twice (M9c T14).
+            if voted == inFlight.voted { outbox.removeAll { $0.itemID == itemID && $0.id != inFlight.id } }
+        } else if voted == held {
+            outbox.removeAll { $0.itemID == itemID }
+        }
         persistOutbox()
         recompute(listID)
         launch { [weak self] in await self?.flush() }

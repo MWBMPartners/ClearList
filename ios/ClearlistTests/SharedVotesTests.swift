@@ -458,6 +458,48 @@ private func json(_ url: URL) throws -> [String: Any] {
         #expect(device.votes.outbox.isEmpty && device.tally(plan, stop) == VoteTally(count: 0, mine: false))
     }
 
+    @Test func aDoubleTapSendsTheValueOnce() async throws {
+        // Two taps faster than the screen redraws both send the opposite of what the button showed: the same value twice.
+        let device = VoteDevice()
+        defer { device.remove() }
+        await device.start()
+        let stop = UUID(), plan = UUID(), other = UUID()
+        // While it waits (offline), the second tap takes the first one's place.
+        device.server.offline = true
+        device.votes.setVote(true, itemID: plan, listID: stop)
+        device.votes.setVote(true, itemID: plan, listID: stop)
+        #expect(device.votes.outbox.map(\.voted) == [true] && device.tally(plan, stop) == VoteTally(count: 1, mine: true))
+        await device.votes.settle()
+        device.server.offline = false
+        device.server.clearLog()
+        await device.votes.flush()
+        await device.votes.settle()
+        #expect(votedItems(device.server.votes) == ["\(lower(plan)):true"] && device.votes.outbox.isEmpty)
+
+        // While the first is in flight, the second equals what's being sent: nothing waits behind it.
+        let holds = TestBox(true), holding = TestBox(false)
+        device.server.intercept = { request in
+            guard request.url?.path == VoteWire.rpcPath, holds.value else { return nil }
+            holding.value = true
+            while holds.value { try? await Task.sleep(for: .milliseconds(2)) }
+            return nil
+        }
+        device.server.clearLog()
+        device.votes.setVote(true, itemID: other, listID: stop)
+        for _ in 0..<5_000 where !holding.value { try? await Task.sleep(nanoseconds: 1_000_000) }
+        #expect(holding.value)
+        device.votes.setVote(true, itemID: other, listID: stop)
+        #expect(device.votes.outbox.map(\.voted) == [true], "Nothing to add to the vote in flight")
+        // A tap back and forth while it's out ends where it started: only the vote in flight.
+        device.votes.setVote(false, itemID: other, listID: stop)
+        device.votes.setVote(true, itemID: other, listID: stop)
+        #expect(device.votes.outbox.map(\.voted) == [true] && device.tally(other, stop) == VoteTally(count: 1, mine: true))
+        holds.value = false
+        await device.votes.settle()
+        #expect(votedItems(device.server.votes) == ["\(lower(other)):true"], "Sent once")
+        #expect(device.votes.outbox.isEmpty && device.server.row(item: other, user: device.me)?["voted"] as? Bool == true)
+    }
+
     @Test func opsWaitForTheirPlanToReachTheServer() async throws {
         // The store: an op whose plan isn't on the server is skipped, and the ones after it go.
         let device = VoteDevice()

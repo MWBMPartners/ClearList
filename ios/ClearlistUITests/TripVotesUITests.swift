@@ -95,14 +95,41 @@ final class TripVotesUITests: XCTestCase {
         XCTAssertTrue(waitUntil { button.isHittable }, "The vote button can be tapped")
         let card = ideaCard(app, "Camden Market")
         XCTAssertTrue(card.exists)
-        XCTAssertGreaterThan(button.frame.minY, card.frame.minY, "The button is under the card's text")
+        XCTAssertGreaterThanOrEqual(button.frame.minY, card.frame.maxY - 1, "The button is under the card's text: \(button.frame) vs \(card.frame)")
         XCTAssertGreaterThan(card.frame.width, button.frame.width * 1.5, "The name keeps the card's width")
         capture("Vote button at the largest size", app: app)
         button.tap()
         XCTAssertTrue(waitUntil { self.voteButton(app, "Camden Market").value as? String == "3 votes, including yours" })
     }
 
+    /// The card's menu has Vote outside the editors' entries (a viewer has it, and no Delete), and Remove Vote once voted.
+    @MainActor
+    func testTheCardMenuOffersVoteAndRemoveVote() {
+        let app = launch(votes: "viewer")
+        openLondon(in: app)
+        let card = ideaCard(app, "Thames walk")
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
+        card.press(forDuration: 1.0)
+        let vote = menuEntry(app, "Vote")
+        XCTAssertTrue(vote.waitForExistence(timeout: 10), "The menu offers Vote to a viewer")
+        XCTAssertTrue(menuEntry(app, "View Details").exists)
+        XCTAssertFalse(menuEntry(app, "Delete").exists, "A viewer has none of the editors' entries")
+        vote.tap()
+        XCTAssertTrue(waitUntil { self.voteButton(app, "Thames walk").value as? String == "Your vote" },
+                      "\(voteButton(app, "Thames walk").value ?? "")")
+        ideaCard(app, "Thames walk").press(forDuration: 1.0)
+        let remove = menuEntry(app, "Remove Vote")
+        XCTAssertTrue(remove.waitForExistence(timeout: 10), "Once voted, the menu takes it back")
+        remove.tap()
+        XCTAssertTrue(waitUntil { self.voteButton(app, "Thames walk").value as? String == "No votes" })
+    }
+
     // MARK: Helpers
+
+    /// A context-menu entry by its title (not a card's own vote button, whose label is "Vote" too).
+    private func menuEntry(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ AND NOT identifier BEGINSWITH %@", title, "plan-vote-")).firstMatch
+    }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
