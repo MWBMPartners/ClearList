@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import android.content.Context
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.NutritionCacheStore
@@ -10,9 +11,12 @@ import com.mwbm.clearlist.core.data.SharedListAccountTransitions
 import com.mwbm.clearlist.core.data.SharedListBackend
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SharedVotes
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.VoteCache
+import com.mwbm.clearlist.core.data.VoteOutbox
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
@@ -27,8 +31,10 @@ import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import java.io.File
 import java.time.Clock
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -89,7 +95,30 @@ object SyncModule {
         alerts: ListAlerts,
         realtime: RealtimeClient,
         bills: SharedBills,
-    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime, bills = bills)
+        votes: SharedVotes,
+    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime, bills = bills, votes = votes)
+
+    /**
+     * The Ideas board's votes (M9c §A4; iOS `SharedVotes.shared`): their read cache in `cacheDir/votes/`, their outbox in
+     * `filesDir/vote-outbox.json`, on the main-thread [ApplicationScope] as the engine that feeds them.
+     */
+    @Provides
+    @Singleton
+    fun sharedVotes(
+        auth: AuthClient,
+        rest: SupabaseRest,
+        @ApplicationScope scope: CoroutineScope,
+        @ApplicationContext context: Context,
+        clock: Clock,
+    ): SharedVotes =
+        SharedVotes(
+            auth,
+            rest,
+            scope,
+            VoteOutbox(File(context.filesDir, VoteOutbox.FILE_NAME)),
+            VoteCache(File(context.cacheDir, VoteCache.DIRECTORY_NAME)),
+            now = clock::instant,
+        )
 
     @Provides
     @Singleton
