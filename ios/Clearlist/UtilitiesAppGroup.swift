@@ -128,6 +128,66 @@ enum EventPhase: Equatable {
     }
 }
 
+// MARK: - Now and next (holiday plan M9a)
+
+/// One upcoming plan for the Now and Next widget, pre-formatted by the app (the extension has no trip code).
+struct NowNextEntry: Codable, Equatable {
+    let tripID: String, tripName: String, tripEmoji: String, accentColorHex: String
+    let stopID: String, day: String, planID: String, planName: String
+    let start: Date
+    let leaveBy: Date?
+    /// "Next · Tower of London · 11:00".
+    let caption: String
+    /// "11:00", in the stop's zone.
+    let startText: String
+    /// "14 min walking".
+    let journey: String?
+    let modeSymbol: String?
+
+    /// clearlist://list?id=<tripID>&stop=<stopID>&day=<day>
+    var link: URL? {
+        var components = URLComponents()
+        components.scheme = "clearlist"
+        components.host = "list"
+        components.queryItems = [URLQueryItem(name: "id", value: tripID), URLQueryItem(name: "stop", value: stopID),
+                                 URLQueryItem(name: "day", value: day)]
+        return components.url
+    }
+}
+
+/// Where the next plan stands, read from dates (the rule of `NowNext.phase`, on `Date`s).
+enum NowNextPhase: Equatable {
+    case leaveIn(Date), timeToLeave(Date), startsIn(Date), startingNow
+
+    /// With travel: before leaveBy "leave in", before the start "time to leave", then "starting now". Without:
+    /// before the start "starts in", then "starting now".
+    init(start: Date, leaveBy: Date?, now: Date) {
+        if let leaveBy {
+            if now < leaveBy { self = .leaveIn(leaveBy) } else if now < start { self = .timeToLeave(start) } else { self = .startingNow }
+        } else {
+            self = now < start ? .startsIn(start) : .startingNow
+        }
+    }
+
+    /// The entry to show at `date`: the first whose start is after it.
+    static func current(_ entries: [NowNextEntry], at date: Date) -> NowNextEntry? {
+        entries.first { $0.start > date }
+    }
+
+    /// The one after `current` (the medium widget's "Then" line).
+    static func following(_ entries: [NowNextEntry], at date: Date) -> NowNextEntry? {
+        guard let index = entries.firstIndex(where: { $0.start > date }), entries.indices.contains(index + 1) else { return nil }
+        return entries[index + 1]
+    }
+
+    /// Every leaveBy and start after `now`, sorted, without repeats, at most 16.
+    static func boundaries(_ entries: [NowNextEntry], after now: Date) -> [Date] {
+        var seen = Set<Date>()
+        let all = entries.flatMap { [$0.leaveBy, $0.start] }.compactMap { $0 }.filter { $0 > now }.sorted()
+        return Array(all.filter { seen.insert($0).inserted }.prefix(16))
+    }
+}
+
 // MARK: - Widget Snapshot Types
 
 /// Full list snapshot written by the main app and read by the widget extension.
@@ -602,6 +662,7 @@ enum AppGroupService {
     private static let groceryListIDKey  = "clearlist.groceryListID"
     private static let createListQueueKey = "clearlist.createListQueue"
     private static let aiExportKey       = "clearlist.aiExport"
+    private static let tripNowNextKey    = "clearlist.tripNowNext"
 
     // MARK: List sync (main app → shared store)
 
@@ -713,6 +774,19 @@ enum AppGroupService {
         readSnapshot(Data.self, key: aiExportKey)
     }
 
+    // MARK: Now and next (main app → widget)
+
+    /// The next plans of the account's trips, pre-formatted. Returns whether anything changed (the caller then
+    /// reloads the widget's timelines).
+    @discardableResult
+    static func writeNowNext(_ entries: [NowNextEntry], accountScope: String? = nil) -> Bool {
+        writeSnapshot(entries, key: tripNowNextKey, accountScope: accountScope)
+    }
+
+    static func readNowNext() -> [NowNextEntry] {
+        readSnapshot([NowNextEntry].self, key: tripNowNextKey) ?? []
+    }
+
     // MARK: Queue draining (main app)
 
     static func clearQueue(processedIDs: Set<UUID>, accountScope: String) throws {
@@ -794,7 +868,7 @@ enum AppGroupService {
         let wasActive = (try? activeAccountScope()) == scope
         try inbox.removeAccountData(scope: scope)
         if wasActive {
-            for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey] {
+            for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey, tripNowNextKey] {
                 sharedDefaults?.removeObject(forKey: key)
             }
         }
@@ -802,7 +876,7 @@ enum AppGroupService {
 
     static func deactivateAccountScope() throws {
         try inbox.deactivate()
-        for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey] {
+        for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey, tripNowNextKey] {
             sharedDefaults?.removeObject(forKey: key)
         }
     }

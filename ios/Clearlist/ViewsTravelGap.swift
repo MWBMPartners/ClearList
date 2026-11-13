@@ -29,6 +29,16 @@ extension ListItem {
     var travelPoint: TravelPoint? { place.map { TravelPoint(lat: $0.latitude, lng: $0.longitude) } }
 }
 
+extension TravelRequests {
+    /// The gap from `from` to `to` exactly as the gap row asks for it: the earlier plan's mode (else the device
+    /// default), departure = its planEnd, keyed in `zone`. Nil unless both have places.
+    @MainActor static func gap(from: ListItem, to: ListItem, zone: TimeZone) -> TravelRequest? {
+        guard let a = from.travelPoint, let b = to.travelPoint else { return nil }
+        let mode = TravelMode.effective(from.travelModeToNext, fallback: TravelDefaults.mode)
+        return of(from: a, to: b, mode: mode, departure: from.planEnd.map(TripTime.epoch), zone: zone)
+    }
+}
+
 struct TravelGapSlot: View {
     let from: ListItem
     let to: ListItem
@@ -48,12 +58,7 @@ struct TravelGapSlot: View {
     private var fromID: String { from.id.uuidString.lowercased() }
     private var mode: TravelMode { TravelMode.effective(from.travelModeToNext, fallback: TravelMode.effective(defaultRaw, fallback: .walk)) }
 
-    private var request: TravelRequest? {
-        guard let a = from.travelPoint, let b = to.travelPoint else { return nil }
-        let departure = TravelKey.departure(from.planEnd.map(TripTime.epoch), mode: mode) // none for a walk: one key all week
-        return TravelRequest(key: TravelKey.key(from: a, to: b, mode: mode, departure: departure, zone: zone),
-                             from: a, to: b, mode: mode, departure: departure)
-    }
+    private var request: TravelRequest? { TravelRequests.gap(from: from, to: to, zone: zone) }
 
     private var value: TravelValue? { request.flatMap { store.value(for: $0) } }
     private var minutes: Int? { value?.seconds.map(TravelMath.minutes(seconds:)) }

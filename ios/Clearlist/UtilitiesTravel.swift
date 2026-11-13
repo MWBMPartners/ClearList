@@ -158,6 +158,15 @@ nonisolated struct TravelRequest: Equatable, Hashable, Sendable {
     var departure: Int?
 }
 
+nonisolated enum TravelRequests {
+    /// The request for one leg. A walk has no departure (one key all week); drive and transit keep it.
+    static func of(from: TravelPoint, to: TravelPoint, mode: TravelMode, departure: Int?, zone: TimeZone) -> TravelRequest {
+        let departure = TravelKey.departure(departure, mode: mode)
+        return TravelRequest(key: TravelKey.key(from: from, to: to, mode: mode, departure: departure, zone: zone),
+                             from: from, to: to, mode: mode, departure: departure)
+    }
+}
+
 nonisolated enum TravelBatcher {
     /// The Edge function's limit on destinations per `eta` call.
     static let maxDestinations = 10
@@ -324,6 +333,9 @@ nonisolated enum TravelText {
     static func spoken(minutes: Int, locale: Locale = .current) -> String {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide).locale(locale))
     }
+
+    /// "14 min walking", "9 min driving", "22 min by public transport".
+    static func journey(minutes: Int, mode: TravelMode) -> String { "\(TripText.duration(minutes: minutes)) \(spokenMode(mode))" }
 
     /// "walking", "driving", "by public transport".
     static func spokenMode(_ mode: TravelMode) -> String {
