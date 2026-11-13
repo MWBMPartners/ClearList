@@ -203,6 +203,13 @@ tasks.withType<Test>().configureEach {
             ),
         ).withPropertyName("billVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // PlanVoteVectorsSourcesTest (M9.4): iOS's idea order vectors and the byte-identical copy PlanVotesTest reads.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/IdeaOrderVectors.json"),
+            rootProject.layout.projectDirectory.file("core/features-logic/src/test/resources/IdeaOrderVectors.json"),
+        ).withPropertyName("ideaOrderVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {
