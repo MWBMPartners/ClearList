@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.SharedBillsTest.Companion.str
 import com.mwbm.clearlist.core.data.SharedBillsTest.Companion.stubReply
 import com.mwbm.clearlist.core.data.SharedBillsTest.Companion.summary
 import com.mwbm.clearlist.core.featureslogic.BalanceMath
+import com.mwbm.clearlist.core.featureslogic.BalanceNames
 import com.mwbm.clearlist.core.featureslogic.BalanceRow
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillPerson
@@ -23,6 +24,8 @@ import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillStatus
 import com.mwbm.clearlist.core.featureslogic.BillText
 import com.mwbm.clearlist.core.featureslogic.PartyKey
+import com.mwbm.clearlist.core.featureslogic.PaymentRow
+import com.mwbm.clearlist.core.featureslogic.PaymentRows
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDraft
 import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
@@ -1805,6 +1808,227 @@ class SharedBillsBalancesTest {
                 assertNotNull(links.links(list))
                 engine.resetForAccountTransition()
                 assertNull(links.cachedLinks(list))
+            }
+        }
+
+    /**
+     * iOS SharedBillsBalancesTests.aTemplateChangeOnTheListsChannelReachesTheRecurringBills (T8 review): a `bill_recurrences` change
+     * on the list's channel reaches the recurring bills, by the echo rule, and its tombstone hides the template.
+     */
+    @Test
+    fun `a template change on the lists channel reaches the recurring bills`() =
+        runTest {
+            balances { device ->
+                val factory = RealtimeSocketFactory { _, _, _ -> SilentSocketForBalances }
+                val realtime = RealtimeClient(backgroundScope, factory, "https://example.invalid", "anon") { "token" }
+                val store = InMemoryStore()
+                val list =
+                    ClearList(
+                        name = "Flat",
+                        isSharedRemotely = true,
+                        sharedAccountScope = device.me,
+                        shareRole = ShareRole.OWNER,
+                        shareOwnerId = device.me,
+                        backupAccountScope = device.me,
+                    )
+                store.saveList(list)
+                val engine =
+                    SharedListSyncEngine(
+                        device.auth,
+                        FakeBackend().apply { offline = true },
+                        store,
+                        InMemoryPreferenceStore(),
+                        backgroundScope,
+                        realtime = realtime,
+                        bills = device.bills,
+                    )
+                engine.configure()
+                runCurrent()
+                device.bills.settle()
+                engine.subscribe(list)
+                runCurrent()
+                device.bills.settle()
+                assertTrue(engine.boundBindings(list.id)?.any { it.table == "bill_recurrences" } == true, "Bound on an M8 server")
+                val id = UUID.randomUUID()
+
+                fun row(deletedAt: String?) =
+                    obj(
+                        "id" to lower(id),
+                        "list_id" to lower(list.id),
+                        "created_by" to SAM,
+                        "name" to "Rent",
+                        "currency" to "GBP",
+                        "amount_minor" to 120_000,
+                        "repeats" to "monthly",
+                        "anchor_date" to "2026-11-01",
+                        "shares" to
+                            JsonArray(
+                                listOf(
+                                    obj("user_id" to device.me, "weight" to 1, "parts" to 360_360),
+                                    obj("user_id" to SAM, "weight" to 1, "parts" to 360_360),
+                                ),
+                            ),
+                        "paused" to false,
+                        "next_index" to 1,
+                        "next_due" to "2026-12-01",
+                        "payer_user_id" to SAM,
+                        "payer_guest" to null,
+                        "deleted_at" to deletedAt,
+                        "updated_at" to device.server.stamp(),
+                    )
+                val channel = realtime.channel(CoopChannel.topic(list.id))
+                channel.onPostgresChange?.invoke(
+                    RealtimePostgresChange(RealtimePostgresChange.Kind.INSERT, "bill_recurrences", row(null), JsonObject(emptyMap())),
+                )
+                runCurrent()
+                assertEquals(listOf(id), device.bills.recurrences(list.id).map { it.id }, "Sam's template shows")
+                assertEquals("2026-12-01", device.bills.recurrence(id)?.nextDue)
+                channel.onPostgresChange?.invoke(
+                    RealtimePostgresChange(
+                        RealtimePostgresChange.Kind.UPDATE,
+                        "bill_recurrences",
+                        row("2026-11-12T10:00:00Z"),
+                        JsonObject(emptyMap()),
+                    ),
+                )
+                runCurrent()
+                assertTrue(device.bills.recurrences(list.id).isEmpty(), "Its tombstone hides it")
+                engine.unsubscribe(list.id)
+            }
+        }
+
+    /** iOS SharedBillsBalancesTests.aDeclinedPaymentIsToldToItsRecorderToo (T8 review): told to the recorder as to the payer (§9.3). */
+    @Test
+    fun `a declined payment is told to its recorder too`() =
+        runTest {
+            balances(ShareRole.OWNER) { device ->
+                val list = UUID.randomUUID()
+                val yesterday = device.server.clock.minusSeconds(86_400)
+                // The owner recorded Alex's payment to Sam, and Sam hasn't received it; Alex's own record of another isn't mine.
+                val recorded =
+                    device.server.putSettlement(
+                        list,
+                        from = alex,
+                        to = SAM,
+                        amount = 900,
+                        status = "pending",
+                        createdBy = device.me,
+                        declined = yesterday,
+                    )
+                device.server.putSettlement(
+                    list,
+                    from = alex,
+                    to = SAM,
+                    amount = 300,
+                    status = "pending",
+                    createdBy = alex,
+                    declined = yesterday,
+                )
+                device.bills.refresh(listOf(list))
+                assertEquals(
+                    2,
+                    device.bills.declinedByList.value[list]
+                        ?.size,
+                )
+                assertEquals(listOf(recorded), device.bills.declined(list).map { it.id }, "Its recorder is told, as its payer would be")
+                val who = BalanceNames(PartyKey.member(device.me), mapOf(SAM to "Sam", alex to "Alex"))
+                val rows =
+                    PaymentRows.rows(
+                        emptyList(),
+                        device.bills.declined(list),
+                        device.me,
+                        who,
+                        BalanceMath.ledger(emptyList(), emptyList()),
+                        java.util.Locale.UK,
+                    )
+                assertEquals(listOf(PaymentRow.Role.DECLINED), rows.map { it.role })
+                assertTrue(rows.first().canDismiss)
+                assertEquals("Sam hasn't received your £9.00 yet", rows.first().text)
+            }
+        }
+
+    /**
+     * iOS BalanceScreensTests.theOwnerRemovesSomeoneElsesPaymentWithoutAnUndo (T8 review): on a shared list the toast's Undo is
+     * offered only to someone who may bring the payment back (D34).
+     */
+    @Test
+    fun `the owner removes someone else's payment without an undo`() =
+        runTest {
+            balances(ShareRole.OWNER) { device ->
+                val list = UUID.randomUUID()
+                val theirs =
+                    device.server.putSettlement(
+                        list,
+                        from = alex,
+                        to = SAM,
+                        amount = 400,
+                        status = "confirmed",
+                        createdBy = alex,
+                        confirmedBy = SAM,
+                    )
+                val toMe =
+                    device.server.putSettlement(
+                        list,
+                        from = SAM,
+                        to = device.me,
+                        amount = 100,
+                        status = "confirmed",
+                        createdBy = SAM,
+                        confirmedBy = device.me,
+                    )
+                device.bills.refresh(listOf(list))
+                val actions = BalanceActions(device.bills, device.bills)
+                val removed = actions.remove(listOf(device.settlementsOf(list).first { it.id == theirs }))
+                assertTrue(removed.message == "Payment removed." && removed.undo == null, "The owner undoes it but never brings it back")
+                val mine = actions.remove(listOf(device.settlementsOf(list).first { it.id == toMe }))
+                assertEquals(listOf(toMe), mine.undo?.map { it.id }, "Its recipient can")
+                actions.restore(assertNotNull(mine.undo))
+                device.bills.settle()
+                assertTrue(device.settlementsOf(list).map { it.id } == listOf(toMe) && device.bills.lastError.value == null)
+            }
+        }
+
+    /**
+     * iOS SignOutForgetsBalancesState's T8 halves: the prompt's memory (the old account's session ends too) and the account's
+     * exchange-rate back-off, through the engine; the rates themselves are public and stay.
+     */
+    @Test
+    fun `sign out forgets the prompt memory and the exchange rate back off`() =
+        runTest {
+            balances { device ->
+                val list = UUID.randomUUID()
+                val server = device.server
+                server.putSettlement(list, from = SAM, to = device.me, amount = 2340, status = "pending", createdBy = SAM)
+                device.bills.refresh(listOf(list))
+                val asked = assertNotNull(device.bills.toConfirm(listOf(list)).firstOrNull())
+                device.bills.promptMemory.markAsked(asked)
+                assertNull(device.bills.promptMemory.next(listOf(asked)))
+                device.bills.resetForAccountTransition()
+                assertEquals(
+                    asked.id,
+                    device.bills.promptMemory
+                        .next(listOf(asked))
+                        ?.id,
+                    "Asked again in the next account's session",
+                )
+                val clock = device.clock
+                val rates = FxRates(device.auth, device.rpc, File(device.directory, "fx-rates.json"), backgroundScope) { clock.now }
+                server.scripted["/functions/v1/fx"] =
+                    ArrayDeque(listOf(429 to obj("error" to "Too soon", "code" to "rate_limited", "retryAfter" to 600)))
+                rates.refreshIfNeeded()
+                assertTrue(rates.notBefore != null && !rates.needsRefresh, "Backing off for this account")
+                val engine =
+                    SharedListSyncEngine(
+                        device.auth,
+                        FakeBackend(),
+                        InMemoryStore(),
+                        InMemoryPreferenceStore(),
+                        backgroundScope,
+                        bills = device.bills,
+                        fxRates = rates,
+                    )
+                engine.resetForAccountTransition()
+                assertNull(rates.notBefore)
             }
         }
 

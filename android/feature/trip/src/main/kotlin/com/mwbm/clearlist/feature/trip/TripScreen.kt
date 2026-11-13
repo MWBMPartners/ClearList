@@ -119,6 +119,12 @@ internal class TripBillSlots(
         { _, _, _, _ -> },
     val bills: @Composable (listId: UUID, shared: Boolean, lists: List<BillListName>, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     val bill: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Balances: always the whole trip, from its root (iOS `BalancesView(scope: .trip(rootID:), focus:)`). */
+    val balances: (@Composable (rootId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit)? = null,
+    /** More ▸ Add Expense: the expense goes on the trip's root (iOS `QuickExpenseSheet(list: node)`). */
+    val expense: (@Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    /** The route a tapped payment alert takes, over the whole tree (iOS `BalanceSheets.routeListIDs`). */
+    val route: @Composable (listIds: List<UUID>, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
 )
 
 /**
@@ -246,6 +252,9 @@ private fun TripNodeScreen(
     LaunchedEffect(node.id) { actions.billsShown(node.id) }
     var scanningBill by rememberSaveable { mutableStateOf(false) }
     var showBills by rememberSaveable { mutableStateOf(false) }
+    var addingExpense by rememberSaveable { mutableStateOf(false) }
+    var showBalances by rememberSaveable { mutableStateOf(false) }
+    var balancesFocus by rememberSaveable { mutableStateOf<String?>(null) }
     var openBill by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingBill by rememberSaveable { mutableStateOf<String?>(null) }
     // A notification's bill on this node (or the one pushed for it) opens its claim screen.
@@ -320,6 +329,9 @@ private fun TripNodeScreen(
                             onShowActivity = { showActivity = true },
                             onScanBill = { scanningBill = true },
                             onShowBills = { showBills = true },
+                            onAddExpense = billSlots.expense?.let { { addingExpense = true } },
+                            onShowBalances = billSlots.balances?.let { { showBalances = true } },
+                            readOnly = state.readOnly,
                             initialOpen = initialMenuOpen,
                         )
                     }
@@ -409,6 +421,25 @@ private fun TripNodeScreen(
             // sub-stops ([TripBills.sections]; the sheet's view model builds them from the scope's lists).
             val scope = TripBills.scope(node, state.lists).map { BillListName(it.id, it.name) }.distinctBy { it.id }
             key(node.id) { billSlots.bills(node.id, shared, scope) { showBills = false } }
+        }
+        // Add Expense puts the expense on the trip's root; Balances is always the whole trip (iOS `BalanceSheets(scope: .trip(rootID:))`).
+        val rootId = node.treeRootId
+        if (addingExpense) billSlots.expense?.let { expense -> key(rootId) { expense(rootId, shared) { addingExpense = false } } }
+        if (showBalances) {
+            billSlots.balances?.let { balances ->
+                key(rootId) {
+                    balances(rootId, shared, balancesFocus?.let(UUID::fromString)) {
+                        showBalances = false
+                        balancesFocus = null
+                    }
+                }
+            }
+        }
+        if (shared && !state.readOnly) {
+            billSlots.route(state.lists.let { TripTree.tree(rootId, it) }.map { it.id }) { focus ->
+                balancesFocus = focus.toString()
+                showBalances = true
+            }
         }
         openBill?.let(UUID::fromString)?.let { billId ->
             val listId =
@@ -527,6 +558,9 @@ private fun MoreMenu(
     onShowActivity: () -> Unit,
     onScanBill: () -> Unit,
     onShowBills: () -> Unit,
+    onAddExpense: (() -> Unit)?,
+    onShowBalances: (() -> Unit)?,
+    readOnly: Boolean,
     initialOpen: Boolean,
 ) {
     var open by remember { mutableStateOf(initialOpen) }
@@ -542,6 +576,8 @@ private fun MoreMenu(
     val delete = stringResource(R.string.trip_delete_stop)
     val scanBill = stringResource(R.string.trip_scan_bill)
     val billsTitle = stringResource(R.string.trip_bills, bills.count)
+    val addExpenseTitle = stringResource(R.string.trip_add_expense)
+    val balancesTitle = stringResource(R.string.trip_balances)
     val mute = stringResource(if (alertsMuted) R.string.trip_unmute_alerts else R.string.trip_mute_alerts)
     val entries =
         buildList {
@@ -553,13 +589,36 @@ private fun MoreMenu(
             }
             // Scan Bill (onto this node) and Bills (n) (its and its stops'), one section (iOS `billItems`, :403-424).
             val scan = bills.offersScan
+            val expense = bills.offersExpense && onAddExpense != null
             val listed = bills.count > 0
+            val balances = onShowBalances != null && !readOnly && (listed || bills.hasSettlements)
             if (scan) add(MenuEntry(scanBill, "person.2.crop.square.stack", divided = true, tag = "list-scan-bill", onClick = onScanBill))
+            if (expense) {
+                add(
+                    MenuEntry(addExpenseTitle, "plus.circle", divided = !scan, tag = "trip-add-expense") { onAddExpense() },
+                )
+            }
             if (listed) {
-                add(MenuEntry(billsTitle, "list.bullet.rectangle", divided = !scan, tag = "list-bills", onClick = onShowBills))
+                add(MenuEntry(billsTitle, "list.bullet.rectangle", divided = !scan && !expense, tag = "list-bills", onClick = onShowBills))
+            }
+            if (balances) {
+                add(
+                    MenuEntry(
+                        balancesTitle,
+                        "arrow.left.arrow.right",
+                        divided = !scan && !expense && !listed,
+                        tag = "trip-balances",
+                    ) { onShowBalances() },
+                )
             }
             add(
-                MenuEntry(shift, "arrow.right.to.line", checked = state.shiftLater, divided = scan || listed, tag = "trip-shift-later") {
+                MenuEntry(
+                    shift,
+                    "arrow.right.to.line",
+                    checked = state.shiftLater,
+                    divided = scan || expense || listed || balances,
+                    tag = "trip-shift-later",
+                ) {
                     actions.setShiftLater(!state.shiftLater)
                 },
             )

@@ -137,8 +137,8 @@ class IosSettingsSourcesTest {
         // Temperature (M4) likewise: UtilitiesWeather.swift names its key, and the strip and Settings declare it once their
         // UI lands (docs/plans/designs/M4-places-weather.md §4.4-§4.5).
         // The payment a settlement alert opens (M8, `clearlist.openSettlementID`) is counted apart too: ClearlistApp.swift's `AlertRoute`
-        // names its key, and the Balances screen declares it with @AppStorage once that screen lands (ViewsBalancesView.swift); its
-        // default is checked below wherever it's declared.
+        // names its key, and the screens' `BalanceSheets` modifier declares it with @AppStorage (ViewsBalancesView.swift, which is in
+        // the tree now; the next test pins that declaration); its default is checked below wherever it's declared.
         val declared =
             declarations.map { it.second }.toSet() -
                 AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
@@ -168,6 +168,11 @@ class IosSettingsSourcesTest {
         assertEquals("fx-rates.json", FxRates.FILE_NAME)
         val route = sources.getValue("ClearlistApp.swift")
         assertTrue("static let openSettlementKey = \"clearlist.openSettlementID\"" in route)
+        assertTrue(
+            "@AppStorage(\"clearlist.openSettlementID\") private var openSettlementID: String = \"\"" in
+                sources.getValue("ViewsBalancesView.swift"),
+            "The Balances screens read the key the alert wrote, an empty string when none",
+        )
         assertEquals("clearlist.openSettlementID", AppSetting.OPEN_SETTLEMENT_ID.key)
         assertEquals(false, AppSetting.OPEN_SETTLEMENT_ID.backedUp)
         assertEquals("", AppSetting.OPEN_SETTLEMENT_ID.default)

@@ -261,4 +261,152 @@
     <string name="bills_empty_title">No Bills Yet</string>
     <!-- ViewsBillsListView.swift:78 -->
     <string name="bills_empty_message">Scan a bill to split it with the people you were with.</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsBalancesView.swift:158 -->
+    <string name="balances_title">Balances</string>
+    <!-- ViewsBalancesView.swift:355 -->
+    <string name="balances_settle_up">Settle Up</string>
+    <!-- ViewsBalancesView.swift:467 -->
+    <string name="balances_pending_title">Waiting to Be Confirmed</string>
+    <!-- ViewsBalancesView.swift:437 -->
+    <string name="balances_declined_dismiss">Dismiss</string>
+    <!-- ViewsBalancesView.swift:235 -->
+    <string name="balances_confirm">Confirm</string>
+    <!-- ViewsBalancesView.swift:436 -->
+    <string name="balances_cancel_payment">Cancel Payment</string>
+    <!-- ViewsBalancesView.swift:489 -->
+    <string name="balances_former_title">Former Members</string>
+    <!-- ViewsBalancesView.swift:508 -->
+    <string name="balances_show_bills">Show Bills</string>
+    <!-- ViewsBalancesView.swift:525 -->
+    <string name="balances_history_title">Payments</string>
+    <!-- ViewsBalancesView.swift:555 -->
+    <string name="balances_remove_payment">Remove Payment</string>
+    <!-- ViewsBalancesView.swift:584 -->
+    <string name="balances_offline">Showing what this phone last saw.</string>
+    <!-- ViewsBalancesView.swift:647 -->
+    <string name="balances_undo">Undo</string>
+    <!-- ViewsBalancesView.swift:401 -->
+    <string name="balances_row_hint">settle up</string>
+    <!-- ViewsBalancesView.swift:225 -->
+    <string name="balances_error_title">Couldn\'t Record This Payment</string>
+    <!-- ViewsBalancesView.swift:239 -->
+    <string name="prompt_later">Later</string>
+    <!-- ViewsBalancesView.swift:249 -->
+    <string name="balances_decline_message">It won\'t count, and they can send it again.</string>
+    <!-- ViewsBalancesView.swift:251 -->
+    <string name="balances_cancel_title">Cancel this payment?</string>
+    <!-- ViewsBalancesView.swift:256 -->
+    <string name="balances_cancel_message">%1$s won\'t be asked to confirm it.</string>
+    <!-- ViewsBalancesView.swift:254 -->
+    <string name="balances_keep">Keep</string>
+    <!-- ViewsBalancesView.swift:258 -->
+    <string name="balances_remove_title">Remove this payment?</string>
+    <!-- ViewsBalancesView.swift:258 -->
+    <string name="balances_remove_title_many">Remove these payments?</string>
+    <!-- ViewsBalancesView.swift:260 -->
+    <string name="balances_remove">Remove</string>
+    <!-- ViewsBalancesView.swift:263 -->
+    <string name="balances_remove_message">Balances go back to what they were before.</string>
+    <!-- ViewsBalancesView.swift:275 -->
+    <string name="balances_empty_title">No Balances Yet</string>
+    <!-- ViewsBalancesView.swift:277 -->
+    <string name="balances_empty_message">Add a bill or an expense to see who owes whom.</string>
+    <!-- ViewsBalancesView.swift:214 -->
+    <string name="balances_unavailable_title">Bills Aren\'t Available</string>
+    <!-- ViewsSettleUpSheet.swift:121 -->
+    <string name="settle_open_title">Open %1$s?</string>
+    <!-- ViewsSettleUpSheet.swift:124 -->
+    <string name="settle_open">Open %1$s</string>
+    <!-- ViewsSettleUpSheet.swift:132 -->
+    <string name="settle_open_message_revolut">You\'re paying %1$s %2$s with Revolut. Enter the amount there: Revolut links don\'t include it. ClearList doesn\'t see or handle the payment.</string>
+    <!-- ViewsSettleUpSheet.swift:133 -->
+    <string name="settle_open_message">You\'re paying %1$s %2$s with %3$s. ClearList doesn\'t see or handle the payment.</string>
+    <!-- ViewsSettleUpSheet.swift:135 -->
+    <string name="settle_did_you_pay">Did you pay %1$s %2$s?</string>
+    <!-- ViewsSettleUpSheet.swift:136 -->
+    <string name="settle_mark_paid">Mark as Paid</string>
+    <!-- ViewsSettleUpSheet.swift:136 -->
+    <string name="settle_mark_sent">Mark as Sent</string>
+    <!-- ViewsSettleUpSheet.swift:137 -->
+    <string name="settle_not_yet">Not Yet</string>
+    <!-- ViewsSettleUpSheet.swift:183 -->
+    <string name="settle_amount">Amount</string>
+    <!-- ViewsSettleUpSheet.swift:185 -->
+    <string name="settle_amount_placeholder" translatable="false">0.00</string>
+    <!-- ViewsSettleUpSheet.swift:227 -->
+    <string name="settle_pay_with">Pay With</string>
+    <!-- ViewsSettleUpSheet.swift:223 -->
+    <string name="settle_copy_amount">Copy Amount</string>
+    <!-- ViewsSettleUpSheet.swift:225 -->
+    <string name="settle_copied">Copied %1$s</string>
+    <!-- ViewsSettleUpSheet.swift:232 -->
+    <string name="settle_no_links">%1$s hasn\'t added a payment link.</string>
+    <!-- ViewsSettleUpSheet.swift:272 -->
+    <string name="settle_unavailable">Payments on shared lists aren\'t available yet.</string>
+    <!-- ViewsSettleUpSheet.swift:281 -->
+    <string name="settle_confirm_note">%1$s will be asked to confirm it.</string>
+    <!-- ViewsSettleUpSheet.swift:297 -->
+    <string name="settle_disclaimer">ClearList doesn\'t handle payments. Links open the provider\'s own app or website.</string>
+    <!-- ViewsSettleUpSheet.swift:256 -->
+    <string name="settle_pay_label">Pay with %1$s, opens %2$s</string>
+    <!-- ViewsQuickExpenseSheet.swift:114 -->
+    <string name="expense_new">Add Expense</string>
+    <!-- ViewsQuickExpenseSheet.swift:114 -->
+    <string name="expense_edit">Edit Expense</string>
+    <!-- ViewsQuickExpenseSheet.swift:62 -->
+    <string name="expense_name">What was it for?</string>
+    <!-- ViewsQuickExpenseSheet.swift:124 -->
+    <string name="expense_save">Save</string>
+    <!-- ViewsQuickExpenseSheet.swift:106 -->
+    <string name="expense_split_between">Split Between</string>
+    <!-- ViewsQuickExpenseSheet.swift:101 -->
+    <string name="expense_split_shares">By Shares</string>
+    <!-- ViewsQuickExpenseSheet.swift:165 -->
+    <string name="expense_shares">Shares</string>
+    <!-- ViewsQuickExpenseSheet.swift:139 -->
+    <string name="expense_save_failed">Couldn\'t Save This Expense</string>
+    <!-- ViewsRecurringBillsView.swift:41 -->
+    <string name="recurring_title">Recurring Bills</string>
+    <!-- ViewsRecurringBillsView.swift:49 -->
+    <string name="recurring_add">Add Recurring Bill</string>
+    <!-- ViewsRecurringBillsView.swift:206 -->
+    <string name="recurring_new">New Recurring Bill</string>
+    <!-- ViewsRecurringBillsView.swift:206 -->
+    <string name="recurring_edit">Edit Recurring Bill</string>
+    <!-- ViewsRecurringBillsView.swift:30 -->
+    <string name="recurring_empty_title">No Recurring Bills</string>
+    <!-- ViewsRecurringBillsView.swift:31 -->
+    <string name="recurring_empty_message">Add rent or a bill you share the same way every time.</string>
+    <!-- ViewsRecurringBillsView.swift:77 -->
+    <string name="recurring_row">%1$s · %2$s · next %3$s</string>
+    <!-- ViewsRecurringBillsView.swift:76 -->
+    <string name="recurring_row_paused">%1$s · %2$s · Paused</string>
+    <!-- ViewsRecurringBillsView.swift:141 -->
+    <string name="recurring_name">Name</string>
+    <!-- ViewsRecurringBillsView.swift:140 -->
+    <string name="recurring_name_placeholder">Rent</string>
+    <!-- ViewsRecurringBillsView.swift:160 -->
+    <string name="recurring_repeats">Repeats</string>
+    <!-- ViewsRecurringBillsView.swift:165 -->
+    <string name="recurring_first">First Bill</string>
+    <!-- ViewsRecurringBillsView.swift:197 -->
+    <string name="recurring_pause">Pause</string>
+    <!-- ViewsRecurringBillsView.swift:198 -->
+    <string name="recurring_delete_button">Delete Recurring Bill</string>
+    <!-- ViewsRecurringBillsView.swift:192 -->
+    <string name="recurring_footer">Each bill is added on its date, the next time someone on the list opens it.</string>
+    <!-- ViewsRecurringBillsView.swift:232 -->
+    <string name="recurring_delete_title">Delete this recurring bill?</string>
+    <!-- ViewsRecurringBillsView.swift:236 -->
+    <string name="recurring_delete_message">Bills it already added stay.</string>
+    <!-- ViewsRecurringBillsView.swift:233 -->
+    <string name="recurring_delete">Delete</string>
+    <!-- ViewsRecurringBillsView.swift:64 -->
+    <string name="recurring_error_title">Couldn\'t Change This Recurring Bill</string>
+    <!-- ViewsRecurringBillsView.swift:238 -->
+    <string name="recurring_save_failed">Couldn\'t Save This Recurring Bill</string>
+    <!-- ViewsBillsListView.swift:242 -->
+    <string name="bills_more">More</string>
 </resources>

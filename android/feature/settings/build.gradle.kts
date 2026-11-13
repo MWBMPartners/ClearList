@@ -46,3 +46,16 @@ dependencies {
     // A loyalty card's barcode read back from the screen's pixels, as a till's scanner reads it.
     testImplementation(libs.zxing.core)
 }
+
+// PaymentLinksSourcesTest reads the Swift views and rules Settings ▸ Payments' words, identifiers and rules come from: a change
+// there reruns it.
+val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            fileTree(iosSources) {
+                include("ViewsPaymentLinksSection.swift", "ViewsSettingsView.swift", "UtilitiesPaymentLinks.swift")
+            },
+        ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

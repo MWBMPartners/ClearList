@@ -1051,7 +1051,8 @@ public class SharedBills(
     private val now: () -> Instant = Instant::now,
     /** The device's time zone: a template is due on the device's own date (§2.8). */
     private val zone: ZoneId = ZoneId.systemDefault(),
-) : BillStore {
+) : BillStore,
+    PaymentAnswering {
     private val available = MutableStateFlow<Boolean?>(null)
     private val balances = MutableStateFlow<Boolean?>(null)
     private val billsState = MutableStateFlow<Map<UUID, List<BillSnapshot>>>(emptyMap())
@@ -1063,6 +1064,9 @@ public class SharedBills(
     private val promptState = MutableStateFlow<SettlementPromptRequest?>(null)
     private val error = MutableStateFlow<BillSyncError?>(null)
     private val dismissedFile = BillDismissed(outboxFile.dismissedFile())
+
+    /** The payments the recipient's prompt asked about this session (§9.10), forgotten with the account (iOS `PaymentPromptMemory`). */
+    public val promptMemory: PaymentPromptMemory = PaymentPromptMemory()
 
     /** Whether the server has bills: null until the probe answers (or after an inconclusive one). */
     public val isAvailable: StateFlow<Boolean?> = available.asStateFlow()
@@ -1768,10 +1772,10 @@ public class SharedBills(
     }
 
     /** "Confirm" (§3.5.2): the `answer` op; the whole payment shows confirmed at once. */
-    public suspend fun confirm(settlement: BillSettlementSnapshot): Unit = answer(settlement, confirm = true)
+    override suspend fun confirm(settlement: BillSettlementSnapshot): Unit = answer(settlement, confirm = true)
 
     /** "I haven't received it" / "Not Yet": final; the whole payment goes at once. */
-    public suspend fun decline(settlement: BillSettlementSnapshot): Unit = answer(settlement, confirm = false)
+    override suspend fun decline(settlement: BillSettlementSnapshot): Unit = answer(settlement, confirm = false)
 
     private suspend fun answer(
         settlement: BillSettlementSnapshot,
@@ -1813,11 +1817,14 @@ public class SharedBills(
         val payerGuest: String?,
     )
 
-    private fun templateColumns(draft: RecurrenceDraft): TemplateColumns {
+    private fun templateColumns(
+        draft: RecurrenceDraft,
+        editing: RecurrenceSnapshot? = null,
+    ): TemplateColumns {
         val me = me ?: throw BillStoreError.Unavailable()
         val today = RecurrenceDates.today(now(), zone)
         val name = ServerBounds.billText(draft.name, ServerBounds.BILL_MERCHANT_LENGTH)
-        if (draft.validate(today).isNotEmpty() || name == null) throw BillStoreError.RecurrenceForbidden()
+        if (draft.validate(today, editing).isNotEmpty() || name == null) throw BillStoreError.RecurrenceForbidden()
         val shares = ArrayList<BillRecurrenceShareRow>()
         val seen = HashSet<String>()
         val parts = draft.parts()
@@ -1914,7 +1921,7 @@ public class SharedBills(
             changed(listId)
             return new
         }
-        val columns = templateColumns(draft)
+        val columns = templateColumns(draft, editing = current)
         val patch = LinkedHashMap<String, JsonElement>()
         if (columns.name != current.name) patch["name"] = JsonPrimitive(columns.name)
         if (draft.currency != current.currency) patch["currency"] = JsonPrimitive(draft.currency)
@@ -3110,6 +3117,7 @@ public class SharedBills(
         settlementsState.value = emptyMap()
         error.value = null
         // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
+        promptMemory.reset()
         balances.value = null
         recurrencesState.value = emptyMap()
         declinedState.value = emptyMap()

@@ -228,6 +228,10 @@ public class ListDetailActions(
     public val onScanBill: (() -> Unit)? = null,
     /** More ▸ "Bills (n)": the list's bills. */
     public val onOpenBills: (() -> Unit)? = null,
+    /** More ▸ "Add Expense" (holiday plan M8): a quick expense on this list. */
+    public val onAddExpense: (() -> Unit)? = null,
+    /** More ▸ "Balances": who owes whom on this list. */
+    public val onOpenBalances: (() -> Unit)? = null,
     /** The pick banner's Pick: that bill's claim screen. */
     public val onPickBill: (UUID) -> Unit = {},
     /** The pick banner's close button. */
@@ -294,6 +298,15 @@ public fun ListDetailScreen(
         { _, _, _, _ -> },
     /** More ▸ Bills (n) (iOS `BillsListView(scope: .list(list))`). */
     billsSheet: @Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
+    /** More ▸ Balances (iOS `BalancesView(scope: .list(list), focus:)`); [focus] is a tapped alert's payment. */
+    balancesSheet: @Composable (listId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Add Expense (iOS `QuickExpenseSheet(list:)`). */
+    expenseSheet: @Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
+    /**
+     * The route a tapped payment alert takes (iOS `BalanceSheets.openRequestedPayment`): for this shared list, once its payments
+     * have loaded, [onOpen] gets the payment to focus.
+     */
+    settlementRoute: @Composable (listId: UUID, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
     /** A bill's claim screen (iOS `BillClaimView(ref:)`): the pick banner's Pick, a saved bill, a notification's. */
     billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
@@ -347,6 +360,10 @@ public fun ListDetailScreen(
     // More ▸ Scan Bill, Bills (n) and a bill's claim screen (iOS `showBillScanner`, `showBills`, `openBill`, `pendingBill`).
     var scanningBillFor by rememberSaveable { mutableStateOf<String?>(null) }
     var showingBillsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Add Expense and Balances, and the payment a tapped alert named (iOS `showExpense`, `showBalances`, `BalanceSheets.focus`).
+    var addingExpenseFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingBalancesFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var balancesFocus by rememberSaveable { mutableStateOf<String?>(null) }
     var openBill by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingBill by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(viewModel) { viewModel.requestedBill.collect { openBill = it.toString() } }
@@ -412,6 +429,8 @@ public fun ListDetailScreen(
                 onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
                 onScanBill = { currentListId?.let { scanningBillFor = it.toString() } },
                 onOpenBills = { currentListId?.let { showingBillsFor = it.toString() } },
+                onAddExpense = { currentListId?.let { addingExpenseFor = it.toString() } },
+                onOpenBalances = { currentListId?.let { showingBalancesFor = it.toString() } },
                 onPickBill = { openBill = it.toString() },
                 dismissBillPick = viewModel::dismissBillPick,
                 setListKind = viewModel::setKind,
@@ -431,6 +450,8 @@ public fun ListDetailScreen(
             scanningReceiptFor != null ||
             scanningBillFor != null ||
             showingBillsFor != null ||
+            addingExpenseFor != null ||
+            showingBalancesFor != null ||
             openBill != null ||
             importingRecipeFor != null ||
             addingToTripId != null ||
@@ -496,6 +517,23 @@ public fun ListDetailScreen(
     }
     showingBillsFor?.let(UUID::fromString)?.let { billsListId ->
         key(billsListId) { billsSheet(billsListId, shared) { showingBillsFor = null } }
+    }
+    addingExpenseFor?.let(UUID::fromString)?.let { expenseListId ->
+        key(expenseListId) { expenseSheet(expenseListId, shared) { addingExpenseFor = null } }
+    }
+    showingBalancesFor?.let(UUID::fromString)?.let { balancesListId ->
+        key(balancesListId) {
+            balancesSheet(balancesListId, shared, balancesFocus?.let(UUID::fromString)) {
+                showingBalancesFor = null
+                balancesFocus = null
+            }
+        }
+    }
+    if (listId != null && shared) {
+        settlementRoute(listId) { focus ->
+            balancesFocus = focus.toString()
+            showingBalancesFor = listId.toString()
+        }
     }
     val billOpen = openBill?.let(UUID::fromString)
     if (listId != null && billOpen != null) key(billOpen) { billSheet(billOpen, listId, shared) { openBill = null } }
@@ -1098,8 +1136,10 @@ private fun MoreMenu(
                 }
                 // Scan Bill and Bills (n), one section (iOS :1204-1219; templates have none).
                 val scanBill = actions.onScanBill?.takeIf { bills.offersScan }
+                val addExpense = actions.onAddExpense?.takeIf { bills.offersExpense }
                 val openBills = actions.onOpenBills?.takeIf { bills.count > 0 }
-                if ((scanBill != null || openBills != null) && !content.list.isTemplate) {
+                val openBalances = actions.onOpenBalances?.takeIf { bills.count > 0 || bills.hasSettlements }
+                if ((scanBill != null || addExpense != null || openBills != null || openBalances != null) && !content.list.isTemplate) {
                     var first = true
                     scanBill?.let { run ->
                         add(
@@ -1113,6 +1153,18 @@ private fun MoreMenu(
                         )
                         first = false
                     }
+                    addExpense?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_add_expense),
+                                "plus.circle",
+                                divided = first,
+                                tag = "list-add-expense",
+                                onClick = run,
+                            ),
+                        )
+                        first = false
+                    }
                     openBills?.let { run ->
                         add(
                             MenuEntry(
@@ -1120,6 +1172,18 @@ private fun MoreMenu(
                                 "list.bullet.rectangle",
                                 divided = first,
                                 tag = "list-bills",
+                                onClick = run,
+                            ),
+                        )
+                        first = false
+                    }
+                    openBalances?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_balances),
+                                "arrow.left.arrow.right",
+                                divided = first,
+                                tag = "list-balances",
                                 onClick = run,
                             ),
                         )

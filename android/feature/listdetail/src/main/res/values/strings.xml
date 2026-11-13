@@ -339,4 +339,10 @@
     <string name="bill_pick">Pick</string>
     <!-- ViewsBillsListView.swift:306 -->
     <string name="bill_pick_dismiss">Dismiss</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsListDetailView.swift:1219 -->
+    <string name="menu_add_expense">Add Expense</string>
+    <!-- ViewsListDetailView.swift:1229 -->
+    <string name="menu_balances">Balances</string>
 </resources>

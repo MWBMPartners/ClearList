@@ -395,6 +395,47 @@ class RecurringBillsTest {
             }
         }
 
+    /**
+     * iOS RecurrenceTests.anOldTemplateIsEditedInPlaceAndOnlyANewScheduleNeedsARecentDate (T8 review finding 1): a template made
+     * months ago is still edited in place; only a new schedule needs a recent first date.
+     */
+    @Test
+    fun `an old template is edited in place and only a new schedule needs a recent date`() =
+        runTest {
+            templateDevice(ShareRole.OWNER) { device ->
+                val list = UUID.randomUUID()
+                val old = device.server.putTemplate(list, anchor = daysBefore(140), nextIndex = 5)
+                device.bills.refresh(listOf(list))
+                device.bills.settle()
+                val template = assertNotNull(device.bills.recurrence(old))
+                val raised = RecurrenceDraft.of(template).copy(amountMinor = 125_000)
+                assertEquals(emptyList(), raised.validate("2026-11-12", template), "The editor's Save stays on")
+                assertEquals(
+                    listOf(RecurrenceDraft.Problem.DATE),
+                    raised.validate("2026-11-12"),
+                    "As a new template it needs a recent date",
+                )
+                device.server.clearLog()
+                assertEquals(old, device.bills.updateRecurrence(raised, old), "Edited in place")
+                device.bills.settle()
+                assertEquals(listOf("PATCH id=eq.${lower(old)}"), device.server.writes.map { "${it.method} ${it.query}" })
+                assertEquals(setOf("amount_minor"), body(device.server.writes.first()).keys)
+                assertTrue(device.bills.lastError.value == null && device.bills.recurrence(old)?.amountMinor == 125_000L)
+                // Paused from the editor: the same.
+                val paused = RecurrenceDraft.of(assertNotNull(device.bills.recurrence(old))).copy(paused = true)
+                device.server.clearLog()
+                device.bills.updateRecurrence(paused, old)
+                device.bills.settle()
+                assertEquals(setOf("paused"), body(device.server.writes.first()).keys)
+                // A new schedule from the same old date is a new template: its first date must be recent.
+                val current = assertNotNull(device.bills.recurrence(old))
+                val weekly = RecurrenceDraft.of(current).copy(repeats = "weekly")
+                assertEquals(listOf(RecurrenceDraft.Problem.DATE), weekly.validate("2026-11-12", current))
+                assertFailsWith<BillStoreError.RecurrenceForbidden> { device.bills.updateRecurrence(weekly, old) }
+                assertEquals(emptyList(), weekly.copy(anchorDate = "2026-11-16").validate("2026-11-12", current))
+            }
+        }
+
     /** iOS RecurrenceTests.recurrenceRefusalsAreExplained. */
     @Test
     fun `recurrence refusals are explained`() =

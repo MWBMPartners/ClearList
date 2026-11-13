@@ -264,18 +264,28 @@ public data class RecurrenceDraft(
     /** Each person's parts of one unit, in [people]'s order ([QuickSplit.parts]). */
     public fun parts(): List<Long> = QuickSplit.parts(weights ?: people.map { 1L })
 
-    /** What stops it being saved on the device's date [today] ("yyyy-MM-dd"), in the order of the [Problem] cases. */
-    public fun validate(today: String): List<Problem> {
+    /** Whether saving this over [template] keeps its schedule (the same `repeats` and first date): an edit in place. */
+    public fun keepsScheduleOf(template: RecurrenceSnapshot?): Boolean =
+        template != null && template.repeats == repeats && template.anchorDate == anchorDate
+
+    /**
+     * What stops it being saved on the device's date [today] ("yyyy-MM-dd"), in the order of the [Problem] cases. Editing
+     * [template] without changing its schedule keeps its first date, however long ago: the server checks the first date's window
+     * only when a template is made or its date moves (`bill_recurrences_guard`), so a rent that started months ago can still have
+     * its amount, people or pause changed (iOS `validate(today:editing:)`, UtilitiesRecurrence.swift, T8 review finding 1).
+     */
+    public fun validate(
+        today: String,
+        editing: RecurrenceSnapshot? = null,
+    ): List<Problem> {
         val problems = mutableListOf<Problem>()
         if (ServerBounds.billText(name, ServerBounds.BILL_MERCHANT_LENGTH) == null) problems += Problem.NAME
         if (amountMinor !in 1..BillMath.MAX_MINOR || BillDraft.validCurrency(currency) != currency) problems += Problem.AMOUNT
         if (repeats !in RecurrenceDates.REPEATS_VALUES) problems += Problem.REPEATS
         val earliest = shift(today, EARLIEST_DAYS)
         val latest = shift(today, LATEST_DAYS)
-        if (BillDraft.validDate(anchorDate) == null ||
-            earliest?.let { anchorDate < it } != false ||
-            latest?.let { anchorDate > it } != false
-        ) {
+        val outsideWindow = earliest?.let { anchorDate < it } != false || latest?.let { anchorDate > it } != false
+        if (BillDraft.validDate(anchorDate) == null || (outsideWindow && !keepsScheduleOf(editing))) {
             problems += Problem.DATE
         }
         val outside = payer?.let { it !in people } ?: false

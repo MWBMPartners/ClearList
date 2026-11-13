@@ -64,7 +64,8 @@ class ClearlistIconsTest {
     fun `the apple logo isn't drawn, as sign in with apple is iPhone-only`() {
         assertNull(ClearlistIcons.forSymbol("apple.logo"))
         assertTrue(ClearlistIcons.notDrawn.getValue("apple.logo").contains("Sign in with Apple"))
-        assertEquals(266, ClearlistIcons.symbols.size)
+        // 266 with M7's, 268 with M8's two (arrow.left.arrow.right, repeat).
+        assertEquals(268, ClearlistIcons.symbols.size)
     }
 
     @Test

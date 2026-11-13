@@ -95,6 +95,9 @@ class TripSourcesTest {
             listOf("trip_turn_back", root, "Label(\"Turn Back into a List\", systemImage: \"list.bullet\")", "Turn Back into a List"),
             listOf("trip_scan_bill", root, "Label(\"Scan Bill\", systemImage: \"person.2.crop.square.stack\")", "Scan Bill"),
             listOf("trip_bills", root, "Label(\"Bills (\\(count))\", systemImage: \"list.bullet.rectangle\")", "Bills (%1\$d)"),
+            // M8 §9.2: the trip's More menu holds Add Expense and Balances beside the bills.
+            listOf("trip_add_expense", root, "Label(\"Add Expense\", systemImage: \"plus.circle\")", "Add Expense"),
+            listOf("trip_balances", root, "Label(\"Balances\", systemImage: \"arrow.left.arrow.right\")", "Balances"),
             listOf("trip_mute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Mute Alerts"),
             listOf("trip_unmute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Unmute Alerts"),
             listOf("trip_alerts_muted", root, "\"Alerts muted for this trip\"", "Alerts muted for this trip"),
@@ -285,6 +288,37 @@ class TripSourcesTest {
         assertTrue("TOAST_MILLIS = 2500L" in android)
         // The banner and the sheets are the list screen's own.
         assertTrue("BillPickBanner(bill: bill" in ios && "billsScope: .trip(node: node, scope: scope)" in ios)
+    }
+
+    /**
+     * M8 §9.2 (ViewsTripRootView.swift:262-306, :419-456): Add Expense (`trip-add-expense`) follows Scan Bill, Balances
+     * (`trip-balances`) follows Bills (n) and is the whole trip's; Balances shows with a bill or a payment and never on an archived
+     * trip; the sheets are the trip's own over its root; the alert's route reads the whole tree.
+     */
+    @Test
+    fun `the balances entries are iOS's identifiers symbols order and conditions`() {
+        val ios = swift(root)
+        for (id in listOf("trip-add-expense", "trip-balances")) assertTrue("$id in iOS", "accessibilityIdentifier(\"$id\")" in ios)
+        val iosAt =
+            listOf(
+                "list-scan-bill",
+                "trip-add-expense",
+                "list-bills",
+                "trip-balances",
+            ).map { ios.indexOf("accessibilityIdentifier(\"$it\")") }
+        assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
+        val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
+        val at =
+            listOf("list-scan-bill", "trip-add-expense", "list-bills", "trip-balances", "trip-shift-later")
+                .map { android.indexOf("\"$it\"", android.indexOf("private fun MoreMenu")) }
+        assertTrue("Android order: $at", at.all { it > 0 } && at == at.sorted())
+        assertTrue(
+            "let balances = !readOnly && (count > 0 || hasSettlements)" in ios.replace("\n", "").replace("  ", " ") ||
+                "!readOnly && (count > 0 || hasSettlements)" in ios,
+        )
+        assertTrue("node.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true" in ios)
+        assertTrue(".trip(rootID: node.treeRootID)" in ios && "TripTree.tree(rootID: node.treeRootID, in: lists).map(\\.id)" in ios)
+        assertTrue("onShowBalances != null && !readOnly && (listed || bills.hasSettlements)" in android)
     }
 
     /** The Trip kind (ViewsComponentsListKinds.swift:72-75): after camping, general, teal, with its keywords. */
