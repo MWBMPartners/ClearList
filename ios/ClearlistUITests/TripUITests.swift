@@ -327,6 +327,37 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(updated.label.hasPrefix("Updated "), updated.label)
     }
 
+    // MARK: Calendar export (holiday plan M9b T7b)
+
+    /// Trip menu: "Export to Calendar" opens the share sheet. The test stops there and never picks another app.
+    @MainActor
+    func testExportToCalendarFromTheMoreMenuOpensTheShareSheet() {
+        let app = launch(seed: true)
+        XCTAssertTrue(openTrip(in: app), "The seeded trip opens")
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-export-calendar")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "More has Export to Calendar")
+        XCTAssertEqual(item.label, "Export to Calendar")
+        item.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
+    }
+
+    /// Day screen: the toolbar's calendar button opens the share sheet for that day. The test stops there.
+    @MainActor
+    func testExportDayOpensTheShareSheet() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        let open = app.buttons["day-open-\(day(0))"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+        let export = app.buttons["day-export-calendar"]
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "the Day toolbar has the export button")
+        XCTAssertEqual(export.label, "Export Day to Calendar")
+        export.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
+    }
+
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
     }

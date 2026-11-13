@@ -207,6 +207,7 @@ private struct TripNodeContent: View {
     @State private var firstStopPrompt: FirstStopPrompt?
     #if canImport(UIKit)
     @State private var showImportBooking = false
+    @State private var exportScope: TripCalendar.Scope?
     @State private var bookingToast: String?
     #endif
 
@@ -266,6 +267,7 @@ private struct TripNodeContent: View {
         .sheet(isPresented: $showImportBooking) {
             BookingImportView(target: .trip(root.id), onAdded: { bookingToast = $0 })
         }
+        .tripCalendarExport($exportScope, root: root, lists: lists)
         #endif
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -368,6 +370,11 @@ private struct TripNodeContent: View {
             if root.isSharedRemotely {
                 Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
             }
+            #if canImport(UIKit)
+            // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
+            Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
+                .accessibilityIdentifier("trip-export-calendar")
+            #endif
             if access.canShape {
                 if !node.isStop, children.isEmpty {
                     Button { turnBack() } label: { Label("Turn Back into a List", systemImage: "list.bullet") }

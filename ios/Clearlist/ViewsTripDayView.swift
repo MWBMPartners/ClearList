@@ -39,6 +39,7 @@ private struct TripDayContent: View {
     @Environment(\.modelContext) private var modelContext
     @State private var day = ""
     @State private var editingStop = false
+    @State private var exportScope: TripCalendar.Scope?
     @State private var detailItem: ListItem?
     @State private var tapGate = RowTapGate()
 
@@ -68,6 +69,7 @@ private struct TripDayContent: View {
             }
             .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
             .sheet(isPresented: $editingStop) { StopDetailsSheet(mode: .edit(node: stop), lists: lists) { _ in } }
+            .tripCalendarExport($exportScope, root: root, lists: lists)
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
             .background(Theme.current.canvas.ignoresSafeArea())
@@ -104,6 +106,13 @@ private struct TripDayContent: View {
         if TripFeatures.dayMap {
             Button {} label: { BarIcon("Map", systemImage: "map") }
                 .accessibilityIdentifier("day-map")
+        }
+        if !readOnly {
+            Button { exportScope = .day(node: stop.id, day: current) } label: {
+                BarIcon("Export Day to Calendar", systemImage: "calendar.badge.plus")
+            }
+            .accessibilityLabel("Export Day to Calendar")
+            .accessibilityIdentifier("day-export-calendar")
         }
         Button { step(-1) } label: { BarIcon("Previous Day", systemImage: "chevron.left").flipsForRightToLeftLayoutDirection(true) }
             .disabled((index ?? 0) == 0)
