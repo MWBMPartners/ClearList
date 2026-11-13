@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -297,6 +298,61 @@ class SharedListSyncEngineTreeTest {
             assertTrue(revokedRoot.isArchived)
             assertEquals(TripLayout.FILED_REASON, revokedStop.archiveReason)
             assertTrue(revokedStop.isArchived)
+        }
+
+    /**
+     * Seams review S2: the server reads a trip's mutes on its root only (a stop's id matches no membership), so muting from a
+     * stop mutes the trip: the root's id is sent and the root's members read again, where the member's own row says so.
+     */
+    @Test
+    fun `muting a trip's stop mutes the trip on its root`() =
+        runTest {
+            val root = trip(ShareRole.VIEWER)
+            val rome = stop("Rome", root)
+            store.put(root)
+            store.put(rome)
+            val engine = started()
+            assertEquals(root.id, engine.memberListId(rome.id))
+            assertEquals(root.id, engine.memberListId(root.id))
+            backend.members = listOf(ListShareMember("row-a", root.id.toString(), "USER-A", "viewer", alertsMuted = true))
+
+            engine.setAlertsMuted(rome.id, muted = true)
+
+            assertEquals(listOf(root.id to true), backend.mutes)
+            val members = engine.members.value[engine.memberListId(rome.id)].orEmpty()
+            assertTrue(SharedListSyncEngine.isMuted(members, "user-a"))
+            assertTrue(engine.members.value[rome.id] == null, "A stop's own members are never read")
+        }
+
+    /**
+     * Seams review S1: a stop's bill names and offers its trip's people, whose memberships are the root's: a stop's members are
+     * read on its trip ([SharedListSyncEngine.membersOf], what the bill screens read), never on the stop.
+     */
+    @Test
+    fun `a stop's bills name its trip's people`() =
+        runTest {
+            val root = trip(ShareRole.EDITOR)
+            val rome = stop("Rome", root)
+            store.put(root)
+            store.put(rome)
+            val engine = started()
+            backend.members =
+                listOf(
+                    ListShareMember("m1", root.id.toString(), "user-a", "editor"),
+                    ListShareMember("m2", root.id.toString(), "sam", "editor", displayName = "Sam"),
+                )
+            engine.refreshMembers(rome.id)
+            assertEquals(root.id, engine.memberListId(rome.id))
+            assertEquals(listOf("user-a", "sam"), engine.membersOf(rome.id).first().map { it.userId })
+            assertEquals(
+                "Sam",
+                engine
+                    .membersOf(rome.id)
+                    .first()
+                    .first { it.userId == "sam" }
+                    .displayName,
+            )
+            assertEquals(engine.membersOf(root.id).first(), engine.membersOf(rome.id).first())
         }
 
     /** Design §4.6: a stop made offline is uploaded, with its items, once the trip's owner is back online. */

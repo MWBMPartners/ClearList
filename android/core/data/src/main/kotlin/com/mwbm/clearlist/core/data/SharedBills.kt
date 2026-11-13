@@ -1792,8 +1792,17 @@ public class SharedBills(
      * then it's pulled, unless a pull of it has started since (the engine pulls a list's bills when its channel opens: the
      * list's screen asks for both, and one pull does; M7 review N9; iOS `open(listID:)`, :1338-1353).
      */
-    public fun open(listId: UUID) {
-        if (serverRows[listId] == null) {
+    public fun open(listId: UUID): Unit = open(listOf(listId))
+
+    /**
+     * [open] for several lists in one pull: a trip's screen opens every list of its scope, since a stop's bills ride on the
+     * trip's channel (seams review S1; iOS `open(listIDs:)`).
+     */
+    public fun open(listIds: List<UUID>) {
+        val ids = listIds.distinct()
+        if (ids.isEmpty()) return
+        for (listId in ids) {
+            if (serverRows[listId] != null) continue
             cache.read(listId, accountScope)?.let {
                 serverRows[listId] = it
                 rebuild(listId)
@@ -1802,7 +1811,7 @@ public class SharedBills(
         val mark = pullMark()
         launch {
             probeIfNeeded()
-            refresh(listOf(listId), unlessPulledAfter = mark)
+            refresh(ids, unlessPulledAfter = mark)
             flush()
         }
     }
@@ -2004,9 +2013,10 @@ public class SharedBills(
     }
 
     /**
-     * Lists the user is no longer on (removed from, or left; the engine's revocation and leave): their bills go from memory,
-     * from the cache and from the outbox, since they're other people's financial details (M7 review N8). A pull or a send
-     * under way for them doesn't put anything back (iOS `forget(listIDs:)`, :1575-1591).
+     * Lists this device no longer syncs (removed from, left, unshared, a stop deleted, moved out, detached or re-identified, or
+     * gone from its tree: the engine's `forgetList`): their bills go from memory, from the cache and from the outbox, since
+     * they're other people's financial details (M7 review N8; seams review S4). A pull or a send under way for them doesn't
+     * put anything back (iOS `forget(listIDs:)`, :1575-1591).
      */
     public fun forget(listIds: List<UUID>) {
         val ids = listIds.toSet()

@@ -176,7 +176,22 @@ fun ClearlistAppShell(
                                 // ViewsHomeView.swift:226-235); any other list its own.
                                 ListOrTrip(
                                     listId,
-                                    trip = { rootId -> TripRoot(rootId, onBack = onBack) },
+                                    trip = { rootId ->
+                                        TripRoot(
+                                            rootId,
+                                            onBack = onBack,
+                                            // The bill screens of a trip's nodes (seams review S1); a stop's bills are its own list's.
+                                            billScanner = { id, shared, onSaved, onDismiss ->
+                                                BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                            },
+                                            billsSheet = { id, shared, lists, onDismiss ->
+                                                BillsSheet(BillScope(id, shared), onDismiss, lists)
+                                            },
+                                            billSheet = { billId, id, shared, onDismiss ->
+                                                BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                            },
+                                        )
+                                    },
                                     list = {
                                         ListDetailScreen(
                                             hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },

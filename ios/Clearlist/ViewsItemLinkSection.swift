@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  The Link section of Item Details: add, paste, edit, open, copy and remove
-//  an item's https link, with a preview card (picture, title, price) when the
+//  an item's https link, with a preview card (picture, title) when the
 //  link-preview function has one. Loading is silent; a failed preview just
 //  doesn't appear.
 //
@@ -189,7 +189,7 @@ struct ItemLinkSection: View {
                 .accessibilityIdentifier("item-link-menu")
             }
             if let url, let preview = LinkPreviews.shared.previews[link] {
-                LinkPreviewCard(preview: preview, accentColor: accentColor) { onOpen(url) }
+                LinkPreviewCard(preview: preview) { onOpen(url) }
             }
         }
     }
@@ -214,10 +214,9 @@ struct ItemLinkSection: View {
     }
 }
 
-/// The page's picture, title and price; tapping it opens the link.
+/// The page's picture and title, never its price (the link is for opening); tapping it opens the link.
 struct LinkPreviewCard: View {
     let preview: LinkPreview
-    let accentColor: Color
     let onOpen: () -> Void
 
     /// The picture, fetched only from a public https link and downsampled;
@@ -243,11 +242,6 @@ struct LinkPreviewCard: View {
                     .foregroundStyle(Theme.current.text)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
-                if let price = preview.price {
-                    Text(MinorUnits.text(price.amountMinor, code: price.currency))
-                        .font(.app(size: 15, weight: .semibold))
-                        .foregroundStyle(accentColor)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

@@ -51,6 +51,13 @@ public data class BillPick(
     val merchant: String?,
 )
 
+/** One list of a trip screen's bills and its name, the header of its section in the Bills sheet (seams review S1). */
+@Immutable
+public data class BillListName(
+    val id: UUID,
+    val name: String,
+)
+
 /** What the list screen offers for bills. */
 @Immutable
 public data class ListBills(
@@ -82,6 +89,9 @@ public interface ListBillsSource {
      * probe answers the list has no "Bills (n)" and no pick banner.
      */
     public fun open(listId: UUID)
+
+    /** [open] for several lists in one pull: a trip's screen opens its node's scope (iOS `SharedBills.open(listIDs:)`). */
+    public fun open(listIds: List<UUID>): Unit = listIds.forEach(::open)
 
     /** The signed-in user's id, lowercase. */
     public val myUserId: String?
@@ -126,6 +136,8 @@ public class AppListBillsSource
 
         override fun open(listId: UUID): Unit = shared.open(listId)
 
+        override fun open(listIds: List<UUID>): Unit = shared.open(listIds)
+
         override val myUserId: String? get() = auth.currentUserId?.lowercase()
 
         override val dismissed: Flow<Set<UUID>> = settings.flow(AppSetting.DISMISSED_BILL_BANNERS).map(BillBannerStore::decode)
@@ -151,7 +163,7 @@ public interface ListBillsModule {
  * shared list's open bill the user is on and has picked nothing of. `bill-pick-banner`.
  */
 @Composable
-internal fun BillPickBanner(
+public fun BillPickBanner(
     pick: BillPick,
     accent: androidx.compose.ui.graphics.Color,
     onPick: () -> Unit,

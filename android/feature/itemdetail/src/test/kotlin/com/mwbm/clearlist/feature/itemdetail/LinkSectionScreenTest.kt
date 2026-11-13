@@ -177,12 +177,13 @@ class LinkSectionScreenTest {
     }
 
     @Test
-    fun `the preview card shows the title and price, and opens the page`() {
+    fun `the preview card shows the title and no price, and opens the page`() {
         withLink(preview = LinkPreview(title = "Le Creuset Signature Kettle", price = LinkPreview.Price(23_900, "GBP")))
         show()
         tag("item-link-preview").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Le Creuset Signature Kettle").assertIsDisplayed()
-        compose.onNodeWithText("£239.00").assertIsDisplayed()
+        compose.onNodeWithText("£239.00").assertDoesNotExist()
+        compose.onNodeWithText("239", substring = true).assertDoesNotExist()
         tag("item-link-preview").performClick()
         assertEquals(Uri.parse(kettle), checkNotNull(shadowOf(app).nextStartedActivity).data)
     }

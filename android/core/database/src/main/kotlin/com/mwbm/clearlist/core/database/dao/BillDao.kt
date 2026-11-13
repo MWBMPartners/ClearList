@@ -101,4 +101,18 @@ public interface BillDao {
 
     @Query("DELETE FROM bill_settlements WHERE id = :id")
     public suspend fun deleteSettlement(id: UUID): Int
+
+    /** Bills started from list [old] are now [new]'s: the list was given new ids (seams review S5). */
+    @Query("UPDATE bills SET listId = :new WHERE listId = :old")
+    public suspend fun rekeyBills(
+        old: UUID,
+        new: UUID,
+    ): Int
+
+    /** Settlements recorded on list [old] are now [new]'s. */
+    @Query("UPDATE bill_settlements SET listId = :new WHERE listId = :old")
+    public suspend fun rekeySettlements(
+        old: UUID,
+        new: UUID,
+    ): Int
 }

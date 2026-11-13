@@ -62,13 +62,13 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-three files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-five files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Fourteen step A files sort after the drop
+file, waits for the legacy-table export. Sixteen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`, `20261107160000`), so production applies
+`20261107150000`, `20261107160000`, `20261107160100`, `20261107200000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -99,7 +99,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last eight (20261027120000 onwards):
+# lists only the last ten (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -123,6 +123,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107140100_apple_call_budget
 #   20261107150000_trips
 #   20261107160000_bills
+#   20261107160100_trip_bill_seams
+#   20261107200000_bill_extras
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -320,6 +322,69 @@ every account deletion stops before the Auth delete with a retryable 500
 (nothing is removed); an older `delete-account` deployed after it still
 anonymises through the foreign keys. It changes no existing rows, policies
 or grants.
+`20261107160100` (straight after `20261107160000`, in the same push) fixes
+three seams between trips and bills by replacing three function bodies
+(signatures, SECURITY DEFINER, `search_path` and grants unchanged; no table,
+policy, trigger or row changes). (1) `grocery_lists_tree_guard` refuses the
+owner's move of a list to another tree (another trip, a stop of one, or out to
+the top level) while any `bills` or `bill_settlements` row names the list,
+live or soft-deleted: SQLSTATE 23514, message
+`clearlist_tree: a list with bills can't change trips`, hint `has_bills`.
+Moves within the trip stay allowed. Without it, such a move takes the bills,
+with their people, guest names, claims and debts, to the other tree's members
+and cuts the trip's own members off. (2) `clearlist_set_list_muted` accepts a
+stop's id and mutes the trip, since memberships, and so mutes, exist only on
+the root. A list outside a tree gets the same answer as before, and a
+non-member still gets `false`. (3) `clearlist_bill_list_role` also needs the
+list's parent to be live, so a sub-stop restored under a stop that is still
+deleted no longer shows its bills. Push it **before any build that relies on
+it**: trip bill UI (bills on stops), the trip's Mute Alerts, and any build that
+maps `has_bills`. The builds that know trees (M5 onwards) already treat any
+`clearlist_tree:` 23514 as a tree refusal, whatever its hint. On a structure
+PATCH, the shape is dropped, the stop snaps back into its trip and a tree pull
+follows. On Move Out of Trip nothing changes, and the build shows its generic
+"Connect to the internet to move a stop out of a shared trip." On a tree
+upload ("live elsewhere → upload (it moves)"), the refused row is detached on
+that device as a personal top-level list with new ids and never retried, and
+the server row stays in its trip with its bills. In the personal backup, the
+refused list is skipped while the rest of the backup lands; it is re-sent,
+and refused again, on each backup run until that device's copy matches the
+server. Before this file, each of these moves went through. Pre-M5 builds
+never send the tree columns, and no build sends a stop's id to
+`clearlist_set_list_muted` or restores a deleted list. No Edge function needs
+redeploying (list-notify's RPCs read mutes on the root as before).
+
+`20261107200000` (holiday plan M9.9 and M9.10) adds two things to bills.
+Grocery splits: `bills.receipt_id` (nullable uuid, the scanning device's own
+receipt record id; no foreign key, receipts stay on the devices) with the
+partial unique index `bills_one_per_receipt` on (`list_id`, `receipt_id`)
+over live bills, so a receipt is split at most once per list: a closed split
+still counts, a deleted one frees the receipt, and a second insert with
+another id is `23505` (HTTP 409), also under `resolution=ignore-duplicates`,
+whose conflict target is the primary key (a retried insert of the same id is
+still ignored). The `bills_receipt_fixed` trigger keeps the inserted value
+for every writer, the service role included. "I didn't have any":
+`bill_claims.had_none` (boolean, NOT NULL, default false; CHECK
+`bill_claims_had_none_no_parts`: a mark has no parts) and the
+`bill_claims_had_none` trigger (SECURITY DEFINER; it fires after
+`bill_claims_guard`, in name order, so the guard's refusals stay first):
+any parts clear the mark (a claim wins), and an end user setting a mark on
+another member's place is refused `42501` "Only they can say they had
+none" (managers mark guests and former members only). It changes no rows
+(the default fills existing claims with `false` without firing a trigger);
+RLS, grants, the realtime publication (no column list) and every existing
+function are unchanged. Older apps never read the columns: their bill
+inserts and PATCHes leave `receipt_id` alone, their claim upserts
+(`{line_id, participant_id, parts}`) clear a mark when they claim and keep
+it when they unclaim, and they pull claims with `parts=gt.0`, so a marked
+person looks to them like someone who hasn't picked (an older manager's
+Split the Rest Evenly gives marked people a share, which clears their marks;
+accepted, BACKEND_REVIEW 12 November). New apps hide grocery splits and "I
+didn't have any" until the probe finds the column:
+`GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`
+answers `200 []` with it and `400 42703` without. Their claims pull has no
+`parts` filter, which works with and without the file. No Edge function
+needs redeploying.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -886,6 +951,49 @@ before a launch spike.
   7. Deleting a disposable member account leaves their place on the bill as a
      former member (`kind` `former`, no name) with its claims, and the other
      members' totals don't change.
+- Trips × bills seams (`20261107160100`), with the trips check's accounts and
+  shared trip, a bill on the sub-stop with the viewer on it, and a second trip
+  of the owner's:
+  1. **The move refusal over PostgREST.** The owner's
+     `PATCH grocery_lists?id=eq.<sub-stop>` with
+     `{"layout":"itinerary","parent_list_id":"<the other trip>","root_list_id":"<the other trip>","sort_order_in_parent":0}`,
+     and Move Out of Trip's
+     `{"layout":"itinerary","parent_list_id":null,"root_list_id":null,"sort_order_in_parent":null}`,
+     each answer **HTTP 400** with `code` `23514`, `message`
+     `clearlist_tree: a list with bills can't change trips` and `hint`
+     `has_bills`; both apps detect it as a tree refusal. A `GET` of the
+     sub-stop then shows its old shape, and the viewer still reads the bill.
+     Within the trip it still moves: the owner's `PATCH` of its
+     `parent_list_id` to the trip's root answers 200, and so does the `PATCH`
+     back under the stop.
+  2. The viewer's `POST /rest/v1/rpc/clearlist_set_list_muted`
+     `{"p_list":"<sub-stop>","p_muted":true}` answers `true`, and
+     `GET list_shares?list_id=eq.<root>&user_id=eq.<viewer>` shows
+     `alerts_muted` true. The stranger's call with the same body answers
+     `false`. Unmute again.
+- Bill extras (`20261107200000`), with the bills check's accounts and an open
+  bill with the viewer on it:
+  1. The extras probe, `GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`,
+     answers `200 []` for a member and for the stranger.
+  2. **A second split of one receipt gives 409.** The editor's
+     `POST /rest/v1/bills` (`Prefer: resolution=ignore-duplicates,return=representation`)
+     `{"id":"<new>","list_id":"<list>","source":"scan","mode":"one_paid","currency":"GBP","status":"open","receipt_id":"<r>"}`
+     answers 201 with that `receipt_id`; the same body with another `id`
+     answers **HTTP 409**, `code` `23505`, `message` `duplicate key value
+     violates unique constraint "bills_one_per_receipt"`; the first body again
+     answers `201 []`. The viewer's POST with another id answers 403 `42501`
+     (RLS), not 409. `PATCH bills?id=eq.<first>` `{"receipt_id":"<other uuid>"}`
+     by the editor answers 200 with the original `receipt_id`. After
+     `PATCH … {"deleted_at":"<now>"}` the second body answers 201.
+  3. The viewer's mark, `POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`
+     (`Prefer: resolution=merge-duplicates,return=representation`)
+     `{"line_id":"<line>","participant_id":"<her place>","parts":0,"had_none":true}`,
+     answers 201 with `had_none` `true`, and a member's channel receives it
+     as one `bill_claims` change carrying `had_none`. The bill's creator's
+     same body for the viewer's place answers **403** `42501` `Only they can
+     say they had none`; the stranger's answers 403 `Not a member of this list`.
+     The viewer's plain claim `{"line_id","participant_id","parts":720720}`
+     answers with `had_none` `false`.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

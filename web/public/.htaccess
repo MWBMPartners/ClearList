@@ -18,6 +18,12 @@ DirectorySlash Off
   RewriteRule ^ index.html [L]
 </IfModule>
 
+# Apache may not know .mjs; a module script served as octet-stream is refused,
+# and invite.html and open-app.html load /site.mjs as a module.
+<IfModule mod_mime.c>
+  AddType text/javascript .mjs
+</IfModule>
+
 <IfModule mod_headers.c>
   <Files "apple-app-site-association">
     Header set Content-Type "application/json"

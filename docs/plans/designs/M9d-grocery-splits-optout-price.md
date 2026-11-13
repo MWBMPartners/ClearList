@@ -1,6 +1,6 @@
-# M9 extras 9–11 design: grocery splits, "I didn't have any", price check on links
+# M9 extras 9–10 design: grocery splits, "I didn't have any" (extra 11, price check on links, dropped)
 
-Design for plan §6 M9 items 9, 10 and 11 (`docs/plans/2026-11-holidays-itineraries-bills.md:623-634`). Builders
+Design for plan §6 M9 items 9 and 10; item 11 was dropped (see §3) (`docs/plans/2026-11-holidays-itineraries-bills.md:623-634`). Builders
 implement this without more design decisions. It builds on M7 as built (`docs/plans/designs/M7-bills.md`,
 `supabase/migrations/20261107160000_bills.sql`, `android/docs/SYNC_SPEC.md` §12) and M1 as built
 (`docs/plans/designs/M1-links.md`, `supabase/functions/link-preview/`).
@@ -12,26 +12,24 @@ each anchor by its symbol name.
 
 **Numbering.**
 - Migrations: **`20261107200000_bill_extras.sql`** (M9.9 and M9.10 together: both touch the bill tables and ship
-  in one probe-gated step) and **`20261107200100_item_link_price.sql`** (M9.11). If M8 or an earlier M9 item took
-  a later number, take the next free ones; they may be re-sequenced at build time.
-- Room: M9.10 takes the next free version after M8's (7 if M8 bumps none); M9.11 the one after that. Each
+  in one probe-gated step). If M8 or an earlier M9 item took
+  a later number, take the next free one; it may be re-sequenced at build time.
+- Room: M9.10 takes the next free version after M8's (7 if M8 bumps none). The
   migration is one `ALTER TABLE … ADD COLUMN` group, written from the exported schema JSON (as M7 §1.6).
 
 **Edge functions: none change.** `parse-receipt` (the grocery path is snapshot-pinned, M7 §3.2), `list-notify` and
-`link-preview` are untouched, so ROLLOUT deploys only the two migrations.
+`link-preview` are untouched, so ROLLOUT deploys only the one migration.
 
-**Not in scope:** scheduled price tracking and price-drop alerts (§3.9 is the design note the plan asks for);
-a bill-level "I didn't have anything"; splitting a receipt across two lists; grocery splits on personal lists.
+**Not in scope:** a bill-level "I didn't have anything"; splitting a receipt across two lists; grocery splits on personal lists.
 
 ---
 
-## 0. Summary of the three decisions that shape everything
+## 0. Summary of the two decisions that shape everything
 
 | Extra | Representation | Backend | Why |
 |---|---|---|---|
 | 9. Grocery splits | A normal M7 `one_paid` bill, `source = scan`, paid by the scanner, lines from the saved grocery `Receipt`, claims pre-filled from who each matched item is for. `bills.receipt_id` links it to the receipt. | `bills.receipt_id uuid` + a partial unique index (one live bill per receipt per list) + a pin trigger. | One bill model, so M8 balances, the claim screen and the alert all work unchanged. The server, not just the device, guarantees one bill per receipt. |
 | 10. "I didn't have any" | A `bill_claims` row with `parts = 0` and **`had_none = true`**. A claim (parts > 0) always clears it. | `bill_claims.had_none boolean NOT NULL DEFAULT false`, a CHECK, one trigger. RLS unchanged. | Same key, policies, realtime binding, outbox op and upsert as a claim. A separate table would need new RLS, a new binding behind its own probe, and two non-atomic writes to claim after opting out. A sentinel (`parts = -1`) would corrupt every capacity sum in three guards. |
-| 11. Price check | The link's starting price is four synced item fields (`link_price_minor`, `_currency`, `_at`, `_key`), set when this device adds the link or on the first explicit check. `_key` is the link's hash prefix, so a baseline for another link is ignored. | `list_items` gains four nullable columns with CHECKs; no trigger, no RLS change. | "Since it was added" is a fact about the item: every member and device must see the same starting price. The preview cache is purgeable and per device (`ServicesLinkPreviewService.swift:121-195`), so it can't hold it. |
 
 ---
 
@@ -500,224 +498,7 @@ Identifier: `bill-had-none-<line name>`.
 
 ## 3. M9.11 Price check on links
 
-### 3.1 What exists today
-
-- `link-preview` (`supabase/functions/link-preview/handler.ts:86-163`) fetches a page through the SSRF guard
-  (vetted addresses, TLS by hostname, 8 s, 5 MiB, 5 redirects; M1 §3.3) and returns `price {amountMinor,
-  currency}` from JSON-LD offers, `og:`/`product:` price tags or microdata (`parse.ts:263-342`), bounded to
-  1…9 999 999 999 with ISO exponents (`parse.ts:57`, `_shared/money.ts:1-26`).
-- Quota per account: 60 per rolling hour, 300 per 24 h, every attempt counted (`clearlist_reserve_link_preview`,
-  `20261107120000_item_links.sql:37-71`). **There is no server cache**: every request fetches the page.
-- Devices cache previews in `Library/Caches/link-previews/<sha256>.json` (Android `cacheDir`), 300 files, fresh for
-  7 days (`LinkPreviewCache.freshFor`, `ServicesLinkPreviewService.swift:142`); `load` answers a fresh entry with no
-  network, joins in-flight loads, and backs off 1 h after an unavailable answer, 5 min offline, ≥ 60 s account-wide
-  after a 429 (`:218-222`, `:258-264`, `:327-358`). Android `core/data` `LinkPreviews.kt:75-147`.
-- Item Details' Link section shows the preview card with its price (`ViewsItemLinkSection.swift:135-195`,
-  `:218-266`; Android `feature/itemdetail` `LinkSection.kt:74`, `:337`, `:369-381`).
-- The price the page had when the link was added isn't kept anywhere durable.
-
-### 3.2 The starting price (baseline)
-
-`LinkPriceBaseline` (iOS `UtilitiesLinkPrice.swift`, new; Android `core/model` `LinkPriceBaseline.kt`):
-
-```swift
-nonisolated struct LinkPriceBaseline: Hashable, Codable, Sendable {
-    var amountMinor: Int64      // 1…9_999_999_999 (the preview's bound)
-    var currency: String        // ^[A-Z]{3}$
-    var at: Date                // when the price was read, whole seconds
-    var key: String             // LinkPriceBaseline.key(link)
-    /// The first 16 lowercase hex digits of SHA-256(UTF-8 link): the preview cache's key cut short.
-    static func key(_ link: String) -> String
-    func applies(to link: String?) -> Bool   // link.map { Self.key($0) == key } ?? false
-    /// All four within bounds, else nil.
-    static func bounded(minor: Int64?, currency: String?, at: Date?, key: String?) -> LinkPriceBaseline?
-}
-```
-
-Key vectors (`LinkPriceTests.baselineKeyIsTheLinksHashPrefix`): `https://www.johnlewis.com/le-creuset-casserole/p123`
-→ `427696a74965f92b`; `https://shop.example/p/1?colour=red` → `895027d47b2066f6`; `https://example.com/` →
-`0f115db062b7c0dd`.
-
-**Where it's stored:** on the item, synced.
-- iOS `ListItem` (`ModelsListItem.swift`, after `link`, `:43-46`): `linkPriceMinor: Int? = nil`,
-  `linkPriceCurrency: String? = nil`, `linkPriceAt: Date? = nil`, `linkPriceKey: String? = nil`, optional with
-  defaults, not in `init`; a computed `linkPriceBaseline: LinkPriceBaseline? { get set }` over them. CloudKit
-  owner step: `CD_linkPriceMinor`, `CD_linkPriceCurrency`, `CD_linkPriceAt`, `CD_linkPriceKey` on `CD_ListItem`.
-- Copies keep it with the link (`ListTemplates.copy(of:)`, `ModelsList.swift:618`).
-- Android `ListItem` (`core/model/…/ListItem.kt:41-46`): `val linkPrice: LinkPriceBaseline? = null`;
-  `ListItemEntity` (`entity/ListEntities.kt:129-157`) four columns (`linkPriceMinor` Long?, `linkPriceCurrency`,
-  `linkPriceAt` Instant? through `ColumnConverters`, `linkPriceKey`) and a Room migration.
-- Server: four `list_items` columns (§4.2).
-
-**When it's written** (never on a passive view, so showing Item Details writes nothing):
-1. **The add bar** (`addLinkItem`, `ViewsListDetailView.swift:1732-1762`): when the 3 s preview has a price, the new
-   item is inserted with `linkPriceBaseline = (price, key(link), at: now)` so its first push carries it. When the
-   preview comes late, the late-title task also sets the baseline if the item's link is still `link` and it has no
-   applicable baseline (independently of the rename), then pushes as it does for the name.
-2. **The Link section, on commit** (`commit`, `ViewsItemLinkSection.swift:117-130`): `.set(l)` with a different link
-   also sets `linkPriceBaseline = nil`; `.clear` and Remove Link clear it. The section remembers
-   `@State committedLink = l`; when its `.task(id: link)` load returns a preview with a price for
-   `committedLink == link` and no applicable baseline exists, it writes one with `at` =
-   `LinkPreviews.shared.fetchedAt(link) ?? now` (a new accessor; the price may come from a cached fetch).
-3. **Check Price Now** with no applicable baseline, on an editable item (§3.4): the checked price becomes it.
-Read-only items (viewers, archived) never write it.
-
-A baseline whose `key` doesn't match the item's link is **stale** (an older app changed the link without knowing
-about the baseline): it's ignored everywhere and replaced by the next write above. That's why there's no trigger
-and no CHECK tying the columns to `link`: a CHECK would refuse an older app clearing a link.
-
-### 3.3 Sync
-
-As M5's cost pair (`ServicesSharedListItemMerge.swift:541-553`, `:581-583`, `:687`):
-- `SyncedItemFields` (`:380-425`; Android `core/sync/…/SyncedItemFields.kt:43-67`) gains
-  `linkPrice: LinkPriceBaseline?` with `at` as whole epoch seconds, bounded by `LinkPriceBaseline.bounded`.
-- **Three-way merge:** one group: when local differs from base, the local value wins whole (never one member's amount
-  with another's currency or key).
-- **Full rows:** the four columns only once set (`fullBodyFields`, `:611-625`); sole-writer rows send all four, null
-  when unset (`optionalColumns`, `:594-601`, gains them with the comment `// 20261107200100 (link price): ROLLOUT
-  pushes it before either app ships`).
-- **Patches:** `changes(since:)` (`:651-691`) sends the four together whenever the group differs; clearing sends four
-  explicit nulls.
-- **Apply** (`:693-735`) writes all four. `RemoteListItem` (`ServicesSupabaseManager.swift:380-440`) decodes the
-  four (`link_price_minor` is a bigint, a JSON number). Journals written before decode the group as nil, as `link`
-  (`:400-402`).
-- `ServerBounds`: `linkPriceKeyLength = 16`; the amount bound reuses the preview's (`ServerBounds.maxAmount`, M1 §3.4).
-- Realtime sends whole rows; nothing to bind. Viewers' writes are refused by list_items RLS as for every column.
-
-### 3.4 Check Price Now
-
-**`LinkPreviews.check(_ link: String) async -> LinkPriceFetch`** (`ServicesLinkPreviewService.swift`; Android
-`LinkPreviews.kt`), `enum LinkPriceFetch: Equatable { case preview(LinkPreview), rateLimited(until: Date),
-coolingDown(until: Date), unavailable, offline, signedOut }`:
-1. signed out → `.signedOut` (the button is hidden anyway);
-2. the account's 429 backoff (`rateLimitedUntil`, `:233-234`) still running → `.rateLimited(until)` with no request;
-3. this link was checked less than **60 s** ago (`lastCheck[link]`, in memory only) → `.coolingDown(until)`;
-4. a network load of the link in flight → its answer is the check's;
-5. otherwise **one** `fetch(link)` now, **bypassing** the 7-day freshness and the link's own `unavailable`/`offline`
-   backoffs (a person asked). The answer is handled exactly as `resolve` handles it (`:332-345`): a preview is
-   stored and written to the cache (so the card and rows update), a 429 sets the account backoff (≥ 60 s),
-   failures set the link's backoffs for passive loads.
-6. `lastCheck[link] = now` after any network answer.
-
-The server side is unchanged: a check is one ordinary `link-preview` request and one unit of the 60/h and 300/24 h
-quota. There's no server cache to bypass. Abuse limits are therefore: the account quota (shared with previews),
-the 60 s per-link cooldown, one request in flight per link, the existing SSRF guard and 8 s deadline, and no
-retries without a tap.
-
-**`LinkPriceCheck.compare(baseline:link:current:) -> Comparison`** (pure, `UtilitiesLinkPrice.swift`; Android
-`core/features-logic` `LinkPriceCheck.kt`):
-
-```swift
-enum Comparison: Equatable {
-    case lower(by: Int64, was: LinkPriceBaseline)
-    case higher(by: Int64, was: LinkPriceBaseline)
-    case same(was: LinkPriceBaseline)
-    case firstPrice                          // a price, and no applicable baseline
-    case otherCurrency(was: LinkPriceBaseline)
-    case noPrice(was: LinkPriceBaseline?)    // the page had no price (or an applicable baseline, shown)
-}
-```
-
-Vectors (`LinkPriceTests.priceComparisonVectors`; L = the John Lewis link, B = GBP 23900, key(L), 2026-10-03):
-
-| Baseline | Link | Current | Result |
-|---|---|---|---|
-| B | L | GBP 19900 | `lower(by: 4000)` |
-| B | L | GBP 25100 | `higher(by: 1200)` |
-| B | L | GBP 23900 | `same` |
-| nil | L | GBP 19900 | `firstPrice` |
-| B | `https://example.com/` | GBP 19900 | `firstPrice` (stale key) |
-| B | L | EUR 22900 | `otherCurrency(was: B)` (the baseline is kept) |
-| B | L | nil | `noPrice(was: B)` |
-| nil | L | nil | `noPrice(was: nil)` |
-
-### 3.5 UI (iOS `ViewsItemLinkSection.swift`; Android `LinkSection.kt`)
-
-`ItemLinkSection` gains `@Binding var baseline: LinkPriceBaseline?`
-(`editableBinding(\.linkPriceBaseline)`, `ViewsItemDetailSheet.swift:62-70`, `:102`). Below the preview card in the
-"Has link" state (`:191-193`), a price block, all 15 pt / 13 pt `.font(.app(...))` text that wraps:
-
-| State | UI |
-|---|---|
-| Baseline applies, nothing checked yet | `Price when added: £239.00 on 3 Oct 2026` (13 pt secondary, id `item-link-price-baseline`; the date as `BillText.dateText`'s style, abbreviated, device zone) |
-| Idle | Button `Label("Check Price Now", systemImage: "arrow.clockwise")`, tinted like "Add Link" (`:52-64`), id `item-link-check-price`. Hidden when signed out. Viewers see it (checking writes nothing for them). |
-| Checking | the button disabled, its label `ProgressView` + `Checking price…`, id `item-link-price-checking` |
-| Result | a block (id `item-link-price-result`), `.accessibilityElement(children: .combine)`, then `Checked at 14:05` (13 pt secondary). The button stays, disabled until the cooldown ends. |
-
-Result texts, by `Comparison` (amounts `MinorUnits.text`):
-- `lower`: `Now £199.00` (15 pt semibold) / `£40.00 less than when added` (13 pt, `theme.text`, with
-  `arrow.down` in the accent colour); `higher`: `Now £251.00` / `£12.00 more than when added` (`arrow.up`,
-  `Color.warningText`); `same`: `Now £239.00` / `Same as when added`. The words carry the meaning; colour only
-  repeats it.
-- `firstPrice`: `Now £199.00` / editable: `Saved as the starting price.` (and the baseline is written); read-only:
-  `No starting price was saved for this link.`
-- `otherCurrency`: `Now €229.00` / `The price was in GBP when added, so it can't be compared.`
-- `noPrice`: `No price found on the page.` and, with a baseline, `It was £239.00 when added on 3 Oct 2026.`
-- `.unavailable`: `Couldn't check the price. Try again later.`; `.rateLimited(until)`:
-  `Too many checks. Try again in <m> min.` (m = ceil(minutes), at least 1); `.offline`:
-  `You're offline. Try again when you're connected.`; `.coolingDown`: the last result stays (the button is disabled).
-
-Accessibility: when a check finishes, post the result's text (iOS `AccessibilityNotification.Announcement`;
-Android `liveRegion = LiveRegionMode.Polite` on the block). The button's label is the text shown. Dynamic Type and
-font scale 2.0: the block stacks; a screenshot at 2.0 is added on Android.
-
-### 3.6 Strings and identifiers
-
-| iOS text | Android name (`feature/itemdetail`) |
-|---|---|
-| `Check Price Now`, `Checking price…` | `item_link_check_price`, `item_link_checking_price` |
-| `Price when added: %@ on %@` | `item_link_price_when_added` (`%1$s`, `%2$s`) |
-| `Now %@`, `%@ less than when added`, `%@ more than when added`, `Same as when added` | `item_link_price_now`, `item_link_price_lower`, `item_link_price_higher`, `item_link_price_same` |
-| `Saved as the starting price.`, `No starting price was saved for this link.` | `item_link_price_saved`, `item_link_price_no_baseline` |
-| `The price was in %@ when added, so it can't be compared.` | `item_link_price_other_currency` |
-| `No price found on the page.`, `It was %@ when added on %@.` | `item_link_price_none`, `item_link_price_was` |
-| `Couldn't check the price. Try again later.`, `Too many checks. Try again in %d min.`, `You're offline. Try again when you're connected.` | `item_link_price_failed`, `item_link_price_rate_limited` (`%1$d`), `item_link_price_offline` |
-| `Checked at %@` | `item_link_price_checked_at` |
-
-Identifiers: `item-link-check-price`, `item-link-price-checking`, `item-link-price-baseline`, `item-link-price-result`.
-
-### 3.7 Old clients
-
-- Builds before this release never send or read the columns: their full rows leave them out (merge-duplicates
-  updates only the columns sent), so a baseline survives their edits; a link they change leaves a stale baseline,
-  which the key makes harmless.
-- An older iOS build on the same iCloud ignores the four CloudKit fields; CloudKit keeps them.
-
-### 3.8 Compliance (plan §9)
-
-On demand only: nothing runs without a tap, nothing is scheduled, no alert is sent, and the request is the same
-single page fetch a preview makes (identified User-Agent, no cookies, the user's language; M1 §3.3). No new data
-category: the baseline is a public price on an item the members already share.
-
-### 3.9 Design note: scheduled price tracking and price-drop alerts (not built)
-
-The plan defers these until the owner signs off (plan §6 M9.11, §9). What a later build would be, and why it needs
-sign-off first:
-
-- **Shape, for later:** a server table `link_watches (item_id, user_id, link, baseline, last_checked_at,
-  next_check_at)` with RLS for the watcher; a scheduled job (pg_cron calling an Edge function) that re-reads each
-  watched link through the existing `link-preview` fetch and parser at most once a day, with a global daily cap,
-  per-host spacing and `robots.txt` honoured; a per-item opt-in "Tell me when the price drops" and a push through
-  `list-notify`'s transport; watches deleted with the item, the link or the account.
-- **Why it's different in kind from Check Price Now:** our servers would fetch retailers' pages repeatedly and
-  automatically, on nobody's tap, and keep a record of who watches what. That moves ClearList from "a browser visit
-  on the user's behalf" to systematic automated collection.
-- **What the owner needs legal sign-off on:**
-  1. **Retailers' terms of use.** Many prohibit automated access, scraping or price monitoring. A review should
-     decide whether to watch only sites whose terms and `robots.txt` allow it, or to use official feeds or affiliate
-     APIs, whose own terms set how prices may be cached and shown.
-  2. **UK database right and copyright.** Repeated, systematic extraction of even small parts of a retailer's
-     product database, and storing product titles and images, can raise database-right and copyright questions
-     that a single on-demand preview doesn't.
-  3. **Personal data (UK GDPR).** A watch list is personal data about a user's purchase interests: lawful basis,
-     privacy-policy text (`web/src/pages/Legal.tsx`), retention, deletion with the account, and the Play Data
-     Safety and App Privacy entries.
-  4. **Notifications.** Apple's App Review Guideline 4.5.4 limits push notifications used for promotions and needs
-     explicit opt-in for them; whether price-drop alerts count, and Google Play's equivalent, should be confirmed.
-  5. **Accuracy and consumer law.** A wrong "price dropped" alert could mislead; the copy, the timestamp shown and a
-     "check before buying" label need approval.
-  6. **Operations.** Egress costs, retailers blocking the Edge function's addresses (which would also break
-     previews), and a kill switch.
+Dropped by the owner on 13 November: links stay for opening; no price checking.
 
 ---
 
@@ -806,42 +587,6 @@ Builder checks (stop and report if one fails; don't weaken the design):
   `23505` and not ignored (assert it with that exact SQL in PGlite);
 - `bills-schema.test.mjs` ("the file adds only its five tables…", `:40`) still passes: it reads only `20261107160000`.
 
-### 4.2 `supabase/migrations/20261107200100_item_link_price.sql`
-
-```sql
--- The link's starting price (holiday plan M9.11, 12 November 2026). "Check
--- Price Now" in Item Details fetches the page again through link-preview, on
--- the person's tap (nothing runs on a schedule), and shows the change since
--- the link was added. The four columns are one value: the price in minor
--- units, its currency, when it was read, and which link it was read from
--- (link_price_key: the first 16 hex digits of the link's SHA-256). A baseline
--- whose key isn't the item's link is stale (an older app changed the link):
--- the apps ignore it and replace it. No CHECK ties it to link, so an older
--- app can still clear a link.
---
--- Non-destructive: four nullable columns with CHECKs. RLS, grants and realtime
--- are unchanged: owners and editors write them, viewers read them. Apps send
--- them only once set, except the owner's sole-writer rows (the first share,
--- the personal backup), which send them as nulls: this must be live before any
--- build of this release ships (ROLLOUT).
-ALTER TABLE public.list_items
-  ADD COLUMN link_price_minor bigint
-    CONSTRAINT list_items_link_price_range CHECK (link_price_minor BETWEEN 1 AND 9999999999),
-  ADD COLUMN link_price_currency text
-    CONSTRAINT list_items_link_price_currency_format CHECK (link_price_currency ~ '^[A-Z]{3}$'),
-  ADD COLUMN link_price_at timestamptz
-    CONSTRAINT list_items_link_price_at_finite CHECK (isfinite(link_price_at)),
-  ADD COLUMN link_price_key text
-    CONSTRAINT list_items_link_price_key_format CHECK (link_price_key ~ '^[0-9a-f]{16}$'),
-  ADD CONSTRAINT list_items_link_price_whole CHECK (
-    (link_price_minor IS NULL) = (link_price_currency IS NULL)
-    AND (link_price_minor IS NULL) = (link_price_at IS NULL)
-    AND (link_price_minor IS NULL) = (link_price_key IS NULL));
-```
-
-Builder check: no function or view lists `list_items` columns explicitly (M1 found none,
-`20261107120000_item_links.sql:8-9`; re-check after M5 and M8 with a grep for `list_items (` in function bodies).
-
 ---
 
 ## 5. Tests (names are the contract; Android uses the same names as sentences)
@@ -861,16 +606,10 @@ Builder check: no function or view lists `list_items` columns explicitly (M1 fou
 10. `the extras probe is one primary-key lookup that finds nothing; without the migration it's 42703` (plan check as `bills-rls.test.mjs:302`)
 11. `the unfiltered claims pull returns marks and unclaims to members only`
 
-`list-item-link-price.test.mjs` (new):
-1. `the four link price columns are all or none, bounded, and need nothing else`
-2. `owners and editors write the baseline, viewers can't; an older app's full row without the columns keeps it`
-3. `clearing a link leaves the baseline, which the apps ignore by its key` (documents the no-CHECK decision)
-
-Updates: the rollout-order test needs both ROLLOUT entries; `full-schema.test.mjs` replays both migrations.
+Updates: the rollout-order test needs the ROLLOUT entry; `full-schema.test.mjs` replays the migration.
 **Mutation targets** (each must fail a test above): drop `deleted_at IS NULL` from the index (3); drop `list_id`
 from it (3); drop the pin trigger (2); drop the `parts > 0` normalisation (4, 8); drop the CHECK (4); let managers
-mark members (5); rename the trigger to sort before the guard (6); drop `OR NOT OLD.had_none` (8); widen
-`link_price_range` to 0 (1); drop the key format (1); drop `link_price_whole` (1).
+mark members (5); rename the trigger to sort before the guard (6); drop `OR NOT OLD.had_none` (8).
 
 ### 5.2 iOS (Swift Testing, `@MainActor @Suite`)
 
@@ -892,71 +631,53 @@ mark members (5); rename the trigger to sort before the guard (6); drop `OR NOT 
   `aSecondSplitIsRefusedAsAlreadySplitAndDropsItsOps`, `hadNoneGoesOutAsAClaimWithTheMark`,
   `aPlainUnclaimStillSendsOnlyParts`, `pullsKeepMarksAndSnapshotsReadThem`, `aClaimOverAMarkShowsTheClaim`,
   `managersCantMarkMembers`, `extrasWaitForTheProbe`, `signOutForgetsTheExtrasProbe`.
-- `ClearlistTests/LinkPriceTests.swift` (new): `baselineKeyIsTheLinksHashPrefix`, `priceComparisonVectors`,
-  `aStaleBaselineForAnotherLinkIsIgnored`, `checkBypassesFreshnessButNotTheRateLimit`, `checksCoolDownPerLink`,
-  `aCheckJoinsALoadInFlight`, `addingALinkSavesItsFirstPrice`, `aLatePreviewSavesThePriceForTheSameLinkOnly`,
-  `changingOrRemovingTheLinkClearsTheBaseline`, `viewersCheckButNeverSave`, `passiveViewsNeverWriteABaseline`.
-- Sync (`SharedListItemMergeTests` or the suite that holds `SyncedItemFields` tests): `linkPriceMergesAsOneGroup`,
-  `linkPriceGoesInFullRowsOnlyOnceSet`, `soleWriterRowsSendLinkPriceNulls`, `remoteRowsBringTheBaseline`,
-  `journalsWithoutLinkPriceDecode`.
 - UI (`ClearlistUITests/BillUITests.swift`, signed out, personal bill): `testHadNoneLeavesYouOutOfSplitTheRest`:
   manual bill, lines "Wine" 30.00 and "Pasta" 12.00, guest Sam; `bill-claiming-for-Sam`, tap `bill-had-none-Wine`;
   `bill-menu` ▸ `bill-split-rest` ▸ `Split Evenly`; `bill-claiming-for-You`; assert `bill-your-total` reads
   "Your total £36.00" (you get all the wine and half the pasta), and `bill-progress` reads "£42.00 of £42.00 claimed".
-  The gate's UI tests go up by 1. M9.9 and M9.11 need a server, so their flows are unit-tested.
+  The gate's UI tests go up by 1. M9.9 needs a server, so their flows are unit-tested.
 
 Mutation targets (each must fail a test): `splitTheRestEvenly` ignoring marks; a mark not voided by a claim; the
 banner ignoring marks; `had_none` sent on plain unclaims; the pull keeping `parts=gt.0`; a marked row with parts read
 as a mark; adder before assignee; guests deduped case-sensitively; the cutoff a day late or early; negative lines
-kept as lines; the tax tolerance 0 or 2; the key cut to 15 or 17; a stale key accepted; a check honouring
-freshness; no cooldown; a viewer's check writing; the link change not clearing the baseline; the group merged per
-field.
+kept as lines; the tax tolerance 0 or 2.
 
 ### 5.3 Android (names follow iOS)
 
-- `core/features-logic`: `GrocerySplitTest`, `BillMathTest` additions, `LinkPriceCheckTest` (each iOS name; the cutoff
-  and SHA-256 pinned on ART through `:compat:device`).
-- `core/database`: `ClearlistMigrationsTest`: `a version n database migrates with had none false on every claim`,
-  `a version n database migrates with no link price on any item`; `BillDaoTest`: `had none marks round trip`.
-- `core/data`: `SharedBillsTest` (the SharedBillsTests names), `LinkPreviewsTest` (the check names), `RoomBillStoreTest`
+- `core/features-logic`: `GrocerySplitTest`, `BillMathTest` additions (each iOS name; the cutoff
+  pinned on ART through `:compat:device`).
+- `core/database`: `ClearlistMigrationsTest`: `a version n database migrates with had none false on every claim`; `BillDaoTest`: `had none marks round trip`.
+- `core/data`: `SharedBillsTest` (the SharedBillsTests names), `RoomBillStoreTest`
   (`personal bills keep had none marks`).
-- `core/sync`: `SyncedItemFieldsTest` (the five sync names).
 - `core/network`: `BillRowsTest` (`a mark's body has had none; a claim's doesn't`), `SupabaseRestTest`
   (`item adders are asked fifty at a time`).
 - `feature/bills`: `BillClaimViewModelTest` (marking, the menu's visibility, Split the Rest's message),
   `BillEditorViewModelTest` (grocery assignment), `BillSourcesTest` additions (§1.8, §2.6 strings and identifiers
   against `ViewsBillClaimView.swift`, `ViewsComponentsBillLineRow.swift`, `ViewsBillEditorView.swift`,
   `ViewsGrocerySplitSheet.swift`).
-- `feature/receipts`, `feature/analytics`, `feature/itemdetail`: the sources tests for their new strings and ids
-  (`LinkSourcesTest` gains §3.6).
+- `feature/receipts`, `feature/analytics`: the sources tests for their new strings and ids.
 - `:app`: `BillVectorsSourcesTest` (the JSON still equals iOS's), `StringResourcesTest`.
-- Screenshots (Roborazzi, new and deliberate): the claim screen with marks; the grocery review's Who Had What; the
-  Link section with a lower and a first-price result; the last at font scale 2.0 and RTL.
+- Screenshots (Roborazzi, new and deliberate): the claim screen with marks; the grocery review's Who Had What.
 
 ---
 
 ## 6. Docs to update
 
-- **`android/docs/API_CONTRACT.md`:** §2.2 (the four `link_price_*` columns, `:293` neighbourhood); §2.11 Bills
+- **`android/docs/API_CONTRACT.md`:** §2.11 Bills
   (`bills.receipt_id`, the index, `bill_claims.had_none`, both triggers); §5.20 (the mark body, the unfiltered
   claims pull, the extras probe, `itemAdders`); §7 (none); §10 invariants: a claim always wins over a mark; a mark
-  op carries `had_none`, a claim op doesn't; `receipt_id` only on a grocery split's insert; the link price group
-  travels whole and is ignored unless its key matches `link`.
+  op carries `had_none`, a claim op doesn't; `receipt_id` only on a grocery split's insert.
 - **`android/docs/SYNC_SPEC.md` §12:** §12.3 the extras probe; §12.4 the unfiltered claims pull; §12.5 the mark op,
-  the `alreadySplit` refusal; §12.1 marks in snapshots. §4 (item merge): the link price group. Then
+  the `alreadySplit` refusal; §12.1 marks in snapshots. Then
   `python3 tools/test_port_map.py`.
-- **`supabase/ROLLOUT.md`:** both migrations in step A, with: "adds `bills.receipt_id`, `bill_claims.had_none` and
+- **`supabase/ROLLOUT.md`:** the migration in step A, with: "adds `bills.receipt_id`, `bill_claims.had_none` and
   two triggers; older apps never read them; new apps hide grocery splits and 'I didn't have any' until the probe
-  finds the column" and "adds four `list_items` columns; required before any build of this release ships (sole-writer
-  rows send them)". Smoke checks: a second split of one receipt gives 409; a viewer can't write `link_price_minor`.
-- **`supabase/BACKEND_REVIEW.md`:** "12 November: bill extras and link prices (local only)": the trigger order as
-  the information-leak guard, "a claim wins" with older clients, the 23505 path, the no-CHECK decision on link
-  prices, and the deferred tracking note (§3.9).
+  finds the column". Smoke check: a second split of one receipt gives 409.
+- **`supabase/BACKEND_REVIEW.md`:** "12 November: bill extras (local only)": the trigger order as
+  the information-leak guard, "a claim wins" with older clients, and the 23505 path.
 - **`android/docs/IOS_FEATURE_INVENTORY.md`** §6 identifiers; **`android/STATUS.md`** log lines;
   **`docs/IOS_RECOMMENDED_CHANGES.md`** for anything the ports find.
-- **`web/src/pages/Legal.tsx`** (draft, owner reviews): "When you tap Check Price Now, our server fetches the item's
-  page once to read its price, as it does for previews; we keep the price the link had when it was added, with the
-  item. Nothing checks prices in the background." Grocery splits add no new data category (they are bills, already
+- **`web/src/pages/Legal.tsx`:** no change; grocery splits add no new data category (they are bills, already
   covered).
 - **`android/docs/PLAY_DATA_SAFETY.md`:** no new data type; note that receipt ids (random identifiers) go with
   shared bills.
@@ -964,14 +685,11 @@ field.
 
 ## 7. Owner steps
 
-1. Deploy `20261107200000_bill_extras.sql` and `20261107200100_item_link_price.sql` before any build of this release
+1. Deploy `20261107200000_bill_extras.sql` before any build of this release
    (no Edge function changes).
-2. Deploy the CloudKit schema: `CD_hadNone` on `CD_BillClaim`; `CD_linkPriceMinor`, `CD_linkPriceCurrency`,
-   `CD_linkPriceAt`, `CD_linkPriceKey` on `CD_ListItem`.
-3. Review the privacy-policy sentence (§6).
-4. Before anything scheduled for prices: the legal sign-off in §3.9.
-5. On a real device: a grocery split from a shared list on both platforms; "None" on both; a price check on a
-   retailer page that publishes JSON-LD offers.
+2. Deploy the CloudKit schema: `CD_hadNone` on `CD_BillClaim`.
+3. Nothing else is owed by the owner for this design.
+4. On a real device: a grocery split from a shared list on both platforms; "None" on both.
 
 ## 8. Interface with M8 (being designed in parallel; not redesigned here)
 
@@ -1008,12 +726,6 @@ field.
 | H5 | One-tap `None` capsule on the row, plus menu and VoiceOver actions; shown only where it changes something | menu only | The plan's "one tap"; hidden on lines already claimed or fully taken, to keep rows quiet |
 | H6 | Marking counts as having looked for the pick banner | banner until every line is answered | Keeps M7's first-contact meaning; Dismiss still exists |
 | H7 | One extras probe (`bills?select=receipt_id`) gates M9.9 and M9.10 UI | per-feature probes | One migration, one probe; old servers degrade quietly |
-| P1 | The starting price is four synced item columns with a link-hash key | the device cache; a device-only file | "Since it was added" must read the same for every member and device; the cache is purgeable |
-| P2 | No trigger or CHECK ties the baseline to `link`; the key marks it stale | a clearing trigger; a CHECK | A CHECK would refuse an older app clearing a link; the key needs no server logic |
-| P3 | Written on add (add bar, Link section) and on a first explicit check; never on a passive view; never by viewers | write on every preview load | No writes from merely opening an item; viewers can't write items |
-| P4 | Check Price Now bypasses the 7-day freshness and per-link backoffs, not the account 429; 60 s per-link cooldown; no server change | a new `nocache` flag; a separate quota | The server has no cache; the existing 60/h, 300/day quota already bounds load |
-| P5 | Another currency is shown, never compared, and the baseline is kept | converting with M8's FX | A geo-switched page isn't a price change; conversion would invent one |
-| P6 | Scheduled tracking and alerts are a design note only | building them behind a flag | Plan §9; the legal questions in §3.9 |
 
 ## 10. Tasks (dependency order; ∥ = can run in parallel; files each touches)
 
@@ -1022,23 +734,23 @@ Plan §4 models: maths, SQL and RLS `opus`; sync engines `opus`; Edge, iOS and A
 
 | # | Task | Model | After | ∥ with | Files |
 |---|---|---|---|---|---|
-| 1 | Backend: `20261107200000_bill_extras.sql`, `bill-extras.test.mjs`, ROLLOUT entry; run the mutation list | opus | — | 2, 7 | `supabase/migrations/20261107200000_bill_extras.sql`, `supabase/tests/bill-extras.test.mjs`, `supabase/ROLLOUT.md` |
-| 2 | iOS maths and values: `LinePerson`, `Input.hadNone`, `countedHadNone`, `splitTheRestEvenly`, `BillSnapshot.hadNone/receiptID`, `BillDraft.receiptID`, `Line.claimants` + `bounded()`; vectors V16–V19 into `BillVectors.json`; `BillMathTests` | opus | — | 1, 7 | `UtilitiesBillMath.swift`, `ClearlistTests/BillVectors.json`, `ClearlistTests/BillMathTests.swift` |
-| 3 | iOS `GrocerySplit` core (§1.3–1.4) and `GrocerySplitTests` | opus | 2 | 1, 7, 8 | `UtilitiesGrocerySplit.swift` (new), `ClearlistTests/GrocerySplitTests.swift` (new) |
-| 4 | iOS bill stores and sync: `setHadNone`, `BillRules.canMarkHadNone`, `alreadySplit`, pre-filled claims in `create` (both stores), SwiftData `BillClaim.hadNone`, mark op, unfiltered pull, snapshots and optimistic apply, extras probe, `23505` mapping, `itemAdders` | opus | 2 | 3, 8 | `ServicesBillStore.swift`, `ServicesSharedBills.swift`, `ModelsBill.swift`, `ServicesSupabaseManager.swift`, `ClearlistTests/SharedBillsTests.swift`, `ClearlistTests/BillModelTests.swift` |
+| 1 | Backend: `20261107200000_bill_extras.sql`, `bill-extras.test.mjs`, ROLLOUT entry; run the mutation list | opus | — | 2 | `supabase/migrations/20261107200000_bill_extras.sql`, `supabase/tests/bill-extras.test.mjs`, `supabase/ROLLOUT.md` |
+| 2 | iOS maths and values: `LinePerson`, `Input.hadNone`, `countedHadNone`, `splitTheRestEvenly`, `BillSnapshot.hadNone/receiptID`, `BillDraft.receiptID`, `Line.claimants` + `bounded()`; vectors V16–V19 into `BillVectors.json`; `BillMathTests` | opus | — | 1 | `UtilitiesBillMath.swift`, `ClearlistTests/BillVectors.json`, `ClearlistTests/BillMathTests.swift` |
+| 3 | iOS `GrocerySplit` core (§1.3–1.4) and `GrocerySplitTests` | opus | 2 | 1 | `UtilitiesGrocerySplit.swift` (new), `ClearlistTests/GrocerySplitTests.swift` (new) |
+| 4 | iOS bill stores and sync: `setHadNone`, `BillRules.canMarkHadNone`, `alreadySplit`, pre-filled claims in `create` (both stores), SwiftData `BillClaim.hadNone`, mark op, unfiltered pull, snapshots and optimistic apply, extras probe, `23505` mapping, `itemAdders` | opus | 2 | 3 | `ServicesBillStore.swift`, `ServicesSharedBills.swift`, `ModelsBill.swift`, `ServicesSupabaseManager.swift`, `ClearlistTests/SharedBillsTests.swift`, `ClearlistTests/BillModelTests.swift` |
 | 5 | iOS M9.10 UI: row caption, `None` capsule, menu, VoiceOver, Split the Rest message and visibility, Share Among caption, banner rule; presentation tests; the UI test | sonnet | 4 | 6 (different files) | `ViewsComponentsBillLineRow.swift`, `ViewsBillClaimView.swift`, `ViewsBillShareAmongSheet.swift`, `UtilitiesBillText.swift`, `ClearlistTests/BillPresentationTests.swift`, `ClearlistUITests/BillUITests.swift` |
 | 6 | iOS M9.9 UI: offer sequence, already-split alert, Receipt details entry and `Split With`, `ViewsGrocerySplitSheet`, editor `Who Had What`, form assignment; form tests | sonnet | 3, 4 | 5 | `ViewsReceiptReviewView.swift`, `ViewsReceiptDetailView.swift`, `ViewsGrocerySplitSheet.swift` (new), `ViewsBillEditorView.swift`, `UtilitiesBillEditorForm.swift`, `ClearlistTests/BillEditorFormTests.swift` |
-| 7 | Backend: `20261107200100_item_link_price.sql`, `list-item-link-price.test.mjs`, ROLLOUT entry | opus | — | 1, 2, 3 | `supabase/migrations/20261107200100_item_link_price.sql`, `supabase/tests/list-item-link-price.test.mjs`, `supabase/ROLLOUT.md` (after 1, or merge the two entries) |
-| 8 | iOS link price model and sync: `LinkPriceBaseline`, `ListItem` fields, copies, `SyncedItemFields` group, `RemoteListItem`, `ServerBounds`; sync tests | opus | 7 (semantics only) | 3, 4 | `UtilitiesLinkPrice.swift` (new), `ModelsListItem.swift`, `ModelsList.swift`, `ServicesSharedListItemMerge.swift`, `ServicesSupabaseManager.swift`, the merge test suite |
-| 9 | iOS Check Price Now: `LinkPreviews.check`, `fetchedAt`, `LinkPriceCheck.compare`, Link section price block, add-bar baseline; `LinkPriceTests` | sonnet | 8 | 5, 6 | `ServicesLinkPreviewService.swift`, `UtilitiesLinkPrice.swift`, `ViewsItemLinkSection.swift`, `ViewsItemDetailSheet.swift`, `ViewsListDetailView.swift`, `ClearlistTests/LinkPriceTests.swift` (new) |
-| 10 | iOS gate, then `opus` review of 1–9 (wire rules, RLS, maths, tests that would pass on broken code); fixes | opus | 1–9 | — | as found |
+| 7 | Dropped by the owner on 13 November (price check on links). | — | — | — | — |
+| 8 | Dropped by the owner on 13 November (price check on links). | — | — | — | — |
+| 9 | Dropped by the owner on 13 November (price check on links). | — | — | — | — |
+| 10 | iOS gate, then `opus` review of 1–6 (wire rules, RLS, maths, tests that would pass on broken code); fixes | opus | 1–6 | — | as found |
 | 11 | Android maths and `GrocerySplit` port; `BillVectors.kt`; tests | sonnet | 2, 3 | 12 | `core/features-logic/…/BillMath.kt`, `Bills.kt`, `BillVectors.kt` and their tests; `core/data/…/GrocerySplit.kt` (new) and `GrocerySplitTest` |
-| 12 | Android `LinkPriceBaseline`, `LinkPriceCheck`, `ListItem`, `ListItemEntity`, Room migration (M9.11), `SyncedItemFields` group | sonnet (opus review in 15) | 8 | 11 | `core/model/…/LinkPriceBaseline.kt` (new), `ListItem.kt`, `core/features-logic/…/LinkPriceCheck.kt` (new), `core/database/…/ListEntities.kt`, `ClearlistMigrations.kt`, `ClearlistDatabase.kt`, schema JSON, `core/sync/…/SyncedItemFields.kt`, `core/network` remote rows |
+| 12 | Dropped by the owner on 13 November (price check on links). | — | — | — | — |
 | 13 | Android bills data: `BillClaimEntity.hadNone` + Room migration (M9.10), `RoomBillStore`, `BillStore.setHadNone`, `SharedBills` (mark op, pull, snapshots, probe, `23505`), `SupabaseRest.itemAdders` | sonnet (opus review in 15) | 4, 11 | 12 (different files; Room migrations are re-sequenced by whichever lands second) | `core/database/…/BillEntities.kt`, `RoomBillStore.kt`, `ClearlistMigrations.kt`, `core/data/…/BillStore.kt`, `SharedBills.kt`, `core/network/…/SupabaseRest.kt` |
-| 14 | Android UI: `feature/bills` (row, menu, Split the Rest, Share Among, Who Had What, split route), `feature/receipts` and `feature/analytics` (offer, already split, detail entry, `onSplit`), `feature/listdetail` (banner), `feature/itemdetail` (price block), shell wiring, strings, sources tests, screenshots | sonnet | 5, 6, 9, 11–13 | — | the modules named |
+| 14 | Android UI: `feature/bills` (row, menu, Split the Rest, Share Among, Who Had What, split route), `feature/receipts` and `feature/analytics` (offer, already split, detail entry, `onSplit`), `feature/listdetail` (banner), shell wiring, strings, sources tests, screenshots | sonnet | 5, 6, 11, 13 | — | the modules named |
 | 15 | Android gate, then `opus` review of 11–14 (parity, wire rules, Room); fixes | opus | 14 | 16 | as found |
-| 16 | Docs (§6): API_CONTRACT, SYNC_SPEC + port map, ROLLOUT text, BACKEND_REVIEW, IOS_FEATURE_INVENTORY, STATUS, Legal draft, PLAY_DATA_SAFETY, report | haiku | 10 (iOS facts), 15 (Android facts) | 15 (draft early, finish after) | `android/docs/API_CONTRACT.md`, `android/docs/SYNC_SPEC.md`, `android/docs/TEST_PORT_MAP.md`, `supabase/ROLLOUT.md`, `supabase/BACKEND_REVIEW.md`, `android/docs/IOS_FEATURE_INVENTORY.md`, `android/STATUS.md`, `web/src/pages/Legal.tsx`, `android/docs/PLAY_DATA_SAFETY.md`, `docs/plans/2026-11-overnight-report.md` |
+| 16 | Docs (§6): API_CONTRACT, SYNC_SPEC + port map, ROLLOUT text, BACKEND_REVIEW, IOS_FEATURE_INVENTORY, STATUS, PLAY_DATA_SAFETY, report | haiku | 10 (iOS facts), 15 (Android facts) | 15 (draft early, finish after) | `android/docs/API_CONTRACT.md`, `android/docs/SYNC_SPEC.md`, `android/docs/TEST_PORT_MAP.md`, `supabase/ROLLOUT.md`, `supabase/BACKEND_REVIEW.md`, `android/docs/IOS_FEATURE_INVENTORY.md`, `android/STATUS.md`, `android/docs/PLAY_DATA_SAFETY.md`, `docs/plans/2026-11-overnight-report.md` |
 
 If time runs short, the plan's order holds: 9 (tasks 1–6, 11, 13–14), then 10 (it shares tasks 1, 2, 4, 5, 13, 14),
-then 11 (tasks 7–9, 12, 14). Migration 1 carries both 9 and 10; if 10 is dropped, its column stays unused and
+(Extra 11 was dropped; tasks 7–9 and 12 are void.) Migration 1 carries both 9 and 10; if 10 is dropped, its column stays unused and
 harmless.

@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.isHasBillsRefusal
 import com.mwbm.clearlist.core.network.isTreeRefusal
 import com.mwbm.clearlist.core.sync.CoalescedWrite
 import com.mwbm.clearlist.core.sync.CoalescingRunner
@@ -50,9 +51,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -811,7 +814,8 @@ public class SharedListSyncEngine(
     /**
      * Moves a leaf stop out of a shared trip (owner, online only: §4.7; ServicesSharedListSyncEngine.swift:914-940). The
      * server's row goes to the top level (members lose the stop at their next pull), then this copy becomes a personal
-     * top-level list with new ids. Throws, changing nothing, when offline, refused or not allowed. Returns the new id.
+     * top-level list with new ids. Throws, changing nothing, when offline, refused or not allowed: a stop that holds bills
+     * stays in its trip ([SharedListError.StopHasBills]; seams review S3). Returns the new id.
      */
     public suspend fun moveStopOutOfSharedTrip(stopId: UUID): UUID =
         withLease {
@@ -825,18 +829,27 @@ public class SharedListSyncEngine(
             ) {
                 throw SharedListError.NotConfigured()
             }
+            // At once when this device already holds some of its bills (ServicesSharedListSyncEngine.swift
+            // `moveStopOutOfSharedTrip`).
+            if (bills?.billsNow(stopId)?.isNotEmpty() == true) throw SharedListError.StopHasBills()
             val layout = ServerBounds.layout(stop.layout)
-            backend.patchListMetadataRow(
-                stopId,
-                JsonObject(
-                    mapOf(
-                        "layout" to (layout?.let(::JsonPrimitive) ?: JsonNull),
-                        "parent_list_id" to JsonNull,
-                        "root_list_id" to JsonNull,
-                        "sort_order_in_parent" to JsonNull,
+            try {
+                backend.patchListMetadataRow(
+                    stopId,
+                    JsonObject(
+                        mapOf(
+                            "layout" to (layout?.let(::JsonPrimitive) ?: JsonNull),
+                            "parent_list_id" to JsonNull,
+                            "root_list_id" to JsonNull,
+                            "sort_order_in_parent" to JsonNull,
+                        ),
                     ),
-                ),
-            )
+                )
+            } catch (e: SupabaseError.TreeRefused) {
+                // Its bills would go with it to people who aren't on the trip (migration 20261107160100): it stays.
+                if (e.isHasBillsRefusal) throw SharedListError.StopHasBills()
+                throw e
+            }
             val current = requireList(stopId)
             forgetList(stopId)
             treeOf.remove(stopId)
@@ -1347,9 +1360,8 @@ public class SharedListSyncEngine(
             val tree = unitLists(root)
             backend.leaveSharedList(root.id, cachedDisplayName)
             requireList(root.id)
-            // Their bills are other people's financial details: off the list, they go (M7 review N8;
+            // Their bills go with them ([forgetList]): other people's financial details (M7 review N8;
             // ServicesSharedListSyncEngine.swift:706-707).
-            bills?.forget(tree.map { it.id } + listId)
             for (member in tree.reversed()) {
                 forgetList(member.id)
                 treeOf.remove(member.id)
@@ -1474,16 +1486,31 @@ public class SharedListSyncEngine(
     /**
      * Mute or Unmute Alerts for this account on a shared list (iOS `ListDetailView.setAlertsMuted`): asks the server,
      * then reads the members again, whose own row then says so ([members]). Throws when the server couldn't be asked;
-     * a member list that can't be read again is left to the next refresh, as iOS's `try?` leaves it.
+     * a member list that can't be read again is left to the next refresh, as iOS's `try?` leaves it. A trip's mutes are
+     * its root's (the server reads them there only), so a stop sends its trip's root id ([memberListId]; seams review S2;
+     * ServicesSharedListSyncEngine.swift `setAlertsMuted(_:listID:)`).
      */
     public suspend fun setAlertsMuted(
         listId: UUID,
         muted: Boolean,
     ): Unit =
         withLease {
-            backend.setListMuted(listId, muted)
-            refreshMembersQuietly(listId)
+            val rootId = memberListId(listId)
+            backend.setListMuted(rootId, muted)
+            refreshMembersQuietly(rootId)
         }
+
+    /**
+     * The list whose memberships [listId]'s are: a synced stop's are its trip's root's (memberships exist only on the root),
+     * anything else's its own. Read [members] with it, for a screen that holds only a list id (iOS `memberListID(of:)`).
+     */
+    public fun memberListId(listId: UUID): UUID = treeOf[listId] ?: listId
+
+    /**
+     * [listId]'s members, now and after every change: a stop's are its trip's, so a stop's bill names and offers its trip's
+     * people (seams review S1; iOS `members(of:)`).
+     */
+    public fun membersOf(listId: UUID): Flow<List<ListShareMember>> = members.map { it[memberListId(listId)].orEmpty() }
 
     /**
      * Who's coming to the list's event (iOS `fetchRSVPs`): each member's reply by lowercase user id. Throws when it
@@ -2333,18 +2360,21 @@ public class SharedListSyncEngine(
             val root = store.list(listId, accountScope)
             if (root == null) {
                 forgetList(listId)
-                bills?.forget(listOf(listId))
                 return@rowsTurn
             }
             val tree = unitLists(root)
-            for (list in tree) forgetList(list.id)
-            // Their bills are other people's financial details: off the list, they go (M7 review N8;
+            // Their bills go with them ([forgetList]): other people's financial details (M7 review N8;
             // ServicesSharedListSyncEngine.swift:1570-1580).
-            bills?.forget(tree.map { it.id } + listId)
+            for (list in tree) forgetList(list.id)
             store.saveLists(TripTreeSync.revoke(tree.mapNotNull { store.list(it.id, accountScope) }))
         }
 
-    /** Stops syncing a list entirely and drops every piece of its sync state. */
+    /**
+     * Stops syncing a list entirely and drops every piece of its sync state. Every caller abandons the id for good (leave,
+     * revocation, Stop Sharing, a stop deleted, moved out, detached or re-identified, the tree plan's remove), so its bills go
+     * too, from memory, the cache and the outbox: they're other people's financial details, and nothing would ever pull or
+     * show them again (M7 review N8; seams review S4).
+     */
     internal suspend fun forgetList(listId: UUID) {
         subscriberCounts.forget(listId)
         closeChannel(listId)
@@ -2354,6 +2384,7 @@ public class SharedListSyncEngine(
         resetSyncState(listId)
         pullCursor.forget(listId)
         pendingTreeUploads -= Ids.wire(listId)
+        bills?.forget(listOf(listId))
     }
 
     // Offline queues
@@ -2718,6 +2749,18 @@ public class SharedListSyncEngine(
     internal val metadataJournal: ListMetadataJournal get() = listMetadataJournal
 
     public companion object {
+        /**
+         * Whether [me] (a user id, any case) muted the list whose [members] these are: their own row says so (iOS
+         * `alertsMuted(listID:)`). Read a stop's through its root ([memberListId]).
+         */
+        public fun isMuted(
+            members: List<ListShareMember>,
+            me: String?,
+        ): Boolean {
+            val mine = me?.lowercase() ?: return false
+            return members.any { it.userId.lowercase() == mine && it.alertsMuted == true }
+        }
+
         /**
          * The alerts an edit raises: a tick ("collected", never for a trip's plans: M5 §4.6), an item given to someone else,
          * or a note on their item (iOS `alerts(in:fields:baseline:me:)`, ServicesSharedListSyncEngine.swift:855-867).

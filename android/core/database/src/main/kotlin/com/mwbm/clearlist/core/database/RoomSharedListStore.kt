@@ -23,6 +23,21 @@ public class RoomSharedListStore(
 ) : SharedListStore {
     private val lists = db.clearListDao()
     private val items = db.listItemDao()
+    private val bills = db.billDao()
+
+    /**
+     * A list's personal bills and settlements follow it to its new id, in the same transaction: `bills.listId` has no
+     * foreign key, so nothing else would, and its "Bills (n)" would lose them to Receipts ▸ Bills (seams review S5; iOS
+     * re-points `Bill.listID` in `TripTreeEdits.reidentify` and `TripTreeSync.detach`).
+     */
+    private suspend fun rekeyBills(
+        old: UUID,
+        new: UUID,
+    ) {
+        if (old == new) return
+        bills.rekeyBills(old, new)
+        bills.rekeySettlements(old, new)
+    }
 
     /** The row [scope] means by [listId], or null when it can see none (iOS `fetchList`, `isVisible(in:)`). */
     private suspend fun row(
@@ -151,6 +166,7 @@ public class RoomSharedListStore(
             for (item in items.items(list.accountScope, listId)) items.rekey(list.accountScope, item.id, UUID.randomUUID())
             lists.rekey(list.accountScope, listId, target.accountScope, target.id)
             lists.upsert(target)
+            rekeyBills(listId, target.id)
         }
     }
 
@@ -197,6 +213,7 @@ public class RoomSharedListStore(
                 }
                 this@RoomSharedListStore.lists.rekey(list.accountScope, old, target.accountScope, target.id)
                 this@RoomSharedListStore.lists.upsert(target)
+                rekeyBills(old, target.id)
             }
         }
     }

@@ -22,6 +22,14 @@ public sealed class SharedListError(
     public class StopSharingFailed :
         SharedListError("Couldn't stop sharing, so the list is still shared. Check your connection and try again.")
 
+    /**
+     * A stop that holds bills stays in its trip (HTTP 400 `23514 clearlist_tree:`, hint `has_bills`; migration 20261107160100,
+     * seams review S3): its bills, claims and settlements belong to the trip's people. Move Out of Trip changed nothing. The
+     * trip's screen says so through `trip_move_out_has_bills` (iOS `SharedListError.stopHasBills`,
+     * ServicesSharedListSyncEngine.swift:65-66).
+     */
+    public class StopHasBills : SharedListError("This stop has bills, so it can't move out of the trip.")
+
     public companion object {
         /**
          * How a sharing step's failure reads (iOS `error.localizedDescription`): a request that got no reply in

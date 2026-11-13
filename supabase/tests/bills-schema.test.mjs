@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseDb, patch } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import { BILLS } from "./bills-fixture.mjs";
+
+// The schema just before this file: later files (20261107160100) replace its functions.
+const BEFORE_BILLS = pendingPatches.filter(p => p.version >= BILLS).map(p => p.version);
 
 // What 20261107160000_bills adds to the schema, and nothing else: its five
 // tables with their indexes, constraints, triggers, policies, grants and
@@ -38,7 +41,7 @@ async function catalog(db) {
 }
 
 test("the file adds only its five tables, their functions, triggers, policies and grants, and widens the notification kinds", async () => {
-  const { db } = await baseDb({ skip: [BILLS] });
+  const { db } = await baseDb({ skip: BEFORE_BILLS });
   try {
     // Postgres's own name for 20261018120000's inline CHECK, which the file drops by name.
     assert.deepEqual((await db.query(`SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
@@ -102,7 +105,7 @@ test("the file adds only its five tables, their functions, triggers, policies an
 });
 
 test("realtime publishes the five tables, every column, when the publication exists", async () => {
-  const { db } = await baseDb({ skip: [BILLS] });
+  const { db } = await baseDb({ skip: BEFORE_BILLS });
   try {
     // As production has it (20260611111837_cooperative_lists_hardening.sql:437-451): the four tables, no column list.
     await db.exec("CREATE PUBLICATION supabase_realtime FOR TABLE public.list_items, public.grocery_lists, public.list_activity, public.list_shares");
