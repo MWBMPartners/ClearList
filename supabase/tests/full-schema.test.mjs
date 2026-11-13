@@ -708,7 +708,7 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     // Balances (20261107170000), as the apps write them: a quick expense (one line, closed), a converted settle-up (one
     // row per currency, one group) undone and restored by its recipient, a recurring template and the bill an editor's
     // app asks the server for, payment handles and the RPC that reads them, and fx's limit.
-    const expense = id(56), taxi = id(57), editorShare = id(58), viewerShare = id(59), template = id(64);
+    const expense = id(66), taxi = id(67), editorShare = id(68), viewerShare = id(69), template = id(64);
     await asUser(editor);
     await db.query("INSERT INTO bills(id,list_id,source,mode,currency,status,merchant) VALUES ($1,$2,'expense','one_paid','GBP','open','Taxi') ON CONFLICT (id) DO NOTHING", [expense, list]);
     await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$3,$4,0),($2,$3,$5,1) ON CONFLICT (id) DO NOTHING", [editorShare, viewerShare, expense, editor, viewer]);
