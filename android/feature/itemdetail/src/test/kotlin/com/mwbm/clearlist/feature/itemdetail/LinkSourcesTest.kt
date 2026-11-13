@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -116,6 +117,7 @@ class LinkSourcesTest {
         for (line in listOf("frame(height: 160)", "cornerRadius: 12", ".lineLimit(3)")) {
             assertTrue("`$line` isn't in LinkPreviewCard", line in card)
         }
+        assertFalse("the iOS preview card shows no price", "price" in card.lowercase())
         val linkSection = sectionSwift.substringBefore("struct LinkPreviewCard")
         for (line in listOf("frame(width: 20, height: 20)", "cornerRadius: 4", "Text(\"Link\")")) {
             assertTrue("`$line` isn't in ItemLinkSection", line in linkSection)
@@ -129,6 +131,10 @@ class LinkSourcesTest {
         for (line in listOf("height(160.dp)", "RoundedCornerShape(12.dp)", "maxLines = 3")) {
             assertTrue("`$line` isn't in the preview card", line in androidCard)
         }
+        assertFalse(
+            "the Android preview card shows no price",
+            "price" in androidCard.substringBefore("private fun LinkPictureView").lowercase(),
+        )
         val androidIcon = android.substringAfter("private fun LinkIcon").substringBefore("private fun LinkPreviewCard")
         for (line in listOf("size(20.dp)", "RoundedCornerShape(4.dp)", "rememberLinkIcon(icon?.base64, 20)")) {
             assertTrue("`$line` isn't in the link icon", line in androidIcon)
