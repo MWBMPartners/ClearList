@@ -72,7 +72,7 @@
     <string name="stop_ideas">Ideas</string>
     <string name="stop_ideas_empty">Ideas without a day go here. Drag one onto a day to plan it.</string>
     <string name="stop_ideas_label">Ideas, %1$d</string>
-    <!-- The ideas board's votes (M9c §A6): ViewsStopAgendaView.swift:304, :317. -->
+    <!-- The ideas board's votes (M9c §A6): ViewsStopAgendaView.swift:299, :312. -->
     <string name="stop_ideas_by_votes">Most votes first</string>
     <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>

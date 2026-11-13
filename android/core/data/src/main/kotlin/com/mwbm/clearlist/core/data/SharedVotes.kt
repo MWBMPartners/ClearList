@@ -348,8 +348,9 @@ public class SharedVotes(
      * This account's vote on a plan of [listId]: true to vote, false to take it back (iOS `setVote`, :218-234). Shows at once and
      * is sent once the plan is on the server. A waiting vote for the plan takes the new value in its place; a vote back to what
      * the server holds (a tap and its undo) is dropped, unless one for the plan is in flight. The op in flight is never changed:
-     * a tap while it's out waits behind it and goes next. Nothing happens when this account isn't a member, is signed out, or the
-     * server lacks votes.
+     * a tap while it's out waits behind it and goes next, unless it's the value in flight (a double tap faster than the screen
+     * recomposes, or a tap back and forth meanwhile), which has nothing to add. Nothing happens when this account isn't a member,
+     * is signed out, or the server lacks votes.
      */
     public suspend fun setVote(
         voted: Boolean,
@@ -362,9 +363,15 @@ public class SharedVotes(
         if (available.value == false) return
         val index = ops.indexOfFirst { it.itemId == itemId && it.id != inFlightOpId }
         if (index >= 0) ops[index] = ops[index].copy(voted = voted) else ops += VoteOp(listId, itemId, voted)
-        val inFlight = ops.any { it.itemId == itemId && it.id == inFlightOpId }
+        val inFlight = ops.firstOrNull { it.itemId == itemId && it.id == inFlightOpId }
         val held = serverRows[listId]?.get("${Ids.wire(itemId)}|$me")?.let { VoteWire.voted(it["voted"]) } ?: false
-        if (!inFlight && voted == held) ops.removeAll { it.itemId == itemId }
+        if (inFlight != null) {
+            // What's in flight is what the server will hold (it stays queued if the send fails): the same value waiting behind it
+            // would only be sent twice (M9c T14; iOS `setVote`).
+            if (voted == inFlight.voted) ops.removeAll { it.itemId == itemId && it.id != inFlight.id }
+        } else if (voted == held) {
+            ops.removeAll { it.itemId == itemId }
+        }
         persistOutbox()
         recompute(listId)
         launch { flush() }

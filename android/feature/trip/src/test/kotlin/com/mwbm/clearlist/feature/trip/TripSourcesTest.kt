@@ -376,7 +376,8 @@ class TripSourcesTest {
             "vote: idea && showsVotes && !item.isCrossedOut ? vote(for: item) : nil",
             "guard !readOnly, let root = TripTree.root(of: node, in: lists), root.isSharedRemotely, !root.isArchived else { return false }",
             "votes.showsVotes(listID: node.id)",
-            "if !readOnly { votes.open(listIDs: [node.id]) }",
+            "if StopAgendaVotes.opens(node: node, lists: lists, readOnly: readOnly) { votes.open(listIDs: [node.id]) }",
+            "!readOnly && TripTree.root(of: node, in: lists)?.isSharedRemotely == true",
             "votes.setVote(!tally.mine, itemID: item.id, listID: listID)",
         )) {
             assertTrue("`$line` isn't in $agenda", line in agendaSwift)

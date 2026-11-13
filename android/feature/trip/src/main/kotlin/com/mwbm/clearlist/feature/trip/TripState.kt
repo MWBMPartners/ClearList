@@ -179,7 +179,7 @@ public data class TripState(
             }
 
     /**
-     * Whether [node]'s Idea cards carry votes (iOS `StopAgendaView.showsVotes`, ViewsStopAgendaView.swift:160-163; M9c §A6): the trip
+     * Whether [node]'s Idea cards carry votes (iOS `StopAgendaVotes.shows`, ViewsStopAgendaView.swift:539-542; M9c §A6): the trip
      * is shared and neither archived nor read-only, this account isn't revoked, and the store says to show them (a member, the
      * server has votes).
      */

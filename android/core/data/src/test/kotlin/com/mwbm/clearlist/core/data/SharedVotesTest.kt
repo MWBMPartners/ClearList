@@ -198,6 +198,60 @@ class SharedVotesTest {
         }
 
     @Test
+    fun `a double tap sends the value once`() =
+        runTest {
+            // Two taps faster than the screen recomposes both send the opposite of what the button showed: the same value twice.
+            val device = VoteDevice(this)
+            try {
+                device.start()
+                val stop = UUID.randomUUID()
+                val plan = UUID.randomUUID()
+                val other = UUID.randomUUID()
+                // While it waits (offline), the second tap takes the first one's place.
+                device.server.offline = true
+                device.votes.setVote(true, plan, stop)
+                device.votes.setVote(true, plan, stop)
+                assertEquals(listOf(true), device.votes.outbox.map { it.voted })
+                assertEquals(VoteTally(1, true), device.tally(plan, stop))
+                device.votes.settle()
+                device.server.offline = false
+                device.server.clearLog()
+                device.votes.flush()
+                device.votes.settle()
+                assertEquals(listOf("${lower(plan)}:true"), votedItems(device.server.votes))
+                assertTrue(device.votes.outbox.isEmpty())
+
+                // While the first is in flight, the second equals what's being sent: nothing waits behind it.
+                val release = CompletableDeferred<Unit>()
+                var holding = false
+                device.server.intercept = { sent ->
+                    if (sent.path == VoteRows.RPC_PATH && !release.isCompleted) {
+                        holding = true
+                        release.await()
+                    }
+                    null
+                }
+                device.server.clearLog()
+                device.votes.setVote(true, other, stop)
+                runCurrent()
+                assertTrue(holding)
+                device.votes.setVote(true, other, stop)
+                assertEquals(listOf(true), device.votes.outbox.map { it.voted }, "Nothing to add to the vote in flight")
+                // A tap back and forth while it's out ends where it started: only the vote in flight.
+                device.votes.setVote(false, other, stop)
+                device.votes.setVote(true, other, stop)
+                assertEquals(listOf(true), device.votes.outbox.map { it.voted })
+                assertEquals(VoteTally(1, true), device.tally(other, stop))
+                release.complete(Unit)
+                device.votes.settle()
+                assertEquals(listOf("${lower(other)}:true"), votedItems(device.server.votes), "Sent once")
+                assertTrue(device.votes.outbox.isEmpty() && device.server.row(other, device.me)?.bool("voted") == true)
+            } finally {
+                device.remove()
+            }
+        }
+
+    @Test
     fun `ops wait for their plan to reach the server`() =
         runTest {
             // The store: an op whose plan isn't on the server is skipped, and the ones after it go.

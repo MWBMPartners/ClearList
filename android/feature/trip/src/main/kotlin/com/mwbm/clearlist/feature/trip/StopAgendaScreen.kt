@@ -194,7 +194,7 @@ internal fun StopAgenda(
     val ideasAtTopNow = ideasAtTop && pinned == null
     var text by remember { mutableStateOf("") }
     LaunchedEffect(node.id, state.wantsWeather(node), state.days(node)) { actions.loadWeather(node.id) }
-    // Votes (iOS `.task(id: node.id) { if !readOnly { votes.open(...) } }`): the cached ones show, then they're pulled.
+    // Votes (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`): the cached ones show, then they're pulled.
     LaunchedEffect(node.id, state.readOnly) { if (!state.readOnly) actions.votesShown(node.id) }
     val select: (String) -> Unit = { day ->
         pinned = day

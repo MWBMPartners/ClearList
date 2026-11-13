@@ -659,8 +659,8 @@ public class TripViewModel
 
         /**
          * A stop's screen appeared: its cached votes show at once, then they're pulled (once, if the trip's channel hasn't) and what
-         * waits is sent (iOS `.task(id: node.id) { if !readOnly { votes.open(listIDs: [node.id]) } }`, ViewsStopAgendaView.swift:190).
-         * Only a shared list has votes, so a personal one isn't asked (iOS asks the store, which has none for it).
+         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:185, :552-554). Only a
+         * shared list has votes, so a personal one isn't asked (iOS checks its trip's root, which a stop's sharing follows).
          */
         public fun votesShown(nodeId: UUID) {
             if (readOnly) return

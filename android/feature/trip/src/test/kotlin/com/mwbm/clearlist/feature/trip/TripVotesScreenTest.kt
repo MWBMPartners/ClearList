@@ -184,6 +184,24 @@ class TripVotesScreenTest {
         assertEquals("3 votes, including yours", value(button))
     }
 
+    /** The thumb carries the count beside it once anyone has voted, and no number before (TalkBack reads the value instead). */
+    @Test
+    fun testTheVoteButtonShowsItsCountOnceAnyoneHasVoted() {
+        val (h, seed) = harness()
+        show(h)
+
+        fun count(name: String): List<String>? =
+            nodeOrNull("plan-vote-${id(seed, name)}")?.config?.getOrNull(SemanticsProperties.Text)?.map { it.text }
+        assertEquals(listOf("2"), count("Camden Market"))
+        assertNull("No votes, no number", count("Thames walk"))
+        compose.onNodeWithTag("plan-vote-${id(seed, "Thames walk")}").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("1"), count("Thames walk"))
+        compose.onNodeWithTag("plan-vote-${id(seed, "Camden Market")}").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("3"), count("Camden Market"))
+    }
+
     /** At the normal size the button sits beside the text, top aligned with the name (not under it). */
     @Test
     fun testVoteButtonAtNormalTextSizeSitsBesideTheText() {
