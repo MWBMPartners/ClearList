@@ -203,11 +203,13 @@ tasks.withType<Test>().configureEach {
             ),
         ).withPropertyName("billVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    // PlanVoteVectorsSourcesTest (M9.4): iOS's idea order vectors and the byte-identical copy PlanVotesTest reads.
+    // PlanVoteVectorsSourcesTest (M9.4): iOS's idea order vectors and the copy :core:features-logic's PlanVotesTest reads.
     inputs
         .files(
             iosSources.file("ClearlistTests/IdeaOrderVectors.json"),
-            rootProject.layout.projectDirectory.file("core/features-logic/src/test/resources/IdeaOrderVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/IdeaOrderVectors.kt",
+            ),
         ).withPropertyName("ideaOrderVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs

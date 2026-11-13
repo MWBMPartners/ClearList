@@ -17,10 +17,7 @@ import kotlin.test.assertEquals
 
 /** Ports of iOS PlanVotesTests (ClearlistTests/PlanVotesTests.swift) over the shared IdeaOrderVectors.json. */
 class PlanVotesTest {
-    private val root: JsonObject by lazy {
-        val stream = checkNotNull(PlanVotesTest::class.java.classLoader.getResourceAsStream("IdeaOrderVectors.json"))
-        Json.parseToJsonElement(stream.use { it.readBytes().decodeToString() }).jsonObject
-    }
+    private val root: JsonObject by lazy { Json.parseToJsonElement(IdeaOrderVectors.JSON).jsonObject }
     private val prefix get() = root.getValue("idPrefix").jsonPrimitive.content
 
     private fun id(short: String) = prefix + "0".repeat(maxOf(0, 12 - short.length)) + short
