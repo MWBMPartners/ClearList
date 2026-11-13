@@ -1285,3 +1285,95 @@ has a test in `trip-bill-seams.test.mjs` that failed without the file.
   - the mute without SECURITY DEFINER;
   - the role VOLATILE;
   - the guard without `search_path`.
+
+## 12 November: bill extras and link prices (local only, not deployed)
+
+Holiday plan M9 items 9-11 (`docs/plans/designs/M9d-grocery-splits-optout-price.md`
+§1.6, §2.2, §3.2-§3.3, §4): `20261107200000_bill_extras` (grocery splits and
+"I didn't have any") and `20261107200100_item_link_price` (Check Price Now's
+starting price), both step A. No Edge function changes.
+
+- **Threat model.** Grocery splits are M7 bills, so M7's model holds; what's
+  new is a receipt id (a random device record id, no receipt content) and a
+  per-line "I had none" flag on a claim row. The risks: someone off the list
+  learning which receipts were split on a list, or anything about a bill, from
+  a refusal; a manager speaking for another member ("Sam had none"); an older
+  app breaking on, or silently clearing, the new state; two devices splitting
+  one receipt twice; for link prices, a viewer or stranger writing a price, and
+  a half-written price (an amount without its currency or key).
+- **Trigger order is the information-leak guard.** `bill_claims_had_none` runs
+  after `bill_claims_guard` because a table's triggers fire in name order
+  (`pg_trigger` checked by `tgname`; "the file adds…" and "mark refusals tell
+  someone off the list nothing" pin it). So a stranger's mark, on a member's
+  place, a guest's, a former member's, or ids that don't exist, gets the
+  guard's `42501` "Not a member of this list" before anything reads the place;
+  renaming the trigger to sort first makes a stranger's mark on a member's
+  place say "Only they can say they had none" instead (mutation M7: killed).
+- **Who marks.** People mark their own place; a bill's managers mark guests'
+  and former members' places and never another member's, whatever path the
+  write takes (the merge upsert's INSERT pass, or a PATCH that turns an
+  unmarked row into a mark); unmarking is whoever may claim for the place. The
+  access matrix (owner, creator, payer, another editor, a viewer, a stranger,
+  another owner, an account being deleted, anon) runs every mark, unmark and
+  split cell, each attempt rolled back.
+- **A claim wins, with every app version.** Any parts clear the mark in the
+  trigger, so the CHECK `bill_claims_had_none_no_parts` (a mark has no parts)
+  never refuses an older app's merge upsert, which sets only `parts` and
+  would otherwise keep a stale `had_none`. Only a mark being *set* is judged,
+  so an older manager app's `{parts: 0}` upsert onto a member's marked row
+  (the column left out) keeps the mark and passes. Accepted: an older
+  manager's Split the Rest Evenly gives marked people a share, which clears
+  their marks (it's a claim); members on current builds see the result. Older
+  apps pull claims with `parts=gt.0` and never see marks.
+- **Marks have no money effect on the server.** A mark has `parts = 0`, so
+  `bill_lines_guard`'s quantity check, `bill_claims_guard`'s over-claim check
+  and `bill_participants_guard`'s returning-place cut (which loops over
+  `parts > 0` only) are unchanged and ignore marks ("marks don't count in
+  capacity"). A mark on a removed line isn't refused, as an unclaim isn't: it
+  has no parts, and the apps count a mark only for a known line.
+- **The 23505 path.** `bills_one_per_receipt` is a partial unique index on
+  (`list_id`, `receipt_id`) over live bills (`receipt_id IS NOT NULL AND
+  deleted_at IS NULL`). PostgREST's `resolution=ignore-duplicates` is
+  `ON CONFLICT (id) DO NOTHING` (the primary key), so a different id for a
+  split receipt raises `23505` (HTTP 409) rather than being ignored, and a
+  retried insert of the same id is still ignored (asserted with that exact
+  SQL). Two live splits never exist, the service role's writes included (an
+  undelete that would make a second live split is refused). INSERT's RLS
+  WITH CHECK runs before index insertion, so a viewer, a stranger or an
+  account being deleted gets `42501` from RLS and learns nothing about which
+  receipts were split.
+- **The receipt id is fixed.** `bills_receipt_fixed` (BEFORE UPDATE OF
+  `receipt_id`, not definer: it reads no table) keeps the inserted value for
+  everyone, the service role and the database owner included, on PATCHes and
+  merge upserts; a bill inserted without one never gains one; a closed bill's
+  PATCH naming it changes nothing and isn't an edit.
+- **Link prices: no CHECK ties the baseline to `link` (design P2).** A CHECK
+  would refuse an older app clearing or changing a link (it doesn't know the
+  baseline exists); the baseline carries `link_price_key` (the link's SHA-256
+  prefix), and the apps ignore one whose key isn't the item's link. The four
+  columns are bounded (amount 1-9,999,999,999 as link-preview's prices,
+  currency `^[A-Z]{3}$`, a finite time, a 16-digit lowercase hex key) and all
+  or none (`list_items_link_price_whole`). RLS is list_items' own: owners and
+  editors write, viewers read, strangers nothing. Older apps' full rows and
+  PATCHes leave the group as stored; so do the assignment release, account
+  deletion's handover and tombstones.
+- **Deferred: scheduled price tracking and price-drop alerts** are not built.
+  The design note (§3.9) sets out what a later build would be (a watches table,
+  a daily scheduled re-read through link-preview's fetch, opt-in alerts) and
+  the legal sign-off it needs first: retailers' terms on automated access,
+  database right and copyright for systematic extraction, UK GDPR for a watch
+  list, store rules on promotional pushes, consumer-law accuracy, and egress
+  and blocking risk. Check Price Now runs only on a tap, as one ordinary
+  preview request within the existing per-account limit.
+- **Tests and mutations.** `bill-extras.test.mjs` (12 tests: the design's 11
+  plus realtime) and `list-item-link-price.test.mjs` (3), and
+  `full-schema.test.mjs`'s app-surface test now sends a link price, a grocery
+  split with the extras probe, a mark and the unfiltered claims pull. 26
+  mutants of the two files (every CHECK, the index's three parts and its
+  uniqueness, both triggers' rules, events, names and security, the
+  column's nullability and default), each run in a scratch copy and restored
+  byte for byte (`cmp`): all 26 killed. Two behave exactly like the file and
+  are caught only by the catalog test: the mark check as SECURITY INVOKER
+  (members read the place through their read policy, and strangers never
+  reach it) and the pin firing on every UPDATE instead of `UPDATE OF
+  receipt_id` (it keeps the same value).

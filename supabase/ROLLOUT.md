@@ -62,13 +62,14 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-four files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-six files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Fifteen step A files sort after the drop
+file, waits for the legacy-table export. Seventeen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`, `20261107160000`, `20261107160100`), so production applies
+`20261107150000`, `20261107160000`, `20261107160100`, `20261107200000`,
+`20261107200100`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -99,7 +100,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last nine (20261027120000 onwards):
+# lists only the last eleven (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -124,6 +125,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107150000_trips
 #   20261107160000_bills
 #   20261107160100_trip_bill_seams
+#   20261107200000_bill_extras
+#   20261107200100_item_link_price
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -352,6 +355,58 @@ server. Before this file, each of these moves went through. Pre-M5 builds
 never send the tree columns, and no build sends a stop's id to
 `clearlist_set_list_muted` or restores a deleted list. No Edge function needs
 redeploying (list-notify's RPCs read mutes on the root as before).
+
+`20261107200000` (holiday plan M9.9 and M9.10) adds two things to bills.
+Grocery splits: `bills.receipt_id` (nullable uuid, the scanning device's own
+receipt record id; no foreign key, receipts stay on the devices) with the
+partial unique index `bills_one_per_receipt` on (`list_id`, `receipt_id`)
+over live bills, so a receipt is split at most once per list: a closed split
+still counts, a deleted one frees the receipt, and a second insert with
+another id is `23505` (HTTP 409), also under `resolution=ignore-duplicates`,
+whose conflict target is the primary key (a retried insert of the same id is
+still ignored). The `bills_receipt_fixed` trigger keeps the inserted value
+for every writer, the service role included. "I didn't have any":
+`bill_claims.had_none` (boolean, NOT NULL, default false; CHECK
+`bill_claims_had_none_no_parts`: a mark has no parts) and the
+`bill_claims_had_none` trigger (SECURITY DEFINER; it fires after
+`bill_claims_guard`, in name order, so the guard's refusals stay first):
+any parts clear the mark (a claim wins), and an end user setting a mark on
+another member's place is refused `42501` "Only they can say they had
+none" (managers mark guests and former members only). It changes no rows
+(the default fills existing claims with `false` without firing a trigger);
+RLS, grants, the realtime publication (no column list) and every existing
+function are unchanged. Older apps never read the columns: their bill
+inserts and PATCHes leave `receipt_id` alone, their claim upserts
+(`{line_id, participant_id, parts}`) clear a mark when they claim and keep
+it when they unclaim, and they pull claims with `parts=gt.0`, so a marked
+person looks to them like someone who hasn't picked (an older manager's
+Split the Rest Evenly gives marked people a share, which clears their marks;
+accepted, BACKEND_REVIEW 12 November). New apps hide grocery splits and "I
+didn't have any" until the probe finds the column:
+`GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`
+answers `200 []` with it and `400 42703` without. Their claims pull has no
+`parts` filter, which works with and without the file. No Edge function
+needs redeploying.
+`20261107200100` (holiday plan M9.11) adds the link's starting price: four
+nullable `list_items` columns that travel as one group, `link_price_minor`
+(bigint 1-9,999,999,999, the preview's bound; a JSON number in replies),
+`link_price_currency` (`^[A-Z]{3}$`), `link_price_at` (a finite timestamptz)
+and `link_price_key` (`^[0-9a-f]{16}$`: the first 16 hex digits of the
+link's SHA-256), all four set or all null (`list_items_link_price_whole`).
+No trigger or CHECK ties them to `link`, so an older app can still change or
+clear a link; the baseline it leaves is stale, and the apps ignore it by its
+key. It changes no rows; RLS (owners and editors write, viewers read),
+grants, the realtime publication and every function are unchanged, and no
+function lists `list_items` columns. Push it **before any build of this
+release reaches anyone, TestFlight included**: the personal backup and the
+first share (sole-writer rows, API_CONTRACT §5.2) send all four on every
+item, `null` when unset, so on a server without them every backup and every
+share fails with `PGRST204`, and an item given a starting price fails to
+sync, with every later edit of it, until the file lands. Older apps never
+send the columns, and their full rows (merge-duplicates updates only the
+columns sent) and PATCHes keep a baseline. No Edge function changes: Check
+Price Now is one ordinary `link-preview` request inside its existing limit
+(60 an hour, 300 a day per account).
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -938,6 +993,38 @@ before a launch spike.
      `GET list_shares?list_id=eq.<root>&user_id=eq.<viewer>` shows
      `alerts_muted` true. The stranger's call with the same body answers
      `false`. Unmute again.
+- Bill extras (`20261107200000`), with the bills check's accounts and an open
+  bill with the viewer on it:
+  1. The extras probe, `GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`,
+     answers `200 []` for a member and for the stranger.
+  2. **A second split of one receipt gives 409.** The editor's
+     `POST /rest/v1/bills` (`Prefer: resolution=ignore-duplicates,return=representation`)
+     `{"id":"<new>","list_id":"<list>","source":"scan","mode":"one_paid","currency":"GBP","status":"open","receipt_id":"<r>"}`
+     answers 201 with that `receipt_id`; the same body with another `id`
+     answers **HTTP 409**, `code` `23505`, `message` `duplicate key value
+     violates unique constraint "bills_one_per_receipt"`; the first body again
+     answers `201 []`. The viewer's POST with another id answers 403 `42501`
+     (RLS), not 409. `PATCH bills?id=eq.<first>` `{"receipt_id":"<other uuid>"}`
+     by the editor answers 200 with the original `receipt_id`. After
+     `PATCH … {"deleted_at":"<now>"}` the second body answers 201.
+  3. The viewer's mark, `POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`
+     (`Prefer: resolution=merge-duplicates,return=representation`)
+     `{"line_id":"<line>","participant_id":"<her place>","parts":0,"had_none":true}`,
+     answers 201 with `had_none` `true`, and a member's channel receives it
+     as one `bill_claims` change carrying `had_none`. The bill's creator's
+     same body for the viewer's place answers **403** `42501` `Only they can
+     say they had none`; the stranger's answers 403 `Not a member of this list`.
+     The viewer's plain claim `{"line_id","participant_id","parts":720720}`
+     answers with `had_none` `false`.
+- Link prices (`20261107200100`), on the bills check's shared list, as its
+  editor and its viewer:
+  **a viewer can't write `link_price_minor`.** The editor's
+  `PATCH /rest/v1/list_items?id=eq.<item>` (`Prefer: return=representation`)
+  `{"link_price_minor":23900,"link_price_currency":"GBP","link_price_at":"2026-11-12T10:00:00Z","link_price_key":"427696a74965f92b"}`
+  answers 200 with `link_price_minor` as the JSON number `23900`; the viewer's
+  same PATCH answers `200 []` and changes nothing; the editor's PATCH of
+  `{"link_price_minor":1}` alone answers 400 `23514`
+  (`list_items_link_price_whole`).
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider
