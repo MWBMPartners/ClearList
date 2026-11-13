@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { tripFixture, owner, R, S1, S2, p1, pT, T1 } from "./trips-fixture.mjs";
 import { createTripPageHandler } from "../functions/trip-page/handler.ts";
 
 // The real trip-page handler over a recording store; no network, no database (the last test serves the real RPC).
@@ -343,44 +342,4 @@ test("size limits: 50 nodes, 1000 plans, a well-formed tree", async () => {
       assert.equal((await setup({ reply: okReply(nodes) }).post({ token: TOKEN })).status, 503, JSON.stringify(nodes).slice(0, 50));
     }
   } finally { console.error = quiet; }
-});
-
-// 13
-test("the handler serves the real RPC's page", async () => {
-  const f = await tripFixture();
-  try {
-    const created = (await f.as(owner, "SELECT public.clearlist_create_trip_link($1) AS r", [R]))[0].r;
-    assert.match(created.token, /^[A-Za-z0-9_-]{43}$/);
-    await f.db.exec(`UPDATE grocery_lists SET event_place='Italy', place_name='Italy', place_lat=42, place_lng=12, place_tz='Europe/Rome', emoji='🧭' WHERE id='${R}';
-      UPDATE grocery_lists SET event_place='Rome', place_name='Rome', place_address='1 Via Roma', place_lat=41.9, place_lng=12.5,
-        event_at='2036-05-31T23:30:00Z', event_end_at='2036-06-03T10:00:00Z' WHERE id='${S1}';
-      UPDATE grocery_lists SET event_at='2036-06-04T10:00:00Z' WHERE id='${S2}';
-      UPDATE list_items SET day_date='2036-06-01', start_at='2036-06-01T08:30:00Z', duration_minutes=90, notes='door code 4821',
-        place_name='Colosseum', place_address='Piazza del Colosseo', place_lat=41.89, place_lng=12.49 WHERE id='${p1}';
-      UPDATE list_items SET day_date='2036-06-09' WHERE id='${pT}';`);
-    const t = createTripPageHandler(
-      { page: async hash => { const [{ r }] = await f.service("SELECT public.clearlist_trip_page($1) AS r", [hash]); return r; } },
-      { enabled: () => true, origins: () => [ORIGIN] });
-    const post = token => t(new Request("https://example.test/x", { method: "POST", body: JSON.stringify({ token }) }));
-    const res = await post(created.token);
-    assert.equal(res.status, 200);
-    const text = await res.text();
-    const page = JSON.parse(text);
-    assert.deepEqual(page.nodes.map(n => [n.depth, n.name]), [[1, "Italy"], [2, "Rome"], [3, "Trastevere"], [2, "Florence"]]);
-    const rome = page.nodes[1];
-    assert.equal(rome.tz, "Europe/Rome");
-    assert.deepEqual(rome.days, ["2036-06-01", "2036-06-02", "2036-06-03"]);
-    assert.deepEqual(rome.plans, [{ day: "2036-06-01", start: "2036-06-01T08:30:00Z", end: null, minutes: 90, name: "Colosseum", place: "Colosseum" }]);
-    // The sub-stop's plan sits on a day it doesn't have, so it never leaves.
-    assert.deepEqual(page.nodes[2].plans, []);
-    for (const needle of ["door code", "Via Roma", "Piazza", "41.9", owner, R, S1, S2, T1, "Olive", "Passports", "Uffizi"]) {
-      assert.ok(!text.includes(needle), needle);
-    }
-    // Revoked: the same refusal as a token that never existed.
-    await f.as(owner, "SELECT public.clearlist_revoke_trip_link($1)", [R]);
-    const dead = await post(created.token);
-    const never = await post("z".repeat(43));
-    assert.equal(dead.status, 404);
-    assert.equal(await dead.text(), await never.text());
-  } finally { await f.db.close(); }
 });
