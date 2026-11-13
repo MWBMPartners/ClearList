@@ -1425,13 +1425,23 @@ function bodies included.
      its next date moves with them, possibly into the past (the next pulls
      then make those dates' bills, up to 12 a pull). The apps should change a
      schedule by replacing the template (delete it, make a new one).
+     **Quantified (M8 review N3, 13 November):** `next_index` never
+     decreases and an edited anchor can't be before today − 62 days, so
+     schedule edits can back-fill at most about 10 weekly, 5 biweekly or 3
+     monthly bills over a template's whole life (probe R1: a monthly template
+     edited to weekly from 62 days ago makes 9 more; a second such edit makes
+     none; a new weekly template anchored 62 days back makes 10, as its
+     creator asked). A list back from the bin makes at most four a template
+     (the next section, N4).
   7. Any SQL session that sets `clearlist.recurrence` (an operator's, not
      PostgREST's) can write the recurrence columns for that template.
   8. With an older `delete-account` (the Auth delete alone), a deleted
      account's id stays in templates' `shares` JSON (no foreign key); it
      names no one, and new bills skip it. The release removes it.
-  9. The 20-template cap counts committed rows without a lock, like M5's
-     50-list cap; racing inserts can overshoot by the number of requests.
+  9. ~~The 20-template cap counts committed rows without a lock, like M5's
+     50-list cap; racing inserts can overshoot by the number of requests.~~
+     Closed on 13 November (review N7): it counts per tree under a per-tree
+     advisory lock.
   10. `settled_at` can still be any past instant (only the future is
       clamped); it's display order only, never counted.
   11. Former members (deleted accounts) can't be settled with; their share
@@ -1591,6 +1601,9 @@ list-notify's new kind `settlement`.
   1. A pending record whose recipient leaves the list (or whose account is
      deleted without the release) can't be answered; its recorder can cancel
      it. The apps count one with no member recipient as confirmed.
+     (13 November, D34: a recipient who left but still holds a place on one
+     of the tree's bills now answers it; only one with no place left, or an
+     account deleted without the release, stays unanswerable.)
   2. An honest identical payment while one is still pending is refused
      until it's answered or cancelled (by design: no double counting).
   3. Any SQL session that sets `clearlist.settlement` (an operator's) can
@@ -1634,3 +1647,183 @@ list-notify's new kind `settlement`.
   One first survived (a group across pairs: the test's wrong-pair row was
   also caught by its group's other direction); the test now adds a
   wrong-recipient row to a one-way chunk group.
+
+## 13 November: the M8 backend review's fixes (local only, not deployed)
+
+The adversarial review of `20261107170000_balances.sql`, `fx` and
+list-notify's `settlement` kind (one blocker, three should-fix, eight nits;
+probes in PGlite, no network) is fixed in the same unreleased file, edited in
+place, with `fx/frankfurter.ts` and `_shared/money.ts`. One decision was the
+conductor's, applying the owner's "both sides agree" rule (design D34).
+
+- **B1 (blocker): a group could be confirmed by halves.** The recorder of a
+  converted settle-up cancelled one leg with `PATCH ?id=eq.<row>`; the other
+  side's Confirm then confirmed the rest alone (Vera's whole £50 cleared for
+  £33 paid), and the cancelled leg could later come back live beside a
+  declined one. Now:
+  1. `clearlist_answer_settlement` acts only while **every** row of the
+     payment is live and pending; `already` / `confirmed` only when all of it
+     is confirmed (or, for a decline's `already`, all declined); anything
+     mixed is `gone`, and nothing changes.
+  2. A `DEFERRABLE INITIALLY DEFERRED` constraint trigger,
+     `bill_settlements_group_whole` (AFTER INSERT OR UPDATE OF `deleted_at`,
+     rows with a group), refuses at commit any write that leaves a group's
+     rows part deleted (`23514` "A group is one payment between two people,
+     recorded at once"), whoever wrote it, the service role included.
+     **Chosen:** refuse, not "apply to all rows". `PATCH ?group_id=eq.<G>` is
+     one statement and passes; a single row's PATCH, a group PATCH the policy
+     applies to only some rows (the recorder of a converted settle-up the
+     other person confirmed: she received one of its rows) and a group POSTed
+     with a row already deleted are refused, and nothing of the request is
+     kept. Rewriting the siblings from a trigger would have bypassed the
+     policy for rows the caller may not touch. Deferred, not per statement,
+     so the account-deletion release and future server code may write a
+     group's rows in separate statements of one transaction.
+  3. A restore is refused (`23514`, the group message) when any row of its
+     group is declined.
+- **S1: the retried-id shortcut ran before the status stamp.** The guard now
+  stamps `status`, `confirmed_at`, `confirmed_by`, `declined_at`,
+  `notified_at` and `answer_notified_at` before it returns for an id that's
+  already there, so an insert racing another commit's hard delete of that
+  row is stored as the guard decided. Only the group and duplicate checks
+  are still skipped for a retry.
+- **S2: an owner who owes money could make their own payment count**
+  (conductor's decision, D34):
+  1. The UPDATE policy lets the list's owner undo a live confirmed row but
+     not touch a deleted one, so an owner restores a confirmed payment only
+     as its recipient or confirmer (probe C1-C4: Paula's record of Olive's
+     £70, taken back by Paula, can't be restored by Olive).
+  2. A payment to someone who left the list but still holds a place on one
+     of its bills is **pending**, whoever records it (C5: Olive removes Paula,
+     records her own £80 to Paula, adds her back: it waits for Paula). That
+     person confirms or declines it through the RPCs while they hold a live
+     place on a live bill of the tree, and list-notify's prepare lets them
+     announce that answer (a recorder off the list still announces nothing).
+     The design didn't need a manager to stand in for such a person, so
+     there's no stand-in. Guests, former members and accounts being deleted
+     still count at once.
+- **S3 (fx): a reply with no usable rates was cached as fresh for a day.**
+  `parseLatest` now needs at least 10 valid rates after dropping malformed
+  entries (`EUR` not counted), else the reply is a failure: the 900 s pause,
+  and the last good rates served `stale: true` (or 503 with none). Not done:
+  refusing a `date` older than the cached one (optional in the review).
+- **N1.** A restore is checked as a new record for its two people (the
+  insert's party rule): a cancelled pending row whose recipient's account was
+  deleted (both recipient columns null), a recipient who left with no place
+  left, or a guest whose place went can't come back (`23514` "A settlement
+  is between two people on the list"). For confirmed rows too: a former
+  member can't be settled with (design §1.5).
+- **N2.** `clearlist_settlement_lists(root)` gives the tree's live lists
+  (each with its parent and root live, as `clearlist_bill_list_role` reads
+  liveness); the party helpers and both duplicate scans use it, so a pending
+  row on a deleted stop, which nobody can answer or cancel, no longer blocks
+  the payment tree-wide, and a deleted stop's bills make no one a party. A
+  departed person's place answers only for a payment on a live list.
+- **N4.** A list back from the bin: an AFTER UPDATE OF `deleted_at` trigger
+  on `grocery_lists` (`grocery_lists_restore_recurrences`, only when it goes
+  from set to null) moves each live, unpaused template of the list, of a
+  trip's stops or of a stop's sub-stops past all but its latest due date
+  and the **three** before it, under the templates' row locks. The next asks
+  make at most four bills (probe R2b made 20 after 20 weeks in the bin).
+  **Chosen:** at the restore rather than a general cap inside
+  `clearlist_add_recurring_bill`, because a general cap would also cut what
+  the design keeps on purpose: a template back-dated up to 62 days (10
+  weekly bills) and a year of monthly rent after nobody opened the list
+  (§7, twelve a pull). Paused templates are left alone (their resume skips
+  the passed dates). A stop restored before its trip is covered by the
+  trip's restore, and a sub-stop before its stop by the stop's.
+- **N5.** A group holds at most 20 rows (the apps send no more; 400 rows took
+  0.68 s of re-scans).
+- **N7.** The 20-template cap counts the live templates of the whole tree
+  under `pg_advisory_xact_lock('bill_recurrences:' || root)`; a retried id
+  doesn't count itself, so a lost reply's retry of the 20th is ignored, not
+  refused. (A deleted template can't be restored at all: the update policy
+  needs it live.)
+- **N8.** `moneyText` writes a code whose sign is Intl's generic `¤` (`XXX`)
+  as the code (`XXX 0.01`, a no-break space, as every other code without a
+  sign); fx writes a rate that `toFixed(6)` would round up to 10⁹ as
+  `999999999.999999`, so every rate fits the apps' nine whole digits.
+- **N3** is quantified in "12 November: balances" residual risk 6 above.
+- **Contract changes for the apps** (API_CONTRACT §2.11, §2.12, §3.12,
+  §3.17, §3.18, §3.20, §5.21, invariants 30 and 34):
+  - a PATCH that leaves part of a group deleted is HTTP 400 `23514` "A group
+    is one payment between two people, recorded at once", at commit, nothing
+    kept; cancel, undo and restore a group only by `group_id`;
+  - a restore whose people are no longer parties is `23514` "A settlement is
+    between two people on the list"; of a group with a declined row, the
+    group message;
+  - the owner's restore of a confirmed payment they didn't receive or confirm
+    matches nothing (`[]`);
+  - a payment to someone who left but holds a place is stored `pending` (the
+    apps already guess `pending` for any member party but the recorder);
+  - the answer RPCs answer `gone` for a group not wholly pending, and accept
+    the one who confirms it after they left while they hold a place;
+  - fx never serves fewer than ten rates as fresh, and never a rate past
+    nine whole digits;
+  - a list back from the bin makes at most four bills a template (`exists`
+    with `bill_id` null for a skipped index, as after a resume).
+- **Residual risks.**
+  1. **Guest names lowercase differently on the server and the phones for a
+     few letters (N6).** The server compares `lower(normalize(name, NFC))`
+     (hosted `C.UTF-8`): `lower('İPEK')` = `ipek`, `lower('ΟΔΟΣ')` = `οδοσ`;
+     Swift `lowercased()` and Kotlin `lowercase(Locale.ROOT)` give `i̇pek`
+     and `οδος`. Such spellings can be one guest on the server and two on a
+     phone (or the reverse), so a rare settlement is refused or a guest's
+     balance shows split. No server change: the apps send names as typed
+     (API_CONTRACT §2.11 rule 3).
+  2. The deferred group check fires at COMMIT, which PGlite shows (the tests
+     commit for real) but PostgREST's mapping of a commit-time error to the
+     request's reply is checked only on staging (ROLLOUT "Balances" 1b).
+  3. A pending row on a deleted stop is inert, not withdrawn: if the stop is
+     restored after a newer record of the same payment was made elsewhere in
+     the tree, both wait, and the one who confirms them could confirm both.
+     Settlements sit on the root in M8's screens (D4), so only a stop's own
+     bill settlements could do this.
+  4. Someone who left can answer but can't read the list (RLS) and isn't
+     alerted of a payment that waits for them until they're back (the
+     pending alert's hearer must be on the list); in practice they answer
+     after rejoining, or from an alert they got before leaving.
+  5. A list's restore skips its templates' older missed dates for good (as a
+     resume does); a template nobody asked for while its list was live still
+     back-fills in full, twelve a pull.
+- **Tests.** `settlements-rules.test.mjs` 16 → 24 (B1 twice, one with real
+  commits; S1 with a test-only trigger standing in for the racing commit;
+  S2's probe C1-C5; N1's probe D; N2's probe E and the departed person's
+  place; N5), and three of its assertions changed with what they pinned
+  (Evan, who left, now waits; Paula, who left, now answers; the owner no
+  longer restores); `settlement-notify.test.mjs` 5 → 6 (the departed
+  answer announced, a departed recorder not); `recurrences-make.test.mjs`
+  9 → 11 (N4, and a stop restored before its trip); `recurrences-rls`
+  6 → 7 (N7 per tree under the lock, the retried 20th); `fx-handler`
+  +1 (S3 through the handler) with its parser tests changed (ten valid
+  rates after filtering; rates within nine whole digits);
+  `settlement-notify-handler` (XXX); `balances-schema` (the new functions,
+  the constraint trigger and its constraint row, the restore trigger, the
+  policy text).
+
+  37 weakenings each made a test fail, and every file was restored (`cmp`
+  against a copy of the fixed file). 33 were of the migration:
+  - B1 (7): an answer when any row is pending; `already` / `confirmed` when
+    any row is confirmed; a decline's `already` when any row is declined; the
+    group check never refusing; the constraint trigger not deferred; inserts
+    unchecked; a restore beside a declined row allowed;
+  - S1 (1): the retried-id return moved back above the status stamp;
+  - S2 (6): the owner restoring a confirmed row; a departed recipient's
+    record counting at once; the answer RPC needing the list (the old rule),
+    or no place at all; the prepare RPC letting any departed party with a
+    place announce, or only people on the list;
+  - N1 (1): a restore skipping the party check;
+  - N2 (8): the live-lists helper counting deleted lists, or ignoring a
+    deleted parent or root; the pending or the confirmed scan, the member or
+    the guest places over the whole tree; a place answering for a deleted
+    list's payment;
+  - N4 (5): keeping four missed dates; the trigger never firing; paused
+    templates skipped too; a trip's restore ignoring its stops, or a stop's
+    its sub-stops;
+  - N5 (1): 21 rows; N7 (3): no lock, counted per list, a retried id counting
+    itself.
+
+  And 4 of `fx/frankfurter.ts` (one valid rate enough; nine; the 10⁹ cap
+  removed; the cap only above 10⁹) and 1 of `_shared/money.ts` (the generic
+  sign kept). None survived.
+

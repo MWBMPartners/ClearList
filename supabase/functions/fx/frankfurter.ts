@@ -35,26 +35,39 @@ function validDate(value: unknown, now: number): value is string {
   return value >= "1999-01-04" && t <= now - (now % 86400000) + 86400000;
 }
 
-/** v with at most six decimals, trailing zeros (and a trailing dot) removed. */
-const decimal = (v: number) => v.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+/** The most a rate is written as: the apps' pattern allows nine whole digits (design §2.5). */
+const MAX_RATE = "999999999.999999";
+/** The fewest valid rates a reply must carry (the ECB publishes about 30). */
+const MIN_RATES = 10;
 
-/** The ECB-shaped reply, or null for anything else. Entries that fail are dropped; fewer than 10 left is a failure. */
+/**
+ * v with at most six decimals, trailing zeros (and a trailing dot) removed. A v just under 10⁹ that rounds up to
+ * 1000000000 is written as [MAX_RATE] instead, so every rate fits the apps' `^[0-9]{1,9}(\.[0-9]{1,6})?$`.
+ */
+const decimal = (v: number) => {
+  const fixed = v.toFixed(6);
+  return (Number(fixed) >= 1e9 ? MAX_RATE : fixed).replace(/0+$/, "").replace(/\.$/, "");
+};
+
+/**
+ * The ECB-shaped reply, or null for anything else. Entries that fail are dropped; fewer than [MIN_RATES] valid ones
+ * left (EUR not counted) is a failure, so a reply whose rates changed shape never replaces the last good ones.
+ */
 export function parseLatest(body: unknown, now: number): Latest | null {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   if (b.base !== "EUR" || !validDate(b.date, now)) return null;
   const raw = b.rates;
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const entries = Object.entries(raw as Record<string, unknown>);
-  if (entries.length < 10) return null;
   const rates: Record<string, string> = {};
-  for (const [code, v] of entries) {
+  for (const [code, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!CODE.test(code) || code === "EUR") continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v < 1e-6 || v >= 1e9) continue;
     const text = decimal(v);
     if (text === "0" || text === "") continue;
     rates[code] = text;
   }
+  if (Object.keys(rates).length < MIN_RATES) return null;
   rates.EUR = "1";
   return { date: b.date, rates };
 }

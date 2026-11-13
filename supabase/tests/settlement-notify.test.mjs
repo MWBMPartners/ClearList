@@ -246,3 +246,31 @@ test("a stop's payment: who hears it and the mutes are the trip's, and the alert
     assert.deepEqual([trip.list.name, f.tokens(trip)], ["Italy", [token("b")]]);
   } finally { await f.db.close(); }
 });
+
+test("someone who left but holds a place answers, and the answer is announced to the payer; a recorder who left announces nothing (review S2)", async () => {
+  const f = await fixture();
+  try {
+    // Vera pays Paula; Paula leaves the list (she keeps her places on bills B and BC) and confirms it from there.
+    const row = (await f.settle(viewer, { from_user_id: viewer, to_user_id: payer })).id;
+    await f.prepare(L, row, viewer);
+    await f.db.query("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, payer]);
+    assert.equal((await f.confirm(payer, row)).status, "confirmed");
+    const sent = await f.prepare(L, row, payer);
+    assert.deepEqual([sent.status, sent.settlement.event, f.tokens(sent)], ["send", "confirmed", [token("e")]]);
+    assert.deepEqual(await f.prepare(L, row, payer), { status: "nothing" });
+    // Her pending alerts wait until she's back (unchanged): the owner's record to her is pending and unannounced.
+    const olive = (await f.settle(owner, { from_user_id: owner, to_user_id: payer, amount_minor: 551 })).id;
+    assert.deepEqual(await f.prepare(L, olive, owner), { status: "nothing" });
+    // Without her places she's no one here: forbidden, as anyone else off the list.
+    await f.db.exec("SET session_replication_role = replica");
+    await f.db.query("UPDATE bill_participants SET deleted_at=now() WHERE user_id=$1", [payer]);
+    await f.db.exec("SET session_replication_role = DEFAULT");
+    assert.deepEqual(await f.prepare(L, row, payer), { status: "forbidden" });
+    // A recorder who left, though she holds places too (Vera, on B and BC), is forbidden: only the one who confirms it
+    // answers from outside.
+    const second = (await f.settle(viewer, { from_user_id: viewer, to_user_id: editor, amount_minor: 552 })).id;
+    await f.db.query("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, viewer]);
+    assert.deepEqual(await f.prepare(L, second, viewer), { status: "forbidden" });
+    assert.deepEqual(await f.marks(second), { asked: false, answered: false });
+  } finally { await f.db.close(); }
+});

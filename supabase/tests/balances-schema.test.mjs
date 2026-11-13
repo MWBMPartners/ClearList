@@ -7,12 +7,14 @@ import { BALANCES } from "./balances-fixture.mjs";
 // §3.1, §3.5): one table with its indexes, constraints, trigger, policies and
 // grants; new columns and CHECKs on bills, bill_settlements and
 // clearlist_profiles (the settlement status columns, an FK and an index);
-// a widened source CHECK; two triggers; seventeen functions; one replaced
-// policy; two replaced function bodies; the publication.
+// a widened source CHECK; four triggers (one a deferred constraint trigger);
+// twenty functions; one replaced policy; two replaced function bodies; the
+// publication.
 
 // The schema just before this file (later files may replace its functions).
 const BEFORE = pendingPatches.filter(p => p.version >= BALANCES).map(p => p.version);
-const NEW_FUNCTIONS = ["clearlist_recurrence_date(date,text,integer)", "clearlist_settlement_member(uuid,uuid,uuid)", "clearlist_settlement_guest(uuid,text)",
+const NEW_FUNCTIONS = ["clearlist_recurrence_date(date,text,integer)", "clearlist_settlement_lists(uuid)", "clearlist_settlement_member(uuid,uuid,uuid)",
+  "clearlist_settlement_guest(uuid,text)", "bill_settlements_group_whole()", "grocery_lists_restore_recurrences()",
   "clearlist_settlement_party(uuid,text)", "clearlist_settlement_authority(bigint,uuid,uuid,uuid)", "clearlist_settlement_counterpart(bigint,uuid,uuid,uuid)",
   "clearlist_manages_recurrence(uuid)", "bills_limits()", "bill_lines_limits()", "bill_recurrences_guard()", "clearlist_add_recurring_bill(uuid,integer)",
   "clearlist_payment_links(uuid)", "clearlist_answer_settlement(uuid,boolean)", "clearlist_confirm_settlement(uuid)", "clearlist_decline_settlement(uuid)",
@@ -102,6 +104,8 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
       "con:bill_recurrences:bill_recurrences_shares_size:CHECK (((jsonb_typeof(shares) = 'array'::text) AND (octet_length((shares)::text) <= 16384)))",
       "con:bill_settlements:bill_settlements_confirmed_by_fkey:FOREIGN KEY (confirmed_by) REFERENCES auth.users(id) ON DELETE SET NULL",
       "con:bill_settlements:bill_settlements_fx_date_range:CHECK (((fx_date >= '1999-01-04'::date) AND (fx_date <= '9999-12-31'::date)))",
+      // The constraint trigger keeping a group's rows deleted or live together (review B1).
+      "con:bill_settlements:bill_settlements_group_whole:TRIGGER DEFERRABLE INITIALLY DEFERRED",
       "con:bill_settlements:bill_settlements_paid_currency_format:CHECK ((paid_currency ~ '^[A-Z]{3}$'::text))",
       "con:bill_settlements:bill_settlements_paid_range:CHECK (((paid_minor >= 0) AND (paid_minor <= 1000000000)))",
       "con:bill_settlements:bill_settlements_paid_shape:CHECK ((((paid_minor IS NULL) = (paid_currency IS NULL)) AND ((paid_currency IS NULL) = (fx_date IS NULL)) AND ((paid_minor IS NULL) OR (group_id IS NOT NULL))))",
@@ -122,9 +126,9 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
       "idx:bill_settlements:bill_settlements_confirmed_by:CREATE INDEX bill_settlements_confirmed_by ON public.bill_settlements USING btree (confirmed_by)",
       "idx:bill_settlements:bill_settlements_group:CREATE INDEX bill_settlements_group ON public.bill_settlements USING btree (group_id) WHERE (group_id IS NOT NULL)",
       "idx:bills:bills_recurrence_occurrence:CREATE UNIQUE INDEX bills_recurrence_occurrence ON public.bills USING btree (recurrence_id, recurrence_index) WHERE (recurrence_id IS NOT NULL)"]);
-    // Seventeen functions: SECURITY DEFINER with an empty search_path (the date and settlement-party helpers are plain
+    // Twenty functions: SECURITY DEFINER with an empty search_path (the date and settlement-party helpers are plain
     // immutable SQL functions).
-    const volatility = { "clearlist_settlement_member(uuid,uuid,uuid)": "s", "clearlist_settlement_guest(uuid,text)": "s",
+    const volatility = { "clearlist_settlement_lists(uuid)": "s", "clearlist_settlement_member(uuid,uuid,uuid)": "s", "clearlist_settlement_guest(uuid,text)": "s",
       "clearlist_manages_recurrence(uuid)": "s", "clearlist_payment_links(uuid)": "s", ...Object.fromEntries(PLAIN.map(fn => [fn, "i"])) };
     assert.deepEqual(kinds("fn:"), NEW_FUNCTIONS.map(fn => `fn:${fn}:${PLAIN.includes(fn) ? "false" : "true"}:${volatility[fn] ?? "v"}:search_path=""`).sort());
     assert.deepEqual(kinds("body:").map(k => k.split(":")[1]).sort(), [...NEW_FUNCTIONS, "bill_settlements_guard()", "clearlist_release_bills(uuid)"].sort());
@@ -133,11 +137,14 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
     const clients = ["clearlist_manages_recurrence(uuid)", "clearlist_add_recurring_bill(uuid,integer)", "clearlist_payment_links(uuid)",
       "clearlist_confirm_settlement(uuid)", "clearlist_decline_settlement(uuid)"];
     assert.deepEqual(kinds("exec:"), NEW_FUNCTIONS.flatMap(fn => (clients.includes(fn) ? ["authenticated", "service_role"] : ["service_role"]).map(r => `exec:${fn}:${r}`)).sort());
-    // Three triggers, each BEFORE INSERT OR UPDATE, row level, and named to fire after the M7 guards.
+    // Three guards, each BEFORE INSERT OR UPDATE, row level, and named to fire after the M7 guards; the settlement groups'
+    // deferred constraint trigger (review B1); and the list restore's template catch-up cap (review N4).
     assert.deepEqual(kinds("trg:"), [
       "trg:bill_lines:bill_lines_limits:CREATE TRIGGER bill_lines_limits BEFORE INSERT OR UPDATE ON public.bill_lines FOR EACH ROW EXECUTE FUNCTION bill_lines_limits()",
       "trg:bill_recurrences:bill_recurrences_guard:CREATE TRIGGER bill_recurrences_guard BEFORE INSERT OR UPDATE ON public.bill_recurrences FOR EACH ROW EXECUTE FUNCTION bill_recurrences_guard()",
-      "trg:bills:bills_limits:CREATE TRIGGER bills_limits BEFORE INSERT OR UPDATE ON public.bills FOR EACH ROW EXECUTE FUNCTION bills_limits()"]);
+      "trg:bill_settlements:bill_settlements_group_whole:CREATE CONSTRAINT TRIGGER bill_settlements_group_whole AFTER INSERT OR UPDATE OF deleted_at ON public.bill_settlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.group_id IS NOT NULL)) EXECUTE FUNCTION bill_settlements_group_whole()",
+      "trg:bills:bills_limits:CREATE TRIGGER bills_limits BEFORE INSERT OR UPDATE ON public.bills FOR EACH ROW EXECUTE FUNCTION bills_limits()",
+      "trg:grocery_lists:grocery_lists_restore_recurrences:CREATE TRIGGER grocery_lists_restore_recurrences AFTER UPDATE OF deleted_at ON public.grocery_lists FOR EACH ROW WHEN (((old.deleted_at IS NOT NULL) AND (new.deleted_at IS NULL))) EXECUTE FUNCTION grocery_lists_restore_recurrences()"]);
     const order = async table => (await db.query("SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND NOT tgisinternal ORDER BY tgname", [`public.${table}`])).rows.map(r => r.tgname);
     assert.deepEqual(await order("bills"), ["bills_guard", "bills_limits"]);
     assert.deepEqual(await order("bill_lines"), ["bill_lines_guard", "bill_lines_limits"]);
@@ -152,7 +159,7 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
         `((created_by = ${uid}) AND (clearlist_bill_role(list_id) = ANY (ARRAY['owner'::text, 'editor'::text])))`),
       policy("bill_recurrences", "bill_recurrences: manager update", "UPDATE", "clearlist_manages_recurrence(id)", "(clearlist_bill_role(list_id) IS NOT NULL)"),
       policy("bill_settlements", "bill_settlements: cancel, undo or restore", "UPDATE",
-        `((clearlist_bill_role(list_id) IS NOT NULL) AND (declined_at IS NULL) AND (((status = 'pending'::text) AND (created_by = ${uid})) OR ((status = 'confirmed'::text) AND ((to_user_id = ${uid}) OR (confirmed_by = ${uid}) OR (clearlist_bill_role(list_id) = 'owner'::text)))))`,
+        `((clearlist_bill_role(list_id) IS NOT NULL) AND (declined_at IS NULL) AND (((status = 'pending'::text) AND (created_by = ${uid})) OR ((status = 'confirmed'::text) AND ((to_user_id = ${uid}) OR (confirmed_by = ${uid}) OR ((deleted_at IS NULL) AND (clearlist_bill_role(list_id) = 'owner'::text))))))`,
         "(clearlist_bill_role(list_id) IS NOT NULL)"),
     ].sort());
     // Grants: clients SELECT, INSERT and UPDATE on the new table, anon nothing; no other table's grants change.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { balancesFixture, editor, editor2, id, L, other, owner, payer, pending, stranger, UNIT, viewer } from "./balances-fixture.mjs";
+import { balancesFixture, editor, editor2, id, L, other, owner, payer, pending, R, S1, stranger, T1, UNIT, viewer } from "./balances-fixture.mjs";
 
 // clearlist_add_recurring_bill (20261107170000, design §3.2, §7): the server
 // makes each of a template's bills once, when an owner's or editor's app
@@ -211,4 +211,87 @@ test("the RPC authorises, then locks the template FOR UPDATE before it reads nex
   // The bill is closed in the same call, and the marker cleared.
   assert.ok(body.indexOf("UPDATE public.bills SET status = 'closed' WHERE id = v_bill;") > insert);
   assert.ok(body.indexOf("PERFORM set_config('clearlist.recurrence', '', true);") > advance);
+}));
+
+test("a list back from the bin makes at most its latest due bill and the three before it; a pause, or nobody asking, as before (review N4)", () => f.tx(async () => {
+  /** Asks for the next index until the reply isn't created; the bills' dates, in order. */
+  const drain = async t => {
+    const made = [];
+    for (;;) {
+      const r = await ask(editor, t, (await nextOf(t)).next_index);
+      if (r.status !== "created") return made;
+      made.push((await f.admin("SELECT bill_date::text AS d FROM bills WHERE id=$1", [r.bill_id]))[0].d);
+    }
+  };
+  /** [days] pass for template [t] (its anchor and next date moved back with the triggers off, as in probe R2). */
+  const age = (t, days) => f.raw("UPDATE bill_recurrences SET anchor_date = anchor_date - $2::int, next_due = next_due - $2::int WHERE id=$1", [t, days]);
+  const made = async (fields, days) => {
+    const t = (await create({ anchor_date: await f.day(0), ...fields })).id;
+    assert.equal((await drain(t)).length, 1);
+    await age(t, days);
+    return t;
+  };
+  // Nobody asked for twenty weeks while the list was live: all twenty are made (§7: the apps take twelve a pull).
+  const absent = await made({ repeats: "weekly" }, 140);
+  assert.equal((await drain(absent)).length, 20);
+  // Twenty weeks in the bin (probe R2b: twenty bills); two weeks; five months of a monthly one; one paused all along; and a
+  // weekly template on a stop of Olive's trip, whose trip goes in the bin.
+  const binned = await made({ repeats: "weekly" }, 140);
+  const short = await made({ repeats: "weekly" }, 14);
+  const monthly = await made({ repeats: "monthly" }, 200);
+  const paused = await made({ repeats: "weekly" }, 140);
+  await f.as(owner, "UPDATE bill_recurrences SET paused=true WHERE id=$1", [paused]);
+  const stop = await made({ list_id: S1, repeats: "weekly", shares: [{ user_id: owner, weight: 1, parts: UNIT }] }, 140);
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = ANY($1)", [[L, R]]);
+  assert.deepEqual(await ask(editor, binned, 1), { status: "forbidden" });
+  // The owner brings them back (the trip's stops went with it, and come back after it).
+  for (const list of [L, R, S1]) assert.deepEqual(await f.as(owner, "UPDATE grocery_lists SET deleted_at = NULL WHERE id=$1 RETURNING id", [list]), [{ id: list }]);
+  const days = async (...offsets) => Promise.all(offsets.map(o => f.day(o)));
+  // The latest due date and the three before it; the older ones are skipped (asking for one answers exists, no bill).
+  assert.deepEqual(await drain(binned), await days(-21, -14, -7, 0));
+  assert.deepEqual(await ask(editor, binned, 5), { status: "exists", bill_id: null, next_index: 21, next_due: await f.day(7) });
+  assert.deepEqual(await drain(stop), await days(-21, -14, -7, 0));
+  // Within the cap nothing is skipped.
+  assert.deepEqual(await drain(short), await days(-7, 0));
+  // Monthly: the last four months' dates (anchor 200 days ago: months 3 to 6).
+  const anchor = (await f.admin("SELECT anchor_date FROM bill_recurrences WHERE id=$1", [monthly]))[0].anchor_date;
+  const month = async k => (await f.admin("SELECT clearlist_recurrence_date($1, 'monthly', $2)::text AS d", [anchor, k]))[0].d;
+  assert.deepEqual(await drain(monthly), [await month(3), await month(4), await month(5), await month(6)]);
+  // Paused, it was left alone: its resume skips the dates that passed, as before.
+  assert.equal((await nextOf(paused)).next_index, 1);
+  await f.as(owner, "UPDATE bill_recurrences SET paused=false WHERE id=$1", [paused]);
+  assert.deepEqual(await drain(paused), await days(0));
+  // Deleting and restoring again (nothing missed) changes nothing.
+  const before = await nextOf(binned);
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id=$1", [L]);
+  await f.as(owner, "UPDATE grocery_lists SET deleted_at = NULL WHERE id=$1", [L]);
+  assert.deepEqual(await nextOf(binned), before);
+}));
+
+test("a stop back before its trip: the trip's return still caps the stop's templates, and a stop's return its sub-stop's (review N4)", () => f.tx(async () => {
+  const drained = async t => {
+    let made = 0;
+    while ((await ask(editor, t, (await nextOf(t)).next_index)).status === "created") made++;
+    return made;
+  };
+  const age = (t, days) => f.raw("UPDATE bill_recurrences SET anchor_date = anchor_date - $2::int, next_due = next_due - $2::int WHERE id=$1", [t, days]);
+  const restore = list => f.as(owner, "UPDATE grocery_lists SET deleted_at = NULL WHERE id=$1", [list]);
+  const weekly = async list => {
+    const t = (await create({ list_id: list, repeats: "weekly", anchor_date: await f.day(0), shares: [{ user_id: owner, weight: 1, parts: UNIT }] })).id;
+    assert.equal(await drained(t), 1);
+    return t;
+  };
+  const [stop, sub] = [await weekly(S1), await weekly(T1)];
+  // The trip goes (its stops with it); the stops come back first; twenty weeks pass; then the trip.
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = $1", [R]);
+  for (const list of [S1, T1]) await restore(list);
+  for (const t of [stop, sub]) await age(t, 140);
+  await restore(R);
+  assert.deepEqual([await drained(stop), await drained(sub)], [4, 4]);
+  // The stop goes (its sub-stop with it); the sub-stop comes back first; twenty weeks; then the stop.
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = $1", [S1]);
+  await restore(T1);
+  await age(sub, 140);
+  await restore(S1);
+  assert.equal(await drained(sub), 4);
 }));

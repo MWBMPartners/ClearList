@@ -10,25 +10,31 @@
 --   a converted settle-up's rows;
 -- - makes both sides agree (the owner's rule, 13 November): a payer's record
 --   of a payment to someone who can confirm it waits ('pending') until they
---   confirm or decline it (two RPCs, a whole group at once); a recipient's
---   own record, or one to someone without an account, counts at once
---   ('confirmed'); balances count confirmed ones only; one live pending
---   record per payment, and the same confirmed payment not again within
---   five minutes; the recorder cancels a pending one, the recipient (or
---   whoever confirmed it) or the list's owner undoes a confirmed one; and
---   list-notify announces each step once (a prepare RPC);
+--   confirm or decline it (two RPCs, a whole group at once, and only while
+--   all of it waits); a recipient's own record, or one to someone without an
+--   account, counts at once ('confirmed'); someone who left the list but
+--   holds a place on one of its bills still confirms (the conductor's
+--   decision of 13 November); balances count confirmed ones only; one live
+--   pending record per payment, and the same confirmed payment not again
+--   within five minutes; the recorder cancels a pending one, the recipient
+--   (or whoever confirmed it) or the list's owner undoes a confirmed one, and
+--   only the recipient or whoever confirmed it restores one; a group is
+--   cancelled, undone and restored whole (a deferred constraint trigger);
+--   and list-notify announces each step once (a prepare RPC);
 -- - adds the bill sources 'expense' (quick expenses) and 'recurring' (made
---   from a template), and recurring templates (bill_recurrences) whose bills
---   the server makes once, under the template's row lock, when an owner's or
---   editor's app asks;
+--   from a template), and recurring templates (bill_recurrences, at most 20
+--   a tree) whose bills the server makes once, under the template's row
+--   lock, when an owner's or editor's app asks; a list back from the bin
+--   makes at most its latest due bill and the three before it;
 -- - adds payment handles to clearlist_profiles (own row only) and an RPC that
 --   reads them for the members of a list the caller is on;
 -- - adds the fx function's per-account limit.
 --
 -- Step A, after 20261107160100. Non-destructive: one table, nullable columns
 -- with CHECKs (and bill_settlements.status, NOT NULL with a constant
--- default), a widened CHECK, three trigger functions, fourteen functions, one
--- replaced policy and two replaced function bodies. It changes no rows: a
+-- default), a widened CHECK, five trigger functions (one behind a constraint
+-- trigger), fifteen functions, one replaced policy and two replaced function
+-- bodies. It changes no rows: a
 -- settlement from before it reads as confirmed. Older apps never send the
 -- new columns and read 'expense' and 'recurring' as 'manual'. Later files
 -- (M9) replace none of the functions replaced here.
@@ -153,27 +159,44 @@ $$;
 REVOKE ALL ON FUNCTION public.clearlist_recurrence_date(date, text, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_recurrence_date(date, text, integer) TO service_role;
 
+-- The live lists of the tree whose root is p_root: the root, its stops and
+-- sub-stops, each with its parent and its root live (liveness as
+-- clearlist_bill_list_role reads it, 20261107160100). A deleted stop's bills
+-- and settlements count neither for who may be a party nor as the same
+-- payment twice (review N2): nobody can answer or cancel a row there.
+-- Internal.
+CREATE FUNCTION public.clearlist_settlement_lists(p_root uuid)
+RETURNS SETOF uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT l.id FROM public.grocery_lists l
+  LEFT JOIN public.grocery_lists p ON p.id = l.parent_list_id
+  LEFT JOIN public.grocery_lists r ON r.id = l.root_list_id
+  WHERE (l.id = p_root OR l.root_list_id = p_root)
+    AND l.deleted_at IS NULL AND p.deleted_at IS NULL AND r.deleted_at IS NULL;
+$$;
+
 -- Whether p_user may be a party to a settlement on p_list, in the tree whose
--- root is p_root: on the list now, or holding a member's place on a live bill
--- of the tree (someone who left can still pay or be paid back). Internal.
+-- root is p_root: on the list now, or, on a live list, holding a member's
+-- place on a live bill of the tree's live lists (someone who left can still
+-- pay or be paid back, and confirm what they were paid). Internal.
 CREATE FUNCTION public.clearlist_settlement_member(p_root uuid, p_list uuid, p_user uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT public.clearlist_bill_list_role(p_list, p_user) IS NOT NULL
-      OR EXISTS (SELECT 1 FROM public.bill_participants p JOIN public.bills b ON b.id = p.bill_id
-                 WHERE p.user_id = p_user AND p.deleted_at IS NULL AND b.deleted_at IS NULL
-                   AND p.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = p_root OR l.root_list_id = p_root));
+      OR (p_list IN (SELECT public.clearlist_settlement_lists(p_root))
+          AND EXISTS (SELECT 1 FROM public.bill_participants p JOIN public.bills b ON b.id = p.bill_id
+                      WHERE p.user_id = p_user AND p.deleted_at IS NULL AND b.deleted_at IS NULL
+                        AND p.list_id IN (SELECT public.clearlist_settlement_lists(p_root))));
 $$;
 
 -- Whether a guest called p_name (NFC, case-insensitive, as the apps match
--- guests) holds a place on a live bill of the tree whose root is p_root.
--- Internal.
+-- guests) holds a place on a live bill of the tree's live lists. Internal.
 CREATE FUNCTION public.clearlist_settlement_guest(p_root uuid, p_name text)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT EXISTS (SELECT 1 FROM public.bill_participants p JOIN public.bills b ON b.id = p.bill_id
                  WHERE p.kind = 'guest' AND p.deleted_at IS NULL AND b.deleted_at IS NULL
-                   AND p.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = p_root OR l.root_list_id = p_root)
+                   AND p.list_id IN (SELECT public.clearlist_settlement_lists(p_root))
                    AND lower(normalize(p.name, NFC)) = lower(normalize(p_name, NFC)));
 $$;
 
@@ -207,7 +230,8 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
 $$;
 
 DO $$ DECLARE fn text; BEGIN
-  FOREACH fn IN ARRAY ARRAY['clearlist_settlement_member(uuid, uuid, uuid)', 'clearlist_settlement_guest(uuid, text)',
+  FOREACH fn IN ARRAY ARRAY['clearlist_settlement_lists(uuid)',
+                            'clearlist_settlement_member(uuid, uuid, uuid)', 'clearlist_settlement_guest(uuid, text)',
                             'clearlist_settlement_party(uuid, text)', 'clearlist_settlement_authority(bigint, uuid, uuid, uuid)',
                             'clearlist_settlement_counterpart(bigint, uuid, uuid, uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
@@ -291,35 +315,45 @@ $$;
 
 -- 20261107160000's body with M8's rules. A settlement names two different
 -- parties of the list's tree (on the list, or a member who holds a place on
--- one of its live bills, or a guest on one of its live bills); a bill's
--- settlement is in the bill's currency and on the bill's own list (a trip's
--- settlement that names no bill sits on the root; one that names a stop's
--- bill sits on that stop, and trip balances count both). Guest names compare
--- after NFC and lowercasing, as the apps key guests.
+-- one of its live bills, or a guest on one of its live bills; the tree's
+-- deleted stops don't count); a bill's settlement is in the bill's currency
+-- and on the bill's own list (a trip's settlement that names no bill sits on
+-- the root; one that names a stop's bill sits on that stop, and trip
+-- balances count both). Guest names compare after NFC and lowercasing, as the
+-- apps key guests.
 --
 -- Both sides agree (the owner's rule, 13 November). The guard sets status:
 -- a settlement counts at once ('confirmed') when its recorder is the one who
 -- confirms it (clearlist_settlement_authority: its recipient, or for a
 -- converted settle-up the other person), or when that person can't (a guest,
--- someone who left the list, an account being deleted); otherwise it waits
--- ('pending') for them (clearlist_confirm_settlement /
--- clearlist_decline_settlement below).
+-- a former member, an account being deleted); otherwise it waits ('pending')
+-- for them (clearlist_confirm_settlement / clearlist_decline_settlement
+-- below), someone who left the list but holds a place on one of its bills
+-- included (the conductor's decision of 13 November: their place is what
+-- lets them be paid, so it lets them confirm it). The status columns are
+-- stamped before anything can return, so no client-sent value is kept.
 --
 -- The rows of one group (a converted settle-up, or a payment past 10^9 in
--- chunks) are one payment between two people, written in one request (one
--- transaction) by one recorder, so the answer RPC can treat them as one.
+-- chunks; at most 20) are one payment between two people, written in one
+-- request (one transaction) by one recorder, so the answer RPC can treat
+-- them as one; bill_settlements_group_whole keeps them deleted or live
+-- together.
 --
--- The same payment (parties, currency, amount, anywhere in the tree) twice:
--- while one is pending it is never recorded again (23505; the person who
--- confirms it is told to, with its id in HINT); a confirmed one recorded or
--- confirmed in the last five minutes isn't either (23505: two phones marking
--- one debt paid). Checked at insert and when a cancelled pending one comes
--- back, under one advisory lock per tree and pair of people.
+-- The same payment (parties, currency, amount, anywhere in the tree's live
+-- lists) twice: while one is pending it is never recorded again (23505; the
+-- person who confirms it is told to, with its id in HINT); a confirmed one
+-- recorded or confirmed in the last five minutes isn't either (23505: two
+-- phones marking one debt paid). Checked at insert and when a cancelled
+-- pending one comes back, under one advisory lock per tree and pair of
+-- people.
 --
 -- After it's recorded, an end user changes only whether it's deleted; its
 -- status columns change only inside the answer RPC (its transaction-local
 -- marker, for this payment's rows), and list-notify's markers only for the
--- service role. A referential action is let through (M7 review N3).
+-- service role. One brought back is checked as a new record is: both its
+-- people still parties (review N1), never part of a declined payment, and a
+-- pending one against doubles. A referential action is let through (M7
+-- review N3).
 CREATE OR REPLACE FUNCTION public.bill_settlements_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -350,14 +384,15 @@ BEGIN
       END IF;
     END IF;
     NEW.id := OLD.id; NEW.created_at := OLD.created_at;
-    -- Only a pending payment coming back (its recorder undoing a cancel) is
-    -- checked again, below, as a new one is.
-    IF NOT v_user OR NEW.status <> 'pending' OR OLD.deleted_at IS NULL OR NEW.deleted_at IS NOT NULL THEN
+    -- Only an end user bringing one back is checked again, below.
+    IF NOT v_user OR OLD.deleted_at IS NULL OR NEW.deleted_at IS NOT NULL THEN
       RETURN NEW;
     END IF;
-    SELECT COALESCE(l.root_list_id, l.id) INTO v_root FROM public.grocery_lists l WHERE l.id = NEW.list_id;
-    v_from := public.clearlist_settlement_party(NEW.from_user_id, NEW.from_guest);
-    v_to := public.clearlist_settlement_party(NEW.to_user_id, NEW.to_guest);
+    -- A declined payment stays declined, all of it (review B1).
+    IF NEW.group_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.bill_settlements s
+                                            WHERE s.group_id = NEW.group_id AND s.declined_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'A group is one payment between two people, recorded at once' USING ERRCODE = '23514';
+    END IF;
   ELSE
     -- Before anything is read: someone off the list learns nothing (M7's oracle fix).
     IF v_uid IS NOT NULL AND (NOT public.clearlist_account_active()
@@ -370,16 +405,27 @@ BEGIN
                            ELSE NEW.settled_at END;
     NEW.from_guest := NULLIF(trim(NEW.from_guest), '');
     NEW.to_guest := NULLIF(trim(NEW.to_guest), '');
-    SELECT COALESCE(l.root_list_id, l.id) INTO v_root FROM public.grocery_lists l WHERE l.id = NEW.list_id;
-    IF (NEW.from_user_id IS NULL AND NEW.from_guest IS NULL) OR (NEW.to_user_id IS NULL AND NEW.to_guest IS NULL)
-       OR NEW.from_user_id = NEW.to_user_id
-       OR lower(normalize(NEW.from_guest, NFC)) = lower(normalize(NEW.to_guest, NFC))
-       OR (NEW.from_user_id IS NOT NULL AND NOT public.clearlist_settlement_member(v_root, NEW.list_id, NEW.from_user_id))
-       OR (NEW.to_user_id IS NOT NULL AND NOT public.clearlist_settlement_member(v_root, NEW.list_id, NEW.to_user_id))
-       OR (NEW.from_guest IS NOT NULL AND NOT public.clearlist_settlement_guest(v_root, NEW.from_guest))
-       OR (NEW.to_guest IS NOT NULL AND NOT public.clearlist_settlement_guest(v_root, NEW.to_guest)) THEN
-      RAISE EXCEPTION 'A settlement is between two people on the list' USING ERRCODE = '23514';
+  END IF;
+  -- Its two people: recorded now, or brought back (a former member, or a
+  -- place gone since, can't be settled with).
+  SELECT COALESCE(l.root_list_id, l.id) INTO v_root FROM public.grocery_lists l WHERE l.id = NEW.list_id;
+  IF (NEW.from_user_id IS NULL AND NEW.from_guest IS NULL) OR (NEW.to_user_id IS NULL AND NEW.to_guest IS NULL)
+     OR NEW.from_user_id = NEW.to_user_id
+     OR lower(normalize(NEW.from_guest, NFC)) = lower(normalize(NEW.to_guest, NFC))
+     OR (NEW.from_user_id IS NOT NULL AND NOT public.clearlist_settlement_member(v_root, NEW.list_id, NEW.from_user_id))
+     OR (NEW.to_user_id IS NOT NULL AND NOT public.clearlist_settlement_member(v_root, NEW.list_id, NEW.to_user_id))
+     OR (NEW.from_guest IS NOT NULL AND NOT public.clearlist_settlement_guest(v_root, NEW.from_guest))
+     OR (NEW.to_guest IS NOT NULL AND NOT public.clearlist_settlement_guest(v_root, NEW.to_guest)) THEN
+    RAISE EXCEPTION 'A settlement is between two people on the list' USING ERRCODE = '23514';
+  END IF;
+  v_from := public.clearlist_settlement_party(NEW.from_user_id, NEW.from_guest);
+  v_to := public.clearlist_settlement_party(NEW.to_user_id, NEW.to_guest);
+  IF TG_OP = 'UPDATE' THEN
+    -- A confirmed one comes back unchecked for doubles (its Undo).
+    IF NEW.status <> 'pending' THEN
+      RETURN NEW;
     END IF;
+  ELSE
     IF NEW.bill_id IS NOT NULL THEN
       SELECT b.list_id, b.currency INTO v_bill FROM public.bills b WHERE b.id = NEW.bill_id;
       IF NOT FOUND OR v_bill.list_id <> NEW.list_id THEN
@@ -389,18 +435,34 @@ BEGIN
         RAISE EXCEPTION 'A bill is settled in its own currency' USING ERRCODE = '23514';
       END IF;
     END IF;
+    -- Who confirms it, and whether they can: an active account (a party, so
+    -- on the list or holding a place on one of its bills).
+    v_auth := public.clearlist_settlement_authority(NEW.paid_minor, NEW.from_user_id, NEW.to_user_id, NEW.created_by);
+    IF v_uid IS NOT NULL THEN
+      NEW.declined_at := NULL; NEW.notified_at := NULL; NEW.answer_notified_at := NULL;
+      IF v_auth IS NOT NULL AND v_auth <> v_uid AND public.clearlist_user_active(v_auth) THEN
+        NEW.status := 'pending'; NEW.confirmed_at := NULL; NEW.confirmed_by := NULL;
+      ELSE
+        NEW.status := 'confirmed'; NEW.confirmed_at := now(); NEW.confirmed_by := v_uid;
+      END IF;
+    ELSIF NEW.status = 'confirmed' THEN
+      -- The service role records what it says it is (a CHECK keeps the shape).
+      NEW.confirmed_at := COALESCE(NEW.confirmed_at, now());
+    END IF;
     -- A retried insert of an id that's already there (a lost reply) passes
     -- and is then ignored as a duplicate (Prefer: resolution=ignore-duplicates).
+    -- Its status columns are already the server's (review S1): should that row
+    -- be gone by the time this one reaches the primary key, this one is stored
+    -- as the guard decided, never as sent.
     IF EXISTS (SELECT 1 FROM public.bill_settlements s WHERE s.id = NEW.id) THEN
       RETURN NEW;
     END IF;
-    v_from := public.clearlist_settlement_party(NEW.from_user_id, NEW.from_guest);
-    v_to := public.clearlist_settlement_party(NEW.to_user_id, NEW.to_guest);
     -- One payment: a converted settle-up nets two people's debts, so one of
     -- them records it; and every other row of the group was written in this
     -- transaction (created_at is its start) by the same recorder, in the same
     -- tree, with the same paid fields, between the same two people (chunks
-    -- also in one direction and currency).
+    -- also in one direction and currency). At most 20 rows (2 x 10^10 in
+    -- chunks; the apps send no more).
     IF NEW.group_id IS NOT NULL
        AND ((v_uid IS NOT NULL AND NEW.paid_minor IS NOT NULL
              AND v_uid IS DISTINCT FROM NEW.from_user_id AND v_uid IS DISTINCT FROM NEW.to_user_id)
@@ -417,19 +479,8 @@ BEGIN
                                   AND public.clearlist_settlement_party(s.to_user_id, s.to_guest) = v_from)), false))) THEN
       RAISE EXCEPTION 'A group is one payment between two people, recorded at once' USING ERRCODE = '23514';
     END IF;
-    -- Who confirms it, and whether they can: on the list now, on an active account.
-    v_auth := public.clearlist_settlement_authority(NEW.paid_minor, NEW.from_user_id, NEW.to_user_id, NEW.created_by);
-    IF v_uid IS NOT NULL THEN
-      NEW.declined_at := NULL; NEW.notified_at := NULL; NEW.answer_notified_at := NULL;
-      IF v_auth IS NOT NULL AND v_auth <> v_uid AND public.clearlist_bill_list_role(NEW.list_id, v_auth) IS NOT NULL
-         AND public.clearlist_user_active(v_auth) THEN
-        NEW.status := 'pending'; NEW.confirmed_at := NULL; NEW.confirmed_by := NULL;
-      ELSE
-        NEW.status := 'confirmed'; NEW.confirmed_at := now(); NEW.confirmed_by := v_uid;
-      END IF;
-    ELSIF NEW.status = 'confirmed' THEN
-      -- The service role records what it says it is (a CHECK keeps the shape).
-      NEW.confirmed_at := COALESCE(NEW.confirmed_at, now());
+    IF NEW.group_id IS NOT NULL AND (SELECT count(*) FROM public.bill_settlements s WHERE s.group_id = NEW.group_id) >= 20 THEN
+      RAISE EXCEPTION 'A group is one payment between two people, recorded at once' USING ERRCODE = '23514';
     END IF;
   END IF;
 
@@ -443,7 +494,7 @@ BEGIN
   SELECT s.id, public.clearlist_settlement_authority(s.paid_minor, s.from_user_id, s.to_user_id, s.created_by) = v_uid AS mine
   INTO v_match
   FROM public.bill_settlements s
-  WHERE s.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = v_root OR l.root_list_id = v_root)
+  WHERE s.list_id IN (SELECT public.clearlist_settlement_lists(v_root))
     AND s.deleted_at IS NULL AND s.status = 'pending' AND s.id <> NEW.id
     AND (NEW.group_id IS NULL OR s.group_id IS DISTINCT FROM NEW.group_id)
     AND s.currency = NEW.currency AND s.amount_minor = NEW.amount_minor
@@ -459,7 +510,7 @@ BEGIN
   END IF;
   -- A confirmed one, recorded or confirmed in the last five minutes.
   IF EXISTS (SELECT 1 FROM public.bill_settlements s
-             WHERE s.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = v_root OR l.root_list_id = v_root)
+             WHERE s.list_id IN (SELECT public.clearlist_settlement_lists(v_root))
                AND s.deleted_at IS NULL AND s.status = 'confirmed' AND s.id <> NEW.id
                AND (NEW.group_id IS NULL OR s.group_id IS DISTINCT FROM NEW.group_id)
                AND s.currency = NEW.currency AND s.amount_minor = NEW.amount_minor
@@ -471,6 +522,27 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- A group is cancelled, undone and restored whole (review B1): at the end of
+-- the transaction (so one PATCH ?group_id=eq.<G> passes however its rows are
+-- ordered), the rows of every group a write touched are all deleted or all
+-- live, whoever wrote them; a PATCH of one row of a group, or one row of it
+-- sent already deleted, is refused (23514) and nothing of it is kept.
+-- Deferred: PostgREST commits each request, and the error comes back as the
+-- request's.
+CREATE FUNCTION public.bill_settlements_group_whole() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF (SELECT count(DISTINCT s.deleted_at IS NULL) FROM public.bill_settlements s WHERE s.group_id = NEW.group_id) > 1 THEN
+    RAISE EXCEPTION 'A group is one payment between two people, recorded at once' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.bill_settlements_group_whole() FROM PUBLIC, anon, authenticated;
+CREATE CONSTRAINT TRIGGER bill_settlements_group_whole AFTER INSERT OR UPDATE OF deleted_at ON public.bill_settlements
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.group_id IS NOT NULL)
+  EXECUTE FUNCTION public.bill_settlements_group_whole();
 
 -- A template's own columns: who made it and its counters are the server's;
 -- its people are on the list, its shares add up to the whole bill, and the
@@ -495,6 +567,7 @@ DECLARE
   v_parts integer;
   v_today date := (now() AT TIME ZONE 'UTC')::date;
   v_k integer;
+  v_root uuid;
 BEGIN
   NEW.updated_at := clock_timestamp();
   IF v_uid IS NOT NULL THEN NEW.last_modified_by := v_uid; END IF;
@@ -519,9 +592,19 @@ BEGIN
   NEW.name := trim(NEW.name);
   NEW.payer_guest := NULLIF(trim(NEW.payer_guest), '');
   IF v_user THEN
-    IF TG_OP = 'INSERT' AND (SELECT count(*) FROM public.bill_recurrences r
-                             WHERE r.list_id = NEW.list_id AND r.deleted_at IS NULL) >= 20 THEN
-      RAISE EXCEPTION 'A list can have at most 20 recurring bills' USING ERRCODE = '23514';
+    -- At most 20 live templates in a list's tree (a trip and its stops
+    -- together), counted under one lock per tree so two at once can't make 21
+    -- (review N7; the next statement's snapshot sees the first's committed
+    -- row). A retried id doesn't count itself, so it's ignored, not refused.
+    -- (A deleted template never comes back: the update policy needs it live.)
+    IF TG_OP = 'INSERT' THEN
+      SELECT COALESCE(l.root_list_id, l.id) INTO v_root FROM public.grocery_lists l WHERE l.id = NEW.list_id;
+      PERFORM pg_advisory_xact_lock(hashtextextended('bill_recurrences:' || v_root::text, 0));
+      IF (SELECT count(*) FROM public.bill_recurrences r
+          WHERE r.list_id IN (SELECT l.id FROM public.grocery_lists l WHERE l.id = v_root OR l.root_list_id = v_root)
+            AND r.deleted_at IS NULL AND r.id <> NEW.id) >= 20 THEN
+        RAISE EXCEPTION 'A list can have at most 20 recurring bills' USING ERRCODE = '23514';
+      END IF;
     END IF;
     IF (TG_OP = 'INSERT' OR NEW.anchor_date IS DISTINCT FROM OLD.anchor_date)
        AND (NEW.anchor_date < v_today - 62 OR NEW.anchor_date > v_today + 366) THEN
@@ -645,18 +728,22 @@ CREATE POLICY "bill_recurrences: manager update" ON public.bill_recurrences FOR 
 
 -- Who may tombstone a settlement or bring it back (an end user's UPDATE
 -- changes only deleted_at): a pending one, only whoever recorded it ("Cancel"
--- and its Undo); a confirmed one, whoever it says received the money,
+-- and its Undo); a confirmed one, whoever it says received the money or
 -- whoever confirmed it (the recipient, or a recorder who stood in for a
--- recipient without an account) or the list's owner ("Undo"). Never a
--- declined one. Not the payer named by someone else's record (M7 input N15).
--- Confirming and declining go through the RPCs below. The INSERT policy is
--- 20261107160000's, unchanged.
+-- recipient without an account), and the list's owner may undo a live one
+-- but never bring one back ("Undo" and its restore: the conductor's decision
+-- of 13 November, so an owner who owes money can't put back a payment its
+-- recipient took back). Never a declined one. Not the payer named by
+-- someone else's record (M7 input N15). A group's rows go together
+-- (bill_settlements_group_whole), so someone allowed only some of them is
+-- refused the whole. Confirming and declining go through the RPCs below. The
+-- INSERT policy is 20261107160000's, unchanged.
 DROP POLICY "bill_settlements: party or owner update" ON public.bill_settlements;
 CREATE POLICY "bill_settlements: cancel, undo or restore" ON public.bill_settlements FOR UPDATE TO authenticated
   USING (public.clearlist_bill_role(list_id) IS NOT NULL AND declined_at IS NULL
          AND ((status = 'pending' AND created_by = (SELECT auth.uid()))
               OR (status = 'confirmed' AND (to_user_id = (SELECT auth.uid()) OR confirmed_by = (SELECT auth.uid())
-                                            OR public.clearlist_bill_role(list_id) = 'owner'))))
+                                            OR (deleted_at IS NULL AND public.clearlist_bill_role(list_id) = 'owner')))))
   WITH CHECK (public.clearlist_bill_role(list_id) IS NOT NULL);
 
 -- ── Realtime ────────────────────────────────────────────────────────────────
@@ -770,6 +857,44 @@ $$;
 REVOKE ALL ON FUNCTION public.clearlist_add_recurring_bill(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.clearlist_add_recurring_bill(uuid, integer) TO authenticated, service_role;
 
+-- A list back from the bin (or the trip, or the stop, it sits in): each of
+-- its live, unpaused templates keeps at most its latest due date and the
+-- three before it, and the older dates that passed while the list was
+-- deleted are skipped, as a resume skips a pause's (review N4). So the next
+-- asks make at most four bills, not one for every missed week. A template
+-- nobody asked for while its list was live still catches up in full (§7: a
+-- year of monthly rent after a long absence, twelve a pull). Under each
+-- template's row lock, in id order; through bill_recurrences_guard as a
+-- trigger's write (next_due recomputed).
+CREATE FUNCTION public.grocery_lists_restore_recurrences() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'UTC')::date;
+  v_rec record;
+  v_k integer;
+BEGIN
+  FOR v_rec IN SELECT r.id, r.anchor_date, r.repeats, r.next_index FROM public.bill_recurrences r
+               WHERE r.list_id IN (SELECT l.id FROM public.grocery_lists l
+                                   WHERE l.id = NEW.id OR l.parent_list_id = NEW.id OR l.root_list_id = NEW.id)
+                 AND r.deleted_at IS NULL AND NOT r.paused
+               ORDER BY r.id FOR UPDATE LOOP
+    -- The latest index due by tomorrow in UTC (the RPC's "due").
+    v_k := v_rec.next_index;
+    WHILE v_k < 100000 AND public.clearlist_recurrence_date(v_rec.anchor_date, v_rec.repeats, v_k + 1) <= v_today + 1 LOOP
+      v_k := v_k + 1;
+    END LOOP;
+    IF v_k - 3 > v_rec.next_index THEN
+      UPDATE public.bill_recurrences SET next_index = v_k - 3 WHERE id = v_rec.id;
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.grocery_lists_restore_recurrences() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER grocery_lists_restore_recurrences AFTER UPDATE OF deleted_at ON public.grocery_lists
+  FOR EACH ROW WHEN (OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL)
+  EXECUTE FUNCTION public.grocery_lists_restore_recurrences();
+
 -- ── Payment links of the people on a list ───────────────────────────────────
 
 -- The handles of the members of p_list's tree (its root's owner and members)
@@ -806,19 +931,23 @@ GRANT EXECUTE ON FUNCTION public.clearlist_payment_links(uuid) TO authenticated,
 -- ── Settlements: the one who confirms it confirms or declines it ────────────
 
 -- The answer to a pending payment, for all its rows at once (a group is one
--- payment: a converted settle-up, or chunks). Only the person who confirms
--- it (clearlist_settlement_authority), on the list, on an active account; a
--- missing row answers as someone else's does ('forbidden'), and the caller is
--- authorised before any row is locked (a payment's people never change under
--- an end user). Then its rows are locked in id order, so a second phone, the
--- recorder's cancel and the other answer queue here, and the state is read
--- again under the lock:
--- - confirm: 'confirmed' (its pending rows become confirmed, stamped now and
---   by the caller); 'already' (it's confirmed); 'gone' (cancelled, declined
---   or undone meanwhile);
--- - decline: 'declined' (its pending rows are tombstoned, declined_at =
---   deleted_at = now); 'already' (it's declined); 'confirmed' (it was
---   confirmed: undo it instead); 'gone' (cancelled or undone).
+-- payment: a converted settle-up, or chunks), or for none of them. Only the
+-- person who confirms it (clearlist_settlement_authority), on an active
+-- account, on the list or (someone who left) still holding a place on a live
+-- bill of the tree, the place that let them be paid (the conductor's
+-- decision of 13 November); a missing row answers as someone else's does
+-- ('forbidden'), and the caller is authorised before any row is locked (a
+-- payment's people never change under an end user). Then its rows are
+-- locked in id order, so a second phone, the recorder's cancel and the other
+-- answer queue here, and the state is read again under the lock. A payment
+-- is answered only while every row of it is live and pending (review B1:
+-- never half of a group):
+-- - confirm: 'confirmed' (its rows become confirmed, stamped now and by the
+--   caller); 'already' (all of it is confirmed); 'gone' (anything else:
+--   cancelled, declined or undone meanwhile, even in part);
+-- - decline: 'declined' (its rows are tombstoned, declined_at = deleted_at =
+--   now); 'already' (all of it is declined); 'confirmed' (all of it was
+--   confirmed: undo it instead); 'gone' (anything else).
 -- Every reply but 'forbidden' carries the payment's rows as stored ("rows"),
 -- for the echo rule. The writes go through bill_settlements_guard, which lets
 -- the status columns change only under this transaction's marker naming this
@@ -837,15 +966,18 @@ BEGIN
     RAISE EXCEPTION 'Not allowed' USING ERRCODE = '42501';
   END IF;
   SELECT s.list_id, s.group_id,
-         public.clearlist_settlement_authority(s.paid_minor, s.from_user_id, s.to_user_id, s.created_by) AS authority
+         public.clearlist_settlement_authority(s.paid_minor, s.from_user_id, s.to_user_id, s.created_by) AS authority,
+         (SELECT COALESCE(l.root_list_id, l.id) FROM public.grocery_lists l WHERE l.id = s.list_id) AS root
   INTO v_row FROM public.bill_settlements s WHERE s.id = p_settlement;
-  IF NOT FOUND OR v_row.authority IS DISTINCT FROM v_uid OR public.clearlist_bill_list_role(v_row.list_id, v_uid) IS NULL THEN
+  IF NOT FOUND OR v_row.authority IS DISTINCT FROM v_uid
+     OR NOT public.clearlist_settlement_member(v_row.root, v_row.list_id, v_uid) THEN
     RETURN json_build_object('status', 'forbidden');
   END IF;
   PERFORM 1 FROM public.bill_settlements s
   WHERE (v_row.group_id IS NULL AND s.id = p_settlement) OR s.group_id = v_row.group_id
   ORDER BY s.id FOR UPDATE;
-  SELECT count(*) FILTER (WHERE s.deleted_at IS NULL AND s.status = 'pending') AS pending,
+  SELECT count(*) AS total,
+         count(*) FILTER (WHERE s.deleted_at IS NULL AND s.status = 'pending') AS pending,
          count(*) FILTER (WHERE s.deleted_at IS NULL AND s.status = 'confirmed') AS confirmed,
          count(*) FILTER (WHERE s.declined_at IS NOT NULL) AS declined,
          bool_and(public.clearlist_settlement_authority(s.paid_minor, s.from_user_id, s.to_user_id, s.created_by)
@@ -858,11 +990,11 @@ BEGIN
     RETURN json_build_object('status', 'forbidden');
   END IF;
   v_status := CASE
-    WHEN v_state.pending > 0 THEN CASE WHEN p_confirm THEN 'confirmed' ELSE 'declined' END
-    WHEN v_state.confirmed > 0 THEN CASE WHEN p_confirm THEN 'already' ELSE 'confirmed' END
-    WHEN v_state.declined > 0 AND NOT p_confirm THEN 'already'
+    WHEN v_state.pending = v_state.total THEN CASE WHEN p_confirm THEN 'confirmed' ELSE 'declined' END
+    WHEN v_state.confirmed = v_state.total THEN CASE WHEN p_confirm THEN 'already' ELSE 'confirmed' END
+    WHEN v_state.declined = v_state.total AND NOT p_confirm THEN 'already'
     ELSE 'gone' END;
-  IF v_state.pending > 0 THEN
+  IF v_state.pending = v_state.total THEN
     PERFORM set_config('clearlist.settlement', COALESCE(v_row.group_id, p_settlement)::text, true);
     IF p_confirm THEN
       UPDATE public.bill_settlements s SET status = 'confirmed', confirmed_at = now(), confirmed_by = v_uid
@@ -922,8 +1054,9 @@ END $$;
 -- kind a minute from one person to another in a tree ('wait'), read from
 -- those marks under an advisory lock (not clearlist_list_notifications: one
 -- person settling with three people in a minute reaches all three). The
--- actor is authorised (on the list, active, the row's recorder or the one
--- who confirms it) before any row is locked; anyone else, a missing row or
+-- actor is authorised (active; the row's recorder, on the list, or the one
+-- who confirms it, on the list or holding a place as the answer RPC allows)
+-- before any row is locked; anyone else, a missing row or
 -- another list's is 'forbidden'. The amount is a converted settle-up's paid
 -- total, else the payment's rows added up (chunks share one currency).
 CREATE FUNCTION public.clearlist_prepare_settlement_notification(p_list uuid, p_settlement uuid, p_actor uuid)
@@ -946,11 +1079,15 @@ BEGIN
     RAISE EXCEPTION 'Invalid settlement notification' USING ERRCODE = '22023';
   END IF;
   SELECT s.list_id, s.group_id, s.created_by,
-         public.clearlist_settlement_authority(s.paid_minor, s.from_user_id, s.to_user_id, s.created_by) AS authority
+         public.clearlist_settlement_authority(s.paid_minor, s.from_user_id, s.to_user_id, s.created_by) AS authority,
+         (SELECT COALESCE(l.root_list_id, l.id) FROM public.grocery_lists l WHERE l.id = s.list_id) AS root
   INTO v_row FROM public.bill_settlements s WHERE s.id = p_settlement;
+  -- The one who confirms it may have left and still hold a place (they
+  -- answer as clearlist_answer_settlement lets them); a recorder must be on it.
   IF NOT FOUND OR v_row.list_id <> p_list OR NOT public.clearlist_user_active(p_actor)
-     OR public.clearlist_bill_list_role(p_list, p_actor) IS NULL
-     OR (v_row.created_by IS DISTINCT FROM p_actor AND v_row.authority IS DISTINCT FROM p_actor) THEN
+     OR (v_row.created_by IS DISTINCT FROM p_actor AND v_row.authority IS DISTINCT FROM p_actor)
+     OR (public.clearlist_bill_list_role(p_list, p_actor) IS NULL
+         AND (v_row.authority IS DISTINCT FROM p_actor OR NOT public.clearlist_settlement_member(v_row.root, p_list, p_actor))) THEN
     RETURN json_build_object('status', 'forbidden');
   END IF;
   PERFORM 1 FROM public.bill_settlements s

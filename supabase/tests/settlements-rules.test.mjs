@@ -178,10 +178,14 @@ test("who confirms it: a payer's record waits for a recipient who can confirm it
   assert.deepEqual(status(await settle(viewer, { from_user_id: viewer, to_guest: "Gus", amount_minor: 555 })), ["confirmed", viewer, true]);
   assert.deepEqual(status(await settle(owner, { from_user_id: payer, to_guest: "Gus", amount_minor: 556 })), ["confirmed", owner, true]);
   assert.deepEqual(status(await settle(viewer, { from_guest: "Gus", to_user_id: viewer, amount_minor: 557 })), ["confirmed", viewer, true]);
-  // Nor can someone who left the list (Evan still holds his place on bill B), or an account being deleted (Pat).
-  await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, editor2]);
-  assert.deepEqual(status(await settle(viewer, { from_user_id: viewer, to_user_id: editor2, amount_minor: 558 })), ["confirmed", viewer, true]);
+  // Nor can an account being deleted (Pat).
   assert.deepEqual(status(await settle(owner, { from_user_id: owner, to_user_id: pending, amount_minor: 559 })), ["confirmed", owner, true]);
+  // Someone who left the list but holds a place on one of its bills (Evan, on bill B) can: that place is what lets him be
+  // paid, so it waits for him (the conductor's decision of 13 November), whoever records it (his payer, or the owner).
+  await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, editor2]);
+  assert.deepEqual(status(await settle(viewer, { from_user_id: viewer, to_user_id: editor2, amount_minor: 558 })), ["pending", null, false]);
+  assert.deepEqual(status(await settle(owner, { from_user_id: owner, to_user_id: editor2, amount_minor: 566 })), ["pending", null, false]);
+  assert.deepEqual(status(await settle(owner, { from_user_id: viewer, to_user_id: editor2, amount_minor: 567 })), ["pending", null, false]);
   // On a trip's stop the recipient is on the trip (its root): it waits.
   assert.deepEqual(status(await settle(viewer, { list_id: T1, from_user_id: viewer, to_user_id: owner, currency: "EUR" })), ["pending", null, false]);
   // The status columns are the server's: whatever is sent is replaced, either way.
@@ -285,14 +289,21 @@ test("only the one who confirms it answers, for the whole payment at once; a sec
     { from_user_id: payer, to_user_id: viewer, amount_minor: 1001, currency: "EUR", group_id: id(952), ...PAID }]);
   assert.deepEqual(await confirm(payer, hers[0].id), { status: "forbidden" });
   assert.deepEqual((await confirm(viewer, hers[0].id)).rows.map(r => r.confirmed_by), [viewer, viewer]);
-  // A recipient who has left can't answer any more; the recorder can still cancel it.
+  // A recipient who has left still answers while she holds a place on one of the tree's bills (Paula, on bills B and BC):
+  // her place is the authority (the conductor's decision of 13 November). Once her places are gone she can't; the
+  // recorder can still cancel it.
   const left = (await settle(viewer, { from_user_id: viewer, to_user_id: payer, amount_minor: 554 })).id;
+  const later = (await settle(viewer, { from_user_id: viewer, to_user_id: payer, amount_minor: 555 })).id;
+  const placeless = (await settle(viewer, { from_user_id: viewer, to_user_id: payer, amount_minor: 556 })).id;
   await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, payer]);
-  assert.deepEqual(await confirm(payer, left), { status: "forbidden" });
-  assert.deepEqual(await tomb(viewer, left), [{ id: left }]);
+  assert.deepEqual((await confirm(payer, left)).rows.map(r => [r.status, r.confirmed_by]), [["confirmed", payer]]);
+  assert.equal((await decline(payer, later)).status, "declined");
+  await f.raw("UPDATE bill_participants SET deleted_at=now() WHERE user_id=$1", [payer]);
+  for (const answer of [confirm, decline]) assert.deepEqual(await answer(payer, placeless), { status: "forbidden" });
+  assert.deepEqual(await tomb(viewer, placeless), [{ id: placeless }]);
 }));
 
-test("cancel, undo and restore: the recorder cancels a pending payment; the recipient, whoever confirmed it or the owner undoes a confirmed one; a declined one stays declined", () => f.tx(async () => {
+test("cancel, undo and restore: the recorder cancels a pending payment; the recipient or whoever confirmed it undoes and restores a confirmed one, the owner only undoes it; a declined one stays declined", () => f.tx(async () => {
   // Vera says she paid Paula; Olive (the owner) says Vera paid Paula.
   const vera = (await settle(viewer, { from_user_id: viewer, to_user_id: payer })).id;
   const olive = (await settle(owner, { from_user_id: viewer, to_user_id: payer, amount_minor: 551 })).id;
@@ -304,18 +315,23 @@ test("cancel, undo and restore: the recorder cancels a pending payment; the reci
   assert.deepEqual(await tomb(viewer, vera, "NULL"), [{ id: vera }]);
   assert.deepEqual(await tomb(owner, olive), [{ id: olive }]);
   assert.deepEqual(await tomb(owner, olive, "NULL"), [{ id: olive }]);
-  // Confirmed by Paula, it's hers: Vera can't erase it any more; Paula and the owner undo and restore it.
+  // Confirmed by Paula, it's hers: Vera can't erase it any more; Paula undoes and restores it. The owner undoes it but
+  // never brings back one she didn't confirm (the conductor's decision of 13 November); Paula can.
   await confirm(payer, vera);
   for (const uid of [viewer, editor, editor2, stranger, other, pending]) assert.deepEqual(await tomb(uid, vera), [], uid);
-  for (const uid of [payer, owner]) {
-    assert.deepEqual(await tomb(uid, vera), [{ id: vera }], uid);
-    assert.deepEqual(await tomb(uid, vera, "NULL"), [{ id: vera }], uid);
-  }
-  // Paula's own record of Vera's payment: Paula or the owner, not Vera.
+  assert.deepEqual(await tomb(payer, vera), [{ id: vera }]);
+  assert.deepEqual(await tomb(payer, vera, "NULL"), [{ id: vera }]);
+  assert.deepEqual(await tomb(owner, vera), [{ id: vera }]);
+  assert.deepEqual(await tomb(owner, vera, "NULL"), []);
+  assert.deepEqual(await tomb(owner, vera, "now()"), []);
+  assert.deepEqual(await tomb(payer, vera, "NULL"), [{ id: vera }]);
+  // Paula's own record of Vera's payment: Paula undoes and restores it; the owner only undoes it; not Vera.
   const paulas = (await settle(payer, { from_user_id: viewer, to_user_id: payer, amount_minor: 552 })).id;
   assert.deepEqual(await tomb(viewer, paulas), []);
   assert.deepEqual(await tomb(payer, paulas), [{ id: paulas }]);
-  assert.deepEqual(await tomb(owner, paulas, "NULL"), [{ id: paulas }]);
+  assert.deepEqual(await tomb(owner, paulas, "NULL"), []);
+  assert.deepEqual(await tomb(payer, paulas, "NULL"), [{ id: paulas }]);
+  assert.deepEqual(await tomb(owner, paulas), [{ id: paulas }]);
   // A payment to a guest counted at once: its recorder stood in for the guest, so she may undo it, as may the owner; the
   // payer named by someone else's record can't.
   const toGus = (await settle(viewer, { from_user_id: viewer, to_guest: "Gus", amount_minor: 553 })).id;
@@ -513,9 +529,15 @@ test("two phones at once: the guard takes the pair's lock before it looks, the a
     "PERFORM set_config('clearlist.settlement', COALESCE(v_row.group_id, p_settlement)::text, true)",
     "UPDATE public.bill_settlements s SET status = 'confirmed'", "PERFORM set_config('clearlist.settlement', '', true)"];
   steps.forEach((step, i) => assert.ok(at(step) > (i ? at(steps[i - 1]) : 0), step));
-  // The guard: a cancelled pending payment coming back reaches the same lock (the UPDATE path doesn't return before it).
+  // The guard: a cancelled pending payment coming back reaches the same lock (the UPDATE path returns before it only for
+  // a write that brings nothing back, or a confirmed one coming back).
   const guard = (await f.admin("SELECT prosrc FROM pg_proc WHERE oid = 'public.bill_settlements_guard()'::regprocedure"))[0].prosrc;
-  assert.match(guard, /IF NOT v_user OR NEW\.status <> 'pending' OR OLD\.deleted_at IS NULL OR NEW\.deleted_at IS NOT NULL THEN\s+RETURN NEW;\s+END IF;/);
+  const lockAt = guard.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('settlement:'");
+  const returns = [...guard.matchAll(/RETURN NEW;/g)].map(m => m.index).filter(i => i < lockAt);
+  assert.match(guard, /IF NOT v_user OR OLD\.deleted_at IS NULL OR NEW\.deleted_at IS NOT NULL THEN\s+RETURN NEW;\s+END IF;/);
+  assert.match(guard, /IF TG_OP = 'UPDATE' THEN\s+-- A confirmed one comes back unchecked for doubles \(its Undo\)\.\s+IF NEW\.status <> 'pending' THEN\s+RETURN NEW;/);
+  // …and the insert path's retried id: three returns before the lock, no more.
+  assert.equal(returns.length, 3);
   // Vera's phone says she sent it first: Paula's record is refused with the pending one's id, and she confirms that one.
   const sent = (await settle(viewer, { from_user_id: viewer, to_user_id: payer })).id;
   const told = await settle(payer, { from_user_id: viewer, to_user_id: payer }).catch(e => e);
@@ -602,4 +624,248 @@ test("a bill's hard delete and an account deletion still reach settlements", () 
   assert.deepEqual(await f.admin("SELECT from_user_id, amount_minor FROM bill_settlements WHERE id=$1", [evans.id]), [{ from_user_id: null, amount_minor: 553 }]);
   // A former member (neither party set) can't be named by a new settlement.
   await assert.rejects(settle(owner, { to_user_id: owner, amount_minor: 554 }), between);
+}));
+
+// ── The M8 backend review's fixes (13 November) ────────────────────────────────
+const group = f.refusal("23514", "A group is one payment between two people, recorded at once");
+const PAID33 = { paid_minor: 3300, paid_currency: "GBP", fx_date: "2026-11-12" };
+/** Vera's converted settle-up with Paula (probe A): Vera→Paula £50.00 and Paula→Vera €20.00 (plus [k] minor units, so
+ *  each is another payment), paid £33.00; [gbp, eur] ids. */
+const converted = async (g, k = 0) => {
+  const rows = await together(viewer, [{ from_user_id: viewer, to_user_id: payer, amount_minor: 5000 + k, group_id: id(g), ...PAID33 },
+    { from_user_id: payer, to_user_id: viewer, amount_minor: 2000 + k, currency: "EUR", group_id: id(g), ...PAID33 }]);
+  return [rows.find(r => r.currency === "GBP").id, rows.find(r => r.currency === "EUR").id];
+};
+/** The [status, deleted, declined] of each row of a reply, by id. */
+const shape = reply => reply.rows.map(r => [r.status, r.deleted_at !== null, r.declined_at !== null]);
+
+test("a group is answered whole or not at all: with part of it cancelled, undone or declined, either answer is gone and changes nothing (review B1)", () => f.tx(async () => {
+  // Vera cancels only the EUR row (PATCH ?id=eq.<row>: refused at commit, next test; inside this transaction it's there).
+  // Paula's Confirm used to confirm the GBP row alone, clearing Vera's whole £50 for £33 paid (probe A1-A4).
+  const [gbp, eur] = await converted(990);
+  assert.deepEqual(await tomb(viewer, eur), [{ id: eur }]);
+  for (const answer of [confirm, decline]) for (const row of [gbp, eur]) {
+    const reply = await answer(payer, row);
+    assert.deepEqual([reply.status, shape(reply)], ["gone", [["pending", false, false], ["pending", true, false]]], `${answer.name} ${row}`);
+  }
+  // Back whole, it's answered whole.
+  assert.deepEqual(await tomb(viewer, eur, "NULL"), [{ id: eur }]);
+  const yes = await confirm(payer, gbp);
+  assert.deepEqual([yes.status, shape(yes)], ["confirmed", [["confirmed", false, false], ["confirmed", false, false]]]);
+  // A confirmed group with one row undone: neither "already" nor "confirmed", but gone, and left as it is.
+  assert.deepEqual(await tomb(payer, gbp), [{ id: gbp }]);
+  assert.deepEqual([(await confirm(payer, eur)).status, (await decline(payer, eur)).status], ["gone", "gone"]);
+  assert.deepEqual([await state(gbp), await state(eur)].map(s => [s.status, s.deleted]), [["confirmed", true], ["confirmed", false]]);
+  // Chunks the same: one chunk cancelled, nothing is declined (probe A5).
+  const chunks = await together(viewer, [{ from_user_id: viewer, to_user_id: payer, amount_minor: 1000000000, group_id: id(991) },
+    { from_user_id: viewer, to_user_id: payer, amount_minor: 3, group_id: id(991) }]);
+  await tomb(viewer, chunks[0].id);
+  assert.deepEqual([(await decline(payer, chunks[1].id)).status, (await state(chunks[1].id)).declined], ["gone", false]);
+  // A declined payment stays declined, all of it: no row of a group with a declined row comes back (probe A6-A7; the
+  // half-declined group is written with the triggers off, as no answer can make one now).
+  const [g2, e2] = await converted(992, 1);
+  await f.raw("UPDATE bill_settlements SET deleted_at=now(), declined_at=now() WHERE id=$1", [e2]);
+  await f.raw("UPDATE bill_settlements SET deleted_at=now() WHERE id=$1", [g2]);
+  await assert.rejects(tomb(viewer, g2, "NULL"), group);
+  assert.equal((await state(g2)).deleted, true);
+  // Half declined, it isn't "already" declined either: gone.
+  for (const answer of [confirm, decline]) assert.equal((await answer(payer, g2)).status, "gone", answer.name);
+  // …nor of a group declined whole (the policy hides a declined row from everyone).
+  const [g3, e3] = await converted(993, 2);
+  assert.equal((await decline(payer, g3)).status, "declined");
+  for (const row of [g3, e3]) assert.deepEqual(await tomb(viewer, row, "NULL"), []);
+}));
+
+test("a group is cancelled, undone and restored whole: at commit, a write leaving part of a group deleted is refused and nothing of it is kept (review B1)", async () => {
+  // Real commits (the check is deferred to the end of the transaction, as PostgREST commits each request); the rows are
+  // removed afterwards.
+  const G = id(9900);
+  const reset = async () => {
+    await f.db.exec("RESET ROLE");
+    await f.db.exec("SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false)");
+  };
+  const run = async (uid, sql, params = []) => {
+    if (uid === "service") await f.asUser(null, "service_role");
+    else await f.asUser(uid, "authenticated");
+    const rows = (await f.db.query(sql, params)).rows;
+    await reset();
+    return rows;
+  };
+  const inTx = async (fn) => {
+    await f.db.exec("BEGIN");
+    try { await fn(); } catch (e) { await f.db.exec("ROLLBACK"); await reset(); throw e; }
+    return f.db.exec("COMMIT");
+  };
+  const live = async () => (await f.db.query("SELECT id, deleted_at IS NULL AS live FROM bill_settlements WHERE group_id=$1 ORDER BY id", [G])).rows.map(r => r.live);
+  const insert = (rows) => run(viewer, `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,group_id,paid_minor,paid_currency,fx_date,deleted_at)
+    VALUES ${rows.map((_, i) => `($${i * 6 + 1},$${i * 6 + 2},$${i * 6 + 3},$${i * 6 + 4},$${i * 6 + 5},$${i * 6 + 6},'${G}',3300,'GBP','2026-11-12',${rows[i][6] ?? "NULL"})`).join(",")}`,
+  rows.flatMap(r => r.slice(0, 6)));
+  const [gbp, eur] = [id(9901), id(9902)];
+  try {
+    await inTx(() => insert([[gbp, L, viewer, payer, 7001, "GBP"], [eur, L, payer, viewer, 7002, "EUR"]]));
+    const cancel = (uid, row, at = "now()") => run(uid, `UPDATE bill_settlements SET deleted_at=${at} WHERE id=$1 RETURNING id`, [row]);
+    const whole = (uid, at = "now()") => run(uid, `UPDATE bill_settlements SET deleted_at=${at} WHERE group_id=$1 RETURNING id`, [G]);
+    // One row of it (PATCH ?id=eq.<row>): the statement passes, the commit is refused, and both rows stay live.
+    await assert.rejects(inTx(async () => assert.deepEqual(await cancel(viewer, eur), [{ id: eur }])), group);
+    assert.deepEqual(await live(), [true, true]);
+    // The whole group in one PATCH (?group_id=eq.<G>), or row by row in one transaction: committed.
+    await inTx(async () => assert.equal((await whole(viewer)).length, 2));
+    assert.deepEqual(await live(), [false, false]);
+    // Restoring one row of it: refused; the whole group: back.
+    await assert.rejects(inTx(() => cancel(viewer, gbp, "NULL")), group);
+    assert.deepEqual(await live(), [false, false]);
+    await inTx(async () => { await cancel(viewer, gbp, "NULL"); await cancel(viewer, eur, "NULL"); });
+    assert.deepEqual(await live(), [true, true]);
+    // Confirmed by Paula: Vera, who received the EUR row, may take back only that row, so her group PATCH is refused;
+    // Paula, who confirmed all of it, undoes it whole.
+    await inTx(() => run(payer, "SELECT clearlist_confirm_settlement($1)", [gbp]));
+    await assert.rejects(inTx(async () => assert.deepEqual(await whole(viewer), [{ id: eur }])), group);
+    assert.deepEqual(await live(), [true, true]);
+    await inTx(async () => assert.equal((await whole(payer)).length, 2));
+    assert.deepEqual(await live(), [false, false]);
+    // A group sent with one row already deleted is refused at commit too, and the service role is held to it.
+    await f.db.query("DELETE FROM bill_settlements WHERE group_id=$1", [G]);
+    await assert.rejects(inTx(() => insert([[gbp, L, viewer, payer, 7001, "GBP"], [eur, L, payer, viewer, 7002, "EUR", "now()"]])), group);
+    assert.deepEqual(await live(), []);
+    await inTx(() => insert([[gbp, L, viewer, payer, 7001, "GBP"], [eur, L, payer, viewer, 7002, "EUR"]]));
+    await assert.rejects(inTx(() => run("service", "UPDATE bill_settlements SET deleted_at=now() WHERE id=$1", [gbp])), group);
+    assert.deepEqual(await live(), [true, true]);
+    // A row without a group is its own payment: cancelled alone.
+    const single = id(9903);
+    await inTx(() => run(viewer, "INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,7003,'GBP')", [single, L, viewer, payer]));
+    await inTx(() => cancel(viewer, single));
+  } finally {
+    await reset();
+    await f.db.query("DELETE FROM bill_settlements WHERE group_id=$1 OR id=$2", [G, id(9903)]);
+  }
+});
+
+test("a retried id is stamped before its shortcut: a row raced away by another commit is stored as the guard decides, never as sent (review S1)", () => f.tx(async () => {
+  // A row with id X exists. A test-only BEFORE INSERT trigger that fires after the guard (its name sorts later) removes it,
+  // standing in for another transaction's hard delete committing between the guard's look and the primary key's.
+  const X = id(4100), Y = id(4101);
+  for (const [i, row] of [X, Y].entries()) {
+    await f.admin("INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,created_by) VALUES ($1,$2,$3,$4,$5,'GBP',$3)", [row, L, owner, editor, i + 1]);
+  }
+  await f.admin(`CREATE FUNCTION public.zz_stand_in() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+    BEGIN DELETE FROM public.bill_settlements WHERE id = NEW.id; RETURN NEW; END $$`);
+  await f.admin("CREATE TRIGGER zz_stand_in BEFORE INSERT ON public.bill_settlements FOR EACH ROW EXECUTE FUNCTION public.zz_stand_in()");
+  const forged = "status, confirmed_at, confirmed_by, declined_at, notified_at, answer_notified_at";
+  const columns = "status, confirmed_by, confirmed_at IS NOT NULL AS confirmed, declined_at, notified_at, answer_notified_at, created_by";
+  // Vera's own payment to Paula, sent as confirmed by Paula with every mark set: stored pending, unmarked (probe B1).
+  assert.deepEqual(await f.as(viewer, `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,${forged})
+      VALUES ($1,$2,$3,$4,550,'GBP','confirmed',now(),$4,now(),now(),now()) RETURNING ${columns}`, [X, L, viewer, payer]),
+  [{ status: "pending", confirmed_by: null, confirmed: false, declined_at: null, notified_at: null, answer_notified_at: null, created_by: viewer }]);
+  // Paula's own record of it, sent as pending and confirmed by Vera: stored confirmed by Paula.
+  assert.deepEqual(await f.as(payer, `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,status,confirmed_by)
+      VALUES ($1,$2,$3,$4,551,'GBP','pending',$3) RETURNING ${columns}`, [Y, L, viewer, payer]),
+  [{ status: "confirmed", confirmed_by: payer, confirmed: true, declined_at: null, notified_at: null, answer_notified_at: null, created_by: payer }]);
+}));
+
+test("the list's owner who owes money can't make their own payment count without its recipient (review S2, probe C1-C5)", () => f.tx(async () => {
+  // C1-C4: Paula records "Olive paid me £70" (it counts at once) and takes it back. Olive, the owner and the payer, can't
+  // bring it back, however she asks; Paula can.
+  const row = (await settle(payer, { from_user_id: owner, to_user_id: payer, amount_minor: 7000 })).id;
+  assert.deepEqual(await state(row), { status: "confirmed", confirmed_by: payer, confirmed: true, deleted: false, declined: false });
+  assert.deepEqual(await tomb(payer, row), [{ id: row }]);
+  assert.deepEqual(await tomb(owner, row, "NULL"), []);
+  assert.deepEqual(await f.as(owner, "UPDATE bill_settlements SET deleted_at=NULL WHERE list_id=$1 AND deleted_at IS NOT NULL RETURNING id", [L]), []);
+  assert.equal((await state(row)).deleted, true);
+  // The owner still undoes a live confirmed one, and restores one she confirmed herself (a payment to a guest).
+  const toGus = (await settle(owner, { from_user_id: owner, to_guest: "Gus", amount_minor: 7001 })).id;
+  assert.deepEqual(await tomb(owner, toGus), [{ id: toGus }]);
+  assert.deepEqual(await tomb(owner, toGus, "NULL"), [{ id: toGus }]);
+  // C5: Olive takes Paula off the list (Paula keeps her place on bill B) and records her own payment to Paula: it waits,
+  // and only Paula, back on the list or not, makes it count.
+  await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, payer]);
+  const mine = (await settle(owner, { from_user_id: owner, to_user_id: payer, amount_minor: 8000 })).id;
+  // A manager standing in for her (Olive recording "Vera paid Paula") waits for her too.
+  const vera = (await settle(owner, { from_user_id: viewer, to_user_id: payer, amount_minor: 8001 })).id;
+  for (const r of [mine, vera]) assert.deepEqual(await state(r), { status: "pending", confirmed_by: null, confirmed: false, deleted: false, declined: false }, r);
+  await f.admin("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'editor','Paula')", [L, payer]);
+  assert.deepEqual(await confirm(owner, mine), { status: "forbidden" });
+  assert.equal((await confirm(payer, mine)).status, "confirmed");
+  assert.equal((await decline(payer, vera)).status, "declined");
+  // Guests still count at once (nobody can answer for them).
+  assert.equal((await settle(owner, { from_user_id: owner, to_guest: "Gus", amount_minor: 8002 })).status, "confirmed");
+}));
+
+test("a payment brought back is checked as a new one: both its people must still be parties (review N1, probe D)", () => f.tx(async () => {
+  // Vera's payment to Evan, cancelled; Evan's account is deleted (the release nulls him). Her Undo can't bring back a live
+  // payment to nobody.
+  const toEvan = (await settle(viewer, { from_user_id: viewer, to_user_id: editor2, amount_minor: 900 })).id;
+  assert.deepEqual(await tomb(viewer, toEvan), [{ id: toEvan }]);
+  await f.admin("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES ($1,$2,'apple_revoked')", ["e".repeat(64), editor2]);
+  await f.service("SELECT clearlist_release_bills($1)", [editor2]);
+  await assert.rejects(tomb(viewer, toEvan, "NULL"), between);
+  assert.deepEqual(await f.admin("SELECT status, deleted_at IS NOT NULL AS deleted, to_user_id, to_guest FROM bill_settlements WHERE id=$1", [toEvan]),
+    [{ status: "pending", deleted: true, to_user_id: null, to_guest: null }]);
+  // A recipient who left with no place left on the tree's bills, and a guest whose place was removed (a confirmed payment
+  // too): the same.
+  const toEddie = (await settle(viewer, { from_user_id: viewer, to_user_id: editor, amount_minor: 901 })).id;
+  const toGus = (await settle(viewer, { from_user_id: viewer, to_guest: "Gus", amount_minor: 902 })).id;
+  for (const r of [toEddie, toGus]) await tomb(viewer, r);
+  await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [L, editor]);
+  await f.raw("UPDATE bill_participants SET deleted_at=now() WHERE user_id=$1 OR id=$2", [editor, pG]);
+  for (const r of [toEddie, toGus]) await assert.rejects(tomb(viewer, r, "NULL"), between, r);
+  // Still parties, it comes back.
+  await f.raw("UPDATE bill_participants SET deleted_at=NULL WHERE id=$1", [pG]);
+  assert.deepEqual(await tomb(viewer, toGus, "NULL"), [{ id: toGus }]);
+}));
+
+test("a deleted stop's settlements and places don't count: a payment waiting there no longer blocks the trip (review N2, probe E)", () => f.tx(async () => {
+  // On the stop S2: Vera's payment to Eddie waits for him; Eddie's own record of another counts at once. A bill there has
+  // the guest Stella and Paula, who then leaves the trip.
+  const waits = (await settle(viewer, { list_id: S2, from_user_id: viewer, to_user_id: editor, amount_minor: 1200, currency: "EUR" })).id;
+  assert.equal((await settle(editor, { list_id: S2, from_user_id: viewer, to_user_id: editor, amount_minor: 1300, currency: "EUR" })).status, "confirmed");
+  await f.admin("INSERT INTO bills(id,list_id,currency) VALUES ($1,$2,'EUR')", [id(9910), S2]);
+  await f.admin("INSERT INTO bill_participants(id,bill_id,name) VALUES ($1,$2,'Stella')", [id(9911), id(9910)]);
+  await f.admin("INSERT INTO bill_participants(id,bill_id,user_id) VALUES ($1,$2,$3)", [id(9912), id(9910), payer]);
+  await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [R, payer]);
+  // While the stop is live they count, tree-wide: the same payments again on the root are refused; Stella and Paula can be settled with.
+  const again = (amount, uid = viewer) => settle(uid, { list_id: R, from_user_id: viewer, to_user_id: editor, amount_minor: amount, currency: "EUR" });
+  await assert.rejects(again(1200), waiting);
+  await assert.rejects(again(1200, editor), yours(waits));
+  await assert.rejects(again(1300), already);
+  const stella = { list_id: R, from_guest: "Stella", to_user_id: owner, amount_minor: 1400, currency: "EUR" };
+  const paula = { list_id: R, from_user_id: owner, to_user_id: payer, amount_minor: 1500, currency: "EUR" };
+  for (const fields of [stella, paula]) assert.ok(await settle(owner, fields));
+  await f.raw("UPDATE bill_settlements SET deleted_at=now() WHERE amount_minor IN (1400, 1500)");
+  // The stop goes: nobody can answer or cancel the row waiting there (probe E3-E4)…
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = $1", [S2]);
+  assert.deepEqual(await confirm(editor, waits), { status: "forbidden" });
+  assert.deepEqual(await tomb(viewer, waits), []);
+  // …so neither row blocks the payment any more, and the stop's bill no longer makes Stella or Paula parties.
+  assert.equal((await again(1200)).status, "pending");
+  assert.equal((await again(1300, editor)).status, "confirmed");
+  for (const fields of [stella, paula]) await assert.rejects(settle(owner, { ...fields, amount_minor: fields.amount_minor + 1 }), between, JSON.stringify(fields));
+  // A sub-stop under a deleted stop doesn't count either, even brought back alone: T1's bill SB under S1.
+  await f.admin("INSERT INTO bill_participants(id,bill_id,name) VALUES ($1,$2,'Tess')", [id(9913), SB]);
+  assert.ok(await settle(owner, { list_id: R, from_guest: "Tess", to_user_id: owner, amount_minor: 1600, currency: "EUR" }));
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = $1", [S1]);
+  assert.deepEqual(await f.as(owner, "UPDATE grocery_lists SET deleted_at = NULL WHERE id=$1 RETURNING id", [T1]), [{ id: T1 }]);
+  await assert.rejects(settle(owner, { list_id: R, from_guest: "Tess", to_user_id: owner, amount_minor: 1601, currency: "EUR" }), between);
+}));
+
+test("someone who left answers from a place on a live list, for a payment on a live list: not a deleted stop's, nor a deleted trip's (review N2, S2)", () => f.tx(async () => {
+  // Vera's payments to Eddie on the sub-stop T1 and the stop S2; Eddie then leaves the trip, keeping a place on T1's bill SB.
+  const onT1 = (await settle(viewer, { list_id: T1, from_user_id: viewer, to_user_id: editor, amount_minor: 1700, currency: "EUR" })).id;
+  const later = (await settle(viewer, { list_id: T1, from_user_id: viewer, to_user_id: editor, amount_minor: 1701, currency: "EUR" })).id;
+  const onS2 = (await settle(viewer, { list_id: S2, from_user_id: viewer, to_user_id: editor, amount_minor: 1702, currency: "EUR" })).id;
+  await f.admin("INSERT INTO bill_participants(id,bill_id,user_id) VALUES ($1,$2,$3)", [id(9920), SB, editor]);
+  await f.admin("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [R, editor]);
+  assert.equal((await confirm(editor, onT1)).status, "confirmed");
+  // S2 deleted: its payment isn't his to answer from T1's place.
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = $1", [S2]);
+  assert.deepEqual(await confirm(editor, onS2), { status: "forbidden" });
+  // The trip deleted, its stops brought back alone: T1 is still a deleted trip's, so neither counts.
+  await f.admin("UPDATE grocery_lists SET deleted_at = now() WHERE id = $1", [R]);
+  for (const list of [S1, T1]) await f.as(owner, "UPDATE grocery_lists SET deleted_at = NULL WHERE id=$1", [list]);
+  assert.deepEqual(await confirm(editor, later), { status: "forbidden" });
+}));
+
+test("a group holds at most 20 rows (review N5)", () => f.tx(async () => {
+  const rows = (count, g) => Array.from({ length: count }, () => ({ from_user_id: viewer, to_user_id: payer, amount_minor: 1000000000, group_id: id(g) }));
+  await assert.rejects(together(viewer, rows(21, 995)), group);
+  assert.equal((await together(viewer, rows(20, 996))).length, 20);
 }));

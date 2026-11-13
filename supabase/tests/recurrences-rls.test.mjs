@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { B, balancesFixture, editor, editor2, id, L, other, owner, payer, pending, stranger, UNIT, viewer, XL } from "./balances-fixture.mjs";
+import { B, balancesFixture, editor, editor2, id, L, other, owner, payer, pending, R, S1, S2, stranger, T1, UNIT, viewer, XL, XS } from "./balances-fixture.mjs";
 
 // Recurring templates (bill_recurrences, 20261107170000, design §3.2, §3.4, §7):
 // who reads and changes them, what the guard normalises and refuses, and
@@ -194,9 +194,35 @@ test("20 templates per list", () => f.tx(async () => {
   await assert.rejects(create(editor, {}), tooMany);
   // Another list's don't count; a deleted one frees its place.
   assert.ok(await create(other, { list_id: XL, payer_user_id: other, shares: [{ user_id: other, weight: 1, parts: UNIT }] }));
-  await f.as(owner, "UPDATE bill_recurrences SET deleted_at=now() WHERE id = (SELECT id FROM bill_recurrences WHERE list_id=$1 ORDER BY id LIMIT 1)", [L]);
+  const first = (await f.admin("SELECT id FROM bill_recurrences WHERE list_id=$1 ORDER BY id LIMIT 1", [L]))[0].id;
+  await f.as(owner, "UPDATE bill_recurrences SET deleted_at=now() WHERE id=$1", [first]);
   assert.ok(await create(owner, {}));
   await assert.rejects(create(owner, {}), tooMany);
+  // A deleted one never comes back (the update policy needs it live); an edit of a live one is never counted, and a
+  // retried insert of the 20th (a lost reply) is ignored, not refused.
+  assert.deepEqual(await f.as(owner, "UPDATE bill_recurrences SET deleted_at=NULL WHERE id=$1 RETURNING id", [first]), []);
+  assert.equal((await f.as(owner, "UPDATE bill_recurrences SET name='Rent 2' WHERE list_id=$1 AND deleted_at IS NULL RETURNING id", [L])).length, 20);
+  const last = (await f.admin("SELECT * FROM bill_recurrences WHERE list_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1", [L]))[0];
+  const retry = { id: last.id, list_id: L, name: "Rent", currency: "GBP", amount_minor: 120000, repeats: "monthly", anchor_date: last.anchor_date, payer_user_id: owner, shares: last.shares };
+  assert.deepEqual(await f.insert(owner, "bill_recurrences", retry, "ON CONFLICT (id) DO NOTHING"), []);
+}));
+
+test("the 20 are counted per tree, a trip and its stops together, under one lock per tree (review N7)", () => f.tx(async () => {
+  const mine = list => ({ list_id: list, payer_user_id: owner, shares: [{ user_id: owner, weight: 1, parts: UNIT }] });
+  // A trip with 50 lists could hold 1,000: now its root and stops share 20.
+  for (const list of [R, S1, S2, T1]) for (let k = 0; k < 5; k++) assert.ok(await create(owner, mine(list)), `${list} ${k}`);
+  const tooMany = refused("A list can have at most 20 recurring bills");
+  for (const list of [R, S1, S2, T1]) await assert.rejects(create(owner, mine(list)), tooMany, list);
+  // Another tree's (Xavi's trip), and a deleted one in this tree, don't count.
+  assert.ok(await create(other, { list_id: XS, payer_user_id: other, shares: [{ user_id: other, weight: 1, parts: UNIT }] }));
+  await f.as(owner, "UPDATE bill_recurrences SET deleted_at=now() WHERE id = (SELECT id FROM bill_recurrences WHERE list_id=$1 ORDER BY id LIMIT 1)", [T1]);
+  assert.ok(await create(owner, mine(S2)));
+  // The guard takes the tree's lock before it counts (two at once can't make 21; PGlite has one connection, so the body is read).
+  const body = (await f.admin("SELECT prosrc FROM pg_proc WHERE oid = 'public.bill_recurrences_guard()'::regprocedure"))[0].prosrc;
+  const lock = body.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('bill_recurrences:' || v_root::text, 0));");
+  const count = body.indexOf("RAISE EXCEPTION 'A list can have at most 20 recurring bills'");
+  assert.ok(lock > 0 && count > lock, "the lock comes before the count");
+  assert.match(body.slice(0, lock), /SELECT COALESCE\(l\.root_list_id, l\.id\) INTO v_root FROM public\.grocery_lists l WHERE l\.id = NEW\.list_id;\s*$/);
 }));
 
 test("a payer released by account deletion pauses the template", () => f.tx(async () => {

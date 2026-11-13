@@ -390,8 +390,20 @@ to confirm it" with the pending row's id in HINT), and a confirmed one
 recorded or confirmed within five minutes is `23505` "This payment was
 already recorded", both under one advisory lock per tree and pair of
 people. The UPDATE policy is replaced ("cancel, undo or restore"): a
-pending settlement only by its recorder, a confirmed one by its recipient,
-its confirmer or the list's owner, a declined one by nobody. New RPCs:
+pending settlement only by its recorder, a confirmed one by its recipient or
+its confirmer (the list's owner may undo a live one but never restore one),
+a declined one by nobody. After the M8 backend review (13 November, in the
+same unreleased file): a deferred constraint trigger,
+`bill_settlements_group_whole`, refuses at commit any write leaving a
+group's rows part deleted (`23514`; the apps cancel, undo and restore a
+group with one PATCH by `group_id`); the answer RPCs act only while all of
+a payment waits; a payment to someone who left but holds a place on one of
+the list's bills waits for them, and they may answer it; a restore is
+checked for its two people; a deleted stop's rows and places count for
+nothing; a group holds at most 20 rows; the 20-template cap is per tree
+under a lock; and a list back from the bin (trigger
+`grocery_lists_restore_recurrences` on `grocery_lists`) makes at most each
+template's latest due bill and the three before it. New RPCs:
 `clearlist_confirm_settlement` / `clearlist_decline_settlement` (the one
 who confirms it, for the whole group, under the rows' locks),
 `clearlist_prepare_settlement_notification` (service only: list-notify's
@@ -1036,13 +1048,24 @@ before a launch spike.
      /rest/v1/rpc/clearlist_confirm_settlement` for a converted group's one
      row confirms every row; A in `BEGIN;` confirming while B (the payer)
      cancels the same row: B's PATCH waits, then matches nothing.
+  1b. **Groups whole, at commit** (PostgREST's reply to a commit-time error;
+     PGlite shows the commit, not the HTTP mapping): with a converted
+     settle-up just recorded by the payer (two rows, one `group_id`), the
+     payer's `PATCH bill_settlements?id=eq.<one row>` `{"deleted_at":"…"}`
+     answers **400** `23514` "A group is one payment between two people,
+     recorded at once", and `GET` shows both rows still live; the same PATCH
+     by `group_id=eq.<G>` answers 200 with both rows, and the restore by
+     `group_id` brings both back. Once the other person has confirmed it, the
+     owner's `PATCH ?group_id=eq.<G>` `{"deleted_at":null}` after the other
+     person removed it answers `[]`.
   2. **Two real connections** asking for one recurring bill: A (the owner)
      `BEGIN;` and `SELECT clearlist_add_recurring_bill('<due template>', 0);`
      (`created`); B (an editor) asking the same then **waits**; A commits; B
      gets `{"status":"exists","bill_id":<A's bill>,…}` and exactly one bill
      carries that `recurrence_id`.
   3. `POST /functions/v1/fx` `{}` with a member's JWT answers 200 with
-     `"source":"ECB"`, a `date` and `"stale":false`; a second call within the
+     `"source":"ECB"`, a `date`, at least ten `rates` besides `EUR` and
+     `"stale":false`; a second call within the
      slot answers the same `fetchedAt` (the function logs no upstream call).
      The 11th call within a minute answers 429 `rate_limited`.
   4. The stranger's `POST /rest/v1/rpc/clearlist_payment_links`

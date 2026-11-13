@@ -66,6 +66,11 @@ test("money is written with the currency's ISO exponent, in British English", ()
   assert.equal(moneyText(1500, "IQD"), "IQD 1.500");
   assert.equal(moneyText(5, "GBP"), "£0.05");
   assert.equal(moneyText(0, "GBP"), "£0.00");
+  // A code with no sign of its own (XXX: Intl's generic "¤") is written as the code with a no-break space, as every
+  // other code without a sign (review N8); so is an unknown one.
+  assert.equal(moneyText(1, "XXX"), "XXX 0.01");
+  assert.equal(moneyText(100, "ZZZ"), "ZZZ 1.00");
+  for (const code of ["XXX", "XTS", "XAU", "ZZZ"]) assert.ok(!moneyText(1, code).includes("¤"), code);
   // The largest a payment can be: 20 rows of 10^9.
   assert.equal(moneyText(20000000000, "GBP"), "£200,000,000.00");
   assert.equal(moneyText(1000000007, "GBP"), "£10,000,000.07");

@@ -132,6 +132,31 @@ test("upstream failure serves the last rates as stale and pauses for 15 minutes"
   assert.equal(h.calls.length, 3);
 });
 
+test("a reply with fewer than ten valid rates is a failure: the last good rates are kept and served as stale (review S3)", async () => {
+  const h = harness();
+  await h.send();
+  const good = h.state.cache.get("fx:v1:latest").rates;
+  // The next slot's reply has ten entries, none of them usable (the probe's reply): no {"EUR":"1"} served as fresh.
+  h.clock = at(2026, 11, 13, 17, 0);
+  const junk = Object.fromEntries("AAA BBB CCC DDD EEE FFF GGG HHH III JJJ".split(" ").map(c => [c, "x"]));
+  h.upstream = () => reply(200, upstream("2026-11-13", junk));
+  const res = await h.send();
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual([body.stale, body.date, body.rates, body.expiresIn], [true, "2026-11-12", good, 900]);
+  assert.deepEqual(h.state.cache.get("fx:v1:latest").rates, good);
+  assert.ok(h.state.cache.has("fx:v1:pause"));
+  // Paused: no second call within the pause, however many ask.
+  await h.send();
+  assert.equal(h.calls.length, 2);
+  // With nothing cached, the same reply is a 503.
+  const empty = harness();
+  empty.upstream = () => reply(200, upstream("2026-11-12", Object.fromEntries(Object.entries(RAW).map(([c, v]) => [c, String(v)]))));
+  const down = await empty.send();
+  assert.deepEqual([down.status, (await down.json()).code], [503, "fx_unavailable"]);
+  assert.equal(empty.state.cache.has("fx:v1:latest"), false);
+});
+
 test("the last rates are kept 30 days, then they are gone", async () => {
   const h = harness();
   await h.send();
@@ -212,16 +237,23 @@ test("replies that aren't ECB-shaped are refused", () => {
     upstream("2026-11-12", Object.fromEntries(Object.entries(RAW).slice(0, 9))), // fewer than ten entries
   ];
   for (const b of bad) assert.equal(parseLatest(b, now), null, JSON.stringify(b));
-  // Entries that fail are dropped (the count of ten is on the reply's entries).
-  const dropped = parseLatest(upstream("2026-11-12", { ...RAW, USD: -1, GBP: "0.8", JPY: 1e9 }), now);
-  assert.deepEqual(Object.keys(dropped.rates).sort(), ["AUD", "BRL", "CAD", "CHF", "EUR", "MXN", "NZD", "ZAR"]);
+  // Entries that fail are dropped, and at least ten valid rates must be left (EUR not counted; review S3): ten entries
+  // that are all malformed, or rates sent as strings (the probe's reply), are a failure, not {"EUR":"1"}.
+  const more = { ...RAW, NOK: 11.6, PLN: 4.3, SEK: 11.2 };
+  const dropped = parseLatest(upstream("2026-11-12", { ...more, USD: -1, GBP: "0.8", JPY: 1e9 }), now);
+  assert.deepEqual(Object.keys(dropped.rates).sort(), ["AUD", "BRL", "CAD", "CHF", "EUR", "MXN", "NOK", "NZD", "PLN", "SEK", "ZAR"]);
+  assert.equal(parseLatest(upstream("2026-11-12", { ...more, USD: -1, GBP: "0.8", JPY: 1e9, NOK: "x" }), now), null);
+  assert.equal(parseLatest(upstream("2026-11-12", Object.fromEntries(Object.keys(RAW).map(c => [c, "x"]))), now), null);
+  assert.equal(parseLatest(upstream("2026-11-12", Object.fromEntries(Object.entries(RAW).map(([c, v]) => [c, String(v)]))), now), null);
+  assert.equal(parseLatest(upstream("2026-11-12", { ...Object.fromEntries(Object.entries(RAW).slice(0, 9)), EUR: 1, eur: 2, XYZ: 5e-7 }), now), null);
   // Tomorrow's date is allowed (clock skew), the first ECB day too.
   assert.ok(parseLatest(upstream("2026-11-13"), now));
   assert.ok(parseLatest(upstream("1999-01-04"), now));
 });
 
 test("rates become decimal strings of at most six places and EUR is 1", () => {
-  const rates = { ...RAW, USD: 1.16, AUD: 1.62460001, JPY: 176.5, ZAR: 18.5219, BGN: 1.95583, NOK: 11.0, DKK: 7.4601234567, XYZ: 5e-7, "eur": 3, EUR: 7, TOOLONG: 2, HUGE: 1e9 };
+  const rates = { ...RAW, USD: 1.16, AUD: 1.62460001, JPY: 176.5, ZAR: 18.5219, BGN: 1.95583, NOK: 11.0, DKK: 7.4601234567, XYZ: 5e-7, "eur": 3, EUR: 7, TOOLONG: 2, HUGE: 1e9,
+    IDR: 999999999.9999999, VND: 999999999.999999, TRY: 0.0000014 };
   const parsed = parseLatest(upstream("2026-11-12", rates), NOON);
   assert.equal(parsed.rates.EUR, "1");
   assert.equal(parsed.rates.USD, "1.16");
@@ -231,7 +263,12 @@ test("rates become decimal strings of at most six places and EUR is 1", () => {
   assert.equal(parsed.rates.DKK, "7.460123");
   assert.equal(parsed.rates.BGN, "1.95583");
   for (const dropped of ["XYZ", "eur", "TOOLONG", "HUGE"]) assert.ok(!(dropped in parsed.rates), dropped);
-  for (const v of Object.values(parsed.rates)) assert.match(v, /^\d+(\.\d{1,6})?$/);
+  // Just under 10^9 never rounds up to a tenth digit the apps would drop (review N8): it's written as the largest rate.
+  assert.equal(parsed.rates.IDR, "999999999.999999");
+  assert.equal(parsed.rates.VND, "999999999.999999");
+  assert.equal(parsed.rates.TRY, "0.000001");
+  // Every rate fits the apps' pattern (design §2.5).
+  for (const v of Object.values(parsed.rates)) assert.match(v, /^[0-9]{1,9}(\.[0-9]{1,6})?$/);
 });
 
 test("expiresIn counts to the next slot, clamped to 300 to 86400", async () => {
