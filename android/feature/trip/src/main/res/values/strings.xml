@@ -72,6 +72,9 @@
     <string name="stop_ideas">Ideas</string>
     <string name="stop_ideas_empty">Ideas without a day go here. Drag one onto a day to plan it.</string>
     <string name="stop_ideas_label">Ideas, %1$d</string>
+    <!-- The ideas board's votes (M9c §A6): ViewsStopAgendaView.swift:304, :317. -->
+    <string name="stop_ideas_by_votes">Most votes first</string>
+    <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>
     <string name="day_chip_hint">scroll to the day</string>
     <string name="day_open">Open Day %1$d</string>
@@ -99,6 +102,9 @@
     <string name="plan_done">Done</string>
     <string name="plan_not_done">Not done</string>
     <string name="menu_view_details">View Details</string>
+    <!-- The vote button's label and the card menu's entries (ViewsPlanCard.swift:166, :216). -->
+    <string name="plan_vote">Vote</string>
+    <string name="plan_vote_remove">Remove Vote</string>
     <string name="menu_cross_out">Cross Out</string>
     <string name="menu_restore_crossed_out">Restore</string>
     <string name="plan_move_earlier">Move Earlier</string>

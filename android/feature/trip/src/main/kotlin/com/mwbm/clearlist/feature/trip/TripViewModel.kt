@@ -95,6 +95,7 @@ public class TripViewModel
         auth: AuthClient,
         private val clock: Clock,
         private val billsSource: ListBillsSource,
+        private val votesSource: TripVotesSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -121,6 +122,36 @@ public class TripViewModel
         private val tree = store.observeTree(rootId, scope)
         private val plans = store.observeTreeItems(rootId, scope)
 
+        /**
+         * Each shared list's votes (M9c §A4/§A6): whether its Idea cards show them (the store's `showsVotes`) and its tallies. Read again
+         * when a list's sharing or role changes (the store re-reads availability and the cache on its own).
+         */
+        private val votes: Flow<TripVotes> =
+            tree
+                .distinctUntilChanged { old, new -> voteShape(old) == voteShape(new) }
+                .flatMapLatest { lists ->
+                    val shared = lists.filter { it.isSharedRemotely }.map { it.id }.distinct()
+                    if (shared.isEmpty()) {
+                        flowOf(TripVotes())
+                    } else {
+                        combine(
+                            shared.map { id ->
+                                combine(
+                                    votesSource.showsVotes(id),
+                                    votesSource.tallies(id),
+                                ) { shows, tallies -> Triple(id, shows, tallies) }
+                            },
+                        ) { rows ->
+                            TripVotes(
+                                shown = rows.filter { it.second }.mapTo(HashSet()) { it.first },
+                                tallies = rows.associate { it.first to it.third },
+                            )
+                        }
+                    }
+                }
+
+        private fun voteShape(lists: List<ClearList>): List<Any?> = lists.map { listOf(it.id, it.isSharedRemotely, it.shareRole) }
+
         public val state: StateFlow<TripState> =
             combine(
                 combine(tree, plans, ::Pair),
@@ -132,8 +163,8 @@ public class TripViewModel
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
                 combine(undo, prompt, alert, readOnlyFlow, ::Overlay),
-                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, ::Pair),
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision) ->
+                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, votes, ::Triple),
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -171,6 +202,7 @@ public class TripViewModel
                     firstStopPrompt = overlay.prompt,
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
+                    votes = votes,
                     isGone = lists.none { it.id == rootId },
                     now = clock.instant(),
                     deviceZone = zone,
@@ -623,6 +655,37 @@ public class TripViewModel
                 val node = lists.firstOrNull { it.id == nodeId }?.takeIf { it.isSharedRemotely } ?: return@launch
                 billsSource.open(TripBills.scope(node, lists).map { it.id })
             }
+        }
+
+        /**
+         * A stop's screen appeared: its cached votes show at once, then they're pulled (once, if the trip's channel hasn't) and what
+         * waits is sent (iOS `.task(id: node.id) { if !readOnly { votes.open(listIDs: [node.id]) } }`, ViewsStopAgendaView.swift:190).
+         * Only a shared list has votes, so a personal one isn't asked (iOS asks the store, which has none for it).
+         */
+        public fun votesShown(nodeId: UUID) {
+            if (readOnly) return
+            viewModelScope.launch {
+                tree
+                    .first()
+                    .firstOrNull { it.id == nodeId }
+                    ?.takeIf { it.isSharedRemotely }
+                    ?.let { votesSource.open(listOf(it.id)) }
+            }
+        }
+
+        /**
+         * A vote button's tap (iOS `StopAgendaView.vote(for:)`, :290-294): [voted] is the opposite of what the button showed. Only where the
+         * card shows votes ([TripState.showsVotes]); the store sends it once the plan is on the server.
+         */
+        public fun setVote(
+            stopId: UUID,
+            itemId: UUID,
+            voted: Boolean,
+        ) {
+            val current = state.value
+            val stop = current.list(stopId) ?: return
+            if (!current.showsVotes(stop)) return
+            viewModelScope.launch { votesSource.setVote(voted, itemId, stopId) }
         }
 
         /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */

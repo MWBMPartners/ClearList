@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
@@ -146,6 +147,8 @@ public data class TripState(
     val firstStopPrompt: FirstStopPrompt? = null,
     val alert: TripAlert? = null,
     val activity: List<ActivityEntry> = emptyList(),
+    /** The ideas board's votes (M9c): which stops show them and each stop's tallies. */
+    val votes: TripVotes = TripVotes(),
     /** The trip was deleted, left or moved out: the screen closes. */
     val isGone: Boolean = false,
     /** The device's clock and zone, as the screens read "today", "now" and "your time". */
@@ -174,6 +177,17 @@ public data class TripState(
             } else {
                 root.let { TripAccess(it?.isSharedRemotely == true, it?.shareRole?.raw) }
             }
+
+    /**
+     * Whether [node]'s Idea cards carry votes (iOS `StopAgendaView.showsVotes`, ViewsStopAgendaView.swift:160-163; M9c §A6): the trip
+     * is shared and neither archived nor read-only, this account isn't revoked, and the store says to show them (a member, the
+     * server has votes).
+     */
+    public fun showsVotes(node: ClearList): Boolean {
+        if (readOnly) return false
+        val root = root ?: return false
+        return root.isSharedRemotely && !root.isArchived && root.shareRole != ShareRole.REVOKED && node.id in votes.shown
+    }
 
     /** The stops a plan can move to: every other stop of the trip (iOS `TripPlanOps.actions`, :119-131). */
     public fun otherStops(stop: ClearList): List<ClearList> = TripTree.tree(rootId, lists).filter { it.id != stop.id && it.isStop }

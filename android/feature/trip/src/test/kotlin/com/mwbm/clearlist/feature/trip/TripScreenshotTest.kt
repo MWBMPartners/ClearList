@@ -24,6 +24,9 @@ private enum class Shot(
     AGENDA("stop-agenda"),
     DAY("trip-day"),
     EMPTY("trip-empty"),
+
+    /** The London stop made a shared trip with votes (iOS `-clearlist.uiTestSeedVotes`, M9c §A6), this account's own vote on one idea. */
+    VOTES("stop-agenda-votes"),
 }
 
 /**
@@ -90,6 +93,52 @@ class TripLargeTextScreenshotTest(
     }
 }
 
+/**
+ * The ideas board with votes (M9c §A6) in each style, light and dark: Borough Market with three votes of which this account's is
+ * one (the accent pill, "3"), Camden Market with two of other people's, the Thames walk with none, and the crossed-out idea with no
+ * button, under the "Most votes first" header. New images only: src/test/screenshots/stop-agenda-votes/.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = TRIP_SCREENSHOT_QUALIFIERS)
+class TripVotesScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun stopAgendaWithVotes() = compose.capture(Shot.VOTES, style, dark)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = styleCases()
+    }
+}
+
+/** The same at font scale 2.0: the vote button goes under each idea's text. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = TRIP_SCREENSHOT_QUALIFIERS, fontScale = 2.0f)
+class TripVotesLargeTextScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun stopAgendaWithVotesAtFontScale2() = compose.capture(Shot.VOTES, style, dark, "-font-2")
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = styleCases()
+    }
+}
+
 /** The overview and the agenda right to left: the timeline and the chips start from the right edge; the digits keep their order. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -121,11 +170,16 @@ private fun ComposeContentTestRule.capture(
     suffix: String = "",
     rtl: Boolean = false,
 ) {
-    val harness = if (shot == Shot.EMPTY) TripHarness(TripGallery.emptyTrip(), withWeather = false) else TripHarness()
+    val harness =
+        when (shot) {
+            Shot.EMPTY -> TripHarness(TripGallery.emptyTrip(), withWeather = false)
+            Shot.VOTES -> TripGallery.votesSeed().let { TripHarness(it.seeded, initialVotes = it.withMyVote("Borough Market", others = 2)) }
+            else -> TripHarness()
+        }
     val london = harness.lists.firstOrNull { it.name == TripSeed.LONDON_NAME }
     val routes =
         when (shot) {
-            Shot.AGENDA -> listOf(TripRoute.Node(checkNotNull(london).id))
+            Shot.AGENDA, Shot.VOTES -> listOf(TripRoute.Node(checkNotNull(london).id))
             Shot.DAY -> listOf(TripRoute.Day(checkNotNull(london).id, TripGallery.day(0)))
             else -> emptyList()
         }
