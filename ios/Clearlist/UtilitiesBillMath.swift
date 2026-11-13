@@ -49,6 +49,10 @@ nonisolated enum BillStatus: String, CaseIterable, Sendable {
 nonisolated enum BillSource: String, CaseIterable, Sendable {
     case scan
     case manual
+    /// A quick expense (M8 §6): one line, split equally or by shares.
+    case expense
+    /// Made by the server from a recurring template (M8 §7).
+    case recurring
 
     /// The stored text's source; anything unknown reads as `.manual`.
     init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .manual }
@@ -63,7 +67,8 @@ nonisolated enum BillMath {
     /// A unit shared by any group of up to 16 people is exact, and the largest
     /// claim, 999 × 720,720, fits a Postgres `integer`.
     static let partsPerUnit: Int64 = 720_720
-    /// The largest amount, and the largest sum of the lines (`ServerBounds.billMaxMinor`).
+    /// The largest amount, and the largest gross total, Σ lines + service + tip + tax
+    /// (`ServerBounds.billMaxMinor`; M8 §2.9).
     static let maxMinor: Int64 = 1_000_000_000
     /// The largest quantity on a line (`ServerBounds.billMaxQuantity`).
     static let maxQuantity: Int64 = 999
@@ -126,8 +131,8 @@ nonisolated enum BillMath {
 
     /// What's wrong with an input, in the order `problems` reports them.
     nonisolated enum Problem: Hashable, Sendable {
-        /// An amount outside 0…`maxMinor`, lines adding up to more than `maxMinor`, or a
-        /// quantity outside 1…`maxQuantity`. `split` returns nil; the editor won't save.
+        /// An amount outside 0…`maxMinor`, a gross total (Σ lines + service + tip + tax) above
+        /// `maxMinor`, or a quantity outside 1…`maxQuantity`. `split` returns nil; the editor won't save.
         case tooLarge
         /// The line's claims add up to more than all of it (stale local state). The maths
         /// treats the whole line as unclaimed until it's fixed.
@@ -209,7 +214,9 @@ nonisolated enum BillMath {
             sum += line.totalMinor
             if sum > maxMinor { return true }
         }
-        return false
+        // The gross total (M8 §2.9): every share, and every one-bill debt, then fits a settlement row.
+        // The discount doesn't count; each term is at most maxMinor here, so the sum can't overflow.
+        return sum + input.service.amountMinor + input.tip.amountMinor + input.tax.amountMinor > maxMinor
     }
 
     private static func hasValidQuantity(_ line: Line) -> Bool { (1...maxQuantity).contains(line.quantity) }
@@ -689,6 +696,31 @@ nonisolated struct BillSettlementSnapshot: Hashable, Sendable, Identifiable {
     var settledAt: Date?
     var createdBy: String?
     var createdAt: Date?
+    /// The rows of one converted settle-up, or of one payment past 10⁹, share a group (M8 §2.6).
+    var groupID: UUID? = nil
+    /// A converted settle-up: what was paid, in which currency, at which day's rates ("yyyy-MM-dd").
+    /// All three or none, and only with a group.
+    var paidMinor: Int64? = nil
+    var paidCurrency: String? = nil
+    var fxDate: String? = nil
+    /// Pending until its recipient confirms it (M8, the owner's settlement status); M7 rows have none
+    /// and read as confirmed. Balances net only confirmed settlements.
+    var status: BillSettlementStatus = .confirmed
+}
+
+/// A settlement's status (`bill_settlements.status`): the payer said "I've sent it" and the recipient hasn't
+/// confirmed yet, or it's confirmed (the recipient confirmed or recorded it, or has no account to confirm with:
+/// a guest or a former member).
+nonisolated enum BillSettlementStatus: String, CaseIterable, Sendable {
+    case pending
+    case confirmed
+
+    /// The stored text's status: none (an M7 row) reads as `.confirmed`; a value this build doesn't know reads
+    /// as `.pending`, so it never nets a payment nobody confirmed.
+    init(stored: String?) {
+        guard let stored else { self = .confirmed; return }
+        self = Self(rawValue: stored) ?? .pending
+    }
 }
 
 /// A bill before it's saved: what a scan read, or what was typed (M7 §5.3, §5.4). `bounded()` makes it
