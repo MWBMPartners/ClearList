@@ -25,11 +25,11 @@ struct BillRef: Identifiable, Hashable {
 }
 
 extension BillNames {
-    /// The names of `listID`'s members, with the signed-in user's id for "You".
+    /// The names of `listID`'s members, with the signed-in user's id for "You". A stop's members are its trip's.
     @MainActor static func forList(_ listID: UUID?, engine: SharedListSyncEngine = .shared) -> BillNames {
         var members: [String: String] = [:]
         if let listID {
-            for member in engine.membersByList[listID] ?? [] {
+            for member in engine.members(of: listID) {
                 if let name = member.displayName, !name.isEmpty { members[member.userId] = name }
             }
         }

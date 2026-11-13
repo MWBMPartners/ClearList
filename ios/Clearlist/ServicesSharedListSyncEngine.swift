@@ -48,6 +48,9 @@ enum SharedListError: LocalizedError {
     case joinFailed(String)
     /// Stop Sharing failed before anything changed locally.
     case stopSharingFailed
+    /// A stop with bills stays in its trip (the server's `has_bills`, seams review S3): its bills, claims and
+    /// settlements belong to the trip's people. Nothing changed.
+    case stopHasBills
 
     var errorDescription: String? {
         switch self {
@@ -59,6 +62,8 @@ enum SharedListError: LocalizedError {
             return message
         case .stopSharingFailed:
             return "Couldn't stop sharing, so the list is still shared. Check your connection and try again."
+        case .stopHasBills:
+            return "This stop has bills, so it can't move out of the trip."
         }
     }
 }
@@ -371,6 +376,29 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// `channelRoot(of:)`'s id: read `membersByList`, `onlineUserIDs` and `activityByList` with it.
     func channelRootID(of list: ClearList) -> UUID { channelRoot(of: list).id }
+
+    /// The list whose memberships `listID`'s are: a synced stop's are its trip's root's (memberships exist only on
+    /// the root), anything else's its own. For screens that hold only a list id (a bill's).
+    func memberListID(of listID: UUID) -> UUID { treeOf[listID] ?? listID }
+
+    /// A list's members: a stop's are its trip's (a stop's bill names and picks its trip's people).
+    func members(of listID: UUID) -> [ListShareMember] { membersByList[memberListID(of: listID)] ?? [] }
+
+    // MARK: - Alerts (mute)
+
+    /// Whether this member muted the alerts of `listID`'s unit: a trip's are read on its root (seams review S2).
+    func alertsMuted(listID: UUID) -> Bool {
+        let me = myUserID?.lowercased()
+        return members(of: listID).first { $0.userId.lowercased() == me }?.alertsMuted == true
+    }
+
+    /// Mutes or unmutes this member's alerts for `listID`'s unit, then re-reads its members. The server reads a
+    /// trip's mutes on its root only, so a stop sends its trip's root id (seams review S2).
+    func setAlertsMuted(_ muted: Bool, listID: UUID) async throws {
+        let rootID = memberListID(of: listID)
+        try await supabase.setListMuted(listID: rootID, muted: muted)
+        try? await refreshMembers(listID: rootID)
+    }
 
     private func openChannel(for list: ClearList) {
         guard supabase.isAuthenticated, !supabase.hasPendingAccountDeletion, list.isSharedRemotely,
@@ -1001,7 +1029,9 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Moves a leaf stop out of a shared trip (owner, online only: §4.7). The server's row goes to the top
     /// level (members lose the stop at their next pull), then this copy becomes a personal top-level list with
-    /// new ids. Throws, changing nothing, when offline, refused or not allowed.
+    /// new ids. Throws, changing nothing, when offline, refused or not allowed; a stop with bills throws
+    /// `SharedListError.stopHasBills` (the server keeps it in its trip, seams review S3), at once when this device
+    /// already holds some of them.
     func moveStopOutOfSharedTrip(_ stop: ClearList) async throws {
         return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
@@ -1012,10 +1042,15 @@ final class SharedListSyncEngine: ObservableObject {
                 throw SharedListError.notConfigured
             }
             let stopID = stop.id
+            if bills?.bills(listID: stopID).isEmpty == false { throw SharedListError.stopHasBills }
             let layout = ServerBounds.layout(stop.layout)
-            try await supabase.patchListMetadataRow(id: stopID.uuidString, fields: [
-                "layout": layout.map { $0 as Any } ?? NSNull(), "parent_list_id": NSNull(), "root_list_id": NSNull(),
-                "sort_order_in_parent": NSNull()])
+            do {
+                try await supabase.patchListMetadataRow(id: stopID.uuidString, fields: [
+                    "layout": layout.map { $0 as Any } ?? NSNull(), "parent_list_id": NSNull(), "root_list_id": NSNull(),
+                    "sort_order_in_parent": NSNull()])
+            } catch let error as SupabaseError where error.isStopWithBillsRefusal {
+                throw SharedListError.stopHasBills
+            }
             try requireAvailableList(stop, id: stopID)
             forgetList(stopID)
             treeOf.removeValue(forKey: stopID)
@@ -2375,8 +2410,11 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     /// Stops syncing a list entirely: closes its channel regardless of
-    /// presenters and drops every piece of sync state.
+    /// presenters and drops every piece of sync state. Its bills go too (memory, cache file and outbox; seams
+    /// review S4): every caller abandons the id (leave, Stop Sharing, delete, a stop removed, moved out or
+    /// detached, a re-id for upload, revocation), so they're other people's details it no longer shows.
     private func forgetList(_ listID: UUID) {
+        bills?.forget(listIDs: [listID])
         subscriberCounts.forget(listID)
         closeChannel(listID)
         sharedListIDs.remove(listID)

@@ -1321,40 +1321,14 @@ struct ListDetailView: View {
     }
 
     private func billPickBanner(_ bill: BillSnapshot) -> some View {
-        let theme = Theme.current
-        return HStack(spacing: 10) {
-            Image(systemName: "person.2.crop.square.stack")
-                .foregroundStyle(accentColor)
-            Text(BillText.pickText(merchant: bill.merchant))
-                .font(.app(.subheadline, weight: .semibold))
-                .foregroundStyle(theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Pick") {
-                openBill = BillRef(id: bill.id, listID: list.id, isShared: true)
+        BillPickBanner(bill: bill, accent: accentColor) {
+            openBill = BillRef(id: bill.id, listID: list.id, isShared: true)
+        } onDismiss: {
+            withAnimation {
+                dismissedBillBanners.insert(bill.id)
+                BillBannerStore.dismiss(bill.id)
             }
-            .font(.app(.subheadline, weight: .semibold))
-            .buttonStyle(.borderedProminent)
-            .tint(accentColor)
-            Button {
-                withAnimation {
-                    dismissedBillBanners.insert(bill.id)
-                    BillBannerStore.dismiss(bill.id)
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(.footnote, weight: .semibold))
-                    .frame(minWidth: 32, minHeight: 32)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.textSecondary)
-            .accessibilityLabel("Dismiss")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(theme.surface)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bill-pick-banner")
     }
 
     /// A notification tap stored the bill to open (`clearlist.openBillID`): open it once this list's bills have
@@ -1838,17 +1812,13 @@ struct ListDetailView: View {
     // MARK: Alerts
 
     /// This member muted the shared list's alerts.
-    private var alertsMuted: Bool {
-        let me = SupabaseManager.shared.currentUserId?.lowercased()
-        return (syncEngine.membersByList[list.id] ?? []).first { $0.userId.lowercased() == me }?.alertsMuted == true
-    }
+    private var alertsMuted: Bool { syncEngine.alertsMuted(listID: list.id) }
 
     private func setAlertsMuted(_ muted: Bool) {
         let listID = list.id
         Task {
             do {
-                try await SupabaseManager.shared.setListMuted(listID: listID, muted: muted)
-                try? await syncEngine.refreshMembers(listID: listID)
+                try await syncEngine.setAlertsMuted(muted, listID: listID)
                 showTemplateToast(muted ? "Alerts muted for this list" : "Alerts back on for this list")
             } catch {
                 showTemplateToast("Couldn't change alerts. Check your connection.")

@@ -66,12 +66,13 @@ struct BillEditorView: View {
         }
     }
 
-    /// The people a new bill starts with: the device's user, and a shared list's other members.
+    /// The people a new bill starts with: the device's user, and a shared list's other members (a stop's are its
+    /// trip's).
     @MainActor private static func members(of sharedListID: UUID?) -> [BillEditorForm.Person] {
         var people = [BillEditorForm.Person(key: .me, name: "You")]
         guard let sharedListID else { return people }
         let me = SupabaseManager.shared.currentUserId?.lowercased()
-        for member in SharedListSyncEngine.shared.membersByList[sharedListID] ?? [] where member.userId.lowercased() != me {
+        for member in SharedListSyncEngine.shared.members(of: sharedListID) where member.userId.lowercased() != me {
             let name = member.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             people.append(.init(key: .member(member.userId.lowercased()), name: name.isEmpty ? "Member" : name))
         }
@@ -448,7 +449,7 @@ struct BillEditorView: View {
         let names = BillNames.forList(ref.listID, engine: engine)
         var others: [BillEditorForm.Person] = []
         if ref.isShared, let listID = ref.listID {
-            for member in engine.membersByList[listID] ?? [] {
+            for member in engine.members(of: listID) {
                 let id = member.userId.lowercased()
                 if id == names.myUserID { continue }
                 others.append(.init(key: .member(id), name: member.displayName ?? "Member", included: false))

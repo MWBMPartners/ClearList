@@ -204,6 +204,14 @@ private struct TripNodeContent: View {
     @State private var undo: TripPlanEdits.Undo?
     @State private var undoTask: Task<Void, Never>?
     @State private var firstStopPrompt: FirstStopPrompt?
+    // Bills (seams review S1) and alerts (S2), as a list's screen has them.
+    @State private var showBillScanner = false
+    @State private var showBills = false
+    @State private var openBill: BillRef?
+    @State private var toast: String?
+    @State private var toastTask: Task<Void, Never>?
+    /// Keeps a personal trip's bill count live.
+    @Query(sort: \Bill.createdAt, order: .reverse) private var localBills: [Bill]
 
     struct FirstStopPrompt {
         let stop: ClearList
@@ -235,6 +243,8 @@ private struct TripNodeContent: View {
         }
         .background(Theme.current.canvas.ignoresSafeArea())
         .modifier(TripChannelSubscription(node: node, readOnly: readOnly))
+        .modifier(TripNodeBills(node: node, lists: lists, readOnly: readOnly, showScanner: $showBillScanner,
+                                showBills: $showBills, openBill: $openBill))
         .toolbar { toolbar }
         .overlay(alignment: .bottom) {
             if let undo {
@@ -245,9 +255,15 @@ private struct TripNodeContent: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 72)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let toast {
+                TripToast(message: toast)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.2), value: undo?.message)
+        .animation(.easeInOut(duration: 0.2), value: toast)
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .addStop(let parentID):
@@ -340,9 +356,14 @@ private struct TripNodeContent: View {
                     }
                 }
             }
+            billItems
             Toggle(isOn: $shiftLater) { Label("Shift Later Plans", systemImage: "arrow.right.to.line") }
             if root.isSharedRemotely {
                 Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                Button { setAlertsMuted(!alertsMuted) } label: {
+                    Label(alertsMuted ? "Unmute Alerts" : "Mute Alerts", systemImage: alertsMuted ? "bell" : "bell.slash")
+                }
+                .accessibilityIdentifier("trip-mute")
             }
             if access.canShape {
                 if !node.isStop, children.isEmpty {
@@ -362,6 +383,69 @@ private struct TripNodeContent: View {
         } label: { BarIcon("More options", systemImage: "ellipsis") }
         .accessibilityLabel("More options")
         .accessibilityIdentifier("trip-more")
+    }
+
+    // MARK: Bills (seams review S1) and alerts (S2)
+
+    /// The lists this screen's bills cover: the node and everything below it.
+    private var billScope: [ClearList] { TripBills.scope(of: node, in: lists) }
+
+    private var billScanShown: Bool {
+        TripBills.showsScan(node: node, access: access, readOnly: readOnly,
+                            sharedCanCreate: SharedBills.shared.canCreate(listID: node.id))
+    }
+
+    private var billCount: Int {
+        TripBills.count(scope: billScope, isShared: node.isSharedRemotely, sharedBills: { SharedBills.shared.bills(listID: $0) },
+                        personalListIDs: localBills.map(\.listID))
+    }
+
+    /// "Scan Bill" (onto this node) and "Bills (n)" (this node's and its stops'), as a list's More menu has them.
+    @ViewBuilder
+    private var billItems: some View {
+        let scan = billScanShown
+        let count = billCount
+        if scan || count > 0 {
+            Section {
+                if scan {
+                    Button { showBillScanner = true } label: {
+                        Label("Scan Bill", systemImage: "person.2.crop.square.stack")
+                    }
+                    .accessibilityIdentifier("list-scan-bill")
+                }
+                if count > 0 {
+                    Button { showBills = true } label: {
+                        Label("Bills (\(count))", systemImage: "list.bullet.rectangle")
+                    }
+                    .accessibilityIdentifier("list-bills")
+                }
+            }
+        }
+    }
+
+    /// Mutes are read and written on the trip's root (the server reads them there).
+    private var alertsMuted: Bool { engine.alertsMuted(listID: node.id) }
+
+    private func setAlertsMuted(_ muted: Bool) {
+        let listID = node.id
+        Task {
+            do {
+                try await engine.setAlertsMuted(muted, listID: listID)
+                show(toast: muted ? "Alerts muted for this trip" : "Alerts back on for this trip")
+            } catch {
+                show(toast: "Couldn't change alerts. Check your connection.")
+            }
+        }
+    }
+
+    private func show(toast message: String) {
+        toastTask?.cancel()
+        toast = message
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            toast = nil
+        }
     }
 
     // MARK: Actions
@@ -387,7 +471,7 @@ private struct TripNodeContent: View {
                     try await engine.moveStopOutOfSharedTrip(stop)
                     if stop.id == node.id { dismiss() }
                 } catch {
-                    moveOutError = "Connect to the internet to move a stop out of a shared trip."
+                    moveOutError = TripMoveOut.message(for: error)
                 }
             }
         } else if TripTreeEdits.moveOutOfTrip(stop, lists: lists) {
@@ -421,6 +505,103 @@ private struct TripNodeContent: View {
     private func dismissUndo() {
         undoTask?.cancel()
         undo = nil
+    }
+}
+
+/// A trip screen's bills (seams review S1), as a list's screen has them: the pick banner above its content, the
+/// bill sheets (Scan Bill onto the node; Bills over the node and its stops; a bill's claim screen), its lists' bills
+/// pulled when it appears, and a bill alert (`clearlist.openBillID`) opened on the screen of the list it's on: the
+/// screen on top opens its own list's bill, or pushes the trip's list that has it, which then opens it.
+private struct TripNodeBills: ViewModifier {
+    let node: ClearList
+    let lists: [ClearList]
+    let readOnly: Bool
+    @Binding var showScanner: Bool
+    @Binding var showBills: Bool
+    @Binding var openBill: BillRef?
+
+    @State private var pendingBill: BillRef?
+    @State private var pushedNode: UUID?
+    @State private var isShowing = false
+    @State private var dismissedBanners = BillBannerStore.dismissed()
+    @AppStorage("clearlist.openBillID") private var openBillID: String = ""
+
+    private var scope: [ClearList] { TripBills.scope(of: node, in: lists) }
+    private var isShared: Bool { node.isSharedRemotely && !readOnly }
+
+    private var billToPick: BillSnapshot? {
+        guard isShared else { return nil }
+        return TripBills.billToPick(scope: scope, bills: { SharedBills.shared.bills(listID: $0) },
+                                    myUserID: SupabaseManager.shared.currentUserId, dismissed: dismissedBanners)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) { banner }
+            .modifier(BillSheets(list: node, billsScope: .trip(node: node, scope: scope), showScanner: $showScanner,
+                                 showBills: $showBills, openBill: $openBill, pendingBill: $pendingBill, onDismiss: {}))
+            .navigationDestination(item: $pushedNode) { id in
+                TripNodeView(nodeID: id, rootID: node.treeRootID, readOnly: readOnly)
+            }
+            .onAppear { isShowing = true }
+            .onDisappear { isShowing = false }
+            .task(id: node.id) {
+                if isShared { SharedBills.shared.open(listIDs: scope.map(\.id)) }
+            }
+            .task(id: "\(openBillID)|\(isShowing)") { await openRequestedBill() }
+    }
+
+    @ViewBuilder private var banner: some View {
+        if let bill = billToPick {
+            BillPickBanner(bill: bill, accent: Theme.current.listBaseColor(node.accentColorHex)) {
+                openBill = BillRef(id: bill.id, listID: bill.listID, isShared: true)
+            } onDismiss: {
+                withAnimation {
+                    dismissedBanners.insert(bill.id)
+                    BillBannerStore.dismiss(bill.id)
+                }
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    /// Opens the bill a notification asked for once it has loaded (polled for up to 20 s, then forgotten), when this
+    /// screen is the one on top.
+    private func openRequestedBill() async {
+        guard isShowing, isShared, !openBillID.isEmpty, let id = UUID(uuidString: openBillID) else { return }
+        for _ in 0..<40 {
+            if let bill = SharedBills.shared.bill(id: id) {
+                switch TripBills.alertRoute(billListID: bill.listID, node: node, lists: lists) {
+                case .open:
+                    openBillID = ""
+                    openBill = BillRef(id: id, listID: bill.listID, isShared: true)
+                case .push(let target):
+                    pushedNode = target
+                case .ignore:
+                    break
+                }
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            if Task.isCancelled { return }
+        }
+        if SharedBills.shared.bill(id: id) == nil { openBillID = "" }
+    }
+}
+
+/// "Alerts muted for this trip" (the list screens' toast style).
+struct TripToast: View {
+    let message: String
+
+    var body: some View {
+        Label(message, systemImage: "checkmark.circle.fill")
+            .font(.app(size: 14, weight: .medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityIdentifier("trip-toast")
     }
 }
 

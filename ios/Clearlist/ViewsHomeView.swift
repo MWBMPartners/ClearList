@@ -1422,8 +1422,17 @@ struct HomeView: View {
 
     /// The active list an open request names, if it is on this device yet
     /// (including one inserted but not yet saved, like a just-started list).
+    /// A stop's request (a shared trip's alert names the stop its plan or bill is
+    /// on) opens its trip, whose screen then goes to the stop (seams review S1).
     static func requestedList(_ id: String, in context: ModelContext) -> ClearList? {
         guard let id = UUID(uuidString: id) else { return nil }
+        if let list = topLevelList(id, in: context) { return list }
+        let stops = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.parentListID != nil })
+        guard let stop = (try? context.fetch(stops))?.first(where: { $0.isVisibleToCurrentAccount }) else { return nil }
+        return topLevelList(stop.treeRootID, in: context).flatMap { $0.isTripNode ? $0 : nil }
+    }
+
+    private static func topLevelList(_ id: UUID, in context: ModelContext) -> ClearList? {
         let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false && $0.parentListID == nil })
         return (try? context.fetch(descriptor))?.first { $0.isVisibleToCurrentAccount }
     }

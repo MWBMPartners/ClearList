@@ -13,6 +13,9 @@ struct BillsListView: View {
     enum Scope {
         /// The bills of one list (a sheet with its own navigation stack).
         case list(ClearList)
+        /// A trip screen's bills (seams review S1): its node's and everything below it (`TripBills.scope`, the node
+        /// first), in a section per list when there's more than one. New bills go on the node.
+        case trip(node: ClearList, scope: [ClearList])
         /// Every personal bill (pushed from Receipts).
         case personal
     }
@@ -33,16 +36,41 @@ struct BillsListView: View {
     @State private var deleting: BillSnapshot?
     @State private var errorMessage: String?
 
-    private var list: ClearList? { if case .list(let list) = scope { list } else { nil } }
+    /// The list new bills go on (and whose people name them).
+    private var list: ClearList? {
+        switch scope {
+        case .list(let list): list
+        case .trip(let node, _): node
+        case .personal: nil
+        }
+    }
     private var isShared: Bool { list?.isSharedRemotely == true }
 
     private var store: BillStore { BillStores.store(for: list, context: modelContext) }
+
+    /// The lists whose bills show (one for a list, the node's scope for a trip screen).
+    private var lists: [ClearList] {
+        switch scope {
+        case .list(let list): [list]
+        case .trip(let node, let scope): scope.isEmpty ? [node] : scope
+        case .personal: []
+        }
+    }
+
+    /// A trip screen over more than one list shows a section per list that has bills.
+    private var sections: [TripBills.Section]? {
+        guard case .trip = scope, lists.count > 1 else { return nil }
+        _ = localBills.count
+        let store = self.store
+        return TripBills.sections(scope: lists) { store.bills(listID: $0) }
+    }
 
     private var bills: [BillSnapshot] {
         _ = localBills.count
         switch scope {
         case .personal: return LocalBillStore(context: modelContext).allBills()
         case .list(let list): return store.bills(listID: list.id)
+        case .trip: return lists.flatMap { store.bills(listID: $0.id) }
         }
     }
 
@@ -55,7 +83,7 @@ struct BillsListView: View {
 
     var body: some View {
         switch scope {
-        case .list:
+        case .list, .trip:
             NavigationStack { screen.toolbar { doneButton } }
         case .personal:
             screen
@@ -77,6 +105,22 @@ struct BillsListView: View {
                 ContentUnavailableView("No Bills Yet", systemImage: "person.2",
                                        description: Text("Scan a bill to split it with the people you were with."))
                     .accessibilityIdentifier("bills-empty")
+            } else if let sections {
+                List {
+                    ForEach(sections) { section in
+                        Section {
+                            ForEach(section.bills) { bill in
+                                row(bill, names: names)
+                            }
+                            .styledRow()
+                        } header: {
+                            Text(section.list.name)
+                                .textCase(nil)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+                .styledList()
             } else {
                 List {
                     ForEach(bills) { bill in
@@ -150,7 +194,7 @@ struct BillsListView: View {
             errorMessage = $0
         }
         .task {
-            if let list, list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
+            if let list, list.isSharedRemotely { SharedBills.shared.open(listIDs: lists.map(\.id)) }
         }
     }
 
@@ -199,10 +243,12 @@ struct BillsListView: View {
 
 // MARK: - Sheets of a list's screen
 
-/// The bill sheets of `ListDetailView` (kept apart so its modifier chain stays small): Scan Bill, the list's
-/// bills, and a bill's claim screen, which opens once a just-saved bill's scanner has closed.
+/// The bill sheets of `ListDetailView` and the trip screens (kept apart so their modifier chains stay small): Scan
+/// Bill, the list's bills (`billsScope`, else the list's own), and a bill's claim screen, which opens once a
+/// just-saved bill's scanner has closed.
 struct BillSheets: ViewModifier {
     let list: ClearList
+    var billsScope: BillsListView.Scope? = nil
     @Binding var showScanner: Bool
     @Binding var showBills: Bool
     @Binding var openBill: BillRef?
@@ -216,7 +262,7 @@ struct BillSheets: ViewModifier {
                 ReceiptScannerView(targetList: list, purpose: .bill, onBillSaved: { pendingBill = $0 })
             }
             #endif
-            .sheet(isPresented: $showBills, onDismiss: onDismiss) { BillsListView(scope: .list(list)) }
+            .sheet(isPresented: $showBills, onDismiss: onDismiss) { BillsListView(scope: billsScope ?? .list(list)) }
             .sheet(item: $openBill, onDismiss: onDismiss) { BillClaimView(ref: $0) }
     }
 
@@ -225,6 +271,45 @@ struct BillSheets: ViewModifier {
         guard let ref = pendingBill else { return }
         pendingBill = nil
         openBill = ref
+    }
+}
+
+/// "Pick what you had at …" with Pick and Dismiss (M7 §5.2), above a shared list's items or a trip screen's
+/// content: the newest open bill the user is on and has picked nothing of.
+struct BillPickBanner: View {
+    let bill: BillSnapshot
+    let accent: Color
+    let onPick: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        HStack(spacing: 10) {
+            Image(systemName: "person.2.crop.square.stack")
+                .foregroundStyle(accent)
+            Text(BillText.pickText(merchant: bill.merchant))
+                .font(.app(.subheadline, weight: .semibold))
+                .foregroundStyle(theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Pick", action: onPick)
+                .font(.app(.subheadline, weight: .semibold))
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.app(.footnote, weight: .semibold))
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textSecondary)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(theme.surface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bill-pick-banner")
     }
 }
 
