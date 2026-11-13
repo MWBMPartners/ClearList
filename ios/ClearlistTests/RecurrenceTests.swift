@@ -422,6 +422,44 @@ extension RecurrenceTests {
         #expect(throws: BillStoreError.recurrenceForbidden) { try device.bills.updateRecurrence(moved, id: paying) }
     }
 
+    /// A template made months ago (its first date long out of a new one's window) is still edited in place: a new
+    /// amount, a pause. The server checks the first date's window only when a template is made or its date moves, so
+    /// only a new schedule needs a recent first date (T8 review: every rent older than 62 days couldn't be edited).
+    @Test func anOldTemplateIsEditedInPlaceAndOnlyANewScheduleNeedsARecentDate() async throws {
+        let device = await templateDevice(role: "owner")
+        defer { device.remove() }
+        let list = UUID()
+        let old = device.server.putTemplate(list: list, anchor: daysBefore(140), nextIndex: 5)   // next: 25 Nov
+        await device.bills.refresh(listIDs: [list])
+        await device.bills.settle()
+        let template = try #require(device.bills.recurrence(id: old))
+        var raised = RecurrenceDraft(template)
+        raised.amountMinor = 125_000
+        #expect(raised.validate(today: "2026-11-12", editing: template).isEmpty, "The editor's Save stays on")
+        #expect(raised.validate(today: "2026-11-12") == [.date], "As a new template it would need a recent first date")
+        device.server.clearLog()
+        #expect(try device.bills.updateRecurrence(raised, id: old) == old, "Edited in place")
+        await device.bills.settle()
+        #expect(device.server.writes.map { "\($0.method) \($0.query)" } == ["PATCH id=eq.\(lowerID(old))"])
+        #expect((device.server.writes.first?.body as? [String: Any]).map { Set($0.keys) } == ["amount_minor"])
+        #expect(device.bills.lastError == nil && device.bills.recurrence(id: old)?.amountMinor == 125_000)
+        // Paused from the editor: the same.
+        var paused = RecurrenceDraft(try #require(device.bills.recurrence(id: old)))
+        paused.paused = true
+        device.server.clearLog()
+        try device.bills.updateRecurrence(paused, id: old)
+        await device.bills.settle()
+        #expect((device.server.writes.first?.body as? [String: Any]).map { Set($0.keys) } == ["paused"])
+        // A new schedule from the same old date is a new template: its first date must be recent.
+        let current = try #require(device.bills.recurrence(id: old))
+        var weekly = RecurrenceDraft(current)
+        weekly.repeats = "weekly"
+        #expect(weekly.validate(today: "2026-11-12", editing: current) == [.date])
+        #expect(throws: BillStoreError.recurrenceForbidden) { try device.bills.updateRecurrence(weekly, id: old) }
+        weekly.anchorDate = "2026-11-16"
+        #expect(weekly.validate(today: "2026-11-12", editing: current).isEmpty)
+    }
+
     @Test func recurrenceRefusalsAreExplained() async throws {
         let device = await templateDevice(role: "owner")
         defer { device.remove() }

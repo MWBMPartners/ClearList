@@ -266,15 +266,25 @@ struct RecurrenceDraft: Hashable, Sendable {
     /// Each person's parts of one unit, in `people`'s order (`QuickSplit.parts`).
     func parts() -> [Int64] { QuickSplit.parts(weights: weights ?? people.map { _ in 1 }) }
 
-    /// What stops it being saved on the device's date `today` ("yyyy-MM-dd"), in the order of the cases.
-    func validate(today: String) -> [Problem] {
+    /// Whether saving this over `template` keeps its schedule (the same `repeats` and first date): an edit in place.
+    func keepsSchedule(of template: RecurrenceSnapshot?) -> Bool {
+        guard let template else { return false }
+        return template.repeats == repeats && template.anchorDate == anchorDate
+    }
+
+    /// What stops it being saved on the device's date `today` ("yyyy-MM-dd"), in the order of the cases. Editing
+    /// `template` without changing its schedule keeps its first date, however long ago: the server checks the
+    /// first date's window only when a template is made or its date moves (`bill_recurrences_guard`), so a rent
+    /// that started months ago can still have its amount, people or pause changed.
+    func validate(today: String, editing template: RecurrenceSnapshot? = nil) -> [Problem] {
         var problems: [Problem] = []
         if ServerBounds.billText(name, limit: ServerBounds.billMerchantLength) == nil { problems.append(.name) }
         if !(1...BillMath.maxMinor).contains(amountMinor) || BillDraft.validCurrency(currency) != currency { problems.append(.amount) }
         if !RecurrenceDates.repeatsValues.contains(repeats) { problems.append(.repeats) }
         let earliest = Self.shift(today, days: Self.earliestDays)
         let latest = Self.shift(today, days: Self.latestDays)
-        if BillDraft.validDate(anchorDate) == nil || earliest.map({ anchorDate < $0 }) ?? true || latest.map({ anchorDate > $0 }) ?? true {
+        let outsideWindow = earliest.map({ anchorDate < $0 }) ?? true || latest.map({ anchorDate > $0 }) ?? true
+        if BillDraft.validDate(anchorDate) == nil || (outsideWindow && !keepsSchedule(of: template)) {
             problems.append(.date)
         }
         let outside = payer.map { payer in !people.contains(payer) } ?? false

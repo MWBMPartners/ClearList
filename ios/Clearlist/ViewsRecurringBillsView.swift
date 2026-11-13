@@ -131,7 +131,8 @@ struct RecurringBillEditor: View {
                                paused: paused)
     }
 
-    private var problems: [RecurrenceDraft.Problem] { draft?.validate(today: RecurrenceDates.today()) ?? [.amount] }
+    /// An edit that keeps the schedule keeps the first date, however long ago (only a new schedule needs a recent one).
+    private var problems: [RecurrenceDraft.Problem] { draft?.validate(today: RecurrenceDates.today(), editing: template) ?? [.amount] }
 
     var body: some View {
         Form {

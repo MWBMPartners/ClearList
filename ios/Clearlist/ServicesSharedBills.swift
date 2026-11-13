@@ -1153,11 +1153,13 @@ final class SharedBills: BillStore {
 
     /// The template row from a draft: its own columns (never a server-owned one), shares as
     /// `{"user_id"|"name", "weight", "parts"}` in order, "You" as the device's member, the payer's column
-    /// (with `bothPayers`, the other as null too).
-    private func recurrenceColumns(_ draft: RecurrenceDraft, bothPayers: Bool) throws -> [String: Any] {
+    /// (with `bothPayers`, the other as null too). `editing`: the template an in-place edit changes (its first date
+    /// may be older than a new one's window).
+    private func recurrenceColumns(_ draft: RecurrenceDraft, bothPayers: Bool, editing: RecurrenceSnapshot? = nil) throws -> [String: Any] {
         guard let me else { throw BillStoreError.unavailable }
         let today = RecurrenceDates.today(now(), calendar: calendar)
-        guard draft.validate(today: today).isEmpty, let name = ServerBounds.billText(draft.name, limit: ServerBounds.billMerchantLength)
+        guard draft.validate(today: today, editing: editing).isEmpty,
+              let name = ServerBounds.billText(draft.name, limit: ServerBounds.billMerchantLength)
         else { throw BillStoreError.recurrenceForbidden }
         var shares: [[String: Any]] = []
         var seen: Set<String> = []
@@ -1226,7 +1228,7 @@ final class SharedBills: BillStore {
             changed(listID)
             return new
         }
-        let row = try recurrenceColumns(draft, bothPayers: true)
+        let row = try recurrenceColumns(draft, bothPayers: true, editing: current)
         var patch: [String: Any] = [:]
         if (row["name"] as? String) != current.name { patch["name"] = row["name"] }
         if draft.currency != current.currency { patch["currency"] = draft.currency }
