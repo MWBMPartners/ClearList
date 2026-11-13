@@ -281,6 +281,11 @@ internal val sfSymbolsNotDrawn: Map<String, String> =
         "apple.logo" to "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
         "arrow.counterclockwise" to "Rescan's icon, which iOS shows only down a vertical bar (BarButton); Android's is the word",
         "arrow.triangle.2.circlepath.camera" to "'Turn the Camera Around', shown only half-folded with no camera facing away",
+        "doc" to "Import Booking's chosen-file icon (ViewsBookingImportView.swift:241): Android draws doc.text",
+        "doc.richtext" to "Choose PDF's icon (ViewsBookingImportView.swift:265): Android draws doc.text",
+        "envelope.open" to "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
         "location.fill" to "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
-        "photo" to "The half-folded scanners' photo area before a photo shows (ViewsComponentsScannerCamera.swift:439)",
+        "photo" to
+            "The half-folded scanners' photo area (ViewsComponentsScannerCamera.swift:439); Choose Photo draws photo.on.rectangle.angled",
+        "suitcase.rolling" to "Share ▸ Import into a Trip (ShareView.swift:208): Android draws suitcase",
     )

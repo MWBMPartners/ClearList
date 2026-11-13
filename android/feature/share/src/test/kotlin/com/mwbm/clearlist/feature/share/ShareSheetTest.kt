@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -135,5 +137,46 @@ class ShareSheetTest {
             .onNodeWithText(
                 "2 items from Siri or the Share sheet went to Groceries: the list they were sent to was deleted, archived or is read-only.",
             ).assertExists()
+    }
+
+    @Test
+    fun `the item form offers Import into a Trip for a booking's text, and the travel form first`() {
+        var imported = 0
+        val actions = ShareActions(importBooking = { imported++ })
+        compose.setContent {
+            ShareFrame(dark = false) {
+                ShareSheet(ShareSamples.state(ShareSamples.items).copy(canImportBooking = true), actions) {}
+            }
+        }
+        compose.onNodeWithTag(SHARE_IMPORT_BOOKING_TAG).performClick()
+        compose.onNodeWithText("Import into a Trip").assertExists()
+        assertEquals(1, imported)
+    }
+
+    @Test
+    fun `no Import into a Trip for short text`() {
+        compose.setContent { ShareFrame(dark = false) { ShareSheet(ShareSamples.state(ShareSamples.items), ShareActions()) {} } }
+        assertTrue(compose.onAllNodesWithTag(SHARE_IMPORT_BOOKING_TAG).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a shared pdf replaces both forms with its name and the import button`() {
+        var imported = 0
+        val state = ShareSamples.state(ShareSamples.items).copy(canImportBooking = true, pdfName = "Ticket.pdf")
+        compose.setContent { ShareFrame(dark = false) { ShareSheet(state, ShareActions(importBooking = { imported++ })) {} } }
+        compose.onNodeWithText("Import Booking").assertExists()
+        compose.onNodeWithText("Ticket.pdf").assertExists()
+        assertTrue(compose.onAllNodesWithText("Items to add").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag(SHARE_IMPORT_BOOKING_TAG).performClick()
+        assertEquals(1, imported)
+    }
+
+    @Test
+    fun `a pdf over ten megabytes says so and has no import button`() {
+        val state = ShareSamples.state(ShareSamples.items).copy(pdfName = "Big.pdf", pdfTooLarge = true)
+        compose.setContent { ShareFrame(dark = false) { ShareSheet(state, ShareActions()) {} } }
+        compose.onNodeWithTag(SHARE_BOOKING_TOO_LARGE_TAG).assertExists()
+        compose.onNodeWithText("This PDF is too large to import (over 10 MB).").assertExists()
+        assertTrue(compose.onAllNodesWithTag(SHARE_IMPORT_BOOKING_TAG).fetchSemanticsNodes().isEmpty())
     }
 }

@@ -25,9 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -82,6 +84,9 @@ import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
 import com.mwbm.clearlist.feature.trip.AddToTripSheet
+import com.mwbm.clearlist.feature.trip.BookingAddedToast
+import com.mwbm.clearlist.feature.trip.BookingImportRoute
+import com.mwbm.clearlist.feature.trip.BookingImportTarget
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
@@ -310,7 +315,36 @@ fun ClearlistAppShell(
                     watchRefusal?.let { WatchRefusalDialog(it, onDismiss = viewModel::watchRefusalSeen) }
                     ShortcutReplies(viewModel)
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
+                    SharedBookingHost(viewModel)
                 }
+        }
+    }
+}
+
+/**
+ * A booking another app shared (M9b design §1.12; iOS ContentView's `pendingBooking` sheet): its Import Booking screen over the
+ * tabs, whether the share target opened the app with it or it was waiting when the app started. Discard or Add finish it (the
+ * next waiting one comes up); "Keep for Later" puts it off until the app next starts. "Added 3 plans to Spring tour" shows over
+ * whatever is behind, for a few seconds.
+ */
+@Composable
+private fun SharedBookingHost(viewModel: ShellViewModel) {
+    val shared by viewModel.sharedBooking.collectAsStateWithLifecycle()
+    var toast by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { viewModel.drainBookingInbox() }
+    shared?.let { id ->
+        key(id) {
+            BookingImportRoute(
+                BookingImportTarget.Shared(id),
+                onAdded = { toast = it },
+                onDismiss = { viewModel.bookingClosed() },
+                onKeepForLater = { viewModel.bookingClosed(keepForLater = true) },
+            )
+        }
+    }
+    toast?.let { message ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            BookingAddedToast(message, Modifier.padding(horizontal = 16.dp, vertical = 72.dp)) { toast = null }
         }
     }
 }

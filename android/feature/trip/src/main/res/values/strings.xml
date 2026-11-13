@@ -115,4 +115,85 @@
     <string name="travel_walk">Walk</string>
     <string name="travel_drive">Drive</string>
     <string name="travel_transit">Transit</string>
+
+    <!-- Import Booking… (holiday plan M9b, docs/plans/designs/M9b-bookings-ics-offline.md §1.13): the More menu item
+         (ViewsTripRootView.swift:353) and the Import sheet (ViewsBookingImportView.swift:57-292). -->
+    <string name="booking_import_menu">Import Booking…</string>
+    <string name="booking_import_title">Import Booking</string>
+    <string name="booking_intro">Paste a booking email, or scan a ticket or PDF. ClearList reads it with AI and shows you the plans before adding anything.</string>
+    <string name="booking_text_placeholder">Paste the booking here</string>
+    <string name="booking_scan">Scan Ticket</string>
+    <string name="booking_photo">Choose Photo</string>
+    <string name="booking_pdf">Choose PDF</string>
+    <string name="booking_remove">Remove</string>
+    <string name="booking_read">Read Booking</string>
+    <string name="booking_footnote">Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it, and isn\'t kept.</string>
+    <string name="booking_signed_out">Sign in to import bookings. Reading one uses one of your free AI scans.</string>
+    <string name="booking_text_cut">The text is long, so only the start will be read.</string>
+    <string name="booking_pdf_first_page">This PDF is long, so only its first page will be read.</string>
+    <string name="booking_pdf_locked">This PDF is locked or damaged, so it can\'t be read.</string>
+    <string name="booking_hint_text">Paste the whole confirmation email.</string>
+    <string name="booking_hint_sign_in">Sign in first.</string>
+    <string name="booking_reading_title">Reading your booking…</string>
+    <string name="booking_reading_detail">Finding flights, trains, hotels and events</string>
+    <string name="booking_finding_places">Finding places…</string>
+    <string name="booking_reading_announcement">Reading your booking</string>
+    <string name="booking_error_title">Couldn\'t Read the Booking</string>
+    <string name="booking_refunded">This didn\'t use one of your free AI scans.</string>
+    <string name="booking_try_again">Try Again</string>
+    <string name="booking_ok">OK</string>
+    <string name="booking_cancel">Cancel</string>
+    <string name="booking_photo_unreadable">Couldn\'t read that photo.</string>
+    <string name="booking_pdf_too_large">That PDF is too large to read.</string>
+    <!-- The words the service says for a failure (ServicesBookingImportService.swift:25, :160): BookingImporter's constants are
+         the data; these are what the screen shows when it has no server message. -->
+    <string name="booking_unavailable">Booking import isn\'t available yet.</string>
+    <string name="booking_offline">Couldn\'t reach ClearList. Check your connection and try again.</string>
+    <!-- Android only: iOS's system PasteButton labels itself; Android's button reads the clipboard. -->
+    <string name="booking_paste">Paste</string>
+
+    <!-- Review Booking (ViewsBookingImportView.swift:57; ViewsBookingReviewView.swift:28-219). -->
+    <string name="booking_review_title">Review Booking</string>
+    <string name="booking_review_note">Read by AI from what you shared. Check times and places before you travel.</string>
+    <string name="booking_truncated">Only the first 20 bookings were read.</string>
+    <string name="booking_add_to">Add to</string>
+    <string name="booking_new_trip">New Trip</string>
+    <string name="booking_trip_dates_header">Trip Dates</string>
+    <string name="booking_trip_dates">Set the trip\'s dates to %1$s</string>
+    <string name="booking_trip_place">in %1$s</string>
+    <string name="booking_new_stops">New Stops</string>
+    <string name="booking_new_stop">Add a stop for %1$s, %2$s</string>
+    <string name="booking_plans">Plans</string>
+    <string name="booking_duplicate">Already in the trip</string>
+    <string name="booking_zone_guessed">Check the time: the time zone was guessed</string>
+    <string name="booking_duplicate_label">, already in the trip</string>
+    <string name="booking_included">included</string>
+    <string name="booking_not_included">not included</string>
+    <string name="booking_include_action">Include</string>
+    <string name="booking_exclude_action">Exclude</string>
+    <string name="booking_edit_action">Edit</string>
+    <string name="booking_edit_title">Edit Plan</string>
+    <string name="booking_name">Name</string>
+    <string name="booking_stop">Stop</string>
+    <string name="booking_include">Include</string>
+    <string name="booking_done">Done</string>
+    <!-- The row's lines, and the toast (ServicesBookingImportService.swift:278, :760-817; the range :811). -->
+    <string name="booking_target_day">%1$s · Day %2$d</string>
+    <string name="booking_target_ideas">%1$s · Ideas</string>
+    <string name="booking_target_trip">%1$s · not in a stop</string>
+    <string name="booking_no_date">No date</string>
+    <string name="booking_local_time">%1$s local time</string>
+    <string name="booking_time_range">%1$s to %2$s</string>
+    <string name="booking_goes_to">goes to %1$s</string>
+    <plurals name="booking_added">
+        <item quantity="one">Added %1$d plan to %2$s</item>
+        <item quantity="other">Added %1$d plans to %2$s</item>
+    </plurals>
+    <!-- A chosen photo's row names it (ServicesBookingImportService.swift:523). -->
+    <string name="booking_photo_row">Photo</string>
+    <!-- The shared booking's discard dialog (ViewsBookingImportView.swift:91-100). -->
+    <string name="booking_discard_title">Discard the shared booking?</string>
+    <string name="booking_discard">Discard</string>
+    <string name="booking_keep_later">Keep for Later</string>
+    <string name="booking_keep_editing">Keep Editing</string>
 </resources>

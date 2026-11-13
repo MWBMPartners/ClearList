@@ -109,6 +109,7 @@ internal fun TripScreen(
     itemDetail: @Composable (listId: UUID, itemId: UUID, readOnly: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     shareSheet: @Composable (rootId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { _, _, _ -> },
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit = { _, _ -> },
+    bookingImport: @Composable (rootId: UUID, onAdded: (String) -> Unit, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
     initialSheet: TripSheet? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(initialRoutes.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }) }
@@ -135,6 +136,7 @@ internal fun TripScreen(
                     onLeaveTrip = { leave() },
                     shareSheet = shareSheet,
                     activitySheet = activitySheet,
+                    bookingImport = bookingImport,
                     initialSheet = initialSheet,
                 )
             is TripRoute.Day ->
@@ -166,6 +168,7 @@ private fun TripNodeScreen(
     onLeaveTrip: () -> Unit,
     shareSheet: @Composable (rootId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit,
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit,
+    bookingImport: @Composable (rootId: UUID, onAdded: (String) -> Unit, onDismiss: () -> Unit) -> Unit,
     initialSheet: TripSheet?,
 ) {
     val node = state.list(nodeId)
@@ -181,6 +184,8 @@ private fun TripNodeScreen(
     var reordering by rememberSaveable { mutableStateOf(false) }
     var showShare by rememberSaveable { mutableStateOf(false) }
     var showActivity by rememberSaveable { mutableStateOf(false) }
+    var showImportBooking by rememberSaveable { mutableStateOf(false) }
+    var bookingToast by remember { mutableStateOf<String?>(null) }
     var stopToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var stopToMoveOut by rememberSaveable { mutableStateOf<String?>(null) }
     val nodeActions =
@@ -218,10 +223,16 @@ private fun TripNodeScreen(
                             { showShare = true },
                             Modifier.testTag("trip-share"),
                         )
-                        MoreMenu(node, root, state, actions, nodeActions, onReorder = { reordering = true }, onShowActivity = {
-                            showActivity =
-                                true
-                        })
+                        MoreMenu(
+                            node,
+                            root,
+                            state,
+                            actions,
+                            nodeActions,
+                            onReorder = { reordering = true },
+                            onShowActivity = { showActivity = true },
+                            onImportBooking = { showImportBooking = true },
+                        )
                     }
                 },
             )
@@ -230,6 +241,11 @@ private fun TripNodeScreen(
                     StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
                 } else {
                     TripOverview(node, state, actions, nodeActions, reordering, onOpenStop, onOpenDetail)
+                }
+                bookingToast?.let { message ->
+                    BookingAddedToast(message, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp)) {
+                        bookingToast = null
+                    }
                 }
                 state.undo?.let { undo ->
                     TripUndoToast(
@@ -272,6 +288,10 @@ private fun TripNodeScreen(
             }
         }
         if (showActivity) activitySheet(state.activity) { showActivity = false }
+        // Import Booking…: always into the whole trip (iOS `showImportBooking`, ViewsTripRootView.swift:353).
+        if (showImportBooking) {
+            bookingImport(root.id, { bookingToast = it }, { showImportBooking = false })
+        }
         stopToDelete?.let { UUID.fromString(it) }?.let(state::list)?.let { stop ->
             Prompt(
                 stringResource(R.string.trip_delete_stop_title, stop.name),
@@ -356,7 +376,8 @@ internal fun TripTopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsTripRootView.swift:262-306; `trip-more`): Trip Details or Stop Details (`trip-details`), Add Stop, Reorder
+ * More (iOS `moreMenu`, ViewsTripRootView.swift:262-306; `trip-more`): Trip Details or Stop Details (`trip-details`), Import Booking…
+ * (`trip-import-booking`), Add Stop, Reorder
  * Stops, Shift Later Plans (a switch), Activity on a shared trip, Turn Back into a List (`trip-turn-back`), Move Out of Trip
  * (`trip-move-out`) and Delete Stop.
  */
@@ -369,11 +390,13 @@ private fun MoreMenu(
     nodeActions: TripNodeActions,
     onReorder: () -> Unit,
     onShowActivity: () -> Unit,
+    onImportBooking: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val access = state.access
     val children = state.children(node.id)
     val details = stringResource(if (node.isStop) R.string.stop_details else R.string.trip_details)
+    val importBooking = stringResource(R.string.booking_import_menu)
     val addStop = stringResource(R.string.trip_add_stop)
     val reorder = stringResource(R.string.trip_reorder_stops)
     val shift = stringResource(R.string.settings_shift_later)
@@ -385,6 +408,8 @@ private fun MoreMenu(
         buildList {
             // Editors reach the details too (the server keeps the shape to the owner).
             if (access.canEdit) add(MenuEntry(details, "info.circle", tag = "trip-details") { nodeActions.editStop(node) })
+            // Import Booking… (M9b §1.2): right after the details, on every node, for anyone who can edit.
+            if (access.canEdit) add(MenuEntry(importBooking, "envelope", tag = "trip-import-booking", onClick = onImportBooking))
             if (access.canShape) {
                 if (TripTree.canAddChild(node, state.lists)) add(MenuEntry(addStop, "plus") { nodeActions.addStop(node) })
                 if (children.size > 1) add(MenuEntry(reorder, "arrow.up.arrow.down.circle", onClick = onReorder))
@@ -451,6 +476,40 @@ internal fun TripUndoToast(
         )
     }
 }
+
+/**
+ * "Added 3 plans to Spring tour" (iOS `BookingAddedToast`, ViewsBookingImportView.swift:302; `booking-added`): over the screen that
+ * presented Import Booking. It goes by itself after five seconds, and has no Undo (deleting the plans is the undo).
+ */
+@Composable
+public fun BookingAddedToast(
+    message: String,
+    modifier: Modifier = Modifier,
+    onDone: () -> Unit = {},
+) {
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(message) {
+        kotlinx.coroutines.delay(BOOKING_TOAST_MILLIS)
+        done()
+    }
+    val colors = ClearlistTheme.tokens.colors
+    Box(
+        modifier
+            .fillMaxWidth()
+            .shadow(8.dp, RoundedCornerShape(10.dp))
+            .background(colors.surface, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                testTag = "booking-added"
+            },
+    ) {
+        // The booking's own words (a trip name) are shown as plain text.
+        BasicText(message, style = appText(14f, colors.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val BOOKING_TOAST_MILLIS = 5_000L
 
 private fun Modifier.wrapCenter(): Modifier = this.padding(vertical = 14.dp)
 

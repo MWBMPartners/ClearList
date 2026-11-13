@@ -101,6 +101,15 @@ class ShareViewModelTest {
     private val party =
         loml.copy(id = id(3), name = "Party", isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.EDITOR)
 
+    private val inbox: com.mwbm.clearlist.core.data.BookingInboxStore by lazy {
+        com.mwbm.clearlist.core.data
+            .BookingInboxStore(
+                java.nio.file.Files
+                    .createTempDirectory("booking-inbox")
+                    .toFile(),
+            )
+    }
+
     private class World(
         val store: RoomListStore,
         val db: ClearlistDatabase,
@@ -188,7 +197,7 @@ class ShareViewModelTest {
                 { now },
                 { london },
             )
-        return World(store, db, auth) { ShareViewModel(imports, Clock.fixed(now, ZoneOffset.UTC)).also { it.zone = london } }
+        return World(store, db, auth) { ShareViewModel(imports, Clock.fixed(now, ZoneOffset.UTC), inbox, auth).also { it.zone = london } }
     }
 
     private fun TestScope.open(
@@ -424,5 +433,88 @@ class ShareViewModelTest {
             empty.add()
             runCurrent()
             assertFalse(empty.state.value.finished)
+        }
+
+    private val bookingText = "Booking confirmation for The Zetter Townhouse, London. Check-in 15:00, check-out 11:00. Ref ZT4821."
+
+    private fun TestScope.openBooking(
+        world: World,
+        content: SharedContent,
+        booking: ShareBooking,
+    ): ShareViewModel {
+        val vm = world.vm()
+        vm.start(content, booking)
+        runCurrent()
+        return vm
+    }
+
+    @Test
+    fun `text of at least twenty characters can be imported as a booking and is kept prepared for the app`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            val raw = "Booking\u200B confirmation   for The Zetter Townhouse\r\nCheck-in 2 June"
+            val vm = openBooking(world, SharedContent.ofText(raw, null), ShareBooking(raw, null))
+            assertTrue(vm.state.value.canImportBooking)
+            vm.importBooking()
+            vm.importBooking() // the button works once
+            runCurrent()
+            val id = checkNotNull(vm.state.value.importedId)
+            val kept = checkNotNull(inbox.entry(id, account))
+            assertEquals("Booking confirmation for The Zetter Townhouse\nCheck-in 2 June", kept.text)
+            assertEquals(1, inbox.entries(account).size)
+            assertNull(vm.state.value.error)
+        }
+
+    @Test
+    fun `short text and a link can't be imported as a booking`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            assertFalse(
+                openBooking(world, SharedContent.ofText("Milk, Eggs", null), ShareBooking("Milk, Eggs", null)).state.value.canImportBooking,
+            )
+            val page = "https://www.example.com/booking/confirmation/123456"
+            assertFalse(openBooking(world, SharedContent.ofText(page, "Booking"), ShareBooking(page, null)).state.value.canImportBooking)
+            val vm = openBooking(world, SharedContent.ofText("Milk, Eggs", null), ShareBooking("Milk, Eggs", null))
+            vm.importBooking()
+            runCurrent()
+            assertNull(vm.state.value.importedId)
+            assertTrue(inbox.entries(account).isEmpty())
+        }
+
+    @Test
+    fun `a shared pdf is copied into the inbox with its name, and one over ten megabytes is refused`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            val pdf = "%PDF-1.4 ticket".toByteArray()
+            val vm = openBooking(world, SharedContent(null, null), ShareBooking(null, SharedPdf("Ticket.pdf", pdf.size.toLong()) { pdf }))
+            assertEquals("Ticket.pdf", vm.state.value.pdfName)
+            assertTrue(vm.state.value.canImportBooking && !vm.state.value.pdfTooLarge)
+            vm.importBooking()
+            runCurrent()
+            val entry = checkNotNull(inbox.entry(checkNotNull(vm.state.value.importedId), account))
+            assertTrue(entry.hasPdf && entry.pdfName == "Ticket.pdf" && entry.text == null)
+            assertEquals(pdf.toList(), inbox.pdf(entry)?.toList())
+
+            val big = openBooking(world, SharedContent(null, null), ShareBooking(null, SharedPdf("Big.pdf", 10_000_001L) { null }))
+            assertTrue(big.state.value.pdfTooLarge)
+            assertFalse(big.state.value.canImportBooking)
+            // A sender that doesn't say its size: the read finds it too big.
+            val unknown = openBooking(world, SharedContent(null, null), ShareBooking(null, SharedPdf("Odd.pdf", null) { null }))
+            unknown.importBooking()
+            runCurrent()
+            assertEquals(ShareError.BOOKING_NOT_SAVED, unknown.state.value.error)
+            assertNull(unknown.state.value.importedId)
+        }
+
+    @Test
+    fun `a booking kept for the app is only offered to the account that shared it`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            val vm = openBooking(world, SharedContent.ofText(bookingText, null), ShareBooking(bookingText, null))
+            vm.importBooking()
+            runCurrent()
+            val id = checkNotNull(vm.state.value.importedId)
+            assertNull(inbox.entry(id, "someone-else"))
+            assertEquals(id, inbox.entries(account).single().id)
         }
 }

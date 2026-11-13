@@ -22,6 +22,9 @@ dependencies {
     // Share List (on the trip's root) and the activity feed.
     implementation(project(":feature:sharing"))
     implementation(project(":core:platform"))
+    // The camera and PDF helpers, and the photo loader, behind Import Booking's Scan Ticket, Choose Photo and Choose PDF.
+    implementation(project(":feature:receipts"))
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
@@ -54,6 +57,8 @@ tasks.withType<Test>().configureEach {
                     "ViewsTravelGap.swift",
                     "UtilitiesTravel.swift",
                     "ViewsSettingsView.swift",
+                    "ViewsBooking*.swift",
+                    "ServicesBookingImportService.swift",
                 )
             },
         ).withPropertyName("iosSources")

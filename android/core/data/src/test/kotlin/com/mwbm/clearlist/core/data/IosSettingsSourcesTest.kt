@@ -82,6 +82,10 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            // M9b T6 (UtilitiesBookingUITestSeed.swift): canned booking replies and a queued shared booking for the iOS UI tests.
+            // Android's tests script the backend in-process (BookingImportRoomTest), so there is no launch flag to port.
+            "clearlist.uiTestSeedBooking" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedBookingInbox" to "iOS UI-test launch flag",
             // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",

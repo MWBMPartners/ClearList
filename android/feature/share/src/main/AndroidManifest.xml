@@ -19,6 +19,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="text/uri-list" />
+                <!-- One PDF: a booking confirmation, imported into a trip (M9b design §1.12). Photos aren't offered. -->
+                <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
     </application>

@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -216,3 +217,45 @@ public data class SupabaseBillLine(
 private fun JsonObject.whole(key: String): Long? = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
 
 private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+
+/**
+ * `parse-receipt`'s `mode: "booking"` success (M9b design §1.6, §1.8; iOS `SupabaseBookingResponse`,
+ * ServicesSupabaseManager.swift). [entries] are the reply's `booking.entries` as they came: `BookingEntry.listFromJson`
+ * (`:core:features-logic`) reads them leniently, so one that doesn't decode is skipped, never failing the scan. The
+ * allowance fields read exactly as a receipt's ([balance] is null from a server that sends none).
+ */
+public data class BookingResponse(
+    val entries: JsonElement?,
+    val truncated: Boolean,
+    val balance: ScanBalance?,
+)
+
+/** The server has no booking mode yet (422 `Unsupported mode`, or a 200 without a `booking`; iOS `BookingImportError`). */
+public sealed class BookingImportError(
+    message: String,
+) : Exception(message) {
+    public class Unavailable : BookingImportError(UNAVAILABLE_MESSAGE)
+
+    public companion object {
+        /** The 422 an older server answers a booking scan with. */
+        public const val UNSUPPORTED_MODE: String = "Unsupported mode"
+        public const val UNAVAILABLE_MESSAGE: String = "Booking import isn't available yet."
+    }
+}
+
+/** What a booking scan sends (exactly one source is sent; iOS `BookingScanSource`). */
+public sealed interface BookingScanSource {
+    public data class Text(
+        val text: String,
+    ) : BookingScanSource
+
+    /** A JPEG, standard base64. */
+    public data class Image(
+        val base64: String,
+    ) : BookingScanSource
+
+    /** A PDF, standard base64. */
+    public data class Pdf(
+        val base64: String,
+    ) : BookingScanSource
+}

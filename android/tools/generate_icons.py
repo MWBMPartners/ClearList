@@ -338,7 +338,13 @@ NOT_DRAWN = {
     "arrow.counterclockwise": "Rescan's icon, which iOS shows only down a vertical bar (BarButton); Android's is the word",
     "arrow.triangle.2.circlepath.camera": "'Turn the Camera Around', shown only half-folded with no camera facing away",
     "location.fill": "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
-    "photo": "The half-folded scanners' photo area before a photo shows (ViewsComponentsScannerCamera.swift:439)",
+    "photo": "The half-folded scanners' photo area (ViewsComponentsScannerCamera.swift:439); Choose Photo draws photo.on.rectangle.angled",
+    # Import Booking (M9b, ViewsBookingImportView.swift, ViewsTripRootView.swift:353, ShareView.swift:208): Android draws the nearest
+    # symbol it has, so the icon sheet is unchanged. A later pass may add these, with the sheet's one deliberate re-record.
+    "doc": "Import Booking's chosen-file icon (ViewsBookingImportView.swift:241): Android draws doc.text",
+    "doc.richtext": "Choose PDF's icon (ViewsBookingImportView.swift:265): Android draws doc.text",
+    "envelope.open": "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
+    "suitcase.rolling": "Share ▸ Import into a Trip (ShareView.swift:208): Android draws suitcase",
 }
 
 # How large a glyph sits inside a ring or disc, as a share of the icon (Material's circled icons use about this).
