@@ -23,7 +23,9 @@ enum TripCalendarExport {
 
     /// The snapshot of the tree under `root`: every live node with its resolved zone, days and bounded place, and every
     /// live plan of those nodes (an item with a day). Deleted lists and items never reach it; crossed-out and Ideas
-    /// plans do (the writer leaves them out), so the scope rules stay in one pure place.
+    /// plans do (the writer leaves them out), so the scope rules stay in one pure place. Plans are read as the trip
+    /// screens read them (`TripPlanEdits.plans(of:)`): each id once, so two copies CloudKit briefly mirrors never
+    /// become two events with one UID.
     static func snapshot(root: ClearList, lists: [ClearList], now: Date) -> TripCalendar.Snapshot {
         let tree = TripTree.tree(rootID: root.id, in: lists)
         let nodes = tree.map { node -> TripCalendar.Node in
@@ -34,7 +36,7 @@ enum TripCalendarExport {
                 place: ServerBounds.place(node.place), order: node.sortOrderInParent ?? 0)
         }
         let plans = tree.flatMap { node in
-            node.items.filter { !$0.isDeleted }.map { item in
+            TripPlanEdits.plans(of: node).map { item in
                 TripCalendar.Plan(
                     id: item.id, node: node.id, name: item.name, dayDate: item.dayDate, startAt: item.startAt, endAt: item.endAt,
                     durationMinutes: item.durationMinutes, place: ServerBounds.place(item.place), bookingRef: item.bookingRef,

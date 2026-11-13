@@ -106,6 +106,25 @@ import Testing
         #expect(byName["Colosseum"]?.startAt != nil)
     }
 
+    @Test func aPlanCloudKitMirroredTwiceIsExportedOnce() throws {
+        let f = try fixture()
+        let item = plan("Colosseum", in: f, day: "2026-06-02", hour: 10)
+        // CloudKit can briefly hold two rows with one id before the sync engine collapses them (ListViewSafety).
+        let copy = ListItem(name: "Colosseum", sortOrder: 0)
+        copy.id = item.id
+        copy.dayDate = item.dayDate
+        copy.startAt = item.startAt
+        copy.durationMinutes = item.durationMinutes
+        f.stop.items.append(copy)
+        f.context.insert(copy)
+        #expect(f.stop.items.filter { $0.id == item.id }.count == 2, "the fixture holds both copies")
+        let snapshot = TripCalendarExport.snapshot(root: f.root, lists: f.lists, now: now)
+        #expect(snapshot.plans.filter { $0.id == item.id }.count == 1)
+        let text = try #require(ics(f, scope: .trip))
+        #expect(summaries(text) == ["Rome", "Colosseum"])
+        #expect(text.components(separatedBy: "UID:\(item.id.uuidString.lowercased())\r\n").count == 2, "one event for the UID")
+    }
+
     // MARK: Scope
 
     @Test func tripScopeExportsTheStopAndEveryDatedPlanNotCrossedOut() throws {
