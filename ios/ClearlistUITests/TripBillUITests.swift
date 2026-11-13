@@ -66,14 +66,9 @@ final class TripBillUITests: XCTestCase {
         element(app, "bills-done").tap()
         XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 5))
 
-        // On the trip (opened afresh from Lists: Back from a stop closes the trip, an M5 navigation bug reported
-        // separately), its Bills (1) lists the stop's bill under the stop's name.
-        app.terminate()
-        app.launch()
-        let row0 = app.buttons["list-\(trip)"]
-        XCTAssertTrue(row0.waitForExistence(timeout: 15), "The trip is on Lists")
-        row0.tap()
-        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
+        // Back to the trip, whose Bills (1) lists the stop's bill under the stop's name.
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "Back from the stop shows the trip")
         openMore(in: app)
         let tripBills = element(app, "list-bills")
         XCTAssertTrue(tripBills.waitForExistence(timeout: 5), "The trip's menu lists its stops' bills")

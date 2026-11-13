@@ -26,6 +26,7 @@ struct TripDayView: View {
                 Color.clear
             }
         }
+        .countsAsPushedInDetail()
     }
 }
 

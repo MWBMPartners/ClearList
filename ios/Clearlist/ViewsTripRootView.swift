@@ -182,6 +182,17 @@ struct TripNodeView: View {
                 Color.clear
             }
         }
+        .modifier(PushedWhen(nodeID != rootID))
+    }
+}
+
+/// Counts as pushed inside the list's column only when `pushed`.
+private struct PushedWhen: ViewModifier {
+    let pushed: Bool
+    init(_ pushed: Bool) { self.pushed = pushed }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if pushed { content.countsAsPushedInDetail() } else { content }
     }
 }
 
