@@ -52,7 +52,12 @@ final class DeviceZoneFollower {
 /// in another zone is followed without a restart.
 struct FollowsDeviceZone: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var follower = DeviceZoneFollower()
+    @State private var follower: DeviceZoneFollower
+
+    /// `system` is where the zone is read (tests pass their own; the app reads `.autoupdatingCurrent`).
+    init(system: @escaping () -> TimeZone = { .autoupdatingCurrent }) {
+        _follower = State(initialValue: DeviceZoneFollower(system: system))
+    }
 
     func body(content: Content) -> some View {
         content

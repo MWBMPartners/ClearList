@@ -9,7 +9,9 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import Clearlist
 
 @MainActor
@@ -101,6 +103,30 @@ import Testing
         #expect(DeviceZoneFollower.snapshot(tokyo) != DeviceZoneFollower.snapshot(london))
     }
 
+    /// The modifier itself, hosted in a window: a view under it that reads `\.deviceZone` is drawn again with the new
+    /// zone when the system says the zone changed. No `.id()` reset is needed, and none happens (the view's state
+    /// survives).
+    @Test func aViewUnderTheFollowerIsRedrawnWhenTheSystemZoneChanges() async throws {
+        let system = ZoneBox(london)
+        let probe = ZoneProbe()
+        let host = UIHostingController(rootView: ZoneProbeView(probe: probe).modifier(FollowsDeviceZone(system: { system.zone })))
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: .zero)
+        window.frame = CGRect(x: 0, y: 0, width: 240, height: 80)
+        window.rootViewController = host
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        #expect(await probe.waits(for: "Europe/London"), "first drawn with the phone's zone: \(probe.seen)")
+        let stateBefore = probe.stateID
+        system.zone = tokyo
+        NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        #expect(await probe.waits(for: "Asia/Tokyo"), "drawn again with the new zone: \(probe.seen)")
+        #expect(probe.stateID == stateBefore, "the view kept its state: no reset")
+    }
+
     @Test func tripScreensReadTheDeviceZoneFromTheEnvironment() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Clearlist")
         func source(_ name: String) throws -> String { try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) }
@@ -165,6 +191,43 @@ import Testing
         let plans = [plan("Flight", at: a, mode: TravelMode.noGap), plan("Arrive", at: b), plan("Hotel", at: a)]
         let pairs = TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan))
         #expect(pairs.map(\.from) == [plans[1].id.uuidString], "only the pair after Arrive remains")
+    }
+}
+
+@MainActor
+private final class ZoneBox {
+    var zone: TimeZone
+    init(_ zone: TimeZone) { self.zone = zone }
+}
+
+/// What the probe view drew, in order, and the identity of its state.
+@MainActor
+private final class ZoneProbe {
+    var seen: [String] = []
+    var stateID: UUID?
+
+    func waits(for zoneID: String) async -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while seen.last != zoneID, Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        return seen.last == zoneID
+    }
+}
+
+private struct ZoneProbeView: View {
+    let probe: ZoneProbe
+    @Environment(\.deviceZone) private var zone
+    @State private var stateID = UUID()
+
+    var body: some View {
+        Text(verbatim: zone.identifier)
+            .onAppear {
+                probe.stateID = stateID
+                probe.seen.append(zone.identifier)
+            }
+            .onChange(of: zone) { _, new in
+                probe.stateID = stateID
+                probe.seen.append(new.identifier)
+            }
     }
 }
 
