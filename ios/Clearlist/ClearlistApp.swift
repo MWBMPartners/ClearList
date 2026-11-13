@@ -45,8 +45,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         guard let listID = info["listID"] as? String else { return }
         let billID = (info["billID"] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
+        // A "Leave in 10 min" reminder (M9a §2.6) also names the day it opens.
+        let tripStop = info["tripStopID"] as? String, tripDay = info["tripDay"] as? String
         await MainActor.run {
             if let billID { UserDefaults.standard.set(billID, forKey: "clearlist.openBillID") }
+            TripDayLink.record(stop: tripStop, day: tripDay)
             UserDefaults.standard.set(listID, forKey: "clearlist.openListID")
         }
     }

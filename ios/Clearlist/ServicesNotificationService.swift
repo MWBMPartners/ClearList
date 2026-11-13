@@ -128,6 +128,13 @@ final class NotificationService {
         return item.assigneeKey == nil || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased())
     }
 
+    /// How many due reminders fit under iOS's 64-request ceiling (a margin of 4). Leave reminders are counted in
+    /// `reservedByLists`, so they come off it, and six slots always stay free for them whatever order the two
+    /// refreshes run in (M9a §2.6).
+    static func dueRoom(reservedByLists: Int, pendingLeave: Int) -> Int {
+        max(0, 60 - (reservedByLists - pendingLeave) - LeaveNotices.maxPending)
+    }
+
     /// Re-arms a reminder at each due item's time (the nearest 40: iOS keeps 64
     /// pending, and lists' own reminders need room).
     func refreshDueReminders(in context: ModelContext, now: Date = Date()) async {
@@ -136,7 +143,8 @@ final class NotificationService {
         let pending = await center.pendingNotificationRequests().map(\.identifier)
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.hasPrefix(Self.duePrefix) })
         let reservedByLists = pending.filter { !$0.hasPrefix(Self.duePrefix) }.count
-        let room = max(0, 60 - reservedByLists)   // small margin under the 64 cap
+        let pendingLeave = pending.filter { $0.hasPrefix(LeaveNotices.prefix) }.count
+        let room = Self.dueRoom(reservedByLists: reservedByLists, pendingLeave: pendingLeave)
         guard room > 0 else { return }
 
         let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.isChecked == false && $0.dueDate != nil })

@@ -32,6 +32,9 @@ struct SettingsView: View {
     @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
     @AppStorage("clearlist.trip.shiftLaterPlans") private var shiftLaterPlans = true
     @AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue
+    @AppStorage(LeaveReminders.key) private var leaveReminders = true
+    /// Notifications are refused for Clearlist (the footnote under "Leave Reminders").
+    @State private var notificationsRefused = false
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -144,6 +147,7 @@ struct SettingsView: View {
             }
             .task { await loadiCloudStatus() }
             .task { await scanAllowance.refresh() }
+            .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
             .task {
                 guard supabase.isAuthenticated else { return }
                 await supabase.loadMyDisplayName()
@@ -773,10 +777,19 @@ struct SettingsView: View {
                 ForEach(TravelMode.allCases, id: \.rawValue) { Label(TravelText.modeName($0), systemImage: TravelText.symbol($0)).tag($0.rawValue) }
             }
             .accessibilityIdentifier("settings-travel-mode")
+
+            Toggle("Leave Reminders", isOn: $leaveReminders)
+                .accessibilityIdentifier("settings-leave-reminders")
+            if leaveReminders && notificationsRefused {
+                Text("Turn on notifications for Clearlist in Settings to get them.")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings-leave-reminders-off")
+            }
         } header: {
             Text("Lists")
         } footer: {
-            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.")
+            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.")
         }
     }
 

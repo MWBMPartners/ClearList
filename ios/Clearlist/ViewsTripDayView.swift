@@ -132,6 +132,10 @@ private struct DayPage: View {
 
     @Environment(\.modelContext) private var modelContext
     @ScaledMetric(relativeTo: .caption) private var railWidth: CGFloat = 56
+    @AppStorage(LeaveReminders.key) private var leaveReminders = true
+    @AppStorage(LeaveReminders.dismissedKey) private var leaveDismissed = false
+    /// Notification permission, for the "Know when to leave" card (nil until read).
+    @State private var leaveAuth: LeaveAuthorization?
 
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
     private var accent: Color { Theme.current.listBaseColor(stop.accentColorHex) }
@@ -147,6 +151,13 @@ private struct DayPage: View {
         let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
         List {
             if TripTime.localDate(Date(), zone: zone) == day {
+                if isCurrent, LeavePrompt.shows(enabled: leaveReminders, notAskedYet: LeavePromptCard.notAskedYet(leaveAuth),
+                                                dismissed: leaveDismissed, isToday: true,
+                                                hasUpcomingTimedPlan: LeavePromptCard.hasUpcomingTimedPlan(plans, now: LeavePromptCard.now)) {
+                    LeavePromptCard(status: $leaveAuth)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -200,6 +211,7 @@ private struct DayPage: View {
         .listStyle(.plain)
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("day-page-\(day)")
+        .task(id: isCurrent) { if isCurrent { leaveAuth = await SystemLeaveNotificationCenter().authorization() } }
     }
 
     /// A card dropped on another takes its place: the moved plan ends up at that index (§7.3).

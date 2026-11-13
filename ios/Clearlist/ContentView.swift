@@ -46,6 +46,8 @@ struct ContentView: View {
     private let storeIsTemporary = StoreHealth.isTemporary
     @State private var companionRefreshTask: Task<Void, Never>?
     @State private var lastAIPermissions: [Bool] = []
+    @State private var nowNextRefreshTask: Task<Void, Never>?
+    @State private var lastLeaveReminders = LeaveReminders.isOn
     /// Receipts or AI permissions changed since the spending summary and the AI
     /// export's receipt sections were computed; list edits leave them alone.
     @State private var receiptDataIsStale = true
@@ -173,12 +175,18 @@ struct ContentView: View {
             if scenePhase != .active { scheduleCompanionRefresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            if LeaveReminders.isOn != lastLeaveReminders {
+                lastLeaveReminders = LeaveReminders.isOn
+                scheduleNowNextRefresh()
+            }
             let permissions = aiPermissions
             guard permissions != lastAIPermissions else { return }
             lastAIPermissions = permissions
             receiptDataIsStale = true
             scheduleCompanionRefresh()
         }
+        .onChange(of: TravelETAStore.shared.revision) { scheduleNowNextRefresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .nowNextRefreshRequested)) { _ in scheduleNowNextRefresh() }
         .onReceive(NotificationCenter.default.publisher(for: .appGroupQueueFailure)) { notification in
             queueErrorMessage = notification.userInfo?["message"] as? String
         }
@@ -288,6 +296,18 @@ struct ContentView: View {
         [AISettings.isEnabled, AISettings.canReadLists, AISettings.canReadSpending]
     }
 
+    /// A travel answer arrived, the Leave Reminders setting changed or notifications were just allowed: Now and next is
+    /// recomputed after a second (answers come in bursts).
+    private func scheduleNowNextRefresh() {
+        nowNextRefreshTask?.cancel()
+        nowNextRefreshTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return }
+            guard isCurrentAccount, !storeIsTemporary, (try? AppGroupService.activeAccountScope()) == accountScope else { return }
+            await NowNextService.shared.refresh(in: modelContext, accountScope: accountScope, isActive: scenePhase == .active)
+        }
+    }
+
     private func scheduleCompanionRefresh() {
         companionRefreshTask?.cancel()
         companionRefreshTask = Task { @MainActor in
@@ -321,12 +341,12 @@ struct ContentView: View {
         companionRefreshTask = nil
         let lists = activeLists()
         syncListsToAppGroup(lists)
-        EventCountdownActivityService.shared.sync(lists.compactMap { list in
-            list.eventDate.map {
-                EventCountdownActivityService.Event(id: list.id.uuidString.lowercased(), name: list.name, emoji: list.emoji,
-                      accentColorHex: list.accentColorHex, date: $0)
-            }
-        })
+        // A trip root's eventDate is an arbitrary noon on day 1; Now and next covers trips instead (M9a §2.8).
+        EventCountdownActivityService.shared.sync(EventCountdownEvent.events(of: lists))
+
+        Task {
+            await NowNextService.shared.refresh(in: modelContext, accountScope: accountScope, isActive: scenePhase == .active)
+        }
 
         let recomputed = receiptDataIsStale
         if recomputed {
@@ -779,6 +799,8 @@ struct ContentView: View {
         var params: [String: String] = [:]
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
         guard let id = params["id"], !id.isEmpty else { return }
+        // A Now and next tap also names the trip day (`&stop=…&day=…`); the trip's screen opens it once (M9a §2.8).
+        TripDayLink.record(stop: params["stop"], day: params["day"])
         openListID = id   // HomeView observes and navigates
     }
 
