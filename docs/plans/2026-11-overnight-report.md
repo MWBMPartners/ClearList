@@ -292,7 +292,8 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
     - a sub-stop restored under a deleted stop shows no bills.
   - Fixed on iOS in `1a1752b1`: bills, the pick banner, mute and alerts on every trip screen; a stop's bills name the trip's people; leftover bills are forgotten.
   - Fixed on Android's sync side in `5fabb176`.
-  - Android's trip screens are being built now. An existing iOS bug, where Back from a stop closes the whole trip, is being fixed. Then a gate and a push.
+  - Android's trip screens are done (`283345b3`). An existing iOS bug, where Back from a stop closed the whole trip, is fixed in `ec18f8a4`; Android didn't have it.
+  - **Gate on `ec18f8a4`, pushed:** backend 300/300 and deno OK; Android 6085 tests, 0 failures; iOS 963 unit tests, 40 UI tests, release and Watch builds.
 - **Designs:** M8 (`ae493047`) and all four M9 designs (`f0f73b78`, `2621b3cd`, `cffa0b39`, `17346465`) are committed.
 - **M8:** building in worktree ClearList-m8.
   - Done there: `fx` (`0dab3398`), the migration (`23ea559c`, 344 backend tests, 83/83 mutants), and iOS maths (`bb364d63`, 983 unit tests).
