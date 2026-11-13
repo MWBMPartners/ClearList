@@ -581,8 +581,9 @@ nonisolated enum SettleUp {
     }
 
     /// A converted plan's settlements: every row in full, one group, the same paid fields on each, and one
-    /// status for the group: the net recipient's (the party who isn't the payer), so a group nets, or waits,
-    /// all together.
+    /// status for the group: pending whenever the other party is a member other than the recorder, whichever
+    /// way the net goes (the server can't check the netting rates and stores no direction, so the recorder is
+    /// never trusted as the net recipient); confirmed when the other is a guest, a former member or "me".
     static func plan(_ converted: ConvertedPlan, parties: [String: BalanceParty], recorder: String? = nil,
                      groupID: UUID = UUID()) -> SettlementPlan? {
         var rows: [SettlementPlan.Row] = []
@@ -591,10 +592,9 @@ nonisolated enum SettleUp {
             rows.append(SettlementPlan.Row(from: from, to: to, amountMinor: row.amount, currency: row.currency))
         }
         guard !rows.isEmpty else { return nil }
-        let recipient = converted.payer == converted.me ? converted.other : converted.me
         return SettlementPlan(rows: rows, groupID: groupID,
                               paid: SettlementPlan.Paid(minor: converted.paid, currency: converted.paidCurrency,
                                                         fxDate: converted.fxDate),
-                              status: status(recipient: recipient, recorder: recorder))
+                              status: status(recipient: converted.other, recorder: recorder))
     }
 }

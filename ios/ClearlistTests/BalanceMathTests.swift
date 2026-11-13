@@ -880,11 +880,19 @@ private let gbp = "GBP"
         let large = BalanceRow(currency: gbp, from: me, to: sam, amount: 2_500_000_000)
         let chunked = try #require(SettleUp.plan(large, amount: large.amount, parties: [:], recorder: me))
         #expect(chunked.rows.count == 3 && chunked.status == .pending)
-        // A converted group waits, all together, for its net recipient: X1 has me paying, X2 Sam.
-        for (vector, status) in zip(file.converted.prefix(2), [BillSettlementStatus.pending, .confirmed]) {
+        // A converted group is pending whenever the other person is a member, whichever way the net goes (X1 has
+        // me paying, X2 Sam), and confirmed only for a guest or a former member counterpart.
+        for vector in file.converted.prefix(2) {
             let plan = try #require(SettleUp.converted(me: file.key(vector.me), other: file.key(vector.other),
                                                        transfers: vector.transfers.map(file.row), home: vector.home, table: file.table))
-            #expect(SettleUp.plan(plan, parties: [:], recorder: me)?.status == status, "\(vector.name)")
+            #expect(SettleUp.plan(plan, parties: [:], recorder: me)?.status == .pending, "\(vector.name)")
+            #expect(SettleUp.plan(plan, parties: [:], recorder: file.key(vector.other))?.status == .confirmed, "\(vector.name)")
+            #expect(SettleUp.plan(plan, parties: [:])?.status == .confirmed, "\(vector.name)")
+            for counterpart in [PartyKey.guest("Sam"), PartyKey.former] {
+                var toOther = plan
+                toOther.other = counterpart
+                #expect(SettleUp.plan(toOther, parties: [:], recorder: me)?.status == .confirmed, "\(vector.name) \(counterpart)")
+            }
         }
         // Recorded as planned, a pending payment leaves the debt; confirmed, it clears it.
         let bills = file.vector("B1").bills.map(file.bill)
