@@ -70,6 +70,9 @@ public interface BillEnvironment {
     /** A shared list's bill screen appeared (iOS `SharedBills.shared.open(listID:)`). */
     public fun open(listId: UUID)
 
+    /** [open] for a trip screen's lists in one pull (iOS `SharedBills.shared.open(listIDs:)`). */
+    public fun open(listIds: List<UUID>): Unit = listIds.forEach(::open)
+
     /** The signed-in user's id, lowercase, or null. */
     public val myUserId: String?
 
@@ -107,6 +110,8 @@ public class AppBillEnvironment
         override fun clearRefusal(shown: BillSyncError): Unit = shared.clearError(shown)
 
         override fun open(listId: UUID): Unit = shared.open(listId)
+
+        override fun open(listIds: List<UUID>): Unit = shared.open(listIds)
 
         override val myUserId: String? get() = auth.currentUserId?.lowercase()
 

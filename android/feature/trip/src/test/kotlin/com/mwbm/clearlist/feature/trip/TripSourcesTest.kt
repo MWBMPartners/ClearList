@@ -93,6 +93,18 @@ class TripSourcesTest {
             listOf("settings_shift_later", root, "Label(\"Shift Later Plans\", systemImage: \"arrow.right.to.line\")", "Shift Later Plans"),
             listOf("trip_activity", root, "Label(\"Activity\", systemImage: \"clock.arrow.circlepath\")", "Activity"),
             listOf("trip_turn_back", root, "Label(\"Turn Back into a List\", systemImage: \"list.bullet\")", "Turn Back into a List"),
+            listOf("trip_scan_bill", root, "Label(\"Scan Bill\", systemImage: \"person.2.crop.square.stack\")", "Scan Bill"),
+            listOf("trip_bills", root, "Label(\"Bills (\\(count))\", systemImage: \"list.bullet.rectangle\")", "Bills (%1\$d)"),
+            listOf("trip_mute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Mute Alerts"),
+            listOf("trip_unmute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Unmute Alerts"),
+            listOf("trip_alerts_muted", root, "\"Alerts muted for this trip\"", "Alerts muted for this trip"),
+            listOf("trip_alerts_on", root, "\"Alerts back on for this trip\"", "Alerts back on for this trip"),
+            listOf(
+                "trip_alerts_failed",
+                root,
+                "show(toast: \"Couldn't change alerts. Check your connection.\")",
+                "Couldn't change alerts. Check your connection.",
+            ),
             listOf("trip_undo", root, "Button(\"Undo\", action: onUndo)", "Undo"),
             listOf("trip_countdown_label", overview, "Text(\"until the trip\")", "until the trip"),
             listOf("trip_progress", overview, "Text(\"Day \\(day) of \\(total)\")", "Day %1\$d of %2\$d"),
@@ -184,6 +196,10 @@ class TripSourcesTest {
                 "trip-move-out",
                 "trip-undo",
                 "trip-undo-message",
+                "trip-mute",
+                "trip-toast",
+                "list-scan-bill",
+                "list-bills",
                 "trip-overview",
                 "trip-header",
                 "trip-countdown",
@@ -236,6 +252,39 @@ class TripSourcesTest {
             assertTrue("$prefix… isn't in the Swift", "accessibilityIdentifier(\"$prefix" in views)
             assertTrue("$prefix… isn't a testTag", "\"$prefix" in kotlin)
         }
+    }
+
+    /**
+     * The More menu's bill and alert items (seams review S1, S2; `moreMenu`, ViewsTripRootView.swift:262-306): Scan Bill, Bills (n),
+     * then Shift Later Plans, Activity and Mute/Unmute Alerts, then the owner's Turn Back, Move Out and Delete Stop, in that order,
+     * with iOS's symbols; the toast lasts 2.5 s.
+     */
+    @Test
+    fun `the bill and alert items are in iOS's order with iOS's symbols`() {
+        val ios = swift(root)
+        val order = listOf("billItems", "Shift Later Plans", "\"Activity\"", "trip-mute", "trip-turn-back", "trip-move-out")
+        val iosAt = order.map { ios.indexOf(it, ios.indexOf("private var moreMenu")) }
+        assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
+        val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
+        val at =
+            listOf(
+                "list-scan-bill",
+                "list-bills",
+                "trip-shift-later",
+                "clock.arrow.circlepath",
+                "trip-mute",
+                "trip-turn-back",
+                "trip-move-out",
+            ).map { android.indexOf("\"$it\"", android.indexOf("private fun MoreMenu")) }
+        assertTrue("Android order: $at", at.all { it > 0 } && at == at.sorted())
+        for (symbol in listOf("person.2.crop.square.stack", "list.bullet.rectangle", "bell.slash", "\"bell\"")) {
+            assertTrue("$symbol isn't in the Swift", symbol in ios)
+            assertTrue("$symbol isn't in the Kotlin", symbol in android)
+        }
+        assertTrue("try? await Task.sleep(for: .seconds(2.5))" in ios || "2.5" in ios)
+        assertTrue("TOAST_MILLIS = 2500L" in android)
+        // The banner and the sheets are the list screen's own.
+        assertTrue("BillPickBanner(bill: bill" in ios && "billsScope: .trip(node: node, scope: scope)" in ios)
     }
 
     /** The Trip kind (ViewsComponentsListKinds.swift:72-75): after camping, general, teal, with its keywords. */

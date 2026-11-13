@@ -193,6 +193,27 @@ class BillScreenshotTest {
                 }, {}, {}, {}, {}, {})
             }
         }
+
+    /** A trip's bills (seams review S1; iOS trip-bills-by-stop): a section headed by the stop's name. */
+    @Test
+    fun tripBillsByStop() =
+        shoot("trip-bills-by-stop") {
+            val bill = shotBill().copy(merchant = "Trattoria", billDate = null, claims = emptyList())
+            val row = BillRow(bill, BillRef(bill.id, null, false), me, true)
+            val state =
+                BillsListState(
+                    rows = listOf(row),
+                    sections = listOf(BillsSection(UUID.randomUUID(), "Rome", listOf(row))),
+                    canCreate = true,
+                    loaded = true,
+                )
+            BillSheet(onDismiss = {}) { close ->
+                BillsPage(state, "Bills", {
+                    com.mwbm.clearlist.core.designsystem.component
+                        .SheetButton("Done", barButtonText(), onClick = close)
+                }, {}, {}, {}, {}, {})
+            }
+        }
 }
 
 /** The claim screen at the largest font scale: the rows stack, the total card scrolls. */

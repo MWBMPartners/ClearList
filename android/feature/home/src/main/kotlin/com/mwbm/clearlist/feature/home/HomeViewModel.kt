@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -37,6 +38,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +49,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -249,6 +253,7 @@ public class HomeViewModel
          * stored lists, the request cleared once it's used and dropped if it hasn't resolved after
          * [OpenListRequest.EXPIRY]. Ids compare ignoring case. Collect while the Lists tab shows, and open each.
          */
+        @OptIn(ExperimentalCoroutinesApi::class)
         public val openRequests: Flow<UUID> =
             channelFlow {
                 launch {
@@ -258,9 +263,15 @@ public class HomeViewModel
                         if (settings[AppSetting.OPEN_LIST_ID] == id) clearOpenRequest()
                     }
                 }
-                combine(settings.flow(AppSetting.OPEN_LIST_ID), stored.filterNotNull()) { id, lists ->
-                    OpenListRequest.resolve(id, lists.open, scope)?.let { id to it.id }
-                }.distinctUntilChanged()
+                settings
+                    .flow(AppSetting.OPEN_LIST_ID)
+                    .flatMapLatest { id ->
+                        // A stop's id (a shared trip's alert) opens its trip: the stop isn't among Home's lists, so it's looked up.
+                        val stop = Ids.parse(id)?.let { store.observeList(it, scope) } ?: flowOf(null)
+                        combine(stored.filterNotNull(), stop) { lists, stop ->
+                            OpenListRequest.resolve(id, lists.open, scope, stop)?.let { id to it.id }
+                        }
+                    }.distinctUntilChanged()
                     .filterNotNull()
                     .map { (_, listId) -> listId }
                     .collect { listId ->

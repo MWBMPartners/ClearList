@@ -51,6 +51,13 @@ public data class BillPick(
     val merchant: String?,
 )
 
+/** One list of a trip screen's bills and its name, the header of its section in the Bills sheet (seams review S1). */
+@Immutable
+public data class BillListName(
+    val id: UUID,
+    val name: String,
+)
+
 /** What the list screen offers for bills. */
 @Immutable
 public data class ListBills(
@@ -156,7 +163,7 @@ public interface ListBillsModule {
  * shared list's open bill the user is on and has picked nothing of. `bill-pick-banner`.
  */
 @Composable
-internal fun BillPickBanner(
+public fun BillPickBanner(
     pick: BillPick,
     accent: androidx.compose.ui.graphics.Color,
     onPick: () -> Unit,
