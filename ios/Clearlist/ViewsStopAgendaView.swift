@@ -265,7 +265,7 @@ struct StopAgendaView: View {
                     WeatherAttributionRow(attribution: attribution).padding(.top, 8)
                     if let updated = weather.updated {
                         Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
-                            .font(.app(size: 13))
+                            .appFont(size: 13)
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 16)
                             .frame(maxWidth: .infinity, alignment: .leading)
