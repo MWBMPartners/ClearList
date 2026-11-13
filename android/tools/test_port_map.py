@@ -41,6 +41,9 @@ MANUAL = {
     "retainedEditorRejectsDeletedModelsBeforeAndAfterSave": "ios:SwiftData model lifetime; Android models are immutable snapshots re-read from Room",
     "undoOrphanRemainsUsableUntilActuallyDeleted": "ios:SwiftData model lifetime",
     "inboxReceiptSharesTransactionAndSurvivesReload": "ios:App Group inbox (widget/extension writes); Android writes in-process",
+    # Seams review (trips × bills).
+    "aStoreWithoutBillsStillTakesNewIDs": "ios:a SwiftData store opened without the Bill model; Room always has the bills table",
+    "aStopsAlertOpensItsTrip": "later:the trip bill screens (seams review S1): an alert naming a stop opens its trip's screen",
 }
 
 
@@ -60,7 +63,8 @@ def main() -> int:
                 if name not in names:
                     names.append(name)
     tests = {}
-    for path in glob.glob("core/*/src/test/**/*.kt", recursive=True):
+    paths = glob.glob("core/*/src/test/**/*.kt", recursive=True) + glob.glob("feature/*/src/test/**/*.kt", recursive=True)
+    for path in paths:
         cls = path.rsplit("/", 1)[1][:-3]
         for test in re.findall(r"fun `([^`]+)`", open(path, encoding="utf-8").read()):
             tests.setdefault(re.sub(r"[^a-z0-9]", "", test.lower()), f"{cls} › {test}")

@@ -28,12 +28,16 @@
     <string name="trip_move_out_confirm">Move Out</string>
     <string name="trip_move_out_message">%1$s becomes a list of its own.</string>
     <string name="trip_move_out_failed_title">Couldn\'t Move the Stop</string>
-    <string name="trip_move_out_offline">Connect to the internet to move a stop out of a shared trip.</string>
     <string name="trip_ok">OK</string>
     <string name="trip_first_stop_title">Move the trip\'s plans into %1$s?</string>
     <string name="trip_first_stop_move">Move Plans</string>
     <string name="trip_first_stop_keep">Keep Them in the Trip</string>
     <string name="trip_undo">Undo</string>
+
+    <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
+         (ServicesSharedListSyncEngine.swift:66), a stop that holds bills staying in its trip. -->
+    <string name="trip_move_out_offline">Connect to the internet to move a stop out of a shared trip.</string>
+    <string name="trip_move_out_has_bills">This stop has bills, so it can\'t move out of the trip.</string>
 
     <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
     <string name="trip_countdown_label">until the trip</string>

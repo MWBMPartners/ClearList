@@ -143,6 +143,7 @@ internal class TripHarness(
     var undo by mutableStateOf<TripUndo?>(null)
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
+    var alert by mutableStateOf<TripAlert?>(null)
     val calls = mutableListOf<String>()
     var defaultTravelMode by mutableStateOf(TravelMode.WALK)
     private var travelRevision by mutableStateOf(0)
@@ -164,6 +165,7 @@ internal class TripHarness(
                 travelRevision = travelRevision,
                 readOnly = readOnly,
                 undo = undo,
+                alert = alert,
                 now = TripGallery.NOW,
                 deviceZone = TripGallery.LONDON,
             )
@@ -277,6 +279,7 @@ internal class TripHarness(
                 }
             },
             setShiftLater = { shiftLater = it },
+            dismissAlert = { alert = null },
             wantTravel = { slot, request ->
                 travelStore?.want(slot, request)
                 travelRevision = travelStore?.revision?.value ?: 0

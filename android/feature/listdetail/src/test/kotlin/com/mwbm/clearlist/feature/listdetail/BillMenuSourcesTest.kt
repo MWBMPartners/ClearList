@@ -8,8 +8,9 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * The list screen's bill words and identifiers against the Swift they come from (ViewsListDetailView.swift, UtilitiesBillText.swift;
- * holiday plan M7 docs/plans/designs/M7-bills.md §5.2, §5.8, §8.3), so a change on iOS fails here until Android follows.
+ * The list screen's bill words and identifiers against the Swift they come from (ViewsListDetailView.swift, ViewsBillsListView.swift,
+ * UtilitiesBillText.swift; holiday plan M7 docs/plans/designs/M7-bills.md §5.2, §5.8, §8.3), so a change on iOS fails here until
+ * Android follows.
  */
 class BillMenuSourcesTest {
     private val strings: Map<String, String> by lazy {
@@ -43,8 +44,9 @@ class BillMenuSourcesTest {
             listOf("menu_bills", "ViewsListDetailView.swift", "Label(\"Bills (", "Bills (%1\$d)"),
             listOf("bill_pick_banner_at", "UtilitiesBillText.swift", "\"Pick what you had at", "Pick what you had at %1\$s"),
             listOf("bill_pick_banner", "UtilitiesBillText.swift", "\"Pick what you had\"", "Pick what you had"),
-            listOf("bill_pick", "ViewsListDetailView.swift", "Button(\"Pick\")", "Pick"),
-            listOf("bill_pick_dismiss", "ViewsListDetailView.swift", "accessibilityLabel(\"Dismiss\")", "Dismiss"),
+            // The banner is BillPickBanner, which the trip screens show too (seams review S1).
+            listOf("bill_pick", "ViewsBillsListView.swift", "Button(\"Pick\", action: onPick)", "Pick"),
+            listOf("bill_pick_dismiss", "ViewsBillsListView.swift", "accessibilityLabel(\"Dismiss\")", "Dismiss"),
         )
 
     @Test
@@ -62,7 +64,7 @@ class BillMenuSourcesTest {
 
     @Test
     fun `the more menu and the banner carry iOS's identifiers`() {
-        val screen = swift("ViewsListDetailView.swift")
+        val screen = swift("ViewsListDetailView.swift") + swift("ViewsBillsListView.swift")
         for (id in listOf("list-scan-bill", "list-bills", "bill-pick-banner")) {
             assertTrue(
                 "$id in iOS",

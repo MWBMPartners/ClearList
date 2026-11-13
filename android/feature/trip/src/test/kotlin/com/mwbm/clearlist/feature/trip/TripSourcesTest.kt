@@ -48,6 +48,8 @@ class TripSourcesTest {
     private val card = "ViewsPlanCard.swift"
     private val stop = "ViewsStopDetailsSheet.swift"
     private val addToTrip = "ViewsAddToTripSheet.swift"
+    private val tripBills = "UtilitiesTripBills.swift"
+    private val engine = "ServicesSharedListSyncEngine.swift"
 
     /** Each string: its name, the Swift file, the Swift text there (as the source writes it), and the Android text. */
     private val table =
@@ -73,9 +75,15 @@ class TripSourcesTest {
             listOf("trip_move_out_failed_title", root, ".alert(\"Couldn't Move the Stop\"", "Couldn't Move the Stop"),
             listOf(
                 "trip_move_out_offline",
-                root,
-                "moveOutError = \"Connect to the internet to move a stop out of a shared trip.\"",
+                tripBills,
+                "static let offline = \"Connect to the internet to move a stop out of a shared trip.\"",
                 "Connect to the internet to move a stop out of a shared trip.",
+            ),
+            listOf(
+                "trip_move_out_has_bills",
+                engine,
+                "return \"This stop has bills, so it can't move out of the trip.\"",
+                "This stop has bills, so it can't move out of the trip.",
             ),
             listOf("trip_first_stop_move", root, "Button(\"Move Plans\")", "Move Plans"),
             listOf("trip_first_stop_keep", root, "Button(\"Keep Them in the Trip\", role: .cancel) {}", "Keep Them in the Trip"),

@@ -83,6 +83,9 @@ public interface ListBillsSource {
      */
     public fun open(listId: UUID)
 
+    /** [open] for several lists in one pull: a trip's screen opens its node's scope (iOS `SharedBills.open(listIDs:)`). */
+    public fun open(listIds: List<UUID>): Unit = listIds.forEach(::open)
+
     /** The signed-in user's id, lowercase. */
     public val myUserId: String?
 
@@ -125,6 +128,8 @@ public class AppListBillsSource
             }
 
         override fun open(listId: UUID): Unit = shared.open(listId)
+
+        override fun open(listIds: List<UUID>): Unit = shared.open(listIds)
 
         override val myUserId: String? get() = auth.currentUserId?.lowercase()
 

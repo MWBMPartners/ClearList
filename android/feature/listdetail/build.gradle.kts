@@ -56,6 +56,7 @@ tasks.withType<Test>().configureEach {
                     "ViewsPlaceSearchView.swift",
                     "ViewsWeatherStrip.swift",
                     "ViewsListDetailView.swift",
+                    "ViewsBillsListView.swift",
                     "ViewsRecipeImportSheet.swift",
                     "ViewsComponentsListKinds.swift",
                 )

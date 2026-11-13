@@ -309,12 +309,21 @@ private fun TripNodeScreen(
                 },
             ) { PromptMessage(stringResource(R.string.trip_move_out_message, stop.name)) }
         }
-        if (state.alert != null) {
+        state.alert?.let { alert ->
             Prompt(
                 stringResource(R.string.trip_move_out_failed_title),
                 onDismiss = actions.dismissAlert,
                 buttons = { PromptButton(stringResource(R.string.trip_ok), actions.dismissAlert, bold = true) },
-            ) { PromptMessage(stringResource(R.string.trip_move_out_offline)) }
+            ) {
+                PromptMessage(
+                    stringResource(
+                        when (alert) {
+                            TripAlert.MOVE_OUT_OFFLINE -> R.string.trip_move_out_offline
+                            TripAlert.MOVE_OUT_HAS_BILLS -> R.string.trip_move_out_has_bills
+                        },
+                    ),
+                )
+            }
         }
         state.firstStopPrompt?.let { asked ->
             Prompt(

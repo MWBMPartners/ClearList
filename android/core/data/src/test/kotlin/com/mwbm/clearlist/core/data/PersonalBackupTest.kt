@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -13,6 +14,7 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.SupabaseRows
+import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -106,6 +108,66 @@ class PersonalBackupTest {
             assertEquals(19, server.itemRequests)
             assertEquals(19, uploaded.size)
             assertNull(uploaded[bad]) // retried next foreground
+        }
+
+    /**
+     * Seams review S3: a shape the tree guard refuses (`23514 clearlist_tree:`; here `has_bills`, a stale copy that would move a
+     * stop with bills out of its shared trip) doesn't keep the list from backing up: it goes again without its four structure
+     * columns, which the server keeps, then its items, and it's recorded under its fingerprint, so the refused shape isn't sent
+     * again at the next foreground. Any other rejection still waits for the next one.
+     */
+    @Test
+    fun `a backup that can't move a stop backs up the rest`() =
+        runTest {
+            val trip = ClearList(name = "Italy", layout = TripLayout.ITINERARY)
+            val stop =
+                ClearList(name = "Rome", layout = TripLayout.ITINERARY, parentListId = trip.id, rootListId = trip.id, sortOrderInParent = 0)
+            val lists =
+                listOf(
+                    PersonalBackup.Snapshot.of(trip, emptyList(), "user-1"),
+                    PersonalBackup.Snapshot.of(stop, listOf(ListItem(name = "Colosseum")), "user-1"),
+                )
+            val refusal =
+                SupabaseError.http(
+                    400,
+                    """{"code":"23514","message":"clearlist_tree: a list with bills can't change trips","hint":"has_bills"}""",
+                )
+            val sent = mutableListOf<List<JsonObject>>()
+            var itemRequests = 0
+            val uploader =
+                PersonalBackup.Uploader(
+                    lists = { rows ->
+                        sent += rows
+                        if (rows.any { it["id"] == JsonPrimitive(stop.id.toString()) && "parent_list_id" in it }) throw refusal
+                    },
+                    items = { itemRequests += 1 },
+                )
+            val uploaded = mutableMapOf<String, String>()
+            PersonalBackup.upload(lists, uploaded, uploader)
+
+            // The bulk, then the trip on its own, the stop on its own (refused), and the stop without its shape.
+            assertEquals(4, sent.size)
+            val shapeless = sent.last().single()
+            assertEquals(JsonPrimitive("Rome"), shapeless["name"])
+            assertTrue(SyncedListMetadata.STRUCTURE_COLUMN_NAMES.none { it in shapeless })
+            assertEquals(JsonPrimitive("itinerary"), sent[1].single()["layout"], "The trip's own shape still goes")
+            assertEquals(1, itemRequests, "The stop's items still back up")
+            assertEquals(lists.associate { it.listId to it.fingerprint }, uploaded)
+
+            sent.clear()
+            itemRequests = 0
+            PersonalBackup.upload(lists, uploaded, uploader)
+            assertTrue(sent.isEmpty() && itemRequests == 0, "Recorded: not sent (and refused) again at every foreground")
+            // Only once it changes.
+            val renamed =
+                PersonalBackup.Snapshot.of(
+                    stop.copy(name = "Roma"),
+                    listOf(ListItem(name = "Colosseum")),
+                    "user-1",
+                    uploaded[stop.id.toString()],
+                )
+            PersonalBackup.upload(listOf(lists[0], renamed), uploaded, uploader)
+            assertEquals(JsonPrimitive("Roma"), sent.last().single()["name"])
         }
 
     @Test
