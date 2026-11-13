@@ -869,3 +869,90 @@ test("a group holds at most 20 rows (review N5)", () => f.tx(async () => {
   await assert.rejects(together(viewer, rows(21, 995)), group);
   assert.equal((await together(viewer, rows(20, 996))).length, 20);
 }));
+
+// ── The milestone review (T12, 13 November) ────────────────────────────────────
+
+test("a viewer answers, undoes and restores what she received, cancels and restores what she recorded, and touches nothing else", () => f.tx(async () => {
+  // Vera is a viewer of the dinner list. Paula says she paid Vera: it waits for Vera, who confirms it from a viewer's role.
+  // Vera can't cancel Paula's record (she'd decline it instead), and nobody else may answer it.
+  const toVera = (await settle(payer, { from_user_id: payer, to_user_id: viewer })).id;
+  assert.equal((await state(toVera)).status, "pending");
+  assert.deepEqual(await tomb(viewer, toVera), []);
+  for (const uid of [payer, owner, editor, editor2]) assert.deepEqual(await confirm(uid, toVera), { status: "forbidden" }, uid);
+  assert.equal((await confirm(viewer, toVera)).status, "confirmed");
+  // Confirmed, it's hers: she undoes and restores it; Paula, who paid, can't.
+  assert.deepEqual(await tomb(payer, toVera), []);
+  assert.deepEqual(await tomb(viewer, toVera), [{ id: toVera }]);
+  assert.deepEqual(await tomb(payer, toVera, "NULL"), []);
+  assert.deepEqual(await tomb(viewer, toVera, "NULL"), [{ id: toVera }]);
+  // Another of Paula's: Vera declines it, and then nobody brings it back.
+  const declined = (await settle(payer, { from_user_id: payer, to_user_id: viewer, amount_minor: 551 })).id;
+  assert.equal((await decline(viewer, declined)).status, "declined");
+  for (const uid of [viewer, payer, owner]) assert.deepEqual(await tomb(uid, declined, "NULL"), [], uid);
+  // Vera's own record of her payment to Paula: she can't confirm it; she cancels it and brings it back.
+  const fromVera = (await settle(viewer, { from_user_id: viewer, to_user_id: payer, amount_minor: 552 })).id;
+  assert.deepEqual(await confirm(viewer, fromVera), { status: "forbidden" });
+  assert.deepEqual(await tomb(viewer, fromVera), [{ id: fromVera }]);
+  assert.deepEqual(await tomb(viewer, fromVera, "NULL"), [{ id: fromVera }]);
+  // A payment between two others: Vera reads it, but neither answers, cancels, undoes nor restores it.
+  const others = (await settle(owner, { from_user_id: editor, to_user_id: payer, amount_minor: 553 })).id;
+  assert.equal((await f.as(viewer, "SELECT id FROM bill_settlements WHERE id=$1", [others])).length, 1);
+  for (const answer of [confirm, decline]) assert.deepEqual(await answer(viewer, others), { status: "forbidden" });
+  assert.deepEqual(await tomb(viewer, others), []);
+  assert.equal((await confirm(payer, others)).status, "confirmed");
+  assert.deepEqual(await tomb(viewer, others), []);
+  assert.deepEqual(await tomb(payer, others), [{ id: others }]);
+  assert.deepEqual(await tomb(viewer, others, "NULL"), []);
+}));
+
+test("the group check can't be dodged by a partial write: an upsert of one row, a write of other columns, or one statement taking back one row and not the other (real commits)", async () => {
+  // As the review B1 test above: real commits, the rows removed afterwards.
+  const G = id(9950);
+  const [gbp, eur] = [id(9951), id(9952)];
+  const reset = async () => {
+    await f.db.exec("RESET ROLE");
+    await f.db.exec("SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false)");
+  };
+  const run = async (uid, sql, params = []) => {
+    await f.asUser(uid, "authenticated");
+    const rows = (await f.db.query(sql, params)).rows;
+    await reset();
+    return rows;
+  };
+  const inTx = async (fn) => {
+    await f.db.exec("BEGIN");
+    try { await fn(); } catch (e) { await f.db.exec("ROLLBACK"); await reset(); throw e; }
+    return f.db.exec("COMMIT");
+  };
+  const live = async () => (await f.db.query("SELECT deleted_at IS NULL AS live FROM bill_settlements WHERE group_id=$1 ORDER BY id", [G])).rows.map(r => r.live);
+  // PostgREST's Prefer: resolution=merge-duplicates: an INSERT … ON CONFLICT (id) DO UPDATE of the columns sent.
+  const upsert = (row, from, to, amount, currency, deleted) => run(viewer,
+    `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,group_id,paid_minor,paid_currency,fx_date,deleted_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,3300,'GBP','2026-11-12',${deleted ? "now()" : "NULL"})
+     ON CONFLICT (id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at RETURNING id`, [row, L, from, to, amount, currency, G]);
+  try {
+    await inTx(() => run(viewer, `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,group_id,paid_minor,paid_currency,fx_date)
+      VALUES ($1,$3,$4,$5,7101,'GBP',$6,3300,'GBP','2026-11-12'),($2,$3,$5,$4,7102,'EUR',$6,3300,'GBP','2026-11-12')`, [gbp, eur, L, viewer, payer, G]));
+    assert.deepEqual(await live(), [true, true]);
+    // One row upserted deleted: the statement passes, the commit is refused, and both rows stay live.
+    await assert.rejects(inTx(async () => assert.deepEqual(await upsert(eur, payer, viewer, 7102, "EUR", true), [{ id: eur }])), group);
+    assert.deepEqual(await live(), [true, true]);
+    // A write of other columns of one row (its group, amount, date): they're pinned, so it commits and changes nothing.
+    await inTx(() => run(viewer, "UPDATE bill_settlements SET group_id = NULL, amount_minor = 1, settled_at = now() - interval '3 days' WHERE id=$1", [eur]));
+    assert.deepEqual((await f.db.query("SELECT amount_minor, group_id FROM bill_settlements WHERE group_id=$1 ORDER BY id", [G])).rows.map(r => r.amount_minor),
+      [7101, 7102]);
+    assert.deepEqual(await live(), [true, true]);
+    // One statement that takes back one row and leaves the other (or brings it back): refused at commit.
+    await assert.rejects(inTx(() => run(viewer, "UPDATE bill_settlements SET deleted_at = CASE WHEN id = $1 THEN now() ELSE NULL END WHERE group_id = $2", [eur, G])), group);
+    assert.deepEqual(await live(), [true, true]);
+    // Taken back whole, one row upserted back: refused too; brought back whole, it's back.
+    await inTx(() => run(viewer, "UPDATE bill_settlements SET deleted_at = now() WHERE group_id = $1", [G]));
+    await assert.rejects(inTx(() => upsert(gbp, viewer, payer, 7101, "GBP", false)), group);
+    assert.deepEqual(await live(), [false, false]);
+    await inTx(async () => { await upsert(gbp, viewer, payer, 7101, "GBP", false); await upsert(eur, payer, viewer, 7102, "EUR", false); });
+    assert.deepEqual(await live(), [true, true]);
+  } finally {
+    await reset();
+    await f.db.query("DELETE FROM bill_settlements WHERE group_id=$1", [G]);
+  }
+});
