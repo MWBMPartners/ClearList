@@ -39,7 +39,8 @@ public sealed class SupabaseError(
     /**
      * The server refused a tree shape (M5 design §4.9; iOS `isTreeRefusal`, ServicesSupabaseManager.swift:604-621): HTTP 400
      * whose body has `code` 23514 and a message starting [TREE_REFUSAL_PREFIX]. [hint] is the guard's (`has_children`,
-     * `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`, `shared`, `too_many`), kept for logs.
+     * `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`, `shared`, `too_many`, [TREE_HINT_HAS_BILLS]), kept for logs;
+     * only [TREE_HINT_HAS_BILLS] is ever explained to people.
      */
     public class TreeRefused(
         serverMessage: String,
@@ -68,6 +69,12 @@ public sealed class SupabaseError(
 
         /** The message every tree refusal starts with (`grocery_lists_tree_guard`, 20261107150000). */
         public const val TREE_REFUSAL_PREFIX: String = "clearlist_tree:"
+
+        /**
+         * The guard's hint for a stop that holds bills or settlements moving to another tree, or out of its own
+         * (migration 20261107160100; seams review S3): its bills would follow it to another trip's people.
+         */
+        public const val TREE_HINT_HAS_BILLS: String = "has_bills"
 
         /**
          * A non-2xx reply as an error: the body's message, or `HTTP <status>` when the body isn't one. A tree refusal is
@@ -138,3 +145,7 @@ public sealed class SupabaseError(
  */
 public val Throwable.isTreeRefusal: Boolean
     get() = this is SupabaseError.Http && status == 400 && serverMessage.startsWith(SupabaseError.TREE_REFUSAL_PREFIX)
+
+/** A tree refusal for a stop that holds bills ([SupabaseError.TREE_HINT_HAS_BILLS]; seams review S3). */
+public val Throwable.isHasBillsRefusal: Boolean
+    get() = this is SupabaseError.TreeRefused && hint == SupabaseError.TREE_HINT_HAS_BILLS

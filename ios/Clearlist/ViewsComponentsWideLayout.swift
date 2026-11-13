@@ -18,6 +18,37 @@ extension EnvironmentValues {
     /// regular width, so HomeView's split view shows both columns. Narrow
     /// scenes stack them (Lists, then the list pushed over it), as on a phone.
     @Entry var listsBesideList = false
+    /// Tells Home that a screen pushed inside the open list's column appeared (+1) or went (-1).
+    @Entry var detailPushReport: (Int) -> Void = { _ in }
+}
+
+/// What a narrow Home does when its split view reports the column now showing. Popping a screen pushed inside the
+/// open list's column (a trip's stop) makes the collapsed split view report the sidebar too, so only a report with
+/// nothing pushed is the person leaving the list.
+enum CompactColumnChange: Equatable {
+    case closeList
+    case keepDetail
+    case ignore
+
+    static func reaching(sidebar: Bool, sideBySide: Bool, pushedDepth: Int) -> CompactColumnChange {
+        guard sidebar, !sideBySide else { return .ignore }
+        return pushedDepth > 0 ? .keepDetail : .closeList
+    }
+}
+
+extension View {
+    /// Marks this screen as pushed inside the open list's column, for as long as it is on screen.
+    func countsAsPushedInDetail() -> some View { modifier(PushedInDetail()) }
+}
+
+private struct PushedInDetail: ViewModifier {
+    @Environment(\.detailPushReport) private var report
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { report(1) }
+            .onDisappear { report(-1) }
+    }
 }
 
 // MARK: - Readable width

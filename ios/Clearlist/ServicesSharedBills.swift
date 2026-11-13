@@ -1338,8 +1338,16 @@ final class SharedBills: BillStore {
     /// A bill screen (or a shared list's screen) opened on `listID`: its cached bills show at once when
     /// nothing's in memory, then it's pulled, unless a pull of it has started since (the engine pulls a
     /// list's bills when its channel opens: the list's screen asks for both, and one pull does).
-    func open(listID: UUID) {
-        if serverRows[listID] == nil, let cached = loadCache(listID) {
+    func open(listID: UUID) { open(listIDs: [listID]) }
+
+    /// `open(listID:)` for several lists in one pull: a trip's screen opens every list of its tree, since a stop's
+    /// bills ride on the trip's channel (seams review S1).
+    func open(listIDs: [UUID]) {
+        var seen: Set<UUID> = []
+        let ids = listIDs.filter { seen.insert($0).inserted }
+        guard !ids.isEmpty else { return }
+        for listID in ids where serverRows[listID] == nil {
+            guard let cached = loadCache(listID) else { continue }
             serverRows[listID] = cached
             rebuild(listID)
         }
@@ -1347,7 +1355,7 @@ final class SharedBills: BillStore {
         launch { [weak self] in
             guard let self else { return }
             await self.probeIfNeeded()
-            await self.refresh(listIDs: [listID], unlessPulledAfter: mark)
+            await self.refresh(listIDs: ids, unlessPulledAfter: mark)
             await self.flush()
         }
     }

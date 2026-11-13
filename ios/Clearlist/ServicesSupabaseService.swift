@@ -60,6 +60,22 @@ enum SupabaseSyncService {
             fingerprint = SyncedListMetadata(list).hasStructure ? Self.structureMark + hash : hash
         }
 
+        private init(listID: String, list: [String: Any], items: [[String: Any]], fingerprint: String) {
+            self.listID = listID
+            self.list = list
+            self.items = items
+            self.fingerprint = fingerprint
+        }
+
+        /// The same rows without the tree's structure columns: what a backup sends when the server keeps the row's
+        /// shape (a tree refusal: a stop with bills stays in its trip, a shape a stale copy would undo). The rest of
+        /// the list and its items still back up, under the same fingerprint, so the refused shape isn't sent again
+        /// until the list changes (seams review S3).
+        func droppingStructure() -> Snapshot {
+            Snapshot(listID: listID, list: list.filter { !SyncedListMetadata.structureColumnNames.contains($0.key) },
+                     items: items, fingerprint: fingerprint)
+        }
+
         /// Prefixes the fingerprint of a row that sent a shape (base64 never holds a ":"). Fingerprints from
         /// before it read as shapeless: no nulls are sent for them.
         static let structureMark = "tree:"
@@ -117,9 +133,11 @@ enum SupabaseSyncService {
     /// Sends every snapshot whose fingerprint differs from `uploaded` in one
     /// bulk upsert per table and records what landed. A bulk statement is
     /// all-or-nothing, so when the server rejects it (HTTP 4xx: one bad row)
-    /// each list is retried as its own bulk upsert; offline or a server error
-    /// stops the run and the next foreground retries. Lists that no longer
-    /// exist are dropped from `uploaded`.
+    /// each list is retried as its own bulk upsert; one whose shape the tree
+    /// guard refuses goes again without it (`droppingStructure`), so the rest
+    /// of it still backs up and it isn't retried every foreground. Offline or a
+    /// server error stops the run and the next foreground retries. Lists that
+    /// no longer exist are dropped from `uploaded`.
     static func upload(_ snapshots: [Snapshot], uploaded: inout [String: String], using uploader: Uploader) async {
         let current = Set(snapshots.map(\.listID))
         uploaded = uploaded.filter { current.contains($0.key) }
@@ -133,6 +151,15 @@ enum SupabaseSyncService {
                 do {
                     try await send([snapshot], using: uploader)
                     uploaded[snapshot.listID] = snapshot.fingerprint
+                } catch let error as SupabaseError where error.isTreeRefusal {
+                    do {
+                        try await send([snapshot.droppingStructure()], using: uploader)
+                        uploaded[snapshot.listID] = snapshot.fingerprint
+                    } catch where isRejection(error) {
+                        continue
+                    } catch {
+                        return
+                    }
                 } catch where isRejection(error) {
                     continue
                 } catch {

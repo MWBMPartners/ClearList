@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -38,6 +40,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.feature.listdetail.BillListName
 import com.mwbm.clearlist.feature.receipts.BillReview
 import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.receipts.ScanPurpose
@@ -81,10 +84,14 @@ public fun BillScanner(
 public fun BillsSheet(
     scope: BillScope,
     onDismiss: () -> Unit,
+    /** A trip screen's scope (seams review S1; iOS `BillsListView.Scope.trip`): its bills are listed by list, new ones go on [scope]'s. */
+    tripLists: List<BillListName> = emptyList(),
 ) {
     val owner = rememberBillShowing()
     val viewModel =
-        hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(owner, key = "bills") { it.create(BillsScope.OfList(scope)) }
+        hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(owner, key = "bills") {
+            it.create(if (tripLists.isEmpty()) BillsScope.OfList(scope) else BillsScope.OfTrip(scope, tripLists))
+        }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -273,11 +280,24 @@ internal fun BillsPage(
                     androidx.compose.foundation.layout
                         .PaddingValues(16.dp),
             ) {
-                items(state.rows, key = { it.bill.id }) { row ->
-                    BillRowItem(row, names, sentences, onOpen, askDelete = {
-                        deleting =
-                            it.toString()
-                    })
+                if (state.sections.isEmpty()) {
+                    items(state.rows, key = { it.bill.id }) { row ->
+                        BillRowItem(row, names, sentences, onOpen, askDelete = { deleting = it.toString() })
+                    }
+                } else {
+                    // A trip screen's: a section per list, headed by its name (iOS `Section { … } header: { Text(section.list.name) }`).
+                    for (section in state.sections) {
+                        item(key = "section-${section.listId}") {
+                            BasicText(
+                                section.title,
+                                Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() },
+                                style = billText(AppTextStyle.BODY, colors.text),
+                            )
+                        }
+                        items(section.rows, key = { it.bill.id }) { row ->
+                            BillRowItem(row, names, sentences, onOpen, askDelete = { deleting = it.toString() })
+                        }
+                    }
                 }
             }
         }

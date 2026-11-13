@@ -17,6 +17,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -69,10 +70,13 @@ public interface BillEnvironment {
     /** A shared list's bill screen appeared (iOS `SharedBills.shared.open(listID:)`). */
     public fun open(listId: UUID)
 
+    /** [open] for a trip screen's lists in one pull (iOS `SharedBills.shared.open(listIDs:)`). */
+    public fun open(listIds: List<UUID>): Unit = listIds.forEach(::open)
+
     /** The signed-in user's id, lowercase, or null. */
     public val myUserId: String?
 
-    /** The list's members as the sync engine last loaded them (iOS `membersByList`). */
+    /** The list's members as the sync engine last loaded them; a stop's are its trip's (iOS `members(of:)`, seams review S1). */
     public fun members(listId: UUID?): Flow<List<ListShareMember>>
 
     /** Whether the device's user can start bills here (iOS `canCreate`, ViewsBillsListView.swift:51-55). */
@@ -107,9 +111,11 @@ public class AppBillEnvironment
 
         override fun open(listId: UUID): Unit = shared.open(listId)
 
+        override fun open(listIds: List<UUID>): Unit = shared.open(listIds)
+
         override val myUserId: String? get() = auth.currentUserId?.lowercase()
 
-        override fun members(listId: UUID?): Flow<List<ListShareMember>> = engine.members.map { all -> listId?.let { all[it] }.orEmpty() }
+        override fun members(listId: UUID?): Flow<List<ListShareMember>> = listId?.let(engine::membersOf) ?: flowOf(emptyList())
 
         override suspend fun canCreate(scope: BillScope): Boolean =
             if (scope.shared) scope.listId != null && shared.canCreate(scope.listId) else true

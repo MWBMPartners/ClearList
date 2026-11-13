@@ -14,7 +14,7 @@
     <string name="item_add_photo">Add Photo</string>
     <string name="item_remove_photo">Remove Photo</string>
 
-    <!-- Link (ViewsItemLinkSection.swift:27, :53, :73, :96, :159, :169, :172, :178, :187, :245). -->
+    <!-- Link (ViewsItemLinkSection.swift:27, :53, :73, :96, :159, :169, :172, :178, :187, :252). -->
     <string name="item_link">Link</string>
     <string name="item_add_link">Add Link</string>
     <string name="item_link_placeholder">Paste or type a link</string>
@@ -24,7 +24,7 @@
     <string name="item_edit_link">Edit Link</string>
     <string name="item_copy_link">Copy Link</string>
     <string name="item_remove_link">Remove Link</string>
-    <!-- Follows TalkBack's "Double-tap to" (onClickLabel), iOS's "Opens the page" (ViewsItemLinkSection.swift:245). -->
+    <!-- Follows TalkBack's "Double-tap to" (onClickLabel), iOS's "Opens the page" (ViewsItemLinkSection.swift:252). -->
     <string name="item_link_preview_hint">open the page</string>
     <!-- The Paste button beside the link field (iOS's PasteButton labels itself). -->
     <string name="item_link_paste">Paste</string>

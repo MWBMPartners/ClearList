@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseDb, patch } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 
 // What 20261107190000_plan_votes adds to the schema, and nothing else: one
 // table with its constraints, indexes, two policies and grants, one RPC, two
@@ -8,6 +8,8 @@ import { baseDb, patch } from "./schema-fixture.mjs";
 // (docs/plans/designs/M9c-votes-web-trip.md §A2, tests §A8.1).
 
 const VOTES = "20261107190000";
+// The schema just before this file (as bills-schema.test.mjs), then this file.
+const BEFORE_VOTES = pendingPatches.filter(p => p.version >= VOTES).map(p => p.version);
 
 // Every public relation, function, index, constraint, policy (with its
 // expressions), trigger, publication member, and every privilege anon,
@@ -35,7 +37,7 @@ async function catalog(db) {
 }
 
 test("the file adds only its table, RPC, triggers, policies and grants", async () => {
-  const { db } = await baseDb({ skip: [VOTES] });
+  const { db } = await baseDb({ skip: BEFORE_VOTES });
   try {
     const before = await catalog(db);
     await db.exec(patch(VOTES));
@@ -91,7 +93,7 @@ test("the file adds only its table, RPC, triggers, policies and grants", async (
 });
 
 test("realtime publishes plan_votes with every column when the publication exists", async () => {
-  const { db } = await baseDb({ skip: [VOTES] });
+  const { db } = await baseDb({ skip: BEFORE_VOTES });
   try {
     // As production has it: the recovered four tables, plus the five bill tables the earlier pending file added
     // where the publication exists (it doesn't here, so they're added by hand).

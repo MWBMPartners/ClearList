@@ -250,6 +250,24 @@ class TripScreenTest {
         assertTrue(label("stop-card-${rome.id.toString().lowercase()}")!!.contains("No plans yet"))
     }
 
+    /**
+     * Seams review S3: Move Out of Trip on a stop that holds bills says why it failed ("Couldn't Move the Stop", iOS
+     * `TripMoveOut.message`), and OK closes it; offline says to connect.
+     */
+    @Test
+    fun testMovingOutAStopWithBillsSaysWhy() {
+        harness.alert = TripAlert.MOVE_OUT_HAS_BILLS
+        show()
+        compose.onNodeWithText("Couldn't Move the Stop").assertExists()
+        compose.onNodeWithText("This stop has bills, so it can't move out of the trip.").assertExists()
+        compose.onNodeWithText("OK").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("This stop has bills, so it can't move out of the trip.").assertDoesNotExist()
+        harness.alert = TripAlert.MOVE_OUT_OFFLINE
+        compose.waitForIdle()
+        compose.onNodeWithText("Connect to the internet to move a stop out of a shared trip.").assertExists()
+    }
+
     @Suppress("unused")
     @Composable
     private fun unused() = Unit

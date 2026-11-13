@@ -32,6 +32,8 @@ final class TreeServer {
     var myShares: [[String: Any]] = []
     /// Ids whose tree upload the guard refuses (HTTP 400, `23514 clearlist_tree:`).
     var refused: Set<String> = []
+    /// Ids whose metadata PATCH the guard refuses, with its hint (`has_bills`: a stop with bills stays in its trip).
+    var refusedPatches: [String: String] = [:]
     /// Every request fails as if offline.
     var offline = false
     /// Item pulls fail (HTTP 503).
@@ -132,6 +134,9 @@ final class TreeServer {
         case ("PATCH", "grocery_lists"):
             guard let id = params["id"].map({ String($0.dropFirst(3)).lowercased() }), var row = lists[id] else {
                 return reply(200, [[String: Any]]())
+            }
+            if let hint = refusedPatches[id] {
+                return reply(400, ["code": "23514", "message": "clearlist_tree: a list with bills can't change trips", "hint": hint])
             }
             let fields = body as? [String: Any] ?? [:]
             if params["deleted_at"] == "is.null" {   // a metadata PATCH: live rows only
