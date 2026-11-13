@@ -200,12 +200,18 @@ private func same(_ a: Any, _ b: Any) -> Bool { (a as AnyObject).isEqual(b) }
         [{"kind":"FLIGHT","title":"BA","start":{"date":"2026-06-03","time":null,"place":{"name":"LHR","code":7}},"costMinor":"x"},
          {"kind":"spaceship","title":"Ride"}, {"kind":"hotel"}]
         """#
+        // JSONDecoder never advances an unkeyed container past an element that fails to decode, so each
+        // element goes through a wrapper whose own decode always succeeds.
+        struct Maybe: Decodable {
+            let entry: BookingEntry?
+            init(from d: Decoder) { entry = try? BookingEntry(from: d) }
+        }
         struct Lenient: Decodable {
             let entries: [BookingEntry?]
             init(from decoder: Decoder) throws {
                 var c = try decoder.unkeyedContainer()
                 var result: [BookingEntry?] = []
-                while !c.isAtEnd { result.append(try? c.decode(BookingEntry.self)) }
+                while !c.isAtEnd { result.append(try c.decode(Maybe.self).entry) }
                 entries = result
             }
         }
