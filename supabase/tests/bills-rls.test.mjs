@@ -384,9 +384,10 @@ test("every bill policy goes through clearlist_bill_list_role, and clients can't
       "bill_lines: bill_lines: member read (SELECT)", "bill_lines: clearlist: active account (ALL)",
       "bill_participants: bill_participants: manager adds, members join (INSERT)", "bill_participants: bill_participants: manager or self update (UPDATE)",
       "bill_participants: bill_participants: member read (SELECT)", "bill_participants: clearlist: active account (ALL)",
+      // Replaced by 20261107170000 (a pending one's recorder cancels it; a confirmed one's recipient, confirmer or the owner undoes it).
+      "bill_settlements: bill_settlements: cancel, undo or restore (UPDATE)",
       "bill_settlements: bill_settlements: member read (SELECT)", "bill_settlements: bill_settlements: party or owner record (INSERT)",
-      // Renamed by 20261107170000 (who may undo: the recorder, the recipient or the owner).
-      "bill_settlements: bill_settlements: recorder, recipient or owner update (UPDATE)", "bill_settlements: clearlist: active account (ALL)",
+      "bill_settlements: clearlist: active account (ALL)",
       "bills: bills: manager update (UPDATE)", "bills: bills: member read (SELECT)", "bills: bills: owner or editor create (INSERT)",
       "bills: clearlist: active account (ALL)",
     ]);

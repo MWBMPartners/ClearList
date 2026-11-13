@@ -4,16 +4,22 @@ import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import { BALANCES } from "./balances-fixture.mjs";
 
 // What 20261107170000_balances adds to the schema, and nothing else (design
-// §3.1): one table with its indexes, constraints, trigger, policies and
+// §3.1, §3.5): one table with its indexes, constraints, trigger, policies and
 // grants; new columns and CHECKs on bills, bill_settlements and
-// clearlist_profiles; a widened source CHECK; two triggers; ten functions;
-// one replaced policy; two replaced function bodies; the publication.
+// clearlist_profiles (the settlement status columns, an FK and an index);
+// a widened source CHECK; two triggers; seventeen functions; one replaced
+// policy; two replaced function bodies; the publication.
 
 // The schema just before this file (later files may replace its functions).
 const BEFORE = pendingPatches.filter(p => p.version >= BALANCES).map(p => p.version);
 const NEW_FUNCTIONS = ["clearlist_recurrence_date(date,text,integer)", "clearlist_settlement_member(uuid,uuid,uuid)", "clearlist_settlement_guest(uuid,text)",
+  "clearlist_settlement_party(uuid,text)", "clearlist_settlement_authority(bigint,uuid,uuid,uuid)", "clearlist_settlement_counterpart(bigint,uuid,uuid,uuid)",
   "clearlist_manages_recurrence(uuid)", "bills_limits()", "bill_lines_limits()", "bill_recurrences_guard()", "clearlist_add_recurring_bill(uuid,integer)",
-  "clearlist_payment_links(uuid)", "clearlist_reserve_fx_call(uuid)"];
+  "clearlist_payment_links(uuid)", "clearlist_answer_settlement(uuid,boolean)", "clearlist_confirm_settlement(uuid)", "clearlist_decline_settlement(uuid)",
+  "clearlist_prepare_settlement_notification(uuid,uuid,uuid)", "clearlist_reserve_fx_call(uuid)"];
+// Plain immutable SQL helpers (no definer rights needed: they read nothing).
+const PLAIN = ["clearlist_recurrence_date(date,text,integer)", "clearlist_settlement_party(uuid,text)",
+  "clearlist_settlement_authority(bigint,uuid,uuid,uuid)", "clearlist_settlement_counterpart(bigint,uuid,uuid,uuid)"];
 
 // Every public relation, column, function (with its security, volatility, settings and body), index, constraint,
 // policy (with its expressions), trigger, publication member, and every privilege anon, authenticated and
@@ -67,8 +73,12 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
     assert.deepEqual(kinds("rel:"), ["rel:r:bill_recurrences"]);
     // Columns: the new table's, and the nullable additions.
     const columns = kinds("col:").filter(k => !k.startsWith("col:bill_recurrences:"));
-    assert.deepEqual(columns, ["col:bill_settlements:fx_date:date:YES:", "col:bill_settlements:group_id:uuid:YES:", "col:bill_settlements:paid_currency:text:YES:",
-      "col:bill_settlements:paid_minor:bigint:YES:", "col:bills:recurrence_id:uuid:YES:", "col:bills:recurrence_index:integer:YES:",
+    assert.deepEqual(columns, ["col:bill_settlements:answer_notified_at:timestamp with time zone:YES:", "col:bill_settlements:confirmed_at:timestamp with time zone:YES:",
+      "col:bill_settlements:confirmed_by:uuid:YES:", "col:bill_settlements:declined_at:timestamp with time zone:YES:",
+      "col:bill_settlements:fx_date:date:YES:", "col:bill_settlements:group_id:uuid:YES:", "col:bill_settlements:notified_at:timestamp with time zone:YES:",
+      "col:bill_settlements:paid_currency:text:YES:", "col:bill_settlements:paid_minor:bigint:YES:",
+      // NOT NULL with a constant default: a catalog-only change, so a row from before reads as confirmed.
+      "col:bill_settlements:status:text:NO:'confirmed'::text", "col:bills:recurrence_id:uuid:YES:", "col:bills:recurrence_index:integer:YES:",
       "col:clearlist_profiles:pay_monzo:text:YES:", "col:clearlist_profiles:pay_paypal:text:YES:", "col:clearlist_profiles:pay_revolut:text:YES:"]);
     assert.deepEqual(kinds("col:bill_recurrences:").map(k => k.split(":").slice(2).join(":")), [
       "amount_minor:bigint:NO:", "anchor_date:date:NO:", "created_at:timestamp with time zone:NO:now()", "created_by:uuid:YES:", "currency:text:NO:",
@@ -90,31 +100,38 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
       "con:bill_recurrences:bill_recurrences_pkey:PRIMARY KEY (id)",
       "con:bill_recurrences:bill_recurrences_repeats_values:CHECK ((repeats = ANY (ARRAY['weekly'::text, 'biweekly'::text, 'monthly'::text])))",
       "con:bill_recurrences:bill_recurrences_shares_size:CHECK (((jsonb_typeof(shares) = 'array'::text) AND (octet_length((shares)::text) <= 16384)))",
+      "con:bill_settlements:bill_settlements_confirmed_by_fkey:FOREIGN KEY (confirmed_by) REFERENCES auth.users(id) ON DELETE SET NULL",
       "con:bill_settlements:bill_settlements_fx_date_range:CHECK (((fx_date >= '1999-01-04'::date) AND (fx_date <= '9999-12-31'::date)))",
       "con:bill_settlements:bill_settlements_paid_currency_format:CHECK ((paid_currency ~ '^[A-Z]{3}$'::text))",
       "con:bill_settlements:bill_settlements_paid_range:CHECK (((paid_minor >= 0) AND (paid_minor <= 1000000000)))",
       "con:bill_settlements:bill_settlements_paid_shape:CHECK ((((paid_minor IS NULL) = (paid_currency IS NULL)) AND ((paid_currency IS NULL) = (fx_date IS NULL)) AND ((paid_minor IS NULL) OR (group_id IS NOT NULL))))",
+      "con:bill_settlements:bill_settlements_status_shape:CHECK ((((status = 'confirmed'::text) OR ((confirmed_at IS NULL) AND (confirmed_by IS NULL))) AND ((declined_at IS NULL) OR ((status = 'pending'::text) AND (deleted_at IS NOT NULL)))))",
+      "con:bill_settlements:bill_settlements_status_values:CHECK ((status = ANY (ARRAY['pending'::text, 'confirmed'::text])))",
       "con:bills:bills_recurrence_id_fkey:FOREIGN KEY (recurrence_id) REFERENCES bill_recurrences(id) ON DELETE SET NULL",
       "con:bills:bills_recurrence_index_range:CHECK (((recurrence_index >= 0) AND (recurrence_index <= 100000)))",
       "con:bills:bills_source_check:CHECK ((source = ANY (ARRAY['scan'::text, 'manual'::text, 'expense'::text, 'recurring'::text])))",
       "con:clearlist_profiles:clearlist_profiles_pay_monzo_format:CHECK ((pay_monzo ~ '^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$'::text))",
       "con:clearlist_profiles:clearlist_profiles_pay_paypal_format:CHECK ((pay_paypal ~ '^[a-z0-9]{1,20}$'::text))",
       "con:clearlist_profiles:clearlist_profiles_pay_revolut_format:CHECK ((pay_revolut ~ '^[a-z0-9]{3,32}$'::text))"]);
-    // Indexes: the table's, one occurrence per template, the settlement groups.
+    // Indexes: the table's, one occurrence per template, the settlement groups, and confirmed_by's (the Auth delete's SET NULL).
     assert.deepEqual(kinds("idx:"), [
       "idx:bill_recurrences:bill_recurrences_created_by:CREATE INDEX bill_recurrences_created_by ON public.bill_recurrences USING btree (created_by)",
       "idx:bill_recurrences:bill_recurrences_list:CREATE INDEX bill_recurrences_list ON public.bill_recurrences USING btree (list_id)",
       "idx:bill_recurrences:bill_recurrences_payer:CREATE INDEX bill_recurrences_payer ON public.bill_recurrences USING btree (payer_user_id)",
       "idx:bill_recurrences:bill_recurrences_pkey:CREATE UNIQUE INDEX bill_recurrences_pkey ON public.bill_recurrences USING btree (id)",
+      "idx:bill_settlements:bill_settlements_confirmed_by:CREATE INDEX bill_settlements_confirmed_by ON public.bill_settlements USING btree (confirmed_by)",
       "idx:bill_settlements:bill_settlements_group:CREATE INDEX bill_settlements_group ON public.bill_settlements USING btree (group_id) WHERE (group_id IS NOT NULL)",
       "idx:bills:bills_recurrence_occurrence:CREATE UNIQUE INDEX bills_recurrence_occurrence ON public.bills USING btree (recurrence_id, recurrence_index) WHERE (recurrence_id IS NOT NULL)"]);
-    // Ten functions: SECURITY DEFINER with an empty search_path (the date helper is a plain immutable SQL function).
-    const volatility = { "clearlist_recurrence_date(date,text,integer)": "i", "clearlist_settlement_member(uuid,uuid,uuid)": "s", "clearlist_settlement_guest(uuid,text)": "s",
-      "clearlist_manages_recurrence(uuid)": "s", "clearlist_payment_links(uuid)": "s" };
-    assert.deepEqual(kinds("fn:"), NEW_FUNCTIONS.map(fn => `fn:${fn}:${fn.startsWith("clearlist_recurrence_date") ? "false" : "true"}:${volatility[fn] ?? "v"}:search_path=""`).sort());
+    // Seventeen functions: SECURITY DEFINER with an empty search_path (the date and settlement-party helpers are plain
+    // immutable SQL functions).
+    const volatility = { "clearlist_settlement_member(uuid,uuid,uuid)": "s", "clearlist_settlement_guest(uuid,text)": "s",
+      "clearlist_manages_recurrence(uuid)": "s", "clearlist_payment_links(uuid)": "s", ...Object.fromEntries(PLAIN.map(fn => [fn, "i"])) };
+    assert.deepEqual(kinds("fn:"), NEW_FUNCTIONS.map(fn => `fn:${fn}:${PLAIN.includes(fn) ? "false" : "true"}:${volatility[fn] ?? "v"}:search_path=""`).sort());
     assert.deepEqual(kinds("body:").map(k => k.split(":")[1]).sort(), [...NEW_FUNCTIONS, "bill_settlements_guard()", "clearlist_release_bills(uuid)"].sort());
-    // EXECUTE: the caller-only helper and the two client RPCs for authenticated and the service role; the rest the service role only.
-    const clients = ["clearlist_manages_recurrence(uuid)", "clearlist_add_recurring_bill(uuid,integer)", "clearlist_payment_links(uuid)"];
+    // EXECUTE: the caller-only helper and the four client RPCs for authenticated and the service role; the rest (the
+    // internal answer behind confirm and decline, the helpers, list-notify's and fx's RPCs) the service role only.
+    const clients = ["clearlist_manages_recurrence(uuid)", "clearlist_add_recurring_bill(uuid,integer)", "clearlist_payment_links(uuid)",
+      "clearlist_confirm_settlement(uuid)", "clearlist_decline_settlement(uuid)"];
     assert.deepEqual(kinds("exec:"), NEW_FUNCTIONS.flatMap(fn => (clients.includes(fn) ? ["authenticated", "service_role"] : ["service_role"]).map(r => `exec:${fn}:${r}`)).sort());
     // Three triggers, each BEFORE INSERT OR UPDATE, row level, and named to fire after the M7 guards.
     assert.deepEqual(kinds("trg:"), [
@@ -134,8 +151,8 @@ test("the file adds only the objects of design §3.1, replaces one policy and tw
       policy("bill_recurrences", "bill_recurrences: owner or editor create", "INSERT", null,
         `((created_by = ${uid}) AND (clearlist_bill_role(list_id) = ANY (ARRAY['owner'::text, 'editor'::text])))`),
       policy("bill_recurrences", "bill_recurrences: manager update", "UPDATE", "clearlist_manages_recurrence(id)", "(clearlist_bill_role(list_id) IS NOT NULL)"),
-      policy("bill_settlements", "bill_settlements: recorder, recipient or owner update", "UPDATE",
-        `((clearlist_bill_role(list_id) IS NOT NULL) AND ((created_by = ${uid}) OR (to_user_id = ${uid}) OR (clearlist_bill_role(list_id) = 'owner'::text)))`,
+      policy("bill_settlements", "bill_settlements: cancel, undo or restore", "UPDATE",
+        `((clearlist_bill_role(list_id) IS NOT NULL) AND (declined_at IS NULL) AND (((status = 'pending'::text) AND (created_by = ${uid})) OR ((status = 'confirmed'::text) AND ((to_user_id = ${uid}) OR (confirmed_by = ${uid}) OR (clearlist_bill_role(list_id) = 'owner'::text)))))`,
         "(clearlist_bill_role(list_id) IS NOT NULL)"),
     ].sort());
     // Grants: clients SELECT, INSERT and UPDATE on the new table, anon nothing; no other table's grants change.

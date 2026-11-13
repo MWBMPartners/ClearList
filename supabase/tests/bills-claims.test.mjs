@@ -455,7 +455,9 @@ test("settlements: parties or the owner record them; parties must be on the list
       [editor, owner, XL, B, veraPays]);
     assert.deepEqual(await f.row("bill_settlements", veraPays, "list_id, bill_id, from_user_id, to_user_id, amount_minor, currency, created_by, settled_at IS NOT NULL AS settled"),
       { list_id: L, bill_id: null, from_user_id: viewer, to_user_id: payer, amount_minor: 550, currency: "GBP", created_by: viewer, settled: true });
-    for (const uid of [payer, owner]) assert.deepEqual(await f.as(uid, "UPDATE bill_settlements SET settled_at=NULL WHERE id=$1 RETURNING id", [veraPays]), [{ id: veraPays }], uid);
+    // Since 20261107170000 Vera's record waits for Paula to confirm it, and until then only Vera writes it (design §3.5).
+    for (const uid of [payer, owner]) assert.deepEqual(await f.as(uid, "UPDATE bill_settlements SET settled_at=NULL WHERE id=$1 RETURNING id", [veraPays]), [], uid);
+    assert.deepEqual(await f.as(viewer, "UPDATE bill_settlements SET settled_at=NULL WHERE id=$1 RETURNING id", [veraPays]), [{ id: veraPays }]);
     for (const uid of [editor, editor2, stranger, other]) {
       assert.deepEqual(await f.as(uid, "UPDATE bill_settlements SET deleted_at=now() WHERE id=$1 RETURNING id", [veraPays]), [], uid);
     }

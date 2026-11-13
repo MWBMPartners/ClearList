@@ -711,8 +711,14 @@ test("after the drop, every table and RPC the app, website and Edge functions us
       VALUES ($1,$3,$4,$5,2000,'GBP','2026-11-12T20:00:00Z',$6,2860,'GBP','2026-11-12'),($2,$3,$4,$5,1000,'EUR','2026-11-12T20:00:00Z',$6,2860,'GBP','2026-11-12')
       ON CONFLICT (id) DO NOTHING`, [id(60), id(61), list, viewer, editor, id(62)]);
     await assert.rejects(db.query("INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,2000,'GBP')",
-      [id(63), list, viewer, editor]), e => e.code === "23505");
+      [id(63), list, viewer, editor]), e => e.code === "23505" && e.message === "This payment is waiting to be confirmed");
+    // Both sides agree (20261107170000, 13 November): it waits for Eddie, who confirms the whole group with one row's id,
+    // then undoes and restores it.
+    assert.deepEqual((await db.query("SELECT DISTINCT status FROM bill_settlements WHERE group_id=$1", [id(62)])).rows, [{ status: "pending" }]);
+    await asUser(null, "service_role");
+    assert.equal((await db.query("SELECT clearlist_prepare_settlement_notification($1,$2,$3) AS r", [list, id(60), viewer])).rows[0].r.status, "send");
     await asUser(editor);
+    assert.deepEqual((await db.query("SELECT clearlist_confirm_settlement($1) AS r", [id(61)])).rows[0].r.rows.map(r => r.status), ["confirmed", "confirmed"]);
     assert.equal((await db.query("UPDATE bill_settlements SET deleted_at='2026-11-12T20:05:00Z' WHERE group_id=$1 RETURNING id", [id(62)])).rows.length, 2);
     assert.equal((await db.query("UPDATE bill_settlements SET deleted_at=NULL WHERE group_id=$1 RETURNING id", [id(62)])).rows.length, 2);
     await db.query(`INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares,paused)

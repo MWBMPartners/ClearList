@@ -374,22 +374,41 @@ fire after the M7 guards, so someone off the list still gets "Not a member of
 this list" first. `bill_settlements_guard` is replaced: a bill's settlement
 is in the bill's currency, a guest party must be a guest on a live bill of
 the list's tree (NFC, any case), someone who left can still be named while
-they hold a place on one of its bills, the same payment (people, currency,
-amount, anywhere in the tree) within five minutes is refused (`23505` "This
-payment was already recorded", under an advisory lock), `settled_at` is
-stamped now when missing or more than a day ahead, and after insert only
-`deleted_at` changes. The UPDATE policy is replaced: only the recorder, the
-recipient or the list's owner may undo or restore a settlement. New RPCs:
-`clearlist_add_recurring_bill` (owners and editors; makes a template's
+they hold a place on one of its bills, `settled_at` is stamped now when
+missing or more than a day ahead, and after insert only `deleted_at`
+changes. **Both sides agree** (the owner's rule, 13 November; design §3.5):
+new server-owned columns `status` (`pending` / `confirmed`, NOT NULL with
+the default `confirmed`, a catalog-only change: existing rows read as
+confirmed), `confirmed_at`, `confirmed_by` (FK SET NULL, indexed),
+`declined_at`, `notified_at`, `answer_notified_at`; the guard records a
+payer's payment to someone who can confirm it as pending and a recipient's
+own (or one to a guest, someone who left, an account being deleted) as
+confirmed; a converted settle-up always waits for the other person; a
+group's rows are one request; another record of a pending payment is
+`23505` ("This payment is waiting to be confirmed", or "… waiting for you
+to confirm it" with the pending row's id in HINT), and a confirmed one
+recorded or confirmed within five minutes is `23505` "This payment was
+already recorded", both under one advisory lock per tree and pair of
+people. The UPDATE policy is replaced ("cancel, undo or restore"): a
+pending settlement only by its recorder, a confirmed one by its recipient,
+its confirmer or the list's owner, a declined one by nobody. New RPCs:
+`clearlist_confirm_settlement` / `clearlist_decline_settlement` (the one
+who confirms it, for the whole group, under the rows' locks),
+`clearlist_prepare_settlement_notification` (service only: list-notify's
+new kind `settlement`), `clearlist_add_recurring_bill` (owners and editors; makes a template's
 next bill once, under its row lock), `clearlist_payment_links` (a list's
 members' handles, for a caller on that list; others get 42501 "Not a member
 of this list") and the service-only `clearlist_reserve_fx_call` (the `fx`
 function's 10 / 60 / 300 requests a minute / hour / day per account, in
 `clearlist_api_usage` under endpoint `fx`; the rates live in
 `clearlist_apple_cache` under `fx:v1:*`, whose put already allows 30 days).
-`clearlist_release_bills` is replaced too: an account deletion also clears
-the person's handles and pauses the templates they paid or shared in (no
-delete-account redeploy: it already calls it). It changes no rows, and no
+`clearlist_release_bills` is replaced too: an account deletion also
+withdraws the pending settlements that name the person, clears
+`confirmed_by`, clears the person's handles and pauses the templates they
+paid or shared in (no delete-account redeploy: it already calls it).
+**list-notify must be redeployed** after this file for the `settlement` kind
+(its handler and `_shared/money.ts`); before that the old function answers
+400 to that kind, which the apps drop silently. It changes no rows, and no
 other policy, grant or function. Older apps never send the new columns, read
 `expense` and `recurring` as `manual`, and had no settlement UI, so the
 stricter settlement rules change nothing they do; their bills past the new
@@ -397,9 +416,10 @@ cap can't exist yet (M7 ships in this same push). Deploy it, then `fx`
 ("Configure Apple and deploy"), **before either app ships M8**. Until then the
 M8 apps' second probe, `GET /rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000`,
 gets `404 PGRST205`, and they hide recurring bills, converted and chunked
-settle-ups, payment links and shared quick expenses (an `expense` source
-fails M7's CHECK), keeping balances and per-currency Mark as Paid; without
-`fx` they show amounts unconverted.
+settle-ups, payment links, shared quick expenses (an `expense` source
+fails M7's CHECK) and shared Mark as Paid (an M7 server has no `status`, so
+it would count a payer's word at once), keeping balances; without `fx` they
+show amounts unconverted.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -996,10 +1016,26 @@ before a launch spike.
      them, so the local tests read the guard's body for the lock): `psql`
      sessions A and B as the payer and the recipient (`SET ROLE
      authenticated` and each JWT's claims). A runs `BEGIN;` and
-     `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES (…, 550, 'GBP')`;
-     B's insert of the same payment with another id **waits**; A commits; B
-     is refused with **`23505`** "This payment was already recorded" (HTTP
-     409). With A rolling back instead, B's lands.
+     `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES (…, 550, 'GBP') RETURNING status`
+     (`pending`); B's insert of the same payment with another id **waits**;
+     A commits; B is refused with **`23505`** "This payment is waiting for
+     you to confirm it" (HTTP 409) and `hint` = A's id. B then runs
+     `SELECT clearlist_confirm_settlement('<A's id>')`: `confirmed`, and the
+     row's `status` is `confirmed`. The other way round (B, the recipient,
+     first: `confirmed` at once), A's insert waits, then is refused with
+     `23505` "This payment was already recorded". With the first rolling
+     back instead, the second lands.
+  1a. **Both sides agree, end to end** (both apps on staging, two accounts on
+     one shared list): the payer's Mark as Sent shows "£… sent, waiting for
+     … to confirm" and the recipient gets one alert ("… says they paid you
+     £…"); their Confirm moves both balances and the payer gets "… confirmed
+     your £…"; another payment's "I haven't received it" leaves the debt and
+     the payer gets "… hasn't received your £… yet". Over PostgREST: the
+     payer's `PATCH bill_settlements?id=eq.<a confirmed one>` with
+     `{"deleted_at":"…"}` answers `[]`; a recipient's `POST
+     /rest/v1/rpc/clearlist_confirm_settlement` for a converted group's one
+     row confirms every row; A in `BEGIN;` confirming while B (the payer)
+     cancels the same row: B's PATCH waits, then matches nothing.
   2. **Two real connections** asking for one recurring bill: A (the owner)
      `BEGIN;` and `SELECT clearlist_add_recurring_bill('<due template>', 0);`
      (`created`); B (an editor) asking the same then **waits**; A commits; B

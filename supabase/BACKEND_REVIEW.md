@@ -1315,7 +1315,8 @@ function bodies included.
   service + tip + tax) ≤ 10⁹, on every tier; settlements stay 1–10⁹ per row,
   bigger nets chunk into rows of one `group_id` (N4). A bill's settlement is
   in the bill's currency; a list-level one in any (N15). Undo and restore:
-  the recorder, the recipient or the list's owner; `settled_at` is fixed
+  the recorder, the recipient or the list's owner (superseded on 13 November
+  by "both sides agree", the next section); `settled_at` is fixed
   after insert (N15). A guest party must be a guest on a live bill of the
   list's tree, NFC and any case; someone who left can still be named while
   they hold a live place on a live bill of the tree (N15). The same payment
@@ -1408,8 +1409,10 @@ function bodies included.
   surfaces beside the others and the deletion lifecycle's new effects.
 - **Residual risks.**
   1. The duplicate window refuses an honest second identical payment within
-     ten minutes (same people, currency and amount). The apps say "Someone
-     already recorded this payment."; owner decision (design §12.3 step 5).
+     five minutes (same people, currency and amount; the owner set five, was
+     ten, a52e5795). The apps say "Someone already recorded this payment.";
+     owner decision (design §12.3 step 5). Since 13 November a backstop only
+     (next section).
   2. Templates trust their creator's parts (the server checks only that
      they're integers adding up to one unit; weights are display only).
   3. Column-level grants are still deferred (N8): the new server-owned
@@ -1486,3 +1489,148 @@ function bodies included.
   (the read policy already hides the row from them, as in M7; the test now
   asks the helper directly), and `retry_after` one row off (every row of a
   full window shared one timestamp; the test now spreads them).
+
+## 13 November: both sides agree (local only, not deployed)
+
+The owner's rule for settlements: "one side says I've sent it, the other
+confirms it, and when both sides agree it's done" (design §3.5, D28–D33).
+Built into the unreleased `20261107170000_balances.sql` in place, with
+list-notify's new kind `settlement`.
+
+- **Threat model.** A settlement moves money between two people's balances,
+  so the person it costs must agree. A payer's word that they paid costs the
+  recipient (their credit goes); the recipient's word that they were paid
+  costs only themselves. So the recipient is the authority. The risks: a
+  payer's record counting unasked (forged `status`, or an RPC anyone can
+  call); a payment counted twice (a pending record and a confirmed one, or
+  two confirmed ones, of one payment); a group half-confirmed or with
+  someone else's rows in it; a converted settle-up whose recorder claims the
+  net was paid to them, clearing their own debts in other currencies; a
+  declined record brought back; alerts that spam someone, reach someone off
+  the list, or tell the RPC's caller which rows exist.
+- **Status.** Five server-owned columns and `status` (NOT NULL, default
+  `confirmed`: a catalog-only change, so existing rows read as confirmed and
+  "it changes no rows" still holds). The guard decides at insert from the row
+  alone: confirmed at once when the recorder is the one who confirms it
+  (`clearlist_settlement_authority`: the recipient; a converted settle-up's
+  other person) or that person can't (no account, not on the list, not
+  active); else pending. End users' sent values are replaced; on UPDATE they
+  are pinned unless the transaction-local marker `clearlist.settlement` names
+  this payment (set only by the answer RPC; PostgREST can't call
+  `set_config`, as for `clearlist.recurrence`).
+- **Answers.** `clearlist_confirm_settlement` / `clearlist_decline_settlement`
+  (thin SQL wrappers over the service-only `clearlist_answer_settlement`):
+  only the one who confirms it, on the list, active; authorised before any
+  lock (a missing id answers `forbidden` like someone else's); then the
+  payment's rows locked in id order and read again; the whole group changes
+  in one statement. Replies `confirmed` / `declined` / `already` / `gone` /
+  `forbidden`, with the rows for the echo rule. Decline tombstones with
+  `declined_at` (final: the UPDATE policy refuses a declined row to
+  everyone).
+- **No double counting.** One advisory lock per tree and unordered pair of
+  people (it was per direction and currency: a payer's "sent" and the
+  recipient's "received" are the same payment and must queue on one lock);
+  under it, a live pending record of the same payment refuses another
+  whatever its age (the one who'd confirm it gets its id in `HINT` and
+  confirms it instead), and a confirmed one within five minutes of its
+  recording *or confirmation* refuses another. A pending record coming back
+  from a cancel is checked the same way. Groups exempt their own rows.
+- **Groups are one payment, one request.** Rows of a `group_id` must come in
+  one transaction (`created_at = now()`: the guard stamps every row with the
+  transaction's start), from one recorder, in one tree, between one pair,
+  with one set of paid fields; chunks one way in one currency; a converted
+  group by one of its two people. So nobody can add a row to someone else's
+  group (a group id is visible to every member), and nobody can confirm a
+  group half-written.
+- **Who takes back what** (the UPDATE policy "cancel, undo or restore"): a
+  pending record its recorder; a confirmed one its recipient, its confirmer
+  or the list's owner; a declined one nobody.
+- **Alerts.** `clearlist_prepare_settlement_notification` (service only):
+  authorise (recorder or the one who confirms it, active, on the list) before
+  locking; one step per call (pending, or the answer the actor gave through
+  the RPC); the hearer must be on the list, active and not muting; marked
+  once on every row (`notified_at`, `answer_notified_at`); one alert of each
+  kind a minute per (actor, hearer) in the tree, from those marks under an
+  advisory lock. `clearlist_list_notifications` and its kind CHECK are
+  untouched. Amounts are formatted in TypeScript (`moneyText`: ISO exponent,
+  en-GB), names cleaned as every kind's.
+- **Account deletion.** The release withdraws (tombstones) pending records
+  naming the person and clears `confirmed_by`; a former member can't be
+  settled with, and nobody could answer for them.
+- **Found while building (deviations from the conductor's defaults, each
+  argued in the design):**
+  1. A converted settle-up waits for the other person whichever way its
+     money went (D32): the server stores no direction and can't check the
+     rates, so "the net recipient's status" would let a recorder confirm
+     their own debts away. The iOS maths (bb364d63) gives a converted plan
+     its net recipient's status; it must give it "pending when the other
+     person is a member" (design §2.6).
+  2. Undoing a confirmed record: its recipient, the owner, **and whoever
+     confirmed it**: the recorder who stood in for a guest recipient could
+     otherwise never take back their own mistake.
+  3. A group's rows in one request (the design's outbox sent one insert per
+     row): without it the recipient could confirm a group before its last
+     row arrived.
+  4. The pending-alert throttle is per pair of people, not per actor and
+     list, so settling with three people in a row reaches all three.
+  5. Shared Mark as Paid waits for the M8 server (D25 had kept it on an M7
+     server, which would count a payer's word at once).
+  6. The release withdraws every pending record naming the person, not just
+     those waiting for them: after the deletion nobody can settle with a
+     former member, and the apps would count a pending row without a member
+     recipient as confirmed.
+- **Existing assertions changed with what they pinned.** `settlements-rules`:
+  the undo, duplicate and retry tests rewritten for the new rules (10 → 16
+  tests). `bills-claims`: Vera's record now waits for Paula, so Paula's and
+  the owner's PATCH match nothing until then. `bills-rls`: the renamed UPDATE
+  policy. `full-schema`: the converted settle-up is confirmed by its
+  recipient (with one row's id) before he undoes and restores it, and the
+  prepare RPC is called. `balances-schema`: the new columns, CHECKs, FK,
+  index, seven functions and the policy text.
+- **Residual risks.**
+  1. A pending record whose recipient leaves the list (or whose account is
+     deleted without the release) can't be answered; its recorder can cancel
+     it. The apps count one with no member recipient as confirmed.
+  2. An honest identical payment while one is still pending is refused
+     until it's answered or cancelled (by design: no double counting).
+  3. Any SQL session that sets `clearlist.settlement` (an operator's) can
+     change a payment's status columns; PostgREST can't.
+  4. The two-phone races (the pair lock, the answer's row locks, a cancel
+     racing a confirm) can't be shown concurrent on PGlite: the tests read
+     the bodies and run both orders; ROLLOUT "Balances" 1 and 1a are the
+     two-connection checks.
+  5. A recipient's own record (counted at once) alerts nobody; whether the
+     payer should hear of it is open (design §12.3 step 7).
+- **Tests.** New: `settlement-notify.test.mjs` (5), `settlement-notify-handler.test.mjs`
+  (6). `settlements-rules.test.mjs` 10 → 16.
+
+  52 weakenings each made a test fail, and every file was restored (`cmp`
+  against a pristine copy). 46 were of the migration:
+  - status (11): a payer's record confirmed at once; a recipient's own left
+    pending; someone who left, or an account being deleted, able to confirm;
+    a converted settle-up's direction trusted (authority = recipient); its
+    answer sent to the payer instead of its recorder; status or the notify
+    marks forgeable at insert; status or the marks changeable by PATCH; the
+    marker not scoped to its payment;
+  - taking back (4): the recipient tombstoning a pending one; the recorder
+    undoing a confirmed one; a declined one restorable; the stand-in
+    confirmer unable to undo;
+  - answers (5): anyone on the list answering; one row, not the group; no
+    row lock; deciding from rows not re-read; decline without `declined_at`;
+  - no double counting (9): the pending check removed, windowed to 5
+    minutes, ignoring groups, or saying "confirm it instead" to anyone; the
+    5 minutes from `created_at`; the backstop removed; the lock per direction
+    and currency, or gone; a restored pending one unchecked;
+  - groups (7): across requests, recorders, pairs, paid fields or trees;
+    chunks both ways; a converted group by someone not in it;
+  - alerts (8): the pending alert to the payer side; each step again; no
+    minute; the minute per actor; rows locked before authorising; to someone
+    who left; mutes ignored; a record that counted at once announced;
+  - the release (2): pending rows or `confirmed_by` left.
+
+  And 6 of the handler and `money.ts`: CLDR digits; declined worded as
+  confirmed; no `settlementID` in the payload; `settlementId` not required;
+  the store not insisting on its payment; someone else's payer not named.
+  One first survived (a group across pairs: the test's wrong-pair row was
+  also caught by its group's other direction); the test now adds a
+  wrong-recipient row to a one-way chunk group.
