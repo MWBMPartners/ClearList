@@ -60,7 +60,9 @@ as unnamed former members and removes their name from settlements
 (`clearlist_release_bills`, so co-members' splits still add up; bills on the
 user's own lists go with those lists), and hard-deletes the Auth user. Verified FK cascades remove owned app data; activity
 and receipt device logs now cascade, authored invitations cascade, and used-by
-references are anonymized without resetting invite usage counts.
+references are anonymized without resetting invite usage counts. Plan votes
+(`plan_votes.user_id`, `20261107190000`) cascade at the Auth delete the same way, so
+the person's votes go with the account; the handler needs no change for them.
 
 **Retry:** retain and resend the exact original request/bearer even after long offline periods, including after session revocation. Do not refresh or replace it for
 that retry. The saved phase skips a consumed code. If the Auth delete committed

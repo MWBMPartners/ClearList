@@ -150,6 +150,8 @@ The local session, sync queues and caches are then reset. Queues are scoped per 
 
 See Edge function `delete-account` in §3.11. It also uses a nonce, generated as in §1.1 with `requestedScopes = []` (`ViewsDeleteAccountView.swift:47-49`).
 
+Plan votes (§2.12) need no step of their own: their `user_id` foreign key `CASCADE`s at the Auth delete, the existing last step, so the person's votes go with the account (no anonymised remainder: nobody else's data depends on a vote). A pending account can't vote.
+
 ### 1.7 Android sign-in: Google ID token only (not iOS behaviour)
 
 Android signs in with **Google** (Credential Manager) only: there is no Sign in with Apple on Android (owner decision 2026-11-06). An account that signs in only with Apple (made on an iPhone) can't sign in on Android; lists it shares still reach Android members through the usual sharing (§5). It ends in the same session reply as §1.1. Sources: Supabase Auth (GoTrue) `POST /token` and the Android code (`AuthClient`, `SignInFlow`).
@@ -654,6 +656,21 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 `bill_settlements_guard` refuses (at insert) a missing party, the same party twice (the same account, or guest names equal ignoring case), a member party who isn't on the list and a bill on another list ("A settlement is between two people on the list"). After insert an end user's UPDATE changes only `settled_at` and `deleted_at`; the rest is kept. A referential action is let through: when a bill is hard-deleted (only with its list, or by the service role) its settlements keep their amounts with `bill_id` null. RLS: SELECT any member; INSERT a member who is a party, or the list's owner, or a manager of `bill_id`; UPDATE a member who is a party, its recorder, or the list's owner.
 
 **Account deletion** (§1.6, §3.11): `delete-account` calls `clearlist_release_bills` before the Auth delete. The person's places on other people's bills become `former` (no account, no name) with their claims, so everyone else's amounts don't change; their settlements keep the amount without naming them; every `created_by`, `closed_by` and `last_modified_by` naming them is cleared. Bills on lists they own go with those lists (`list_id` cascades). The foreign keys (`SET NULL`) and `bill_participants_guard` give the same result at the Auth delete without the RPC, except the bare `last_modified_by` ids.
+
+### 2.12 `plan_votes` (M9.4, Ideas board voting)
+
+`20261107190000_plan_votes.sql`. One row per (plan, member) on a **shared trip**: a member's 👍 on a plan in a stop's Ideas. Every member of the trip's root votes and reads, **viewers included**. Clients **read only** (`SELECT` for `authenticated`; no INSERT, UPDATE or DELETE; anon nothing) and write only through `clearlist_set_plan_vote` (§3.17). RLS: the restrictive active-account policy and `plan_votes: member read` = `clearlist_bill_role(list_id) IS NOT NULL` (the caller's role through the trip's root; NULL for a deleted list or trip, so their votes go dark for everyone, the owner included).
+
+| Column | Type | Constraint | Apps |
+|---|---|---|---|
+| `id` | uuid PK | `gen_random_uuid()`, made by the server: a random key that names neither the plan nor the person | S/R |
+| `item_id` | uuid | NOT NULL FK `list_items` CASCADE | S/R (sent as `p_item`) |
+| `list_id` | uuid | NOT NULL FK `grocery_lists` CASCADE; the plan's list (the binding filters on it) | S/R (sent as `p_list`) |
+| `user_id` | uuid | NOT NULL FK `auth.users` CASCADE; the voter, always the caller | S/R |
+| `voted` | boolean | NOT NULL; `false` = vote taken back (an UPDATE, never a DELETE) | S/R (sent as `p_voted`) |
+| `updated_at` | timestamptz | `clock_timestamp()` under the row lock: one row's stamps follow commit order; order rows by it | S/R |
+
+`UNIQUE (item_id, user_id)` (`plan_votes_one_per_member`); indexes on `list_id` and `user_id`. **Clients never delete a vote.** The server deletes them only in its clean-ups: a member leaving or removed (`list_shares_release_votes`: their votes in every list of the tree; Stop Sharing deletes every membership, so every vote); a list leaving its trip (`grocery_lists_release_votes`: moved to the top level or into another trip; a move within the trip keeps them); a plan or list deleted for good, and an account deletion (cascades). A tombstoned plan, a plan moved to another stop (a copy plus a delete, §10 invariant 21) and a scheduled plan keep their votes, hidden; only Idea cards show them. Published for realtime with every column (§4.7).
 
 ---
 
@@ -1174,6 +1191,20 @@ Errors are as in §3.15, with these differences:
 - **The mark** is fetched by the device from Apple, never through the function: only `https://weatherkit.apple.com/assets/branding/…png` with no query, fragment, escape or `..` (iOS `WeatherMarkLoader.allows`; Android `WeatherMarkFetcher.allows`, `core/network/…/WeatherMarkFetcher.kt:52-58`), no redirect followed, a 200 `image/png` of at most 256 KiB starting with the PNG signature, 15 s, no cookies or cache; cached as `mark-<sha256 of the URL>.png` and refreshed after 30 days.
 - The request (iOS `WeatherRequest`, `ServicesWeatherService.swift:280-363`; Android `core/features-logic/…/Weather.kt:215-319`) rounds the place to 2 decimals on the device, sends the place's zone when it has a valid one, and covers its local days from today (in the place's zone) to the event's effective end, at most 31; none when the trip is over or starts more than 365 days ahead.
 
+### 3.17 `clearlist_set_plan_vote(p_list uuid, p_item uuid, p_voted bool) → json`
+
+`20261107190000:70-106`. Request `{"p_list":"<list>","p_item":"<plan>","p_voted":true}` (lowercase UUIDs; no user id, no timestamps; `p_voted: false` takes the vote back). SECURITY DEFINER, `search_path = ''`; `EXECUTE` for `authenticated` only (not anon, not the service role). Absolute and idempotent: the caller's one row for the plan is inserted or updated to `p_voted`, so a retried or replayed call lands the same row. Returns the stored row:
+```json
+{"id":"<uuid>","item_id":"<p_item>","list_id":"<p_list>","user_id":"<caller>","voted":true,"updated_at":"2026-11-12T21:08:07.428123+00:00"}
+```
+Checks, in this order (PostgREST mapping as above):
+1. No caller, an account being deleted, a null `p_list`, or a caller who isn't a member of `p_list` (any role, through the trip's root; NULL also for a deleted list or a deleted trip): **`42501` "Not a member of this list"** (HTTP 403), the same for a list or plan that doesn't exist. The plan isn't read before this.
+2. A null `p_item` or `p_voted`: `22023` "Invalid vote" (400).
+3. `p_item` isn't a plan of `p_list`: **`P0002` "No such plan on this list"** (HTTP 400, PostgREST's mapping of the `P0` class; read the body's `code`).
+4. Only when `p_voted` is true: the list isn't a trip node (`layout` ≠ `itinerary`): **`23514` "Votes are for trips"**; the plan is tombstoned: **`23514` "The plan was deleted"** (400). Taking a vote back is never refused by these, so an offline un-vote of a plan deleted meanwhile still lands.
+
+The apps drop a refused op and pull the list again, with no message (design §A4.5).
+
 ---
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
@@ -1234,6 +1265,8 @@ iOS: the probe is `SharedBills.probeIfNeeded` (`ServicesSharedBills.swift:1316-1
 
 When the bindings change (a stop created, adopted, uploaded or removed; a list turned into a trip or back) the channel is joined again with the new bindings (`rebindTreeChannelIfNeeded`); a repeated `phx_join` supersedes the old join (its frames are dropped as stale, §4.2), so iOS sends no `phx_leave` first and the socket stays up. A re-join isn't a drop, so `onReconnected` doesn't fire: instead, once the new join's `phx_reply` is `ok`, the engine runs that tree's pull (§5.17; `TreeCatchUps`, `RealtimeChannel.onJoined`), because events on any of the tree's lists during the switch, and a new stop's plans until it, reach the client only through a pull. A realtime row that creates a stop is followed at once by that stop's item pull (§5.6). A tree has at most 50 lists; hosted Realtime takes up to 100 `in` values (ROLLOUT smoke check).
 
+**Plan votes (M9c, §2.12)** bind on a trip's channel only. The probe is `GET /rest/v1/plan_votes?select=id&id=eq.00000000-0000-0000-0000-000000000000` (a primary-key miss), once per session and answered as the bills' probe is: 2xx available; 404 `PGRST205` or 400 `42P01` unavailable; anything else unknown, asked again on reconnect or when a stop opens. While it's available, a **trip's** channel binds the table once, after the bills, with one more binding: `{"event":"*","schema":"public","table":"plan_votes","filter":"list_id=in.(<root and every live stop, lowercase, sorted>)"}` (`list_id=eq.<id>` for one list). A trip's channel therefore carries 11 bindings (5 tree, 5 bills, 1 votes); a plain list's carries none. When the probe turns available, the channel joins again, as it does for the bills (iOS `treeBindings`, `votesBecameAvailable`; Android `SharedListSyncEngine`). Changes are applied by the echo rule (§5.21); a DELETE carries only `id` (§4.7).
+
 ### 4.3 Incoming `postgres_changes`
 
 The client reads `payload.data.type` (`INSERT`, `UPDATE` or `DELETE`), `payload.data.table`, `payload.data.record` and `payload.data.old_record` (`ServicesRealtimeClient.swift:391-402`). Handling (`ServicesSharedListSyncEngine.swift:891-931`):
@@ -1276,6 +1309,8 @@ The first meta per key is used (`ServicesRealtimeClient.swift:404-413,436-444`).
 `supabase_realtime` includes `grocery_lists`, `list_items`, `list_shares` and `list_activity` (`20260611111837_cooperative_lists_hardening.sql:432-451`; `platform-bindings.json`). Delivery is filtered by RLS using the joined JWT. The tables are published without a column list, so later columns (the tree columns on `grocery_lists`, the plan columns on `list_items`) arrive with no publication change (`trips-rls.test.mjs` "realtime publishes the new columns"); since `20261107150000` the SELECT policies resolve a stop to its trip, so a trip's member receives its stops' rows and plans, and stops receiving them when removed. Filters on `root_list_id=eq.<root>` and `list_id=in.(…)` (up to 100 values on hosted Realtime; a tree has at most 50 lists) are a ROLLOUT.md smoke check. `grocery_lists` and `list_items` keep the default replica identity, so a hard DELETE's event carries only the key and doesn't match a `root_list_id`/`list_id` filter; stops are soft-deleted (`deleted_at`, an UPDATE), and a tree pull removes anything gone. `list_rsvps` is **not** published; refetch it instead (§5.14).
 
 Since `20261107160000` the publication also has `bills`, `bill_lines`, `bill_participants`, `bill_claims` and `bill_settlements`, without a column list (the migration adds them only where `supabase_realtime` exists; `bills-schema.test.mjs`). Each has default replica identity. Clients never delete their rows directly (soft delete, `parts = 0`), so the changes they cause are INSERTs and UPDATEs carrying `list_id`. Two things do hard-delete them, through the foreign keys' cascades: an owner's `DELETE` of a list (its policy allows it) and an account deletion. Realtime can't filter or authorise a DELETE, so those arrive as **key-only DELETE events** (the primary key, no `list_id`) that can reach any subscriber of the table, from any list: only UUIDs leak. Clients remove a deleted key they hold and **ignore keys they don't hold** (iOS does, `SharedBills.apply`). A server without the migration has no bill tables: the probe (§4.2) keeps their bindings out of the join.
+
+Since `20261107190000` the publication also has `plan_votes` (§2.12), without a column list and with default replica identity. Clients never delete a vote (taking one back is an UPDATE to `voted = false`), so the changes they cause are INSERTs and UPDATEs carrying `list_id`, filtered through RLS per subscriber. The server's clean-ups (a member leaving or removed, Stop Sharing, a list leaving its trip, hard deletes, account deletion) arrive as **key-only DELETE events** carrying only the random `id`, which can reach subscribers of other trips: remove a held row with that `id` and ignore unknown ids.
 
 ---
 
@@ -1643,6 +1678,22 @@ PATCH /rest/v1/bills?id=eq.<B>     Prefer: return=representation   {"status":"cl
 
 **Android client** (`core/data` `SharedBills.kt`, a port of `SharedBills` under the same names; SYNC_SPEC §12.8): the rows are `core/network` `BillRows.kt` (`@Serializable`, snake_case, encoded without nulls so optional columns stay out until set); the calls are `SupabaseRest.billRequest` (status and body whatever the status, a 401 refreshing the session once), `insertBillRow`, `insertBillRows` (one POST per `SupabaseRows.columnGroups` group, returning every group's reply so their rows are collected), `patchBillRow`, `upsertBillClaim`, `probeBills` (`BILLS_PROBE_PATH`), `fetchBillParticipants` and `fetchBillRows` (500-row keyset pages); a close, reopen or tombstone PATCH is never coalesced with another (it carries `status` or `deleted_at` alone, so a delete of a closed bill sends only `deleted_at`); the outbox is `filesDir/bill-outbox.json` (`BillOutbox`) and the cache `cacheDir/bills/<list>.json` (`BillCache`), neither in Android's backup rules. Personal bills are Room tables (`bills`, `bill_lines`, `bill_participants`, `bill_claims`, `bill_settlements`, Room version 6) and never reach the server.
 
+### 5.21 Plan votes (M9c)
+
+Design `docs/plans/designs/M9c-votes-web-trip.md` §A4. The columns and the server's rules are §2.12 and §3.17; the device's rules are SYNC_SPEC §13. Calls go through the standard REST path (`billRequest` on both apps), with no Prefer header.
+
+```
+GET  /rest/v1/plan_votes?select=id&id=eq.00000000-0000-0000-0000-000000000000          probe (§4.2)
+GET  /rest/v1/plan_votes?list_id=eq.<L>&select=id,item_id,list_id,user_id,voted,updated_at&order=id.asc&limit=500[&id=gt.<last>]
+GET  /rest/v1/plan_votes?list_id=in.(<ids, lowercase, sorted, once each>)&select=<same>&order=id.asc&limit=500[&id=gt.<last>]
+POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","p_voted":true|false}
+```
+
+- **Pull:** pages of 500 in `id` order; the next page is `&id=gt.<last id>` until a short page. A page that brings no new id ends the pull. Rows with `voted = false` are held as well, so a late, older vote is ignored by the echo rule instead of coming back.
+- **Write:** the body is exactly those three keys, lowercase, with no user id and no timestamp; the server stamps the voter and `updated_at`. A 200 returns the stored row (`id`, `item_id`, `list_id`, `user_id`, `voted`, `updated_at`), applied by the echo rule (SYNC_SPEC §13). A refusal (§3.17: `42501`, `22023`, `P0002`, and `23514` twice) drops the op and pulls its list, with no message. Network errors, 408, 425, 429 and 5xx back off 1, 2, 4, 8, 16, 30 s, then 30 s, and retry. A 401 refreshes the session once on the write, on both apps. On Android the probe and the pulls refresh too; on iOS they don't yet (a 401 pull waits for the next trigger; M9c review F6, to confirm whether it is fixed).
+- **Retries are safe:** the call is absolute and idempotent (§3.17).
+- **Realtime** (§4.2, §4.7): INSERT and UPDATE events carry the full row; a DELETE carries only `id`.
+
 ### 5.16 Summary of Prefer headers
 
 | Call | Prefer |
@@ -1656,7 +1707,7 @@ PATCH /rest/v1/bills?id=eq.<B>     Prefer: return=representation   {"status":"cl
 | Tree uploads (§5.19) | `resolution=merge-duplicates,return=representation` with `?select=*` |
 | List metadata PATCH with structure columns (§5.4) | `return=representation` with `&select=id,layout,parent_list_id,root_list_id,sort_order_in_parent` |
 | Invite insert | `return=representation` |
-| Role PATCH, DELETEs, RPCs | none |
+| Role PATCH, DELETEs, RPCs (including `clearlist_set_plan_vote`, §5.21) | none |
 
 ---
 
@@ -1875,3 +1926,6 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 30. **A mark op carries `had_none`; a claim or unclaim op doesn't** (`{line_id, participant_id, parts}` as in M7), and the claims pull has no `parts` filter (§5.20).
 31. **`receipt_id` only on a grocery split's insert**, never in a PATCH or a full row; a second split of one receipt on a list is `409 23505` → "This receipt is already split." (§2.11, §5.20).
 32. (Removed 13 November: the M9.11 price check was dropped by the owner.)
+33. **Votes are absolute per (plan, me) and never deleted by clients**: `clearlist_set_plan_vote` with `p_voted` true or false; taking a vote back is `false` (§3.17). Only the server deletes vote rows (§2.12).
+34. **A vote waits for its plan.** An op for a plan that isn't on the server yet is held and sent once the plan is uploaded (SYNC_SPEC §13). If the plan never reaches the server, its op stays until its list is forgotten or the account changes; the plan is gone, so nothing shows it.
+35. **The vote binding is for trips only, and only after the probe says available** (§4.2). A plain list binds no votes table.

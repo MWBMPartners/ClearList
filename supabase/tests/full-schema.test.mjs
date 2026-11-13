@@ -443,6 +443,13 @@ test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe o
       }
       assert.equal((await db.query("UPDATE list_items SET name='Pending write' WHERE id=$1 RETURNING id", [item])).rows.length, 0);
       await assert.rejects(db.query("INSERT INTO list_items(list_id,user_id,name) VALUES($1,$2,'Pending insert')", [list, editor]));
+      // Nor vote on a trip's plan (20261107190000), nor read the votes there.
+      await admin(); await db.query("UPDATE grocery_lists SET layout='itinerary' WHERE id=$1", [list]);
+      await asUser(owner);
+      assert.equal((await db.query("SELECT clearlist_set_plan_vote($1,$2,true) AS r", [list, item])).rows[0].r.voted, true);
+      await asUser(editor);
+      await assert.rejects(db.query("SELECT clearlist_set_plan_vote($1,$2,true)", [list, item]), e => e.code === "42501" && e.message === "Not a member of this list");
+      assert.equal((await db.query("SELECT * FROM plan_votes")).rows.length, 0);
       await admin(); await db.query("DELETE FROM auth.users WHERE id=$1", [stranger]);
       await asUser(stranger);
       assert.equal((await db.query("SELECT accept_invite('rpc-guard-invite') AS r")).rows[0].r.error, "Account unavailable");
@@ -710,6 +717,19 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     const announced = (await db.query("SELECT clearlist_prepare_bill_notification($1,$2,$3) AS r", [list, bill, editor])).rows[0].r;
     assert.deepEqual([announced.status, announced.bill], ["send", { id: bill, merchant: "Dishoom", source: "scan" }]);
     await assert.rejects(db.query("SELECT clearlist_release_bills($1)", [viewer]), /No authorized pending deletion/);
+    // Ideas board votes (20261107190000) on a shared trip: the owner makes the list a trip; the probe, then owner,
+    // editor and viewer vote, take it back and vote again through the RPC, and read each other's votes.
+    await asUser(owner);
+    assert.deepEqual((await db.query("UPDATE grocery_lists SET layout='itinerary' WHERE id=$1 RETURNING layout", [list])).rows, [{ layout: "itinerary" }]);
+    assert.deepEqual((await db.query("SELECT id FROM plan_votes WHERE id='00000000-0000-0000-0000-000000000000'")).rows, []);
+    const vote = async voted => (await db.query("SELECT clearlist_set_plan_vote($1,$2,$3) AS r", [list, item, voted])).rows[0].r;
+    for (const uid of [owner, editor, viewer]) {
+      await asUser(uid);
+      const cast = await vote(true);
+      assert.deepEqual([cast.user_id, cast.list_id, cast.item_id, cast.voted], [uid, list, item, true], uid);
+      assert.deepEqual([(await vote(false)).id, (await vote(true)).voted], [cast.id, true], uid);
+    }
+    assert.deepEqual((await db.query("SELECT count(*)::int AS n FROM plan_votes WHERE list_id=$1 AND voted", [list])).rows, [{ n: 3 }]);
     await admin();
   } finally { await db.close(); }
 });

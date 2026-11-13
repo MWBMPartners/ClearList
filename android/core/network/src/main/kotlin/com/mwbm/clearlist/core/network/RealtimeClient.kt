@@ -505,6 +505,17 @@ public object CoopChannel {
         return BillRows.TABLES.map { RealtimePostgresBinding("*", it, filter) }
     }
 
+    /**
+     * The one binding a trip's channel adds when votes are available (M9c §A4.4; iOS `VoteWire.bindings(listIDs:)`,
+     * ServicesSharedVotes.swift:107-112): one `list_id` filter over the trip's lists, the same set as the bills'
+     * ([billBindings]: lowercase, sorted, once each; `eq.` for one list). Plain lists never bind it (the engine's
+     * `treeBindings`).
+     */
+    public fun voteBindings(listIds: List<UUID>): List<RealtimePostgresBinding> {
+        if (listIds.isEmpty()) return emptyList()
+        return listOf(RealtimePostgresBinding("*", VoteRows.TABLE, "list_id=${VoteRows.listFilter(listIds)}"))
+    }
+
     /** What this device tracks: `{"name", "shopping", "user_id"?}`. */
     public fun presencePayload(
         name: String,

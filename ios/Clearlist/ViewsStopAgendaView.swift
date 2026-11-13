@@ -132,6 +132,8 @@ struct StopAgendaView: View {
     let lists: [ClearList]
     let access: TripAccess
     let actions: TripNodeActions
+    /// An archived trip's screen: no votes (M9c §A6).
+    var readOnly = false
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -153,6 +155,8 @@ struct StopAgendaView: View {
     private var tripDays: [String] { TripTree.tripDays(rootID: node.treeRootID, in: lists) }
     private var zone: TimeZone { TripTree.zone(of: node, in: lists) }
     private var accent: Color { Theme.current.listBaseColor(node.accentColorHex) }
+    private var votes: SharedVotes { SharedVotes.shared }
+    private var showsVotes: Bool { StopAgendaVotes.shows(node: node, lists: lists, readOnly: readOnly, votes: votes) }
     private var ops: TripPlanOps { TripPlanOps(context: modelContext, stop: node, lists: lists) }
 
     var body: some View {
@@ -178,6 +182,7 @@ struct StopAgendaView: View {
         .navigationDestination(item: $openDay) { route in
             TripDayView(stopID: route.stop, rootID: node.treeRootID, initialDay: route.day, readOnly: !access.canEdit)
         }
+        .task(id: node.id) { if StopAgendaVotes.opens(node: node, lists: lists, readOnly: readOnly) { votes.open(listIDs: [node.id]) } }
         .task(id: WeatherRequest.forList(node)?.cacheKey) {
             if let request = WeatherRequest.forList(node) { await WeatherStore.shared.load(request) }
         }
@@ -190,7 +195,9 @@ struct StopAgendaView: View {
     // MARK: Agenda
 
     private func agenda(_ weather: StopWeather, _ proxy: ScrollViewProxy) -> some View {
-        let ideas = TripPlanEdits.ideas(of: node, days: days)
+        let showsVotes = showsVotes
+        let ideas = TripPlanEdits.ideas(of: node, days: days, tallies: showsVotes ? votes.tallies(listID: node.id) : nil)
+        let byVotes = StopAgendaVotes.byVotes(showsVotes, ideas: ideas, node: node, votes: votes)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
                 if days.isEmpty { noDatesCard }
@@ -202,9 +209,9 @@ struct StopAgendaView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 16)
                     }
-                    ForEach(ideas, id: \.id) { card($0, idea: true) }
+                    ForEach(ideas, id: \.id) { card($0, idea: true, showsVotes: showsVotes) }
                 } header: {
-                    ideasHeader(count: ideas.count).id("ideas")
+                    ideasHeader(count: ideas.count, byVotes: byVotes).id("ideas")
                 }
                 ForEach(days, id: \.self) { day in
                     let plans = TripPlanEdits.plans(of: node, on: day)
@@ -245,6 +252,7 @@ struct StopAgendaView: View {
                 Color.clear.frame(height: 8)
             }
             .scrollTargetLayout()
+            .animation(reduceMotion ? nil : .snappy, value: ideas.map(\.id))
         }
         .coordinateSpace(name: "agenda")
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
@@ -267,19 +275,32 @@ struct StopAgendaView: View {
             && TripPlanEdits.plans(of: node).isEmpty
     }
 
-    private func card(_ item: ListItem, idea: Bool) -> some View {
+    private func card(_ item: ListItem, idea: Bool, showsVotes: Bool = false) -> some View {
         PlanCard(item: item, zone: zone, accent: accent, access: access,
-                 actions: ops.actions(for: item, days: days) { detailItem = item }, isIdea: idea, tapGate: tapGate)
+                 actions: ops.actions(for: item, days: days) { detailItem = item }, isIdea: idea,
+                 vote: idea && showsVotes && !item.isCrossedOut ? vote(for: item) : nil, tapGate: tapGate)
             .modifier(PlanDraggable(id: item.id, enabled: access.allowsDrag))
             .padding(.horizontal, 16)
     }
 
-    private func ideasHeader(count: Int) -> some View {
+    private func vote(for item: ListItem) -> PlanVote {
+        let listID = node.id
+        let tally = votes.tally(itemID: item.id, listID: listID)
+        return PlanVote(tally: tally) { votes.setVote(!tally.mine, itemID: item.id, listID: listID) }
+    }
+
+    private func ideasHeader(count: Int, byVotes: Bool) -> some View {
         let theme = Theme.current
         return HStack {
             Text("Ideas").appFont(size: 15, weight: .semibold)
             Text("\(count)").appFont(size: 15).foregroundStyle(.secondary)
             Spacer()
+            if byVotes {
+                Text("Most votes first")
+                    .appFont(size: 13)
+                    .foregroundStyle(theme.textSecondary)
+                    .accessibilityIdentifier("stop-ideas-sorted")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -288,7 +309,7 @@ struct StopAgendaView: View {
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { items, _ in drop(items, toDay: nil) } isTargeted: { dropTarget = $0 ? "ideas" : (dropTarget == "ideas" ? nil : dropTarget) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Ideas, \(count)")
+        .accessibilityLabel(byVotes ? "Ideas, \(count), most votes first" : "Ideas, \(count)")
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("stop-ideas")
     }
@@ -507,5 +528,28 @@ struct DayHeader: View {
             .appFont(size: 15)
             .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// The stop screen's vote rules (M9c §A6), apart from the view so each is unit-tested (`StopAgendaVotesTests`): the UI
+/// tests can't open an archived trip's screen over a live root, nor a board whose only votes are on a crossed-out idea.
+enum StopAgendaVotes {
+    /// Whether `node`'s Idea cards carry votes: a shared trip that isn't archived, on a screen that isn't read-only (an
+    /// archived trip's), once this account is a member and the server has votes (`SharedVotes.showsVotes`).
+    static func shows(node: ClearList, lists: [ClearList], readOnly: Bool, votes: SharedVotes) -> Bool {
+        guard !readOnly, let root = TripTree.root(of: node, in: lists), root.isSharedRemotely, !root.isArchived else { return false }
+        return votes.showsVotes(listID: node.id)
+    }
+
+    /// Whether the board reads "most votes first": votes are shown and a live (not crossed-out) idea has one.
+    static func byVotes(_ showsVotes: Bool, ideas: [ListItem], node: ClearList, votes: SharedVotes) -> Bool {
+        let byVotes = showsVotes && ideas.contains { !$0.isCrossedOut && votes.tally(itemID: $0.id, listID: node.id).count > 0 }
+        return byVotes
+    }
+
+    /// Whether the screen asks the store for the stop's votes as it appears: not on an archived trip's (read-only)
+    /// screen, and only on a shared trip, whose stops have votes to pull (Android's `TripViewModel.votesShown`).
+    static func opens(node: ClearList, lists: [ClearList], readOnly: Bool) -> Bool {
+        !readOnly && TripTree.root(of: node, in: lists)?.isSharedRemotely == true
     }
 }

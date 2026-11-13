@@ -3,6 +3,9 @@ import test from "node:test";
 import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import { editor, id, other, owner, p1, p2, pending, PLANS, pR, pT, px, R, S1, S2, stranger, T1, token, TREE, TRIPS, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
 
+// Later files whose triggers or policies need the tree columns (plan votes) are left out with it.
+const WITHOUT_TRIPS = [TRIPS, "20261107190000"];
+
 // Trips (20261107150000) against the recovered live schema and every pending
 // migration: access to a stop or sub-stop and their plans comes from the
 // trip's root, memberships and invites exist only on roots, and every policy
@@ -356,7 +359,7 @@ async function observe(f) {
 }
 
 test("existing lists: owners, members, viewers, strangers, anon and accounts being deleted reach exactly what they did before", async () => {
-  const before = await existingLists({ skip: [TRIPS] });
+  const before = await existingLists({ skip: WITHOUT_TRIPS });
   let old;
   try { old = await observe(before); } finally { await before.db.close(); }
   const after = await existingLists();
@@ -385,7 +388,7 @@ const policies = async db => Object.fromEntries((await db.query(`SELECT policyna
 
 test("existing lists: the new policy expressions give the old ones' answer row by row, and differ only inside trees", async () => {
   // The expressions as they stood before this migration (the live snapshot's).
-  const before = await baseDb({ skip: [TRIPS] });
+  const before = await baseDb({ skip: WITHOUT_TRIPS });
   let old;
   try { old = await policies(before.db); } finally { await before.db.close(); }
   const f = await existingLists();

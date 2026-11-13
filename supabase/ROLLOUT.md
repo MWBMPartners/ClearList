@@ -62,13 +62,14 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-five files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-six files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Sixteen step A files sort after the drop
+file, waits for the legacy-table export. Seventeen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`, `20261107160000`, `20261107160100`, `20261107200000`), so production applies
+`20261107150000`, `20261107160000`, `20261107160100`, `20261107190000`,
+`20261107200000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -99,7 +100,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last ten (20261027120000 onwards):
+# lists only the last eleven (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -124,6 +125,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107150000_trips
 #   20261107160000_bills
 #   20261107160100_trip_bill_seams
+#   20261107190000_plan_votes
 #   20261107200000_bill_extras
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
@@ -354,6 +356,25 @@ never send the tree columns, and no build sends a stop's id to
 `clearlist_set_list_muted` or restores a deleted list. No Edge function needs
 redeploying (list-notify's RPCs read mutes on the root as before).
 
+`20261107190000` adds Ideas board voting (holiday plan M9.4): the
+`plan_votes` table (one row per plan and member, `voted` true or false, a
+random `id` and a `clock_timestamp()` stamp), readable by every member of the
+trip (viewers included, through `clearlist_bill_role`, so a stop's votes
+follow the trip's root and a deleted list's go dark) and written only through
+`clearlist_set_plan_vote(p_list, p_item, p_voted)` (authenticated only; no
+table write grant), which refuses a non-member before it reads the plan.
+Two `SECURITY DEFINER` triggers delete votes: `list_shares_release_votes`
+(a member leaving or removed takes their votes in every list of the tree;
+Stop Sharing takes everyone's) and `grocery_lists_release_votes` (a list that
+leaves its trip drops its votes; `AFTER UPDATE OF parent_list_id,
+root_list_id` with a `WHEN` on the stored roots, because a column trigger
+ignores the `root_list_id` that M5's guard sets). The foreign keys cascade
+for a plan or list deleted for good and an account deletion. If
+`supabase_realtime` exists, `plan_votes` is added to it with no column list
+(ten published tables). It changes no existing rows, policies or grants, and
+every app version's leave, removal and Stop Sharing clean up votes. Apps probe
+`GET /rest/v1/plan_votes?select=id&id=eq.<zero uuid>` and show no voting
+until it answers 200, so it can go out before or after the builds.
 `20261107200000` (holiday plan M9.9 and M9.10) adds two things to bills.
 Grocery splits: `bills.receipt_id` (nullable uuid, the scanning device's own
 receipt record id; no foreign key, receipts stay on the devices) with the
@@ -971,6 +992,22 @@ before a launch spike.
      `GET list_shares?list_id=eq.<root>&user_id=eq.<viewer>` shows
      `alerts_muted` true. The stranger's call with the same body answers
      `false`. Unmute again.
+- Plan votes (`20261107190000`), with two disposable staging devices on one
+  shared trip, one of them a viewer:
+  1. V1: a vote appears on the other device within a few seconds and the
+     Ideas board re-sorts on both.
+  2. V2: removing a member deletes their votes live; in the Realtime inspector
+     a subscriber of **another** trip receives at most a DELETE carrying only
+     `id`.
+  3. V3: a trip channel with its 11 bindings (5 tree, 5 bills, 1 votes) is
+     acknowledged (no `CHANNEL_ERROR`); the probe
+     `GET /rest/v1/plan_votes?select=id&id=eq.00000000-0000-0000-0000-000000000000`
+     answers `200 []`.
+  4. V4: a stranger's `POST /rest/v1/rpc/clearlist_set_plan_vote` answers
+     **403** `42501` "Not a member of this list", whether or not the plan
+     exists.
+  5. V5: a vote made offline lands on reconnect; a vote on a plan added
+     offline lands after the plan.
 - Bill extras (`20261107200000`), with the bills check's accounts and an open
   bill with the viewer on it:
   1. The extras probe, `GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`,

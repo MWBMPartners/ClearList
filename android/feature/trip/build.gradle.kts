@@ -57,6 +57,9 @@ tasks.withType<Test>().configureEach {
                     // The trips' bill rules and the move-out refusal's words (seams review S1, S3).
                     "UtilitiesTripBills.swift",
                     "ServicesSharedListSyncEngine.swift",
+                    // The ideas board's votes (M9c §A6): the order's call and the vote button's words.
+                    "ServicesTripPlanEdits.swift",
+                    "UtilitiesPlanVotes.swift",
                 )
             },
         ).withPropertyName("iosSources")
