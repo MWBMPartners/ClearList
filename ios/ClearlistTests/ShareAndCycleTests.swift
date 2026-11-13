@@ -214,4 +214,36 @@ private func groceriesWithMilkCollected() throws -> (ModelContext, ClearList) {
         #expect(long.text?.utf16.count == 20_000)
         try inbox.enqueue(BookingInbox.bounded(long), kind: "booking", scope: "alice")
     }
+
+    // MARK: Activation rule
+
+    /// The rule string of the share extension's Info.plist (the file itself, not a copy).
+    private func activationRule() throws -> String {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("ClearlistShare/Info.plist")
+        let plist = try #require(try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let attributes = try #require((plist["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any])
+        return try #require(attributes["NSExtensionActivationRule"] as? String, "the rule is a predicate string")
+    }
+
+    /// A share carrying one attachment per list of type identifiers.
+    private func share(_ attachments: [[String]]) -> [String: Any] {
+        ["extensionItems": [["attachments": attachments.map { ["registeredTypeIdentifiers": $0] }]]]
+    }
+
+    @Test func theActivationRuleParsesAndTakesAPdfTextAndAWebLink() throws {
+        let predicate = NSPredicate(format: try activationRule())
+        #expect(predicate.evaluate(with: share([["com.adobe.pdf"]])), "one PDF")
+        #expect(predicate.evaluate(with: share([["public.plain-text", "public.utf8-plain-text"]])), "plain text")
+        #expect(predicate.evaluate(with: share([["public.url"]])), "a web link")
+        #expect(predicate.evaluate(with: share([["public.jpeg"], ["com.adobe.pdf"]])), "a PDF among other attachments")
+    }
+
+    @Test func theActivationRuleLeavesPhotosAndFileLinksAlone() throws {
+        let predicate = NSPredicate(format: try activationRule())
+        #expect(!predicate.evaluate(with: share([["public.jpeg", "public.image"]])), "a photo")
+        #expect(!predicate.evaluate(with: share([["public.png"]])), "a screenshot")
+        #expect(!predicate.evaluate(with: share([["public.file-url", "public.url"]])), "a file link alone")
+        #expect(!predicate.evaluate(with: share([])), "nothing shared")
+    }
 }
