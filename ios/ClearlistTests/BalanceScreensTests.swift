@@ -179,6 +179,58 @@ import Testing
         #expect(SettlementAlertRoute.match("", in: live) == nil && SettlementAlertRoute.match("nonsense", in: live) == nil)
     }
 
+    /// The screen on top's wait for a tapped alert's payment (`BalanceSheets`, T8 review: the route had no test): it
+    /// keeps looking while the list's payments load, opens Balances on the payment (a group's id for a group), forgets
+    /// the key after 40 looks, and keeps it when the screen goes.
+    @Test func theAlertRouteWaitsForThePaymentThenFocusesItsGroup() async {
+        let group = UUID(), single = UUID()
+        let rows = [settlement(from: alex, to: me, 100, group: group), settlement(from: alex, to: me, 200, group: group),
+                    settlement(from: sam, to: me, 300, id: single)]
+        var looks = 0, pauses = 0
+        let found = await SettlementAlertRoute.wait(for: rows[1].id.uuidString.lowercased(), known: {
+            looks += 1
+            return looks < 3 ? [] : rows   // loaded on the third look
+        }, pause: { pauses += 1; return true })
+        #expect(found == .found(focus: group) && looks == 3 && pauses == 2, "A group's row opens the whole payment")
+        let alone = await SettlementAlertRoute.wait(for: single.uuidString.uppercased(), known: { rows }, pause: { true })
+        #expect(alone == .found(focus: single))
+        looks = 0
+        let never = await SettlementAlertRoute.wait(for: UUID().uuidString, known: { looks += 1; return rows }, pause: { true })
+        #expect(never == .gaveUp && looks == 40, "20 s of looks, then the key is forgotten")
+        let gone = await SettlementAlertRoute.wait(for: UUID().uuidString, known: { rows }, pause: { false })
+        #expect(gone == .cancelled, "The screen went: the key stays for the next one")
+    }
+
+    /// What the prompt opens (§9.10): a refused record's payment first (waiting for it to load), then the tapped
+    /// alert's when it's mine to answer, even if asked before, then the first one this session hasn't asked about.
+    @Test func thePromptOpensTheRequestThenTheAlertsPaymentThenTheFirstUnasked() {
+        let list = UUID(), other = UUID(), group = UUID()
+        var waiting = settlement(from: alex, to: me, 100, group: group)
+        waiting.listID = list
+        var older = settlement(from: sam, to: me, 300, at: -60)
+        older.listID = list
+        var mine = settlement(from: me, to: sam, 50)
+        mine.listID = list
+        let live = [waiting, older, mine]
+        let canAnswer: (BillSettlementSnapshot) -> Bool = { BillSettlementSnapshot.userID($0.to) == self.me }
+        let toConfirm = [older, waiting]
+        func choose(request: SettlementPromptRequest? = nil, focus: UUID? = nil, considered: Bool = false,
+                    asked: Set<UUID> = []) -> PaymentPromptChoice {
+            PaymentPromptChoice.choose(request: request, listIDs: [list], focus: focus, focusConsidered: considered, live: live,
+                                       canAnswer: canAnswer, toConfirm: toConfirm, asked: asked)
+        }
+        let request = SettlementPromptRequest(listID: list, settlementID: waiting.id)
+        #expect(choose(request: request, focus: older.id) == .request(waiting, request), "A refused record's payment comes first")
+        let early = SettlementPromptRequest(listID: list, settlementID: UUID())
+        #expect(choose(request: early, focus: older.id) == .waitingForRequest, "…once it has loaded; nothing else meanwhile")
+        let elsewhere = SettlementPromptRequest(listID: other, settlementID: UUID())
+        #expect(choose(request: elsewhere) == .next(older), "Another scope's request isn't this screen's")
+        #expect(choose(focus: group, asked: [group, older.id]) == .focus(waiting), "The alert's payment, by its group, even if asked")
+        #expect(choose(focus: mine.id) == .next(older), "Not mine to answer: the usual prompt")
+        #expect(choose(focus: group, considered: true) == .next(older), "The alert's prompt is considered once")
+        #expect(choose(asked: [older.id]) == .next(waiting) && choose(asked: [older.id, group]) == .none)
+    }
+
     @Test func thePromptAsksOncePerPaymentPerSession() {
         PaymentPromptMemory.reset()
         defer { PaymentPromptMemory.reset() }
@@ -256,6 +308,47 @@ import Testing
         #expect(removed.message == "Payment removed." && store.settlements(listID: list).isEmpty)
         let notMine = PaymentRow(id: recorded[0].id, rows: recorded, role: .others, converted: true, text: "x", payerName: "", confirmerName: "", date: nil)
         #expect(throws: BillStoreError.paymentForbidden) { try actions.cancel(notMine) }
+    }
+
+    /// On a shared list the toast's Undo is offered only to someone who may bring the payment back (D34, T8 review: a
+    /// personal store always may, so the test above can't tell): the owner removes Alex's payment to Sam, no Undo.
+    @Test func theOwnerRemovesSomeoneElsesPaymentWithoutAnUndo() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasBalances = true
+        device.role = "owner"
+        await device.start()
+        let list = UUID()
+        let theirs = device.server.putSettlement(list: list, from: alex, to: sam, amount: 400, status: "confirmed", createdBy: alex,
+                                                 confirmedBy: sam)
+        let toMe = device.server.putSettlement(list: list, from: sam, to: device.me, amount: 100, status: "confirmed", createdBy: sam,
+                                               confirmedBy: device.me)
+        await device.bills.refresh(listIDs: [list])
+        let actions = BalanceActions(store: device.bills, answerer: device.bills)
+        let removed = try actions.remove([try #require(device.bills.settlements(listID: list).first { $0.id == theirs })])
+        #expect(removed.message == "Payment removed." && removed.undo == nil, "The owner undoes it but never brings it back")
+        let mine = try actions.remove([try #require(device.bills.settlements(listID: list).first { $0.id == toMe })])
+        #expect(mine.undo?.map(\.id) == [toMe], "Its recipient can")
+        try actions.restore(try #require(mine.undo))
+        await device.bills.settle()
+        #expect(device.bills.settlements(listID: list).map(\.id) == [toMe] && device.bills.lastError == nil)
+    }
+
+    /// Edit Expense reads back the shares it was saved with, also when they don't divide one unit evenly (T8 review:
+    /// 10 and 7 shares came back "Equally", and saving made them equal).
+    @Test func anEditedExpenseKeepsItsShares() throws {
+        #expect(ExpenseForm.weights(recovering: QuickSplit.parts(weights: [10, 7])) == [10, 7])
+        #expect(ExpenseForm.weights(recovering: QuickSplit.parts(weights: [2, 1, 1])) == [2, 1, 1])
+        #expect(ExpenseForm.weights(recovering: QuickSplit.parts(weights: [99, 98, 1])) == [99, 98, 1])
+        #expect(ExpenseForm.weights(recovering: QuickSplit.parts(weights: [4, 2])) == [2, 1], "The same split, its smallest shares")
+        #expect(ExpenseForm.weights(recovering: [360_360, 360_359]) == nil, "Not an editor's shares")
+        let store = try localStore()
+        let dinner = QuickExpense(name: "Dinner", amountMinor: 1700, currency: "GBP", date: "2026-11-12", payer: .me,
+                                  people: [.me, .guest(name: "Sam")], weights: [10, 7])
+        let saved = try store.createExpense(dinner, listID: nil)
+        let form = ExpenseForm(editing: try #require(store.bill(id: saved.id)), names: BillNames(), others: [], today: "2026-11-12")
+        #expect(form.byShares && form.included.map(\.shares) == [10, 7])
+        #expect(form.expense()?.weights == [10, 7], "Saved again as it was")
     }
 
     // MARK: Add Expense

@@ -1164,6 +1164,37 @@ extension SharedBillsTests {
         #expect(SharedBills.tableNames.contains("bill_recurrences"), "The engine hands its changes over")
     }
 
+    /// Through the engine (T8 review; the Android port's engine dropped them): a `bill_recurrences` change on the
+    /// list's channel reaches the recurring bills, by the echo rule, and its tombstone hides the template.
+    @Test func aTemplateChangeOnTheListsChannelReachesTheRecurringBills() async throws {
+        let device = await balancesDevice()
+        defer { device.remove(); TreeDevice.removeDefaults(scope: device.me) }
+        let (context, list) = try engineList(device)
+        let realtime = RealtimeClient()
+        let engine = SharedListSyncEngine(supabase: device.manager, realtime: realtime, connectsRealtime: false, bills: device.bills)
+        engine.configure(context: context)
+        await engine.settle()
+        engine.subscribe(to: list)
+        await engine.settle()
+        await device.bills.settle()
+        #expect(engine.boundBindings(list.id)?.contains { $0.table == "bill_recurrences" } == true, "Bound on an M8 server")
+        let id = UUID()
+        var row: [String: Any] = ["id": lowered(id), "list_id": lowered(list.id), "created_by": sam, "name": "Rent", "currency": "GBP",
+                                  "amount_minor": 120_000, "repeats": "monthly", "anchor_date": "2026-11-01",
+                                  "shares": [["user_id": device.me, "weight": 1, "parts": 360_360], ["user_id": sam, "weight": 1, "parts": 360_360]],
+                                  "paused": false, "next_index": 1, "next_due": "2026-12-01", "payer_user_id": sam, "payer_guest": NSNull(),
+                                  "deleted_at": NSNull(), "updated_at": device.server.stamp()]
+        let channel = realtime.channel(topic: "realtime:coop:\(lowered(list.id))")
+        channel.onPostgresChange?(RealtimePostgresChange(kind: .insert, table: "bill_recurrences", record: row, oldRecord: [:]))
+        #expect(device.bills.recurrences(listID: list.id).map(\.id) == [id], "Sam's template shows")
+        #expect(device.bills.recurrence(id: id)?.nextDue == "2026-12-01")
+        row["deleted_at"] = "2026-11-12T10:00:00Z"
+        row["updated_at"] = device.server.stamp()
+        channel.onPostgresChange?(RealtimePostgresChange(kind: .update, table: "bill_recurrences", record: row, oldRecord: [:]))
+        #expect(device.bills.recurrences(listID: list.id).isEmpty, "Its tombstone hides it")
+        engine.unsubscribe(from: list.id)
+    }
+
     @Test func aServerWithoutM8KeepsBalancesButHidesItsFeatures() async throws {
         let device = BillDevice()   // M7's server: no 20261107170000
         defer { device.remove() }
@@ -1277,6 +1308,43 @@ extension SharedBillsTests {
         #expect(device.server.writes[1...2].allSatisfy { $0.query == "group_id=eq.\(lowered(group))" })
         #expect(device.server.rows("bill_settlements").allSatisfy { !($0["deleted_at"] is String) && $0["status"] as? String == "pending" })
         #expect(device.bills.outbox.isEmpty && device.bills.lastError == nil)
+
+        // One row too (T8 review: a group's patches can't merge anyway, so the barrier went unchecked): its cancel and
+        // undo merge neither into its unsent insert nor into each other.
+        device.server.offline = true
+        let single = try device.bills.record(one(.me, .member(userID: sam), 990), listID: list)[0]
+        let row = try #require(device.bills.settlements(listID: list).first { $0.id == single })
+        try device.bills.remove(settlements: [row])
+        try device.bills.restore(settlements: [row])
+        #expect(device.bills.outbox.map(\.kind) == [.insert, .patch, .patch] && !device.bills.outbox.contains { $0.byGroup })
+        #expect((device.bills.outbox[0].body as? [String: Any])?["deleted_at"] == nil, "The insert stays as recorded")
+        device.server.offline = false
+        device.server.clearLog()
+        await device.bills.flush()
+        await device.bills.settle()
+        #expect(Array(names(device.server.writes).prefix(3)) == ["POST bill_settlements", "PATCH bill_settlements", "PATCH bill_settlements"])
+        #expect(device.server.writes.count >= 3 && device.server.writes[1...2].allSatisfy { $0.query == "id=eq.\(lowered(single))" })
+        #expect(!(device.server.row("bill_settlements", lowered(single))?["deleted_at"] is String) && device.bills.lastError == nil)
+    }
+
+    /// A declined payment is told to its recorder as well as its payer (§9.3; T8 review: only the payer-recorder was tested).
+    @Test func aDeclinedPaymentIsToldToItsRecorderToo() async throws {
+        let device = await balancesDevice(role: "owner")
+        defer { device.remove() }
+        let list = UUID()
+        let yesterday = device.server.clock.addingTimeInterval(-86_400)
+        // The owner recorded Alex's payment to Sam, and Sam hasn't received it; Alex's own record of another isn't mine.
+        let recorded = device.server.putSettlement(list: list, from: alex, to: sam, amount: 900, status: "pending", createdBy: device.me,
+                                                   declined: yesterday)
+        device.server.putSettlement(list: list, from: alex, to: sam, amount: 300, status: "pending", createdBy: alex, declined: yesterday)
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.declinedByList[list]?.count == 2)
+        #expect(device.bills.declined(listID: list).map(\.id) == [recorded], "Its recorder is told, as its payer would be")
+        let who = BalanceNames(myKey: PartyKey.member(device.me), members: [sam: "Sam", alex: "Alex"])
+        let rows = PaymentRows.rows(live: [], declined: device.bills.declined(listID: list), me: device.me, names: who,
+                                    ledger: BalanceMath.ledger(bills: [], settlements: []), locale: Locale(identifier: "en_GB"))
+        #expect(rows.map(\.role) == [.declined] && rows.first?.canDismiss == true)
+        #expect(rows.first?.text == "Sam hasn't received your £9.00 yet")
     }
 
     @Test func paymentRefusalsAreExplained() async throws {
@@ -1362,18 +1430,32 @@ extension SharedBillsTests {
         // Sign-out: all of it, and the probe's answer.
         await device.bills.refresh(listIDs: [list])
         device.bills.dismissDeclined([UUID()])
+        // The prompt asked about Sam's payment this session (T8 review: the old account's session ends too).
+        PaymentPromptMemory.reset()
+        defer { PaymentPromptMemory.reset() }
+        let asked = try #require(device.bills.toConfirm(listIDs: [list]).first)
+        PaymentPromptMemory.markAsked(asked)
+        #expect(PaymentPromptMemory.next(from: [asked]) == nil)
         device.bills.resetForAccountTransition()
         #expect(device.bills.balancesAvailable == nil && device.bills.recurrencesByList.isEmpty && device.bills.declinedByList.isEmpty)
         #expect(device.bills.dismissedDeclined.isEmpty && device.bills.lastPulled.isEmpty)
-        // The engine forgets co-members' payment links with the account, and a list's when the user leaves it.
+        #expect(PaymentPromptMemory.next(from: [asked])?.id == asked.id, "Asked again in the next account's session")
+        // The engine forgets co-members' payment links with the account, and a list's when the user leaves it; and the
+        // account's exchange-rate back-off (the rates themselves are public and stay).
         let links = PaymentLinksService(supabase: device.manager, balancesAvailable: { true }, now: { device.clock.now })
         server.paymentLinkRows = [["user_id": sam, "monzo": "sam-smith", "paypal": NSNull(), "revolut": NSNull()]]
         let read = await links.links(listID: list)
         #expect(read?[sam]?.monzo == "sam-smith")
+        let clock = device.clock
+        let rates = FxRates(supabase: device.manager, cacheURL: device.directory.appendingPathComponent("fx-rates.json"), now: { clock.now })
+        server.scripted["/functions/v1/fx"] = [(429, ["error": "Too soon", "code": "rate_limited", "retryAfter": 600])]
+        await rates.refreshIfNeeded()
+        #expect(rates.notBefore != nil && !rates.needsRefresh, "Backing off for this account")
         let engine = SharedListSyncEngine(supabase: device.manager, realtime: RealtimeClient(), connectsRealtime: false, bills: device.bills,
-                                          paymentLinks: links)
+                                          paymentLinks: links, fxRates: rates)
         engine.resetForAccountTransition()
         #expect(links.cachedLinks(listID: list) == nil)
+        #expect(rates.notBefore == nil)
     }
 }
 

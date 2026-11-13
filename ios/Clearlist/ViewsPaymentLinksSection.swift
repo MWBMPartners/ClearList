@@ -61,6 +61,7 @@ struct PaymentLinksSection: View {
                 .onSubmit { Task { await commit(provider) } }
                 .disabled(unavailable)
                 .accessibilityLabel(provider.name)
+                .accessibilityHint(errors[provider] ?? "")   // the rule it broke, read with the field (§9.9)
                 .accessibilityIdentifier("payments-\(provider.rawValue)")
             }
             if let error = errors[provider] {

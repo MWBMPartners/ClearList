@@ -133,17 +133,26 @@ struct ExpenseForm: Equatable {
         }
         for other in others where !known.contains(other.key) { people.append(other) }
         let claimed = parts.filter { $0 > 0 }
-        if let unit = claimed.min(), claimed.count > 1 {
-            let divisor = claimed.reduce(unit) { Self.gcd($0, $1) }
-            let weights = claimed.map { $0 / divisor }
-            if Set(weights).count > 1, weights.allSatisfy({ (1...QuickExpense.maxShares).contains($0) }) {
-                byShares = true
-                var next = weights.makeIterator()
-                for index in people.indices where people[index].included { people[index].shares = next.next() ?? 1 }
-            }
+        if let weights = Self.weights(recovering: claimed), Set(weights).count > 1 {
+            byShares = true
+            var next = weights.makeIterator()
+            for index in people.indices where people[index].included { people[index].shares = next.next() ?? 1 }
         }
         if let payerPlace = bill.payer, let payer = person(payerPlace) { self.payer = payer }
     }
 
-    private static func gcd(_ a: Int64, _ b: Int64) -> Int64 { b == 0 ? a : gcd(b, a % b) }
+    /// The smallest shares (1–99 each) whose `QuickSplit.parts` are exactly `parts`, or nil when no editor's shares
+    /// make them. Each share for the smallest part is tried in turn, 1…99, the others in proportion, rounded, and
+    /// kept only when they give back exactly those parts. (T8 review: dividing by the parts' common factor lost shares
+    /// whose sum doesn't divide 720,720, such as 10 and 7, so the expense came back "Equally" and was saved equal.)
+    static func weights(recovering parts: [Int64]) -> [Int64]? {
+        guard parts.count > 1, let smallest = parts.min(), smallest > 0,
+              parts.allSatisfy({ $0 <= Int64(BillMath.partsPerUnit) }) else { return nil }
+        for base in 1...QuickExpense.maxShares {
+            let weights = parts.map { ($0 * base * 2 + smallest) / (smallest * 2) }
+            guard weights.allSatisfy({ (1...QuickExpense.maxShares).contains($0) }) else { continue }
+            if QuickSplit.parts(weights: weights) == parts { return weights }
+        }
+        return nil
+    }
 }

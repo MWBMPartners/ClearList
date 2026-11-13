@@ -62,7 +62,14 @@ struct BalancesView: View {
     @State private var toast: PaymentToast?
     @State private var toastTask: Task<Void, Never>?
     @State private var errorMessage: String?
+    /// The alert's payment was scrolled to.
     @State private var focused = false
+    /// The alert's payment's prompt was considered (apart from the scroll, which can come first).
+    @State private var focusPrompted = false
+
+    /// A sheet or another alert is up: the prompt waits until it closes (an alert can't show over a sheet, and it
+    /// would be marked asked without being seen).
+    private var isBusy: Bool { settle != nil || showExpense || showBills || removing != nil || cancelling != nil || errorMessage != nil }
 
     struct SettleRequest: Identifiable {
         let id = UUID()
@@ -223,6 +230,7 @@ struct BalancesView: View {
         .billRefusals(listID: context.recordListID, billID: nil, enabled: settle == nil && !showExpense) { errorMessage = $0 }
         .onChange(of: pending.map(\.id), initial: true) { considerPrompt(context: context) }
         .onChange(of: sharedStore.confirmRequest) { _, _ in considerPrompt(context: context) }
+        .onChange(of: isBusy) { _, busy in if !busy { considerPrompt(context: context) } }
         .alert(prompt?.text ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { row in
             Button("Confirm") { run { toast(try actions.confirm(row)) } }
                 .accessibilityIdentifier("prompt-confirm")
@@ -392,7 +400,10 @@ struct BalancesView: View {
             .accessibilityLabel(label)
             .accessibilityHint(canSettle ? "Double-tap to settle up." : "")
             .accessibilityAddTraits(canSettle ? .isButton : [])
-            .accessibilityAction(named: canSettle ? "Settle Up" : "") { if canSettle { settle = SettleRequest(row: row) } }
+            // A row I can't record has no action at all (an empty-named one would still be offered, §9.9).
+            .accessibilityActions {
+                if canSettle { Button("Settle Up") { settle = SettleRequest(row: row) } }
+            }
             .accessibilityIdentifier(BalanceText.identifier("balances-transfer", row, names: names, ledger: ledger))
             if canSettle {
                 Button("Settle Up") { settle = SettleRequest(row: row) }
@@ -416,6 +427,15 @@ struct BalancesView: View {
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(rowLabel(row))
+                    // The row's actions by name, as it shows them (§9.9); the buttons stay elements of their own too.
+                    .accessibilityActions {
+                        if row.canConfirm {
+                            Button("Confirm") { run { toast(try actions.confirm(row)) } }
+                            Button(row.declineLabel) { declining = row }
+                        }
+                        if row.canCancel { Button("Cancel Payment") { cancelling = row } }
+                        if row.canDismiss { Button("Dismiss") { sharedStore.dismissDeclined(row.rows.map(\.id)) } }
+                    }
                     .accessibilityIdentifier("balances-pending-\(index)")
                     HStack(spacing: 12) {
                         if row.canConfirm {
@@ -442,7 +462,6 @@ struct BalancesView: View {
                 }
                 .id(row.id)
                 .accessibilityElement(children: .contain)
-                .accessibilityAction(named: row.canConfirm ? "Confirm" : "") { if row.canConfirm { run { toast(try actions.confirm(row)) } } }
             }
         } header: {
             Text("Waiting to Be Confirmed").textCase(nil).accessibilityAddTraits(.isHeader)
@@ -532,7 +551,9 @@ struct BalancesView: View {
         .id(settlement.id)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([text, day].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAction(named: canRemove ? "Remove Payment" : "") { if canRemove { removing = payment } }
+        .accessibilityActions {
+            if canRemove { Button("Remove Payment") { removing = payment } }
+        }
         .accessibilityIdentifier("balances-payment-\(index)")
         .swipeActions {
             if canRemove {
@@ -563,7 +584,8 @@ struct BalancesView: View {
                     Text("Showing what this phone last saw.").accessibilityIdentifier("balances-offline")
                 }
             }
-            .font(.system(size: 13))
+            // 13 pt at the default size, as M7's bill-compliance, and growing with Dynamic Type (§9.9).
+            .font(.app(.footnote))
             .foregroundStyle(theme.textSecondary)
         }
         .listRowBackground(Color.clear)
@@ -574,7 +596,7 @@ struct BalancesView: View {
     /// The recipient's prompt (§9.10): the payment a tapped alert named, the one a refused record pointed at, or
     /// the first payment waiting for this user that the session hasn't asked about.
     private func considerPrompt(context: BalanceContext) {
-        guard isShared, prompt == nil, declining == nil else { return }
+        guard isShared, prompt == nil, declining == nil, !isBusy else { return }
         let live = context.listIDs.flatMap { sharedStore.settlements(listID: $0) }
         let rows = PaymentRows.rows(live: live, declined: [], me: context.me, names: context.names, ledger: context.ledger)
         func open(_ settlement: BillSettlementSnapshot) {
@@ -582,18 +604,20 @@ struct BalancesView: View {
             PaymentPromptMemory.markAsked(settlement)
             prompt = row
         }
-        if let request = sharedStore.confirmRequest, context.listIDs.contains(request.listID) {
-            if let settlement = live.first(where: { $0.id == request.settlementID }) {
-                sharedStore.clearConfirmRequest(request)
-                open(settlement)
-            }
-            return
-        }
-        if let focus, !focused, let settlement = live.first(where: { $0.id == focus || $0.groupID == focus }), sharedStore.canAnswer(settlement) {
+        let choice = PaymentPromptChoice.choose(request: sharedStore.confirmRequest, listIDs: context.listIDs, focus: focus,
+                                                focusConsidered: focusPrompted, live: live, canAnswer: sharedStore.canAnswer,
+                                                toConfirm: sharedStore.toConfirm(listIDs: context.listIDs),
+                                                asked: PaymentPromptMemory.asked)
+        if focus != nil, !focusPrompted, live.contains(where: { $0.id == focus || $0.groupID == focus }) { focusPrompted = true }
+        switch choice {
+        case .request(let settlement, let request):
+            sharedStore.clearConfirmRequest(request)
             open(settlement)
-            return
+        case .focus(let settlement), .next(let settlement):
+            open(settlement)
+        case .waitingForRequest, .none:
+            break
         }
-        if let next = PaymentPromptMemory.next(from: sharedStore.toConfirm(listIDs: context.listIDs)) { open(next) }
     }
 
     private func toast(_ value: PaymentToast) {
@@ -667,20 +691,25 @@ struct BalanceSheets: ViewModifier {
             .task(id: "\(openSettlementID)|\(isShowing)") { await openRequestedPayment() }
     }
 
-    /// Polled for up to 20 s while its list's payments load, then forgotten.
+    /// Polled for up to 20 s while its list's payments load, then forgotten (`SettlementAlertRoute.wait`).
     private func openRequestedPayment() async {
         guard isShowing, !routeListIDs.isEmpty, !openSettlementID.isEmpty else { return }
-        for _ in 0..<40 {
-            let known = routeListIDs.flatMap { SharedBills.shared.settlements(listID: $0) + SharedBills.shared.declined(listID: $0) }
-            if let match = SettlementAlertRoute.match(openSettlementID, in: known) {
-                openSettlementID = ""
-                focus = match.groupID ?? match.id
-                showBalances = true
-                return
-            }
+        let lists = routeListIDs
+        let outcome = await SettlementAlertRoute.wait(for: openSettlementID, known: {
+            lists.flatMap { SharedBills.shared.settlements(listID: $0) + SharedBills.shared.declined(listID: $0) }
+        }, pause: {
             try? await Task.sleep(for: .milliseconds(500))
-            if Task.isCancelled { return }
+            return !Task.isCancelled
+        })
+        switch outcome {
+        case .found(let payment):
+            openSettlementID = ""
+            focus = payment
+            showBalances = true
+        case .gaveUp:
+            openSettlementID = ""
+        case .cancelled:
+            break
         }
-        openSettlementID = ""
     }
 }

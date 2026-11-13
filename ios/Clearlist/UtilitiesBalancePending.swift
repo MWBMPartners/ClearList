@@ -195,6 +195,59 @@ nonisolated enum SettlementAlertRoute {
         guard let id = UUID(uuidString: stored.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
         return settlements.first { $0.id == id } ?? settlements.first { $0.groupID == id }
     }
+
+    /// How waiting for a tapped alert's payment ended.
+    enum Wait: Equatable {
+        /// It loaded: open Balances focused on this payment (its group's id, else its own) and forget the key.
+        case found(focus: UUID)
+        /// It never loaded: forget the key.
+        case gaveUp
+        /// The screen went meanwhile: keep the key for the screen that comes next.
+        case cancelled
+    }
+
+    /// The screen on top's wait for the payment `stored` names (`BalanceSheets`): `known` (its scope's live and declined
+    /// settlements, read afresh each time) is looked at up to `attempts` times, with `pause` between (false once
+    /// cancelled): 40 × 0.5 s, so 20 s while the list's payments load.
+    @MainActor static func wait(for stored: String, attempts: Int = 40, known: () -> [BillSettlementSnapshot],
+                                pause: () async -> Bool) async -> Wait {
+        for _ in 0..<attempts {
+            if let payment = match(stored, in: known()) { return .found(focus: payment.groupID ?? payment.id) }
+            guard await pause() else { return .cancelled }
+        }
+        return .gaveUp
+    }
+}
+
+/// What the recipient's prompt opens on the Balances screen now (§9.10).
+enum PaymentPromptChoice: Equatable {
+    /// The payment a refused record pointed at ("…waiting for you to confirm it"): open it and clear the request.
+    case request(BillSettlementSnapshot, SettlementPromptRequest)
+    /// That payment hasn't loaded yet: nothing now (the pull brings it).
+    case waitingForRequest
+    /// The payment a tapped alert named, which is mine to answer: open it even if it was asked about before.
+    case focus(BillSettlementSnapshot)
+    /// The first payment waiting for me that this session hasn't asked about.
+    case next(BillSettlementSnapshot)
+    case none
+
+    /// In that order. `focus` is the alert's payment (a row's or a group's id) until its prompt has been considered
+    /// (`focusConsidered`); `live` the scope's live settlements; `toConfirm` one row per payment waiting for me
+    /// (`SharedBills.toConfirm`), oldest first; `asked` the payments asked about this session (by group, else id).
+    static func choose(request: SettlementPromptRequest?, listIDs: [UUID], focus: UUID?, focusConsidered: Bool,
+                       live: [BillSettlementSnapshot], canAnswer: (BillSettlementSnapshot) -> Bool,
+                       toConfirm: [BillSettlementSnapshot], asked: Set<UUID>) -> PaymentPromptChoice {
+        if let request, listIDs.contains(request.listID) {
+            guard let settlement = live.first(where: { $0.id == request.settlementID }) else { return .waitingForRequest }
+            return .request(settlement, request)
+        }
+        if let focus, !focusConsidered, let settlement = live.first(where: { $0.id == focus || $0.groupID == focus }),
+           canAnswer(settlement) {
+            return .focus(settlement)
+        }
+        if let next = toConfirm.first(where: { !asked.contains($0.groupID ?? $0.id) }) { return .next(next) }
+        return .none
+    }
 }
 
 /// The payments the recipient's prompt has already asked about this session (§9.10: once per payment).
@@ -202,6 +255,7 @@ nonisolated enum SettlementAlertRoute {
     private(set) static var asked: Set<UUID> = []
 
     /// The first payment of `candidates` (one row per payment, as `toConfirm` gives them) not asked about yet.
+    /// Forgotten with the account (`SharedBills.resetForAccountTransition`).
     static func next(from candidates: [BillSettlementSnapshot]) -> BillSettlementSnapshot? {
         candidates.first { !asked.contains($0.groupID ?? $0.id) }
     }

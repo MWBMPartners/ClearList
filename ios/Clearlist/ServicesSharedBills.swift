@@ -2425,6 +2425,8 @@ final class SharedBills: BillStore {
         balancesAvailable = nil; recurrencesByList = [:]; declinedByList = [:]; confirmRequest = nil
         dismissedDeclined = []; lastPulled = [:]; shown = [:]
         recurringAsks = [:]; recurringUnavailable = false; materializing = []; materializeOwed = []
+        // The prompt's "asked this session" is the old account's session too (T8 review).
+        PaymentPromptMemory.reset()
         try? FileManager.default.removeItem(at: cacheDirectory)
         try? FileManager.default.removeItem(at: outboxURL)
         try? FileManager.default.removeItem(at: dismissedURL)

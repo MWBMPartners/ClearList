@@ -208,29 +208,35 @@ struct SettleUpSheet: View {
         .styledRow()
     }
 
+    /// Pay With (§9.4): only when I'm paying and the payee has links, or to say they have none. Nothing at all
+    /// otherwise (a guest, a personal list, links still loading or not on this server): no empty "Pay With" header.
     @ViewBuilder
     private var paySection: some View {
         if !balancesUnavailable, names.isMe(payerKey), let target = payAmount {
             let payeeID = PartyKey.userID(payeeKey)
             let handles = payeeID.flatMap { links?[$0] }
-            let service = PaymentLinksService.shared
-            Section {
-                if let handles, !handles.isEmpty {
+            if let handles, !handles.isEmpty {
+                Section {
                     ForEach(handles.providers.filter { $0.isOffered(currency: target.currency) }, id: \.self) { provider in
                         payButton(provider, handles: handles, amount: target)
                     }
                     Button { copy(target) } label: { Label("Copy Amount", systemImage: "doc.on.doc") }
                         .accessibilityIdentifier("settle-copy-amount")
                     if let copied { Text("Copied \(copied)").font(.app(.footnote)).foregroundStyle(Theme.current.textSecondary) }
-                } else if payeeID != nil, links != nil, service.isAvailable != false {
+                } header: {
+                    Text("Pay With").textCase(nil)
+                }
+                .styledRow()
+            } else if payeeID != nil, links != nil, PaymentLinksService.shared.isAvailable != false {
+                Section {
                     Text("\(names.name(payeeKey, in: ledger)) hasn't added a payment link.")
                         .foregroundStyle(Theme.current.textSecondary)
                         .accessibilityIdentifier("settle-no-links")
+                } header: {
+                    Text("Pay With").textCase(nil)
                 }
-            } header: {
-                Text("Pay With").textCase(nil)
+                .styledRow()
             }
-            .styledRow()
         }
     }
 
@@ -291,7 +297,7 @@ struct SettleUpSheet: View {
                 Text("ClearList doesn't handle payments. Links open the provider's own app or website.")
                     .accessibilityIdentifier("settle-disclaimer")
             }
-            .font(.system(size: 13))
+            .font(.app(.footnote))
             .foregroundStyle(Theme.current.textSecondary)
         }
         .listRowBackground(Color.clear)
