@@ -11,13 +11,17 @@ DirectorySlash Off
   # Keep the invite query string. Internal rewrite, no extra redirect.
   RewriteRule ^join/?$ invite.html [L,QSA]
   RewriteRule ^get/?$ open-app.html [L,QSA]
-  # The trip token is in the URL fragment, which never reaches the server.
-  RewriteRule ^trip/?$ trip.html [L]
 
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
   RewriteRule ^ index.html [L]
+</IfModule>
+
+# Apache may not know .mjs; a module script served as octet-stream is refused,
+# and invite.html and open-app.html load /site.mjs as a module.
+<IfModule mod_mime.c>
+  AddType text/javascript .mjs
 </IfModule>
 
 <IfModule mod_headers.c>
@@ -30,17 +34,4 @@ DirectorySlash Off
   Header always set Referrer-Policy "no-referrer"
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "DENY"
-</IfModule>
-
-# Apache may not know .mjs; a module script served as octet-stream is refused.
-<IfModule mod_mime.c>
-  AddType text/javascript .mjs
-</IfModule>
-
-<IfModule mod_headers.c>
-  <Files "trip.html">
-    Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://awflqeelefizohkgcopn.supabase.co; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
-    Header always set X-Robots-Tag "noindex, nofollow"
-    Header always set Cache-Control "no-cache"
-  </Files>
 </IfModule>
