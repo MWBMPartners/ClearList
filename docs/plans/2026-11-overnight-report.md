@@ -316,7 +316,13 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
     - iOS: logic `8e9e645d`, sync `06303d1b`, screens `a7b73c0a`;
     - Android: logic `5f2f1470` and `d97ab77a`, sync `5db3229d`, screens `567fac41`;
     - review fixes `08d47e24` and `1bec2b7e`: four untested iOS rules, and a double tap that sent a vote twice on both platforms.
-    - Docs are being written, then the merge, gate and push.
+    - Docs: `fe3dcef3`. The privacy-policy votes paragraph in `Legal.tsx` is a DRAFT for the owner, and Play Data Safety marks votes "Shared: No"; both need the owner's check.
+    - **Merged (`3aea8779`), gated and pushed:**
+      - Android `./gradlew check` passed.
+      - iOS `check.sh`: 999 unit tests and 46 UI tests passed, and the Release and Watch builds built.
+      - `deno check`: OK.
+      - Backend: 313 of 313 passed.
+      - Website: 13 tests passed, and the build succeeded.
   - **M9b, bookings, calendar export, zones and offline (local/m9b):**
     - backend `3eb10f35` and `1080062b`;
     - pure logic: iOS `65482a33` and `fec9970a`, Android `63b13816`;
