@@ -248,10 +248,13 @@ public fun SettingsSheet(
     val prompt = LocalNotificationPrompt.current
     val alerts = ClearlistNotifications.SHARED_LISTS
     var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)) }
+    // Leave Reminders' footnote: notifications refused for Clearlist, or the Leave reminders channel turned off (iOS `.denied`).
+    var leaveRefused by remember { mutableStateOf(leaveRemindersRefused(context, prompt?.hasAsked ?: true)) }
     val readAccess = {
         val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)
         if (now == NotificationAccess.ALLOWED && access != NotificationAccess.ALLOWED) viewModel.notificationsAllowed()
         access = now
+        leaveRefused = leaveRemindersRefused(context, prompt?.hasAsked ?: true)
     }
     // Calendar access (iOS `hasCalendarAccess`), read again as Settings comes back and once the prompt is answered.
     var calendarAccess by remember { mutableStateOf(AndroidCalendarEvents.hasAccess(context)) }
@@ -335,7 +338,15 @@ public fun SettingsSheet(
                 },
             )
         }
-    SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access, calendarAccess = calendarAccess)
+    SettingsSheet(
+        state,
+        actions,
+        appVersion(),
+        onDismiss,
+        notificationAccess = access,
+        calendarAccess = calendarAccess,
+        leaveRemindersRefused = leaveRefused,
+    )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
     // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
@@ -361,6 +372,7 @@ internal fun SettingsSheet(
     initialLicense: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
     calendarAccess: Boolean = false,
+    leaveRemindersRefused: Boolean = false,
     initialConfirmingDelete: Boolean = false,
     initialDeletingAccount: Boolean = false,
     initialConfirmingBackup: Boolean = false,
@@ -410,6 +422,7 @@ internal fun SettingsSheet(
                         notificationAccess,
                         scroll,
                         calendarAccess = calendarAccess,
+                        leaveRemindersRefused = leaveRemindersRefused,
                         onDone = close,
                         onCurrency = {
                             query = ""
@@ -565,6 +578,7 @@ private fun SettingsContent(
     notificationAccess: NotificationAccess,
     scroll: ScrollState,
     calendarAccess: Boolean,
+    leaveRemindersRefused: Boolean,
     onDone: () -> Unit,
     onCurrency: () -> Unit,
     onSignOut: () -> Unit,
@@ -604,12 +618,19 @@ private fun SettingsContent(
                     onBackUpUnassigned,
                     onAiShortcuts,
                     calendarAccess,
+                    leaveRemindersRefused,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))
         }
     }
 }
+
+/** Notifications are refused for Leave Reminders (the app's, or its channel's): the footnote under the toggle (iOS `.denied`). */
+private fun leaveRemindersRefused(
+    context: Context,
+    hasAsked: Boolean,
+): Boolean = ClearlistNotifications.access(context, hasAsked, ClearlistNotifications.TRIP_LEAVE) == NotificationAccess.REFUSED
 
 /** About ▸ Version: the app's version and build (iOS `CFBundleShortVersionString (CFBundleVersion)`), "—" when unknown. */
 @Composable

@@ -113,6 +113,18 @@ public interface ClearListDao {
         scope: String,
     ): Flow<List<ClearListEntity>>
 
+    /**
+     * What Now and next reads (M9a §2.2): the live trips [scope] sees (roots with `layout = 'itinerary'`, not archived, not templates)
+     * and every list whose `rootListId` is one of them (a stop is archived by convention, so it isn't filtered by that).
+     */
+    @Query(
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND ((layout = 'itinerary' AND parentListId IS NULL AND isArchived = 0 " +
+            "AND isTemplate = 0) OR rootListId IN (SELECT roots.id FROM lists AS roots WHERE roots.layout = 'itinerary' " +
+            "AND roots.parentListId IS NULL AND roots.isArchived = 0 AND roots.isTemplate = 0 " +
+            "AND (roots.isSharedRemotely = 0 OR (:scope != 'guest' AND roots.accountScope = :scope))))",
+    )
+    public fun observeTripLists(scope: String): Flow<List<ClearListEntity>>
+
     /** [scope]'s shared copies; none for a guest. */
     @Query("SELECT * FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope AND :scope != 'guest'")
     public suspend fun sharedLists(scope: String): List<ClearListEntity>

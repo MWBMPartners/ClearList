@@ -110,7 +110,12 @@ class TravelSourcesTest {
         }
         val sentence = "The travel time between two plans with places is for the default travel mode unless you change it for that gap."
         assertTrue(sentence in settings)
-        assertTrue(settingsStrings.getValue("settings_lists_footer").endsWith("\\n\\n$sentence"))
+        // The footer's third paragraph; M9a's Leave Reminders paragraph follows it.
+        assertTrue(
+            settingsStrings
+                .getValue("settings_lists_footer")
+                .contains("\\n\\n$sentence\\n\\nDuring a trip, Leave Reminders"),
+        )
         assertTrue(
             "\"settings-travel-mode\"" in File("../settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/Controls.kt").readText(),
         )

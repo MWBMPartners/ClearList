@@ -112,6 +112,7 @@ private fun DayPage(
     val byId = plans.associateBy { it.id.toString() }
     val railWidth = with(LocalDensity.current) { RAIL_SP.sp.toDp() }
     val now = LocalTripNow.current()
+    val leavePrompt = LocalLeavePrompt.current
     LazyColumn(
         Modifier.fillMaxSize().testTag("day-page-$day"),
         contentPadding =
@@ -119,6 +120,10 @@ private fun DayPage(
                 .PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         if (TripTime.localDate(now, zone) == day) {
+            // "Know when to leave": the first row, above Now and next, on the page on screen only (iOS `isCurrent`).
+            if (active) {
+                item(key = "leave-prompt") { leavePrompt(LeavePromptRule.hasUpcomingTimedPlan(plans, now)) }
+            }
             item(key = "now-next") { NowNextBanner(plans.map(TripPlanEdits::timedPlan), zone) }
         }
         if (plans.isEmpty()) {

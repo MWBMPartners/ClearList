@@ -145,6 +145,10 @@ internal fun TripScreen(
     requestedBills: Flow<RequestedBill> = emptyFlow(),
     /** A capture's: More is open as the screen draws. */
     initialMenuOpen: Boolean = false,
+    /** The day a link or a "Leave in 10 min" tap named, once its stop is known to be in this trip ([TripViewModel.openTripDay]). */
+    openTripDay: Pair<UUID, String>? = null,
+    /** [openTripDay] was pushed. */
+    onOpenTripDayTaken: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(initialRoutes.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }) }
     val routes = saved.split(ROUTE_SEPARATOR).mapNotNull(TripRoute::decode).ifEmpty { listOf(TripRoute.Node(state.rootId)) }
@@ -175,6 +179,14 @@ internal fun TripScreen(
         }
     }
     LaunchedEffect(requestedBills) { requestedBills.collect { takeRequest(it) } }
+    // A Now and next tap's day (iOS `TripDayLinkOpener`'s `navigationDestination(item:)`): pushed once, on top of wherever the trip is.
+    val takeDay by rememberUpdatedState { asked: Pair<UUID, String> ->
+        if ((routes.last() as? TripRoute.Day)?.let { it.stop == asked.first && it.day == asked.second } != true) {
+            push(TripRoute.Day(asked.first, asked.second))
+        }
+        onOpenTripDayTaken()
+    }
+    LaunchedEffect(openTripDay, state.loaded) { if (state.loaded) openTripDay?.let { takeDay(it) } }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }

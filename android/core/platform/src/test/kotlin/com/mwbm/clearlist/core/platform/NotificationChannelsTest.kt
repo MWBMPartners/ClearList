@@ -40,7 +40,16 @@ class NotificationChannelsTest {
     fun `each kind of iOS notification has its channel, named as the inventory names them, saying what it's for`() {
         val channels = channels()
         assertEquals(
-            listOf("reminders", "due_items", "store_arrival", "shared_lists", "shopping", "event_countdown").toSet(),
+            listOf(
+                "reminders",
+                "due_items",
+                "store_arrival",
+                "shared_lists",
+                "shopping",
+                "event_countdown",
+                "trip_now_next",
+                "trip_leave",
+            ).toSet(),
             channels.keys,
         )
         assertEquals(
@@ -51,6 +60,8 @@ class NotificationChannelsTest {
                 "shared_lists" to "Shared lists",
                 "shopping" to "Shopping progress",
                 "event_countdown" to "Event countdown",
+                "trip_now_next" to "Now and next",
+                "trip_leave" to "Leave reminders",
             ),
             channels.mapValues { it.value.name.toString() },
         )
@@ -62,6 +73,8 @@ class NotificationChannelsTest {
                 "shared_lists" to "When someone on a list you share gives you items, collects items, is at the shop or leaves notes.",
                 "shopping" to "Your progress while you're shopping, and a receipt while it's being scanned.",
                 "event_countdown" to "A countdown on the lock screen in the last hour before a list's event.",
+                "trip_now_next" to "Your trip's next plan and when to leave, while a trip is on.",
+                "trip_leave" to "A reminder 10 minutes before you need to set off for your next plan.",
             ),
             channels.mapValues { it.value.description },
         )
@@ -70,7 +83,7 @@ class NotificationChannelsTest {
     @Test
     fun `alerts drop down with a sound, and the shopping notification stays quiet and off the app's icon`() {
         val channels = channels()
-        for (id in listOf("reminders", "due_items", "store_arrival", "shared_lists")) {
+        for (id in listOf("reminders", "due_items", "store_arrival", "shared_lists", "trip_leave")) {
             val channel = channels.getValue(id)
             assertEquals(id, NotificationManager.IMPORTANCE_HIGH, channel.importance)
             assertEquals(id, Settings.System.DEFAULT_NOTIFICATION_URI, channel.sound)

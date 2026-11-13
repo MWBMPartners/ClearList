@@ -54,6 +54,10 @@ tasks.withType<Test>().configureEach {
                     "ViewsTravelGap.swift",
                     "UtilitiesTravel.swift",
                     "ViewsSettingsView.swift",
+                    // Now and next (M9a): the "Know when to leave" card, the leave reminders' words and the day link's key.
+                    "ViewsLeavePromptCard.swift",
+                    "ServicesNowNext.swift",
+                    "UtilitiesNowNext.swift",
                     // The trips' bill rules and the move-out refusal's words (seams review S1, S3).
                     "UtilitiesTripBills.swift",
                     "ServicesSharedListSyncEngine.swift",

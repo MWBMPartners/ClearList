@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.trip
 
 import androidx.compose.runtime.Immutable
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelEtaStore
@@ -8,6 +9,7 @@ import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.TimedPlan
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
@@ -53,6 +55,36 @@ public sealed interface TripRoute {
             } catch (_: IllegalArgumentException) {
                 null
             }
+    }
+}
+
+/**
+ * Opens the day a link or a "Leave in 10 min" reminder named (iOS `TripDayLinkOpener`, ViewsTripRootView.swift:58-116; holiday plan M9a
+ * §2.8): `clearlist.openTripDay` = `<stop>|<day>`. When the stop is in this trip its Day screen is pushed once and the key cleared; a key
+ * that isn't valid is cleared; and one naming another trip's stop is left for that trip.
+ */
+internal object TripDayLinkOpener {
+    sealed interface Resolution {
+        data class Open(
+            val stop: UUID,
+            val day: String,
+        ) : Resolution
+
+        /** Not a valid key. */
+        data object Clear : Resolution
+
+        /** Another trip's stop (or nothing stored): left for its own screen. */
+        data object Keep : Resolution
+    }
+
+    fun resolve(
+        stored: String,
+        stops: Set<UUID>,
+    ): Resolution {
+        if (stored.isEmpty()) return Resolution.Keep
+        val target = TripDayLink.parseStored(stored)
+        val stop = target?.let { Ids.parse(it.stopId) } ?: return Resolution.Clear
+        return if (stop in stops) Resolution.Open(stop, target.day) else Resolution.Keep
     }
 }
 

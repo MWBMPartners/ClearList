@@ -175,6 +175,10 @@
         <receiver
             android:name=".startup.EventCountdownReceiver"
             android:exported="false" />
+        <!-- Now and next (M9a): the ongoing notification's alarms and a "Leave in 10 min" reminder going off (only this app's alarms reach it). -->
+        <receiver
+            android:name=".startup.NowNextReceiver"
+            android:exported="false" />
         <!--
             Store arrival (M12i): Play services' geofence entries (its PendingIntent names this receiver), and setting the
             geofences again after a reboot or an update, as Android drops them on a reboot.

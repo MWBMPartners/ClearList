@@ -78,6 +78,7 @@ internal fun settingsSections(
     onBackUpUnassigned: () -> Unit = {},
     onAiShortcuts: () -> Unit = {},
     calendarAccess: Boolean = false,
+    leaveRemindersRefused: Boolean = false,
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
@@ -89,7 +90,7 @@ internal fun settingsSections(
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
         travelSection(state, actions, calendarAccess),
-        listsSection(state, actions),
+        listsSection(state, actions, leaveRemindersRefused),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
     )
@@ -456,6 +457,7 @@ private fun travelSection(
 private fun listsSection(
     state: SettingsState,
     actions: SettingsActions,
+    leaveRemindersRefused: Boolean,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_lists),
@@ -475,7 +477,33 @@ private fun listsSection(
             },
             // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode" (ViewsSettingsView.swift:771-775).
             { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
-        ),
+            // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders" (ViewsSettingsView.swift:781-782).
+            { position ->
+                FormToggleRow(
+                    position,
+                    stringResource(R.string.settings_leave_reminders),
+                    state.isOn(AppSetting.LEAVE_REMINDERS),
+                    { actions.setSwitch(AppSetting.LEAVE_REMINDERS, it) },
+                    modifier = Modifier.testTag("settings-leave-reminders"),
+                )
+            },
+        ) +
+            // iOS shows the footnote under the toggle only while it is on and notifications are refused (:783-788).
+            if (state.isOn(AppSetting.LEAVE_REMINDERS) && leaveRemindersRefused) {
+                listOf<@Composable (RowPosition) -> Unit>(
+                    { position ->
+                        FormRow(position) {
+                            BasicText(
+                                stringResource(R.string.settings_leave_reminders_off),
+                                Modifier.testTag("settings-leave-reminders-off"),
+                                style = footnote(formSecondaryText()),
+                            )
+                        }
+                    },
+                )
+            } else {
+                emptyList()
+            },
         footer = stringResource(R.string.settings_lists_footer),
     )
 

@@ -396,7 +396,8 @@ public object NowNextText {
         }
     }
 
-    internal fun zoneOf(plan: NowNextPlan): ZoneId = runCatching { ZoneId.of(plan.zoneId) }.getOrElse { ZoneId.systemDefault() }
+    /** The plan's stop zone, else the device's (the widget and the notices read times in it). */
+    public fun zoneOf(plan: NowNextPlan): ZoneId = runCatching { ZoneId.of(plan.zoneId) }.getOrElse { ZoneId.systemDefault() }
 }
 
 // MARK: - The widget

@@ -464,6 +464,73 @@ class TripViewModelRoomTest {
         }
 
     /**
+     * M9a §2.8: a link or a "Leave in 10 min" tap stores `clearlist.openTripDay` before the list opens. When its stop is in this trip the
+     * screen is offered the day once and the key is cleared when it takes it; a key that isn't valid is cleared at once; and one naming
+     * another trip's stop is left for that trip (iOS `TripDayLinkOpener.resolve`).
+     */
+    @Test
+    fun `a day link naming one of this trips stops is offered once and then cleared`() =
+        runTest {
+            val settings = InMemoryAppSettings()
+            trip(settings) {
+                settle()
+                assertNull(vm.openTripDay.value)
+                val day = TripGallery.day(1)
+                settings.set(AppSetting.OPEN_TRIP_DAY, "${london.id.toString().lowercase()}|$day")
+                settle()
+                assertEquals(london.id to day, vm.openTripDay.value)
+                assertEquals("Not cleared until the screen takes it", "${london.id}|$day", settings[AppSetting.OPEN_TRIP_DAY])
+                // The root is a node of the trip too.
+                vm.consumeOpenTripDay()
+                settle()
+                assertNull(vm.openTripDay.value)
+                assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
+                settings.set(AppSetting.OPEN_TRIP_DAY, "${paris.id}|${TripGallery.day(3)}")
+                settle()
+                assertEquals(paris.id to TripGallery.day(3), vm.openTripDay.value)
+            }
+        }
+
+    @Test
+    fun `a day key naming another trips stop is kept and only an invalid key is cleared`() =
+        runTest {
+            val settings = InMemoryAppSettings()
+            trip(settings) {
+                settle()
+                val elsewhere = "${UUID.randomUUID()}|${TripGallery.day(0)}"
+                settings.set(AppSetting.OPEN_TRIP_DAY, elsewhere)
+                settle()
+                assertNull(vm.openTripDay.value)
+                assertEquals("Left for that trip", elsewhere, settings[AppSetting.OPEN_TRIP_DAY])
+                settings.set(AppSetting.OPEN_TRIP_DAY, "garbage")
+                settle()
+                assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
+                settings.set(AppSetting.OPEN_TRIP_DAY, "${london.id}|2026-13-45")
+                settle()
+                assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
+                assertNull(vm.openTripDay.value)
+            }
+        }
+
+    @Test
+    fun `the open day resolution follows the iOS rules`() {
+        val mine = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        val key = "${mine.toString().lowercase()}|2026-06-02"
+        assertEquals(TripDayLinkOpener.Resolution.Open(mine, "2026-06-02"), TripDayLinkOpener.resolve(key, setOf(mine)))
+        assertEquals(TripDayLinkOpener.Resolution.Keep, TripDayLinkOpener.resolve(key, setOf(other)))
+        assertEquals(TripDayLinkOpener.Resolution.Keep, TripDayLinkOpener.resolve(key, emptySet()))
+        assertEquals(TripDayLinkOpener.Resolution.Keep, TripDayLinkOpener.resolve("", setOf(mine)))
+        assertEquals(TripDayLinkOpener.Resolution.Clear, TripDayLinkOpener.resolve("garbage", setOf(mine)))
+        assertEquals(TripDayLinkOpener.Resolution.Clear, TripDayLinkOpener.resolve("$mine|2026-13-45", setOf(mine)))
+        // An upper-case id, as a link may spell it, still names the stop.
+        assertEquals(
+            TripDayLinkOpener.Resolution.Open(mine, "2026-06-02"),
+            TripDayLinkOpener.resolve("${mine.toString().uppercase()}|2026-06-02", setOf(mine)),
+        )
+    }
+
+    /**
      * Seams review S2: any member, a viewer too, mutes a trip's alerts from its screens, always on the tree's root (the server
      * reads a trip's mutes there only), and the root's members say so; a failure says so too. A viewer is offered no Scan Bill.
      */

@@ -48,14 +48,9 @@ class IosSettingsSourcesTest {
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
             // id and the notification tag (LeaveNotices.PREFIX).
             LeaveNotices.PREFIX to "LeaveNotices.PREFIX (alarm id, notification tag)",
-            // ServicesNowNext.swift (M9a T2b; Android's NowNextNotices keeps the same ledgers in prefs, with the same keys).
-            "clearlist.trip.leaveScheduled" to "NowNextNotices scheduled ledger (T6)",
-            "clearlist.trip.leaveFired" to "NowNextNotices fired ledger (T6)",
-            // M9a T2b settings: T6 makes these AppSettings (LEAVE_REMINDERS, LEAVE_PROMPT_DISMISSED, OPEN_TRIP_DAY) and deletes
-            // these three lines.
-            "clearlist.trip.leaveReminders" to "becomes AppSetting.LEAVE_REMINDERS (T6)",
-            "clearlist.trip.leavePromptDismissed" to "becomes AppSetting.LEAVE_PROMPT_DISMISSED (T6)",
-            "clearlist.openTripDay" to "becomes AppSetting.OPEN_TRIP_DAY (T6)",
+            // ServicesNowNext.swift (M9a T2b): Android's NowNextNotices keeps the same two ledgers in prefs, with the same keys and JSON.
+            NowNextNotices.SCHEDULED_KEY to "NowNextNotices scheduled ledger (iOS leaveScheduled)",
+            NowNextNotices.FIRED_KEY to "NowNextNotices fired ledger (iOS leaveFired)",
             // Notification request identifiers, not stored values.
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
@@ -211,6 +206,23 @@ class IosSettingsSourcesTest {
         assertEquals("walk", AppSetting.DEFAULT_TRAVEL_MODE.default.raw)
         assertEquals(TravelMode.DRIVE, AppSetting.DEFAULT_TRAVEL_MODE.decode("drive"))
         assertEquals(TravelMode.WALK, AppSetting.DEFAULT_TRAVEL_MODE.decode("hover"))
+        // Leave Reminders (M9a, ServicesNowNext.swift:25-31): the keys, on by default; the card's dismissal and the day a tap opens are
+        // not backed up. The settings names its key through `LeaveReminders.key`, so the declaration check above doesn't count it.
+        swift("ServicesNowNext.swift", "static let key = \"clearlist.trip.leaveReminders\"")
+        swift("ServicesNowNext.swift", "static let dismissedKey = \"clearlist.trip.leavePromptDismissed\"")
+        swift("ServicesNowNext.swift", "static let scheduledKey = \"clearlist.trip.leaveScheduled\"")
+        swift("ServicesNowNext.swift", "static let firedKey = \"clearlist.trip.leaveFired\"")
+        swift("ServicesNowNext.swift", "static let openTripDayKey = \"clearlist.openTripDay\"")
+        swift("ServicesNowNext.swift", "defaults.object(forKey: key) as? Bool ?? true")
+        swift("ViewsSettingsView.swift", "@AppStorage(LeaveReminders.key) private var leaveReminders = true")
+        swift("ViewsLeavePromptCard.swift", "@AppStorage(LeaveReminders.dismissedKey) private var dismissed = false")
+        assertEquals(true, AppSetting.LEAVE_REMINDERS.default)
+        assertEquals(false, AppSetting.LEAVE_PROMPT_DISMISSED.default)
+        assertEquals("", AppSetting.OPEN_TRIP_DAY.default)
+        assertEquals(
+            listOf(true, false, false),
+            listOf(AppSetting.LEAVE_REMINDERS, AppSetting.LEAVE_PROMPT_DISMISSED, AppSetting.OPEN_TRIP_DAY).map { it.backedUp },
+        )
     }
 
     /** A Swift default literal as the setting would store it. */

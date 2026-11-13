@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
+import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import java.util.UUID
 
 /**
@@ -42,6 +43,15 @@ public object ClearlistNotifications {
     /** The final hour before a list's event: "Starts soon · {name}" counting down (iOS's Live Activity, [AndroidEventCountdown]). */
     public const val EVENT_COUNTDOWN: String = "event_countdown"
 
+    /**
+     * A trip's next plan in the hour before you must leave: "Next · Tower of London · 11:00" counting down (Android's stand-in for the
+     * Live Activity, M9a §2.4; [AndroidNowNext]).
+     */
+    public const val TRIP_NOW_NEXT: String = "trip_now_next"
+
+    /** "Leave in 10 min for Tower of London" (M9a §2.6; iOS's local notification, [AndroidNowNext]). */
+    public const val TRIP_LEAVE: String = "trip_leave"
+
     /** "You're at {store}" on entering a saved store's geofence (iOS `LocationService`, M12i). */
     public const val STORE_ARRIVAL: String = "store_arrival"
 
@@ -50,6 +60,10 @@ public object ClearlistNotifications {
     private const val SHARED_LIST_NOTIFICATION: Int = 2
     private const val LIST_REMINDER_NOTIFICATION: Int = 3
     private const val STORE_ARRIVAL_NOTIFICATION: Int = 4
+
+    /** The ongoing Now and next notification is id 6 (M3's event countdown is 5), tag "now-next"; a leave reminder is 7, tag its plan's id. */
+    internal const val TRIP_NOW_NEXT_NOTIFICATION: Int = 6
+    internal const val TRIP_LEAVE_NOTIFICATION: Int = 7
 
     /** What each channel is for, under its name in Android's settings. */
     private val DESCRIPTIONS: Map<String, Int> =
@@ -60,6 +74,8 @@ public object ClearlistNotifications {
             STORE_ARRIVAL to R.string.channel_store_arrival_description,
             SHOPPING to R.string.channel_shopping_description,
             EVENT_COUNTDOWN to R.string.channel_event_countdown_description,
+            TRIP_NOW_NEXT to R.string.channel_trip_now_next_description,
+            TRIP_LEAVE to R.string.channel_trip_leave_description,
         )
 
     /**
@@ -92,6 +108,17 @@ public object ClearlistNotifications {
                     enableVibration(false)
                     setShowBadge(false)
                 },
+                // Now and next's ongoing notification is quiet like the event countdown; a leave reminder drops down like a due item.
+                NotificationChannel(
+                    TRIP_NOW_NEXT,
+                    context.getString(R.string.channel_trip_now_next),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
+                NotificationChannel(TRIP_LEAVE, context.getString(R.string.channel_trip_leave), NotificationManager.IMPORTANCE_HIGH),
             ).onEach { channel -> channel.description = context.getString(DESCRIPTIONS.getValue(channel.id)) },
         )
     }
@@ -269,8 +296,30 @@ public object ClearlistNotifications {
         context: Context,
         listId: UUID,
         billId: UUID? = null,
+    ): Intent = openLinkIntent(context, SharedListPush.link(listId, billId))
+
+    /**
+     * The tap on a Now and next notification (M9a §2.8): the trip's list with the day it names,
+     * `clearlist://list?id=<root>&stop=<stop>&day=<day>` ([TripDayLink.url]), which opens that day.
+     */
+    internal fun openTripDayPending(
+        context: Context,
+        rootId: String,
+        stopId: String,
+        day: String,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            openLinkIntent(context, TripDayLink.url(rootId, stopId, day)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun openLinkIntent(
+        context: Context,
+        link: String,
     ): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(SharedListPush.link(listId, billId)))
+        Intent(Intent.ACTION_VIEW, Uri.parse(link))
             .setPackage(context.packageName)
             .apply { AppEntry.launchIntent(context)?.component?.let(::setComponent) }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

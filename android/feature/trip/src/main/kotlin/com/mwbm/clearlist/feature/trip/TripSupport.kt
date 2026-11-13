@@ -53,6 +53,13 @@ internal fun appNumber(
     weight: FontWeight = FontWeight.Normal,
 ): TextStyle = AppFont.appNumber(size, weight).copy(color = color)
 
+/**
+ * The "Know when to leave" card's place on today's Day page (iOS `DayPage`, ViewsTripDayView.swift:154-160), given whether a timed plan is
+ * still to come. [TripRoot] puts the real card ([LeavePromptHost]) here; tests and screenshots supply their own, and nothing is shown
+ * otherwise.
+ */
+internal val LocalLeavePrompt = compositionLocalOf<@Composable (hasUpcomingTimedPlan: Boolean) -> Unit> { {} }
+
 /** The moment the screens read as now, replaceable so a screenshot or test shows a fixed time. */
 internal val LocalTripNow = compositionLocalOf<() -> Instant> { { Instant.now() } }
 

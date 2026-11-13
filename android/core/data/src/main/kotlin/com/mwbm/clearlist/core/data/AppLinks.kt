@@ -154,6 +154,8 @@ public class AppLinkRouter(
             // stored first, for the list's screen (ClearlistApp.swift:47-51).
             is DeepLink.OpenList -> {
                 route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
+                // A Now and next tap also names the trip day, which the trip's screen opens once (ContentView.swift, M9a §2.8).
+                route.tripDay?.let { settings.set(AppSetting.OPEN_TRIP_DAY, it) }
                 settings.set(AppSetting.OPEN_LIST_ID, route.listId)
             }
             is DeepLink.AddItems -> imports.addItems(route)

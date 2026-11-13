@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ListRows
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.TripTreeRows
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.ListItemEntity
 import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
@@ -66,6 +67,18 @@ public class RoomListStore(
         scope: String,
     ): Flow<Map<UUID, List<ListItem>>> =
         itemDao.observeTreeItems(rootId, scope).map { rows -> rows.groupBy({ it.listId }, { it.toDomain() }) }
+
+    override fun tripTrees(scope: String): Flow<List<TripTreeRows>> =
+        combine(listDao.observeTripLists(scope), itemDao.observeVisibleItems(scope)) { rows, itemRows ->
+            val lists = rows.map { it.toDomain() }
+            val keys = lists.mapTo(HashSet()) { it.key }
+            // Only the trips' plans are converted (this re-runs on every list or item write).
+            val items = itemRows.filter { it.listKey in keys }.groupBy({ it.listId }, { it.toDomain() })
+            lists.filter { it.rootListId == null }.map { root ->
+                val own = lists.filter { it.id == root.id || it.rootListId == root.id }
+                TripTreeRows(own, own.associate { it.id to items[it.id].orEmpty() })
+            }
+        }
 
     override fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
         combine(listDao.observeHomeLists(scope), itemDao.observeOpenDueItems(scope)) { lists, rows ->

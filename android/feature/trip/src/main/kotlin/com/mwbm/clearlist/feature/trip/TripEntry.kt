@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.trip
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -106,35 +107,40 @@ public fun TripRoot(
     val bills by model.bills.collectAsStateWithLifecycle()
     val alertsMuted by model.alertsMuted.collectAsStateWithLifecycle()
     val muteResult by model.muteResult.collectAsStateWithLifecycle()
-    TripScreen(
-        state,
-        actions,
-        onBack,
-        modifier,
-        billsUi = TripBillsUi(bills, alertsMuted, muteResult),
-        billSlots = TripBillSlots(billScanner, billsSheet, billSheet),
-        requestedBills = model.requestedBill,
-        itemDetail = { listId, itemId, readOnly, onDismiss ->
-            ItemDetailSheet(
-                itemDetailViewModel(listId, itemId),
-                onDismiss,
-                forceReadOnly = readOnly,
-                planPlacePicker = { query, onPicked, onBackFromPicker ->
-                    PlaceSearchPage(
-                        state.placeSearch,
-                        initialQuery = query,
-                        onQuery = actions.placeQuery,
-                        onResolve = actions.resolvePlace,
-                        onPicked = onPicked,
-                        onBack = onBackFromPicker,
-                        backLabel = stringResource(R.string.trip_cancel),
-                    )
-                },
-            )
-        },
-        shareSheet = { root, onDismiss, onLeave -> ShareListSheet(shareListViewModel(root), onDismiss, onLeave) },
-        activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
-    )
+    val openTripDay by model.openTripDay.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) }) {
+        TripScreen(
+            state,
+            actions,
+            onBack,
+            modifier,
+            openTripDay = openTripDay,
+            onOpenTripDayTaken = model::consumeOpenTripDay,
+            billsUi = TripBillsUi(bills, alertsMuted, muteResult),
+            billSlots = TripBillSlots(billScanner, billsSheet, billSheet),
+            requestedBills = model.requestedBill,
+            itemDetail = { listId, itemId, readOnly, onDismiss ->
+                ItemDetailSheet(
+                    itemDetailViewModel(listId, itemId),
+                    onDismiss,
+                    forceReadOnly = readOnly,
+                    planPlacePicker = { query, onPicked, onBackFromPicker ->
+                        PlaceSearchPage(
+                            state.placeSearch,
+                            initialQuery = query,
+                            onQuery = actions.placeQuery,
+                            onResolve = actions.resolvePlace,
+                            onPicked = onPicked,
+                            onBack = onBackFromPicker,
+                            backLabel = stringResource(R.string.trip_cancel),
+                        )
+                    },
+                )
+            },
+            shareSheet = { root, onDismiss, onLeave -> ShareListSheet(shareListViewModel(root), onDismiss, onLeave) },
+            activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
+        )
+    }
 }
 
 /** The view model's operations as the screens' [TripActions]. */

@@ -662,6 +662,41 @@ public class TripViewModel
             }
         }
 
+        // The day a link or reminder named (M9a §2.8)
+
+        private val openTripDayRequest = MutableStateFlow<Pair<UUID, String>?>(null)
+        private var consumingOpenTripDay = false
+
+        /**
+         * The trip day a Now and next tap named (`clearlist.openTripDay`, stored by the link or the reminder's tap before the list itself
+         * opens) when its stop is in this trip: the screen pushes it once and calls [consumeOpenTripDay]. A key that isn't valid is cleared
+         * here; one naming another trip's stop is left for that trip ([TripDayLinkOpener]; iOS `TripDayLinkOpener`).
+         */
+        public val openTripDay: StateFlow<Pair<UUID, String>?> = openTripDayRequest.asStateFlow()
+
+        /** The screen took [openTripDay]: it is cleared, and the stored key with it. */
+        public fun consumeOpenTripDay() {
+            consumingOpenTripDay = true
+            openTripDayRequest.value = null
+            viewModelScope.launch {
+                settings.set(AppSetting.OPEN_TRIP_DAY, "")
+                consumingOpenTripDay = false
+            }
+        }
+
+        init {
+            viewModelScope.launch {
+                combine(settings.flow(AppSetting.OPEN_TRIP_DAY), tree, ::Pair).collect { (stored, lists) ->
+                    when (val resolution = TripDayLinkOpener.resolve(stored, lists.mapTo(HashSet()) { it.id })) {
+                        is TripDayLinkOpener.Resolution.Open ->
+                            if (!consumingOpenTripDay) openTripDayRequest.value = resolution.stop to resolution.day
+                        TripDayLinkOpener.Resolution.Clear -> settings.set(AppSetting.OPEN_TRIP_DAY, "")
+                        TripDayLinkOpener.Resolution.Keep -> if (!consumingOpenTripDay) openTripDayRequest.value = null
+                    }
+                }
+            }
+        }
+
         // Alerts (seams review S2; iOS `TripNodeContent.alertsMuted` and `setAlertsMuted`, ViewsTripRootView.swift)
 
         /**

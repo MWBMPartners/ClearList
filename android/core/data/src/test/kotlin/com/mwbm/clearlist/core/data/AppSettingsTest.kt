@@ -64,6 +64,8 @@ class AppSettingsTest {
             "clearlist.trip.shiftLaterPlans" to Row(true, StoredValue.Bool::class),
             // M6 (ViewsTravelGap.swift:31-34, ViewsSettingsView.swift:34).
             "clearlist.trip.defaultTravelMode" to Row(TravelMode.WALK, StoredValue.Text::class),
+            // M9a (ServicesNowNext.swift:25, ViewsSettingsView.swift:35): Settings ▸ Lists ▸ Leave Reminders, on by default.
+            "clearlist.trip.leaveReminders" to Row(true, StoredValue.Bool::class),
             // ClearlistApp.swift:73
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:77
@@ -73,6 +75,8 @@ class AppSettingsTest {
             // M7: ClearlistApp.swift:49, ViewsListDetailView.swift:175 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
             // (the dismissed pick banners, a string array on iOS).
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
+            // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
+            "clearlist.openTripDay" to Row("", StoredValue.Text::class, backedUp = false),
             "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
             // ContentView.swift:19
             "clearlist.nativeGroceryListID" to Row("", StoredValue.Text::class),
@@ -85,6 +89,8 @@ class AppSettingsTest {
             // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:353 and ViewsAnalyticsView.swift:65
             "clearlist.ai.hint.listdetail.dismissed" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.hint.analytics.dismissed" to Row(false, StoredValue.Bool::class),
+            // M9a: ServicesNowNext.swift:26, ViewsLeavePromptCard.swift:20 ("Not Now" on the "Know when to leave" card).
+            "clearlist.trip.leavePromptDismissed" to Row(false, StoredValue.Bool::class, backedUp = false),
             // ServicesLocationService.swift:29, :76
             "clearlist.location.requestedAlways" to Row(false, StoredValue.Bool::class, backedUp = false),
         )
@@ -237,6 +243,9 @@ class AppSettingsTest {
                 "clearlist.openListID",
                 // The bill a bill alert opens (M7), one-shot as the list is.
                 "clearlist.openBillID",
+                // M9a: the trip day a tap opens, one-shot; the "Know when to leave" card's dismissal, for this device.
+                "clearlist.openTripDay",
+                "clearlist.trip.leavePromptDismissed",
                 "clearlist.location.requestedAlways",
             ),
             AppSetting.ALL

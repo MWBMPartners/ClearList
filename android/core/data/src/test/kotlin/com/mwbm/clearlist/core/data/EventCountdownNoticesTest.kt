@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,6 +136,27 @@ class EventCountdownNoticesTest {
             lists.value = emptyList()
             again.refresh()
             assertEquals(emptyMap(), surface.posted)
+        }
+
+    @Test
+    fun `trip roots leave the event countdown`() =
+        runTest {
+            // A trip root's eventDate is an arbitrary noon on day 1: Now and next covers trips (M9a §2.8), so neither the root nor
+            // its stops count down; an ordinary list's event still does.
+            val root = ClearList(name = "Spring tour", emoji = "🧭", layout = TripLayout.ITINERARY, eventDate = now.plusSeconds(600))
+            val stop =
+                ClearList(
+                    name = "London",
+                    layout = TripLayout.ITINERARY,
+                    parentListId = root.id,
+                    rootListId = root.id,
+                    eventDate = now.plusSeconds(600),
+                )
+            val plain = list("Birthday", 900)
+            lists.value = listOf(root, stop, plain)
+            notices.refresh()
+            assertEquals(setOf(id(plain)), surface.posted.keys, "Only an ordinary event keeps its countdown")
+            assertEquals(setOf(id(plain)), surface.alarms.keys)
         }
 
     private fun id(list: ClearList) = list.id.toString().lowercase()

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -111,11 +112,20 @@ class SettingsSheetTest {
     /** Whether the calendar can be read (iOS `hasCalendarAccess`). */
     private var calendarAccess by mutableStateOf(false)
 
+    /** Notifications are refused for Clearlist (iOS `notificationsRefused`, the footnote under Leave Reminders). */
+    private var leaveRefused by mutableStateOf(false)
+
     private fun show(initial: SettingsState = state) {
         state = initial
         compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
             view = LocalView.current
-            SettingsFrame(state, actions, onDismiss = { dismissed++ }, calendarAccess = calendarAccess)
+            SettingsFrame(
+                state,
+                actions,
+                onDismiss = { dismissed++ },
+                calendarAccess = calendarAccess,
+                leaveRemindersRefused = leaveRefused,
+            )
         }
     }
 
@@ -136,6 +146,35 @@ class SettingsSheetTest {
         compose.onNode(
             hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
         )
+
+    /**
+     * Holiday plan M9a §2.6 (ViewsSettingsView.swift:781-788): Settings ▸ Lists ▸ Leave Reminders, a switch tagged
+     * `settings-leave-reminders`, on by default; the footnote `settings-leave-reminders-off` shows only while it is on and notifications
+     * are refused.
+     */
+    @Test
+    fun testLeaveRemindersToggleInSettings() {
+        show()
+        val toggle = compose.onNodeWithTag("settings-leave-reminders").performScrollTo()
+        toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        compose.onNodeWithText("Leave Reminders").assertExists()
+        assertEquals(0, compose.onAllNodesWithTag("settings-leave-reminders-off").fetchSemanticsNodes().size)
+        toggle.performClick()
+        assertEquals("clearlist.trip.leaveReminders false", calls.last())
+    }
+
+    @Test
+    fun `the Leave Reminders footnote shows only while it is on and notifications are refused`() {
+        leaveRefused = true
+        show()
+        compose.onNodeWithTag("settings-leave-reminders").performScrollTo()
+        compose.onNodeWithTag("settings-leave-reminders-off").assertExists()
+        compose.onNodeWithText("Turn on notifications for Clearlist in Settings to get them.").assertExists()
+        // Off, there is nothing to get: the footnote goes.
+        state = state.copy(switches = state.switches + (AppSetting.LEAVE_REMINDERS to false))
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithTag("settings-leave-reminders-off").fetchSemanticsNodes().size)
+    }
 
     @Test
     fun `the five style swatches carry iOS's identifiers, read as the style and its summary, and choose it`() {
@@ -270,7 +309,8 @@ class SettingsSheetTest {
                 "Crossing out keeps an item on the list, struck through, without collecting it. " +
                     "With Double Tap, opening an item waits a moment for a second tap.\n\n" +
                     "When a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\n" +
-                    "The travel time between two plans with places is for the default travel mode unless you change it for that gap.",
+                    "The travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\n" +
+                    "During a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.",
             ).assertExists()
         // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:771-775), Walk by default.
         compose.onNodeWithTag("settings-travel-mode").performScrollTo().assert(

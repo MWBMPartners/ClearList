@@ -5,6 +5,8 @@ import com.mwbm.clearlist.core.common.SwiftText
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
+import java.time.DateTimeException
+import java.time.LocalDate
 
 /**
  * A link that opens the app (iOS `ContentView.handleDeepLink`, ContentView.swift:661-678; inventory §1.3): an
@@ -20,11 +22,14 @@ public sealed interface DeepLink {
     /**
      * `clearlist://list?id=…`: a widget tap opens that list (ContentView.swift:760-766). A bill alert's tap adds
      * `&bill=<id>` (holiday plan M7 §4.3): [billId] is that id, lowercase, when it's one (iOS keeps a valid UUID only,
-     * ClearlistApp.swift:47).
+     * ClearlistApp.swift:47). A trip day's tap (a Now and next widget or a "Leave in 10 min" reminder, holiday plan M9a §2.8) adds
+     * `&stop=<stop>&day=<yyyy-MM-dd>`: [tripDay] is `<stop lowercase>|<day>` when the stop is a UUID and the day a real date (iOS
+     * `TripDayLink.parse`, UtilitiesNowNext.swift), else null, and the link just opens the list.
      */
     public data class OpenList(
         val listId: String,
         val billId: String? = null,
+        val tripDay: String? = null,
     ) : DeepLink
 
     /**
@@ -75,7 +80,10 @@ public sealed interface DeepLink {
                         recipe = params["recipe"]?.takeIf { it.isNotEmpty() },
                     )
                 }
-                "list" -> params["id"]?.takeIf { it.isNotEmpty() }?.let { OpenList(it, Ids.parse(params["bill"])?.let(Ids::wire)) }
+                "list" ->
+                    params["id"]?.takeIf { it.isNotEmpty() }?.let {
+                        OpenList(it, Ids.parse(params["bill"])?.let(Ids::wire), tripDay(params["stop"], params["day"]))
+                    }
                 "recipe" -> params["code"]?.takeIf { it.isNotEmpty() }?.let(::Recipe)
                 // One path segment, the intent (URI decodes it).
                 "shortcut" ->
@@ -84,6 +92,28 @@ public sealed interface DeepLink {
                         ?.takeIf { it.isNotEmpty() && '/' !in it }
                         ?.let { Shortcut(it, params) }
                 else -> null
+            }
+        }
+
+        /** `<stop lowercase>|<day>` for a UUID and a real `yyyy-MM-dd` (the same check as `TripDayLink.parse`, which core/network can't see). */
+        private fun tripDay(
+            stop: String?,
+            day: String?,
+        ): String? {
+            val id = Ids.parse(stop) ?: return null
+            if (day == null || !isRealDay(day)) return null
+            return "${Ids.wire(id)}|$day"
+        }
+
+        /** Four, two and two ASCII digits, and a date that exists. */
+        private fun isRealDay(day: String): Boolean {
+            if (day.length != 10 || day[4] != '-' || day[7] != '-') return false
+            if (day.indices.any { it != 4 && it != 7 && day[it] !in '0'..'9' }) return false
+            return try {
+                LocalDate.of(day.substring(0, 4).toInt(), day.substring(5, 7).toInt(), day.substring(8, 10).toInt())
+                true
+            } catch (_: DateTimeException) {
+                false
             }
         }
 
