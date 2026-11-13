@@ -1286,12 +1286,12 @@ has a test in `trip-bill-seams.test.mjs` that failed without the file.
   - the role VOLATILE;
   - the guard without `search_path`.
 
-## 12 November: bill extras and link prices (local only, not deployed)
+## 12 November: bill extras (local only, not deployed)
 
-Holiday plan M9 items 9-11 (`docs/plans/designs/M9d-grocery-splits-optout-price.md`
-§1.6, §2.2, §3.2-§3.3, §4): `20261107200000_bill_extras` (grocery splits and
-"I didn't have any") and `20261107200100_item_link_price` (Check Price Now's
-starting price), both step A. No Edge function changes.
+Holiday plan M9 items 9 and 10 (`docs/plans/designs/M9d-grocery-splits-optout-price.md`
+§1.6, §2.2, §4): `20261107200000_bill_extras` (grocery splits and "I didn't
+have any"), step A. No Edge function changes. (M9.11, a price check on links,
+was dropped by the owner on 13 November; its file and tests are gone.)
 
 - **Threat model.** Grocery splits are M7 bills, so M7's model holds; what's
   new is a receipt id (a random device record id, no receipt content) and a
@@ -1299,8 +1299,7 @@ starting price), both step A. No Edge function changes.
   learning which receipts were split on a list, or anything about a bill, from
   a refusal; a manager speaking for another member ("Sam had none"); an older
   app breaking on, or silently clearing, the new state; two devices splitting
-  one receipt twice; for link prices, a viewer or stranger writing a price, and
-  a half-written price (an amount without its currency or key).
+  one receipt twice.
 - **Trigger order is the information-leak guard.** `bill_claims_had_none` runs
   after `bill_claims_guard` because a table's triggers fire in name order
   (`pg_trigger` checked by `tgname`; "the file adds…" and "mark refusals tell
@@ -1347,27 +1346,8 @@ starting price), both step A. No Edge function changes.
   everyone, the service role and the database owner included, on PATCHes and
   merge upserts; a bill inserted without one never gains one; a closed bill's
   PATCH naming it changes nothing and isn't an edit.
-- **Link prices: no CHECK ties the baseline to `link` (design P2).** A CHECK
-  would refuse an older app clearing or changing a link (it doesn't know the
-  baseline exists); the baseline carries `link_price_key` (the link's SHA-256
-  prefix), and the apps ignore one whose key isn't the item's link. The four
-  columns are bounded (amount 1-9,999,999,999 as link-preview's prices,
-  currency `^[A-Z]{3}$`, a finite time, a 16-digit lowercase hex key) and all
-  or none (`list_items_link_price_whole`). RLS is list_items' own: owners and
-  editors write, viewers read, strangers nothing. Older apps' full rows and
-  PATCHes leave the group as stored; so do the assignment release, account
-  deletion's handover and tombstones.
-- **Deferred: scheduled price tracking and price-drop alerts** are not built.
-  The design note (§3.9) sets out what a later build would be (a watches table,
-  a daily scheduled re-read through link-preview's fetch, opt-in alerts) and
-  the legal sign-off it needs first: retailers' terms on automated access,
-  database right and copyright for systematic extraction, UK GDPR for a watch
-  list, store rules on promotional pushes, consumer-law accuracy, and egress
-  and blocking risk. Check Price Now runs only on a tap, as one ordinary
-  preview request within the existing per-account limit.
 - **Tests and mutations.** `bill-extras.test.mjs` (12 tests: the design's 11
-  plus realtime) and `list-item-link-price.test.mjs` (3), and
-  `full-schema.test.mjs`'s app-surface test now sends a link price, a grocery
+  plus realtime), and `full-schema.test.mjs`'s app-surface test now sends a grocery
   split with the extras probe, a mark and the unfiltered claims pull. 26
   mutants of the two files (every CHECK, the index's three parts and its
   uniqueness, both triggers' rules, events, names and security, the

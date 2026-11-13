@@ -604,9 +604,6 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.equal((await db.query("UPDATE list_items SET is_checked=true WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
     assert.deepEqual((await db.query("SELECT crossed_out_at,crossed_out_by FROM list_items WHERE id=$1", [item2])).rows, [{ crossed_out_at: null, crossed_out_by: null }]);
     assert.equal((await db.query("UPDATE list_items SET link='https://example.com/eggs' WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
-    // The link's starting price (20261107200100), PATCHed as one group.
-    assert.deepEqual((await db.query(`UPDATE list_items SET link_price_minor=239, link_price_currency='GBP', link_price_at='2026-11-12T10:00:00Z',
-      link_price_key='1b3e2b5e4a8f9c01' WHERE id=$1 AND deleted_at IS NULL RETURNING link_price_currency`, [item2])).rows, [{ link_price_currency: "GBP" }]);
     // The list's dates and place groups, each PATCHed whole.
     assert.deepEqual((await db.query(`UPDATE grocery_lists SET event_at=$1, event_end_at=$2 WHERE id=$3
       RETURNING event_end_at IS NOT NULL AS has_end`, ["2026-11-20T09:00:00Z", "2026-11-27T09:00:00Z", list2])).rows, [{ has_end: true }]);

@@ -259,7 +259,7 @@ Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that re
 
 ### 2.2 `list_items`
 
-Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`, `20261107130000`, `20261107150000` (plan fields), `20261107200100` (link price).
+Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`, `20261107130000`, `20261107150000` (plan fields).
 
 | Column | Type | Null / default / constraint | iOS |
 |---|---|---|---|
@@ -303,10 +303,6 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `cost_minor` | bigint | null; CHECK `BETWEEN 0 AND 1000000000` (`list_items_cost_range`); integer minor units, returned as a JSON number | W/R |
 | `currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_currency_format`); CHECK `(cost_minor IS NULL) = (currency IS NULL)` (`list_items_cost_pair`, `:84`) | W/R |
 | `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6), others read as the trip's default | W/R |
-| `link_price_minor` | bigint | null; CHECK `BETWEEN 1 AND 9999999999` (`list_items_link_price_range`; the preview's bound, `ServerBounds.maxAmount`); integer minor units, returned as a JSON number | W/R |
-| `link_price_currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_link_price_currency_format`) | W/R |
-| `link_price_at` | timestamptz | null; CHECK `isfinite(link_price_at)` (`list_items_link_price_at_finite`); when the price was read | W/R (whole seconds) |
-| `link_price_key` | text | null; CHECK `~ '^[0-9a-f]{16}$'` (`list_items_link_price_key_format`): the first 16 lowercase hex digits of SHA-256 of the link's UTF-8 (`LinkPriceBaseline.key`; `ServerBounds.linkPriceKeyLength = 16`). The four are all set or all null (`list_items_link_price_whole`) | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to a body that carries it, and every personal backup and first share from this release carries it (`null` when unset, §5.2), so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`).
 
@@ -331,8 +327,6 @@ Triggers:
 - `list_items_plan_times` (BEFORE INSERT/UPDATE OF `start_at`, `end_at`, `duration_minutes`; `20261107150000:94-109`; it fires after `list_items_cross_out`, in name order). Values are **dropped**, not refused: `end_at` becomes NULL without a `start_at`, before it, or more than 7 days (`interval '7 days'`) after it (an end equal to the start, or exactly a week later, is kept; an infinite end is dropped too); then `duration_minutes` becomes NULL when `end_at` is set. Each of the three columns alone fires it (a duration sent beside a stored end is dropped; an older app can't send them). A write that names none of them leaves them, and `day_date` is independent of the times. The apps apply the same rule first (`ServerBounds.planTimes`, §2.10).
 
 The plan fields (`start_at` … `travel_mode_to_next`) are sent only once an item uses them, in groups (times: `start_at`, `end_at`, `duration_minutes`, `day_date`; place: the six `place_*`; cost: `cost_minor`, `currency`; `booking_ref`; `travel_mode_to_next`), with explicit nulls to clear; older apps never send them, and their full rows and PATCHes leave them as stored. A server without the columns answers `PGRST204` to a body that carries one, so the migration must be live before an app that plans ships (`supabase/ROLLOUT.md`).
-
-The **link price** (`20261107200100_item_link_price.sql`; design M9d §3.2-§3.3) is the price the item's page had when its link was added or first checked: the four `link_price_*` columns, **one group**, always sent together (a three-way merge takes the local group whole), with four explicit nulls to clear. A shared list's full rows carry the group only once set; the owner's sole-writer rows (first share, personal backup) always, `null` when unset (§5.2). No trigger and no CHECK ties it to `link`: a baseline whose `link_price_key` isn't `key(link)` is **stale** (an older app changed or cleared the link) and is ignored everywhere until the next write replaces it. It's written only when an editable item's link is added (add bar, Link section commit) or on Check Price Now with no applicable baseline, never on a passive view and never by a viewer (RLS refuses viewers like any column: a PATCH matches no row, an insert is `42501`). A row that breaks a bound or sends part of the group is `23514` (HTTP 400) naming the constraint. Older apps never send the columns; their full rows and PATCHes leave the group as stored. A server without the columns answers `PGRST204` to a body that carries them, and every personal backup and first share from this release carries them, so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`). Realtime sends whole rows: nothing to bind.
 
 RLS (`public-schema.sql:1765-1777`; rewritten by `20261107150000:156-164`). Every policy asks `clearlist_tree_role(list_id)` (§2.9): `'owner'` for the list's owner (a whole tree has one), else the caller's `list_shares` role on the list's **root**, else NULL. For a list outside a tree that is exactly the old answer (`trips-rls.test.mjs` "existing lists").
 
@@ -1880,4 +1874,4 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 29. **A claim always wins over a mark.** Any `parts > 0` clears `had_none` on the server and in every snapshot; a mark is `parts = 0, had_none = true` (§2.11).
 30. **A mark op carries `had_none`; a claim or unclaim op doesn't** (`{line_id, participant_id, parts}` as in M7), and the claims pull has no `parts` filter (§5.20).
 31. **`receipt_id` only on a grocery split's insert**, never in a PATCH or a full row; a second split of one receipt on a list is `409 23505` → "This receipt is already split." (§2.11, §5.20).
-32. **The link price group travels whole and is ignored unless its key matches `link`**: the four `link_price_*` columns together, explicit nulls to clear, in shared full rows only once set and in sole-writer rows always; `link_price_key` = first 16 lowercase hex digits of SHA-256(link) (§2.2).
+32. (Removed 13 November: the M9.11 price check was dropped by the owner.)

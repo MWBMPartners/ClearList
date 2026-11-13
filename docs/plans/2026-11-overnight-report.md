@@ -299,10 +299,10 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - Done there: `fx` (`0dab3398`), the migration (`23ea559c`, 344 backend tests, 83/83 mutants), and iOS maths (`bb364d63`, 983 unit tests).
   - In progress: the redesign to two-sided settlements, and the Android maths port.
 - **M9:** parts are built ahead of order, in their own worktrees; this is a deviation, listed below.
-  - Website trip page: on the branch (`89d9331c`).
-  - Bill extras and link-price backend: on the branch (`ef3a6613`).
+  - Website trip page: dropped by the owner on 13 November (removed in `5ec6de88`).
+  - Bill extras backend: on the branch (`ef3a6613`).
   - Booking mode with its security fixes: local/m9b.
-  - trip-page function and idea ordering on both platforms: local/m9c.
+  - Idea ordering and voting on both platforms: local/m9c (its trip-page function is dropped).
   - Optimise maths on both platforms: local/m9a.
   - The rest is paused; at most 3–4 agents now run at once.
 
@@ -399,6 +399,9 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - Balances count confirmed payments only.
   - The recipient can decline and the payer can cancel. A confirmed payment is undone only by the recipient or the list owner.
   - A pending payment goes to the recipient as an alert; confirmed or declined goes back to the payer.
+- **M9.11 (owner, 13 November):** the price check on links is dropped. Links stay for opening; nothing records or compares prices.
+- **M9.7 (owner, 13 November):** the read-only web trip page is dropped (the website part is removed in 5ec6de88; the trip-page function and the web-links migration built on local/m9c are discarded). M9c keeps ideas voting.
+- **M1 (owner, 13 November):** the link preview no longer shows the page's price; links keep their title, image and tap-to-open.
 - **Trips × bills:** a stop with bills can't move to another trip (its bills would reach the other trip's members). Muting is per trip.
 
 ## Deviations from the plan
@@ -413,7 +416,7 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   else. Everyone else gets Claim all, Claim part (½ ⅓ ¼) and Unclaim.
 - **M7:** "Split a bill" sits on the Receipts screen (Analytics ▸ Receipts). Neither app has a Receipts tab.
 - **M7:** a summary can be shared only for personal bills.
-- **M9 order:** extras 7 and 9–11 (website, bill extras, link price) and parts of 1, 3 and 4 were built before M8 finished, to use parallel capacity the owner asked for on 12 November. All are still built and reviewed milestone by milestone before pushing.
+- **M9 order:** extras 7, 9 and 10 (website, bill extras; the website trip page and extra 11, the link price check, were later dropped) and parts of 1, 3 and 4 were built before M8 finished, to use parallel capacity the owner asked for on 12 November. All are still built and reviewed milestone by milestone before pushing.
 (filled in as they arise)
 
 ## Infrastructure notes
