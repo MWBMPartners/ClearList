@@ -93,9 +93,12 @@ each only while still on the list.
 
 - **A personal list that's shared later keeps its bills personal.** They stay on the device; uploading
   them would put guest names on the server.
-- **Stopping sharing a list hides its server bills from the app.** They come back if the list is shared
-  again, and they go with the list or the owner's account (§1.8). This is a known limitation; there's no
-  copy-down in M7.
+- **Stopping sharing a list hides its server bills from the app.** They stay on the server, out of the
+  apps' reach, and sharing the list again doesn't bring them back. Stop Sharing gives the owner's copy
+  new ids (API_CONTRACT §5.12), so the next share uploads a new row, and the old row is left with its
+  bills; only the owner can still read them, through the API. They go with the owner's account (§1.8).
+  This is a known limitation; there's no copy-down in M7. (Corrected after the seams review, S5: this
+  said they came back.)
 
 ### 1.3 Server: `supabase/migrations/20261107160000_bills.sql`
 

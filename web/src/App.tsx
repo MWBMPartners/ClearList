@@ -19,7 +19,7 @@ export function App() {
     {error && <p className="error" role="alert">{error}</p>}
     {session.signedIn && <p className="muted">Browser list editing is currently unavailable. Your account remains available in the app. For an older email account or account deletion, <Link to="/support">contact support</Link>.</p>}
     <main><Routes>
-      {/* /join and /get are the static invite.html and open-app.html (public/_redirects, public/.htaccess). */}
+      {/* /join, /get and /trip are the static invite.html, open-app.html and trip.html (public/_redirects, public/.htaccess). */}
       <Route path="/" element={<Landing />} /><Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/support" element={<SupportPage />} />
       <Route path="/auth/*" element={<Navigate to="/support" replace />} />

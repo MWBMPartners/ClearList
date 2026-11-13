@@ -50,3 +50,27 @@ export function invitationLink(value) {
   const token = inviteToken(value);
   return token ? `clearlist://joinList?token=${encodeURIComponent(token)}` : null;
 }
+
+export const DEFAULT_SUPABASE_URL = "https://awflqeelefizohkgcopn.supabase.co";
+/** The only origin trip.html's Content-Security-Policy lets the page connect to. */
+export const TRIP_PAGE_CONNECT = "https://awflqeelefizohkgcopn.supabase.co";
+
+/** {tripPages, tripPageEndpoint} for release-config.js: on only with VITE_TRIP_PAGES=1 (any other value but unset
+ *  or "" throws); the endpoint is <VITE_SUPABASE_URL or the default>/functions/v1/trip-page and must be on
+ *  TRIP_PAGE_CONNECT, else the build fails. */
+export function tripPageConfig(env) {
+  const flag = env?.VITE_TRIP_PAGES;
+  if (flag === undefined || flag === "") return { tripPages: false, tripPageEndpoint: null };
+  if (flag !== "1") throw new Error("VITE_TRIP_PAGES must be 1, or unset.");
+  let origin;
+  try { origin = new URL(env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).origin; } catch { throw new Error("Invalid VITE_SUPABASE_URL."); }
+  if (origin !== TRIP_PAGE_CONNECT) {
+    throw new Error("VITE_SUPABASE_URL is not the origin trip.html allows. Update trip.html's Content-Security-Policy connect-src (and TRIP_PAGE_CONNECT).");
+  }
+  return { tripPages: true, tripPageEndpoint: `${origin}/functions/v1/trip-page` };
+}
+
+/** The token in "#<43 base64url characters>", else null. Never from the query. */
+export function tripToken(hash) {
+  return typeof hash === "string" && /^#[A-Za-z0-9_-]{43}$/.test(hash) ? hash.slice(1) : null;
+}
