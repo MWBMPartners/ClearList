@@ -518,6 +518,71 @@ private func leavePlan(_ id: String, start: Int, travel: Int? = 900, name: Strin
 
 @MainActor
 @Suite struct NowNextServiceRefreshTests {
+    private func service(_ centre: FakeActivityCentre) -> (NowNextService, TravelETAStore) {
+        let store = travelStore(FixedETA())
+        return (NowNextService(scheduler: LeaveReminderScheduler(center: FakeCenter(), defaults: isolatedDefaults()),
+                               store: { store }, publish: { _, _ in false },
+                               activity: TripNowNextActivityService(centre: centre)), store)
+    }
+
+    private func refresh(_ service: NowNextService, _ trip: TripFixture, at now: Int) async {
+        await service.refresh(in: trip.context, accountScope: "guest", isActive: false, now: Date(timeIntervalSince1970: TimeInterval(now)))
+    }
+
+    @Test func aRefreshStartsTheActivityOnlyWithinEightHoursOfTheNextPlan() async throws {
+        let trip = try TripFixture()
+        trip.plan("Museum", minute: 600)
+        let centre = FakeActivityCentre()
+        let (service, _) = service(centre)
+        await refresh(service, trip, at: at(day1, 600) - 8 * 3_600 - 1)
+        #expect(centre.started.isEmpty)
+        await refresh(service, trip, at: at(day1, 600) - 8 * 3_600)
+        #expect(centre.started.count == 1)
+        #expect(centre.started.first?.state.planName == "Museum" && centre.started.first?.tripName == "Spring tour")
+        await refresh(service, trip, at: at(day1, 600) - 7 * 3_600)
+        #expect(centre.started.count == 1 && centre.activities.count == 1, "A later refresh does not start another")
+    }
+
+    @Test func aRefreshMovesTheActivityToTheFollowingPlanOnceTheFirstHasStarted() async throws {
+        let trip = try TripFixture()
+        trip.plan("Museum", minute: 600)
+        trip.plan("Lunch", minute: 720)
+        let centre = FakeActivityCentre()
+        let (service, _) = service(centre)
+        await refresh(service, trip, at: at(day1, 540))
+        #expect(centre.activities.first?.target.state.planName == "Museum")
+        await refresh(service, trip, at: at(day1, 601))
+        #expect(centre.updated.last?.state.planName == "Lunch" && centre.started.count == 1)
+    }
+
+    @Test func aRefreshEndsTheActivityWhenThePlansAreOver() async throws {
+        let trip = try TripFixture()
+        trip.plan("Museum", minute: 600)
+        let centre = FakeActivityCentre()
+        let (service, _) = service(centre)
+        await refresh(service, trip, at: at(day1, 540))
+        #expect(centre.activities.count == 1)
+        await refresh(service, trip, at: at(day1, 601))
+        #expect(centre.activities.isEmpty && centre.ended.count == 1)
+    }
+
+    @Test func aRefreshEndsTheActivityWhenThePlanIsDoneOrTheTripIsArchived() async throws {
+        let trip = try TripFixture()
+        let museum = trip.plan("Museum", minute: 600)
+        let centre = FakeActivityCentre()
+        let (service, _) = service(centre)
+        await refresh(service, trip, at: at(day1, 540))
+        museum.isChecked = true
+        await refresh(service, trip, at: at(day1, 541))
+        #expect(centre.activities.isEmpty)
+        museum.isChecked = false
+        await refresh(service, trip, at: at(day1, 542))
+        #expect(centre.activities.count == 1)
+        trip.root.isArchived = true
+        await refresh(service, trip, at: at(day1, 543))
+        #expect(centre.activities.isEmpty, "An archived trip ends its activity")
+    }
+
     @Test func aRefreshPublishesTheSnapshotAsksForLegsAndSchedules() async throws {
         let trip = try TripFixture()
         trip.twoLegs()
@@ -530,7 +595,7 @@ private func leavePlan(_ id: String, start: Int, travel: Int? = 900, name: Strin
         let service = NowNextService(scheduler: scheduler, store: { store }, publish: { entries, scope in
             published.append((entries, scope))
             return true
-        })
+        }, activity: TripNowNextActivityService(centre: FakeActivityCentre()))
         await service.refresh(in: trip.context, accountScope: "guest", isActive: true, now: Date(timeIntervalSince1970: TimeInterval(now)))
         await store.settle()
         #expect(provider.calls.count == 1, "The one leg is asked for in the foreground")
@@ -552,7 +617,8 @@ private func leavePlan(_ id: String, start: Int, travel: Int? = 900, name: Strin
         let provider = FixedETA()
         let store = travelStore(provider)
         let service = NowNextService(scheduler: LeaveReminderScheduler(center: FakeCenter(), defaults: isolatedDefaults()),
-                                     store: { store }, publish: { _, _ in false })
+                                     store: { store }, publish: { _, _ in false },
+                                     activity: TripNowNextActivityService(centre: FakeActivityCentre()))
         await service.refresh(in: trip.context, accountScope: "guest", isActive: false,
                               now: Date(timeIntervalSince1970: TimeInterval(at(day1, 480))))
         await store.settle()

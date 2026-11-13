@@ -131,7 +131,7 @@ enum EventPhase: Equatable {
 // MARK: - Now and next (holiday plan M9a)
 
 /// One upcoming plan for the Now and Next widget, pre-formatted by the app (the extension has no trip code).
-struct NowNextEntry: Codable, Equatable {
+nonisolated struct NowNextEntry: Codable, Equatable {
     let tripID: String, tripName: String, tripEmoji: String, accentColorHex: String
     let stopID: String, day: String, planID: String, planName: String
     let start: Date
@@ -156,7 +156,7 @@ struct NowNextEntry: Codable, Equatable {
 }
 
 /// Where the next plan stands, read from dates (the rule of `NowNext.phase`, on `Date`s).
-enum NowNextPhase: Equatable {
+nonisolated enum NowNextPhase: Equatable {
     case leaveIn(Date), timeToLeave(Date), startsIn(Date), startingNow
 
     /// With travel: before leaveBy "leave in", before the start "time to leave", then "starting now". Without:
@@ -185,6 +185,55 @@ enum NowNextPhase: Equatable {
         var seen = Set<Date>()
         let all = entries.flatMap { [$0.leaveBy, $0.start] }.compactMap { $0 }.filter { $0 > now }.sorted()
         return Array(all.filter { seen.insert($0).inserted }.prefix(16))
+    }
+}
+
+nonisolated extension NowNextPhase {
+    /// The words before a countdown ("Leave in 12:00") or alone ("Time to leave"); the Live Activity and the widget share them.
+    var words: String {
+        switch self {
+        case .leaveIn: "Leave in "
+        case .timeToLeave: "Time to leave"
+        case .startsIn: "Starts in "
+        case .startingNow: "Starting now"
+        }
+    }
+
+    /// The moment a timer counts down to; nil when the phase has no timer ("Time to leave" and "Starting now").
+    var countdownTo: Date? {
+        switch self {
+        case .leaveIn(let date), .startsIn(let date): date
+        case .timeToLeave, .startingNow: nil
+        }
+    }
+}
+
+/// The Now and Next widget's timeline, decided without WidgetKit: one slot at `now` and one at each leave-by and start
+/// after it, so the phase changes on time even if the app never runs.
+nonisolated enum NowNextTimeline {
+    struct Slot: Equatable {
+        let date: Date
+        let entry: NowNextEntry?
+        let following: NowNextEntry?
+    }
+
+    static let emptyRefresh: TimeInterval = 6 * 3_600
+    static let idleRefresh: TimeInterval = 3_600
+
+    /// - Slots: `now`, then every `NowNextPhase.boundaries`, each showing `current` at its date.
+    /// - Reload: after the last boundary, else an hour on; with no entries at all, 6 hours on.
+    static func slots(_ entries: [NowNextEntry], now: Date) -> (slots: [Slot], reloadAt: Date) {
+        let dates = [now] + NowNextPhase.boundaries(entries, after: now)
+        let slots = dates.map {
+            Slot(date: $0, entry: NowNextPhase.current(entries, at: $0), following: NowNextPhase.following(entries, at: $0))
+        }
+        if entries.isEmpty { return (slots, now.addingTimeInterval(emptyRefresh)) }
+        return (slots, dates.last == now ? now.addingTimeInterval(idleRefresh) : dates.last ?? now)
+    }
+
+    /// A tap on the widget: the entry's day link, else the app.
+    static func link(_ entry: NowNextEntry?) -> URL {
+        entry?.link ?? URL(string: "clearlist://")!
     }
 }
 

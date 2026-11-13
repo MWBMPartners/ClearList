@@ -7,7 +7,7 @@
 //  notifications (with its two ledgers and iOS's 64-request budget), and the service that runs them together on
 //  every refresh: it asks for the legs of the next few plans while the app is in the foreground, publishes the
 //  widget snapshot and keeps the reminders. The rules are the pure `NowNext`, `LeaveNotices` and `NowNextText`
-//  (UtilitiesNowNext.swift); the Live Activity (T2c) reads the same collection. Android: `NowNextFeed`,
+//  (UtilitiesNowNext.swift); the Live Activity follows the same collection. Android: `NowNextFeed`,
 //  `NowNextNotices` (core/data).
 //
 
@@ -282,6 +282,95 @@ final class LeaveReminderScheduler {
     }
 }
 
+// MARK: - The Live Activity
+
+#if canImport(ActivityKit) && os(iOS)
+import ActivityKit
+
+/// What the activity service needs from ActivityKit, so tests can stand in a fake centre.
+@MainActor
+protocol NowNextActivityCentre {
+    /// `ActivityAuthorizationInfo().areActivitiesEnabled`: the user's system switch (Settings > Clearlist > Live Activities).
+    var areActivitiesEnabled: Bool { get }
+    func running() -> [NowNextActivityPlanner.Running]
+    func end(_ ids: [String])
+    func update(_ id: String, state: NowNextState, staleDate: Date, relevance: Double)
+    func start(_ target: NowNextActivityPlanner.Target, staleDate: Date, relevance: Double) throws
+}
+
+@MainActor
+struct SystemNowNextActivityCentre: NowNextActivityCentre {
+    var areActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    func running() -> [NowNextActivityPlanner.Running] {
+        Activity<TripNowNextAttributes>.activities.map { activity in
+            let a = activity.attributes
+            return .init(activityID: activity.id,
+                         target: .init(tripID: a.tripID, tripName: a.tripName, tripEmoji: a.tripEmoji,
+                                       accentColorHex: a.accentColorHex, state: activity.content.state))
+        }
+    }
+
+    func end(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        Task {
+            for activity in Activity<TripNowNextAttributes>.activities where ids.contains(activity.id) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    func update(_ id: String, state: NowNextState, staleDate: Date, relevance: Double) {
+        guard let activity = Activity<TripNowNextAttributes>.activities.first(where: { $0.id == id }) else { return }
+        let content = ActivityContent(state: state, staleDate: staleDate, relevanceScore: relevance)
+        Task { await activity.update(content) }
+    }
+
+    func start(_ target: NowNextActivityPlanner.Target, staleDate: Date, relevance: Double) throws {
+        let attributes = TripNowNextAttributes(tripID: target.tripID, tripName: target.tripName, tripEmoji: target.tripEmoji,
+                                               accentColorHex: target.accentColorHex)
+        let content = ActivityContent(state: target.state, staleDate: staleDate, relevanceScore: relevance)
+        _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
+    }
+}
+
+/// Keeps one "Now and next" Live Activity in line with the next plan (§2.3), as `EventCountdownActivityService` does for
+/// an event. Runs on every `NowNextService.refresh`; decisions are `NowNextActivityPlanner.plan`. Starting needs the
+/// system's Live Activities switch; ending and updating never do. A start that fails (the app is in the background) is
+/// ignored. There is no app-side toggle: the system switch is the user's setting (§2.9, "Live Activities off").
+@MainActor
+final class TripNowNextActivityService {
+    static let shared = TripNowNextActivityService(centre: SystemNowNextActivityCentre())
+
+    private let centre: NowNextActivityCentre
+    init(centre: NowNextActivityCentre) { self.centre = centre }
+
+    func sync(target: NowNextActivityPlanner.Target?, now: Date = .now) {
+        let plan = NowNextActivityPlanner.plan(target: target, running: centre.running())
+        centre.end(plan.end)
+        if let update = plan.update {
+            let state = update.target.state
+            centre.update(update.activityID, state: state, staleDate: NowNextActivityPlanner.staleDate(state, now: now),
+                          relevance: NowNextActivityPlanner.relevance(state, now: now))
+        }
+        if let start = plan.start, centre.areActivitiesEnabled {
+            do {
+                try centre.start(start, staleDate: NowNextActivityPlanner.staleDate(start.state, now: now),
+                                 relevance: NowNextActivityPlanner.relevance(start.state, now: now))
+            } catch {
+                print("[TripNowNextActivityService] Failed to start Live Activity: \(error.localizedDescription)")
+            }
+        }
+    }
+}
+#else
+@MainActor
+final class TripNowNextActivityService {
+    static let shared = TripNowNextActivityService()
+    func sync(target: Void? = nil, now: Date = .now) {}
+}
+#endif
+
 // MARK: - The service
 
 @MainActor
@@ -292,11 +381,13 @@ final class NowNextService {
     private let store: () -> TravelETAStore
     /// Writes the widget snapshot; true when it changed.
     private let publish: ([NowNextEntry], String) -> Bool
+    private let activity: TripNowNextActivityService
     /// The latest collection (the Live Activity, T2c, reads its target from it).
     private(set) var collection = NowNextCollection()
 
     init(scheduler: LeaveReminderScheduler? = nil, store: (() -> TravelETAStore)? = nil,
-         publish: (([NowNextEntry], String) -> Bool)? = nil) {
+         publish: (([NowNextEntry], String) -> Bool)? = nil, activity: TripNowNextActivityService? = nil) {
+        self.activity = activity ?? .shared
         self.scheduler = scheduler ?? .shared
         self.store = store ?? { TravelETAStore.shared }
         self.publish = publish ?? { NowNextService.publishToWidget($0, accountScope: $1) }
@@ -313,7 +404,7 @@ final class NowNextService {
     }
 
     /// 1. collect; in the foreground ask for the legs of the next few plans. 2. publish the widget snapshot.
-    /// 3. keep the reminders. (The Live Activity, T2c, joins after step 2.)
+    /// 3. move the Live Activity to the next plan within 8 h, or end it. 4. keep the reminders.
     func refresh(in context: ModelContext, accountScope: String, isActive: Bool, now: Date = .now,
                  myUserID: String? = nil) async {
         let travel = store()
@@ -323,7 +414,17 @@ final class NowNextService {
         collection = collected
         if isActive { Self.askForLegs(collected, now: seconds, store: travel) }
         _ = publish(NowNextText.snapshot(collected.plans, trips: collected.trips, now: seconds), accountScope)
+        syncActivity(collected, now: now, seconds: seconds)
         await scheduler.refresh(plans: collected.plans, now: seconds)
+    }
+
+    private func syncActivity(_ collected: NowNextCollection, now: Date, seconds: Int) {
+        #if canImport(ActivityKit) && os(iOS)
+        let target = NowNext.activityTarget(collected.plans, now: seconds).flatMap { plan in
+            collected.trips[plan.tripID].map { NowNextActivityPlanner.target(plan, trip: $0) }
+        }
+        activity.sync(target: target, now: now)
+        #endif
     }
 
     /// The legs of the first `legsToAsk` upcoming plans within the horizon that have a leg and no value yet, through
