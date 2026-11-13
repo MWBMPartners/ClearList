@@ -39,6 +39,20 @@ nonisolated struct BookingPlace: Codable, Equatable, Sendable {
         self.code = code
         self.timeZone = timeZone
     }
+
+    private enum CodingKeys: String, CodingKey { case name, address, city, country, code, timeZone }
+
+    /// Field by field, as `BookingEntry` reads its own: a missing or wrong-typed field is nil and the others stay
+    /// (Android's `BookingEntry.fromJson` reads the same way). Only a place that isn't an object fails.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try? c.decodeIfPresent(String.self, forKey: .name)
+        address = try? c.decodeIfPresent(String.self, forKey: .address)
+        city = try? c.decodeIfPresent(String.self, forKey: .city)
+        country = try? c.decodeIfPresent(String.self, forKey: .country)
+        code = try? c.decodeIfPresent(String.self, forKey: .code)
+        timeZone = try? c.decodeIfPresent(String.self, forKey: .timeZone)
+    }
 }
 
 /// Where and when a booking starts or ends: local `yyyy-MM-dd` and `HH:mm`, exactly as printed.
@@ -51,6 +65,17 @@ nonisolated struct BookingEndpoint: Codable, Equatable, Sendable {
         self.date = date
         self.time = time
         self.place = place
+    }
+
+    private enum CodingKeys: String, CodingKey { case date, time, place }
+
+    /// Field by field: a wrong-typed `date`, `time` or `place` is nil and the others stay, so one bad field in the
+    /// place no longer drops the endpoint's date and time. Only an endpoint that isn't an object fails.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try? c.decodeIfPresent(String.self, forKey: .date)
+        time = try? c.decodeIfPresent(String.self, forKey: .time)
+        place = try? c.decodeIfPresent(BookingPlace.self, forKey: .place)
     }
 }
 
