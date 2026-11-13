@@ -54,6 +54,9 @@ public class WidgetUpdates(
     @OptIn(FlowPreview::class)
     public fun follow(scope: CoroutineScope): Job =
         scope.launch {
+            // The Now and Next widget follows its own feed (M9a); it is started here so one call keeps every widget in step.
+            val graph = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
+            NowNextWidgetUpdates(context, graph.nowNextFeed().data, clock).follow(this)
             publishPreview()
             lists.data.debounce(SETTLE).collect { data ->
                 if (placed(context).isEmpty()) return@collect

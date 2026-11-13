@@ -489,6 +489,9 @@ class StringResourcesTest {
                 "channel_reminders" to "Android notification channel (M13e): iOS has no per-kind notification settings",
                 "channel_shared_lists" to "Android notification channel (M13e)",
                 "channel_shopping" to "Android notification channel (M13e): iOS's Live Activity has none",
+                // iOS's `"Leave in "` and `"Starts in "` end in a space (UtilitiesAppGroup.swift:195, :197), which a string can't carry.
+                "now_next_leave_in" to "iOS's \"Leave in \" without its trailing space; WidgetSourcesTest pins both words",
+                "now_next_starts_in" to "iOS's \"Starts in \" without its trailing space; WidgetSourcesTest pins both words",
                 // iOS's words for iCloud, Siri and Apple Shortcuts, worded for Android (each an owner decision where made).
                 "settings_sign_out_message" to "Android wording: personal data stays on this device (iOS: \"…and iCloud\")",
                 "settings_account_footer" to "Android wording: iOS says \"belong to your device and iCloud\"",

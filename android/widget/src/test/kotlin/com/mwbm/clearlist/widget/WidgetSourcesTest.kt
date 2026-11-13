@@ -71,4 +71,29 @@ class WidgetSourcesTest {
         assertTrue(source.contains("""id: "preview", name: "Groceries", emoji: "🛒","""))
         assertTrue(source.contains("""accentColorHex: "#34C759", isPinned: true,"""))
     }
+
+    @Test
+    fun `the Now and Next widget's words are iOS's`() {
+        val widget = swift("ClearlistWidget/TripNowNextWidget.swift")
+        val phases = swift("Clearlist/UtilitiesAppGroup.swift")
+        mapOf(
+            "now_next_widget_name" to widget,
+            "now_next_widget_description" to widget,
+            "now_next_empty" to widget,
+            "now_next_empty_caption" to widget,
+        ).forEach { (name, source) ->
+            val text = checkNotNull(strings[name]) { name }
+            assertTrue("$name: ${literal(text)}", source.contains(literal(text)))
+        }
+        // The two words before a countdown are followed by a space in the code, as in iOS's `"Leave in "`.
+        listOf("now_next_leave_in", "now_next_starts_in").forEach { name ->
+            val text = checkNotNull(strings[name]) { name } + " "
+            assertTrue("$name: ${literal(text)}", phases.contains(": ${literal(text)}"))
+        }
+        // "Then · %1$s · %2$s" is `"Then · \(next.planName) · \(next.startText)"`.
+        val then = checkNotNull(strings["now_next_then"]).replace("%1\$s", "\\(next.planName)").replace("%2\$s", "\\(next.startText)")
+        assertTrue(then, widget.contains(literal(then)))
+        assertTrue(widget.contains(".supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])"))
+        assertTrue(widget.contains("""kind = "TripNowNextWidget""""))
+    }
 }

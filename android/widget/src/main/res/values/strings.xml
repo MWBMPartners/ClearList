@@ -17,4 +17,15 @@
         app's countdown pill has for the same moment (ViewsListEventSheet.swift:105).
     -->
     <string name="widget_its_time">It\'s time!</string>
+    <!-- iOS TripNowNextWidget.swift: the widget's name and description (TripNowNextWidget.swift:59, :60). -->
+    <string name="now_next_widget_name">Now and Next</string>
+    <string name="now_next_widget_description">Your trip\'s next plan and when to leave.</string>
+    <!-- iOS UtilitiesAppGroup.swift: the words before a countdown, which the code follows with a space (UtilitiesAppGroup.swift:195, :197). -->
+    <string name="now_next_leave_in">Leave in</string>
+    <string name="now_next_starts_in">Starts in</string>
+    <!-- iOS TripNowNextWidget.swift: the medium widget's second line (TripNowNextWidget.swift:105). -->
+    <string name="now_next_then">Then · %1$s · %2$s</string>
+    <!-- iOS TripNowNextWidget.swift: the empty state (TripNowNextWidget.swift:127, :129). -->
+    <string name="now_next_empty">No plans coming up</string>
+    <string name="now_next_empty_caption">During a trip, your next plan shows here.</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.widget
 
 import com.mwbm.clearlist.core.data.CompanionToggles
+import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.WidgetLists
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -19,4 +20,7 @@ public interface WidgetEntryPoint {
     public fun companionToggles(): CompanionToggles
 
     public fun clock(): Clock
+
+    /** What the Now and Next widget shows (M9a T6). */
+    public fun nowNextFeed(): NowNextFeed
 }
