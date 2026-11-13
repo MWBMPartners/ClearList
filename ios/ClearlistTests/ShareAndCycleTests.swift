@@ -182,6 +182,29 @@ private func groceriesWithMilkCollected() throws -> (ModelContext, ClearList) {
         #expect(BookingInbox.pdfURL(for: item, in: inbox) == inbox.appendingPathComponent(name))
     }
 
+    /// A ticket saved weeks before it is shared: the copy is dated when it was shared, so the launch sweep (7 days by
+    /// modification date) keeps it for the app to read. `copyItem` alone keeps the source's date.
+    @Test func aSharedPdfSavedLongAgoSurvivesTheLaunchSweep() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appendingPathComponent("Ticket.pdf")
+        try Data("%PDF-1.4 body".utf8).write(to: source)
+        let shared = Date()
+        try FileManager.default.setAttributes([.modificationDate: shared.addingTimeInterval(-30 * 86_400)], ofItemAtPath: source.path)
+        let inbox = work.appendingPathComponent("BookingInbox", isDirectory: true)
+        guard case .copied(let name) = BookingInbox.copyPDF(from: source, into: inbox, now: shared) else {
+            Issue.record("expected a copy")
+            return
+        }
+        let copy = inbox.appendingPathComponent(name)
+        let dated = try #require(try copy.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        #expect(abs(dated.timeIntervalSince(shared)) < 2, "dated when it was shared, not when it was saved")
+        #expect(BookingInbox.sweep(directory: inbox, now: shared.addingTimeInterval(60)) == 0, "the next launch keeps it")
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        #expect(BookingInbox.sweep(directory: inbox, now: shared.addingTimeInterval(BookingInbox.sweepAge + 60)) == 1,
+                "and a week after the share it goes")
+    }
+
     @Test func oversizePdfIsRefused() throws {
         let work = try folder()
         defer { try? FileManager.default.removeItem(at: work) }

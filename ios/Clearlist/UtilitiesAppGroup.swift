@@ -246,7 +246,10 @@ nonisolated enum BookingInbox {
 
     /// Copies a shared PDF (a temporary file the share sheet lends the extension) into `directory` as
     /// `<uuid lowercase>.pdf` with `completeFileProtectionUntilFirstUserAuthentication`. Over `maxBytes` it isn't copied.
-    static func copyPDF(from source: URL, into directory: URL, id: UUID = UUID(), maxBytes: Int = maxPDFBytes) -> PDFCopy {
+    /// The copy is dated `now`: `copyItem` keeps the source's modification date, and the launch sweep ages files by it,
+    /// so a ticket saved weeks before it was shared would otherwise be swept before the app could read it.
+    static func copyPDF(from source: URL, into directory: URL, id: UUID = UUID(), maxBytes: Int = maxPDFBytes,
+                        now: Date = Date()) -> PDFCopy {
         let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             ?? (try? FileManager.default.attributesOfItem(atPath: source.path)[.size] as? Int) ?? nil
         guard let size else { return .failed }
@@ -257,7 +260,8 @@ nonisolated enum BookingInbox {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
             try FileManager.default.copyItem(at: source, to: target)
-            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+                                                   .modificationDate: now],
                                                   ofItemAtPath: target.path)
             return .copied(name)
         } catch {
