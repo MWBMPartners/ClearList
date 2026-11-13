@@ -375,7 +375,7 @@ this list" first. `bill_settlements_guard` is replaced: a bill's settlement
 is in the bill's currency, a guest party must be a guest on a live bill of
 the list's tree (NFC, any case), someone who left can still be named while
 they hold a place on one of its bills, the same payment (people, currency,
-amount, anywhere in the tree) within ten minutes is refused (`23505` "This
+amount, anywhere in the tree) within five minutes is refused (`23505` "This
 payment was already recorded", under an advisory lock), `settled_at` is
 stamped now when missing or more than a day ahead, and after insert only
 `deleted_at` changes. The UPDATE policy is replaced: only the recorder, the

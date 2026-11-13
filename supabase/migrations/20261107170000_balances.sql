@@ -8,7 +8,7 @@
 --   its recipient or the list's owner undo one; requires a guest party to be
 --   on a bill of the list (or trip); lets someone who left the list still be
 --   settled with when they hold a place on one of its bills; refuses the
---   same payment twice within ten minutes; groups a converted settle-up's
+--   same payment twice within five minutes; groups a converted settle-up's
 --   rows;
 -- - adds the bill sources 'expense' (quick expenses) and 'recurring' (made
 --   from a template), and recurring templates (bill_recurrences) whose bills
@@ -228,7 +228,7 @@ $$;
 -- settlement is in the bill's currency and on the bill's own list (a trip's
 -- settlement that names no bill sits on the root; one that names a stop's
 -- bill sits on that stop, and trip balances count both). The same payment
--- (parties, currency, amount, in the tree) recorded again within ten minutes
+-- (parties, currency, amount, in the tree) recorded again within five minutes
 -- is refused: two phones marking one debt paid. Guest names compare after
 -- NFC and lowercasing, as the apps key guests. After it's recorded, an end
 -- user changes only whether it's deleted. A referential action is let
@@ -301,7 +301,7 @@ BEGIN
                AND lower(normalize(s.from_guest, NFC)) IS NOT DISTINCT FROM lower(normalize(NEW.from_guest, NFC))
                AND s.to_user_id IS NOT DISTINCT FROM NEW.to_user_id
                AND lower(normalize(s.to_guest, NFC)) IS NOT DISTINCT FROM lower(normalize(NEW.to_guest, NFC))
-               AND s.created_at > now() - interval '10 minutes') THEN
+               AND s.created_at > now() - interval '5 minutes') THEN
     RAISE EXCEPTION 'This payment was already recorded' USING ERRCODE = '23505';
   END IF;
   RETURN NEW;

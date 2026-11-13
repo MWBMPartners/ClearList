@@ -1168,7 +1168,7 @@ Notes for the SQL builder (prove each on PGlite while writing the tests; stop an
 | N15: a party may delete the other's record | Only its **recorder**, its **recipient** (`to_user_id`) or the **list's owner** may undo (soft-delete) or restore a settlement. The payer can't erase a record someone else made of their payment; the recipient can dispute one ("I never got it"). After insert, an end user changes only `deleted_at` (`settled_at` is now fixed too). |
 | N15: the owner can record any amount between made-up guests | A guest party must be a guest on a live bill of the list's tree (NFC, case-insensitive). The owner (or a bill's manager for that bill) can still record between two real guests; nobody can invent one. |
 | C1: a trip-level settlement can't name a stop's bill | Kept unlinked: trip settlements have `bill_id` null and sit on the root; a settlement for one bill sits on that bill's own list (the stop's). Trip balances count settlements on every list of the tree, so either nets the same. The guard keeps `bills.list_id = list_id` (`20261107160000_bills.sql:582-583`); M8's screens never set `bill_id`. |
-| Two phones mark the same debt paid | The second is refused (`23505` "This payment was already recorded") within 10 minutes; the apps drop it, pull, and say "Someone already recorded this payment." |
+| Two phones mark the same debt paid | The second is refused (`23505` "This payment was already recorded") within 5 minutes; the apps drop it, pull, and say "Someone already recorded this payment." |
 | Someone who left the list still owes | A member who holds a place on a live bill of the tree can still be a party (§3.2 `clearlist_settlement_member`). Their payment link isn't shown (they no longer share a list). |
 
 ### 3.4 Access matrices (what the RLS tests prove)
@@ -1188,7 +1188,7 @@ Notes for the SQL builder (prove each on PGlite while writing the tests; stop an
 | anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 
 Plus the guard's cells: a bill's settlement in another currency `23514`; a bill on another list `23514`; the same
-payment within 10 minutes `23505` (after 10 minutes, or deleted, or in the same group: accepted); `settled_at` in
+payment within 5 minutes `23505` (after 5 minutes, or deleted, or in the same group: accepted); `settled_at` in
 the far future becomes now; every column but `deleted_at` fixed on update; the paid fields all or none and only with
 a group.
 
@@ -1764,7 +1764,7 @@ the publication gaining `bill_recurrences`.
 4. `someone who left can still be settled with while they hold a place on one of its bills`
 5. `only the recorder, the recipient or the owner undoes or restores a settlement; the payer can't erase another's record`
 6. `after it's recorded only deleted_at changes; settled_at is stamped when missing or far ahead`
-7. `the same payment within ten minutes is refused; after ten minutes, deleted, or in one group it's accepted`
+7. `the same payment within five minutes is refused; after five minutes, deleted, or in one group it's accepted`
    (age a row with the service role); the guard's body takes the advisory lock before the check
    (`pg_get_functiondef`)
 8. `a retried insert of the same id passes the duplicate check and is ignored`
@@ -1910,7 +1910,7 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
 - **`supabase/BACKEND_REVIEW.md`:** "12 November: balances (local only, not deployed)": the threat model (handles as
   personal data; member probing through the payment RPC; forged recurrence and settlement attribution; double
   settlements; the GUC marker), the decisions of §3.3, the triggers' order, the new residual risks (the duplicate
-  window can refuse an honest second identical payment within 10 minutes; templates trust their creator's shares;
+  window can refuse an honest second identical payment within 5 minutes; templates trust their creator's shares;
   column grants still deferred (N8) for the new server-owned columns; several isolates may fetch fx at a slot's
   start), and the test and mutation counts.
 - **`android/docs/IOS_FEATURE_INVENTORY.md`** §6 (identifiers), **`android/STATUS.md`** (a log line),
@@ -1945,7 +1945,7 @@ an owner decision).
 4. **Review:** the privacy, Data Safety and App Privacy drafts; Google Play's financial features declaration
    (ClearList only calculates and opens the payee's own link: "no financial features" should still hold; plan §9);
    Frankfurter's and the ECB's terms for showing the rates with "Rates from the ECB, <date>".
-5. **Decide:** whether the 10-minute duplicate window is right for the households using it.
+5. **Decided (13 November):** the owner set the duplicate window to 5 minutes (was 10), to revisit once it's in use.
 
 ---
 
@@ -1968,7 +1968,7 @@ an owner decision).
 | D13 | A bill's settlement must be in the bill's currency; list-level ones may be in any (M7 N15) | A bill's debt is in its currency; a list-level payment nets wherever it's recorded |
 | D14 | Undo and restore: the recorder, the recipient or the list's owner; `settled_at` is fixed after insert (M7 N15) | The recipient knows whether money arrived; the payer can't erase someone else's record of their payment |
 | D15 | Guest parties must be on a bill of the tree; members who left can still be parties while they hold a place on one (M7 N15) | Stops invented guests; lets a flat settle with someone who moved out |
-| D16 | The same payment within 10 minutes is refused (`23505`) under an advisory lock | Two people marking one debt paid at once is the commonest double count; an honest repeat can wait or differ |
+| D16 | The same payment within 5 minutes is refused (`23505`) under an advisory lock | Two people marking one debt paid at once is the commonest double count; an honest repeat can wait or differ. The owner set 5 minutes on 13 November (was 10) |
 | D17 | Quick expense: a form (not a sentence parser), one line, equal or by shares (1–99), created closed, no alert | The plan's "same Bill model, one line"; parsing would need AI (a scan) or a fragile grammar; closed means nobody picks and nothing announces |
 | D18 | Recurring templates are server rows; the server makes each bill inside an RPC under the template's row lock when an owner's or editor's app asks after a pull; no cron | Two phones and offline: the lock, `next_index` and a unique index make it exactly once; no server time zones (the device decides "due", the server allows up to tomorrow in UTC); no scheduler to deploy |
 | D19 | Recurring bills only on shared lists outside trips; not on personal lists | Flatmates are members; personal templates on two iPhones would need CloudKit de-duplication of generated bills |

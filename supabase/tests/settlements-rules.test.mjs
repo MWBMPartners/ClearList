@@ -208,7 +208,7 @@ test("after it's recorded only deleted_at changes; settled_at is stamped when mi
     [row.id]), [{ amount_minor: 557, settled: true }]);
 }));
 
-test("the same payment within ten minutes is refused; after ten minutes, deleted, or in one group it's accepted", () => f.tx(async () => {
+test("the same payment within five minutes is refused; after five minutes, deleted, or in one group it's accepted", () => f.tx(async () => {
   const first = await settle(viewer, { from_user_id: viewer, to_user_id: payer });
   // Paula marks the same debt paid from her phone: same people, currency and amount, whoever records it.
   await assert.rejects(settle(payer, { from_user_id: viewer, to_user_id: payer }), already);
@@ -225,12 +225,12 @@ test("the same payment within ten minutes is refused; after ten minutes, deleted
   assert.ok(await settle(viewer, { list_id: T1, from_user_id: viewer, to_user_id: owner, currency: "EUR" }));
   await assert.rejects(settle(owner, { list_id: R, from_user_id: viewer, to_user_id: owner, currency: "EUR" }), already);
   await assert.rejects(settle(viewer, { list_id: S1, from_user_id: viewer, to_user_id: owner, currency: "EUR" }), already);
-  // Nine minutes on, still refused; past ten minutes, accepted. (created_at is kept by the guard for everyone, so the
+  // Four minutes on, still refused; past five minutes, accepted. (created_at is kept by the guard for everyone, so the
   // row is aged with the triggers off.)
   const age = minutes => f.raw(`UPDATE bill_settlements SET created_at = now() - interval '${minutes} minutes' WHERE id=$1`, [first.id]);
-  await age(9);
+  await age(4);
   await assert.rejects(settle(payer, { from_user_id: viewer, to_user_id: payer }), already);
-  await age(11);
+  await age(6);
   const second = await settle(payer, { from_user_id: viewer, to_user_id: payer });
   assert.ok(second);
   // Deleted (undone) doesn't count either.
@@ -248,7 +248,7 @@ test("the same payment within ten minutes is refused; after ten minutes, deleted
   const look = body.indexOf("IF EXISTS (SELECT 1 FROM public.bill_settlements s");
   assert.ok(lock > 0 && look > lock, "the lock comes before the check");
   assert.match(body.slice(look), /AND s\.id <> NEW\.id/);
-  assert.match(body.slice(look), /AND s\.created_at > now\(\) - interval '10 minutes'/);
+  assert.match(body.slice(look), /AND s\.created_at > now\(\) - interval '5 minutes'/);
 }));
 
 test("a retried insert of the same id passes the duplicate check and is ignored", () => f.tx(async () => {

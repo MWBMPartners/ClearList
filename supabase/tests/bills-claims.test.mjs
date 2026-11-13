@@ -416,7 +416,7 @@ test("settlements: parties or the owner record them; parties must be on the list
   const f = await billFixture();
   try {
     let n = 640;
-    // Each its own amount: 20261107170000 refuses the same payment (people, currency, amount) twice within ten minutes.
+    // Each its own amount: 20261107170000 refuses the same payment (people, currency, amount) twice within five minutes.
     const record = (uid, fields) => {
       const row = { id: id(n), list_id: L, amount_minor: 550 + n++ - 640, currency: "GBP", ...fields };
       const keys = Object.keys(row);

@@ -1319,7 +1319,7 @@ function bodies included.
   after insert (N15). A guest party must be a guest on a live bill of the
   list's tree, NFC and any case; someone who left can still be named while
   they hold a live place on a live bill of the tree (N15). The same payment
-  within ten minutes is `23505` under an advisory lock (two phones). Trip
+  within five minutes is `23505` under an advisory lock (two phones). Trip
   settlements are unlinked and sit on the root; a bill's settlement sits on
   the bill's own list (conductor C1 / seams S7); trip balances count both.
 - **The oracle order holds.** Every new INSERT path refuses an end user who
