@@ -247,7 +247,7 @@ private struct TripNodeContent: View {
     var body: some View {
         Group {
             if children.isEmpty {
-                StopAgendaView(node: node, lists: lists, access: access, actions: actions)
+                StopAgendaView(node: node, lists: lists, access: access, actions: actions, readOnly: readOnly)
             } else {
                 TripOverviewView(node: node, lists: lists, access: access, actions: actions, reordering: $reordering)
             }
