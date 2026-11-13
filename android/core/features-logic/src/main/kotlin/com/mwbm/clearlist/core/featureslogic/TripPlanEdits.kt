@@ -65,6 +65,7 @@ public object TripPlanEdits {
             item.startAt?.epochSecond,
             item.planEnd?.epochSecond,
             item.isCrossedOut,
+            item.travelModeToNext == TravelMode.NO_GAP,
         )
 
     public fun timedPlan(item: ListItem): TimedPlan =

@@ -91,6 +91,8 @@ class IosSettingsSourcesTest {
             "clearlist.widgetData" to "App Group inbox",
             "clearlist.toggleQueue" to "App Group inbox",
             "clearlist.travelImportQueue" to "App Group inbox",
+            // M9b T4b: a shared booking waits here on iOS; Android's share intent opens the import screen directly.
+            "clearlist.bookingImportQueue" to "App Group inbox",
             "clearlist.spendingSummary" to "App Group inbox",
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
