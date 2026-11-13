@@ -204,6 +204,10 @@ private struct TripNodeContent: View {
     @State private var undo: TripPlanEdits.Undo?
     @State private var undoTask: Task<Void, Never>?
     @State private var firstStopPrompt: FirstStopPrompt?
+    #if canImport(UIKit)
+    @State private var showImportBooking = false
+    @State private var bookingToast: String?
+    #endif
 
     struct FirstStopPrompt {
         let stop: ClearList
@@ -248,6 +252,20 @@ private struct TripNodeContent: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: undo?.message)
+        #if canImport(UIKit)
+        .overlay(alignment: .bottom) {
+            if let message = bookingToast {
+                BookingAddedToast(message: message) { bookingToast = nil }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bookingToast)
+        .sheet(isPresented: $showImportBooking) {
+            BookingImportView(target: .trip(root.id), onAdded: { bookingToast = $0 })
+        }
+        #endif
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .addStop(let parentID):
@@ -329,6 +347,11 @@ private struct TripNodeContent: View {
                     Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
                 }
                 .accessibilityIdentifier("trip-details")
+                #if canImport(UIKit)
+                // Always into the whole trip, whichever stop this is (M9b §1.2).
+                Button { showImportBooking = true } label: { Label("Import Booking…", systemImage: "envelope.open") }
+                    .accessibilityIdentifier("trip-import-booking")
+                #endif
             }
             if access.canShape {
                 if TripTree.canAddChild(to: node, in: lists) {

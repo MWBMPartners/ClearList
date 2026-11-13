@@ -235,6 +235,44 @@ nonisolated enum BookingInbox {
         return result
     }
 
+    /// What copying a shared PDF into the inbox folder did.
+    enum PDFCopy: Equatable {
+        /// The copy's file name (`<uuid>.pdf`).
+        case copied(String)
+        /// Over `maxPDFBytes`: nothing was copied (the share view says "This PDF is too large to import (over 10 MB).").
+        case tooLarge
+        case failed
+    }
+
+    /// Copies a shared PDF (a temporary file the share sheet lends the extension) into `directory` as
+    /// `<uuid lowercase>.pdf` with `completeFileProtectionUntilFirstUserAuthentication`. Over `maxBytes` it isn't copied.
+    static func copyPDF(from source: URL, into directory: URL, id: UUID = UUID(), maxBytes: Int = maxPDFBytes) -> PDFCopy {
+        let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+            ?? (try? FileManager.default.attributesOfItem(atPath: source.path)[.size] as? Int) ?? nil
+        guard let size else { return .failed }
+        guard size <= maxBytes else { return .tooLarge }
+        let name = id.uuidString.lowercased() + ".pdf"
+        let target = directory.appendingPathComponent(name, isDirectory: false)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            try FileManager.default.copyItem(at: source, to: target)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                                                  ofItemAtPath: target.path)
+            return .copied(name)
+        } catch {
+            return .failed
+        }
+    }
+
+    /// The queue item for "Import into a Trip" in the share extension: the text prepared (hidden characters out, cut),
+    /// the PDF's inbox file and its display name. Nil when there is neither text nor a PDF.
+    static func shareItem(text: String?, pdfFile: String?, pdfName: String?, now: Date = Date()) -> BookingImportItem? {
+        let prepared = text.map { prepare($0).text }.flatMap { $0.isEmpty ? nil : $0 }
+        guard prepared != nil || pdfFile != nil else { return nil }
+        return bounded(BookingImportItem(text: prepared, pdfFile: pdfFile, pdfName: pdfName, sharedAt: now))
+    }
+
     /// Deletes files in `directory` last modified more than `age` before `now`. Returns how many went.
     @discardableResult
     static func sweep(directory: URL, olderThan age: TimeInterval = sweepAge, now: Date = Date()) -> Int {

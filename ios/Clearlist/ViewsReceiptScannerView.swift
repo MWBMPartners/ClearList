@@ -437,7 +437,7 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
             guard let url = urls.first else { onImage(nil); return }
 
             if url.pathExtension.lowercased() == "pdf" {
-                onImage(renderPDFFirstPage(url: url))
+                onImage(ReceiptPDF.firstPage(url: url))
             } else if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
                 onImage(image)
             } else {
@@ -447,26 +447,6 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
             onImage(nil)
-        }
-
-        /// Renders the first page of a PDF as a UIImage for OCR processing.
-        private func renderPDFFirstPage(url: URL) -> UIImage? {
-            guard let doc = CGPDFDocument(url as CFURL),
-                  let page = doc.page(at: 1) else { return nil }
-
-            let rect = page.getBoxRect(.mediaBox)
-            guard let scale = ReceiptPDF.renderScale(for: rect.size) else { return nil }
-            let size = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
-
-            let renderer = UIGraphicsImageRenderer(size: size)
-            return renderer.image { ctx in
-                ctx.cgContext.setFillColor(UIColor.white.cgColor)
-                ctx.cgContext.fill(CGRect(origin: .zero, size: size))
-
-                ctx.cgContext.translateBy(x: 0, y: size.height)
-                ctx.cgContext.scaleBy(x: scale, y: -scale)
-                ctx.cgContext.drawPDFPage(page)
-            }
         }
     }
 }
@@ -481,6 +461,33 @@ enum ReceiptPDF {
     static func renderScale(for size: CGSize) -> CGFloat? {
         guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1 else { return nil }
         return min(2, maxPixelDimension / max(size.width, size.height))
+    }
+
+    /// Renders the first page of a PDF as a UIImage (for OCR, and for a booking PDF too long to send whole).
+    static func firstPage(url: URL) -> UIImage? {
+        CGPDFDocument(url as CFURL).flatMap(firstPage(document:))
+    }
+
+    static func firstPage(data: Data) -> UIImage? {
+        CGDataProvider(data: data as CFData).flatMap { CGPDFDocument($0) }.flatMap(firstPage(document:))
+    }
+
+    private static func firstPage(document doc: CGPDFDocument) -> UIImage? {
+        guard let page = doc.page(at: 1) else { return nil }
+
+        let rect = page.getBoxRect(.mediaBox)
+        guard let scale = renderScale(for: rect.size) else { return nil }
+        let size = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
+
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            ctx.cgContext.setFillColor(UIColor.white.cgColor)
+            ctx.cgContext.fill(CGRect(origin: .zero, size: size))
+
+            ctx.cgContext.translateBy(x: 0, y: size.height)
+            ctx.cgContext.scaleBy(x: scale, y: -scale)
+            ctx.cgContext.drawPDFPage(page)
+        }
     }
 }
 

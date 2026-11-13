@@ -155,3 +155,63 @@ private func groceriesWithMilkCollected() throws -> (ModelContext, ClearList) {
         #expect(started.name == "Groceries")
     }
 }
+
+// MARK: - Import into a Trip (M9b §1.12, the share extension's booking path)
+
+@Suite struct ShareBookingTests {
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test func sharedPdfIsCopiedIntoTheInbox() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appendingPathComponent("Ticket.pdf")
+        try Data("%PDF-1.4 body".utf8).write(to: source)
+        let inbox = work.appendingPathComponent("BookingInbox", isDirectory: true)
+        let id = UUID()
+        let result = BookingInbox.copyPDF(from: source, into: inbox, id: id)
+        let name = id.uuidString.lowercased() + ".pdf"
+        #expect(result == .copied(name))
+        #expect(BookingInbox.isValidPDFFileName(name))
+        #expect(try Data(contentsOf: inbox.appendingPathComponent(name)) == Data("%PDF-1.4 body".utf8))
+        // The queue item points at the copy, and the app finds it there.
+        let item = try #require(BookingInbox.shareItem(text: nil, pdfFile: name, pdfName: "Ticket.pdf"))
+        #expect(BookingInbox.pdfURL(for: item, in: inbox) == inbox.appendingPathComponent(name))
+    }
+
+    @Test func oversizePdfIsRefused() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appendingPathComponent("Big.pdf")
+        try Data(count: 1_001).write(to: source)
+        let inbox = work.appendingPathComponent("BookingInbox", isDirectory: true)
+        #expect(BookingInbox.copyPDF(from: source, into: inbox, maxBytes: 1_000) == .tooLarge)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: inbox.path)) ?? [] == [], "nothing is copied")
+        #expect(BookingInbox.copyPDF(from: source, into: inbox, maxBytes: 1_001) != .tooLarge)
+        #expect(BookingInbox.maxPDFBytes == 10_000_000)
+        #expect(BookingInbox.copyPDF(from: work.appendingPathComponent("missing.pdf"), into: inbox) == .failed)
+    }
+
+    @Test func importBookingEnqueuesPreparedText() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let inbox = AppGroupInbox(directory: work.appendingPathComponent("inbox"))
+        try inbox.activate(scope: "alice")
+        let raw = "Booking\u{200B} confirmation\u{202E}  \r\n\r\n\r\nThe Zetter Townhouse\tCheck-in 2 June  "
+        let item = try #require(BookingInbox.shareItem(text: raw, pdfFile: nil, pdfName: nil, now: Date(timeIntervalSince1970: 5)))
+        #expect(item.text == "Booking confirmation\n\nThe Zetter Townhouse Check-in 2 June", "hidden characters out, blank lines folded")
+        try inbox.enqueue(BookingInbox.bounded(item), kind: "booking", scope: "alice")
+        let queued = try inbox.read(BookingImportItem.self, kind: "booking", scope: "alice")
+        #expect(queued.map(\.payload.text) == [item.text] && queued[0].payload.sharedAt == Date(timeIntervalSince1970: 5))
+        // Neither text nor a PDF: nothing to queue. An unsafe file name is dropped.
+        #expect(BookingInbox.shareItem(text: " \u{200B} ", pdfFile: nil, pdfName: nil) == nil)
+        #expect(BookingInbox.shareItem(text: "x".padding(toLength: 30, withPad: "x", startingAt: 0), pdfFile: "../evil.pdf", pdfName: nil)?.pdfFile == nil)
+        // A 20,000-unit text still fits the inbox's payload cap once prepared.
+        let long = try #require(BookingInbox.shareItem(text: String(repeating: "あ", count: 30_000), pdfFile: nil, pdfName: nil))
+        #expect(long.text?.utf16.count == 20_000)
+        try inbox.enqueue(BookingInbox.bounded(long), kind: "booking", scope: "alice")
+    }
+}

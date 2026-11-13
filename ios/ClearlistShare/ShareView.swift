@@ -18,6 +18,8 @@ struct ShareView: View {
     // Shared page metadata from the extension context.
     let pageTitle: String
     let pageURL:   URL?
+    /// What "Import into a Trip" would queue: the shared text, or a PDF already copied into the app group.
+    var booking:   SharedBooking = SharedBooking()
     let onComplete: () -> Void
     let onCancel:   () -> Void
 
@@ -30,6 +32,7 @@ struct ShareView: View {
     @State private var queueScope: String?
     @State private var queueError: String?
     @State private var isAdding:       Bool           = false
+    @State private var bookingSaved    = false
     @FocusState private var focusedItemID: UUID?
 
     // Travel detection state
@@ -43,7 +46,11 @@ struct ShareView: View {
 
     var body: some View {
         NavigationStack {
-            if isTravelBooking {
+            if bookingSaved {
+                bookingSavedView
+            } else if booking.isPDF {
+                bookingFileForm
+            } else if isTravelBooking {
                 travelBookingForm
             } else {
                 itemImportForm
@@ -61,6 +68,7 @@ struct ShareView: View {
 
     private var travelBookingForm: some View {
         Form {
+            if canImportBookingText { importBookingSection }
             Section {
                 HStack(spacing: 10) {
                     Text("✈️")
@@ -169,6 +177,8 @@ struct ShareView: View {
                 }
                 .font(.subheadline)
             }
+
+            if canImportBookingText { importBookingSection }
         }
         .navigationTitle("Add to Clearlist")
         .navigationBarTitleDisplayMode(.inline)
@@ -184,6 +194,77 @@ struct ShareView: View {
                 .disabled(selectedListID.isEmpty || selectedItemNames.isEmpty || isAdding)
             }
         }
+    }
+
+    // MARK: - Import into a Trip (M9b §1.12)
+
+    /// Shared text of at least 20 characters (not a link) can be read as a booking.
+    private var canImportBookingText: Bool {
+        pageURL == nil && (booking.text.map { BookingInbox.prepare($0).text.utf16.count >= 20 } ?? false)
+    }
+
+    private var importBookingSection: some View {
+        Section {
+            Button { importBooking() } label: { Label("Import into a Trip", systemImage: "suitcase.rolling") }
+                .disabled(isAdding)
+                .accessibilityIdentifier("share-import-booking")
+        }
+    }
+
+    /// A shared PDF replaces both forms.
+    private var bookingFileForm: some View {
+        Form {
+            Section {
+                Text(verbatim: booking.pdfName ?? "PDF")
+                    .lineLimit(2)
+                if booking.pdfTooLarge {
+                    Text("This PDF is too large to import (over 10 MB).")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("share-booking-too-large")
+                }
+            }
+            if booking.pdfFile != nil { importBookingSection }
+        }
+        .navigationTitle("Import Booking")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", action: onCancel)
+            }
+        }
+    }
+
+    private var bookingSavedView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+            Text("Saved for ClearList").font(.headline)
+            Text("Open ClearList to review the booking and add it to a trip.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Done", action: onComplete)
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("share-booking-done")
+        }
+        .padding()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("share-booking-saved")
+    }
+
+    private func importBooking() {
+        guard !isAdding else { return }
+        isAdding = true
+        do {
+            guard let queueScope else { throw AppGroupInboxError.unavailable }
+            guard let item = BookingInbox.shareItem(text: booking.isPDF ? nil : booking.text, pdfFile: booking.pdfFile,
+                                                    pdfName: booking.pdfName) else {
+                isAdding = false
+                return
+            }
+            try AppGroupService.enqueueBookingImport(item, accountScope: queueScope)
+            bookingSaved = true
+        } catch { queueError = error.localizedDescription; isAdding = false }
     }
 
     // MARK: - Setup

@@ -189,6 +189,76 @@ enum TripPlanEdits {
         return item
     }
 
+    /// Adds a booking's plan (M9b §1.10): `addPlan`'s body with every draft field set, each through its
+    /// `ServerBounds` rule. The day is normalised but not re-flowed (D10: booked times are fixed, and the person's
+    /// other plans aren't shifted). `source` stays `manual` (API_CONTRACT §7.5). `draft.start`/`end` are whole
+    /// seconds since 1970; `dayDate` is nil for an Idea. `zone` is the stop's zone (the draft's `dayDate` was
+    /// worked out in it, which keeps `localDate(startAt, zone) == dayDate`).
+    @discardableResult
+    static func addImported(_ draft: BookingDraft, to stop: ClearList, zone: TimeZone, in context: ModelContext) -> ListItem? {
+        let name = ServerBounds.text(draft.name.trimmingCharacters(in: .whitespacesAndNewlines), limit: ServerBounds.nameLength)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let item = ListItem(name: name, emoji: "", quantity: 1, unit: "each", category: .other, sortOrder: stop.nextSortOrder)
+        let day = ServerBounds.dayDate(draft.dayDate)
+        item.dayDate = day
+        let times = ServerBounds.planTimes(start: draft.start, end: draft.end, duration: nil)
+        item.startAt = times.start.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        item.endAt = times.end.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        item.place = ServerBounds.place(draft.place)
+        item.bookingRef = ServerBounds.bookingRef(draft.bookingRef)
+        if let cost = ServerBounds.cost(draft.costMinor, draft.currency) {
+            item.costMinor = cost.minor
+            item.currency = cost.currency
+        }
+        if let notes = draft.notes {
+            let cut = ServerBounds.text(notes, limit: ServerBounds.notesLength)
+            item.notes = cut.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : cut
+        }
+        item.travelModeToNext = draft.travelModeToNext
+        if let day {
+            let others = plans(of: stop).filter { $0.dayDate == day }
+            item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1
+        }
+        context.insert(item)
+        stop.items.append(item)
+        stop.markAsUpdated()
+        if let day { normalize(day: day, in: stop) }
+        SharedListSyncEngine.shared.itemAdded(item, in: stop)
+        return item
+    }
+
+    /// The Stop Details / Trip Details save (moved unchanged from `StopDetailsSheet.saveEdit`, M9b §1.10, so the
+    /// trip-dates proposal applies exactly the same edit): the name, the place pair (M4 §4.1), the range at local
+    /// noon in the node's (new) zone, `rezone` when the zone changed and `shrink` for days the new range lacks.
+    /// `firstDay`/`lastDay` nil means no dates.
+    @discardableResult
+    static func saveDetails(_ node: ClearList, name: String, place: Place?, firstDay: String?, lastDay: String?,
+                            lists: [ClearList], in context: ModelContext) -> Undo? {
+        let oldDays = TripTree.days(of: node, in: lists)
+        let oldStart = node.eventDate, oldEnd = node.eventEndDate
+        let oldZone = TripTree.zone(of: node, in: lists)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, node.name != trimmed { node.name = trimmed }
+        let bounded = ServerBounds.place(place)
+        if node.eventPlace != bounded?.name { node.eventPlace = bounded?.name }
+        node.place = bounded
+        let newZone = bounded?.timeZoneID.flatMap(TimeZone.init(identifier:)) ?? TripTree.zone(of: node, in: lists)
+        if let firstDay, let lastDay, let start = TripTime.noon(day: firstDay, zone: newZone) {
+            node.eventDate = start
+            node.eventEndDate = lastDay > firstDay ? TripTime.noon(day: lastDay, zone: newZone) : nil
+        } else {
+            node.eventDate = nil
+            node.eventEndDate = nil
+        }
+        if oldZone.identifier != newZone.identifier { rezone(node, in: lists, from: oldZone, to: newZone) }
+        node.markAsUpdated()
+        let newDays = TripTree.days(of: node, in: lists)
+        let undo = shrink(node, oldDays: oldDays, newDays: newDays, oldStart: oldStart, oldEnd: oldEnd)
+        try? context.save()
+        return undo
+    }
+
     // MARK: Changing a stop's zone
 
     /// The sub-stops whose zone follows `node`'s: each has no zone of its own, and neither has any stop between it
