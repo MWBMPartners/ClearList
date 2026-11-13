@@ -1,5 +1,12 @@
 # M9c design: Ideas board voting (M9.4) and the read-only trip page (M9.7)
 
+> **M9.7 (part B, the read-only trip page) was dropped by the owner on 13 November.** M9c is Ideas board
+> voting only: part A, its sections of §C and §D, and tasks T1, T3, T6–T8, T10–T12, T14 and T15 (their votes
+> parts). Part B, its tests, its owner steps and smoke checks (W1–W8), its decisions (W1–W13) and tasks T2, T4,
+> T5, T9 and T13 are kept below for the record only: nothing of them is built. `20261107190100_trip_web_links`
+> and the `trip-page` function were removed before merging (the function's commits reverted). T7 and T11 no longer
+> change `shareList` (`inviteRole: nil` existed only for the page).
+
 Design for plan §6 M9 items 4 and 7 (`docs/plans/2026-11-holidays-itineraries-bills.md:602-604`, `:614-618`),
 under the ground rules (`:12-62`), the model table (`:141-166`), the checks (`:657-679`, "website (if touched)"
 `:660-661`), the compliance guardrails (`:681-708`) and the owner steps (`:710-721`). Builders implement this
@@ -63,7 +70,7 @@ next to it.
 **In scope:**
 - Part A, votes: the `plan_votes` table, its RPC, clean-ups and realtime; `SharedVotes` (pull, realtime,
   outbox, cache) on both platforms; vote buttons and ordering by votes in a stop's Ideas.
-- Part B, the read-only page:
+- Part B, the read-only page (**dropped by the owner on 13 November**):
   - the `trip_web_links` table and its RPCs;
   - the anonymous `trip-page` Edge function;
   - the static `/trip` page on the website;
@@ -751,6 +758,8 @@ These bring the gate's UI tests up by 2.
 ---
 
 # Part B. Read-only trip page on the website
+
+> **Dropped by the owner on 13 November.** Not built; kept for the record.
 
 ## B0. The model in one paragraph
 
@@ -1854,18 +1863,18 @@ Never run Gradle and iOS UI tests at once (plan §4). Each task commits with its
 | # | Task | Model | Depends on | Runs in parallel with | Files |
 |---|---|---|---|---|---|
 | T1 | Votes migration and its tests | opus | — | T2–T5 | `supabase/migrations/20261107190000_plan_votes.sql`; `supabase/tests/plan-votes.test.mjs`, `plan-votes-schema.test.mjs`; `full-schema.test.mjs`, `bootstrap.test.mjs`; `supabase/ROLLOUT.md` (the one step A list line, in version order: after `20261107160100_trip_bill_seams` and any `…170000`/`…180000` file, before `20261107200000_bill_extras`) |
-| T2 | Trip links migration and its tests | opus | — (merges after T1: both append to `full-schema.test.mjs` and the ROLLOUT list) | T1, T3–T5 | `supabase/migrations/20261107190100_trip_web_links.sql`; `supabase/tests/trip-links.test.mjs`, `trip-links-schema.test.mjs`; `full-schema.test.mjs`; `supabase/ROLLOUT.md` (one list line, right after T1's) |
+| T2 | ~~Trip links migration and its tests~~ **Dropped by the owner on 13 November.** | opus | — (merges after T1: both append to `full-schema.test.mjs` and the ROLLOUT list) | T1, T3–T5 | `supabase/migrations/20261107190100_trip_web_links.sql`; `supabase/tests/trip-links.test.mjs`, `trip-links-schema.test.mjs`; `full-schema.test.mjs`; `supabase/ROLLOUT.md` (one list line, right after T1's) |
 | T3 | iOS pure votes logic and vectors | sonnet | — | T1, T2, T4, T5 | `ios/Clearlist/UtilitiesPlanVotes.swift`; `ios/ClearlistTests/PlanVotesTests.swift`, `IdeaOrderVectors.json`; `ServicesTripPlanEdits.swift` (`ideas(of:days:tallies:)`) |
-| T4 | Edge function `trip-page` (stubbed store), then the real-RPC test | sonnet | design only; the last test (B10.2 #13) after T2 | T1–T3, T5 | `supabase/functions/trip-page/{handler.ts,days.ts,index.ts}`; `supabase/config.toml`; `supabase/tests/trip-page-handler.test.mjs` |
-| T5 | Website `/trip` page, flag and routes | sonnet | design only (B5's v1 reply) | T1–T4 | `web/public/{trip.html,trip-page.mjs,trip-page.css,release.mjs,_redirects,_headers,.htaccess,robots.txt}`; `web/vite.config.ts`; `web/src/App.tsx` (comment); `web/src/lib/trip-page.test.ts`, `public-pages.test.ts`; `.github/workflows/deploy-website.yml` |
+| T4 | ~~Edge function `trip-page` (stubbed store), then the real-RPC test~~ **Dropped by the owner on 13 November.** | sonnet | design only; the last test (B10.2 #13) after T2 | T1–T3, T5 | `supabase/functions/trip-page/{handler.ts,days.ts,index.ts}`; `supabase/config.toml`; `supabase/tests/trip-page-handler.test.mjs` |
+| T5 | ~~Website `/trip` page, flag and routes~~ **Dropped by the owner on 13 November.** | sonnet | design only (B5's v1 reply) | T1–T4 | `web/public/{trip.html,trip-page.mjs,trip-page.css,release.mjs,_redirects,_headers,.htaccess,robots.txt}`; `web/vite.config.ts`; `web/src/App.tsx` (comment); `web/src/lib/trip-page.test.ts`, `public-pages.test.ts`; `.github/workflows/deploy-website.yml` |
 | T6 | Backend and web security review (T1, T2, T4, T5 diffs): RLS, grants, enumeration, leakage, CSP, XSS | opus | T1, T2, T4, T5 | T7, T10 | review only; fixes go back to the owning task's files |
 | T7 | iOS `SharedVotes` and engine glue, `shareList(inviteRole: nil)` | opus | T1, T3 | T6, T10 | `ios/Clearlist/ServicesSharedVotes.swift`; `ServicesSharedListSyncEngine.swift` (bindings, `refreshVotes`, `catchUpVotes`, `votesBecameAvailable`, `handleRemoteChange`, `forget`, account lifecycle, `isItemOnServer`, `flushQueues`, `shareList`/`shareTree`); `ServicesSupabaseManager.swift` (the vote RPC through `billRequest`, the probe, the pull); `ios/ClearlistTests/SharedVotesTests.swift`, `TripSyncTests.swift` |
 | T8 | iOS votes UI and UI tests | sonnet | T3, T7 | T9, T11 | `ViewsPlanCard.swift`, `ViewsStopAgendaView.swift`, `ServicesTripSeed.swift`; `ios/ClearlistUITests/TripVotesUITests.swift` |
-| T9 | iOS trip links (store, sheet section, personal-trip path, flag) | sonnet | T2, T7 (`shareList` API, `ServicesSupabaseManager.swift`) | T8, T11 | `ios/Clearlist/ServicesTripLinks.swift`; `ServicesSupabaseManager.swift` (`ShareLinks.tripPage`, the three RPCs); `ViewsShareListSheet.swift`; `UtilitiesTripText.swift` (`TripFeatures.webTripLinks`); `ios/ClearlistTests/TripLinksTests.swift` |
+| T9 | ~~iOS trip links (store, sheet section, personal-trip path, flag)~~ **Dropped by the owner on 13 November.** | sonnet | T2, T7 (`shareList` API, `ServicesSupabaseManager.swift`) | T8, T11 | `ios/Clearlist/ServicesTripLinks.swift`; `ServicesSupabaseManager.swift` (`ShareLinks.tripPage`, the three RPCs); `ViewsShareListSheet.swift`; `UtilitiesTripText.swift` (`TripFeatures.webTripLinks`); `ios/ClearlistTests/TripLinksTests.swift` |
 | T10 | Android pure votes logic and vectors | sonnet | T3 | T6, T7 | `android/core/features-logic/…/PlanVotes.kt`, `TripPlanEdits.kt`; its tests and `src/test/resources/IdeaOrderVectors.json`; `android/app/src/test/…/PlanVoteVectorsSourcesTest.kt` |
 | T11 | Android `SharedVotes`, engine glue, REST, bindings, `shareList(inviteRole = null)` | opus | T7, T10 | T8, T9 | `android/core/data/…/SharedVotes.kt`, `SharedListSyncEngine.kt`; `core/network/…/SupabaseRest.kt`, `RealtimeClient.kt` (`voteBindings`), `VoteRows.kt`; `app/…/di/SyncModule.kt`; tests `SharedVotesTest`, `SharedListSyncEngineTreeTest`, `RealtimeClientTest` |
 | T12 | Android votes UI | sonnet | T8, T10, T11 | T13 (code only; run Gradle one at a time) | `android/feature/trip/…/{PlanCard.kt,StopAgendaScreen.kt,TripState.kt,TripViewModel.kt}`, `res/values/strings.xml`; `core/designsystem/…/icon/SfSymbolDrawables.kt`, `res/drawable/ic_sym_thumb_up*.xml`; `TripScreenTest`, `TripSourcesTest`, `TripScreenshotTest` and baselines |
-| T13 | Android trip links | sonnet | T9, T11 (`SupabaseRest.kt`, `shareList`) | T12 (code only) | `android/core/data/…/TripLinks.kt`, `TripLinkSharing.kt`; `core/network/…/TripLinkTokenStore.kt`, `SupabaseRest.kt`; `core/datastore/…/EncryptedTripLinkTokenStore.kt`; `app/…/di/StorageModule.kt`; `core/features-logic/…/TripText.kt` (`WEB_TRIP_LINKS`); `feature/sharing/…/{TripWebLinkSection.kt,ShareListSheet.kt,ShareListViewModel.kt}`, `res/values/strings.xml`; their tests and screenshots |
+| T13 | ~~Android trip links~~ **Dropped by the owner on 13 November.** | sonnet | T9, T11 (`SupabaseRest.kt`, `shareList`) | T12 (code only) | `android/core/data/…/TripLinks.kt`, `TripLinkSharing.kt`; `core/network/…/TripLinkTokenStore.kt`, `SupabaseRest.kt`; `core/datastore/…/EncryptedTripLinkTokenStore.kt`; `app/…/di/StorageModule.kt`; `core/features-logic/…/TripText.kt` (`WEB_TRIP_LINKS`); `feature/sharing/…/{TripWebLinkSection.kt,ShareListSheet.kt,ShareListViewModel.kt}`, `res/values/strings.xml`; their tests and screenshots |
 | T14 | Client adversarial review: wire rules, sync (echo, waits, forget), iOS/Android parity, accessibility, tests that would pass on broken code | opus | T8, T9, T12, T13 | T15a | review only |
 | T15a | Backend and web docs | haiku | T6 | T14 | `android/docs/API_CONTRACT.md` (§2.9, §2.12, §3.17–§3.19, §4.2, §4.7, §5.21, §5.22, §5.16, §1.6, §10); `supabase/ROLLOUT.md` (prose, counts, smoke checks); `supabase/BACKEND_REVIEW.md`; `supabase/functions/delete-account/README.md`; `web/README.md`; `web/src/pages/Legal.tsx` (draft; rerun the website's tests and build) |
 | T15b | Client docs | haiku | T14 | — | `android/docs/SYNC_SPEC.md` (§13, §9.18; regenerate `docs/TEST_PORT_MAP.md`); `android/docs/IOS_FEATURE_INVENTORY.md` §6; `android/docs/PLAY_DATA_SAFETY.md`; `android/STATUS.md`; `docs/plans/2026-11-overnight-report.md` |
