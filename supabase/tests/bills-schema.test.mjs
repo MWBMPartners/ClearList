@@ -8,6 +8,8 @@ import { BILLS } from "./bills-fixture.mjs";
 // functions, one widened CHECK, and the realtime publication.
 
 const TABLES = ["bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements"];
+// Later files that need this one (plan_votes' policy reads clearlist_bill_role) are left out with it.
+const WITHOUT_BILLS = [BILLS, "20261107190000"];
 const FUNCTIONS = ["clearlist_bill_list_role(uuid,uuid)", "clearlist_bill_manager(uuid,uuid)", "clearlist_bill_role(uuid)", "clearlist_manages_bill(uuid)",
   "clearlist_edits_bill(uuid)", "clearlist_can_join_bill(uuid)", "clearlist_can_claim(uuid)", "clearlist_prepare_bill_notification(uuid,uuid,uuid)",
   "clearlist_release_bills(uuid)", ...TABLES.map(t => `${t}_guard()`)];
@@ -38,7 +40,7 @@ async function catalog(db) {
 }
 
 test("the file adds only its five tables, their functions, triggers, policies and grants, and widens the notification kinds", async () => {
-  const { db } = await baseDb({ skip: [BILLS] });
+  const { db } = await baseDb({ skip: WITHOUT_BILLS });
   try {
     // Postgres's own name for 20261018120000's inline CHECK, which the file drops by name.
     assert.deepEqual((await db.query(`SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
@@ -102,7 +104,7 @@ test("the file adds only its five tables, their functions, triggers, policies an
 });
 
 test("realtime publishes the five tables, every column, when the publication exists", async () => {
-  const { db } = await baseDb({ skip: [BILLS] });
+  const { db } = await baseDb({ skip: WITHOUT_BILLS });
   try {
     // As production has it (20260611111837_cooperative_lists_hardening.sql:437-451): the four tables, no column list.
     await db.exec("CREATE PUBLICATION supabase_realtime FOR TABLE public.list_items, public.grocery_lists, public.list_activity, public.list_shares");
