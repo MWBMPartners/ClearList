@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
 import com.mwbm.clearlist.core.featureslogic.TravelMode
@@ -44,6 +45,17 @@ class IosSettingsSourcesTest {
             PendingItemDelete.KEY to "PendingItemDelete",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
+            // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
+            // id and the notification tag (LeaveNotices.PREFIX).
+            LeaveNotices.PREFIX to "LeaveNotices.PREFIX (alarm id, notification tag)",
+            // ServicesNowNext.swift (M9a T2b; Android's NowNextNotices keeps the same ledgers in prefs, with the same keys).
+            "clearlist.trip.leaveScheduled" to "NowNextNotices scheduled ledger (T6)",
+            "clearlist.trip.leaveFired" to "NowNextNotices fired ledger (T6)",
+            // M9a T2b settings: T6 makes these AppSettings (LEAVE_REMINDERS, LEAVE_PROMPT_DISMISSED, OPEN_TRIP_DAY) and deletes
+            // these three lines.
+            "clearlist.trip.leaveReminders" to "becomes AppSetting.LEAVE_REMINDERS (T6)",
+            "clearlist.trip.leavePromptDismissed" to "becomes AppSetting.LEAVE_PROMPT_DISMISSED (T6)",
+            "clearlist.openTripDay" to "becomes AppSetting.OPEN_TRIP_DAY (T6)",
             // Notification request identifiers, not stored values.
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
@@ -101,7 +113,15 @@ class IosSettingsSourcesTest {
             "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
             "clearlist.lastReceiptDetectionDate" to "Find Receipts in Photos, iPhone-only",
             "clearlist.receiptDismissalCount" to "Find Receipts in Photos, iPhone-only",
+            // UtilitiesAppGroup.swift (M9a): the widget's snapshot of upcoming plans in the App Group; Android's widget reads
+            // NowNextFeed in-process (PLAN §2.3).
+            "clearlist.tripNowNext" to "App Group snapshot, not ported",
+            // ServicesTripSeed.swift, ViewsLeavePromptCard.swift (M9a T2b): iOS UI-test launch flags.
+            "clearlist.uiTestSeedTripToday" to "iOS UI-test launch flag",
+            "clearlist.uiTestLeavePrompt" to "iOS UI-test launch flag",
+            "clearlist.uiTestOpenTripDay" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
+            "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",
             "clearlist.deviceDidShake" to "notification name",
             "clearlist.companionInboxChanged" to "notification name",

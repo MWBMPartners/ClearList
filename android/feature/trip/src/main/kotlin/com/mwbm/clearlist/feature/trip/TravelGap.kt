@@ -104,7 +104,7 @@ internal fun TravelGapRow(
     val mode = TravelMode.effective(from.travelModeToNext, state.defaultTravelMode)
     val request =
         remember(a, b, mode, from.endAt, from.startAt, from.durationMinutes, zone) {
-            TravelRequests.of(a, b, mode, from.planEnd?.epochSecond, zone)
+            checkNotNull(TravelRequests.gap(from, to, zone, state.defaultTravelMode))
         }
     // Ask only while this row is on screen on the current page; leaving takes a still-waiting request back.
     DisposableEffect(active, request) {

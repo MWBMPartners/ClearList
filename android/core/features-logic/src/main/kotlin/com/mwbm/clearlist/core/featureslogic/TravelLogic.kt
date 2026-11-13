@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.model.ListItem
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.ZoneId
@@ -196,6 +197,22 @@ public object TravelRequests {
         val at = departure.takeIf { mode != TravelMode.WALK }
         return TravelRequest(TravelKey.key(from, to, mode, at, zone), from, to, mode, at)
     }
+
+    /**
+     * The gap from [from] to [to] exactly as the gap row asks for it (iOS `TravelRequests.gap`): the earlier plan's mode (else
+     * [defaultMode]), departure = its planEnd, keyed in [zone]. Null unless both have places.
+     */
+    public fun gap(
+        from: ListItem,
+        to: ListItem,
+        zone: ZoneId,
+        defaultMode: TravelMode,
+    ): TravelRequest? {
+        val a = from.place?.let { TravelPoint(it.latitude, it.longitude) } ?: return null
+        val b = to.place?.let { TravelPoint(it.latitude, it.longitude) } ?: return null
+        val mode = TravelMode.effective(from.travelModeToNext, defaultMode)
+        return of(a, b, mode, from.planEnd?.epochSecond, zone)
+    }
 }
 
 public object TravelBatcher {
@@ -376,6 +393,12 @@ public object TravelText {
 
     /** "8 min late". */
     public fun late(minutes: Int): String = "${TripText.duration(minutes)} late"
+
+    /** "14 min walking", "9 min driving", "22 min by public transport". */
+    public fun journey(
+        minutes: Int,
+        mode: TravelMode,
+    ): String = "${TripText.duration(minutes)} ${spokenMode(mode)}"
 
     /** "Leave by 10:42". */
     public fun leaveBy(clock: String): String = "Leave by $clock"
