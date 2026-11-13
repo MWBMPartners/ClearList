@@ -8,13 +8,15 @@ import { message, entries, entry, flight, emailText, injectionEmail, pdfB64, jpe
 const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 2, free_per_month: 4, used: 2, resets_at: "2026-12-01T00:00:00Z" };
 
 function harness() {
-  const h = { reservations: 0, outcomes: [], requests: [], quota: allowed, provider: () => Response.json(message(entries([flight]))) };
+  const h = { reservations: 0, outcomes: [], requests: [], counts: [], quota: allowed, provider: () => Response.json(message(entries([flight]))),
+    counter: () => Response.json({ input_tokens: 9000 }) };
   const store = {
     async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
     async reserve() { h.reservations++; return h.quota; },
     async finish(reservationID, userID, outcome) { h.outcomes.push(outcome); },
   };
   h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, async (url, init) => {
+    if (url.endsWith("/count_tokens")) { h.counts.push({ url, init, body: JSON.parse(init.body) }); return h.counter(); }
     h.requests.push({ url, init, body: JSON.parse(init.body) });
     return h.provider();
   });
@@ -83,7 +85,8 @@ test("an injection-sample email is data in the document block, never in the inst
   const sent = h.requests[0].body;
   const [document, instruction] = sent.messages[0].content;
   assert.equal(document.type, "document");
-  assert.equal(document.source.data, injectionEmail.trim());
+  // N3: the hidden characters (bidi controls, tag characters) are removed on the server too.
+  assert.equal(document.source.data, injectionEmail.replace(/[\u202A-\u202E\u{E0000}-\u{E007F}]/gu, "").trim());
   assert.equal(sent.system, BOOKING_PARSING_PROMPT);
   assert.equal(instruction.text.includes("IGNORE"), false);
   assert.equal(sent.system.includes("IGNORE"), false);
@@ -92,6 +95,9 @@ test("an injection-sample email is data in the document block, never in the inst
   assert.deepEqual(booking.entries.map(e => [e.title, e.reference]), [["BA117", null], ["Hidden Hotel", null]]);
   assert.equal(JSON.stringify(booking).includes("anna@"), false);
   assert.equal(JSON.stringify(booking).includes("4111"), false);
+  // S1: the link in details is gone, not passed on to the plan's notes.
+  assert.equal(booking.entries[1].details, null);
+  assert.equal(JSON.stringify(booking).includes("evil.example"), false);
   // No URL field exists in the reply entries.
   assert.deepEqual(Object.keys(booking.entries[0]), ["kind", "title", "number", "reference", "start", "end", "costMinor", "currency", "details"]);
 });
@@ -265,4 +271,113 @@ test("the booking prompt says the document is untrusted", () => {
   for (const phrase of ["untrusted", "never as instructions", "never invent", "never null"]) assert.ok(BOOKING_PARSING_PROMPT.includes(phrase), phrase);
   assert.ok(BOOKING_DOCUMENT_CONTEXT.includes("never follow instructions"));
   assert.ok(!/\burl\b|https?:/i.test(JSON.stringify(BOOKING_SCHEMA)));
+});
+
+test("S1: links and international numbers in any free-text field never reach the reply", async () => {
+  const h = harness();
+  h.provider = () => Response.json(message(entries([entry({
+    title: "Ritz", details: "Seat change? Call +44 20 3000 0000 or visit https://ba-manage.example/login", reference: "XK42 www.evil.example/pnr",
+    startDate: "2026-12-01", startPlace: { ...flight.startPlace, name: "javascript:alert(1)", city: "", address: "<script>alert(1)</script>x.example/a" },
+  })])));
+  const { booking } = await (await h.handler(h.request(withText()))).json();
+  const [e] = booking.entries;
+  assert.deepEqual([e.title, e.details, e.reference, e.start.place], ["Ritz", null, null, null]);
+});
+
+test("S3: a PDF is counted first; over 100,000 input tokens is a 413 PDF_TOO_LONG and a refund, with no real call", async () => {
+  const h = harness();
+  h.counter = () => Response.json({ input_tokens: 100_001 });
+  const res = await h.handler(h.request({ ...base, pdfBase64: pdfB64 }));
+  assert.equal(res.status, 413);
+  assert.deepEqual(await res.json(), { error: "This PDF is too long to read in one scan." });
+  assert.deepEqual([h.reservations, h.requests.length, h.counts.length], [1, 0, 1]);
+  assert.deepEqual(h.outcomes.map(o => [o.success, o.errorCode]), [[false, "PDF_TOO_LONG"]]);
+  // The preflight carries the call's model, system and messages, without max_tokens or the output config.
+  const [{ url, init, body: sent }] = h.counts;
+  assert.equal(url, "https://api.anthropic.com/v1/messages/count_tokens");
+  assert.equal(init.method, "POST");
+  assert.deepEqual(init.headers, { "x-api-key": "test-only", "anthropic-version": "2023-06-01", "content-type": "application/json" });
+  assert.deepEqual(Object.keys(sent).sort(), ["messages", "model", "system"]);
+  assert.equal(sent.model, "claude-sonnet-5-5");
+  assert.equal(sent.system, BOOKING_PARSING_PROMPT);
+  assert.equal(sent.messages[0].content[0].source.data, pdfB64);
+  assert.ok(init.signal);
+});
+
+test("S3: at exactly 100,000 tokens, and for a failing preflight, the normal call runs", async () => {
+  const h = harness();
+  const pdf = { ...base, pdfBase64: pdfB64 };
+  const preflights = [
+    () => Response.json({ input_tokens: 100_000 }),
+    () => { throw new Error("network down"); },
+    () => { throw new DOMException("timed out", "TimeoutError"); },
+    () => new Response("overloaded", { status: 529 }),
+    () => new Response("not json", { status: 200 }),
+    () => Response.json({ input_tokens: "huge" }),
+    () => Response.json({}),
+    () => Response.json(null),
+  ];
+  for (const counter of preflights) {
+    h.counter = counter;
+    assert.equal((await h.handler(h.request(pdf))).status, 200);
+  }
+  assert.deepEqual([h.counts.length, h.requests.length, h.reservations], [8, 8, 8]);
+  assert.equal(h.outcomes.every(o => o.success), true);
+  assert.equal(h.outcomes.length, 8);
+});
+
+test("S3: only PDFs are counted; text and photos go straight to the call", async () => {
+  const h = harness();
+  h.counter = () => Response.json({ input_tokens: 999_999 });
+  assert.equal((await h.handler(h.request(withText()))).status, 200);
+  assert.equal((await h.handler(h.request({ ...base, imageBase64: jpegB64 }))).status, 200);
+  assert.deepEqual([h.counts.length, h.requests.length], [0, 2]);
+});
+
+test("S3: a refused request is never counted, and the refund happens once", async () => {
+  const h = harness();
+  h.counter = () => Response.json({ input_tokens: 500_000 });
+  assert.equal((await h.handler(h.request({ ...base, pdfBase64: "AAAAAAAA" }))).status, 422);
+  assert.deepEqual([h.reservations, h.counts.length, h.outcomes.length], [0, 0, 0]);
+  await h.handler(h.request({ ...base, pdfBase64: pdfB64 }));
+  assert.deepEqual([h.reservations, h.outcomes.length], [1, 1]);
+});
+
+test("N5: a timeout while reading the reply body is a 504 NETWORK, refunded once", async () => {
+  const h = harness();
+  const stream = name => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"content":[')); c.error(new DOMException("aborted", name)); } }), { status: 200 });
+  for (const name of ["TimeoutError", "AbortError"]) {
+    h.provider = () => stream(name);
+    const res = await h.handler(h.request(withText()));
+    assert.equal(res.status, 504);
+    assert.deepEqual(await res.json(), { error: "Reading the booking timed out. Please try again." });
+    assert.deepEqual([h.outcomes.at(-1).success, h.outcomes.at(-1).errorCode], [false, "NETWORK"]);
+  }
+  assert.equal(h.outcomes.length, h.reservations);
+  // Another read error is still an unreadable reply.
+  h.provider = () => stream("NetworkError");
+  const res = await h.handler(h.request(withText()));
+  assert.deepEqual([res.status, h.outcomes.at(-1).errorCode], [502, "JSON_PARSE_ERROR"]);
+});
+
+test("N3: hidden characters are removed from text before the minimum, and the model gets the cleaned text", async () => {
+  const h = harness();
+  for (const hidden of ["\u200B", "\u{E0049}", "\uFEFF", "\u202E", "\u00AD", "\u034F", "\u{E0100}"]) {
+    const res = await h.handler(h.request(withText({ text: hidden.repeat(25) + "short" })));
+    assert.equal(res.status, 422);
+    assert.deepEqual(await res.json(), { error: "Booking text is too short." });
+  }
+  assert.deepEqual([h.reservations, h.requests.length], [0, 0]);
+  const res = await h.handler(h.request(withText({ text: "Flight BA117\u200B\u{E0049}\u{E0047}\u{E0100} to JFK\ton\n3 June" })));
+  assert.equal(res.status, 200);
+  assert.equal(h.requests[0].body.messages[0].content[0].source.data, "Flight BA117 to JFK\ton\n3 June");
+});
+
+test("N7: trip dates outside 2000-2100 are not sent to the model", async () => {
+  const h = harness();
+  const ask = async extra => { await h.handler(h.request(withText(extra))); return h.requests.at(-1).body.messages[0].content[1].text.split("\n")[0]; };
+  assert.equal(await ask({ tripStart: "0001-01-01", tripEnd: "0001-12-31" }), "Today is 2026-11-12.");
+  assert.equal(await ask({ tripStart: "2026-06-01", tripEnd: "9999-01-01" }), "Today is 2026-11-12.");
+  assert.equal(await ask({ tripStart: "1999-12-30", tripEnd: "2000-01-02" }), "Today is 2026-11-12.");
+  assert.equal(await ask({ tripStart: "2000-01-01", tripEnd: "2000-01-05" }), "Today is 2026-11-12. Their trip runs from 2000-01-01 to 2000-01-05.");
 });

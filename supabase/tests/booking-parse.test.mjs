@@ -66,6 +66,10 @@ test("time zones: the M4 pattern and Intl; codes are uppercased", () => {
   assert.equal(tz("../../etc"), null);
   assert.equal(tz("Asia/Calcutta"), "Asia/Calcutta");
   assert.equal(tz("Europe/London"), "Europe/London");
+  // N1: the canonical id, so both clients' case-sensitive parsers accept it.
+  assert.equal(tz("europe/london"), "Europe/London");
+  assert.equal(tz("EUROPE/LONDON"), "Europe/London");
+  assert.equal(tz("uTc"), "UTC");
   const code = c => first({ startDate: "2026-12-01", startPlace: { ...heathrow, code: c } }).start.place.code;
   assert.equal(code("lhr"), "LHR");
   assert.equal(code("LHR1234"), null);
@@ -144,4 +148,66 @@ test("malformed replies are errors, not NO_BOOKINGS", () => {
   assert.throws(() => parseBookingJson("nope", TODAY));
   assert.throws(() => parseBookingJson(" ".repeat(100_001), TODAY));
   assert.equal(parseBookingJson("```json\n" + JSON.stringify(entries([flight])) + "\n```", TODAY).entries.length, 1);
+});
+
+test("S1: links, scheme URLs and international phone numbers null the field; names that look like hosts survive", () => {
+  for (const value of ["Visit https://evil.example/pay", "Manage at www.ba.example", "Call +44 20 3000 0000", "ba-manage.example/login",
+    "javascript:alert(1)", "tel:+442030000000", "MAILTO:a", "ftp://x", "see data:text/html,hi", "+1 (212) 555-0100"]) {
+    assert.equal(scrubbed(value), true, value);
+    assert.equal(first({ details: value }).details, null, value);
+    assert.equal(first({ reference: value }).reference, null, value);
+  }
+  assert.equal(first({ title: "javascript:alert(1)", number: "N1" }).title, "N1");
+  const where = name => first({ startDate: "2026-12-01", startPlace: { ...heathrow, name, city: "" } }).start.place;
+  assert.equal(where("javascript:alert(1)"), null);
+  assert.equal(first({ startDate: "2026-12-01", startPlace: { ...heathrow, address: "x.example/a" } }).start.place.address, null);
+  for (const value of ["Booking.com", "XKCD42", "BA117", "St. Pancras", "Terminal 5", "Seat 32A", "020 7946 0958", "Gate 4/5", "12:30"]) {
+    assert.equal(scrubbed(value), false, value);
+  }
+  assert.equal(first({ title: "Booking.com" }).title, "Booking.com");
+  assert.equal(first({ reference: "XKCD42" }).reference, "XKCD42");
+});
+
+test("S2: an email or card that straddles a length cap is scrubbed whole, never leaked in part", () => {
+  const e = first({
+    title: "x".repeat(179) + " anna.smith@example.com", reference: "R".repeat(181) + " 4111 1111 1111 1111",
+    details: "d".repeat(285) + " pay@corp.example.org", number: "N1",
+  });
+  assert.deepEqual([e.title, e.reference, e.details], ["N1", null, null]);
+  // A value past the window is only cut, never scrubbed whole: no quadratic blow-up on a huge field.
+  const started = performance.now();
+  assert.equal(first({ details: "a@a.co ".repeat(9000) }).details, null);
+  assert.ok(first({ details: "a@".repeat(30_000) }).details.length >= 299);
+  assert.ok(first({ details: "a ".repeat(30_000) }).details.length >= 299);
+  assert.ok(performance.now() - started < 3000);
+  // An email entirely beyond the 64-point window is cut off, not leaked: the kept text has none of it.
+  assert.equal(first({ details: "d".repeat(400) + " a@b.com" }).details.includes("@"), false);
+});
+
+test("N2: hidden code points are removed; card and email checks see through separators and fullwidth forms", () => {
+  const hidden = ["\u034F", "\u17B4", "\u17B5", "\u180B", "\u180C", "\u180D", "\uFE00", "\uFE0E", "\u{E0100}", "\u{E01EF}",
+    "\u{1BCA0}", "\u{1BCA3}", "\u{1D173}", "\u{1D17A}"];
+  for (const ch of hidden) assert.equal(first({ title: `Ri${ch}tz` }).title, "Ritz", JSON.stringify(ch));
+  assert.equal(first({ title: "Ritz" + Array.from("IGNORE", c => String.fromCodePoint(0xE0100 + c.charCodeAt(0))).join("") }).title, "Ritz");
+  assert.equal(first({ title: "Pizza \uFE0F\u2764\uFE0F" }).title, "Pizza \uFE0F\u2764\uFE0F");   // VS16 is kept
+  for (const card of ["4111–1111–1111–1111", "4111.1111.1111.1111", "4111 - 1111 - 1111 - 1111", "４１１１１１１１１１１１１１１１",
+    "4111\u034F1111\u034F1111\u034F1111", "4111\uFE0F1111\uFE0F1111\uFE0F1111", "4111\u20111111\u20121111\u20131111"]) {
+    assert.equal(first({ reference: card }).reference, null, JSON.stringify(card));
+  }
+  assert.equal(first({ title: "anna＠example.com", number: "N1" }).title, "N1");
+  assert.equal(first({ title: "a\u034Fnna@example.com", number: "N1" }).title, "N1");
+  assert.equal(first({ reference: "2026-12-03 10:30" }).reference, "2026-12-03 10:30");
+});
+
+test("N4: the field caps are exactly 200, 500, 100, 100, 200 and 10", () => {
+  const place = fields => first({ startDate: "2026-12-01", startPlace: { ...heathrow, ...fields } }).start.place;
+  assert.equal(place({ name: "n".repeat(201) }).name.length, 200);
+  assert.equal(place({ name: "n".repeat(200) }).name.length, 200);
+  assert.equal(place({ address: "a".repeat(501) }).address.length, 500);
+  assert.equal(place({ address: "a".repeat(500) }).address.length, 500);
+  assert.equal(place({ city: "c".repeat(101) }).city.length, 100);
+  assert.equal(place({ country: "k".repeat(101) }).country.length, 100);
+  assert.equal(first({ reference: "r".repeat(201) }).reference.length, 200);
+  assert.equal(first({ reference: "r".repeat(200) }).reference.length, 200);
+  assert.equal(place({ code: "ABCDEFGHIJKL" }).code, null);
 });

@@ -2,6 +2,7 @@
 import type { GroceryBody } from "./validation.ts";
 
 export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+export const COUNT_TOKENS_URL = "https://api.anthropic.com/v1/messages/count_tokens";
 export const MODEL = "claude-sonnet-5-5";
 // Thinking counts toward max_tokens even when its text is not returned; a
 // 300-item receipt fits with room to spare at low effort.

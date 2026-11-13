@@ -33,7 +33,7 @@
  *   booking mode: { "booking": { entries: [{ kind, title, number, reference, start: { date, time, place } | null,
  *     end: { date, time, place } | null, costMinor, currency, details }], truncated },
  *     "freeScansRemaining", "freeScansPerMonth", "resetsAt" }  (place: { name, address, city, country, code, timeZone };
- *     every optional value is null when absent; at most 20 entries; no URLs, emails or card numbers)
+ *     every optional value is null when absent; at most 20 entries; no links, international phone numbers, emails or card numbers)
  *
  * ERRORS
  *   401 missing or invalid JWT
@@ -41,6 +41,7 @@
  *       freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt }
  *   403 account unavailable (deletion pending or deleted)
  *   413/422 invalid request (before any reservation)
+ *   413 booking mode: a PDF over 100,000 input tokens, code PDF_TOO_LONG (refunded)
  *   422 Claude declined to read the receipt, or found no bill lines or booking in it (refunded)
  *   429 20 failed attempts in a rolling 24 h
  *   502/504 Anthropic error or unusable reply (refunded)

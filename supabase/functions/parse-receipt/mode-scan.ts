@@ -23,6 +23,10 @@ export interface ModeSpec<B> {
   messages: ModeMessages;
   /** A parse error the mode treats as a 422 rather than a bad reply: [status, message, errorCode]. */
   parseErrors(error: unknown): [number, string, string] | null;
+  /** Runs after the reservation and before the real call; a result refuses the scan (and refunds) as [status, message, errorCode]. It never throws. */
+  preflight?(body: B, apiKey: string, fetcher: typeof fetch): Promise<[number, string, string] | null>;
+  /** True: a timeout while reading the reply body is a 504 NETWORK like one on the call (grocery and bill keep the 502). */
+  readTimeoutIsNetwork?: boolean;
 }
 
 /** Calls Claude for a reserved scan. Every path out records the outcome, and every failure gives the reserved scan back. */
@@ -50,6 +54,8 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
   const m = spec.messages;
 
   try {
+    const refused = await spec.preflight?.(body, apiKey, fetcher);
+    if (refused) return await fail(refused[0], refused[1], refused[2]);
     let res: Response;
     try {
       res = await fetcher(ANTHROPIC_URL, spec.request(body, apiKey));
@@ -67,7 +73,12 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
     let reply: ProviderReply;
     try {
       reply = readReply(await res.json());
-    } catch {
+    } catch (error) {
+      const name = (error as { name?: unknown } | null)?.name;
+      if (spec.readTimeoutIsNetwork && (name === "TimeoutError" || name === "AbortError")) {
+        console.error("Anthropic reply timed out");
+        return await fail(504, m.network, "NETWORK");
+      }
       return await fail(502, m.format, "JSON_PARSE_ERROR");
     }
     if (reply.stopReason === "refusal") return await fail(422, m.refusal, "REFUSAL", reply);
@@ -81,7 +92,7 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
     } catch (error) {
       const known = spec.parseErrors(error);
       if (known) return await fail(known[0], known[1], known[2], reply);
-      console.error(`${spec.name} provider returned an invalid response`);
+      console.error(`${spec.name.charAt(0).toUpperCase()}${spec.name.slice(1)} provider returned an invalid response`);
       return await fail(502, m.format, "JSON_PARSE_ERROR", reply);
     }
 

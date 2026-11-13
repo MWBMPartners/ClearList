@@ -1,6 +1,7 @@
 /** Validates a booking request and Claude's booking JSON (docs/plans/designs/M9b-bookings-ics-offline.md 1.4, 1.6). */
 import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
+import { BOOKING_KINDS } from "./booking.ts";
 import { RequestValidationError } from "./validation.ts";
 
 export interface BookingBody {
@@ -13,6 +14,12 @@ const MIN_TEXT_CHARS = 20;
 const MAX_IMAGE_CHARS = 6_900_000;
 const MAX_PDF_CHARS = 6_000_000;
 const MAX_TRIP_DAYS = 400;
+
+// Default-ignorable code points cleanText keeps (a payload can ride on them). VS16 (U+FE0F) stays: emoji need it.
+const HIDDEN = /[\u034F\u17B4\u17B5\u180B-\u180D\u180F\uFE00-\uFE0E\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0100}-\u{E01EF}]/gu;
+// The design 1.3 device removal set (TAB and LF stay), applied to text on the server too.
+const DEVICE_HIDDEN =
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu;
 
 export const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -30,7 +37,8 @@ export function validateBookingBody(body: Record<string, unknown>): BookingBody 
     if (body[key] !== undefined && typeof body[key] !== "string") throw new RequestValidationError(422, `${key} must be a string`);
   }
   const raw = { text: body.text as string | undefined, image: body.imageBase64 as string | undefined, pdf: body.pdfBase64 as string | undefined };
-  const text = raw.text?.trim() || undefined;
+  // The same hidden-character removal the device does, so a client that skips it can't smuggle text or pad the minimum.
+  const text = raw.text?.replace(DEVICE_HIDDEN, "").replace(HIDDEN, "").trim() || undefined;
   const imageBase64 = raw.image?.trim() || undefined;
   const pdfBase64 = raw.pdf?.trim() || undefined;
   if ([text, imageBase64, pdfBase64].filter(v => v !== undefined).length !== 1) {
@@ -61,7 +69,8 @@ export function validateBookingBody(body: Record<string, unknown>): BookingBody 
   const locale = typeof body.locale === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(body.locale) ? body.locale : undefined;
   const start = epochDay(body.tripStart);
   const end = epochDay(body.tripEnd);
-  const trip = start !== null && end !== null && start <= end && end - start <= MAX_TRIP_DAYS;
+  const inYears = (value: unknown) => Number((value as string).slice(0, 4)) >= 2000 && Number((value as string).slice(0, 4)) <= 2100;
+  const trip = start !== null && end !== null && start <= end && end - start <= MAX_TRIP_DAYS && inYears(body.tripStart) && inYears(body.tripEnd);
   return {
     mode: "booking",
     ...(text !== undefined ? { text } : {}),
@@ -91,7 +100,6 @@ export interface BookingEntry {
 }
 export interface ParsedBooking { entries: BookingEntry[]; truncated: boolean }
 
-const KINDS = ["flight", "train", "bus", "ferry", "hotel", "car", "event", "restaurant", "other"];
 const MAX_RAW_CHARS = 100_000;
 const MAX_ENTRIES = 20;
 const MAX_MINOR = 1_000_000_000;
@@ -99,7 +107,12 @@ const PAST_DAYS = 400;
 const FUTURE_DAYS = 1_100;
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]{2,}/u;
-const DIGIT_RUN = /\d(?:[ -]?\d)*/g;
+// Digit groups joined by one space, ".", "-" or a Unicode hyphen/dash, with single spaces around it.
+const DIGIT_RUN = /\d(?: ?[.\-\u2010-\u2015]? ?\d)*/gu;
+// D7: no links or dialable numbers reach a plan (scheme URLs, www. hosts, a host with a path, script-like schemes).
+const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S|\b(?:javascript|vbscript|data|tel|sms|mailto):\S/iu;
+// International numbers only, so flight numbers, PNRs and references survive.
+const PHONE = /\+\d[\d ().-]{6,}\d/u;
 
 function luhn(digits: string): boolean {
   let sum = 0;
@@ -111,11 +124,13 @@ function luhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-/** Email-like text, or a 13-19 digit run (single spaces or hyphens between digits) that passes the Luhn check. */
-export function scrubbed(value: string): boolean {
-  if (EMAIL.test(value)) return true;
+/** Email-like text, a link, an international phone number, or a 13-19 digit run (see DIGIT_RUN) that passes the Luhn check. */
+export function scrubbed(raw: string): boolean {
+  // NFKC folds fullwidth digits and "＠"; the invisibles can't hide a separator.
+  const value = raw.normalize("NFKC").replace(HIDDEN, "").replace(/\uFE0F/g, "");
+  if (EMAIL.test(value) || LINK.test(value) || PHONE.test(value)) return true;
   for (const run of value.match(DIGIT_RUN) ?? []) {
-    const digits = run.replace(/[ -]/g, "");
+    const digits = run.replace(/\D/g, "");
     if (digits.length >= 13 && digits.length <= 19 && luhn(digits)) return true;
   }
   return false;
@@ -124,16 +139,18 @@ export function scrubbed(value: string): boolean {
 /** A string, cleaned, cut at a grapheme boundary and trimmed; null when it isn't one, is empty, or matches a scrub. */
 function clean(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
-  const text = cutCodePoints(cleanText(value), max).trim();
-  return text && !scrubbed(text) ? text : null;
+  const full = cleanText(value.replace(HIDDEN, ""));
+  const text = cutCodePoints(full, max).trim();
+  // Scrub 64 code points past the cut too (a 19-digit card, or an email the cut split), never the whole string:
+  // EMAIL backtracks quadratically.
+  return text && !scrubbed(cutCodePoints(full, max + 64)) ? text : null;
 }
 
 function zone(value: unknown): string | null {
   const id = clean(value, 64);
   if (!id || !/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(id)) return null;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: id });
-    return id;
+    return new Intl.DateTimeFormat("en-US", { timeZone: id }).resolvedOptions().timeZone;
   } catch {
     return null;
   }
@@ -188,7 +205,7 @@ export function parseBookingJson(raw: string, today: string): ParsedBooking {
     if (title === null) continue;
     const paid = price(item.priceAmount, item.priceCurrency);
     entries.push({
-      kind: KINDS.includes(kind) ? kind : "other", title, number, reference: clean(item.reference, 200),
+      kind: BOOKING_KINDS.includes(kind) ? kind : "other", title, number, reference: clean(item.reference, 200),
       start, end, costMinor: paid?.costMinor ?? null, currency: paid?.currency ?? null, details: clean(item.details, 300),
     });
   }
