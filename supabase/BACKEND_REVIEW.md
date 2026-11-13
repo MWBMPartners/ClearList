@@ -1285,3 +1285,204 @@ has a test in `trip-bill-seams.test.mjs` that failed without the file.
   - the mute without SECURITY DEFINER;
   - the role VOLATILE;
   - the guard without `search_path`.
+
+## 12 November: balances (local only, not deployed)
+
+Holiday plan M8 (`docs/plans/designs/M8-balances.md` §3): balances, settle
+up, payment links, currencies, quick expenses and recurring shared bills.
+`20261107170000_balances.sql` (step A, after `20261107160100`) is the
+server side. Balances themselves are never stored: each phone derives them
+from the bills and settlements it already syncs. The file adds one table
+(`bill_recurrences`), nullable columns with CHECKs on `bills`,
+`bill_settlements` and `clearlist_profiles`, a widened `bills_source_check`,
+two cap triggers, a template guard, seven functions, a replaced settlement
+UPDATE policy and two replaced bodies (`bill_settlements_guard`,
+`clearlist_release_bills`). It changes no rows and no other policy, grant or
+function; `balances-schema.test.mjs` diffs the catalog across the file alone,
+function bodies included.
+
+- **Threat model.** Payment handles are personal data that must reach only
+  people who share a list with their owner (member probing through the RPC is
+  the risk). Settlements are money records both sides rely on: forged
+  attribution (who recorded it, who paid), a payer erasing the recipient's
+  record, invented guests absorbing a debt, the same payment counted twice
+  by two phones, and edits after the fact. Recurring bills are made by the
+  server for clients, so a client forging "this bill is a template's"
+  (`source`, `recurrence_*`) or a template's counters, the marker that lets
+  the RPC write them, and two phones making one occurrence twice are the
+  risks. The gross cap closes M7's N4 (a share past a settlement's 10⁹).
+- **Decisions (design §3.3).** One bound: a bill's gross total (live lines +
+  service + tip + tax) ≤ 10⁹, on every tier; settlements stay 1–10⁹ per row,
+  bigger nets chunk into rows of one `group_id` (N4). A bill's settlement is
+  in the bill's currency; a list-level one in any (N15). Undo and restore:
+  the recorder, the recipient or the list's owner; `settled_at` is fixed
+  after insert (N15). A guest party must be a guest on a live bill of the
+  list's tree, NFC and any case; someone who left can still be named while
+  they hold a live place on a live bill of the tree (N15). The same payment
+  within ten minutes is `23505` under an advisory lock (two phones). Trip
+  settlements are unlinked and sit on the root; a bill's settlement sits on
+  the bill's own list (conductor C1 / seams S7); trip balances count both.
+- **The oracle order holds.** Every new INSERT path refuses an end user who
+  isn't on the list (`42501` "Not a member of this list") before it reads
+  anything: `bill_settlements_guard` before the party, guest, currency and
+  duplicate checks; `bill_recurrences_guard` before the shares and payer; the
+  RPCs before their reads (`clearlist_add_recurring_bill` answers
+  `forbidden` for a missing template exactly as for someone else's, and only
+  then locks it; `clearlist_payment_links` gives the same `42501` for a
+  stranger, someone who left, a deleted list and an id that isn't a list).
+  The cap triggers fire after the M7 guards (BEFORE triggers fire by name:
+  `bills_guard` < `bills_limits`, `bill_lines_guard` < `bill_lines_limits`;
+  the schema test reads `pg_trigger`), so a stranger probing a bill's total
+  still gets `42501`, and a closed bill "Reopen the bill to change it".
+- **Server-owned columns.** Templates: `created_by` (the caller),
+  `next_index`, `next_due` (always recomputed from the anchor and index),
+  `last_bill_id`, `id`, `list_id`, `created_at`. Bills: a client's
+  `recurrence_id` / `recurrence_index` are dropped at insert and kept on
+  update, `source = 'recurring'` becomes `manual` at insert and a bill's
+  `recurring`-ness never changes. Only `clearlist_add_recurring_bill` writes
+  them, marking its transaction with `set_config('clearlist.recurrence',
+  <template>, true)` (transaction-local, cleared before it returns, and
+  matched against the row's own template id). PostgREST runs only functions
+  of the exposed schemas, so clients can't set the marker; an operator's SQL
+  session could (residual risk 7). Referential `SET NULL`s
+  (`pg_trigger_depth() > 1`) and the service role pass, as M7's N3.
+- **The RPC, once per occurrence.** Authorise (owner or editor, live list),
+  then `SELECT … FOR UPDATE` the template, then compare `p_index` with
+  `next_index` (`exists` / `stale`), `paused`, and due (`next_due` ≤ UTC
+  tomorrow). It writes the bill through the M7 guards as the caller (the new
+  bill's creator, so its manager), then advances `next_index` in the same
+  transaction; the unique `(recurrence_id, recurrence_index)` index refuses a
+  second bill whatever races. PGlite can't show two sessions, so the tests
+  read the body for the lock's place and ROLLOUT gets a two-connection check.
+- **Payment handles.** Three columns with format CHECKs (whoever writes),
+  written only through the existing own-row UPDATE policy; profiles stay
+  owner-only for SELECT. Co-members read them only through
+  `clearlist_payment_links`, scoped to the caller's list's tree (its root's
+  owner and `list_shares` rows), active accounts only. Account deletion clears
+  them in the release step, and the row goes with the Auth delete.
+- **fx.** `clearlist_reserve_fx_call` (service only): 10 / 60 / 300 requests a
+  minute / hour / day per account in `clearlist_api_usage` (endpoint `fx`;
+  the table has no endpoint CHECK, and the scan allowance counts only
+  `parse-receipt`), one advisory lock per account, the same three reply
+  shapes as the link-preview limit. The rates sit in the user-free
+  `clearlist_apple_cache` (`fx:v1:latest`, 30 days, which is the put's
+  existing maximum; `fx:v1:pause`); no cache change was needed.
+- **Found while building (deviations from the design's SQL, each the safer
+  reading; design §3.2 says the migration is the authority):**
+  1. **Templates that could never make a bill.** 50 shares plus a payer
+     outside them is 51 places, which M7's `bill_participants_guard` refuses,
+     so the RPC would fail on every pull forever. The guard now refuses such
+     a template ("The bill has too many people").
+  2. **Resuming a template whose parts no longer add up.** The release takes
+     a deleted account's share out and pauses the template; the design's
+     guard re-checks shares only when they change, so a plain resume would
+     make bills with that share unclaimed for good. Resuming now also needs
+     the parts to add up ("The shares must add up to the whole bill"); a
+     member who merely left the list doesn't block it (their share is
+     unclaimed on new bills, as designed).
+  3. **NFC everywhere guests are compared.** The design normalised guest
+     names in the party checks but compared with `lower()` alone in the
+     duplicate-payment lock and check, the template's guest de-duplication
+     and the RPC's guest-payer match. All use `lower(normalize(…, NFC))`.
+  4. **Evaluation order.** The template guard's shape checks are separate
+     `IF`s (SQL doesn't promise OR's order, and `jsonb_array_length` /
+     element reads raise on other shapes); a missing key reads as NULL and is
+     refused (`COALESCE`), tested key by key.
+  5. **The release** keeps a template's remaining shares in order (`WITH
+     ORDINALITY`) and updates a profile only when it has a handle.
+  6. Consequences of the design, now pinned: `settled_at` `infinity` is
+     "more than a day ahead", so it's stamped now (M7's test expected the
+     CHECK to refuse it; it now uses `-infinity`); the duplicate check runs
+     in the guard, before RLS, so a member who may not record a payment
+     between others gets `23505` rather than `42501` for one that's already
+     there (they can read every settlement of the list); the guard keeps
+     `created_at` for everyone, so the tests age rows with triggers off as
+     the superuser, not "with the service role".
+- **Existing assertions changed with what they pinned.** `bills-rls`: the
+  renamed UPDATE policy, and the seeded settlement's guest is now on a bill.
+  `bills-claims`: the settlement test's rows get distinct amounts (the
+  duplicate rule), `infinity` → `-infinity`, and each extra's 10⁹ bound is
+  tried on a bill with no lines (M7's test set 10⁹ on a bill with lines,
+  which the gross cap now refuses: the design's "M7's tests unchanged" can't
+  hold there). `bootstrap`: ten published tables. `full-schema`: the M8
+  surfaces beside the others and the deletion lifecycle's new effects.
+- **Residual risks.**
+  1. The duplicate window refuses an honest second identical payment within
+     ten minutes (same people, currency and amount). The apps say "Someone
+     already recorded this payment."; owner decision (design §12.3 step 5).
+  2. Templates trust their creator's parts (the server checks only that
+     they're integers adding up to one unit; weights are display only).
+  3. Column-level grants are still deferred (N8): the new server-owned
+     columns are protected by the guards alone.
+  4. Several `fx` isolates may fetch upstream at a slot's start.
+  5. The settlement lock, the duplicate check's fresh snapshot and the RPC's
+     row lock can't be shown concurrent on PGlite (ROLLOUT "Balances" checks
+     1 and 2).
+  6. Changing a template's `anchor_date` or `repeats` keeps `next_index`, so
+     its next date moves with them, possibly into the past (the next pulls
+     then make those dates' bills, up to 12 a pull). The apps should change a
+     schedule by replacing the template (delete it, make a new one).
+  7. Any SQL session that sets `clearlist.recurrence` (an operator's, not
+     PostgREST's) can write the recurrence columns for that template.
+  8. With an older `delete-account` (the Auth delete alone), a deleted
+     account's id stays in templates' `shares` JSON (no foreign key); it
+     names no one, and new bills skip it. The release removes it.
+  9. The 20-template cap counts committed rows without a lock, like M5's
+     50-list cap; racing inserts can overshoot by the number of requests.
+  10. `settled_at` can still be any past instant (only the future is
+      clamped); it's display order only, never counted.
+  11. Former members (deleted accounts) can't be settled with; their share
+      of a balance is shown, not settleable (design §1.5).
+- **Tests.** New: `balances-schema.test.mjs` (3: the catalog diff with
+  bodies, constraint and policy text, grants, EXECUTE, trigger order; the
+  publication; the second probe's plan), `settlements-rules.test.mjs` (10,
+  the settlement matrix), `bills-cap.test.mjs` (3), `recurrences-rls.test.mjs`
+  (6, the template matrix), `recurrences-make.test.mjs` (9),
+  `payment-links.test.mjs` (6), `fx-quota.test.mjs` (4; also the cache keys'
+  30-day TTL). Updated: `account-deletion.test.mjs` (+1, delete-account's SQL
+  order with M8 rows), `full-schema.test.mjs`, `bills-rls.test.mjs`,
+  `bills-claims.test.mjs`, `bootstrap.test.mjs`. The new files share one
+  database each (`balances-fixture.mjs`), every test in a rolled-back
+  transaction and every statement in a savepoint.
+
+  83 weakenings each made a test fail, and the file was restored (`cmp`
+  against a pristine copy). 79 were of the migration:
+  - settlements (20): the UPDATE policy letting the payer undo; the currency
+    check, the guest check, NFC in the guest match and in "the same party
+    twice", each removed; the left-member place check removed, widened to any
+    bill anywhere, or counting removed places; the duplicate window removed,
+    at 1 minute, without the lock, without `s.id <> NEW.id`, counting deleted
+    rows, ignoring groups, or per list instead of per tree; `settled_at` or
+    the paid fields not fixed; a far-future `settled_at` kept; the off-list
+    refusal moved after the reads; the paid fields allowed without a group;
+  - the cap (8): ignoring tax, or service on the line path; counting deleted
+    lines on either path; off by one on either path; not checked on a
+    restore; the triggers named to fire before the M7 guards;
+  - forgery (5): clients setting `recurrence_id` or `source = 'recurring'`
+    on insert, changing a recurring bill's source, winding a template's
+    counters back, or naming its creator;
+  - the template guard and its managers (17): unchanged shares re-checked;
+    the sum, member, duplicate-guest checks removed; weight read without
+    `COALESCE`; 51 shares; weight 0; the 50-people cap off; 21 templates; a
+    63-day anchor; no payer required; resume without the parts check; a
+    released payer not pausing; resume not skipping passed dates; the
+    owner's or the paying member's management removed; managers who left
+    still managing;
+  - the RPC (10): no `FOR UPDATE`; viewers let in; due at +2 days; not
+    advancing `next_index`, closing the bill or setting the payer; keeping
+    members who left; ignoring paused; no `stale`; monthly as 30-day steps;
+  - payment links and the release (12): the RPC returning another list's
+    members, inactive accounts, not resolving a stop, serving strangers;
+    each handle CHECK loosened (Monzo 41 characters or a trailing hyphen,
+    PayPal 21, Revolut 2 or uppercase); the release leaving a handle, the
+    person's shares, or the payer;
+  - fx's limit (7): 11 / 61 / 301; counting every endpoint; `retry_after` one
+    row off; inactive accounts allowed; clients allowed to call it.
+
+  And 4 of `fx/handler.ts` (design §11.1's targets, against T3's
+  `fx-handler.test.mjs`): the slot offset at 15:00, stale rates not served,
+  the pause not stored, the reservation skipped on a cache hit. Two first
+  survived and the tests were strengthened: managers who left still managing
+  (the read policy already hides the row from them, as in M7; the test now
+  asks the helper directly), and `retry_after` one row off (every row of a
+  full window shared one timestamp; the test now spreads them).

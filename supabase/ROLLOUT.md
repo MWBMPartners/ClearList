@@ -62,13 +62,13 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-four files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-five files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Fifteen step A files sort after the drop
+file, waits for the legacy-table export. Sixteen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`, `20261107160000`, `20261107160100`), so production applies
+`20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -99,7 +99,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last nine (20261027120000 onwards):
+# lists only the last ten (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -124,6 +124,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107150000_trips
 #   20261107160000_bills
 #   20261107160100_trip_bill_seams
+#   20261107170000_balances
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -353,6 +354,53 @@ never send the tree columns, and no build sends a stop's id to
 `clearlist_set_list_muted` or restores a deleted list. No Edge function needs
 redeploying (list-notify's RPCs read mutes on the root as before).
 
+`20261107170000` (after `20261107160100`, in the same push) is the server
+side of balances, settle up, payment links, quick expenses and recurring
+bills (holiday plan M8). Balances themselves are never stored: each app
+derives them from the bills and settlements it already syncs. The file adds
+one table, `bill_recurrences` (recurring templates, with a guard, four
+policies and the realtime publication where `supabase_realtime` exists), and
+nullable columns with CHECKs: `bills.recurrence_id` / `recurrence_index`
+(one bill per occurrence, a unique index), `bill_settlements.group_id`,
+`paid_minor`, `paid_currency`, `fx_date` (all or none, and only with a
+group), and `clearlist_profiles.pay_monzo`, `pay_paypal`, `pay_revolut`
+(lowercase handles in each provider's format, written by the owner's own-row
+PATCH; profiles stay owner-only for SELECT). `bills_source_check` (dropped
+and re-added by Postgres's own name for 20261107160000's inline CHECK;
+`balances-schema.test.mjs` pins it) also allows `expense` and `recurring`.
+Two triggers cap a bill's gross total (live lines + service + tip + tax) at
+1,000,000,000 minor units ("The bill is too large to split", 23514); they
+fire after the M7 guards, so someone off the list still gets "Not a member of
+this list" first. `bill_settlements_guard` is replaced: a bill's settlement
+is in the bill's currency, a guest party must be a guest on a live bill of
+the list's tree (NFC, any case), someone who left can still be named while
+they hold a place on one of its bills, the same payment (people, currency,
+amount, anywhere in the tree) within ten minutes is refused (`23505` "This
+payment was already recorded", under an advisory lock), `settled_at` is
+stamped now when missing or more than a day ahead, and after insert only
+`deleted_at` changes. The UPDATE policy is replaced: only the recorder, the
+recipient or the list's owner may undo or restore a settlement. New RPCs:
+`clearlist_add_recurring_bill` (owners and editors; makes a template's
+next bill once, under its row lock), `clearlist_payment_links` (a list's
+members' handles, for a caller on that list; others get 42501 "Not a member
+of this list") and the service-only `clearlist_reserve_fx_call` (the `fx`
+function's 10 / 60 / 300 requests a minute / hour / day per account, in
+`clearlist_api_usage` under endpoint `fx`; the rates live in
+`clearlist_apple_cache` under `fx:v1:*`, whose put already allows 30 days).
+`clearlist_release_bills` is replaced too: an account deletion also clears
+the person's handles and pauses the templates they paid or shared in (no
+delete-account redeploy: it already calls it). It changes no rows, and no
+other policy, grant or function. Older apps never send the new columns, read
+`expense` and `recurring` as `manual`, and had no settlement UI, so the
+stricter settlement rules change nothing they do; their bills past the new
+cap can't exist yet (M7 ships in this same push). Deploy it, then `fx`
+("Configure Apple and deploy"), **before either app ships M8**. Until then the
+M8 apps' second probe, `GET /rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000`,
+gets `404 PGRST205`, and they hide recurring bills, converted and chunked
+settle-ups, payment links and shared quick expenses (an `expense` source
+fails M7's CHECK), keeping balances and per-currency Mark as Paid; without
+`fx` they show amounts unconverted.
+
 ### Step B: legacy-table drop (export-gated)
 
 **STOP. Do not push step B until "Export the legacy tables" below is
@@ -568,6 +616,10 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # (20261107120000); before that file is applied it fails closed with 500
 # "Could not check rate limit", before any fetch. places and weather are
 # deployed with their own secrets ("Apple Maps and WeatherKit" below).
+# fx reserves each request through clearlist_reserve_fx_call
+# (20261107170000); before that file it fails closed with 500 "Could not
+# check rate limit", before any upstream call. It has no secrets (the ECB's
+# rates through Frankfurter are keyless).
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
 supabase functions deploy list-notify --project-ref awflqeelefizohkgcopn
@@ -576,10 +628,11 @@ supabase functions deploy join --project-ref awflqeelefizohkgcopn
 supabase functions deploy delete-account --project-ref awflqeelefizohkgcopn
 supabase functions deploy parse-natural-language --project-ref awflqeelefizohkgcopn
 supabase functions deploy collab-notify --project-ref awflqeelefizohkgcopn
+supabase functions deploy fx --project-ref awflqeelefizohkgcopn
 ```
 
 Use the checked-in gateway configuration: receipt, push, link-preview, places,
-weather and retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
+weather, fx and retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
 Deletion internally authorizes all new requests with server getUser and Apple
 proof. Confirm deployed configuration matches; do not enable gateway checking
 on deletion because expired original-bearer retries must reach the handler.
@@ -938,6 +991,35 @@ before a launch spike.
      `GET list_shares?list_id=eq.<root>&user_id=eq.<viewer>` shows
      `alerts_muted` true. The stranger's call with the same body answers
      `false`. Unmute again.
+- Balances (`20261107170000`, `fx`), with the bills check's accounts and list:
+  1. **Two real connections** marking one payment paid (PGlite serialises
+     them, so the local tests read the guard's body for the lock): `psql`
+     sessions A and B as the payer and the recipient (`SET ROLE
+     authenticated` and each JWT's claims). A runs `BEGIN;` and
+     `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES (…, 550, 'GBP')`;
+     B's insert of the same payment with another id **waits**; A commits; B
+     is refused with **`23505`** "This payment was already recorded" (HTTP
+     409). With A rolling back instead, B's lands.
+  2. **Two real connections** asking for one recurring bill: A (the owner)
+     `BEGIN;` and `SELECT clearlist_add_recurring_bill('<due template>', 0);`
+     (`created`); B (an editor) asking the same then **waits**; A commits; B
+     gets `{"status":"exists","bill_id":<A's bill>,…}` and exactly one bill
+     carries that `recurrence_id`.
+  3. `POST /functions/v1/fx` `{}` with a member's JWT answers 200 with
+     `"source":"ECB"`, a `date` and `"stale":false`; a second call within the
+     slot answers the same `fetchedAt` (the function logs no upstream call).
+     The 11th call within a minute answers 429 `rate_limited`.
+  4. The stranger's `POST /rest/v1/rpc/clearlist_payment_links`
+     `{"p_list":"<list>"}` answers **403** (`42501`, "Not a member of this
+     list"), as does any member's call with a random UUID; the viewer's answers
+     200 with the members who set a handle. The editor's
+     `PATCH clearlist_profiles?id=eq.<viewer>` with `{"pay_monzo":"mallory"}`
+     answers 200 `[]` (with `Prefer: return=representation`), and the
+     viewer's own PATCH with `{"pay_monzo":"Not Valid"}` answers 400 `23514`.
+  5. `GET /rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000`
+     answers `200 []` for the stranger and a member; a member's channel with
+     the `bill_recurrences` binding `list_id=eq.<list>` is acknowledged and
+     receives a template insert; `pg_publication_tables` lists it.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

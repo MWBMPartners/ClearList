@@ -14,11 +14,13 @@ const ACTORS = [["owner", owner], ["creator", editor], ["payer", payer], ["edito
   ["stranger", stranger], ["other owner", other], ["pending", pending], ["anon", null]];
 const PLACE = { [owner]: pO, [editor]: pE, [payer]: pP, [editor2]: pEv, [viewer]: pV, [pending]: pPat };
 
-/** Seeds one claim and one settlement on L, and Xavi's claim on his own bill. */
+/** Seeds one claim and one settlement on L, and Xavi's claim on his own bill and a settlement with its guest. */
 async function seeded() {
   const f = await billFixture();
+  // A settlement's guest must be on a bill of the list since 20261107170000, so Xavi's bill gets one.
   await f.db.exec(`INSERT INTO bill_claims(line_id,participant_id,parts) VALUES ('${peroni}','${pV}',${U}),('${lX}','${pX}',${U}),
       ('${lS}','${pSO}',${U}),('${lXS}','${pXS}',${U});
+    INSERT INTO bill_participants(id,bill_id,name) VALUES ('${id(102)}','${XB}','Someone');
     INSERT INTO bill_settlements(id,list_id,bill_id,from_user_id,to_user_id,to_guest,amount_minor,currency) VALUES
       ('${id(100)}','${L}','${B}','${viewer}','${payer}',NULL,550,'GBP'),('${id(101)}','${XL}',NULL,'${other}',NULL,'Someone',1,'EUR');`);
   return f;
@@ -383,7 +385,8 @@ test("every bill policy goes through clearlist_bill_list_role, and clients can't
       "bill_participants: bill_participants: manager adds, members join (INSERT)", "bill_participants: bill_participants: manager or self update (UPDATE)",
       "bill_participants: bill_participants: member read (SELECT)", "bill_participants: clearlist: active account (ALL)",
       "bill_settlements: bill_settlements: member read (SELECT)", "bill_settlements: bill_settlements: party or owner record (INSERT)",
-      "bill_settlements: bill_settlements: party or owner update (UPDATE)", "bill_settlements: clearlist: active account (ALL)",
+      // Renamed by 20261107170000 (who may undo: the recorder, the recipient or the owner).
+      "bill_settlements: bill_settlements: recorder, recipient or owner update (UPDATE)", "bill_settlements: clearlist: active account (ALL)",
       "bills: bills: manager update (UPDATE)", "bills: bills: member read (SELECT)", "bills: bills: owner or editor create (INSERT)",
       "bills: clearlist: active account (ALL)",
     ]);
