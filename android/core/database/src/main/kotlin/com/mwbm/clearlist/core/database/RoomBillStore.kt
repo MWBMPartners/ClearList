@@ -17,7 +17,10 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillStatus
+import com.mwbm.clearlist.core.featureslogic.QuickExpense
+import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -260,7 +263,7 @@ public class RoomBillStore(
         dao.deleteBill(bill)
     }
 
-    // Settlements (M8 builds the UI)
+    // Settlements
 
     override suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot> =
         dao.settlements().filter { it.listId == listId }.map { it.snapshot() }
@@ -305,6 +308,138 @@ public class RoomBillStore(
 
     override suspend fun deleteSettlement(id: UUID) {
         dao.deleteSettlement(id)
+    }
+
+    // M8: settle up and quick expenses (docs/plans/designs/M8-balances.md §2.6, §6; iOS LocalBillStore.swift:583-710)
+
+    /**
+     * Records a plan on a personal scope ([listId] null: unlisted personal bills): one settlement per row, written together, a
+     * group's sharing its id and a converted one's paid fields. Always confirmed: nobody else is asked. Parties are "You" and
+     * guests; nothing is written unless every row is valid.
+     */
+    override suspend fun record(
+        plan: SettlementPlan,
+        listId: UUID?,
+    ): List<UUID> {
+        BillRules.requireRecordable(plan)
+        val group = if (plan.rows.size > 1 || plan.paid != null) plan.groupId ?: UUID.randomUUID() else null
+        val time = now()
+        val records =
+            plan.rows.map { row ->
+                fun side(party: BillSettlementSnapshot.Party): Pair<Boolean, String?> =
+                    when (party) {
+                        BillSettlementSnapshot.Party.Me -> true to null
+                        is BillSettlementSnapshot.Party.Guest ->
+                            false to
+                                (BillRules.guestName(party.name) ?: throw BillStoreError.PaymentRefused())
+                        BillSettlementSnapshot.Party.Former -> throw BillStoreError.PaymentRefused()
+                        is BillSettlementSnapshot.Party.Member -> throw BillStoreError.Forbidden()
+                    }
+                val (fromIsMe, fromName) = side(row.from)
+                val (toIsMe, toName) = side(row.to)
+                if (fromIsMe == toIsMe && fromName == toName) throw BillStoreError.PaymentRefused()
+                BillSettlementEntity(
+                    id = UUID.randomUUID(),
+                    listId = listId,
+                    fromIsMe = fromIsMe,
+                    fromName = fromName,
+                    toIsMe = toIsMe,
+                    toName = toName,
+                    amountMinor = row.amountMinor,
+                    currency = row.currency,
+                    settledAt = time,
+                    createdAt = time,
+                    groupId = group,
+                    paidAmountMinor = plan.paid?.minor,
+                    paidCurrency = plan.paid?.currency,
+                    fxDate = plan.paid?.fxDate,
+                )
+            }
+        dao.upsertSettlements(records)
+        return records.map { it.id }
+    }
+
+    /** The device's user records and takes back every personal payment. */
+    override suspend fun canRemove(settlements: List<BillSettlementSnapshot>): Boolean = settlements.isNotEmpty()
+
+    override suspend fun canRestore(settlements: List<BillSettlementSnapshot>): Boolean = settlements.isNotEmpty()
+
+    /** Deletes the payment: these rows and the rest of their groups. */
+    override suspend fun remove(settlements: List<BillSettlementSnapshot>) {
+        dao.deleteSettlements(settlements.map { it.id }, settlements.mapNotNull { it.groupId })
+    }
+
+    /** Writes back the rows of a payment that was removed (the toast's Undo), under their own ids. */
+    override suspend fun restore(settlements: List<BillSettlementSnapshot>) {
+        val held = dao.settlements().mapTo(HashSet()) { it.id }
+        val records =
+            settlements.filter { it.id !in held }.map { settlement ->
+                fun side(party: BillSettlementSnapshot.Party): Pair<Boolean, String?> =
+                    when (party) {
+                        BillSettlementSnapshot.Party.Me -> true to null
+                        is BillSettlementSnapshot.Party.Guest -> false to party.name
+                        is BillSettlementSnapshot.Party.Member, BillSettlementSnapshot.Party.Former -> false to null
+                    }
+                val (fromIsMe, fromName) = side(settlement.from)
+                val (toIsMe, toName) = side(settlement.to)
+                BillSettlementEntity(
+                    id = settlement.id,
+                    listId = settlement.listId,
+                    billId = settlement.billId,
+                    fromIsMe = fromIsMe,
+                    fromName = fromName,
+                    toIsMe = toIsMe,
+                    toName = toName,
+                    amountMinor = settlement.amountMinor,
+                    currency = settlement.currency,
+                    settledAt = settlement.settledAt,
+                    createdAt = settlement.createdAt ?: now(),
+                    groupId = settlement.groupId,
+                    paidAmountMinor = settlement.paidMinor,
+                    paidCurrency = settlement.paidCurrency,
+                    fxDate = settlement.fxDate,
+                )
+            }
+        dao.upsertSettlements(records)
+    }
+
+    /** How a personal bill keeps a person: "You", or a guest by their bounded name (never a member). */
+    private fun place(person: BillPerson): BillRules.Place? =
+        when (person) {
+            BillPerson.Me -> BillRules.Place(BillPerson.Me, BillSnapshot.Participant.Kind.Me, null)
+            is BillPerson.Guest ->
+                BillRules.guestName(person.name)?.let {
+                    BillRules.Place(BillPerson.Guest(it), BillSnapshot.Participant.Kind.Guest, it)
+                }
+            is BillPerson.Member -> null
+        }
+
+    /** One write of the whole bill, closed: nobody picks, nothing announces. "You" is on every personal bill. */
+    override suspend fun createExpense(
+        expense: QuickExpense,
+        listId: UUID?,
+    ): BillSnapshot {
+        val created = now()
+        val base = BillSnapshot(id = UUID.randomUUID(), listId = listId, createdAt = created)
+        val always = listOf(BillRules.Place(BillPerson.Me, BillSnapshot.Participant.Kind.Me, null))
+        val bill = BillRules.expense(expense, base, always, ::place).copy(status = BillStatus.CLOSED, closedAt = created)
+        BillRules.requireWithinBounds(bill)
+        write(bill, stored = null, createdAt = created)
+        return dao.bill(bill.id)?.snapshot() ?: bill
+    }
+
+    override suspend fun updateExpense(
+        expense: QuickExpense,
+        bill: UUID,
+    ) {
+        edit(bill) { current ->
+            if (current.source != BillSource.EXPENSE) throw BillStoreError.Forbidden()
+            val always = listOf(BillRules.Place(BillPerson.Me, BillSnapshot.Participant.Kind.Me, null))
+            val updated =
+                BillRules.expense(expense, current, always, ::place).copy(status = BillStatus.CLOSED, closedAt = current.closedAt ?: now())
+            BillRules.requireWithinBounds(updated)
+            updated
+        }
     }
 
     // Internals

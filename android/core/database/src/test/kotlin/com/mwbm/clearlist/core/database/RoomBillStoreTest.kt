@@ -10,15 +10,23 @@ import com.mwbm.clearlist.core.database.entity.BillLineEntity
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.snapshot
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.BalanceMath
+import com.mwbm.clearlist.core.featureslogic.BalanceParty
+import com.mwbm.clearlist.core.featureslogic.BalanceRow
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.BillStatus
+import com.mwbm.clearlist.core.featureslogic.PartyKey
+import com.mwbm.clearlist.core.featureslogic.QuickExpense
+import com.mwbm.clearlist.core.featureslogic.SettleUp
+import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -319,5 +327,187 @@ class RoomBillStoreTest : DatabaseTest() {
             }
             store.deleteSettlement(id)
             assertTrue(store.settlements(null).isEmpty())
+        }
+
+    /**
+     * iOS QuickExpenseTests.aPersonalExpenseIsSavedClosed: one write, closed, "You" on it; an edit keeps who stays, rewrites the
+     * shares and stays closed; only an expense is edited as one; members don't exist on personal bills.
+     */
+    @Test
+    fun `a personal expense is saved closed`() =
+        runTest {
+            val store = store
+            val list = UUID.randomUUID()
+            val taxi =
+                QuickExpense(
+                    "Taxi",
+                    3000,
+                    "GBP",
+                    "2026-11-12",
+                    BillPerson.Me,
+                    listOf(BillPerson.Me, BillPerson.Guest("Sam"), BillPerson.Guest("Alex")),
+                    null,
+                )
+            val bill = store.createExpense(taxi, list)
+            assertFalse(bill.isOpen)
+            assertEquals(T0, bill.closedAt)
+            assertEquals(BillSource.EXPENSE, bill.source)
+            assertEquals(list, bill.listId)
+            assertEquals(listOf(3000L), bill.lines.map { it.totalMinor })
+            assertEquals(listOf(1L), bill.lines.map { it.quantity })
+            assertEquals("Taxi", bill.merchant)
+            assertEquals(
+                listOf(BillSnapshot.Participant.Kind.Me, BillSnapshot.Participant.Kind.Guest, BillSnapshot.Participant.Kind.Guest),
+                bill.participants.map { it.kind },
+            )
+            assertEquals(bill.participants[0].id, bill.payerParticipantId)
+            assertEquals(listOf(240_240L, 240_240L, 240_240L), bill.claims.map { it.parts })
+            assertEquals("One write", 1, store.allBills().size)
+            val ledger = BalanceMath.ledger(store.bills(list), emptyList())
+            assertEquals(2000L, ledger.nets["GBP"]?.get(PartyKey.ME))
+            assertEquals(-1000L, ledger.nets["GBP"]?.get(PartyKey.guest("Sam")))
+
+            // An edit keeps who stays, rewrites the shares, and stays closed.
+            val edited = taxi.copy(people = listOf(BillPerson.Me, BillPerson.Guest("Sam")), weights = listOf(1, 3))
+            store.updateExpense(edited, bill.id)
+            val after = store.bill(bill.id)!!
+            assertFalse(after.isOpen)
+            assertEquals(bill.participants.take(2).map { it.id }, after.participants.map { it.id })
+            assertEquals(bill.lines[0].id, after.lines[0].id)
+            assertEquals(2250L, BillMath.split(after.input)!!.shares[after.participants[1].id]?.total)
+
+            // A bill that isn't an expense isn't edited as one; members don't exist on personal bills; nothing too large.
+            val scanned = store.create(BillDraft(currency = "GBP"), list, listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
+            refuses<BillStoreError.Forbidden> { store.updateExpense(edited, scanned.id) }
+            refuses<BillStoreError.Forbidden> {
+                store.createExpense(
+                    taxi.copy(people = listOf(BillPerson.Me, BillPerson.Member("x"))),
+                    list,
+                )
+            }
+            refuses<BillStoreError.TooLarge> { store.createExpense(taxi.copy(amountMinor = 0), list) }
+        }
+
+    /** iOS QuickExpenseTests.aPayerOutsideTheSplitOwesNothing, the personal half: the same, "You" on every bill, last. */
+    @Test
+    fun `a payer outside the split owes nothing on a personal bill`() =
+        runTest {
+            val store = store
+            val tickets =
+                QuickExpense(
+                    "Tickets",
+                    3000,
+                    "GBP",
+                    "2026-11-12",
+                    BillPerson.Guest("Sam"),
+                    listOf(BillPerson.Guest("Alex"), BillPerson.Guest("Jo")),
+                    null,
+                )
+            val personal = store.createExpense(tickets, null)
+            assertEquals(
+                listOf(
+                    BillSnapshot.Participant.Kind.Guest,
+                    BillSnapshot.Participant.Kind.Guest,
+                    BillSnapshot.Participant.Kind.Guest,
+                    BillSnapshot.Participant.Kind.Me,
+                ),
+                personal.participants.map { it.kind },
+            )
+            assertEquals(3, personal.participants.last().position)
+            val ledger = BalanceMath.ledger(listOf(personal), emptyList())
+            assertEquals(3000L, ledger.nets["GBP"]?.get(PartyKey.guest("Sam")))
+            assertNull(ledger.nets["GBP"]?.get(PartyKey.ME))
+        }
+
+    /**
+     * iOS BillModelTests.settlementGroupFieldsRoundTripThroughSwiftData, through the store: a converted settle-up's rows share a
+     * group and its paid fields, always confirmed and counted at once; chunks past 10^9 are one group with no paid fields; a
+     * payment is taken back whole and brought back under its own ids; rows the server would refuse are refused here too.
+     */
+    @Test
+    fun `a payment is recorded whole, taken back and restored`() =
+        runTest {
+            val store = store
+            val list = UUID.randomUUID()
+            val group = UUID.randomUUID()
+            val converted =
+                SettlementPlan(
+                    listOf(
+                        SettlementPlan.Row(BillSettlementSnapshot.Party.Me, BillSettlementSnapshot.Party.Guest(" Sam "), 2340, "GBP"),
+                        SettlementPlan.Row(BillSettlementSnapshot.Party.Guest("Sam"), BillSettlementSnapshot.Party.Me, 1000, "EUR"),
+                    ),
+                    group,
+                    SettlementPlan.Paid(1504, "GBP", "2026-11-12"),
+                )
+            val ids = store.record(converted, list)
+            val shown = store.settlements(list)
+            assertEquals(ids.toSet(), shown.map { it.id }.toSet())
+            assertTrue(shown.all { it.status == BillSettlementStatus.CONFIRMED && it.groupId == group && it.paidMinor == 1504L })
+            assertTrue(shown.any { it.from == BillSettlementSnapshot.Party.Me && it.to == BillSettlementSnapshot.Party.Guest("Sam") })
+            assertTrue("Counted at once", BalanceMath.ledger(emptyList(), shown).pending.isEmpty())
+            // Chunks past 10^9: one group, no paid fields; one row: no group.
+            val jo = PartyKey.guest("Jo")
+            val chunks =
+                SettleUp.plan(
+                    BalanceRow("GBP", jo, PartyKey.ME, 1_500_000_000),
+                    1_500_000_000,
+                    mapOf(jo to BalanceParty(jo, BalanceParty.Kind.Guest, "Jo")),
+                )!!
+            store.record(chunks, null)
+            val unlisted = store.settlements(null)
+            assertEquals(2, unlisted.size)
+            assertEquals(1, unlisted.mapNotNull { it.groupId }.toSet().size)
+            assertTrue(unlisted.all { it.paidMinor == null })
+            store.record(
+                SettlementPlan(
+                    listOf(SettlementPlan.Row(BillSettlementSnapshot.Party.Me, BillSettlementSnapshot.Party.Guest("Jo"), 5, "GBP")),
+                    UUID.randomUUID(),
+                    null,
+                ),
+                null,
+            )
+            assertTrue(store.settlements(null).any { it.amountMinor == 5L && it.groupId == null })
+            // Remove takes the whole payment; restore brings it back under its own ids and fields.
+            assertTrue(store.canRemove(shown) && store.canRestore(shown))
+            store.remove(listOf(shown[0]))
+            assertTrue(store.settlements(list).isEmpty())
+            store.restore(shown)
+            val back = store.settlements(list)
+            assertEquals(ids.toSet(), back.map { it.id }.toSet())
+            assertTrue(back.all { it.groupId == group && it.fxDate == "2026-11-12" })
+            // Rows the server would refuse are refused here: a former member, more than 20 rows, members.
+            refuses<BillStoreError.PaymentRefused> {
+                store.record(
+                    SettlementPlan(
+                        listOf(SettlementPlan.Row(BillSettlementSnapshot.Party.Former, BillSettlementSnapshot.Party.Me, 1, "GBP")),
+                        null,
+                        null,
+                    ),
+                    null,
+                )
+            }
+            refuses<BillStoreError.PaymentTooLarge> {
+                store.record(
+                    SettlementPlan(
+                        List(
+                            21,
+                        ) { SettlementPlan.Row(BillSettlementSnapshot.Party.Me, BillSettlementSnapshot.Party.Guest("Jo"), 1, "GBP") },
+                        null,
+                        null,
+                    ),
+                    null,
+                )
+            }
+            refuses<BillStoreError.Forbidden> {
+                store.record(
+                    SettlementPlan(
+                        listOf(SettlementPlan.Row(BillSettlementSnapshot.Party.Member("x"), BillSettlementSnapshot.Party.Me, 1, "GBP")),
+                        null,
+                        null,
+                    ),
+                    null,
+                )
+            }
+            assertEquals("Nothing written for a refused plan", 3, store.settlements(null).size)
         }
 }

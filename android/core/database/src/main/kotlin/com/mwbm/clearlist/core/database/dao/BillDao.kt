@@ -31,6 +31,10 @@ public interface BillDao {
     @Upsert
     public suspend fun upsertSettlement(settlement: BillSettlementEntity)
 
+    /** A payment's rows together: all of them or none (M8 §2.6). */
+    @Upsert
+    public suspend fun upsertSettlements(settlements: List<BillSettlementEntity>)
+
     @Query("DELETE FROM bill_lines WHERE billId = :billId")
     public suspend fun deleteLines(billId: UUID): Int
 
@@ -101,6 +105,13 @@ public interface BillDao {
 
     @Query("DELETE FROM bill_settlements WHERE id = :id")
     public suspend fun deleteSettlement(id: UUID): Int
+
+    /** A payment taken back: these rows and the rest of their groups (M8 §2.6). */
+    @Query("DELETE FROM bill_settlements WHERE id IN (:ids) OR groupId IN (:groups)")
+    public suspend fun deleteSettlements(
+        ids: List<UUID>,
+        groups: List<UUID>,
+    ): Int
 
     /** Bills started from list [old] are now [new]'s: the list was given new ids (seams review S5). */
     @Query("UPDATE bills SET listId = :new WHERE listId = :old")

@@ -7,6 +7,10 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSource
+import com.mwbm.clearlist.core.featureslogic.QuickExpense
+import com.mwbm.clearlist.core.featureslogic.QuickSplit
+import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -62,6 +66,41 @@ public sealed class BillStoreError(
 
     /** Shared bills need the server's bills (an older server doesn't have them), or a signed-in account. */
     public class Unavailable : BillStoreError("Bills on shared lists aren't available yet.")
+
+    // M8 (docs/plans/designs/M8-balances.md §8.4): payments and recurring bills (iOS ServicesBillStore.swift:49-92).
+
+    /** Someone recorded the same payment a moment ago (`23505` "This payment was already recorded"). */
+    public class AlreadyRecorded : BillStoreError("Someone already recorded this payment.")
+
+    /** A record of the same payment is waiting for its recipient (`23505` "This payment is waiting to be confirmed"). */
+    public class AlreadyPending : BillStoreError("This payment is already waiting to be confirmed.")
+
+    /**
+     * The same payment is waiting for this user to confirm it (`23505` "...waiting for you to confirm it", its id in the hint):
+     * not an error, the recipient's prompt opens for that row instead ([SharedBills.confirmRequest]). It has no text.
+     */
+    public class ConfirmInstead(
+        public val settlementId: UUID,
+    ) : BillStoreError("")
+
+    /** RLS, someone off the list, an empty PATCH, a group taken back in part, or an answer that isn't theirs. */
+    public class PaymentForbidden : BillStoreError("You can't change this payment.")
+
+    /** The guard's other refusals of a payment (its people, its currency, a group's shape). */
+    public class PaymentRefused : BillStoreError("This payment couldn't be recorded.")
+
+    /** A row past 10^9, or more than 20 rows. */
+    public class PaymentTooLarge : BillStoreError("This amount is too large to record.")
+
+    /** An answer to a payment that was cancelled, declined or undone meanwhile (`gone`). */
+    public class PaymentGone : BillStoreError("This payment was cancelled.")
+
+    /** "I haven't received it" for a payment that was already confirmed. */
+    public class PaymentConfirmed : BillStoreError("This payment was already confirmed.")
+
+    public class RecurrenceForbidden : BillStoreError("You can't change this recurring bill.")
+
+    public class TooManyRecurrences : BillStoreError("A list can have at most ${ServerBounds.RECURRENCE_MAX_PER_LIST} recurring bills.")
 
     override fun equals(other: Any?): Boolean = other is BillStoreError && other::class == this::class && other.message == message
 
@@ -167,6 +206,41 @@ public interface BillStore {
     public suspend fun reopen(bill: UUID)
 
     public suspend fun delete(bill: UUID)
+
+    // M8 (docs/plans/designs/M8-balances.md §6, §8.4, §9.1; iOS ServicesBillStore.swift:134-152)
+
+    /** The list's live settlements, newest first (null: unlisted personal ones). */
+    public suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot>
+
+    /** Records a settle-up plan (§2.6): one settlement per row, one request for a group. Returns the rows' ids. */
+    public suspend fun record(
+        plan: SettlementPlan,
+        listId: UUID?,
+    ): List<UUID>
+
+    /** Whether the device's user may take back (cancel or undo) every row of this payment. */
+    public suspend fun canRemove(settlements: List<BillSettlementSnapshot>): Boolean
+
+    /** Whether the device's user may bring back (the toast's Undo) every row of this payment. */
+    public suspend fun canRestore(settlements: List<BillSettlementSnapshot>): Boolean
+
+    /** Takes a payment back: every row of its group, at once. */
+    public suspend fun remove(settlements: List<BillSettlementSnapshot>)
+
+    /** Brings a payment taken back again: every row of its group, at once. */
+    public suspend fun restore(settlements: List<BillSettlementSnapshot>)
+
+    /** Saves a quick expense (§6): a one-line bill, split equally or by shares, closed at creation. */
+    public suspend fun createExpense(
+        expense: QuickExpense,
+        listId: UUID?,
+    ): BillSnapshot
+
+    /** Rewrites an expense's line, people, shares and payer (managers only); it stays closed. */
+    public suspend fun updateExpense(
+        expense: QuickExpense,
+        bill: UUID,
+    )
 }
 
 /**
@@ -184,9 +258,6 @@ public interface PersonalBillStore : BillStore {
     public fun observeBillCount(): Flow<Int>
 
     // Settlements (M8 builds the UI)
-
-    /** The settlements recorded on [listId] (null: those of no list), newest first. */
-    public suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot>
 
     /** Records who paid whom; a party is [BillSettlementSnapshot.Party.Me] or a guest by name (bounded). Amounts are at least 1. */
     public suspend fun addSettlement(
@@ -296,4 +367,132 @@ public object BillRules {
 
     /** The next position after the last one (a new line or person goes last). */
     public fun nextPosition(positions: List<Int>): Int = minOf((positions.maxOrNull() ?: -1) + 1, 10_000)
+
+    // Quick expenses (M8 §6)
+
+    /** A person as one store keeps them on a bill: the key that tells two people apart, the place's kind and its stored name. */
+    public data class Place(
+        val key: BillPerson,
+        val kind: BillSnapshot.Participant.Kind,
+        val name: String?,
+    )
+
+    /**
+     * The bill a quick expense makes over [bill] (a new one, or the expense being edited): source `expense`, one-paid, the
+     * draft's one line (an edited bill's line keeps its id), no extras, a place for each person in the split and for the payer
+     * outside it (then each of [always] not yet on it), the split's parts as claims, and the payer. People already on the
+     * edited bill keep their places (and positions); anyone else's place goes. [place] is how this store keeps a person (null:
+     * refused). The status is the caller's (iOS `BillRules.expense`, ServicesBillStore.swift:90-160).
+     */
+    public fun expense(
+        expense: QuickExpense,
+        bill: BillSnapshot,
+        always: List<Place> = emptyList(),
+        place: (BillPerson) -> Place?,
+    ): BillSnapshot {
+        val problems = expense.validate()
+        if (QuickExpense.Problem.AMOUNT in problems) throw BillStoreError.TooLarge()
+        val payerPerson = expense.payer
+        if (problems.isNotEmpty() || payerPerson == null) throw BillStoreError.NotFound()
+        // The split without repeats (someone twice is one place), each with their weight.
+        val split = mutableListOf<Place>()
+        val weights = mutableListOf<Long>()
+        for ((index, person) in expense.people.withIndex()) {
+            val each = place(person) ?: throw BillStoreError.Forbidden()
+            if (split.any { it.key == each.key }) continue
+            split += each
+            weights += expense.weights?.get(index) ?: 1L
+        }
+        val payer = place(payerPerson) ?: throw BillStoreError.Forbidden()
+        val parts = QuickSplit.parts(weights)
+        val draft = expense.draft()
+        val drafted = draft.lines.firstOrNull() ?: throw BillStoreError.NotFound()
+        val line =
+            BillSnapshot.Line(
+                id = bill.lines.firstOrNull()?.id ?: drafted.id,
+                name = drafted.name,
+                quantity = 1,
+                unitPriceMinor = null,
+                totalMinor = drafted.totalMinor,
+                position = 0,
+            )
+        val everyone = split.toMutableList()
+        for (extra in listOf(payer) + always) if (everyone.none { it.key == extra.key }) everyone += extra
+
+        fun held(person: Place): BillSnapshot.Participant? =
+            bill.participants.firstOrNull { existing ->
+                when (val kind = person.kind) {
+                    BillSnapshot.Participant.Kind.Me -> existing.kind == BillSnapshot.Participant.Kind.Me
+                    is BillSnapshot.Participant.Kind.Member -> existing.userId == kind.userId
+                    BillSnapshot.Participant.Kind.Guest -> existing.isGuest && existing.name == person.name
+                    BillSnapshot.Participant.Kind.Former -> false
+                }
+            }
+        val positions = bill.participants.map { it.position }.toMutableList()
+        val ids = HashMap<BillPerson, UUID>()
+        val people =
+            everyone
+                .map { person ->
+                    val existing = held(person)
+                    if (existing != null) {
+                        ids[person.key] = existing.id
+                        existing
+                    } else {
+                        val position = nextPosition(positions)
+                        positions += position
+                        BillSnapshot.Participant(UUID.randomUUID(), person.kind, person.name, position).also { ids[person.key] = it.id }
+                    }
+                }.sortedWith(compareBy({ it.position }, { it.id.toString().lowercase() }))
+        val claims =
+            split
+                .zip(parts)
+                .mapNotNull { (person, share) ->
+                    val id = ids[person.key]
+                    if (share > 0 && id != null) BillMath.Claim(line.id, id, share) else null
+                }.sortedWith(compareBy({ it.lineId.toString() }, { it.participantId.toString() }))
+        return bill.copy(
+            source = BillSource.EXPENSE,
+            mode = BillMode.ONE_PAID,
+            currency = draft.currency,
+            merchant = draft.merchant,
+            billDate = draft.billDate,
+            service = BillMath.Extra.ZERO,
+            tip = BillMath.Extra.ZERO,
+            tax = BillMath.Extra.ZERO,
+            discount = BillMath.Extra.ZERO,
+            receiptTotalMinor = null,
+            lines = listOf(line),
+            participants = people,
+            claims = claims,
+            payerParticipantId = ids[payer.key],
+        )
+    }
+
+    // Settlements (M8 §2.6)
+
+    /**
+     * A plan's rows within the server's bounds: 1...20 rows of 1...10^9 each, two different people, none a former member, and a
+     * converted plan's paid fields valid. [BillStoreError.PaymentTooLarge] / [BillStoreError.PaymentRefused].
+     */
+    public fun requireRecordable(plan: SettlementPlan) {
+        if (plan.rows.isEmpty() || plan.rows.size > ServerBounds.SETTLEMENT_MAX_ROWS) throw BillStoreError.PaymentTooLarge()
+        for (row in plan.rows) {
+            if (row.amountMinor !in 1..ServerBounds.BILL_MAX_MINOR) throw BillStoreError.PaymentTooLarge()
+            if (row.from == row.to || row.from == BillSettlementSnapshot.Party.Former || row.to == BillSettlementSnapshot.Party.Former) {
+                throw BillStoreError.PaymentRefused()
+            }
+            if (BillDraft.validCurrency(row.currency) != row.currency) throw BillStoreError.PaymentRefused()
+        }
+        val paid = plan.paid ?: return
+        if (paid.minor !in 0..ServerBounds.BILL_MAX_MINOR ||
+            BillDraft.validCurrency(paid.currency) != paid.currency ||
+            BillDraft.validDate(paid.fxDate) != paid.fxDate ||
+            paid.fxDate < EARLIEST_FX_DATE
+        ) {
+            throw BillStoreError.PaymentRefused()
+        }
+    }
+
+    /** The server's `fx_date` floor (the ECB's first day, `bill_settlements_guard`). */
+    private const val EARLIEST_FX_DATE: String = "1999-01-04"
 }

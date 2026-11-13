@@ -154,6 +154,8 @@ public class AppLinkRouter(
             // stored first, for the list's screen (ClearlistApp.swift:47-51).
             is DeepLink.OpenList -> {
                 route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
+                // A payment alert's payment, stored before the list too (holiday plan M8 §9.10; ClearlistApp.swift AlertRoute.store).
+                route.settlementId?.let { settings.set(AppSetting.OPEN_SETTLEMENT_ID, it) }
                 settings.set(AppSetting.OPEN_LIST_ID, route.listId)
             }
             is DeepLink.AddItems -> imports.addItems(route)

@@ -107,4 +107,127 @@ class BillRowsTest {
         assertEquals("on_conflict=line_id,participant_id", BillRows.CLAIM_CONFLICT)
         assertEquals("return=representation", BillRows.PATCH_PREFER)
     }
+
+    /**
+     * M8's rows (docs/plans/designs/M8-balances.md §8.4; API_CONTRACT §2.11, §2.12): a payment's group goes in one POST whose
+     * rows all have the same keys (every party column, `null` where unset), the paid fields all together and only for a
+     * converted settle-up; a template's insert has its own columns and the payer's one column, never a server-owned one.
+     */
+    @Test
+    fun `settlement and recurrence rows encode as the contract says`() {
+        val list = "0e8d2c4a-0000-4000-8000-0000000000a1"
+        val group = "0e8d2c4a-0000-4000-8000-0000000000b9"
+        val me = "0e8d2c4a-0000-4000-8000-0000000000e1"
+        val sam = "0e8d2c4a-0000-4000-8000-0000000000e2"
+        val one = "0e8d2c4a-0000-4000-8000-0000000000f1"
+        val two = "0e8d2c4a-0000-4000-8000-0000000000f2"
+
+        // One row: a settlement with the settled-at stamp and nothing unset.
+        assertEquals(
+            json(
+                """{"id":"$one","list_id":"$list","amount_minor":2340,"currency":"GBP","from_user_id":"$me","to_user_id":"$sam",
+                "settled_at":"2026-11-12T10:00:00Z"}""",
+            ),
+            BillRows.encode(
+                BillSettlementInsertRow(one, list, 2340, "GBP", fromUserId = me, toUserId = sam, settledAt = "2026-11-12T10:00:00Z"),
+            ),
+        )
+        // A converted settle-up's rows: the same keys on each, nulls explicit, the paid fields together.
+        val first =
+            BillRows.encode(
+                BillSettlementGroupRow(
+                    one,
+                    list,
+                    2340,
+                    "GBP",
+                    "2026-11-12T10:00:00Z",
+                    group,
+                    fromUserId = me,
+                    toUserId = sam,
+                    paidMinor = 1504,
+                    paidCurrency = "GBP",
+                    fxDate = "2026-11-12",
+                ),
+            )
+        val second =
+            BillRows.encode(
+                BillSettlementGroupRow(
+                    two,
+                    list,
+                    1000,
+                    "EUR",
+                    "2026-11-12T10:00:00Z",
+                    group,
+                    fromUserId = sam,
+                    toUserId = me,
+                    paidMinor = 1504,
+                    paidCurrency = "GBP",
+                    fxDate = "2026-11-12",
+                ),
+            )
+        assertEquals(
+            json(
+                """{"id":"$one","list_id":"$list","amount_minor":2340,"currency":"GBP","settled_at":"2026-11-12T10:00:00Z",
+                "group_id":"$group","from_user_id":"$me","from_guest":null,"to_user_id":"$sam","to_guest":null,
+                "paid_minor":1504,"paid_currency":"GBP","fx_date":"2026-11-12"}""",
+            ),
+            first,
+        )
+        assertEquals(first.keys, second.keys, "One shape for PostgREST")
+        // Chunks of one payment: the group, no paid fields (guest on one side).
+        val chunk =
+            BillRows.encode(
+                BillSettlementGroupRow(one, list, 1_000_000_000, "GBP", "2026-11-12T10:00:00Z", group, fromUserId = me, toGuest = "Jo"),
+            )
+        assertEquals(
+            setOf(
+                "id",
+                "list_id",
+                "amount_minor",
+                "currency",
+                "settled_at",
+                "group_id",
+                "from_user_id",
+                "from_guest",
+                "to_user_id",
+                "to_guest",
+            ),
+            chunk.keys,
+        )
+        assertEquals(kotlinx.serialization.json.JsonNull, chunk["from_guest"])
+        assertEquals(kotlinx.serialization.json.JsonNull, chunk["to_user_id"])
+
+        // A template: its own columns and one payer column; never created_by, next_index, next_due or last_bill_id.
+        val template = "0e8d2c4a-0000-4000-8000-0000000000c1"
+        val rent =
+            BillRecurrenceInsertRow(
+                id = template,
+                listId = list,
+                name = "Rent",
+                currency = "GBP",
+                amountMinor = 120_000,
+                repeats = "monthly",
+                anchorDate = "2026-11-30",
+                shares =
+                    listOf(
+                        BillRecurrenceShareRow(userId = me, weight = 2, parts = 360_360),
+                        BillRecurrenceShareRow(name = "Jo", weight = 1, parts = 180_180),
+                    ),
+                paused = false,
+                payerUserId = me,
+            )
+        assertEquals(
+            json(
+                """{"id":"$template","list_id":"$list","name":"Rent","currency":"GBP","amount_minor":120000,"repeats":"monthly",
+                "anchor_date":"2026-11-30","shares":[{"user_id":"$me","weight":2,"parts":360360},{"name":"Jo","weight":1,"parts":180180}],
+                "paused":false,"payer_user_id":"$me"}""",
+            ),
+            BillRows.encode(rent),
+        )
+        assertEquals(
+            setOf("payer_guest"),
+            BillRows.encode(rent.copy(payerUserId = null, payerGuest = "Jo")).keys - BillRows.encode(rent).keys,
+        )
+        assertEquals(BillRows.TABLES + "bill_recurrences", BillRows.ALL_TABLES)
+    }
 }

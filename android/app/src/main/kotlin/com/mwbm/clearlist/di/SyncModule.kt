@@ -1,9 +1,11 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.FxRates
 import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
+import com.mwbm.clearlist.core.data.PaymentLinksRepository
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.data.SharedListAccountTransitions
@@ -89,7 +91,21 @@ object SyncModule {
         alerts: ListAlerts,
         realtime: RealtimeClient,
         bills: SharedBills,
-    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime, bills = bills)
+        paymentLinks: PaymentLinksRepository,
+        fxRates: FxRates,
+    ): SharedListSyncEngine =
+        SharedListSyncEngine(
+            auth,
+            backend,
+            store,
+            prefs,
+            scope,
+            alerts,
+            realtime,
+            bills = bills,
+            paymentLinks = paymentLinks,
+            fxRates = fxRates,
+        )
 
     @Provides
     @Singleton

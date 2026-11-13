@@ -233,6 +233,29 @@ class RealtimeClientTest {
             assertTrue(CoopChannel.billBindings(emptyList()).isEmpty())
         }
 
+    /** iOS SharedBillsBalancesTests.recurrenceBindingsWaitForTheBalancesProbe, the bindings half (holiday plan M8 §8.3). */
+    @Test
+    fun `recurrence bindings join only when balances are available`() {
+        val root = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAAA")
+        val stop = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAA0")
+        val bills = listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements")
+        assertEquals(bills + "bill_recurrences", CoopChannel.billBindings(listOf(root), balances = true).map { it.table })
+        assertEquals(
+            "list_id=eq.0e8d2c4a-0000-4000-8000-00000000aaaa",
+            CoopChannel.billBindings(listOf(root), balances = true).last().filter,
+        )
+        assertEquals(
+            "list_id=in.(0e8d2c4a-0000-4000-8000-00000000aaa0,0e8d2c4a-0000-4000-8000-00000000aaaa)",
+            CoopChannel.billBindings(listOf(root, stop), balances = true).last().filter,
+        )
+        // Without the probe's yes: M7's five, whatever else.
+        assertEquals(bills, CoopChannel.billBindings(listOf(root)).map { it.table })
+        assertEquals(bills, CoopChannel.billBindings(listOf(root), balances = false).map { it.table })
+        assertEquals(4 + 6, CoopChannel.bindings(root, billsAvailable = true, balancesAvailable = true).size)
+        assertEquals(4 + 5, CoopChannel.bindings(root, billsAvailable = true).size)
+        assertEquals(4, CoopChannel.bindings(root, billsAvailable = false, balancesAvailable = true).size, "No bills, no templates")
+    }
+
     @Test
     fun `postgres changes reach the channel, and stale joins' frames don't`() =
         runTest {

@@ -108,6 +108,12 @@ public class SharedListSyncEngine(
      * ServicesSharedListSyncEngine.swift:89-91).
      */
     private val bills: SharedBills? = null,
+    /**
+     * Co-members' payment links (M8 §5.2, memory only) and the exchange rates' back-off (§4.4): forgotten with the account (and a
+     * list's links with the list). Null for a test engine (iOS `paymentLinks`, `fxRates`, ServicesSharedListSyncEngine.swift:92-94).
+     */
+    private val paymentLinks: PaymentLinksRepository? = null,
+    private val fxRates: FxRates? = null,
 ) {
     private var configuredLease: AccountLease? = null
 
@@ -290,6 +296,8 @@ public class SharedListSyncEngine(
             reconcileAllShared()
             flushQueues()
             bills?.flush()
+            // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
+            bills?.materializeDue(subscribedLists.toList().flatMap { liveTreeIds(it) })
         }
     }
 
@@ -324,6 +332,7 @@ public class SharedListSyncEngine(
         treeEvents.clear()
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope)
+        paymentLinks?.resetForAccountTransition()
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
         queueWriter.now()
         for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
@@ -397,8 +406,11 @@ public class SharedListSyncEngine(
         treeEvents.clear()
         treePullsRunning.clear()
         treePullsOwed.clear()
-        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1).
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1), and so do co-members'
+        // payment links and the account's exchange-rate back-off (M8; the rates themselves are public and stay).
         bills?.resetForAccountTransition()
+        paymentLinks?.resetForAccountTransition()
+        fxRates?.resetForAccountTransition()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -1652,8 +1664,9 @@ public class SharedListSyncEngine(
         val bindings = TripTreeSync.bindings(root.id, ids, isTreeRoot(root))
         // Bills once the server is known to have them (M7 §7.4: a server without the tables could refuse the join;
         // ServicesSharedListSyncEngine.swift:448-455).
+        val bills = bills
         if (bills?.isAvailable?.value != true) return bindings
-        return bindings + CoopChannel.billBindings(ids + root.id)
+        return bindings + CoopChannel.billBindings(ids + root.id, balances = bills.balancesAvailable.value == true)
     }
 
     // Bills (M7 §7; ServicesSharedListSyncEngine.swift:459-484)
@@ -1766,7 +1779,7 @@ public class SharedListSyncEngine(
         change: RealtimePostgresChange,
         listId: UUID,
     ) {
-        if (change.table in BillTables.NAMES) {
+        if (change.table in SharedBills.tableNames) {
             bills?.apply(change) // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
             return
         }
@@ -2385,6 +2398,7 @@ public class SharedListSyncEngine(
         pullCursor.forget(listId)
         pendingTreeUploads -= Ids.wire(listId)
         bills?.forget(listOf(listId))
+        paymentLinks?.forget(listOf(listId))
     }
 
     // Offline queues

@@ -9,13 +9,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.snapshot
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
+import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -358,6 +363,72 @@ class ClearlistMigrationsTest {
                 assertEquals(listOf("Pasta"), stored.lines.map { it.name })
                 assertEquals(2, stored.participants.size)
                 assertEquals(1, stored.claims.size)
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * Settle up (M8, docs/plans/designs/M8-balances.md §2.6, §10): version 7 adds four optional columns to the settlements, the
+     * group and the paid fields, and leaves every row that was there: a settlement recorded before reads with no group and no paid
+     * fields, as confirmed as ever; a plan recorded after (a converted settle-up, in one group) reads back whole.
+     */
+    @Test
+    fun `a version 6 database migrates to version 7 keeping its settlements`() =
+        runTest {
+            helper.createDatabase(6).apply {
+                execSQL(
+                    "INSERT INTO bill_settlements (id, listId, billId, fromIsMe, fromName, toIsMe, toName, amountMinor, currency, " +
+                        "settledAt, createdAt) VALUES ('${id(31)}', '${id(1)}', NULL, 0, 'Sam', 1, NULL, 1710, 'GBP', " +
+                        "'2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(7, listOf(ClearlistMigrations.MIGRATION_6_7)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val kept = db.billDao().settlements().single()
+                assertEquals(id(31), kept.id)
+                assertEquals(1710L, kept.amountMinor)
+                assertEquals("Sam", kept.fromName)
+                assertNull(kept.groupId)
+                assertNull(kept.paidAmountMinor)
+                assertNull(kept.paidCurrency)
+                assertNull(kept.fxDate)
+                val shown = kept.snapshot()
+                assertNull(shown.groupId)
+                assertNull(shown.paidMinor)
+                assertEquals(BillSettlementStatus.CONFIRMED, shown.status)
+                // A converted settle-up after the migration: two rows, one group, the paid fields on each.
+                val group = id(90)
+                val plan =
+                    SettlementPlan(
+                        rows =
+                            listOf(
+                                SettlementPlan.Row(
+                                    BillSettlementSnapshot.Party.Me,
+                                    BillSettlementSnapshot.Party.Guest("Sam"),
+                                    2340,
+                                    "GBP",
+                                ),
+                                SettlementPlan.Row(
+                                    BillSettlementSnapshot.Party.Guest("Sam"),
+                                    BillSettlementSnapshot.Party.Me,
+                                    1000,
+                                    "EUR",
+                                ),
+                            ),
+                        groupId = group,
+                        paid = SettlementPlan.Paid(1504, "GBP", "2026-11-12"),
+                    )
+                val store = RoomBillStore(db)
+                store.record(plan, id(1))
+                val rows = store.settlements(id(1))
+                assertEquals(3, rows.size)
+                assertEquals(2, rows.count { it.groupId == group && it.paidMinor == 1504L && it.fxDate == "2026-11-12" })
+                assertEquals(1, rows.count { it.groupId == null })
             } finally {
                 db.close()
             }

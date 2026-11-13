@@ -92,7 +92,7 @@ public object RecurrenceDates {
     ): String = string(now.atZone(zone).toLocalDate())
 
     /** "%04d-%02d-%02d" in ASCII digits, whatever the locale. */
-    private fun string(date: LocalDate): String =
+    internal fun string(date: LocalDate): String =
         date.year.toString().padStart(4, '0') + "-" + date.monthValue.toString().padStart(2, '0') + "-" +
             date.dayOfMonth.toString().padStart(2, '0')
 }
@@ -217,4 +217,113 @@ public data class RecurrenceSnapshot(
 
     /** Whether its next bill is due on the device's date [today] (never while paused). */
     public fun isDue(today: String): Boolean = !paused && RecurrenceDates.isDue(nextDue, today)
+}
+
+/**
+ * A recurring template as the editor makes it (§9.7): what `SharedBills.createRecurrence` and `updateRecurrence` send. People
+ * are members or guests; "You" is the device's member (iOS `RecurrenceDraft`, UtilitiesRecurrence.swift:132-231).
+ */
+public data class RecurrenceDraft(
+    val name: String,
+    val amountMinor: Long,
+    val currency: String,
+    /** `RecurringInterval`'s raw value. */
+    val repeats: String,
+    /** The first bill's date, "yyyy-MM-dd". */
+    val anchorDate: String,
+    val payer: BillPerson?,
+    /** Who shares it, in order. */
+    val people: List<BillPerson>,
+    /** One weight per person (1-1000; the editor offers 1-99), or null to share equally. */
+    val weights: List<Long>? = null,
+    val paused: Boolean = false,
+) {
+    public enum class Problem {
+        /** The name is empty once bounded (1-200). */
+        NAME,
+
+        /** The amount isn't 1...1,000,000,000, or the currency isn't a code. */
+        AMOUNT,
+
+        /** Not weekly, every 2 weeks or monthly. */
+        REPEATS,
+
+        /** The first bill isn't a real date from 62 days ago to 366 days ahead ("Choose a first date within a year"). */
+        DATE,
+
+        /** Nobody shares it, or more than 50 people would be on its bills. */
+        PEOPLE,
+
+        /** Nobody pays it (allowed only while paused). */
+        PAYER,
+
+        /** A weight isn't 1-1000, or there isn't one per person. */
+        SHARES,
+    }
+
+    /** Each person's parts of one unit, in [people]'s order ([QuickSplit.parts]). */
+    public fun parts(): List<Long> = QuickSplit.parts(weights ?: people.map { 1L })
+
+    /** What stops it being saved on the device's date [today] ("yyyy-MM-dd"), in the order of the [Problem] cases. */
+    public fun validate(today: String): List<Problem> {
+        val problems = mutableListOf<Problem>()
+        if (ServerBounds.billText(name, ServerBounds.BILL_MERCHANT_LENGTH) == null) problems += Problem.NAME
+        if (amountMinor !in 1..BillMath.MAX_MINOR || BillDraft.validCurrency(currency) != currency) problems += Problem.AMOUNT
+        if (repeats !in RecurrenceDates.REPEATS_VALUES) problems += Problem.REPEATS
+        val earliest = shift(today, EARLIEST_DAYS)
+        val latest = shift(today, LATEST_DAYS)
+        if (BillDraft.validDate(anchorDate) == null ||
+            earliest?.let { anchorDate < it } != false ||
+            latest?.let { anchorDate > it } != false
+        ) {
+            problems += Problem.DATE
+        }
+        val outside = payer?.let { it !in people } ?: false
+        if (people.isEmpty() || people.size + (if (outside) 1 else 0) > ServerBounds.BILL_MAX_PEOPLE) problems += Problem.PEOPLE
+        if (payer == null && !paused) problems += Problem.PAYER
+        if (weights != null && (weights.size != people.size || weights.any { it !in 1..ServerBounds.RECURRENCE_MAX_WEIGHT })) {
+            problems += Problem.SHARES
+        }
+        return problems
+    }
+
+    public companion object {
+        /** The first bill's earliest and latest day, from the device's date (the server allows -62...+366 in UTC). */
+        public const val EARLIEST_DAYS: Int = -62
+        public const val LATEST_DAYS: Int = 366
+
+        /** The template as the editor opens it (members by id, guests by name; iOS `init(_ template:)`). */
+        public fun of(template: RecurrenceSnapshot): RecurrenceDraft =
+            RecurrenceDraft(
+                name = template.name,
+                amountMinor = template.amountMinor,
+                currency = template.currency,
+                repeats = template.repeats,
+                anchorDate = template.anchorDate,
+                payer =
+                    template.payer?.let { payer ->
+                        when (payer) {
+                            is RecurrenceSnapshot.Payer.Member -> BillPerson.Member(payer.userId)
+                            is RecurrenceSnapshot.Payer.Guest -> BillPerson.Guest(payer.name)
+                        }
+                    },
+                people =
+                    template.shares.map { share ->
+                        share.userId?.let { BillPerson.Member(it) }
+                            ?: BillPerson.Guest(share.name.orEmpty())
+                    },
+                weights = template.shares.map { it.weight },
+                paused = template.paused,
+            )
+
+        /** [day] moved by [days] ("yyyy-MM-dd", UTC days); null when it isn't a real day. */
+        private fun shift(
+            day: String,
+            days: Int,
+        ): String? {
+            if (BillDraft.validDate(day) == null) return null
+            val moved = BillDates.date(day)?.plusDays(days.toLong()) ?: return null
+            return RecurrenceDates.string(moved)
+        }
+    }
 }

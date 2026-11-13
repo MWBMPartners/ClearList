@@ -228,6 +228,28 @@ public class SupabaseRpc(
             NOTIFY_TIMEOUT,
         )
 
+    /**
+     * Asks `list-notify` to announce a payment's step (kind `settlement`, M8 §3.5.6; iOS `notifySettlement`):
+     * `{listId, kind: "settlement", settlementId}` (any row of the payment), lowercase, 20 s. The server picks the step and
+     * its hearer; the raw reply comes back for the outbox.
+     */
+    public suspend fun notifySettlement(
+        listId: UUID,
+        settlementId: UUID,
+    ): HttpResponse =
+        edgeFunction(
+            "list-notify",
+            buildJsonObject {
+                put("listId", Ids.wire(listId))
+                put("kind", "settlement")
+                put("settlementId", Ids.wire(settlementId))
+            },
+            NOTIFY_TIMEOUT,
+        )
+
+    /** The ECB's daily rates (the `fx` function, M8 §4.3; iOS `fx()`): `POST {}`, 15 s. The raw reply comes back for `FxReplies`. */
+    public suspend fun fx(): HttpResponse = edgeFunction("fx", JsonObject(emptyMap()), FX_TIMEOUT)
+
     // Recipes
 
     /** A recipe by its share code. Public recipes read without signing in. */
@@ -282,6 +304,9 @@ public class SupabaseRpc(
 
     public companion object {
         public val NOTIFY_TIMEOUT: Duration = 20.seconds
+
+        /** iOS `edgeFunction("fx", …, timeout: 15)`. */
+        public val FX_TIMEOUT: Duration = 15.seconds
         public val RECEIPT_TIMEOUT: Duration = 90.seconds
 
         /** iOS `edgeFunction("link-preview", …, timeout: 12)`: the server's own deadline is 8 s. */

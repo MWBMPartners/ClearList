@@ -8,10 +8,17 @@ import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.BillStatus
+import com.mwbm.clearlist.core.featureslogic.PartyKey
+import com.mwbm.clearlist.core.featureslogic.QuickExpense
+import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
+import com.mwbm.clearlist.core.featureslogic.RecurrenceDraft
+import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
+import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -19,7 +26,10 @@ import com.mwbm.clearlist.core.network.BillClaimRow
 import com.mwbm.clearlist.core.network.BillInsertRow
 import com.mwbm.clearlist.core.network.BillLineInsertRow
 import com.mwbm.clearlist.core.network.BillParticipantInsertRow
+import com.mwbm.clearlist.core.network.BillRecurrenceInsertRow
+import com.mwbm.clearlist.core.network.BillRecurrenceShareRow
 import com.mwbm.clearlist.core.network.BillRows
+import com.mwbm.clearlist.core.network.BillSettlementGroupRow
 import com.mwbm.clearlist.core.network.BillSettlementInsertRow
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
@@ -56,6 +66,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
@@ -83,6 +94,12 @@ import kotlin.time.toKotlinDuration
 //   ([BillWire.order], the echo rule), whoever wrote it.
 //
 // What's shown = the server's rows (pull, realtime, accepted writes) ⊕ the outbox's unsent ops (iOS :5-23).
+//
+// M8 (docs/plans/designs/M8-balances.md §8; iOS ServicesSharedBills.swift:25-30): a second probe (`bill_recurrences`) says whether
+// the server has balances (`balancesAvailable`); only then are templates bound and pulled, declined payments pulled for 30 days,
+// groups, converted plans and quick expenses written, and due recurring bills asked for. Payments go in pending or confirmed as
+// the server decides (both sides agree, §3.5): a group in one POST, an answer through its RPC (op kind `answer`), a cancel, undo
+// or restore of a group by one PATCH `?group_id=eq.<G>`, and the `settlement` alert after a pending record or an answer.
 
 /** A refusal from the outbox, for the bill screens' toast (iOS `BillSyncError`, ServicesSharedBills.swift:29-35; M7 §5.5). */
 public data class BillSyncError(
@@ -93,8 +110,18 @@ public data class BillSyncError(
 )
 
 /**
+ * "This payment is waiting for you to confirm it" (M8 §8.4, §9.10): instead of an error, the recipient's prompt opens for that
+ * payment, which is already waiting for this user (iOS `SettlementPromptRequest`, ServicesSharedBills.swift:44-48).
+ */
+public data class SettlementPromptRequest(
+    val listId: UUID,
+    val settlementId: UUID,
+    val id: UUID = UUID.randomUUID(),
+)
+
+/**
  * One queued write of the bill outbox (iOS `BillOp`, ServicesSharedBills.swift:37-91; M7 §7.3). Persisted as
- * `{"id","kind","table","rowID","listID","billID","body","attempts","notBefore"?}`, as iOS writes it.
+ * `{"id","kind","table","rowID","listID","billID","body","attempts","notBefore"?,"byGroup"?}`, as iOS writes it.
  */
 public data class BillOp(
     val kind: Kind,
@@ -113,6 +140,8 @@ public data class BillOp(
     val attempts: Int = 0,
     /** A `notify` waiting out a 429's `retryAfter`. */
     val notBefore: Instant? = null,
+    /** A patch of every row of a group, `?group_id=eq.<rowID>` (M8 §3.5.4: a payment is taken back whole). */
+    val byGroup: Boolean = false,
 ) {
     public enum class Kind(
         public val raw: String,
@@ -122,6 +151,9 @@ public data class BillOp(
         PATCH("patch"),
         CLAIM("claim"),
         NOTIFY("notify"),
+
+        /** Confirm or decline a payment through its RPC (M8 §8.4), body `{settlementID, confirm}`. */
+        ANSWER("answer"),
     }
 
     /** The body as one row (an empty object when it's an array). */
@@ -147,6 +179,7 @@ public data class BillOp(
             put("attempts", attempts)
             put("billID", billId?.let { JsonPrimitive(Ids.wire(it)) } ?: JsonNull)
             notBefore?.let { put("notBefore", it.epochSecond + if (it.nano > 0) 1 else 0) }
+            if (byGroup) put("byGroup", true)
         }
 
     public companion object {
@@ -155,7 +188,7 @@ public data class BillOp(
             val id = BillWire.uuid(json["id"]) ?: return null
             val kind = Kind.entries.firstOrNull { it.raw == BillWire.string(json["kind"]) } ?: return null
             val table = BillWire.string(json["table"]) ?: return null
-            if (table !in BillRows.TABLES && kind != Kind.NOTIFY) return null
+            if (table !in BillRows.ALL_TABLES && kind != Kind.NOTIFY) return null
             val rowId = BillWire.string(json["rowID"]) ?: return null
             val listId = BillWire.uuid(json["listID"]) ?: return null
             val body = json["body"]
@@ -171,6 +204,7 @@ public data class BillOp(
                 id = id,
                 attempts = BillWire.int64(json["attempts"])?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())?.toInt() ?: 0,
                 notBefore = BillWire.int64(json["notBefore"])?.let(Instant::ofEpochSecond),
+                byGroup = (json["byGroup"] as? JsonPrimitive)?.booleanOrNull ?: false,
             )
         }
     }
@@ -206,10 +240,14 @@ public class BillTables private constructor(
 
     public fun copy(): BillTables = BillTables(tables.mapValuesTo(LinkedHashMap()) { LinkedHashMap(it.value) })
 
-    /** `{table: [row, …]}` for every table, rows by key: the cache's `rows`. */
-    public fun json(): JsonObject =
-        JsonObject(
-            NAMES.associateWith { name ->
+    /**
+     * `{table: [row, …]}` for every M7 table, and the templates when there are any (the cache keeps `v: 1`: a missing key
+     * reads as none; iOS `json`, :135-141), rows by key: the cache's `rows`.
+     */
+    public fun json(): JsonObject {
+        val held = if (tables[BillRows.RECURRENCES].orEmpty().isEmpty()) NAMES else NAMES + BillRows.RECURRENCES
+        return JsonObject(
+            held.associateWith { name ->
                 JsonArray(
                     tables[name]
                         .orEmpty()
@@ -219,9 +257,14 @@ public class BillTables private constructor(
                 )
             },
         )
+    }
 
     public companion object {
+        /** M7's five tables: bound and pulled whenever the server has bills. */
         public val NAMES: List<String> = BillRows.TABLES
+
+        /** Every table held, M8's templates too (iOS `allNames`). */
+        public val ALL_NAMES: List<String> = BillRows.ALL_TABLES
 
         public fun key(
             table: String,
@@ -237,7 +280,7 @@ public class BillTables private constructor(
 
         public fun from(json: JsonObject): BillTables {
             val tables = BillTables()
-            for (name in NAMES) {
+            for (name in ALL_NAMES) {
                 for (row in (json[name] as? JsonArray).orEmpty()) (row as? JsonObject)?.let { tables.upsert(it, name) }
             }
             return tables
@@ -535,33 +578,129 @@ public object BillWire {
         }
     }
 
-    /** The settlements in [tables], newest first (iOS `settlements`, :349-362). */
+    /**
+     * The live settlements in [tables], newest first. M8's columns (§8.2): the group fields (the paid ones only all together,
+     * with a group), `status` (missing, an M7 server's row: confirmed; a value this build doesn't know: pending),
+     * `confirmed_*`, `declined_at` and list-notify's marks (iOS `settlements`, :375-380).
+     */
     public fun settlements(tables: BillTables): List<BillSettlementSnapshot> =
         tables
             .rows("bill_settlements")
             .filterNot(::isTombstone)
+            .mapNotNull(::settlement)
+            .sortedWith(newestFirst({ it.createdAt }, { it.id }))
+
+    /**
+     * Payments their recipient declined ("I haven't received it": tombstoned with `declined_at`) on or after [since], newest
+     * first: the payer's and recorder's phones say so for 30 days (§8.2; iOS `declinedSettlements`).
+     */
+    public fun declinedSettlements(
+        tables: BillTables,
+        since: Instant,
+    ): List<BillSettlementSnapshot> =
+        tables
+            .rows("bill_settlements")
+            .filter { row -> isTombstone(row) && date(row["declined_at"])?.let { it >= since } == true }
+            .mapNotNull(::settlement)
+            .sortedWith(compareByDescending<BillSettlementSnapshot> { it.declinedAt ?: Instant.MIN }.thenByDescending { it.id.toString() })
+
+    /** One `bill_settlements` row, or null when it can't be read (iOS `settlement(_:)`). */
+    public fun settlement(row: JsonObject): BillSettlementSnapshot? {
+        val id = uuid(row["id"]) ?: return null
+        val amount = int64(row["amount_minor"]) ?: return null
+
+        fun party(side: String): BillSettlementSnapshot.Party {
+            lowerId(row["${side}_user_id"])?.let { return BillSettlementSnapshot.Party.Member(it) }
+            string(row["${side}_guest"])?.let { return BillSettlementSnapshot.Party.Guest(it) }
+            return BillSettlementSnapshot.Party.Former
+        }
+        val group = uuid(row["group_id"])
+        // The paid fields come all together or not at all, and only with a group (the server's shape check).
+        val paidMinor = int64(row["paid_minor"])
+        val paidCurrency = string(row["paid_currency"])
+        val fxDate = string(row["fx_date"])
+        val paid = group != null && paidMinor != null && paidCurrency != null && fxDate != null
+        return BillSettlementSnapshot(
+            id = id,
+            listId = uuid(row["list_id"]),
+            billId = uuid(row["bill_id"]),
+            from = party("from"),
+            to = party("to"),
+            amountMinor = amount,
+            currency = string(row["currency"]) ?: "GBP",
+            settledAt = date(row["settled_at"]),
+            createdBy = lowerId(row["created_by"]),
+            createdAt = date(row["created_at"]),
+            groupId = group,
+            paidMinor = if (paid) paidMinor else null,
+            paidCurrency = if (paid) paidCurrency else null,
+            fxDate = if (paid) fxDate else null,
+            status = BillSettlementStatus.fromRaw(string(row["status"])),
+            confirmedAt = date(row["confirmed_at"]),
+            confirmedBy = lowerId(row["confirmed_by"]),
+            declinedAt = date(row["declined_at"]),
+            notifiedAt = date(row["notified_at"]),
+            answerNotifiedAt = date(row["answer_notified_at"]),
+        )
+    }
+
+    /** The live templates in [tables] (M8 §7), by name then id. An undecodable row is skipped (iOS `recurrences`, :206-231). */
+    public fun recurrences(tables: BillTables): List<RecurrenceSnapshot> =
+        tables
+            .rows(BillRows.RECURRENCES)
+            .filterNot(::isTombstone)
             .mapNotNull { row ->
                 val id = uuid(row["id"]) ?: return@mapNotNull null
+                val list = uuid(row["list_id"]) ?: return@mapNotNull null
+                val name = string(row["name"]) ?: return@mapNotNull null
                 val amount = int64(row["amount_minor"]) ?: return@mapNotNull null
-
-                fun party(side: String): BillSettlementSnapshot.Party {
-                    lowerId(row["${side}_user_id"])?.let { return BillSettlementSnapshot.Party.Member(it) }
-                    string(row["${side}_guest"])?.let { return BillSettlementSnapshot.Party.Guest(it) }
-                    return BillSettlementSnapshot.Party.Former
-                }
-                BillSettlementSnapshot(
+                val repeats = string(row["repeats"]) ?: return@mapNotNull null
+                val anchor = string(row["anchor_date"]) ?: return@mapNotNull null
+                val payer =
+                    lowerId(row["payer_user_id"])?.let { RecurrenceSnapshot.Payer.Member(it) }
+                        ?: string(row["payer_guest"])?.let { RecurrenceSnapshot.Payer.Guest(it) }
+                val shares =
+                    (row["shares"] as? JsonArray).orEmpty().mapNotNull { element ->
+                        val share = element as? JsonObject ?: return@mapNotNull null
+                        val weight = int64(share["weight"]) ?: return@mapNotNull null
+                        val parts = int64(share["parts"]) ?: return@mapNotNull null
+                        RecurrenceSnapshot.Share(lowerId(share["user_id"]), string(share["name"]), weight, parts)
+                    }
+                val index = clampInt(int64(row["next_index"]) ?: 0)
+                RecurrenceSnapshot(
                     id = id,
-                    listId = uuid(row["list_id"]),
-                    billId = uuid(row["bill_id"]),
-                    from = party("from"),
-                    to = party("to"),
-                    amountMinor = amount,
-                    currency = string(row["currency"]) ?: "GBP",
-                    settledAt = date(row["settled_at"]),
+                    listId = list,
                     createdBy = lowerId(row["created_by"]),
-                    createdAt = date(row["created_at"]),
+                    name = name,
+                    currency = string(row["currency"]) ?: "GBP",
+                    amountMinor = amount,
+                    repeats = repeats,
+                    anchorDate = anchor,
+                    payer = payer,
+                    shares = shares,
+                    paused = (row["paused"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                    nextIndex = index,
+                    nextDue = string(row["next_due"]) ?: RecurrenceDates.date(anchor, repeats, index) ?: anchor,
+                    lastBillId = uuid(row["last_bill_id"]),
+                    updatedAt = date(row["updated_at"]),
                 )
-            }.sortedWith(newestFirst({ it.createdAt }, { it.id }))
+            }.sortedWith(compareBy<RecurrenceSnapshot>({ it.name }, { it.id.toString() }))
+
+    /**
+     * The status the server will store a new settlement row with (§3.5.1), for the optimistic copy: pending when the one who
+     * confirms it (`clearlist_settlement_authority`: the recipient; for a converted settle-up the person who didn't record
+     * it) is a member other than the recorder; else confirmed. The stored row replaces the guess (iOS `expectedStatus`).
+     */
+    public fun expectedStatus(
+        row: JsonObject,
+        recorder: String?,
+    ): String {
+        val from = lowerId(row["from_user_id"])
+        val to = lowerId(row["to_user_id"])
+        val paid = row["paid_minor"]
+        val confirmer = if (paid == null || paid is JsonNull || from == recorder) to else from
+        return if (confirmer == null || confirmer == recorder) BillSettlementStatus.CONFIRMED.raw else BillSettlementStatus.PENDING.raw
+    }
 
     /** Newest first; a row without a time sorts as the newest (iOS `.distantFuture`), then by id descending. */
     private fun <T> newestFirst(
@@ -585,7 +724,8 @@ public object BillWire {
             BillInsertRow(
                 id = Ids.wire(bill.id),
                 listId = Ids.wire(listId),
-                source = bill.source.raw,
+                // Never a `recurring` source: only the server makes those (M8 §8.4), so such a draft goes as `manual`.
+                source = (if (bill.source == BillSource.RECURRING) BillSource.MANUAL else bill.source).raw,
                 mode = bill.mode.raw,
                 currency = bill.currency,
                 serviceMinor = bill.service.amountMinor,
@@ -679,6 +819,9 @@ public object BillWire {
             if (old.position != new.position) put("position", new.position)
         }
 
+    /** The balances probe (M8 §8.1; iOS `balancesProbePath`), read by [availability] too. */
+    public const val BALANCES_PROBE_PATH: String = SupabaseRest.BALANCES_PROBE_PATH
+
     /**
      * What the availability probe's reply says (M7 §7.1; iOS `availability`, :443-451): 2xx available; 404 `PGRST205` or
      * 400 `42P01` (no such table: a server without the migration) unavailable; anything else unknown (null).
@@ -698,6 +841,9 @@ public object BillWire {
 
     /** PostgREST's `message` from an error body: the guard's own text ("The line was removed", …; iOS `errorMessage`, :458-461). */
     public fun errorMessage(body: String): String? = string(parseObject(body)?.get("message"))
+
+    /** PostgREST's `hint` ("This payment is waiting for you to confirm it" names its row; iOS `errorHint`). */
+    public fun errorHint(body: String): String? = string(parseObject(body)?.get("hint"))
 
     internal fun parseObject(body: String): JsonObject? =
         try {
@@ -750,9 +896,51 @@ public class BillOutbox(
 
     public val exists: Boolean get() = file.isFile
 
+    /** `bill-dismissed.json`, beside the outbox (iOS `dismissedURL`, ServicesSharedBills.swift:349). */
+    public fun dismissedFile(): File = File(file.absoluteFile.parentFile, BillDismissed.FILE_NAME)
+
     public companion object {
         public const val VERSION: Long = 1
         public const val FILE_NAME: String = "bill-outbox.json"
+    }
+}
+
+/**
+ * The declined payments this account dismissed on this device (`filesDir/bill-dismissed.json`; iOS `persistDismissed` and
+ * `loadDismissed`, ServicesSharedBills.swift:2389-2403): `{"v":1,"scope":"<user id>","ids":[…]}`. Another account's isn't read,
+ * and sign-out deletes it.
+ */
+public class BillDismissed(
+    private val file: File,
+) {
+    public fun read(scope: String): Set<UUID> {
+        if (scope == ClearList.GUEST_SCOPE) return emptySet()
+        val json = readJson(file) ?: return emptySet()
+        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return emptySet()
+        return (json["ids"] as? JsonArray).orEmpty().mapNotNull { BillWire.uuid(it) }.toSet()
+    }
+
+    public fun write(
+        scope: String,
+        ids: Set<UUID>,
+    ) {
+        if (scope == ClearList.GUEST_SCOPE) return
+        val json =
+            buildJsonObject {
+                put("v", VERSION)
+                put("scope", scope)
+                put("ids", JsonArray(ids.map { Ids.wire(it) }.sorted().map(::JsonPrimitive)))
+            }
+        writeAtomically(file, json.toString())
+    }
+
+    public fun delete() {
+        file.delete()
+    }
+
+    public companion object {
+        public const val VERSION: Long = 1
+        public const val FILE_NAME: String = "bill-dismissed.json"
     }
 }
 
@@ -809,7 +997,7 @@ public class BillCache(
     }
 }
 
-private fun readJson(file: File): JsonObject? =
+internal fun readJson(file: File): JsonObject? =
     try {
         SyncJson.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
     } catch (_: IOException) {
@@ -820,7 +1008,7 @@ private fun readJson(file: File): JsonObject? =
         null
     }
 
-private fun writeAtomically(
+internal fun writeAtomically(
     target: File,
     text: String,
 ) {
@@ -861,11 +1049,20 @@ public class SharedBills(
         true
     },
     private val now: () -> Instant = Instant::now,
+    /** The device's time zone: a template is due on the device's own date (§2.8). */
+    private val zone: ZoneId = ZoneId.systemDefault(),
 ) : BillStore {
     private val available = MutableStateFlow<Boolean?>(null)
+    private val balances = MutableStateFlow<Boolean?>(null)
     private val billsState = MutableStateFlow<Map<UUID, List<BillSnapshot>>>(emptyMap())
     private val settlementsState = MutableStateFlow<Map<UUID, List<BillSettlementSnapshot>>>(emptyMap())
+    private val recurrencesState = MutableStateFlow<Map<UUID, List<RecurrenceSnapshot>>>(emptyMap())
+    private val declinedState = MutableStateFlow<Map<UUID, List<BillSettlementSnapshot>>>(emptyMap())
+    private val dismissedState = MutableStateFlow<Set<UUID>>(emptySet())
+    private val pulledState = MutableStateFlow<Map<UUID, Instant>>(emptyMap())
+    private val promptState = MutableStateFlow<SettlementPromptRequest?>(null)
     private val error = MutableStateFlow<BillSyncError?>(null)
+    private val dismissedFile = BillDismissed(outboxFile.dismissedFile())
 
     /** Whether the server has bills: null until the probe answers (or after an inconclusive one). */
     public val isAvailable: StateFlow<Boolean?> = available.asStateFlow()
@@ -875,6 +1072,28 @@ public class SharedBills(
 
     /** Each list's settlements (M8 builds their UI). */
     public val settlementsByList: StateFlow<Map<UUID, List<BillSettlementSnapshot>>> = settlementsState.asStateFlow()
+
+    /**
+     * Whether the server has M8's balances (`20261107170000`; the second probe, §8.1): null until it answers. While it isn't
+     * true there are no templates, groups, converted plans, payment links or quick expenses on shared lists; once it's
+     * false, no shared Mark as Paid either (such a server would count it at once).
+     */
+    public val balancesAvailable: StateFlow<Boolean?> = balances.asStateFlow()
+
+    /** Each list's live recurring templates (M8 §7), by name. */
+    public val recurrencesByList: StateFlow<Map<UUID, List<RecurrenceSnapshot>>> = recurrencesState.asStateFlow()
+
+    /** Each list's payments declined in the last 30 days (§8.2), newest first: [declined] is the part to tell this user. */
+    public val declinedByList: StateFlow<Map<UUID, List<BillSettlementSnapshot>>> = declinedState.asStateFlow()
+
+    /** Declined payments this account dismissed on this device ("Dismiss", §9.3). */
+    public val dismissedDeclined: StateFlow<Set<UUID>> = dismissedState.asStateFlow()
+
+    /** Each list's latest successful pull this session ("Showing what this phone last saw.", §9.3). */
+    public val lastPulled: StateFlow<Map<UUID, Instant>> = pulledState.asStateFlow()
+
+    /** A payment to confirm instead of recording it again (§9.10), set after the refusal's pull. */
+    public val confirmRequest: StateFlow<SettlementPromptRequest?> = promptState.asStateFlow()
 
     /** The outbox's latest refusal, explained. */
     public val lastError: StateFlow<BillSyncError?> = error.asStateFlow()
@@ -916,8 +1135,20 @@ public class SharedBills(
     private val announced = HashSet<UUID>()
     private val tasks = LinkedHashMap<UUID, Job>()
 
+    /** What's shown per list (server rows with the unsent ops on top), for a payment's rows taken back. */
+    private val shown = HashMap<UUID, BillTables>()
+
+    /** Recurring bills asked for this session, per template ([RECURRING_PER_SESSION]). */
+    private val recurringAsks = HashMap<UUID, Int>()
+
+    /** The server has no `clearlist_add_recurring_bill` (404 PGRST202): nothing is asked this session. */
+    private var recurringUnavailable = false
+    private val materializing = HashSet<UUID>()
+    private val materializeOwed = HashSet<UUID>()
+
     init {
         loadOutbox()
+        loadDismissed()
     }
 
     private val me: String? get() = auth.currentUserId?.lowercase()
@@ -1295,6 +1526,600 @@ public class SharedBills(
         tombstone("bill_settlements", Ids.wire(id), listId, null)
     }
 
+    // Reading M8's rows (iOS :679-720)
+
+    /** `BillStore`'s: shared settlements always have a list; none for no list. */
+    override suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot> = listId?.let { settlements(it) }.orEmpty()
+
+    public fun recurrences(listId: UUID): List<RecurrenceSnapshot> = recurrencesState.value[listId].orEmpty()
+
+    public fun recurrence(id: UUID): RecurrenceSnapshot? =
+        recurrencesState.value.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } }
+
+    /**
+     * The declined payments of the last 30 days that the device's user paid or recorded and hasn't dismissed (the payer and the
+     * recorder are told, §9.3).
+     */
+    public fun declined(listId: UUID): List<BillSettlementSnapshot> {
+        val me = me ?: return emptyList()
+        return declinedState.value[listId].orEmpty().filter { settlement ->
+            settlement.id !in dismissedState.value &&
+                (BillSettlementSnapshot.userId(settlement.from) == me || settlement.createdBy == me)
+        }
+    }
+
+    /** Whether a pull of the list's bills succeeded this session (else they're what this phone last saw). */
+    public fun hasPulled(listId: UUID): Boolean = listId in pulledState.value
+
+    /** Every row held of the payment [settlement] is part of (its group's, live or taken back, by id), or itself. */
+    public fun payment(settlement: BillSettlementSnapshot): List<BillSettlementSnapshot> {
+        val group = settlement.groupId ?: return listOf(settlement)
+        val listId = settlement.listId ?: return listOf(settlement)
+        val tables = shown[listId] ?: return listOf(settlement)
+        val rows =
+            tables
+                .rows("bill_settlements")
+                .filter { BillWire.uuid(it["group_id"]) == group }
+                .mapNotNull(BillWire::settlement)
+        return if (rows.isEmpty()) listOf(settlement) else rows.sortedBy { Ids.wire(it.id) }
+    }
+
+    /**
+     * The live pending payments on [listIds] that the device's user is to confirm, one row per payment (a group's first by id),
+     * oldest first: the recipient's prompt (§9.10).
+     */
+    public suspend fun toConfirm(listIds: List<UUID>): List<BillSettlementSnapshot> {
+        val seen = HashSet<UUID>()
+        return listIds
+            .flatMap { settlements(it) }
+            .filter { canAnswer(it) }
+            .sortedWith(compareBy<BillSettlementSnapshot>({ it.createdAt ?: Instant.MIN }, { it.id.toString() }))
+            .filter { seen.add(it.groupId ?: it.id) }
+    }
+
+    // Who may do what (M8 §3.4, §3.5; iOS :743-800)
+
+    /** Quick expenses on a shared list wait for the M8 server (an M7 server's CHECK refuses `expense`). */
+    public suspend fun canCreateExpense(listId: UUID): Boolean = balances.value == true && canCreate(listId)
+
+    /**
+     * Whether the device's user may record "from paid to" on the list: they're on the list and one of the two, or the list's
+     * owner (M7's insert policy). Never once the server is known to lack M8 (§3.5.9).
+     */
+    public suspend fun canRecord(
+        from: BillSettlementSnapshot.Party,
+        to: BillSettlementSnapshot.Party,
+        listId: UUID,
+    ): Boolean {
+        val me = me ?: return false
+        if (!isMember(listId) || available.value == false || balances.value == false) return false
+        val mine = listOf(from, to).any { it == BillSettlementSnapshot.Party.Me || BillSettlementSnapshot.userId(it) == me }
+        return mine || listRole(listId) == ShareRole.OWNER
+    }
+
+    /**
+     * Whether the device's user is the one who confirms this live pending payment (§3.5.2): its recipient, or for a converted
+     * settle-up the person who didn't record it.
+     */
+    public suspend fun canAnswer(settlement: BillSettlementSnapshot): Boolean {
+        val me = me ?: return false
+        if (!isMember(settlement.listId) || settlement.status != BillSettlementStatus.PENDING || settlement.declinedAt != null) return false
+        return settlement.confirmerId == me
+    }
+
+    /**
+     * Taking a payment back (§3.5.4), allowed on every row: a pending one only by its recorder (Cancel Payment); a confirmed one by
+     * its recipient, whoever confirmed it, or the list's owner (Remove Payment); a declined one by nobody. So the recorder of a
+     * converted settle-up the other person confirmed can't (she received one row only).
+     */
+    override suspend fun canRemove(settlements: List<BillSettlementSnapshot>): Boolean {
+        val me = me ?: return false
+        if (settlements.isEmpty() || available.value == false) return false
+        return settlements.all { settlement ->
+            if (!isMember(settlement.listId) || settlement.declinedAt != null) return@all false
+            when (settlement.status) {
+                BillSettlementStatus.PENDING -> settlement.createdBy == me
+                BillSettlementStatus.CONFIRMED ->
+                    BillSettlementSnapshot.userId(settlement.to) == me ||
+                        settlement.confirmedBy == me ||
+                        settlement.listId?.let { listRole(it) } == ShareRole.OWNER
+            }
+        }
+    }
+
+    /**
+     * Bringing a payment back (the toast's Undo): a pending one by its recorder; a confirmed one only by its recipient or whoever
+     * confirmed it, never by the owner in that role (D34); a declined one by nobody.
+     */
+    override suspend fun canRestore(settlements: List<BillSettlementSnapshot>): Boolean {
+        val me = me ?: return false
+        if (settlements.isEmpty() || available.value == false) return false
+        return settlements.all { settlement ->
+            if (!isMember(settlement.listId) || settlement.declinedAt != null) return@all false
+            when (settlement.status) {
+                BillSettlementStatus.PENDING -> settlement.createdBy == me
+                BillSettlementStatus.CONFIRMED -> BillSettlementSnapshot.userId(settlement.to) == me || settlement.confirmedBy == me
+            }
+        }
+    }
+
+    /** Templates are made by the list's owners and editors, on an M8 server. */
+    public suspend fun canCreateRecurrence(listId: UUID): Boolean = balances.value == true && canCreate(listId)
+
+    /** A template's managers: its creator, its paying member and the list's owner, while on the list. */
+    public suspend fun canManage(recurrence: RecurrenceSnapshot): Boolean {
+        val me = me ?: return false
+        if (!isMember(recurrence.listId) || balances.value != true) return false
+        return recurrence.createdBy == me ||
+            (recurrence.payer as? RecurrenceSnapshot.Payer.Member)?.userId == me ||
+            listRole(recurrence.listId) == ShareRole.OWNER
+    }
+
+    // Settle up (M8 §2.6, §3.5, §8.4; iOS :1053-1130)
+
+    /**
+     * Records a plan on a shared list (a trip's on its root): one row `{id, list_id, amount_minor, currency, from_*, to_*,
+     * settled_at}`, or a group's rows in ONE POST, each with every party column (`null` where unset, so PostgREST sees one
+     * shape), the group id and, for a converted plan, the paid fields. Never a status: the server decides it, and its returned
+     * row replaces the guess shown meanwhile. While the balances probe hasn't answered, one row is queued as usual; a group
+     * needs the M8 server.
+     */
+    override suspend fun record(
+        plan: SettlementPlan,
+        listId: UUID?,
+    ): List<UUID> {
+        val me = me
+        if (listId == null || me == null || available.value == false || balances.value == false) throw BillStoreError.Unavailable()
+        val grouped = plan.rows.size > 1 || plan.paid != null
+        if (grouped && balances.value != true) throw BillStoreError.Unavailable()
+        BillRules.requireRecordable(plan)
+        if (!isMember(listId)) throw BillStoreError.PaymentForbidden()
+        for (row in plan.rows) if (!canRecord(row.from, row.to, listId)) throw BillStoreError.PaymentForbidden()
+        val group = if (grouped) plan.groupId ?: UUID.randomUUID() else null
+        val settledAt = SupabaseTimestamp.format(now())
+
+        fun side(party: BillSettlementSnapshot.Party): Pair<String?, String?> =
+            when (party) {
+                BillSettlementSnapshot.Party.Me -> me to null
+                is BillSettlementSnapshot.Party.Member -> party.userId.lowercase() to null
+                is BillSettlementSnapshot.Party.Guest -> null to (BillRules.guestName(party.name) ?: throw BillStoreError.PaymentRefused())
+                BillSettlementSnapshot.Party.Former -> throw BillStoreError.PaymentRefused()
+            }
+        val ids = ArrayList<UUID>()
+        val rows = ArrayList<JsonObject>()
+        for (row in plan.rows) {
+            val id = UUID.randomUUID()
+            val (fromUser, fromGuest) = side(row.from)
+            val (toUser, toGuest) = side(row.to)
+            rows +=
+                if (group == null) {
+                    BillRows.encode(
+                        BillSettlementInsertRow(
+                            id = Ids.wire(id),
+                            listId = Ids.wire(listId),
+                            amountMinor = row.amountMinor,
+                            currency = row.currency,
+                            fromUserId = fromUser,
+                            fromGuest = fromGuest,
+                            toUserId = toUser,
+                            toGuest = toGuest,
+                            settledAt = settledAt,
+                        ),
+                    )
+                } else {
+                    BillRows.encode(
+                        BillSettlementGroupRow(
+                            id = Ids.wire(id),
+                            listId = Ids.wire(listId),
+                            amountMinor = row.amountMinor,
+                            currency = row.currency,
+                            settledAt = settledAt,
+                            groupId = Ids.wire(group),
+                            fromUserId = fromUser,
+                            fromGuest = fromGuest,
+                            toUserId = toUser,
+                            toGuest = toGuest,
+                            paidMinor = plan.paid?.minor,
+                            paidCurrency = plan.paid?.currency,
+                            fxDate = plan.paid?.fxDate,
+                        ),
+                    )
+                }
+            ids += id
+        }
+        if (group == null) {
+            enqueue(BillOp(BillOp.Kind.INSERT, "bill_settlements", Ids.wire(ids[0]), listId, null, rows[0]))
+        } else {
+            enqueue(BillOp(BillOp.Kind.INSERT_MANY, "bill_settlements", Ids.wire(ids[0]), listId, null, JsonArray(rows)))
+        }
+        changed(listId)
+        return ids
+    }
+
+    /**
+     * Cancel (a pending one, its recorder) or undo (a confirmed one): `{deleted_at: now}`, by `group_id` for a group (one
+     * request, every row: the server refuses a group taken back in part).
+     */
+    override suspend fun remove(settlements: List<BillSettlementSnapshot>) {
+        takeBack(settlements, restore = false)
+    }
+
+    /** The toast's Undo of a cancel or a removal: `{deleted_at: null}`, the same way. */
+    override suspend fun restore(settlements: List<BillSettlementSnapshot>) {
+        takeBack(settlements, restore = true)
+    }
+
+    private suspend fun takeBack(
+        settlements: List<BillSettlementSnapshot>,
+        restore: Boolean,
+    ) {
+        if (available.value == false) throw BillStoreError.Unavailable()
+        val first = settlements.firstOrNull() ?: throw BillStoreError.NotFound()
+        val listId = first.listId ?: throw BillStoreError.NotFound()
+        val group = first.groupId
+        if (!settlements.all { it.groupId == group && it.listId == listId } || (group == null && settlements.size != 1)) {
+            throw BillStoreError.PaymentForbidden()
+        }
+        val rows = if (group == null) settlements else payment(first)
+        if (!(if (restore) canRestore(rows) else canRemove(rows))) throw BillStoreError.PaymentForbidden()
+        val body = buildJsonObject { put("deleted_at", if (restore) null else SupabaseTimestamp.format(now())) }
+        enqueue(BillOp(BillOp.Kind.PATCH, "bill_settlements", Ids.wire(group ?: first.id), listId, null, body, byGroup = group != null))
+        changed(listId)
+    }
+
+    /** "Confirm" (§3.5.2): the `answer` op; the whole payment shows confirmed at once. */
+    public suspend fun confirm(settlement: BillSettlementSnapshot): Unit = answer(settlement, confirm = true)
+
+    /** "I haven't received it" / "Not Yet": final; the whole payment goes at once. */
+    public suspend fun decline(settlement: BillSettlementSnapshot): Unit = answer(settlement, confirm = false)
+
+    private suspend fun answer(
+        settlement: BillSettlementSnapshot,
+        confirm: Boolean,
+    ) {
+        if (available.value == false || balances.value == false) throw BillStoreError.Unavailable()
+        val listId = settlement.listId
+        if (listId == null || !canAnswer(settlement)) throw BillStoreError.PaymentForbidden()
+        val body =
+            buildJsonObject {
+                put("settlementID", Ids.wire(settlement.id))
+                put("confirm", confirm)
+            }
+        enqueue(BillOp(BillOp.Kind.ANSWER, "bill_settlements", Ids.wire(settlement.id), listId, null, body))
+        changed(listId)
+    }
+
+    /** The prompt asked for by a refusal is showing (or was put off). */
+    public fun clearConfirmRequest(request: SettlementPromptRequest) {
+        if (promptState.value == request) promptState.value = null
+    }
+
+    /** "Dismiss" on declined payments: kept per account on this device. */
+    public fun dismissDeclined(ids: List<UUID>) {
+        val before = dismissedState.value
+        val after = before + ids
+        if (after.size == before.size) return
+        dismissedState.value = after
+        dismissedFile.write(accountScope, after)
+    }
+
+    // Recurring templates (M8 §7; iOS :1210-1318)
+
+    /** A template's columns from a draft, checked and bounded (iOS `recurrenceColumns`, :574-607). */
+    private class TemplateColumns(
+        val name: String,
+        val shares: List<BillRecurrenceShareRow>,
+        val payerUserId: String?,
+        val payerGuest: String?,
+    )
+
+    private fun templateColumns(draft: RecurrenceDraft): TemplateColumns {
+        val me = me ?: throw BillStoreError.Unavailable()
+        val today = RecurrenceDates.today(now(), zone)
+        val name = ServerBounds.billText(draft.name, ServerBounds.BILL_MERCHANT_LENGTH)
+        if (draft.validate(today).isNotEmpty() || name == null) throw BillStoreError.RecurrenceForbidden()
+        val shares = ArrayList<BillRecurrenceShareRow>()
+        val seen = HashSet<String>()
+        val parts = draft.parts()
+        for ((index, person) in draft.people.withIndex()) {
+            val weight = draft.weights?.get(index) ?: 1L
+            val share =
+                when (person) {
+                    BillPerson.Me -> BillRecurrenceShareRow(userId = me, weight = weight, parts = parts[index])
+                    is BillPerson.Member ->
+                        BillRecurrenceShareRow(
+                            userId = person.userId.lowercase(),
+                            weight = weight,
+                            parts = parts[index],
+                        )
+                    is BillPerson.Guest -> {
+                        val bounded = BillRules.guestName(person.name) ?: throw BillStoreError.RecurrenceForbidden()
+                        BillRecurrenceShareRow(name = bounded, weight = weight, parts = parts[index])
+                    }
+                }
+            val key = share.userId?.let { "m:$it" } ?: PartyKey.guestNorm(share.name.orEmpty())
+            if (!seen.add(key)) throw BillStoreError.RecurrenceForbidden()
+            shares += share
+        }
+        var payerUser: String? = null
+        var payerGuest: String? = null
+        when (val payer = draft.payer) {
+            BillPerson.Me -> payerUser = me
+            is BillPerson.Member -> payerUser = payer.userId.lowercase()
+            is BillPerson.Guest -> payerGuest = BillRules.guestName(payer.name) ?: throw BillStoreError.RecurrenceForbidden()
+            null -> Unit
+        }
+        return TemplateColumns(name, shares, payerUser, payerGuest)
+    }
+
+    private fun templateInsert(
+        draft: RecurrenceDraft,
+        columns: TemplateColumns,
+        id: UUID,
+        listId: UUID,
+    ): JsonObject =
+        BillRows.encode(
+            BillRecurrenceInsertRow(
+                id = Ids.wire(id),
+                listId = Ids.wire(listId),
+                name = columns.name,
+                currency = draft.currency,
+                amountMinor = draft.amountMinor,
+                repeats = draft.repeats,
+                anchorDate = draft.anchorDate,
+                shares = columns.shares,
+                paused = draft.paused,
+                payerUserId = columns.payerUserId,
+                payerGuest = columns.payerGuest,
+            ),
+        )
+
+    /**
+     * A new template on a shared list (owners and editors): `{id, list_id, name, currency, amount_minor, repeats, anchor_date,
+     * shares, paused}` + the payer's column. Shown at once with its first date due.
+     */
+    public suspend fun createRecurrence(
+        draft: RecurrenceDraft,
+        listId: UUID,
+    ): UUID {
+        if (balances.value != true) throw BillStoreError.Unavailable()
+        if (!canCreateRecurrence(listId)) throw BillStoreError.RecurrenceForbidden()
+        if (recurrences(listId).size >= ServerBounds.RECURRENCE_MAX_PER_LIST) throw BillStoreError.TooManyRecurrences()
+        val id = UUID.randomUUID()
+        val row = templateInsert(draft, templateColumns(draft), id, listId)
+        enqueue(BillOp(BillOp.Kind.INSERT, BillRows.RECURRENCES, Ids.wire(id), listId, null, row))
+        changed(listId)
+        return id
+    }
+
+    /**
+     * Edits a template (its managers): only the changed columns, the payer's two together. A template's schedule (`repeats`,
+     * `anchor_date`) is never edited in place (a moved anchor would back-fill or skip bills: BACKEND_REVIEW residual risk 6):
+     * the template is replaced, the old one deleted and a new one made, whose id is returned. Bills already made stay.
+     */
+    public suspend fun updateRecurrence(
+        draft: RecurrenceDraft,
+        id: UUID,
+    ): UUID {
+        if (balances.value != true) throw BillStoreError.Unavailable()
+        val current = recurrence(id)?.takeIf { canManage(it) } ?: throw BillStoreError.RecurrenceForbidden()
+        val listId = current.listId
+        if (draft.repeats != current.repeats || draft.anchorDate != current.anchorDate) {
+            if (!canCreateRecurrence(listId)) throw BillStoreError.RecurrenceForbidden()
+            val new = UUID.randomUUID()
+            val row = templateInsert(draft, templateColumns(draft), new, listId)
+            val gone = buildJsonObject { put("deleted_at", SupabaseTimestamp.format(now())) }
+            enqueue(BillOp(BillOp.Kind.PATCH, BillRows.RECURRENCES, Ids.wire(id), listId, null, gone))
+            enqueue(BillOp(BillOp.Kind.INSERT, BillRows.RECURRENCES, Ids.wire(new), listId, null, row))
+            changed(listId)
+            return new
+        }
+        val columns = templateColumns(draft)
+        val patch = LinkedHashMap<String, JsonElement>()
+        if (columns.name != current.name) patch["name"] = JsonPrimitive(columns.name)
+        if (draft.currency != current.currency) patch["currency"] = JsonPrimitive(draft.currency)
+        if (draft.amountMinor != current.amountMinor) patch["amount_minor"] = JsonPrimitive(draft.amountMinor)
+        if (draft.paused != current.paused) patch["paused"] = JsonPrimitive(draft.paused)
+        val shares = columns.shares.map { RecurrenceSnapshot.Share(it.userId, it.name, it.weight, it.parts) }
+        if (shares != current.shares) {
+            patch["shares"] = JsonArray(columns.shares.map { SyncJson.encodeToJsonElement(BillRecurrenceShareRow.serializer(), it) })
+        }
+        val payer: RecurrenceSnapshot.Payer? =
+            columns.payerUserId?.let { RecurrenceSnapshot.Payer.Member(it) }
+                ?: columns.payerGuest?.let { RecurrenceSnapshot.Payer.Guest(it) }
+        if (payer != current.payer) {
+            patch["payer_user_id"] = columns.payerUserId?.let(::JsonPrimitive) ?: JsonNull
+            patch["payer_guest"] = columns.payerGuest?.let(::JsonPrimitive) ?: JsonNull
+        }
+        if (patch.isEmpty()) return id
+        enqueue(BillOp(BillOp.Kind.PATCH, BillRows.RECURRENCES, Ids.wire(id), listId, null, JsonObject(patch)))
+        changed(listId)
+        return id
+    }
+
+    /** Pause stops new bills; resuming skips the dates that passed meanwhile (the server moves on). */
+    public suspend fun setPaused(
+        paused: Boolean,
+        recurrenceId: UUID,
+    ) {
+        if (balances.value != true) throw BillStoreError.Unavailable()
+        val current = recurrence(recurrenceId)?.takeIf { canManage(it) } ?: throw BillStoreError.RecurrenceForbidden()
+        if (current.paused == paused) return
+        val body = buildJsonObject { put("paused", paused) }
+        enqueue(BillOp(BillOp.Kind.PATCH, BillRows.RECURRENCES, Ids.wire(recurrenceId), current.listId, null, body))
+        changed(current.listId)
+    }
+
+    /** A tombstone: no more bills; the ones made stay. */
+    public suspend fun deleteRecurrence(id: UUID) {
+        if (balances.value != true) throw BillStoreError.Unavailable()
+        val current = recurrence(id)?.takeIf { canManage(it) } ?: throw BillStoreError.RecurrenceForbidden()
+        tombstone(BillRows.RECURRENCES, Ids.wire(id), current.listId, null)
+    }
+
+    // Quick expenses (M8 §6; iOS :1366-1496)
+
+    /** How a shared bill keeps a person: a member by their lowercase id ("You" is the device's member), a guest by their bounded name. */
+    private fun place(person: BillPerson): BillRules.Place? {
+        val me = me ?: return null
+        return when (person) {
+            BillPerson.Me -> BillRules.Place(BillPerson.Member(me), BillSnapshot.Participant.Kind.Member(me), null)
+            is BillPerson.Member -> {
+                val id = person.userId.lowercase()
+                BillRules.Place(BillPerson.Member(id), BillSnapshot.Participant.Kind.Member(id), null)
+            }
+            is BillPerson.Guest -> {
+                val name = BillRules.guestName(person.name) ?: return null
+                BillRules.Place(BillPerson.Guest(name), BillSnapshot.Participant.Kind.Guest, name)
+            }
+        }
+    }
+
+    /**
+     * In outbox order: the bill (`status: "open"`, `source: "expense"`), its people, its one line, one claim per person with
+     * parts, the payer, then `{status: "closed"}` (a barrier). No announcement: it's closed, nobody picks. Waits for the M8
+     * server (M7's CHECK refuses `expense`).
+     */
+    override suspend fun createExpense(
+        expense: QuickExpense,
+        listId: UUID?,
+    ): BillSnapshot {
+        val me = me
+        if (listId == null || me == null || available.value != true || balances.value != true) throw BillStoreError.Unavailable()
+        if (!canCreate(listId)) throw BillStoreError.Forbidden()
+        val base = BillSnapshot(id = UUID.randomUUID(), listId = listId, createdBy = me)
+        val bill = BillRules.expense(expense, base, place = ::place).copy(status = BillStatus.OPEN)
+        BillRules.requireWithinBounds(bill)
+        val billId = Ids.wire(bill.id)
+        enqueue(BillOp(BillOp.Kind.INSERT, "bills", billId, listId, bill.id, BillWire.billInsert(bill, listId)))
+        val people = bill.participants.map { BillWire.participantInsert(it, bill.id) }
+        enqueue(
+            BillOp(
+                BillOp.Kind.INSERT_MANY,
+                "bill_participants",
+                BillWire.string(people[0]["id"]) ?: billId,
+                listId,
+                bill.id,
+                JsonArray(people),
+            ),
+        )
+        val lines = bill.lines.map { BillWire.lineInsert(it, bill.id) }
+        enqueue(BillOp(BillOp.Kind.INSERT_MANY, "bill_lines", BillWire.string(lines[0]["id"]) ?: billId, listId, bill.id, JsonArray(lines)))
+        for (claim in bill.claims) {
+            val rowId = "${Ids.wire(claim.lineId)}:${Ids.wire(claim.participantId)}"
+            enqueue(BillOp(BillOp.Kind.CLAIM, "bill_claims", rowId, listId, bill.id, BillWire.claimBody(claim)))
+        }
+        bill.payerParticipantId?.let { payer ->
+            enqueue(
+                BillOp(
+                    BillOp.Kind.PATCH,
+                    "bills",
+                    billId,
+                    listId,
+                    bill.id,
+                    buildJsonObject { put("payer_participant_id", Ids.wire(payer)) },
+                ),
+            )
+        }
+        enqueue(BillOp(BillOp.Kind.PATCH, "bills", billId, listId, bill.id, buildJsonObject { put("status", "closed") }))
+        changed(listId)
+        return billNow(bill.id) ?: bill
+    }
+
+    /**
+     * Managers only: `{status: "open"}` (a barrier, when it's closed), the changed header and line fields, the people who join,
+     * absolute claims (0 for people taken out; what shrinks goes first, so no line is ever claimed past its whole on the way),
+     * the payer, the places that go (after the payer moves off them and their claims are 0: the server refuses either the other
+     * way round), then `{status: "closed"}` (a barrier).
+     */
+    override suspend fun updateExpense(
+        expense: QuickExpense,
+        bill: UUID,
+    ) {
+        val current = managed(bill)
+        val listId = current.listId
+        if (current.source != BillSource.EXPENSE || listId == null) throw BillStoreError.Forbidden()
+        val updated = BillRules.expense(expense, current, place = ::place).copy(status = BillStatus.CLOSED)
+        BillRules.requireWithinBounds(updated)
+        val billId = Ids.wire(bill)
+
+        fun queue(
+            kind: BillOp.Kind,
+            table: String,
+            rowId: String,
+            body: JsonElement,
+        ) = enqueue(BillOp(kind, table, rowId, listId, bill, body))
+        if (!current.isOpen) queue(BillOp.Kind.PATCH, "bills", billId, buildJsonObject { put("status", "open") })
+        val header = BillWire.billPatch(current, updated)
+        if (header.isNotEmpty()) queue(BillOp.Kind.PATCH, "bills", billId, header)
+        val line = updated.lines[0]
+        val old = current.line(line.id)
+        if (old != null) {
+            val patch = BillWire.linePatch(old, line)
+            if (patch.isNotEmpty()) queue(BillOp.Kind.PATCH, "bill_lines", Ids.wire(line.id), patch)
+        } else {
+            queue(BillOp.Kind.INSERT_MANY, "bill_lines", Ids.wire(line.id), JsonArray(listOf(BillWire.lineInsert(line, bill))))
+        }
+        val joining = updated.participants.filter { current.participant(it.id) == null }.map { BillWire.participantInsert(it, bill) }
+        BillWire
+            .string(
+                joining.firstOrNull()?.get("id"),
+            )?.let { queue(BillOp.Kind.INSERT_MANY, "bill_participants", it, JsonArray(joining)) }
+
+        // The claims: what was held (to 0) and what's wanted, each with its old parts.
+        class Pair2(
+            val claim: BillMath.Claim,
+            val old: Long,
+        )
+
+        val pairs = LinkedHashMap<String, Pair2>()
+        for (claim in current.claims) {
+            pairs["${Ids.wire(claim.lineId)}:${Ids.wire(claim.participantId)}"] =
+                Pair2(BillMath.Claim(claim.lineId, claim.participantId, 0), claim.parts)
+        }
+        for (claim in updated.claims) {
+            val key = "${Ids.wire(claim.lineId)}:${Ids.wire(claim.participantId)}"
+            pairs[key] = Pair2(claim, pairs[key]?.old ?: 0)
+        }
+        // What shrinks goes first, so no line is ever claimed past its whole on the way (`bill_claims_guard`).
+        val ordered = pairs.entries.sortedWith(compareBy({ if (it.value.claim.parts > it.value.old) 1 else 0 }, { it.key }))
+        for ((key, pair) in ordered) {
+            if (pair.claim.parts == pair.old) continue
+            if (updated.line(pair.claim.lineId) == null) continue // a line that goes takes its claims
+            queue(BillOp.Kind.CLAIM, "bill_claims", key, BillWire.claimBody(pair.claim))
+        }
+        if (updated.payerParticipantId != current.payerParticipantId) {
+            queue(
+                BillOp.Kind.PATCH,
+                "bills",
+                billId,
+                buildJsonObject { put("payer_participant_id", updated.payerParticipantId?.let(Ids::wire)) },
+            )
+        }
+        for (person in current.participants) {
+            if (updated.participant(person.id) == null) {
+                queue(
+                    BillOp.Kind.PATCH,
+                    "bill_participants",
+                    Ids.wire(person.id),
+                    buildJsonObject { put("deleted_at", SupabaseTimestamp.format(now())) },
+                )
+            }
+        }
+        for (oldLine in current.lines) {
+            if (updated.line(oldLine.id) == null) {
+                queue(
+                    BillOp.Kind.PATCH,
+                    "bill_lines",
+                    Ids.wire(oldLine.id),
+                    buildJsonObject { put("deleted_at", SupabaseTimestamp.format(now())) },
+                )
+            }
+        }
+        queue(BillOp.Kind.PATCH, "bills", billId, buildJsonObject { put("status", "closed") })
+        changed(listId)
+    }
+
     // Change helpers
 
     /**
@@ -1449,10 +2274,17 @@ public class SharedBills(
         /** Not now: offline, a timeout, 5xx, 429. */
         data object Later : Sent
 
-        /** Refused for good (400, 403, 404, 409, or a PATCH that matched no row): [code] and [message] are PostgREST's. */
+        /** Refused for good (400, 403, 404, 409, or a PATCH that matched no row): [code], [message] and [hint] are PostgREST's. */
         data class Refused(
             val code: String?,
             val message: String?,
+            val hint: String? = null,
+        ) : Sent
+
+        /** An answer's RPC replied (M8 §3.20): its `status` and the payment's rows as stored. */
+        data class Answered(
+            val status: String,
+            val rows: List<JsonObject>,
         ) : Sent
 
         /** The op was rewritten (a duplicate member remapped, a notify deferred): look again. */
@@ -1487,8 +2319,13 @@ public class SharedBills(
                 }
                 is Sent.Refused -> {
                     failures = 0
-                    refuse(op, sent.code, sent.message)
+                    refuse(op, sent.code, sent.message, sent.hint)
                     // The account changed while the refusal's pull ran: the next account's outbox isn't this run's.
+                    if (lease != auth.accountLease) return
+                }
+                is Sent.Answered -> {
+                    failures = 0
+                    answered(op, sent.status, sent.rows)
                     if (lease != auth.accountLease) return
                 }
                 Sent.Rewritten -> Unit
@@ -1529,7 +2366,7 @@ public class SharedBills(
         when (reply.status) {
             in 200..299 -> Sent.Accepted(BillWire.parseRows(reply.body))
             401, 408, 425, 429, in 500..599 -> Sent.Later
-            else -> Sent.Refused(BillWire.errorCode(reply.body), BillWire.errorMessage(reply.body))
+            else -> Sent.Refused(BillWire.errorCode(reply.body), BillWire.errorMessage(reply.body), BillWire.errorHint(reply.body))
         }
 
     /**
@@ -1542,12 +2379,13 @@ public class SharedBills(
                 BillOp.Kind.INSERT -> classify(rest.insertBillRow(op.table, op.objectBody))
                 BillOp.Kind.INSERT_MANY -> sendGroups(op)
                 BillOp.Kind.PATCH -> {
-                    val outcome = classify(rest.patchBillRow(op.table, op.rowId, op.objectBody))
+                    val outcome = classify(rest.patchBillRow(op.table, op.rowId, op.objectBody, op.byGroup))
                     // No row: RLS refused it.
                     if (outcome is Sent.Accepted && outcome.rows.isEmpty()) Sent.Refused(null, null) else outcome
                 }
                 BillOp.Kind.CLAIM -> classify(rest.upsertBillClaim(op.objectBody))
                 BillOp.Kind.NOTIFY -> sendNotify(op)
+                BillOp.Kind.ANSWER -> sendAnswer(op)
             }
         } catch (_: CancellationException) {
             // The account changed under the request, or the run was cancelled (then this rethrows).
@@ -1563,7 +2401,16 @@ public class SharedBills(
      */
     private suspend fun sendGroups(op: BillOp): Sent {
         val rows = mutableListOf<JsonObject>()
-        for (reply in rest.insertBillRows(op.table, op.rows)) {
+        // A payment's rows go in one request (the server refuses a group written by two, M8 §3.5.5).
+        val replies =
+            if (op.table ==
+                "bill_settlements"
+            ) {
+                listOf(rest.insertBillRowsTogether(op.table, op.rows))
+            } else {
+                rest.insertBillRows(op.table, op.rows)
+            }
+        for (reply in replies) {
             val outcome = classify(reply)
             if (outcome is Sent.Refused && outcome.code == "23505" && op.table == "bill_participants") return remapDuplicateMembers(op)
             if (outcome !is Sent.Accepted) return outcome
@@ -1574,14 +2421,120 @@ public class SharedBills(
 
     /** list-notify (M7 §4.3; iOS `sendNotify`, :1107-1120): a 429 waits its `retryAfter` (1-120 s) once; any other answer drops it. */
     private suspend fun sendNotify(op: BillOp): Sent {
-        val billId = op.billId ?: return Sent.Accepted(emptyList())
-        val reply = rpc.notifyBill(op.listId, billId)
+        val reply =
+            if (op.table == "bill_settlements") {
+                // A payment's step (M8 §3.5.6): `{listId, kind: "settlement", settlementId}`, the same replies.
+                val settlementId = Ids.parse(op.rowId) ?: return Sent.Accepted(emptyList())
+                rpc.notifySettlement(op.listId, settlementId)
+            } else {
+                val billId = op.billId ?: return Sent.Accepted(emptyList())
+                rpc.notifyBill(op.listId, billId)
+            }
         val index = ops.indexOfFirst { it.id == op.id }
         if (reply.status != 429 || op.attempts > 1 || index < 0) return Sent.Accepted(emptyList())
         val wait = (BillWire.int64(BillWire.parseObject(reply.body)?.get("retryAfter")) ?: 60).coerceIn(1, 120)
         ops[index] = ops[index].copy(notBefore = now().plusSeconds(wait))
         persistOutbox()
         return Sent.Rewritten
+    }
+
+    /**
+     * `rpc/clearlist_confirm_settlement` or `rpc/clearlist_decline_settlement` `{"p_settlement": id}` (§3.20): 2xx carries
+     * `{status, rows}`; anything else is read as any write's reply (404 PGRST202, an older server, is a refusal; network and
+     * 5xx retry; iOS `sendAnswer`).
+     */
+    private suspend fun sendAnswer(op: BillOp): Sent {
+        val confirm = (op.objectBody["confirm"] as? JsonPrimitive)?.booleanOrNull ?: false
+        val name = if (confirm) "clearlist_confirm_settlement" else "clearlist_decline_settlement"
+        val reply = rest.billRpc(name, buildJsonObject { put("p_settlement", op.rowId) })
+        if (reply.status !in 200..299) return classify(reply)
+        val body = BillWire.parseObject(reply.body)
+        return Sent.Answered(
+            BillWire.string(body?.get("status")).orEmpty(),
+            (body?.get("rows") as? JsonArray).orEmpty().mapNotNull {
+                it as? JsonObject
+            },
+        )
+    }
+
+    /**
+     * An answer's reply (§8.4): `confirmed` / `declined` are done (the stored rows go in by the echo rule) and announced to the
+     * payer; `already` is done; decline's `confirmed` says "This payment was already confirmed."; `gone` says "This payment was
+     * cancelled." and pulls; `forbidden` (or a reply this build doesn't know) is refused: "You can't change this payment.", pulled.
+     */
+    private suspend fun answered(
+        op: BillOp,
+        status: String,
+        rows: List<JsonObject>,
+    ) {
+        if (ops.none { it.id == op.id }) return // its list was forgotten meanwhile
+        val confirm = (op.objectBody["confirm"] as? JsonPrimitive)?.booleanOrNull ?: false
+        when {
+            (status == "confirmed" && confirm) || (status == "declined" && !confirm) -> {
+                accept(op, rows)
+                queueSettlementNotify(op.rowId, rows.firstNotNullOfOrNull { BillWire.uuid(it["list_id"]) } ?: op.listId)
+            }
+            status == "already" -> accept(op, rows)
+            status == "confirmed" -> {
+                accept(op, rows)
+                explain(op, BillStoreError.PaymentConfirmed(), pull = false)
+            }
+            status == "gone" -> {
+                accept(op, rows)
+                explain(op, BillStoreError.PaymentGone(), pull = true)
+            }
+            else -> refuse(op, "42501", null)
+        }
+    }
+
+    /** Shows [reason] for [op] (after pulling its list when [pull]), unless the account changed meanwhile. */
+    private suspend fun explain(
+        op: BillOp,
+        reason: BillStoreError,
+        pull: Boolean,
+    ) {
+        val lease = auth.accountLease
+        if (pull) refresh(listOf(op.listId))
+        if (lease != auth.accountLease) return
+        error.value = BillSyncError(op.listId, op.billId, reason.message.orEmpty())
+    }
+
+    /** The `settlement` alert (list-notify, §3.12) for the payment [settlementId] is part of, queued after everything else, once. */
+    private fun queueSettlementNotify(
+        settlementId: String,
+        listId: UUID,
+    ) {
+        if (ops.any { it.kind == BillOp.Kind.NOTIFY && it.table == "bill_settlements" && it.rowId == settlementId }) return
+        ops += BillOp(BillOp.Kind.NOTIFY, "bill_settlements", settlementId, listId, null, JsonObject(emptyMap()))
+        persistOutbox()
+    }
+
+    /**
+     * After a payment's insert: when its stored rows came back pending and not yet announced, its alert to the one who confirms
+     * it (a group once, by its first row's id). An ignored duplicate (its first send landed, the reply was lost) is judged by
+     * the row held (iOS `announcePaymentIfNeeded`).
+     */
+    private fun announcePaymentIfNeeded(
+        op: BillOp,
+        stored: List<JsonObject>,
+    ) {
+        val ids = op.rows.mapNotNull { BillWire.lowerId(it["id"]) }.toSet()
+        val candidates =
+            if (stored.isEmpty()) {
+                serverRows[op.listId]?.rows("bill_settlements").orEmpty().filter { BillWire.lowerId(it["id"]) in ids }
+            } else {
+                stored
+            }
+        val first =
+            candidates
+                .filter {
+                    !BillWire.isTombstone(it) &&
+                        BillSettlementStatus.fromRaw(BillWire.string(it["status"])) == BillSettlementStatus.PENDING &&
+                        BillWire.string(it["notified_at"]) == null
+                }.mapNotNull { BillWire.lowerId(it["id"]) }
+                .sorted()
+                .firstOrNull() ?: return
+        queueSettlementNotify(first, op.listId)
     }
 
     /**
@@ -1683,10 +2636,14 @@ public class SharedBills(
                     RealtimePostgresChange(RealtimePostgresChange.Kind.UPDATE, op.table, row, JsonObject(emptyMap())),
                 )
             }
-            if (rows.isEmpty() || op.kind == BillOp.Kind.INSERT || op.kind == BillOp.Kind.INSERT_MANY) {
-                apply(op, serverRows.getOrPut(op.listId) { BillTables() }, me, now())
+            // An answer's rows are the whole of it: its guess isn't kept.
+            if (op.kind != BillOp.Kind.ANSWER && (rows.isEmpty() || op.kind == BillOp.Kind.INSERT || op.kind == BillOp.Kind.INSERT_MANY)) {
+                apply(op, serverRows.getOrPut(op.listId) { BillTables() }, me, now(), balances.value)
             }
             if (pull) requestPull(op.listId)
+            if (op.table == "bill_settlements" && (op.kind == BillOp.Kind.INSERT || op.kind == BillOp.Kind.INSERT_MANY)) {
+                announcePaymentIfNeeded(op, rows)
+            }
         }
         persistOutbox()
         rebuild(op.listId)
@@ -1705,6 +2662,7 @@ public class SharedBills(
         op: BillOp,
         code: String?,
         refusal: String?,
+        hint: String? = null,
     ) {
         if (ops.none { it.id == op.id }) return // its list was forgotten meanwhile
         val lease = auth.accountLease
@@ -1724,6 +2682,12 @@ public class SharedBills(
             }
         if (op.kind == BillOp.Kind.INSERT && op.table == "bills" && op.billId != null) {
             ops.removeAll { it.billId == op.billId }
+        } else if ((op.kind == BillOp.Kind.INSERT || op.kind == BillOp.Kind.INSERT_MANY) &&
+            (op.table == "bill_settlements" || op.table == BillRows.RECURRENCES)
+        ) {
+            // A refused record takes what was queued for it (its cancel, its answer) with it.
+            val ids = (op.rows.mapNotNull { BillWire.lowerId(it["id"]) } + op.rows.mapNotNull { BillWire.lowerId(it["group_id"]) }).toSet()
+            ops.removeAll { it.id == op.id || (it.table == op.table && it.rowId in ids) }
         } else {
             ops.removeAll { it.id == op.id }
         }
@@ -1732,6 +2696,34 @@ public class SharedBills(
         if (op.kind == BillOp.Kind.NOTIFY) return
         refresh(listOf(op.listId))
         if (lease != auth.accountLease) return
+        if (op.table == "bill_settlements") {
+            // "Waiting for you to confirm it": no error; the prompt for the hinted row opens instead (§9.10).
+            val hinted = hint?.let(Ids::parse)
+            if ((op.kind == BillOp.Kind.INSERT || op.kind == BillOp.Kind.INSERT_MANY) &&
+                code == "23505" &&
+                refusal?.startsWith(CONFIRM_IT_REFUSAL) == true &&
+                hinted != null
+            ) {
+                val list =
+                    settlementsState.value.entries
+                        .firstOrNull { entry -> entry.value.any { it.id == hinted } }
+                        ?.key ?: op.listId
+                promptState.value = SettlementPromptRequest(list, hinted)
+                return
+            }
+            error.value = BillSyncError(op.listId, op.billId, paymentRefusal(op, code, refusal).message.orEmpty())
+            return
+        }
+        if (op.table == BillRows.RECURRENCES) {
+            val reason: BillStoreError =
+                if (code == "23514" && refusal?.startsWith(TOO_MANY_RECURRENCES_REFUSAL) == true) {
+                    BillStoreError.TooManyRecurrences()
+                } else {
+                    BillStoreError.RecurrenceForbidden()
+                }
+            error.value = BillSyncError(op.listId, null, reason.message.orEmpty())
+            return
+        }
         val pulled = op.billId?.let(::billNow)
         val closed = pulled?.let { !it.isOpen } ?: false
         val claimOver = op.kind == BillOp.Kind.CLAIM && code == "23514"
@@ -1744,6 +2736,8 @@ public class SharedBills(
                     op.table == "bill_lines" &&
                     code == "23514" &&
                     refusal?.startsWith(QUANTITY_BELOW_CLAIMS_REFUSAL) == true -> BillStoreError.UnclaimFirst(lineName ?: "this line")
+                (op.table == "bills" || op.table == "bill_lines") && code == "23514" && refusal?.startsWith(TOO_LARGE_REFUSAL) == true ->
+                    BillStoreError.TooLarge()
                 closed -> BillStoreError.Closed()
                 else -> BillStoreError.Forbidden()
             }
@@ -1756,31 +2750,50 @@ public class SharedBills(
         if (serverRows[listId] == null && pending.isEmpty() && billsState.value[listId] == null) return
         val tables = serverRows[listId]?.copy() ?: BillTables()
         val time = now()
-        for (op in pending) apply(op, tables, me, time)
+        for (op in pending) apply(op, tables, me, time, balances.value)
+        shown[listId] = tables
         billsState.value = billsState.value + (listId to BillWire.snapshots(tables))
         settlementsState.value = settlementsState.value + (listId to BillWire.settlements(tables))
+        recurrencesState.value = recurrencesState.value + (listId to BillWire.recurrences(tables))
+        declinedState.value = declinedState.value + (listId to BillWire.declinedSettlements(tables, time.minus(DECLINED_WINDOW)))
     }
 
     // Availability (M7 §7.1)
 
-    /** Asks the server once per signed-in session whether it has bills (again after an inconclusive answer; iOS :1316-1334). */
+    /**
+     * Asks the server once per signed-in session whether it has bills, then whether it has M8's balances (the `bill_recurrences`
+     * probe, §8.1), each again after an inconclusive answer. When either turns available, the engine joins its channels again
+     * with the new bindings and pulls ([onAvailable]; iOS `probeIfNeeded`, :1316-1345).
+     */
     public suspend fun probeIfNeeded() {
-        if (available.value != null || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
+        val wanted = available.value == null || (available.value == true && balances.value == null)
+        if (!wanted || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
         probeJob?.let {
             it.join()
             return
         }
         val lease = auth.accountLease
+        val hadBills = available.value == true
+        val hadBalances = balances.value == true
         val job =
             scope.launch(start = CoroutineStart.LAZY) {
-                val reply = attempt { rest.probeBills() } ?: return@launch
+                if (available.value == null) {
+                    val reply = attempt { rest.probeBills() } ?: return@launch
+                    if (lease != auth.accountLease) return@launch
+                    available.value = BillWire.availability(reply.status, reply.body)
+                }
+                // A server without bills has none of M8 either.
+                if (available.value == false) balances.value = false
+                if (available.value != true || balances.value != null) return@launch
+                val reply = attempt { rest.probeBalances() } ?: return@launch
                 if (lease != auth.accountLease) return@launch
-                available.value = BillWire.availability(reply.status, reply.body)
+                balances.value = BillWire.availability(reply.status, reply.body)
             }
         probeJob = job
         job.join()
         if (probeJob === job) probeJob = null
         if (available.value != true || lease != auth.accountLease) return
+        if (hadBills && (hadBalances || balances.value != true)) return
         for (listId in ops.map { it.listId }.toSet()) rebuild(listId)
         onAvailable?.invoke()
         launch { flush() }
@@ -1854,15 +2867,23 @@ public class SharedBills(
         val lease = auth.accountLease
         var mine = emptyList<UUID>()
         val filter = if (ids.size == 1) "eq.${Ids.wire(ids[0])}" else "in.(${ids.joinToString(",") { Ids.wire(it) }})"
+        // M8 (§8.2): declined payments for 30 days, and the templates, only from a server with balances.
+        val withBalances = balances.value == true
+        val since = SupabaseTimestamp.format(now().minus(DECLINED_WINDOW))
+        val settlementFilter =
+            if (withBalances) "list_id=$filter&or=(deleted_at.is.null,declined_at.gte.$since)" else "list_id=$filter&deleted_at=is.null"
+        val succeeded = mutableListOf<UUID>()
         try {
             val fetched =
                 coroutineScope {
-                    listOf(
-                        "bills" to "list_id=$filter&deleted_at=is.null",
-                        "bill_lines" to "list_id=$filter&deleted_at=is.null",
-                        "bill_participants" to "list_id=$filter&deleted_at=is.null",
-                        "bill_claims" to "list_id=$filter&parts=gt.0",
-                        "bill_settlements" to "list_id=$filter&deleted_at=is.null",
+                    (
+                        listOf(
+                            "bills" to "list_id=$filter&deleted_at=is.null",
+                            "bill_lines" to "list_id=$filter&deleted_at=is.null",
+                            "bill_participants" to "list_id=$filter&deleted_at=is.null",
+                            "bill_claims" to "list_id=$filter&parts=gt.0",
+                            "bill_settlements" to settlementFilter,
+                        ) + if (withBalances) listOf(BillRows.RECURRENCES to "list_id=$filter&deleted_at=is.null") else emptyList()
                     ).map { (table, where) -> table to async { rest.fetchBillRows(table, where) } }
                         .map { (table, rows) -> table to rows.await() }
                 }
@@ -1887,6 +2908,8 @@ public class SharedBills(
                     }
                 }
                 writeCache(id)
+                pulledState.value = pulledState.value + (id to now())
+                succeeded += id
             }
         } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
@@ -1901,9 +2924,90 @@ public class SharedBills(
                 rebuild(id)
             }
         }
+        // After every successful pull, the recurring bills that are due (§7).
+        if (withBalances && succeeded.isNotEmpty() && lease == auth.accountLease) launch { materializeDue(succeeded) }
         val again = pullsOwed.intersect(mine.toSet())
         pullsOwed -= again
         if (again.isNotEmpty() && lease == auth.accountLease) refresh(again.toList())
+    }
+
+    // Recurring bills (M8 §7; iOS :2189-2260)
+
+    /**
+     * Asks the server for each due recurring bill of [listIds] (§7, §3.18), as the lists' owners and editors: every live,
+     * unpaused template whose next date has come on the device's own calendar, with `p_index = next_index`, one call at a time,
+     * again while it answers `created` and the next date is due too (at most [RECURRING_PER_PULL] a pull, [RECURRING_PER_SESSION]
+     * asks a session); then pulls each list that made one or is out of date (`exists`, `stale`). `not_due`, `paused`, `gone` and
+     * `forbidden` skip the template; 404 PGRST202 (no RPC) stops for the session; network trouble and other answers stop (the next
+     * pull asks again). Offline, nothing is made.
+     */
+    public suspend fun materializeDue(listIds: List<UUID>) {
+        if (balances.value != true || recurringUnavailable || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
+        val lease = auth.accountLease
+        val today = RecurrenceDates.today(now(), zone)
+        val pulls = mutableListOf<UUID>()
+        val passed = mutableListOf<UUID>()
+        try {
+            for (listId in listIds.toSet().sortedBy { it.toString() }) {
+                val role = listRole(listId)
+                if (role != ShareRole.OWNER && role != ShareRole.EDITOR) continue
+                if (!materializing.add(listId)) {
+                    materializeOwed += listId
+                    continue
+                }
+                var pull = false
+                try {
+                    passed += listId
+                    // A template whose insert hasn't reached the server yet isn't asked for (it would answer forbidden).
+                    val unsent = ops.filter { it.kind == BillOp.Kind.INSERT && it.table == BillRows.RECURRENCES }.map { it.rowId }.toSet()
+                    templates@ for (template in recurrences(listId)) {
+                        if (!template.isDue(today) || Ids.wire(template.id) in unsent) continue
+                        var index = template.nextIndex
+                        var nextDue = template.nextDue
+                        var made = 0
+                        while (made < RECURRING_PER_PULL &&
+                            (recurringAsks[template.id] ?: 0) < RECURRING_PER_SESSION &&
+                            RecurrenceDates.isDue(nextDue, today)
+                        ) {
+                            recurringAsks[template.id] = (recurringAsks[template.id] ?: 0) + 1
+                            val body =
+                                buildJsonObject {
+                                    put("p_recurrence", Ids.wire(template.id))
+                                    put("p_index", index)
+                                }
+                            val reply = attempt { rest.billRpc("clearlist_add_recurring_bill", body) } ?: return
+                            if (lease != auth.accountLease) return
+                            if (reply.status !in 200..299) {
+                                if (reply.status == 404 && BillWire.errorCode(reply.body) == "PGRST202") recurringUnavailable = true
+                                return
+                            }
+                            val answer = BillWire.parseObject(reply.body)
+                            when (BillWire.string(answer?.get("status"))) {
+                                "created" -> {
+                                    made += 1
+                                    pull = true
+                                    index = BillWire.int64(answer?.get("next_index"))?.let(::clampInt) ?: (index + 1)
+                                    nextDue = BillWire.string(answer?.get("next_due")) ?: template.date(index) ?: nextDue
+                                }
+                                "exists", "stale" -> {
+                                    pull = true
+                                    continue@templates
+                                }
+                                else -> continue@templates
+                            }
+                        }
+                    }
+                } finally {
+                    if (pull) pulls += listId
+                    materializing.remove(listId)
+                }
+            }
+        } finally {
+            for (id in pulls) if (lease == auth.accountLease) requestPull(id)
+        }
+        val again = materializeOwed.intersect(passed.toSet())
+        materializeOwed -= again
+        if (again.isNotEmpty()) launch { materializeDue(again.toList()) }
     }
 
     /** The server's rows, never the unsent ops (iOS `writeCache`, :1468-1475). */
@@ -1923,7 +3027,7 @@ public class SharedBills(
      * (iOS `apply(_:)`, :1489-1516).
      */
     public fun apply(change: RealtimePostgresChange) {
-        if (change.table !in BillTables.NAMES) return
+        if (change.table !in BillTables.ALL_NAMES) return
         if (change.kind == RealtimePostgresChange.Kind.DELETE) {
             val key = BillTables.key(change.table, change.oldRecord) ?: return
             for (buffer in pullBuffers.values) buffer.add(change)
@@ -1967,6 +3071,11 @@ public class SharedBills(
         outboxFile.write(accountScope, ops)
     }
 
+    /** The declined payments this account dismissed here, from disk; another account's are ignored. */
+    private fun loadDismissed() {
+        dismissedState.value = dismissedFile.read(accountScope)
+    }
+
     /** The signed-in account's outbox from disk; another account's is ignored. */
     private fun loadOutbox() {
         val loaded = outboxFile.read(accountScope) ?: return
@@ -2000,6 +3109,18 @@ public class SharedBills(
         billsState.value = emptyMap()
         settlementsState.value = emptyMap()
         error.value = null
+        // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
+        balances.value = null
+        recurrencesState.value = emptyMap()
+        declinedState.value = emptyMap()
+        promptState.value = null
+        dismissedState.value = emptySet()
+        pulledState.value = emptyMap()
+        shown.clear()
+        recurringAsks.clear()
+        recurringUnavailable = false
+        materializing.clear()
+        materializeOwed.clear()
         ops.clear()
         inFlightOpId = null
         failures = 0
@@ -2011,6 +3132,7 @@ public class SharedBills(
         announced.clear()
         cache.clear()
         outboxFile.delete()
+        dismissedFile.delete()
     }
 
     /**
@@ -2027,10 +3149,15 @@ public class SharedBills(
             pullBuffers.remove(id)
             pullsRunning.remove(id)
             pullStarts.remove(id)
+            shown.remove(id)
             cache.remove(id)
         }
         billsState.value = billsState.value - ids
         settlementsState.value = settlementsState.value - ids
+        recurrencesState.value = recurrencesState.value - ids
+        declinedState.value = declinedState.value - ids
+        pulledState.value = pulledState.value - ids
+        if (promptState.value?.listId in ids) promptState.value = null
         pullsOwed -= ids
         val count = ops.size
         ops.removeAll { it.listId in ids }
@@ -2087,12 +3214,60 @@ public class SharedBills(
 
     public companion object {
         private val RETRY_DELAYS = listOf(1, 2, 4, 8, 16, 30).map { it.seconds }
+
+        /** Declined payments are shown for this long (§8.2), and pulled for as long. */
+        private val DECLINED_WINDOW: java.time.Duration = java.time.Duration.ofDays(30)
+
+        /** At most this many bills per template per pull (a year of monthly rent after a long absence)... */
+        public const val RECURRING_PER_PULL: Int = 12
+
+        /** ...and this many asks per template per session. */
+        public const val RECURRING_PER_SESSION: Int = 24
+
+        /** The tables the engine hands this store's changes for (iOS `tableNames`). */
+        public val tableNames: Set<String> = BillTables.ALL_NAMES.toSet()
+
+        private fun clampInt(value: Long): Int = value.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+
         private const val SETTLE_ROUNDS = 1_000
 
         // The guard's messages the refusals are told apart by (20261107160000_bills.sql:536, :542, :370; iOS :1219-1222).
         internal const val LINE_REMOVED_REFUSAL: String = "The line was removed"
         internal const val CLAIMED_REFUSAL: String = "Someone already claimed the rest of this line"
         internal const val QUANTITY_BELOW_CLAIMS_REFUSAL: String = "More of this line is claimed than its quantity"
+
+        // M8's (`20261107170000_balances.sql`; iOS :1857-1862).
+        internal const val TOO_LARGE_REFUSAL: String = "The bill is too large to split"
+        internal const val CONFIRM_IT_REFUSAL: String = "This payment is waiting for you to confirm it"
+        internal const val WAITING_REFUSAL: String = "This payment is waiting"
+        internal const val TOO_MANY_RECURRENCES_REFUSAL: String = "A list can have at most 20 recurring bills"
+
+        /**
+         * How a refused payment write is explained (§8.4, API_CONTRACT §5.21): a record's `23505` "...waiting to be confirmed" (or
+         * "...for you to confirm it" without a usable hint) -> already waiting; another `23505` ("This payment was already
+         * recorded") -> already recorded; a record's `23514` -> couldn't be recorded; anything else (RLS, someone off the list, an
+         * empty PATCH, a group taken back in part, a restore of someone who's no longer a party, an answer that isn't theirs, an
+         * older server) -> can't change it.
+         */
+        internal fun paymentRefusal(
+            op: BillOp,
+            code: String?,
+            message: String?,
+        ): BillStoreError {
+            if (op.kind != BillOp.Kind.INSERT && op.kind != BillOp.Kind.INSERT_MANY) return BillStoreError.PaymentForbidden()
+            return when (code) {
+                "23505" ->
+                    if (message?.startsWith(WAITING_REFUSAL) ==
+                        true
+                    ) {
+                        BillStoreError.AlreadyPending()
+                    } else {
+                        BillStoreError.AlreadyRecorded()
+                    }
+                "23514" -> BillStoreError.PaymentRefused()
+                else -> BillStoreError.PaymentForbidden()
+            }
+        }
 
         /**
          * Whether this device should ask list-notify to announce [bill]: it's this account's open bill, not announced yet,
@@ -2107,12 +3282,17 @@ public class SharedBills(
             return bill.participants.any { it.userId != null && it.userId != user }
         }
 
-        /** [op] applied to [tables] as the server will apply it (iOS `apply(_:to:me:now:)`, :1271-1301). */
+        /**
+         * [op] applied to [tables] as the server will apply it (iOS `apply(_:to:me:now:balances:)`, :1271-1301). [balances] is the
+         * M8 probe's answer: a payment is shown with the status the server will give it (§3.5.1), except on a server known to
+         * have none.
+         */
         public fun apply(
             op: BillOp,
             tables: BillTables,
             me: String?,
             now: Instant,
+            balances: Boolean? = true,
         ) {
             val stamp = JsonPrimitive(SupabaseTimestamp.format(now))
             val list = JsonPrimitive(Ids.wire(op.listId))
@@ -2125,25 +3305,59 @@ public class SharedBills(
                         val stamped = row.toMutableMap()
                         stamped["list_id"] = list
                         stamped["created_at"] = stamp
-                        if (op.table == "bills" || op.table == "bill_settlements") stamped["created_by"] = creator
-                        if (op.table ==
-                            "bill_participants"
-                        ) {
+                        if (op.table == "bills" || op.table == "bill_settlements" || op.table == BillRows.RECURRENCES) {
+                            stamped["created_by"] = creator
+                        }
+                        if (op.table == "bill_participants") {
                             stamped["kind"] = JsonPrimitive(if (row["user_id"] == null) "guest" else "member")
+                        }
+                        if (op.table == "bill_settlements" && balances != false) {
+                            val status = expected(row, me)
+                            stamped["status"] = JsonPrimitive(status)
+                            if (status == BillSettlementStatus.CONFIRMED.raw) {
+                                stamped["confirmed_at"] = stamp
+                                stamped["confirmed_by"] = creator
+                            }
+                        }
+                        if (op.table == BillRows.RECURRENCES) {
+                            val anchor = BillWire.string(row["anchor_date"])
+                            val repeats = BillWire.string(row["repeats"])
+                            if (anchor != null && repeats != null) {
+                                stamped["next_index"] = JsonPrimitive(0)
+                                stamped["next_due"] = JsonPrimitive(RecurrenceDates.date(anchor, repeats, 0) ?: anchor)
+                            }
                         }
                         tables.upsert(JsonObject(stamped), op.table)
                     }
                 BillOp.Kind.PATCH -> {
-                    val row = tables.row(op.table, op.rowId) ?: return
                     val body = op.body as? JsonObject ?: return
-                    val merged = (row + body).toMutableMap()
-                    val status = BillWire.string(body["status"])
-                    if (op.table == "bills" && status != null) {
-                        merged["closed_at"] = if (status == "closed") stamp else JsonNull
-                        merged["closed_by"] = if (status == "closed") creator else JsonNull
+                    // A group's patch is every row of it (M8 §3.5.4).
+                    val keys =
+                        if (op.byGroup) {
+                            tables
+                                .rows(
+                                    op.table,
+                                ).filter { BillWire.lowerId(it["group_id"]) == op.rowId }
+                                .mapNotNull { BillTables.key(op.table, it) }
+                        } else {
+                            listOf(op.rowId)
+                        }
+                    for (key in keys) {
+                        val row = tables.row(op.table, key) ?: continue
+                        val merged = (row + body).toMutableMap()
+                        val status = BillWire.string(body["status"])
+                        if (op.table == "bills" && status != null) {
+                            merged["closed_at"] = if (status == "closed") stamp else JsonNull
+                            merged["closed_by"] = if (status == "closed") creator else JsonNull
+                        }
+                        val updated = JsonObject(merged)
+                        // M8's rows stay held when taken back, so the toast's Undo can bring them back.
+                        if (BillWire.isTombstone(updated) && op.table != "bill_settlements" && op.table != BillRows.RECURRENCES) {
+                            tables.remove(key, op.table)
+                        } else {
+                            tables.upsert(updated, op.table)
+                        }
                     }
-                    val updated = JsonObject(merged)
-                    if (BillWire.isTombstone(updated)) tables.remove(op.rowId, op.table) else tables.upsert(updated, op.table)
                 }
                 BillOp.Kind.CLAIM -> {
                     val body = op.body as? JsonObject ?: return
@@ -2151,17 +3365,56 @@ public class SharedBills(
                     val billId = op.billId
                     if (billId != null) row["bill_id"] = JsonPrimitive(Ids.wire(billId)) else row.remove("bill_id")
                     row["list_id"] = list
-                    if ((BillWire.int64(row["parts"]) ?: 0) >
-                        0
-                    ) {
+                    if ((BillWire.int64(row["parts"]) ?: 0) > 0) {
                         tables.upsert(JsonObject(row), op.table)
                     } else {
                         tables.remove(op.rowId, op.table)
                     }
                 }
                 BillOp.Kind.NOTIFY -> Unit
+                BillOp.Kind.ANSWER -> {
+                    // The whole payment: confirmed by me, or declined (tombstoned with `declined_at`), while it waits.
+                    val body = op.body as? JsonObject ?: return
+                    val id = BillWire.lowerId(body["settlementID"]) ?: return
+                    val row = tables.row("bill_settlements", id) ?: return
+                    val confirm = (body["confirm"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    val group = BillWire.lowerId(row["group_id"])
+                    val keys =
+                        if (group != null) {
+                            tables
+                                .rows(
+                                    "bill_settlements",
+                                ).filter { BillWire.lowerId(it["group_id"]) == group }
+                                .mapNotNull { BillWire.lowerId(it["id"]) }
+                        } else {
+                            listOf(id)
+                        }
+                    for (key in keys) {
+                        val each = tables.row("bill_settlements", key) ?: continue
+                        if (BillWire.isTombstone(each) ||
+                            BillSettlementStatus.fromRaw(BillWire.string(each["status"])) != BillSettlementStatus.PENDING
+                        ) {
+                            continue
+                        }
+                        val changed = each.toMutableMap()
+                        if (confirm) {
+                            changed["status"] = JsonPrimitive(BillSettlementStatus.CONFIRMED.raw)
+                            changed["confirmed_at"] = stamp
+                            changed["confirmed_by"] = creator
+                        } else {
+                            changed["deleted_at"] = stamp
+                            changed["declined_at"] = stamp
+                        }
+                        tables.upsert(JsonObject(changed), "bill_settlements")
+                    }
+                }
             }
         }
+
+        private fun expected(
+            row: JsonObject,
+            me: String?,
+        ): String = BillWire.expectedStatus(row, me)
 
         /** A close, reopen, tombstone or restore: a patch the outbox sends alone ([mergePatch]; iOS `isBarrier`, :897-905). */
         private fun isBarrier(body: JsonObject): Boolean = "status" in body || "deleted_at" in body
@@ -2186,7 +3439,7 @@ public class SharedBills(
             table: String,
             rowId: String,
         ): Boolean {
-            if (op.table != table || op.kind == BillOp.Kind.NOTIFY) return false
+            if (op.table != table || op.kind == BillOp.Kind.NOTIFY || op.kind == BillOp.Kind.ANSWER || op.byGroup) return false
             if (op.kind == BillOp.Kind.INSERT_MANY) return op.rows.any { BillWire.lowerId(it["id"]) == rowId }
             return op.rowId == rowId
         }
@@ -2198,7 +3451,7 @@ public class SharedBills(
         ): Boolean =
             when (op.kind) {
                 BillOp.Kind.CLAIM -> op.rowId.startsWith("$line:")
-                BillOp.Kind.NOTIFY -> false
+                BillOp.Kind.NOTIFY, BillOp.Kind.ANSWER -> false
                 else -> op.table == "bill_lines" && writes(op, "bill_lines", line)
             }
     }

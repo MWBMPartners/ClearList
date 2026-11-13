@@ -242,7 +242,27 @@ public data class BillSettlementSnapshot(
      * Balances net only confirmed settlements.
      */
     val status: BillSettlementStatus = BillSettlementStatus.CONFIRMED,
+    /** Server-stamped (M8 §3.5): when and by whom it was confirmed (null while pending, and on M7 rows). */
+    val confirmedAt: Instant? = null,
+    val confirmedBy: String? = null,
+    /** Set with its tombstone when the one who confirms it said "I haven't received it"; final. */
+    val declinedAt: Instant? = null,
+    /** list-notify's marks: its pending alert, and its answer's. */
+    val notifiedAt: Instant? = null,
+    val answerNotifiedAt: Instant? = null,
 ) {
+    /**
+     * The account that confirms it, as `clearlist_settlement_authority` decides: its recipient; for a converted settle-up
+     * (paid fields set) the person who didn't record it, whichever way its rows go. Null when that side is a guest or a
+     * former member (nobody to ask: it counted at once). iOS `confirmerID` (UtilitiesBillMath.swift:76-82).
+     */
+    val confirmerId: String?
+        get() {
+            val from = userId(from)
+            val to = userId(to)
+            return if (paidMinor == null || from == createdBy?.lowercase()) to else from
+        }
+
     public sealed interface Party {
         public data object Me : Party
 
@@ -255,6 +275,11 @@ public data class BillSettlementSnapshot(
         ) : Party
 
         public data object Former : Party
+    }
+
+    public companion object {
+        /** A party's lowercase account id (members only; iOS `userID(_:)`). */
+        public fun userId(party: Party): String? = (party as? Party.Member)?.userId?.lowercase()
     }
 }
 

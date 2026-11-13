@@ -73,6 +73,8 @@ class AppSettingsTest {
             // M7: ClearlistApp.swift:49, ViewsListDetailView.swift:175 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
             // (the dismissed pick banners, a string array on iOS).
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
+            // M8: ClearlistApp.swift AlertRoute.openSettlementKey (the payment a settlement alert opens, written before openListID).
+            "clearlist.openSettlementID" to Row("", StoredValue.Text::class, backedUp = false),
             "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
             // ContentView.swift:19
             "clearlist.nativeGroceryListID" to Row("", StoredValue.Text::class),
@@ -237,6 +239,8 @@ class AppSettingsTest {
                 "clearlist.openListID",
                 // The bill a bill alert opens (M7), one-shot as the list is.
                 "clearlist.openBillID",
+                // The payment a settlement alert opens (M8), one-shot too.
+                "clearlist.openSettlementID",
                 "clearlist.location.requestedAlways",
             ),
             AppSetting.ALL

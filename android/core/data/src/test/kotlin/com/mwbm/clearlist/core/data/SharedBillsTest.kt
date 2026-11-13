@@ -52,6 +52,7 @@ import okio.Buffer
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 import kotlin.io.path.createTempDirectory
@@ -2559,14 +2560,14 @@ class SharedBillsTest {
     }
 
     /** The test's clock and sleep: a sleep records its seconds and moves the clock; it says go on only while [retries]. */
-    private class BillClock {
+    internal class BillClock {
         var now: Instant = Instant.ofEpochSecond(1_794_480_000) // 2026-11-12
         val delays = mutableListOf<Double>()
         var retries = false
     }
 
     /** One device: a signed-in [AuthClient] over the server, and a [SharedBills] on temporary files. */
-    private class BillDevice(
+    internal class BillDevice(
         private val test: TestScope,
         val server: BillServer = BillServer(UUID.randomUUID().toString()),
         val directory: File = createTempDirectory("bills").toFile(),
@@ -2580,9 +2581,15 @@ class SharedBillsTest {
                 test.backgroundScope,
             )
         val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
-        private val rpc = SupabaseRpc(config, auth, rest)
+        val rpc = SupabaseRpc(config, auth, rest)
         val clock = BillClock()
+
+        /** The device's role on every list, as its copies say and as the server's M8 policies read it. */
         var role: ShareRole? = ShareRole.OWNER
+            set(value) {
+                field = value
+                server.role = value?.name?.lowercase() ?: "revoked"
+            }
         val outboxFile = File(directory, BillOutbox.FILE_NAME)
         val cacheDirectory = File(directory, "cache")
         var bills: SharedBills = makeBills()
@@ -2605,9 +2612,12 @@ class SharedBillsTest {
                     clock.retries
                 },
                 now = { clock.now },
+                zone = ZoneOffset.UTC,
             ).also { it.listRole = { role } }
 
         fun restart() {
+            // The app was killed: nothing of the old store goes on running (its queued flushes would send the outbox twice).
+            bills.suspend()
             bills = makeBills()
         }
 
@@ -2657,7 +2667,7 @@ class SharedBillsTest {
      * quantity below its claims; one place per member; a payer on the bill; a returning place's claims trimmed to what's
      * left), `return=representation`, and scripted list-notify replies.
      */
-    private class BillServer(
+    internal class BillServer(
         val userId: String,
     ) : HttpTransport {
         data class Sent(
@@ -2685,8 +2695,36 @@ class SharedBillsTest {
          */
         var intercept: (suspend (Sent) -> HttpResponse?)? = null
 
+        // M8 (SharedBillsBalancesTest answers for 20261107170000; iOS BillServer's M8 fields).
+
+        /**
+         * The balances probe's answer: true has `20261107170000` (its settlement guard and update policy, the templates, the RPCs,
+         * the payment handles), false is a server without it (M7's tests run on one), null a 503.
+         */
+        var hasBalances: Boolean? = false
+
+        /** The caller's role on every list (the M8 update policies read it): owner, editor, viewer or revoked. */
+        var role: String = "owner"
+
+        /** The guards' clock: `settled_at`, `created_at` and `confirmed_at` of payments, the 5-minute window, due dates. */
+        var clock: Instant = Instant.ofEpochSecond(1_794_480_000)
+
+        /** Accounts that can't confirm (being deleted): a payment to them counts at once. */
+        var inactiveUsers: Set<String> = emptySet()
+
+        /** M8 RPCs this server doesn't have (404 PGRST202). */
+        var missingRPCs: Set<String> = emptySet()
+
+        /** Replies by path (an RPC, a function), in order, before the server's own. */
+        val scripted = HashMap<String, ArrayDeque<Pair<Int, JsonElement>>>()
+
+        /** `clearlist_payment_links`' rows, and the caller's own profile handles. */
+        var paymentLinkRows: List<JsonObject> = emptyList()
+        var profile: Map<String, JsonElement> =
+            mapOf("pay_monzo" to JsonNull, "pay_paypal" to JsonNull, "pay_revolut" to JsonNull)
+
         /** Rows by table, then key (`id`, or "<line>:<participant>"). */
-        private val tables = HashMap<String, LinkedHashMap<String, JsonObject>>()
+        val tables = HashMap<String, LinkedHashMap<String, JsonObject>>()
         val log = mutableListOf<Sent>()
         private var tick = 0
 
@@ -2707,7 +2745,7 @@ class SharedBillsTest {
             return String.format(Locale.ROOT, "2026-11-12T%02d:%02d:%02d.123456+00:00", 10 + tick / 3600, tick / 60 % 60, tick % 60)
         }
 
-        private fun store(
+        fun store(
             table: String,
             key: String,
             row: Map<String, JsonElement>,
@@ -2754,6 +2792,7 @@ class SharedBillsTest {
                 val next = notifyReplies.removeFirstOrNull() ?: return reply(200, obj("sent" to 1))
                 return reply(next.first, next.second)
             }
+            respondBalances(sent)?.let { return it }
             val table = sent.path.removePrefix("/rest/v1/")
             val params = LinkedHashMap<String, String>()
             for (part in sent.query.split('&').filter { it.isNotEmpty() }) {
@@ -3018,7 +3057,7 @@ class SharedBillsTest {
             return reply(200, JsonArray(if (representation) listOf(JsonObject(current)) else emptyList()))
         }
 
-        private fun reply(
+        fun reply(
             status: Int,
             json: JsonElement,
         ) = HttpResponse(status, json.toString())
@@ -3046,7 +3085,7 @@ class SharedBillsTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         val UNIT = BillMath.PARTS_PER_UNIT
 
         /** The id the availability probe looks up: none has it (M7 §7.1, backend review S2). */

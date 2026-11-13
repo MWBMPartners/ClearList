@@ -105,6 +105,104 @@ class RecurrenceTest {
         assertFalse(template.copy(paused = true).isDue("2027-01-01"))
     }
 
+    /**
+     * iOS RecurrenceTests.todayIsGregorianWhateverTheDevicesCalendar (the M8 T6 fix). A phone set to the Buddhist (2569) or
+     * Japanese (Reiwa 8) calendar still dates its days in the Gregorian (ISO) calendar, in the device's own zone: Android's
+     * `LocalDate` is ISO whatever the locale, so the years never differ; the zone alone moves the day.
+     */
+    @Test
+    fun `today is Gregorian whatever the device's calendar`() {
+        val moment = Instant.parse("2026-11-30T23:30:00Z")
+        val bangkok = ZoneId.of("Asia/Bangkok")
+        // The device's own years would be 2569 there; the date maths is not.
+        assertEquals(
+            2569,
+            java.time.chrono.ThaiBuddhistDate
+                .from(moment.atZone(bangkok))
+                .get(java.time.temporal.ChronoField.YEAR),
+        )
+        assertEquals("2026-12-01", RecurrenceDates.today(moment, bangkok), "06:30 on 1 December in Bangkok")
+        assertEquals("2026-11-30", RecurrenceDates.today(moment, ZoneId.of("Europe/London")))
+        assertEquals("2026-12-01", RecurrenceDates.today(moment, ZoneId.of("Asia/Tokyo")))
+        // So "due" reads the same on any calendar.
+        val today = RecurrenceDates.today(moment, bangkok)
+        assertTrue(RecurrenceDates.isDue("2026-12-01", today) && !RecurrenceDates.isDue("2026-12-02", today))
+        assertTrue(RecurrenceDates.isDue("2026-11-01", today), "Not years ahead, and not never")
+        val template =
+            RecurrenceSnapshot(
+                id = file.id("d1"),
+                listId = file.id("10"),
+                createdBy = null,
+                name = "Rent",
+                currency = "GBP",
+                amountMinor = 120_000,
+                repeats = "monthly",
+                anchorDate = "2026-11-01",
+                payer = null,
+                shares = emptyList(),
+                nextIndex = 1,
+                nextDue = "2026-12-01",
+            )
+        assertTrue(template.isDue(today))
+        assertFalse(template.isDue(RecurrenceDates.today(moment, ZoneId.of("Europe/London"))))
+    }
+
+    /** iOS `RecurrenceDraft.validate(today:)` (UtilitiesRecurrence.swift:200-218), in the order of its cases. */
+    @Test
+    fun `a recurrence draft says what stops it`() {
+        val today = "2026-11-12"
+        val draft = RecurrenceDraft("Rent", 120_000, "GBP", "monthly", "2026-11-12", BillPerson.Me, listOf(BillPerson.Me))
+        assertEquals(emptyList(), draft.validate(today))
+        // The first date: 62 days back to 366 ahead, a real day.
+        assertEquals(emptyList(), draft.copy(anchorDate = "2026-09-11").validate(today))
+        assertEquals(listOf(RecurrenceDraft.Problem.DATE), draft.copy(anchorDate = "2026-09-10").validate(today))
+        assertEquals(emptyList(), draft.copy(anchorDate = "2027-11-13").validate(today))
+        assertEquals(listOf(RecurrenceDraft.Problem.DATE), draft.copy(anchorDate = "2027-11-14").validate(today))
+        assertEquals(listOf(RecurrenceDraft.Problem.DATE), draft.copy(anchorDate = "2026-02-30").validate(today))
+        assertEquals(
+            listOf(
+                RecurrenceDraft.Problem.NAME,
+                RecurrenceDraft.Problem.AMOUNT,
+                RecurrenceDraft.Problem.REPEATS,
+                RecurrenceDraft.Problem.DATE,
+                RecurrenceDraft.Problem.PEOPLE,
+                RecurrenceDraft.Problem.PAYER,
+                RecurrenceDraft.Problem.SHARES,
+            ),
+            RecurrenceDraft("  ", 0, "gbp", "yearly", "x", null, emptyList(), listOf(0)).validate(today),
+        )
+        // Nobody pays it: only while paused. A payer outside the split counts as one more person.
+        assertEquals(listOf(RecurrenceDraft.Problem.PAYER), draft.copy(payer = null).validate(today))
+        assertEquals(emptyList(), draft.copy(payer = null, paused = true).validate(today))
+        val many = List(50) { BillPerson.Guest("G$it") }
+        assertEquals(emptyList(), draft.copy(people = many, payer = many[0]).validate(today))
+        assertEquals(listOf(RecurrenceDraft.Problem.PEOPLE), draft.copy(people = many, payer = BillPerson.Me).validate(today))
+        // Weights 1...1000, one per person.
+        assertEquals(emptyList(), draft.copy(weights = listOf(1000)).validate(today))
+        assertEquals(listOf(RecurrenceDraft.Problem.SHARES), draft.copy(weights = listOf(1001)).validate(today))
+        assertEquals(listOf(RecurrenceDraft.Problem.SHARES), draft.copy(weights = listOf(1, 1)).validate(today))
+        // From a template, and back.
+        val template =
+            RecurrenceSnapshot(
+                id = file.id("d1"),
+                listId = file.id("10"),
+                createdBy = null,
+                name = "Rent",
+                currency = "GBP",
+                amountMinor = 120_000,
+                repeats = "monthly",
+                anchorDate = "2026-11-12",
+                payer = RecurrenceSnapshot.Payer.Member("u1"),
+                shares = listOf(RecurrenceSnapshot.Share("u1", null, 2, 480_480), RecurrenceSnapshot.Share(null, "Jo", 1, 240_240)),
+                nextDue = "2026-11-12",
+            )
+        val opened = RecurrenceDraft.of(template)
+        assertEquals(BillPerson.Member("u1"), opened.payer)
+        assertEquals(listOf(BillPerson.Member("u1"), BillPerson.Guest("Jo")), opened.people)
+        assertEquals(listOf(2L, 1L), opened.weights)
+        assertEquals(listOf(480_480L, 240_240L), opened.parts().let { listOf(it[0], it[1]) }.map { it })
+    }
+
     /** iOS RecurrenceTests.partsFromWeightsAddUpToOneUnit. */
     @Test
     fun `parts from weights add up to one unit`() {
