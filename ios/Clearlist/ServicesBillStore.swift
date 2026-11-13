@@ -46,6 +46,26 @@ enum BillStoreError: LocalizedError, Equatable {
     case choosePayerFirst
     /// Shared bills need the server's bills (an older server doesn't have them), or a signed-in account.
     case unavailable
+    // M8 (docs/plans/designs/M8-balances.md §8.4): payments and recurring bills.
+    /// Someone recorded the same payment a moment ago (`23505` "This payment was already recorded").
+    case alreadyRecorded
+    /// A record of the same payment is waiting for its recipient (`23505` "This payment is waiting to be confirmed").
+    case alreadyPending
+    /// The same payment is waiting for this user to confirm it (`23505` "…waiting for you to confirm it", its id
+    /// in the hint): not an error, the recipient's prompt opens for that row instead (`SharedBills.confirmRequest`).
+    case confirmInstead(settlementID: UUID)
+    /// RLS, someone off the list, an empty PATCH, a group taken back in part, or an answer that isn't theirs.
+    case paymentForbidden
+    /// The guard's other refusals of a payment (its people, its currency, a group's shape).
+    case paymentRefused
+    /// A row past 10⁹, or more than 20 rows.
+    case paymentTooLarge
+    /// An answer to a payment that was cancelled, declined or undone meanwhile (`gone`).
+    case paymentGone
+    /// "I haven't received it" for a payment that was already confirmed.
+    case paymentConfirmed
+    case recurrenceForbidden
+    case tooManyRecurrences
 
     var errorDescription: String? {
         switch self {
@@ -60,6 +80,16 @@ enum BillStoreError: LocalizedError, Equatable {
         case .tooManyPeople: return "A bill can have at most \(ServerBounds.billMaxPeople) people."
         case .choosePayerFirst: return "Choose another payer first."
         case .unavailable: return "Bills on shared lists aren't available yet."
+        case .alreadyRecorded: return "Someone already recorded this payment."
+        case .alreadyPending: return "This payment is already waiting to be confirmed."
+        case .confirmInstead: return nil
+        case .paymentForbidden: return "You can't change this payment."
+        case .paymentRefused: return "This payment couldn't be recorded."
+        case .paymentTooLarge: return "This amount is too large to record."
+        case .paymentGone: return "This payment was cancelled."
+        case .paymentConfirmed: return "This payment was already confirmed."
+        case .recurrenceForbidden: return "You can't change this recurring bill."
+        case .tooManyRecurrences: return "A list can have at most \(ServerBounds.recurrenceMaxPerList) recurring bills."
         }
     }
 }
@@ -101,6 +131,25 @@ enum BillStoreError: LocalizedError, Equatable {
     func close(bill: UUID) throws
     func reopen(bill: UUID) throws
     func delete(bill: UUID) throws
+
+    // MARK: M8 (docs/plans/designs/M8-balances.md §6, §8.4, §9.1)
+
+    /// The list's live settlements, newest first (`nil`: unlisted personal ones).
+    func settlements(listID: UUID?) -> [BillSettlementSnapshot]
+    /// Records a settle-up plan (§2.6): one settlement per row, one request for a group. Returns the rows' ids.
+    @discardableResult func record(_ plan: SettlementPlan, listID: UUID?) throws -> [UUID]
+    /// Whether the device's user may take back (cancel or undo) every row of this payment.
+    func canRemove(_ settlements: [BillSettlementSnapshot]) -> Bool
+    /// Whether the device's user may bring back (the toast's Undo) every row of this payment.
+    func canRestore(_ settlements: [BillSettlementSnapshot]) -> Bool
+    /// Takes a payment back: every row of its group, at once.
+    func remove(settlements: [BillSettlementSnapshot]) throws
+    /// Brings a payment taken back again: every row of its group, at once.
+    func restore(settlements: [BillSettlementSnapshot]) throws
+    /// Saves a quick expense (§6): a one-line bill, split equally or by shares, closed at creation.
+    @discardableResult func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot
+    /// Rewrites an expense's line, people, shares and payer (managers only); it stays closed.
+    func updateExpense(_ expense: QuickExpense, bill: UUID) throws
 }
 
 enum BillStores {
@@ -186,6 +235,105 @@ nonisolated enum BillRules {
 
     /// The next position after the last one (a new line or person goes last).
     static func nextPosition(_ positions: [Int]) -> Int { min((positions.max() ?? -1) + 1, 10_000) }
+
+    // MARK: Quick expenses (M8 §6)
+
+    /// A person as one store keeps them on a bill: the key that tells two people apart, the place's kind
+    /// and its stored name.
+    @MainActor struct Place: Hashable {
+        var key: BillPerson
+        var kind: BillSnapshot.Participant.Kind
+        var name: String?
+    }
+
+    /// The bill a quick expense makes over `bill` (a new one, or the expense being edited): source
+    /// `expense`, one-paid, `draft()`'s one line (an edited bill's line keeps its id), no extras, a place
+    /// for each person in the split and for the payer outside it (then each of `always` not yet on it),
+    /// the split's parts as claims, and the payer. People already on the edited bill keep their places
+    /// (and positions); anyone else's place goes. `place` is how this store keeps a person (nil: refused).
+    /// The status is the caller's.
+    @MainActor static func expense(_ expense: QuickExpense, over bill: BillSnapshot, always: [Place] = [],
+                        place: (BillPerson) -> Place?) throws -> BillSnapshot {
+        let problems = expense.validate()
+        if problems.contains(.amount) { throw BillStoreError.tooLarge }
+        guard problems.isEmpty, let payerPerson = expense.payer else { throw BillStoreError.notFound }
+        // The split without repeats (someone twice is one place), each with their weight.
+        var split: [Place] = []
+        var weights: [Int64] = []
+        for (index, person) in expense.people.enumerated() {
+            guard let each = place(person) else { throw BillStoreError.forbidden }
+            guard !split.contains(where: { $0.key == each.key }) else { continue }
+            split.append(each)
+            weights.append(expense.weights?[index] ?? 1)
+        }
+        guard let payer = place(payerPerson) else { throw BillStoreError.forbidden }
+        let parts = QuickSplit.parts(weights: weights)
+        let draft = expense.draft()
+        guard let drafted = draft.lines.first else { throw BillStoreError.notFound }
+
+        var updated = bill
+        updated.source = .expense
+        updated.mode = .onePaid
+        updated.currency = draft.currency
+        updated.merchant = draft.merchant
+        updated.billDate = draft.billDate
+        updated.service = .zero
+        updated.tip = .zero
+        updated.tax = .zero
+        updated.discount = .zero
+        updated.receiptTotalMinor = nil
+        updated.lines = [BillSnapshot.Line(id: bill.lines.first?.id ?? drafted.id, name: drafted.name, quantity: 1,
+                                           unitPriceMinor: nil, totalMinor: drafted.totalMinor, position: 0)]
+        var everyone = split
+        for extra in [payer] + always where !everyone.contains(where: { $0.key == extra.key }) { everyone.append(extra) }
+        func held(_ person: Place) -> BillSnapshot.Participant? {
+            bill.participants.first { existing in
+                switch person.kind {
+                case .me: return existing.kind == .me
+                case .member(let user): return existing.userID == user
+                case .guest: return existing.isGuest && existing.name == person.name
+                case .former: return false
+                }
+            }
+        }
+        var positions = bill.participants.map(\.position)
+        var ids: [BillPerson: UUID] = [:]
+        updated.participants = everyone.map { person in
+            if let existing = held(person) {
+                ids[person.key] = existing.id
+                return existing
+            }
+            let position = BillRules.nextPosition(positions)
+            positions.append(position)
+            let new = BillSnapshot.Participant(id: UUID(), kind: person.kind, name: person.name, position: position)
+            ids[person.key] = new.id
+            return new
+        }.sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
+        let lineID = updated.lines[0].id
+        updated.claims = zip(split, parts).compactMap { person, parts in
+            guard parts > 0, let id = ids[person.key] else { return nil }
+            return BillMath.Claim(lineID: lineID, participantID: id, parts: parts)
+        }.sorted { ($0.lineID.uuidString, $0.participantID.uuidString) < ($1.lineID.uuidString, $1.participantID.uuidString) }
+        updated.payerParticipantID = ids[payer.key]
+        return updated
+    }
+
+    // MARK: Settlements (M8 §2.6)
+
+    /// A plan's rows within the server's bounds: 1…20 rows of 1…10⁹ each, two different people, none a
+    /// former member, and a converted plan's paid fields valid. `.paymentTooLarge` / `.paymentRefused`.
+    static func requireRecordable(_ plan: SettlementPlan) throws {
+        guard !plan.rows.isEmpty, plan.rows.count <= ServerBounds.settlementMaxRows else { throw BillStoreError.paymentTooLarge }
+        for row in plan.rows {
+            guard (1...ServerBounds.billMaxMinor).contains(row.amountMinor) else { throw BillStoreError.paymentTooLarge }
+            guard row.from != row.to, row.from != .former, row.to != .former else { throw BillStoreError.paymentRefused }
+            guard BillDraft.validCurrency(row.currency) == row.currency else { throw BillStoreError.paymentRefused }
+        }
+        if let paid = plan.paid {
+            guard (0...ServerBounds.billMaxMinor).contains(paid.minor), BillDraft.validCurrency(paid.currency) == paid.currency,
+                  BillDraft.validDate(paid.fxDate) == paid.fxDate, paid.fxDate >= "1999-01-04" else { throw BillStoreError.paymentRefused }
+        }
+    }
 }
 
 // MARK: - Personal bills
@@ -430,6 +578,136 @@ final class LocalBillStore: BillStore {
         let descriptor = FetchDescriptor<BillSettlement>(predicate: #Predicate<BillSettlement> { $0.id == id })
         for record in (try? context.fetch(descriptor)) ?? [] { context.delete(record) }
         try save()
+    }
+
+    // MARK: M8: settle up and quick expenses (docs/plans/designs/M8-balances.md §2.6, §6)
+
+    /// Records a plan on a personal scope (`listID` nil: unlisted personal bills): one settlement per row,
+    /// written together, a group's sharing its id and a converted one's paid fields. Always confirmed:
+    /// nobody else is asked. Parties are "You" and guests; nothing is written unless every row is valid.
+    @discardableResult
+    func record(_ plan: SettlementPlan, listID: UUID?) throws -> [UUID] {
+        try BillRules.requireRecordable(plan)
+        let group = plan.rows.count > 1 || plan.paid != nil ? plan.groupID ?? UUID() : nil
+        let time = now()
+        var records: [BillSettlement] = []
+        for row in plan.rows {
+            let record = BillSettlement()
+            func set(_ party: BillSettlementSnapshot.Party, isMe: inout Bool, name: inout String?) throws {
+                switch party {
+                case .me: isMe = true
+                case .guest(let guest):
+                    guard let bounded = BillRules.guestName(guest) else { throw BillStoreError.paymentRefused }
+                    name = bounded
+                case .former: throw BillStoreError.paymentRefused
+                case .member: throw BillStoreError.forbidden
+                }
+            }
+            try set(row.from, isMe: &record.fromIsMe, name: &record.fromName)
+            try set(row.to, isMe: &record.toIsMe, name: &record.toName)
+            guard record.fromIsMe != record.toIsMe || record.fromName != record.toName else { throw BillStoreError.paymentRefused }
+            record.amountMinor = Int(row.amountMinor)
+            record.currency = row.currency
+            record.listID = listID
+            record.settledAt = time
+            record.createdAt = time
+            record.groupID = group
+            if let paid = plan.paid {
+                record.paidAmountMinor = Int(paid.minor)
+                record.paidCurrency = paid.currency
+                record.fxDate = paid.fxDate
+            }
+            records.append(record)
+        }
+        for record in records { context.insert(record) }
+        try save()
+        return records.map(\.id)
+    }
+
+    /// The device's user records and takes back every personal payment.
+    func canRemove(_ settlements: [BillSettlementSnapshot]) -> Bool { !settlements.isEmpty }
+    func canRestore(_ settlements: [BillSettlementSnapshot]) -> Bool { !settlements.isEmpty }
+
+    /// Deletes the payment: these rows and the rest of their groups (CloudKit deletes them on the user's
+    /// other devices).
+    func remove(settlements: [BillSettlementSnapshot]) throws {
+        let ids = Set(settlements.map(\.id)), groups = Set(settlements.compactMap(\.groupID))
+        let all = (try? context.fetch(FetchDescriptor<BillSettlement>())) ?? []
+        for record in all where ids.contains(record.id) || record.groupID.map(groups.contains) == true { context.delete(record) }
+        try save()
+    }
+
+    /// Writes back the rows of a payment that was removed (the toast's Undo), under their own ids.
+    func restore(settlements: [BillSettlementSnapshot]) throws {
+        let held = Set(((try? context.fetch(FetchDescriptor<BillSettlement>())) ?? []).map(\.id))
+        for settlement in settlements where !held.contains(settlement.id) {
+            let record = BillSettlement()
+            record.id = settlement.id
+            record.listID = settlement.listID
+            record.billID = settlement.billID
+            func set(_ party: BillSettlementSnapshot.Party, isMe: inout Bool, name: inout String?) {
+                switch party {
+                case .me: isMe = true
+                case .guest(let guest): name = guest
+                case .member, .former: break
+                }
+            }
+            set(settlement.from, isMe: &record.fromIsMe, name: &record.fromName)
+            set(settlement.to, isMe: &record.toIsMe, name: &record.toName)
+            record.amountMinor = Int(settlement.amountMinor)
+            record.currency = settlement.currency
+            record.settledAt = settlement.settledAt
+            record.createdAt = settlement.createdAt ?? now()
+            record.groupID = settlement.groupID
+            record.paidAmountMinor = settlement.paidMinor.map { Int($0) }
+            record.paidCurrency = settlement.paidCurrency
+            record.fxDate = settlement.fxDate
+            context.insert(record)
+        }
+        try save()
+    }
+
+    /// How a personal bill keeps a person: "You", or a guest by their bounded name (never a member).
+    private static func place(_ person: BillPerson) -> BillRules.Place? {
+        switch person {
+        case .me: return BillRules.Place(key: .me, kind: .me, name: nil)
+        case .guest(let typed):
+            guard let name = BillRules.guestName(typed) else { return nil }
+            return BillRules.Place(key: .guest(name: name), kind: .guest, name: name)
+        case .member: return nil
+        }
+    }
+
+    /// One write of the whole bill, closed: nobody picks, nothing announces. "You" is on every personal bill.
+    @discardableResult
+    func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot {
+        var base = BillSnapshot(id: UUID())
+        base.listID = listID
+        base.createdAt = now()
+        var bill = try BillRules.expense(expense, over: base, always: [BillRules.Place(key: .me, kind: .me, name: nil)],
+                                         place: Self.place)
+        bill.status = .closed
+        bill.closedAt = now()
+        try BillRules.requireWithinBounds(bill)
+        let record = Bill()
+        record.id = bill.id
+        record.createdAt = bill.createdAt ?? now()
+        context.insert(record)
+        record.apply(bill, in: context, now: now())
+        try save()
+        return record.snapshot()
+    }
+
+    func updateExpense(_ expense: QuickExpense, bill id: UUID) throws {
+        try edit(id) { bill in
+            guard bill.source == .expense else { throw BillStoreError.forbidden }
+            var updated = try BillRules.expense(expense, over: bill, always: [BillRules.Place(key: .me, kind: .me, name: nil)],
+                                                place: Self.place)
+            updated.status = .closed
+            updated.closedAt = bill.closedAt ?? now()
+            try BillRules.requireWithinBounds(updated)
+            bill = updated
+        }
     }
 
     // MARK: Internals

@@ -39,19 +39,42 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key). A bill
-    /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded.
+    /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded; a
+    /// payment's alert (M8 §9.10) names its payment, whose Balances screen and prompt open.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        guard let listID = info["listID"] as? String else { return }
-        let billID = (info["billID"] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
-        await MainActor.run {
-            if let billID { UserDefaults.standard.set(billID, forKey: "clearlist.openBillID") }
-            UserDefaults.standard.set(listID, forKey: "clearlist.openListID")
-        }
+        guard let route = AlertRoute(userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { route.store(in: .standard) }
     }
 }
 #endif
+
+/// What a tapped alert asks to open: its list, and its bill (M7 §4.3) or its payment (M8 §9.10, APNs
+/// `settlementID`), stored lowercase before the list, so the list's screen finds them once it opens.
+nonisolated struct AlertRoute: Equatable, Sendable {
+    static let openListKey = "clearlist.openListID"
+    static let openBillKey = "clearlist.openBillID"
+    static let openSettlementKey = "clearlist.openSettlementID"
+
+    var listID: String
+    var billID: String?
+    var settlementID: String?
+
+    /// Nil without a list.
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let listID = userInfo["listID"] as? String else { return nil }
+        func id(_ key: String) -> String? { (userInfo[key] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased() }
+        self.listID = listID
+        billID = id("billID")
+        settlementID = id("settlementID")
+    }
+
+    func store(in defaults: UserDefaults) {
+        if let billID { defaults.set(billID, forKey: Self.openBillKey) }
+        if let settlementID { defaults.set(settlementID, forKey: Self.openSettlementKey) }
+        defaults.set(listID, forKey: Self.openListKey)
+    }
+}
 
 /// Which store this launch opened; Settings and the app shell explain a fallback.
 enum StoreHealth {

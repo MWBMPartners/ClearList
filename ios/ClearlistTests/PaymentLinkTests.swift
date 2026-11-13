@@ -145,3 +145,118 @@ import Testing
         #expect(PaymentLinks.amountText(123_456, code: "EUR").allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") })
     }
 }
+
+// MARK: - The service (T6): `PaymentLinksService` (§5.1, §5.2, API_CONTRACT §1.8)
+
+private let samLinks = "00000000-0000-4000-8000-00000000005a"
+private let alexLinks = "00000000-0000-4000-8000-0000000000a1"
+private func linksID(_ id: UUID) -> String { id.uuidString.lowercased() }
+private func linksStub(_ status: Int, _ json: Any) -> (Data, URLResponse) {
+    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
+     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+}
+
+extension PaymentLinkTests {
+    @Test func coMembersLinksAreCachedPerListAndForgottenOnSignOut() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasBalances = true
+        await device.start()
+        let clock = device.clock
+        let links = PaymentLinksService(supabase: device.manager, balancesAvailable: { device.bills.balancesAvailable }, now: { clock.now })
+        let list = UUID(), other = UUID()
+        device.server.paymentLinkRows = [
+            ["user_id": samLinks.uppercased(), "monzo": "sam-smith", "paypal": NSNull(), "revolut": "sam123"],
+            ["user_id": alexLinks, "monzo": "Not a handle!", "paypal": NSNull(), "revolut": NSNull()],   // never a link from a bad handle
+            ["user_id": device.me, "monzo": NSNull(), "paypal": "me1", "revolut": NSNull()],
+        ]
+        let calls = { device.server.log.filter { $0.path == "/rest/v1/rpc/clearlist_payment_links" } }
+        let read = await links.links(listID: list)
+        #expect(read?[samLinks] == PaymentHandles(monzo: "sam-smith", revolut: "sam123") && read?[alexLinks] == nil)
+        #expect(read?[device.me]?.paypal == "me1" && read?[samLinks]?.providers == [.monzo, .revolut])
+        #expect(calls().count == 1 && (calls()[0].body as? NSDictionary) == ["p_list": linksID(list)] && calls()[0].method == "POST")
+        // In memory, per list, for 10 minutes.
+        _ = await links.links(listID: list)
+        #expect(calls().count == 1)
+        _ = await links.links(listID: other)
+        #expect(calls().count == 2)
+        clock.now = clock.now.addingTimeInterval(599)
+        _ = await links.links(listID: list)
+        #expect(calls().count == 2)
+        clock.now = clock.now.addingTimeInterval(1)
+        _ = await links.links(listID: list)
+        _ = await links.links(listID: other)
+        #expect(calls().count == 4, "Both read again once ten minutes have passed")
+        // Forgotten for a list the user is no longer on, and on sign-out or an account switch.
+        links.forget(listIDs: [list])
+        #expect(links.cachedLinks(listID: list) == nil && links.cachedLinks(listID: other) != nil)
+        links.resetForAccountTransition()
+        #expect(links.cachedLinks(listID: other) == nil)
+        // Off the list (403 42501): none for that list.
+        device.server.role = "revoked"
+        let refused = await links.links(listID: list)
+        #expect(refused == nil && links.cachedLinks(listID: list)?.isEmpty == true)
+        // The network: none, and asked again next time.
+        device.server.role = "owner"
+        device.server.offline = true
+        let offline = await links.links(listID: other)
+        #expect(offline == nil && links.cachedLinks(listID: other) == nil)
+        device.server.offline = false
+        // A server without the RPC (404 PGRST202): none for the session.
+        device.server.missingRPCs = ["clearlist_payment_links"]
+        let missing = await links.links(listID: other)
+        #expect(missing == nil && links.isAvailable == false)
+        device.server.missingRPCs = []
+        let count = calls().count
+        _ = await links.links(listID: UUID())
+        #expect(calls().count == count, "Not asked again this session")
+    }
+
+    @Test func ownLinksPatchOnlyTheSignedInRow() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasBalances = true
+        await device.start()
+        let links = PaymentLinksService(supabase: device.manager, balancesAvailable: { true })
+        device.server.clearLog()
+        await links.loadMine()
+        #expect(links.mineState == .loaded && links.mine.isEmpty)
+        let get = try #require(device.server.log.first { $0.path == "/rest/v1/clearlist_profiles" })
+        #expect(get.method == "GET" && get.query == "id=eq.\(device.me)&select=pay_monzo,pay_paypal,pay_revolut")
+        // A pasted link is reduced to the handle; one provider per request, the signed-in row only.
+        device.server.clearLog()
+        #expect(await links.set(.monzo, handle: " https://monzo.me/Sam-Smith/23.40 ") == .saved)
+        let patch = try #require(device.server.writes.first)
+        #expect(patch.method == "PATCH" && patch.path == "/rest/v1/clearlist_profiles" && patch.query == "id=eq.\(device.me)")
+        #expect(patch.prefer == "return=representation" && (patch.body as? NSDictionary) == ["pay_monzo": "sam-smith"])
+        #expect(links.mine.monzo == "sam-smith" && device.server.profile["pay_monzo"] as? String == "sam-smith")
+        // Not a handle: nothing is sent.
+        device.server.clearLog()
+        #expect(await links.set(.paypal, handle: "not a handle!") == .invalid && device.server.writes.isEmpty)
+        #expect(await links.set(.revolut, handle: "https://example.com/sam123") == .invalid && device.server.writes.isEmpty)
+        // Cleared: an explicit null.
+        #expect(await links.set(.monzo, handle: "   ") == .saved)
+        #expect((device.server.writes.first?.body as? [String: Any])?["pay_monzo"] is NSNull && links.mine.monzo == nil)
+        // A CHECK refusing it, or no row matched: "Couldn't save your payment link. Try again."
+        device.server.intercept = { request in
+            guard request.httpMethod == "PATCH" else { return nil }
+            return linksStub(400, ["code": "23514", "message": "violates check constraint \"clearlist_profiles_pay_paypal_format\""])
+        }
+        #expect(await links.set(.paypal, handle: "sam1") == .failed)
+        device.server.intercept = { request in request.httpMethod == "PATCH" ? linksStub(200, [[String: Any]]()) : nil }
+        #expect(await links.set(.paypal, handle: "sam1") == .failed)
+        device.server.intercept = nil
+        // The server's own-row policy: another user's row is never changed (nothing matches).
+        let reply = try await device.manager.billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(samLinks)", method: "PATCH",
+                                                         body: ["pay_monzo": "sam-smith"], prefer: "return=representation")
+        #expect(BillWire.rows(reply.data).isEmpty)
+        // A server without the M8 migration: "Payment links aren't available yet."
+        let old = BillDevice()
+        defer { old.remove() }
+        await old.start()
+        let oldLinks = PaymentLinksService(supabase: old.manager, balancesAvailable: { false })
+        await oldLinks.loadMine()
+        #expect(oldLinks.mineState == .unavailable)
+        #expect(await oldLinks.set(.monzo, handle: "sam-smith") == .unavailable)
+    }
+}

@@ -59,9 +59,13 @@ nonisolated enum RecurrenceDates {
         return today >= nextDue
     }
 
-    /// The device's own calendar date, "yyyy-MM-dd".
+    /// The device's own date, "yyyy-MM-dd": the day in `local`'s time zone, always counted in the Gregorian
+    /// calendar (ISO, as Android's `LocalDate`). A phone set to the Buddhist or Japanese calendar keeps its own
+    /// zone, never its years (2569 or Reiwa 8 would make every template look years overdue, or never due).
     static func today(_ now: Date = Date(), calendar local: Calendar = .current) -> String {
-        let parts = local.dateComponents([.year, .month, .day], from: now)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = local.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 
@@ -192,4 +196,105 @@ nonisolated struct RecurrenceSnapshot: Hashable, Sendable, Identifiable {
 
     /// Whether its next bill is due on the device's date `today` (never while paused).
     func isDue(today: String) -> Bool { !paused && RecurrenceDates.isDue(nextDue: nextDue, today: today) }
+}
+
+/// A recurring template as the editor makes it (§9.7): what `SharedBills.createRecurrence` and
+/// `updateRecurrence` send. People are members or guests; "You" is the device's member.
+struct RecurrenceDraft: Hashable, Sendable {
+    nonisolated enum Problem: Hashable, Sendable {
+        /// The name is empty once bounded (1–200).
+        case name
+        /// The amount isn't 1…1,000,000,000, or the currency isn't a code.
+        case amount
+        /// Not weekly, every 2 weeks or monthly.
+        case repeats
+        /// The first bill isn't a real date from 62 days ago to 366 days ahead ("Choose a first date within a year").
+        case date
+        /// Nobody shares it, or more than 50 people would be on its bills.
+        case people
+        /// Nobody pays it (allowed only while paused).
+        case payer
+        /// A weight isn't 1–1000, or there isn't one per person.
+        case shares
+    }
+
+    /// The first bill's earliest and latest day, from the device's date (the server allows −62…+366 in UTC).
+    static let earliestDays = -62
+    static let latestDays = 366
+
+    var name: String
+    var amountMinor: Int64
+    var currency: String
+    /// `RecurringInterval`'s raw value.
+    var repeats: String
+    /// The first bill's date, "yyyy-MM-dd".
+    var anchorDate: String
+    var payer: BillPerson?
+    /// Who shares it, in order.
+    var people: [BillPerson]
+    /// One weight per person (1–1000; the editor offers 1–99), or nil to share equally.
+    var weights: [Int64]?
+    var paused = false
+
+    init(name: String, amountMinor: Int64, currency: String, repeats: String, anchorDate: String, payer: BillPerson?,
+         people: [BillPerson], weights: [Int64]? = nil, paused: Bool = false) {
+        self.name = name
+        self.amountMinor = amountMinor
+        self.currency = currency
+        self.repeats = repeats
+        self.anchorDate = anchorDate
+        self.payer = payer
+        self.people = people
+        self.weights = weights
+        self.paused = paused
+    }
+
+    /// The template as the editor opens it (members by id, guests by name).
+    init(_ template: RecurrenceSnapshot) {
+        self.init(name: template.name, amountMinor: template.amountMinor, currency: template.currency, repeats: template.repeats,
+                  anchorDate: template.anchorDate,
+                  payer: template.payer.map { payer -> BillPerson in
+                      switch payer {
+                      case .member(let user): return .member(userID: user)
+                      case .guest(let name): return .guest(name: name)
+                      }
+                  },
+                  people: template.shares.map { share in share.userID.map { BillPerson.member(userID: $0) } ?? .guest(name: share.name ?? "") },
+                  weights: template.shares.map(\.weight), paused: template.paused)
+    }
+
+    /// Each person's parts of one unit, in `people`'s order (`QuickSplit.parts`).
+    func parts() -> [Int64] { QuickSplit.parts(weights: weights ?? people.map { _ in 1 }) }
+
+    /// What stops it being saved on the device's date `today` ("yyyy-MM-dd"), in the order of the cases.
+    func validate(today: String) -> [Problem] {
+        var problems: [Problem] = []
+        if ServerBounds.billText(name, limit: ServerBounds.billMerchantLength) == nil { problems.append(.name) }
+        if !(1...BillMath.maxMinor).contains(amountMinor) || BillDraft.validCurrency(currency) != currency { problems.append(.amount) }
+        if !RecurrenceDates.repeatsValues.contains(repeats) { problems.append(.repeats) }
+        let earliest = Self.shift(today, days: Self.earliestDays)
+        let latest = Self.shift(today, days: Self.latestDays)
+        if BillDraft.validDate(anchorDate) == nil || earliest.map({ anchorDate < $0 }) ?? true || latest.map({ anchorDate > $0 }) ?? true {
+            problems.append(.date)
+        }
+        let outside = payer.map { payer in !people.contains(payer) } ?? false
+        if people.isEmpty || people.count + (outside ? 1 : 0) > ServerBounds.billMaxPeople { problems.append(.people) }
+        if payer == nil && !paused { problems.append(.payer) }
+        if let weights, weights.count != people.count || weights.contains(where: { !(1...ServerBounds.recurrenceMaxWeight).contains($0) }) {
+            problems.append(.shares)
+        }
+        return problems
+    }
+
+    /// `day` moved by `days` ("yyyy-MM-dd", UTC days).
+    private static func shift(_ day: String, days: Int) -> String? {
+        guard BillDraft.validDate(day) != nil else { return nil }
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        let calendar = RecurrenceDates.calendar
+        guard let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+              let moved = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
+        let out = calendar.dateComponents([.year, .month, .day], from: moved)
+        guard let year = out.year, let month = out.month, let dayOfMonth = out.day else { return nil }
+        return String(format: "%04d-%02d-%02d", year, month, dayOfMonth)
+    }
 }

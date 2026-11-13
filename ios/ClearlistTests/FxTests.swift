@@ -136,3 +136,137 @@ import Testing
         #expect(huge.total == nil && huge.converted.count == 2)
     }
 }
+
+// MARK: - The service (T6): `FxRates` over the `fx` function (§4.4, API_CONTRACT §3.17)
+
+private func fxJSON(_ object: Any) -> Data { (try? JSONSerialization.data(withJSONObject: object)) ?? Data() }
+private func fxReply(date: String = "2026-11-12", stale: Bool = false, expiresIn: Int = 3600) -> [String: Any] {
+    ["source": "ECB", "base": "EUR", "date": date, "rates": ["GBP": "0.83595", "USD": "1.1", "JPY": "177.13", "EUR": "1"],
+     "fetchedAt": "2026-11-12T16:03:00Z", "stale": stale, "expiresIn": expiresIn]
+}
+
+extension FxTests {
+    @Test func fxRepliesDecode() throws {
+        let now = Date(timeIntervalSince1970: 1_794_480_000)
+        let seconds = Int(now.timeIntervalSince1970)
+        guard case let .rates(fresh) = FxReplies.outcome(status: 200, data: fxJSON(fxReply(expiresIn: 86_123)), now: now) else {
+            Issue.record("A 200 has rates")
+            return
+        }
+        #expect(fresh.date == "2026-11-12" && fresh.rates["GBP"] == "0.83595" && !fresh.stale && fresh.expiresAt == seconds + 86_123)
+        #expect(fresh.fetchedAt == Int(try #require(SupabaseTimestamp.parse("2026-11-12T16:03:00Z")).timeIntervalSince1970))
+        #expect(fresh.table?.micros["GBP"] == 835_950 && fresh.table?.micros["EUR"] == 1_000_000)
+        func expiry(_ reply: [String: Any]) -> Int? {
+            guard case let .rates(entry) = FxReplies.outcome(status: 200, data: fxJSON(reply), now: now) else { return nil }
+            return entry.expiresAt - seconds
+        }
+        // Fresh rates keep 300 s…1 day; stale ones (the upstream down: the last good rates, still dated) 60…900 s.
+        #expect(expiry(fxReply(expiresIn: 10)) == 300 && expiry(fxReply(expiresIn: 1_000_000)) == 86_400)
+        #expect(expiry(fxReply(stale: true, expiresIn: 5_000)) == 900 && expiry(fxReply(stale: true, expiresIn: 10)) == 60)
+        if case let .rates(stale) = FxReplies.outcome(status: 200, data: fxJSON(fxReply(stale: true)), now: now) { #expect(stale.stale) }
+        // 429: its retryAfter, 60 s…1 day; 503: 60 s…6 h (6 h without one).
+        func gate(_ status: Int, _ retryAfter: Int?) -> FxOutcome {
+            var body: [String: Any] = ["error": "Too soon", "code": status == 429 ? "rate_limited" : "fx_unavailable"]
+            body["retryAfter"] = retryAfter
+            return FxReplies.outcome(status: status, data: fxJSON(body), now: now)
+        }
+        #expect(gate(429, 120) == .retryAfter(120) && gate(429, 5) == .retryAfter(60) && gate(429, 10_000_000) == .retryAfter(86_400))
+        #expect(gate(429, nil) == .retryAfter(60))
+        #expect(gate(503, 300) == .unavailable(300) && gate(503, 10) == .unavailable(60) && gate(503, nil) == .unavailable(21_600))
+        // Anything else is a failure (5 minutes): another status, no rates, a bad date, no usable rate.
+        #expect(FxReplies.outcome(status: 500, data: fxJSON(["error": "x"]), now: now) == .failed)
+        #expect(FxReplies.outcome(status: 401, data: fxJSON(["error": "Unauthorized"]), now: now) == .failed)
+        var broken = fxReply()
+        broken["rates"] = nil
+        #expect(FxReplies.outcome(status: 200, data: fxJSON(broken), now: now) == .failed)
+        broken = fxReply(date: "2026-13-01")
+        #expect(FxReplies.outcome(status: 200, data: fxJSON(broken), now: now) == .failed)
+        broken = fxReply()
+        broken["rates"] = ["GBP": "-1", "EUR": "1"]
+        #expect(FxReplies.outcome(status: 200, data: fxJSON(broken), now: now) == .failed)
+        #expect(FxReplies.outcome(status: 200, data: Data("not json".utf8), now: now) == .failed)
+        #expect(FxReplies.failureBackoff == 300)
+    }
+
+    @Test func ratesCacheRoundTripsAndExpires() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        let clock = device.clock
+        let url = device.directory.appendingPathComponent("fx-rates.json")
+        let calls = { device.server.log.filter { $0.path == "/functions/v1/fx" } }
+        device.server.scripted["/functions/v1/fx"] = [(200, fxReply(expiresIn: 3600))]
+        let rates = FxRates(supabase: device.manager, cacheURL: url, now: { clock.now })
+        #expect(rates.table == nil && rates.needsRefresh)
+        await rates.refreshIfNeeded()
+        #expect(rates.table?.micros["GBP"] == 835_950 && !rates.isStale && !rates.needsRefresh)
+        let call = try #require(calls().first)
+        #expect(calls().count == 1 && call.method == "POST" && (call.body as? NSDictionary) == [:] && call.timeout == 15, "POST {}")
+        // On disk: {"v":1,"date","rates","fetchedAt","expiresAt","stale"}, the reply's own strings.
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        #expect(Set(object.keys) == ["v", "date", "rates", "fetchedAt", "expiresAt", "stale"] && object["v"] as? Int == 1)
+        #expect((object["rates"] as? [String: String])?["GBP"] == "0.83595" && object["date"] as? String == "2026-11-12")
+        #expect(object["expiresAt"] as? Int == Int(clock.now.timeIntervalSince1970) + 3600 && object["stale"] as? Bool == false)
+        // A new launch reads it, and keeps it until it expires.
+        let relaunched = FxRates(supabase: device.manager, cacheURL: url, now: { clock.now })
+        #expect(relaunched.table == rates.table && !relaunched.needsRefresh)
+        await relaunched.refreshIfNeeded()
+        #expect(calls().count == 1, "Not asked again before it expires")
+        clock.now = clock.now.addingTimeInterval(3600)
+        #expect(relaunched.needsRefresh)
+        device.server.scripted["/functions/v1/fx"] = [(200, fxReply(date: "2026-11-11", stale: true, expiresIn: 600))]
+        await relaunched.refreshIfNeeded()
+        #expect(calls().count == 2 && relaunched.isStale && relaunched.table?.date == "2026-11-11", "Old rates keep their old date")
+        // An account switch keeps the public rates.
+        relaunched.resetForAccountTransition()
+        #expect(relaunched.table?.date == "2026-11-11")
+        // A file this build can't read is no cache.
+        try Data(#"{"v":2,"date":"2026-11-12","rates":{"GBP":"0.8"},"fetchedAt":1,"expiresAt":2}"#.utf8).write(to: url)
+        #expect(FxRates(supabase: device.manager, cacheURL: url, now: { clock.now }).table == nil)
+    }
+
+    @Test func refreshWaitsOutRetryAfter() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        let clock = device.clock
+        let url = device.directory.appendingPathComponent("fx-rates.json")
+        let calls = { device.server.log.filter { $0.path == "/functions/v1/fx" }.count }
+        let rates = FxRates(supabase: device.manager, cacheURL: url, now: { clock.now })
+        // 503 (no rates, upstream down): not again for its retryAfter.
+        device.server.scripted["/functions/v1/fx"] = [(503, ["error": "Rates aren't available", "code": "fx_unavailable", "retryAfter": 120]),
+                                                      (429, ["error": "Too soon", "code": "rate_limited", "retryAfter": 600])]
+        await rates.refreshIfNeeded()
+        #expect(calls() == 1 && rates.table == nil && rates.notBefore == clock.now.addingTimeInterval(120))
+        clock.now = clock.now.addingTimeInterval(119)
+        await rates.refreshIfNeeded()
+        #expect(calls() == 1 && !rates.needsRefresh)
+        clock.now = clock.now.addingTimeInterval(1)
+        await rates.refreshIfNeeded()
+        // 429 (the account's limit): its retryAfter.
+        #expect(calls() == 2 && rates.notBefore == clock.now.addingTimeInterval(600))
+        clock.now = clock.now.addingTimeInterval(600)
+        // Anything else: 5 minutes. The network too.
+        device.server.offline = true
+        await rates.refreshIfNeeded()
+        #expect(calls() == 3 && rates.notBefore == clock.now.addingTimeInterval(300))
+        device.server.offline = false
+        clock.now = clock.now.addingTimeInterval(300)
+        device.server.scripted["/functions/v1/fx"] = [(500, ["error": "Server error"])]
+        await rates.refreshIfNeeded()
+        #expect(calls() == 4 && rates.notBefore == clock.now.addingTimeInterval(300))
+        // An account switch: the back-off was that account's.
+        rates.resetForAccountTransition()
+        #expect(rates.notBefore == nil && rates.needsRefresh)
+        // One request at a time: callers share it.
+        let server = device.server
+        server.scripted["/functions/v1/fx"] = [(200, fxReply())]
+        server.intercept = { request in
+            guard request.url?.path == "/functions/v1/fx" else { return nil }
+            try? await Task.sleep(for: .milliseconds(50))
+            return server.respond(request)
+        }
+        async let first: Void = rates.refreshIfNeeded()
+        async let second: Void = rates.refreshIfNeeded()
+        _ = await (first, second)
+        #expect(calls() == 5 && rates.table != nil && rates.notBefore == nil)
+    }
+}

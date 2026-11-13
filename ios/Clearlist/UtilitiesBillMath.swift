@@ -706,6 +706,28 @@ nonisolated struct BillSettlementSnapshot: Hashable, Sendable, Identifiable {
     /// Pending until its recipient confirms it (M8, the owner's settlement status); M7 rows have none
     /// and read as confirmed. Balances net only confirmed settlements.
     var status: BillSettlementStatus = .confirmed
+    /// Server-stamped (M8 §3.5): when and by whom it was confirmed (nil while pending, and on M7 rows).
+    var confirmedAt: Date? = nil
+    var confirmedBy: String? = nil
+    /// Set with its tombstone when the one who confirms it said "I haven't received it"; final.
+    var declinedAt: Date? = nil
+    /// list-notify's marks: its pending alert, and its answer's.
+    var notifiedAt: Date? = nil
+    var answerNotifiedAt: Date? = nil
+
+    /// The account that confirms it, as `clearlist_settlement_authority` decides: its recipient; for a
+    /// converted settle-up (paid fields set) the person who didn't record it, whichever way its rows go.
+    /// Nil when that side is a guest or a former member (nobody to ask: it counted at once).
+    var confirmerID: String? {
+        let fromID = Self.userID(from), toID = Self.userID(to)
+        return paidMinor == nil || fromID == createdBy?.lowercased() ? toID : fromID
+    }
+
+    /// A party's lowercase account id (members only).
+    static func userID(_ party: Party) -> String? {
+        if case let .member(userID) = party { return userID.lowercased() }
+        return nil
+    }
 }
 
 /// A settlement's status (`bill_settlements.status`): the payer said "I've sent it" and the recipient hasn't
