@@ -176,7 +176,7 @@ enum TripTree {
             if let zone = ownZone(of: list) { return zone }
             current = list.parentListID.flatMap { byID[$0] }
         }
-        return .current
+        return .autoupdatingCurrent
     }
 
     /// The zone of a node's own stored place, nil when it has none (its zone is then inherited). The stored

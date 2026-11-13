@@ -37,11 +37,23 @@ private final class TravelVectorsBundleToken {}
         for row in TravelVectors.rows("gaps") {
             let plans = (row["plans"] as! [[String: Any]]).map {
                 TravelPlan(id: $0["id"] as! String, point: ($0["place"] as! Bool) ? TravelPoint(lat: 1, lng: 2) : nil,
-                           start: $0["start"] as? Int, end: $0["end"] as? Int, crossedOut: $0["crossedOut"] as! Bool)
+                           start: $0["start"] as? Int, end: $0["end"] as? Int, crossedOut: $0["crossedOut"] as! Bool,
+                           endsElsewhere: $0["endsElsewhere"] as? Bool ?? false)
             }
             let expected = (row["expect"] as! [[String]]).map { TravelPair(from: $0[0], to: $0[1]) }
             #expect(TravelGaps.pairs(plans) == expected, "\(row["name"] as! String)")
         }
+    }
+
+    /// M9b §1.9: the "none" gap value, on the vector rows that carry `endsElsewhere`.
+    @Test func noneEndsTheGapAfterAPlan() {
+        let rows = TravelVectors.rows("gaps").filter { ($0["plans"] as! [[String: Any]]).contains { $0["endsElsewhere"] != nil } }
+        #expect(rows.count >= 3, "The vectors carry the none cases")
+        let a = TravelPlan(id: "a", point: TravelPoint(lat: 1, lng: 2), endsElsewhere: true)
+        let b = TravelPlan(id: "b", point: TravelPoint(lat: 3, lng: 4))
+        let c = TravelPlan(id: "c", point: TravelPoint(lat: 5, lng: 6))
+        #expect(TravelGaps.pairs([a, b, c]) == [TravelPair(from: "b", to: "c")])
+        #expect(TravelGaps.pairs([b, a, c]) == [TravelPair(from: "b", to: "a")], "The gap before it stays")
     }
 
     @Test func minutesRoundUpAndFreeTimeRoundsDown() {
@@ -426,6 +438,25 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
         #expect(TripPlanEdits.travelPlan(a).point == TravelPoint(lat: 51.5, lng: -0.1))
         #expect(TravelGaps.pairs([a, b].map(TripPlanEdits.travelPlan)).count == 1)
         b.crossedOutAt = Date()
+        #expect(TravelGaps.pairs([a, b].map(TripPlanEdits.travelPlan)).isEmpty)
+    }
+
+    /// M9b §1.9: "none" is stored on the earlier plan, syncs as a word, and is not a mode, so no request exists
+    /// for it (`TravelGapSlot` builds requests only from a mode and two points).
+    @Test func noneModeHasNoRequest() throws {
+        let a = ListItem(name: "Flight"), b = ListItem(name: "Hotel")
+        a.place = Place(name: "LHR", latitude: 51.47, longitude: -0.45)
+        b.place = Place(name: "Hotel", latitude: 51.5, longitude: -0.1)
+        a.travelModeToNext = TravelMode.noGap
+        #expect(TravelMode.noGap == "none")
+        #expect(TravelMode(rawValue: TravelMode.noGap) == nil, "It is not a mode")
+        #expect(TravelMode.effective(a.travelModeToNext, fallback: .drive) == .drive)
+        #expect(ServerBounds.travelMode(a.travelModeToNext) == "none", "The wire rule lets it through")
+        #expect(TripPlanEdits.travelPlan(a).endsElsewhere)
+        #expect(!TripPlanEdits.travelPlan(b).endsElsewhere)
+        a.travelModeToNext = TravelMode.walk.rawValue
+        #expect(!TripPlanEdits.travelPlan(a).endsElsewhere)
+        a.travelModeToNext = TravelMode.noGap
         #expect(TravelGaps.pairs([a, b].map(TripPlanEdits.travelPlan)).isEmpty)
     }
 }

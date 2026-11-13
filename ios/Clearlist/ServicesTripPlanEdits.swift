@@ -51,7 +51,8 @@ enum TripPlanEdits {
 
     static func travelPlan(_ item: ListItem) -> TravelPlan {
         TravelPlan(id: item.id.uuidString, point: item.travelPoint, start: item.startAt.map(TripTime.epoch),
-                   end: item.planEnd.map(TripTime.epoch), crossedOut: item.isCrossedOut)
+                   end: item.planEnd.map(TripTime.epoch), crossedOut: item.isCrossedOut,
+                   endsElsewhere: item.travelModeToNext == TravelMode.noGap)
     }
 
     static func timedPlan(_ item: ListItem) -> TimedPlan {
