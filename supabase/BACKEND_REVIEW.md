@@ -1607,7 +1607,8 @@ publication. Personal trips have no votes; nothing is stored for them.
 Holiday plan M9 items 9 and 10 (`docs/plans/designs/M9d-grocery-splits-optout-price.md`
 §1.6, §2.2, §4): `20261107200000_bill_extras` (grocery splits and "I didn't
 have any"), step A. No Edge function changes. (M9.11, a price check on links,
-was dropped by the owner on 13 November; its file and tests are gone.)
+was dropped by the owner on 13 November and reinstated on 14 November: see
+"14 November: link prices reinstated" below.)
 
 - **Threat model.** Grocery splits are M7 bills, so M7's model holds; what's
   new is a receipt id (a random device record id, no receipt content) and a
@@ -2125,3 +2126,54 @@ migration and no Edge function change; the request and reply are §3.15's.
   most as many calls as it sends. It shares the day's Maps budget with
   autocomplete, geocode and the gap rows' `eta` calls.
 - **Smoke check.** `supabase/ROLLOUT.md`, "Apple Maps and WeatherKit", step 14.
+
+## 14 November: link prices reinstated (local only, not deployed)
+
+Holiday plan M9.11 (`docs/plans/designs/M9e-link-price-check.md` §2-§3, §10):
+`20261107200100_item_link_price` (Check Price Now's starting price), step A,
+restored byte for byte from `ef3a6613` after the owner dropped it on 13
+November (`fd2fc70e`) and asked for it back on 14 November. No Edge function
+changes: `link-preview` still returns the price (the 13 November hide-price
+change was client-only), and its bound, 1-9,999,999,999 minor units with a
+`^[A-Z]{3}$` code, is the CHECK's.
+
+- **The name stays.** `20261107200100` still sorts after every migration on
+  every branch and worktree (the newest is `20261107200000_bill_extras`), and
+  nothing from `20261027120000` on is live (ROLLOUT's step A dry run lists them
+  all), so no applied history makes the number wrong.
+- **Threat model.** A viewer or stranger writing a price, and a half-written
+  price (an amount without its currency or key). The baseline is a public price
+  on an item the members already share; no new data category.
+- **No CHECK ties the baseline to `link` (design P2).** A CHECK would refuse an
+  older app clearing or changing a link (it doesn't know the baseline exists);
+  the baseline carries `link_price_key` (the link's SHA-256 prefix), and the
+  apps ignore one whose key isn't the item's link. The four columns are bounded
+  (amount 1-9,999,999,999 as link-preview's prices, currency `^[A-Z]{3}$`, a
+  finite time, a 16-digit lowercase hex key) and all or none
+  (`list_items_link_price_whole`). RLS is list_items' own: owners and editors
+  write, viewers read, strangers nothing. Older apps' full rows and PATCHes
+  leave the group as stored; so do the assignment release, account deletion's
+  handover and tombstones.
+- **Re-checked after M8 and M9a-M9d:** no function, view or trigger lists
+  `list_items` columns, so four nullable columns need nothing else (the test's
+  catalog diff before and after the file is exactly the four columns and five
+  CHECKs).
+- **Deferred: scheduled price tracking and price-drop alerts** are not built.
+  The design note (§9) sets out what a later build would be (a watches table, a
+  daily scheduled re-read through link-preview's fetch, opt-in alerts) and the
+  legal sign-off it needs first: retailers' terms on automated access, database
+  right and copyright for systematic extraction, UK GDPR for a watch list, store
+  rules on promotional pushes, consumer-law accuracy, and egress and blocking
+  risk. Check Price Now runs only on a tap, as one ordinary preview request
+  within the existing per-account limit.
+- **Tests and mutations.** `list-item-link-price.test.mjs` (3 tests), and
+  `full-schema.test.mjs`'s app-surface test PATCHes the group whole (its key now
+  the real key of its link). The full suite: 444 tests, all passing. 18 mutants
+  of the file, each run in a scratch copy of `supabase/` and restored byte for
+  byte (`filecmp`): 16 killed (both ends of the range and its removal, the
+  currency and key formats loosened or dropped, `isfinite` dropped, the whole
+  CHECK and each of its three clauses dropped, the amount as `integer`, the time
+  as `timestamp`, a CHECK tying the group to `link`). The two survivors are
+  equivalent: a column-level `REVOKE UPDATE (link_price_minor)` changes nothing
+  under the table-wide grant (Postgres ignores it), and `DEFAULT NULL` stores
+  no default.

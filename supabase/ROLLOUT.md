@@ -62,14 +62,14 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-seven files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-eight files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Eighteen step A files sort after the drop
+file, waits for the legacy-table export. Nineteen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
 `20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
-`20261107190000`, `20261107200000`), so production applies
+`20261107190000`, `20261107200000`, `20261107200100`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -100,7 +100,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last twelve (20261027120000 onwards):
+# lists only the last thirteen (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -128,6 +128,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107170000_balances
 #   20261107190000_plan_votes
 #   20261107200000_bill_extras
+#   20261107200100_item_link_price
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -487,6 +488,27 @@ didn't have any" until the probe finds the column:
 answers `200 []` with it and `400 42703` without. Their claims pull has no
 `parts` filter, which works with and without the file. No Edge function
 needs redeploying.
+`20261107200100` (holiday plan M9.11, dropped on 13 November and reinstated
+by the owner on 14 November) adds the link's starting price: four nullable
+`list_items` columns that travel as one group, `link_price_minor`
+(bigint 1-9,999,999,999, the preview's bound; a JSON number in replies),
+`link_price_currency` (`^[A-Z]{3}$`), `link_price_at` (a finite timestamptz)
+and `link_price_key` (`^[0-9a-f]{16}$`: the first 16 hex digits of the
+link's SHA-256), all four set or all null (`list_items_link_price_whole`).
+No trigger or CHECK ties them to `link`, so an older app can still change or
+clear a link; the baseline it leaves is stale, and the apps ignore it by its
+key. It changes no rows; RLS (owners and editors write, viewers read),
+grants, the realtime publication and every function are unchanged, and no
+function lists `list_items` columns. Push it **before any build of this
+release reaches anyone, TestFlight included**: the personal backup and the
+first share (sole-writer rows, API_CONTRACT §5.2) send all four on every
+item, `null` when unset, so on a server without them every backup and every
+share fails with `PGRST204`, and an item given a starting price fails to
+sync, with every later edit of it, until the file lands. Older apps never
+send the columns, and their full rows (merge-duplicates updates only the
+columns sent) and PATCHes keep a baseline. No Edge function changes: Check
+Price Now is one ordinary `link-preview` request inside its existing limit
+(60 an hour, 300 a day per account).
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -1231,6 +1253,15 @@ drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
      say they had none`; the stranger's answers 403 `Not a member of this list`.
      The viewer's plain claim `{"line_id","participant_id","parts":720720}`
      answers with `had_none` `false`.
+- Link prices (`20261107200100`), on the bills check's shared list, as its
+  editor and its viewer:
+  **a viewer can't write `link_price_minor`.** The editor's
+  `PATCH /rest/v1/list_items?id=eq.<item>` (`Prefer: return=representation`)
+  `{"link_price_minor":23900,"link_price_currency":"GBP","link_price_at":"2026-11-12T10:00:00Z","link_price_key":"427696a74965f92b"}`
+  answers 200 with `link_price_minor` as the JSON number `23900`; the viewer's
+  same PATCH answers `200 []` and changes nothing; the editor's PATCH of
+  `{"link_price_minor":1}` alone answers 400 `23514`
+  (`list_items_link_price_whole`).
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider
