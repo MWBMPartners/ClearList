@@ -166,9 +166,13 @@ class OptimiseSourcesTest {
         assertTrue(".appFont(size: 13)" in sheet && "appText(13f, colors.textSecondary)" in kotlin)
         // The buttons stack at accessibility sizes.
         assertTrue("typeSize.isAccessibilitySize" in sheet && "DayMapLayout.isAccessible(LocalDensity.current.fontScale)" in kotlin)
-        // The sheet opens at medium and goes to large.
-        assertTrue(".presentationDetents([.medium, .large])" in sheet)
-        assertTrue("listOf(SheetDetent.Medium, SheetDetent.Large)" in kotlin)
+        // The sheet opens at medium and goes to large, but only at large at accessibility sizes (iOS 015eced6: medium showed no rows there).
+        assertTrue(".presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])" in sheet)
+        assertFalse(".presentationDetents([.medium, .large])" in sheet)
+        assertTrue("if (accessible) listOf(SheetDetent.Large) else listOf(SheetDetent.Medium, SheetDetent.Large)" in kotlin)
+        assertTrue("if (accessible) SheetDetent.Large else LocalStopSheetDetent.current" in kotlin)
+        // The saving title and the buttons wrap rather than truncate (Android's BasicText wraps unless given maxLines; the sheet sets none).
+        assertTrue(sheet.split("fixedSize(horizontal: false, vertical: true)").size - 1 >= 2)
         // Fixed plans' names are secondary; rows number the waypoints.
         assertTrue(".foregroundStyle(fixed ? .secondary : .primary)" in sheet)
         assertTrue("if (fixed) colors.textSecondary else colors.text" in kotlin)

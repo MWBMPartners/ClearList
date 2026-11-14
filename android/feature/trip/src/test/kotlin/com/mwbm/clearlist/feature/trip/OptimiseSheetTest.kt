@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.trip
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import org.junit.Assert.assertEquals
@@ -353,6 +355,32 @@ class OptimiseSheetTest {
         compose.onNodeWithTag("optimise-close").assertIsDisplayed()
         // The rows grow with the text and still read as one element each.
         assertEquals(4, nodes("optimise-row-").size)
+    }
+
+    /**
+     * iOS 015eced6: at accessibility sizes the sheet offers only the large detent, so even where the screen would ask for a medium one it
+     * opens fully expanded and all four rows are reachable (the medium sheet showed none).
+     */
+    @Test
+    @Config(qualifiers = "en-rGB-w402dp-h874dp", fontScale = 2.0f)
+    fun `the sheet opens expanded at the largest font with all four rows`() {
+        assertEquals(listOf(SheetDetent.Large), optimiseDetents(accessible = true))
+        assertEquals(listOf(SheetDetent.Medium, SheetDetent.Large), optimiseDetents(accessible = false))
+        val harness = harness()
+        val london = harness.lists.first { it.name == TripSeed.LONDON_NAME }
+        val routes = listOf(TripRoute.Day(london.id, TripGallery.day(2)))
+        compose.setContent {
+            TripFrame {
+                CompositionLocalProvider(LocalStopSheetDetent provides SheetDetent.Medium) {
+                    TripScreen(harness.state, harness.actions, onBack = {}, initialRoutes = routes)
+                }
+            }
+        }
+        openResult()
+        assertEquals(4, nodes("optimise-row-").size)
+        nodes("optimise-row-").forEach { compose.onNodeWithTag(tag(it)!!).assertIsDisplayed() }
+        compose.onNodeWithTag("optimise-saving").assertIsDisplayed()
+        compose.onNodeWithTag("optimise-apply").assertIsDisplayed()
     }
 
     /** Right to left: Cancel is at the right edge, Use This Order first (rightmost), and the arrows at the row's start edge. */
