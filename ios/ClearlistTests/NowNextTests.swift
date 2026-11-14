@@ -182,6 +182,28 @@ private let british = Locale(identifier: "en_GB")
         #expect(LeaveNotices.fired([:], scheduled: notice, now: notice[0].fireAt - 1).isEmpty)
     }
 
+    @Test func imminentNoticesAreLeftOnlyForPlansStillToRemind() {
+        let p = plan(start: 10_000, travel: 600)
+        let armed = LeaveNotices.plan([p], now: 0, fired: [:])[0]   // fires at 8 800
+        func imminent(_ plans: [NowNextPlan], _ now: Int, lateBy: Int = 0) -> [String] {
+            LeaveNotices.imminent([armed], plans: plans, now: now, lateBy: lateBy).map(\.id)
+        }
+        // Inside its last 5 s (too late to plan again, so `plan` no longer wants it): left as it is.
+        #expect(imminent([p], armed.fireAt - 4) == [armed.id])
+        #expect(LeaveNotices.plan([p], now: armed.fireAt - 4, fired: [:]).isEmpty)
+        // Further ahead it is plan's to keep; once its moment has passed it has gone off, unless it may be late by up to lateBy.
+        #expect(imminent([p], armed.fireAt - 5).isEmpty)
+        #expect(imminent([p], armed.fireAt).isEmpty)
+        #expect(imminent([p], armed.fireAt + 299, lateBy: 300) == [armed.id])
+        #expect(imminent([p], armed.fireAt + 300, lateBy: 300).isEmpty)
+        // A longer journey keeps it; done, crossed out, moved, someone else's, without travel or another plan loses it.
+        #expect(imminent([plan(start: 10_000, travel: 660)], armed.fireAt - 3) == [armed.id])
+        let changed = [plan(start: 10_000, travel: 600, checked: true), plan(start: 10_000, travel: 600, crossedOut: true),
+                       plan(start: 13_600, travel: 600), plan(start: 10_000, travel: 600, reminds: false), plan(start: 10_000, travel: nil),
+                       plan("b", start: 10_000, travel: 600)]
+        for other in changed { #expect(imminent([other], armed.fireAt - 3).isEmpty, "\(other)") }
+    }
+
     @Test func aMovedPlanIsRemindedAgain() {
         let fired = ["a": 10_000]
         let moved = plan(start: 20_000, travel: 600)

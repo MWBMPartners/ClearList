@@ -20,12 +20,12 @@ final class OptimiseUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.uiTestTapWindow", "0.2",
                                "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedWeather", "forecast",
                                "-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestMapStub", "YES",
-                               "-clearlist.uiTestSeedTravel", "stub"]
+                               "-clearlist.uiTestSeedTravel", "stub"] + extra
         app.launch()
         return app
     }
@@ -42,7 +42,9 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
         let open = app.buttons["day-open-\(day(2))"]
-        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        // At accessibility text sizes the third day's row is below the fold of the stop's agenda: scroll to it.
+        if !open.waitForExistence(timeout: 10) { for _ in 0..<8 where !open.exists { app.swipeUp() } }
+        XCTAssertTrue(open.exists)
         open.tap()
         XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
     }
@@ -150,6 +152,55 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertTrue(app.buttons["day-optimise"].waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "trip-undo-message").exists)
         XCTAssertEqual(dayOrder(app), original)
+    }
+
+    /// At the largest accessibility text size the two buttons stack full width, stay on screen and keep their size, and
+    /// every row still reads as one element with its number, name and time.
+    @MainActor
+    func testOptimiseSheetAtTheLargestTextSize() {
+        let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        openOptimiseDay(in: app)
+        let button = app.buttons["day-optimise"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        XCTAssertTrue(element(app, "optimise-saving").waitForExistence(timeout: 15))
+        let apply = app.buttons["optimise-apply"], keep = app.buttons["optimise-cancel"]
+        XCTAssertTrue(apply.isHittable && keep.isHittable, "Both buttons are on screen without scrolling")
+        XCTAssertLessThan(apply.frame.maxY, keep.frame.minY + 1, "Stacked: Use This Order above Keep Current Order")
+        // The sheet floats inside the screen's edges; the buttons fill it inside their 20 pt margins.
+        let sheet = element(app, "optimise-sheet").frame
+        XCTAssertGreaterThan(apply.frame.width, sheet.width - 2 * 20 - 8, "Full width, inside the 20 pt margins (sheet \(sheet.width))")
+        XCTAssertEqual(apply.frame.width, keep.frame.width, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(apply.frame.height, 44)
+        let rows = sheetRows(app)
+        XCTAssertFalse(rows.isEmpty)
+        XCTAssertTrue(rows[0].label.hasPrefix("1, Hotel breakfast, "), rows[0].label)
+        capture("Optimise Day at the largest text size", app: app)
+        keep.tap()
+        XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+    }
+
+    /// Right to left the sheet mirrors: Use This Order sits on the right of Keep Current Order, nothing leaves the screen,
+    /// and the rows read the same.
+    @MainActor
+    func testOptimiseSheetRightToLeft() {
+        let app = launch(extra: ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
+        openOptimiseDay(in: app)
+        let button = app.buttons["day-optimise"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        XCTAssertTrue(element(app, "optimise-saving").waitForExistence(timeout: 15))
+        let apply = app.buttons["optimise-apply"], keep = app.buttons["optimise-cancel"]
+        XCTAssertTrue(apply.isHittable && keep.isHittable)
+        XCTAssertGreaterThan(apply.frame.minX, keep.frame.maxX - 1, "The first button is on the right")
+        let window = app.windows.firstMatch.frame
+        for row in sheetRows(app) {
+            XCTAssertTrue(window.contains(CGPoint(x: row.frame.midX, y: row.frame.midY)), row.label)
+            XCTAssertGreaterThanOrEqual(row.frame.minX, window.minX - 1, row.label)
+            XCTAssertLessThanOrEqual(row.frame.maxX, window.maxX + 1, row.label)
+        }
+        XCTAssertTrue(sheetRows(app).first?.label.hasPrefix("1, Hotel breakfast, ") ?? false)
+        capture("Optimise Day, right to left", app: app)
     }
 
     /// A day with fewer than two plans that can move has no button.

@@ -263,10 +263,17 @@ final class LeaveReminderScheduler {
             return
         }
         let wanted = LeaveNotices.plan(plans, now: now, fired: firedNow)
-        let keep = Set(wanted.map(\.id))
+        // One about to go off (still pending: iOS hasn't delivered it) is left alone: removing it now would lose it, and
+        // adding it again would repeat it.
+        let waiting = Set(pending)
+        let imminent = LeaveNotices.imminent(previous.filter { waiting.contains($0.id) }, plans: plans, now: now, lateBy: 60)
+        let keep = Set(wanted.map(\.id) + imminent.map(\.id))
         let stale = pending.filter { !keep.contains($0) }
         if !stale.isEmpty { center.remove(stale) }
         var ledger: [String: LeaveScheduledRecord] = [:]
+        for notice in imminent {
+            ledger[notice.id] = LeaveScheduledRecord(plan: notice.plan.id, fireAt: notice.fireAt, start: notice.plan.start)
+        }
         for notice in wanted {
             await center.add(request(for: notice, now: now))
             ledger[notice.id] = LeaveScheduledRecord(plan: notice.plan.id, fireAt: notice.fireAt, start: notice.plan.start)
@@ -307,7 +314,8 @@ struct SystemNowNextActivityCentre: NowNextActivityCentre {
             let a = activity.attributes
             return .init(activityID: activity.id,
                          target: .init(tripID: a.tripID, tripName: a.tripName, tripEmoji: a.tripEmoji,
-                                       accentColorHex: a.accentColorHex, state: activity.content.state))
+                                       accentColorHex: a.accentColorHex, state: activity.content.state),
+                         isLive: activity.activityState != .ended && activity.activityState != .dismissed)
         }
     }
 

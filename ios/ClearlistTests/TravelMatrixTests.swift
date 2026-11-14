@@ -160,6 +160,20 @@ private func request(_ from: OptimisePlan, _ to: OptimisePlan) -> TravelRequest 
         #expect(rig.fake.calls.count == 2)
     }
 
+    @Test func aQuotaWaitInsideTheDeadlineIsWaitedForNotSkipped() async {
+        let rig = Rig(perHour: 2)
+        let now = TripTime.epoch(rig.date)
+        // The hour is full, and its two calls age out 3 s and 4 s from now: inside the 15 s the run has.
+        rig.controls.quota.record(nowSeconds: now - 3_600 + 3)
+        rig.controls.quota.record(nowSeconds: now - 3_600 + 4)
+        var sentAt: [Int] = []
+        rig.fake.onCall = { [unowned rig] in sentAt.append(TripTime.epoch(rig.date)) }
+        let run = await rig.runner.run(plans: movable(4), zone: .gmt)
+        #expect(sentAt == [now + 3, now + 4], "Each call waits until the hour has room; the third's wait is past the deadline")
+        #expect(run.calls == 2 && run.usesEstimates)
+        #expect(rig.controls.quota.count(nowSeconds: now + 4) == 4, "Recorded when sent: the day holds the two before and the two of this run")
+    }
+
     @Test func theQuotaAllowsAHundredAnHourAndFiveHundredADay() {
         let quota = EtaCallQuota(directory: nil)
         let now = start
@@ -286,6 +300,17 @@ private func request(_ from: OptimisePlan, _ to: OptimisePlan) -> TravelRequest 
         #expect(EtaCallControls.perMinute == 15)
     }
 
+    @Test func theBudgetIsWaitedForWhenTheDeadlineAllowsIt() async {
+        let rig = Rig()
+        rig.controls.budget = TravelBudget(limit: 1)
+        _ = await rig.runner.run(plans: movable(2), zone: .gmt)
+        rig.advance(ms: 50_000) // the minute's call is 10 s from free
+        let before = rig.ms
+        let run = await rig.runner.run(plans: movable(3), zone: .gmt)
+        #expect(run.calls == 1, "One call after waiting for the budget; the next would wait a minute")
+        #expect(rig.ms - before == 10_000, "It slept the 10 s")
+    }
+
     @Test func fetchedTimesReachTheGapRows() async {
         let rig = Rig()
         rig.fake.script = [.etas([TravelETA(seconds: 421, meters: 500), nil])]
@@ -314,8 +339,15 @@ private func request(_ from: OptimisePlan, _ to: OptimisePlan) -> TravelRequest 
         #expect(parse(200, #"{"etas":[{"seconds":840,"meters":1100},null]}"#) == .etas([TravelETA(seconds: 840, meters: 1_100), nil]))
         #expect(parse(200, #"{"etas":[{"seconds":60},{"seconds":0,"meters":-4}]}"#) == .etas([TravelETA(seconds: 60, meters: nil),
                                                                                               TravelETA(seconds: 0, meters: nil)]))
-        #expect(parse(200, #"{"etas":[{"seconds":-1},{"seconds":1e9}]}"#) == .etas([nil, nil]), "Not a travel time: no route")
-        #expect(parse(200, #"{"etas":[{"seconds":true},{"meters":5}]}"#) == .etas([nil, nil]))
+        // An entry that is neither null nor a usable time fails the reply, as Android's `PlacesReply.etas` does (it is not
+        // "no route", which would be cached and hide that gap's time).
+        #expect(parse(200, #"{"etas":[{"seconds":-1},null]}"#) == .failed, "Not a travel time")
+        #expect(parse(200, #"{"etas":[null,{"seconds":1e9}]}"#) == .failed)
+        #expect(parse(200, #"{"etas":[{"seconds":true},null]}"#) == .failed)
+        #expect(parse(200, #"{"etas":[{"meters":5},null]}"#) == .failed)
+        #expect(parse(200, #"{"etas":["840",null]}"#) == .failed)
+        #expect(parse(200, #"{"etas":[{"seconds":999999999},{"seconds":12.9,"meters":true}]}"#)
+                == .etas([TravelETA(seconds: 999_999_999, meters: nil), TravelETA(seconds: 12, meters: nil)]))
         #expect(parse(200, #"{"etas":[null]}"#) == .failed, "One entry for two destinations")
         #expect(parse(200, #"{"etas":[null,null,null]}"#) == .failed)
         #expect(parse(200, #"{"results":[]}"#) == .failed)

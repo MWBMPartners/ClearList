@@ -125,12 +125,9 @@ enum UITestTripSeed {
             if parts.count == 2, let offset = Int(parts[1]), let stop = lists.first(where: { $0.name == String(parts[0]) }) {
                 let target = TripDayLink.Target(stopID: stop.id.uuidString.lowercased(), day: dayAt(offset))
                 UserDefaults.standard.set(TripDayLink.stored(target), forKey: LeaveReminders.openTripDayKey)
-                // A moment later, like a tap would: the account and the lists screen are ready by then.
-                let rootID = root.id.uuidString.lowercased()
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2))
-                    UserDefaults.standard.set(rootID, forKey: "clearlist.openListID")
-                }
+                // At once, as a widget or reminder tap that launches the app does: Home opens the request as soon as the
+                // trip is visible to the account (it tries again at every save), so no wait is guessed here.
+                UserDefaults.standard.set(root.id.uuidString.lowercased(), forKey: "clearlist.openListID")
             }
         }
     }

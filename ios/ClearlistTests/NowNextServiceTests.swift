@@ -406,6 +406,58 @@ private func leavePlan(_ id: String, start: Int, travel: Int? = 900, name: Strin
         #expect(center.added.map(\.id) == ["clearlist.leave.p1"])
     }
 
+    @Test func aFiredReminderIsNotRepeatedWhenAShorterJourneyMovesItLater() async {
+        // The dedupe on its own: the new moment is still ahead, so only the fired ledger keeps it from coming again.
+        let sut = scheduler()
+        await sut.refresh(plans: [leavePlan("p1", start: now + 7_200, travel: 900)], now: now)
+        let fireAt = now + 7_200 - 900 - 600
+        center.pending = [:]   // it went off
+        // Two minutes later the journey is 5 min: leave-by is 10 min later and its reminder time still ahead, but the
+        // start is the same.
+        await sut.refresh(plans: [leavePlan("p1", start: now + 7_200, travel: 300)], now: fireAt + 120)
+        #expect(sut.fired == ["p1": now + 7_200])
+        #expect(center.added.count == 1, "Reminded once for this start")
+        #expect(sut.scheduled.isEmpty && center.pending.isEmpty)
+    }
+
+    @Test func aReminderAboutToGoOffIsLeftToFire() async {
+        let sut = scheduler()
+        let plan = leavePlan("p1", start: now + 7_200)
+        await sut.refresh(plans: [plan], now: now)
+        let fireAt = now + 7_200 - 900 - 600
+        // A refresh 3 s before it goes off: too late to add it again (never late), and removing it would lose it.
+        await sut.refresh(plans: [plan], now: fireAt - 3)
+        #expect(center.removed.isEmpty, "It is left to fire")
+        #expect(center.added.count == 1, "…and not added again")
+        #expect(center.pending.keys.sorted() == ["clearlist.leave.p1"])
+        #expect(sut.scheduled["clearlist.leave.p1"] == LeaveScheduledRecord(plan: "p1", fireAt: fireAt, start: plan.start),
+                "It stays in the ledger…")
+        // It goes off; the next refresh records it, and a shorter journey (a later moment, the same start) doesn't repeat it.
+        center.pending = [:]
+        await sut.refresh(plans: [leavePlan("p1", start: now + 7_200, travel: 300)], now: fireAt + 60)
+        #expect(sut.fired == ["p1": plan.start], "…until it has fired")
+        #expect(center.added.count == 1)
+    }
+
+    @Test func inItsLastSecondsADonePlansReminderGoesAndALongerJourneyKeepsIt() async {
+        let sut = scheduler()
+        let plans = ["p1", "p2", "p3"].map { leavePlan($0, start: now + 7_200) }
+        await sut.refresh(plans: plans, now: now)
+        let fireAt = now + 7_200 - 900 - 600
+        var done = plans[0]
+        done.checked = true
+        var moved = plans[2]
+        moved.start += 3_600
+        // 3 s before they go off: p1 is done, p2's journey grows by a minute (its new moment has passed: it still goes off
+        // at the one armed), p3 moved an hour later (the same id, armed again for the new start).
+        await sut.refresh(plans: [done, leavePlan("p2", start: now + 7_200, travel: 960), moved], now: fireAt - 3)
+        #expect(center.removed == ["clearlist.leave.p1"])
+        #expect(center.pending.keys.sorted() == ["clearlist.leave.p2", "clearlist.leave.p3"])
+        #expect(sut.scheduled["clearlist.leave.p2"]?.fireAt == fireAt)
+        #expect(sut.scheduled["clearlist.leave.p3"]?.fireAt == moved.start - 900 - 600)
+        #expect(center.added.map(\.id) == ["clearlist.leave.p1", "clearlist.leave.p2", "clearlist.leave.p3", "clearlist.leave.p3"])
+    }
+
     @Test func theFiredLedgerForgetsPlansFromMoreThanADayAgo() async {
         let sut = scheduler()
         sut.fired = ["old": now - 86_400 - 1, "recent": now - 3_600]

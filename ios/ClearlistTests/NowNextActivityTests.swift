@@ -70,6 +70,21 @@ final class FakeActivityCentre: NowNextActivityCentre {
         #expect(centre.ended.isEmpty && centre.updated.isEmpty)
     }
 
+    @Test func anActivityTheSystemEndedIsClearedAndAFreshOneStarted() {
+        let centre = FakeActivityCentre()
+        // A day of plans outlasts ActivityKit's 8 hours: the system ended the activity, which lingers on the Lock Screen
+        // and can't be updated any more.
+        centre.activities = [.init(activityID: "old", target: activityTarget(), isLive: false)]
+        TripNowNextActivityService(centre: centre).sync(target: activityTarget(), now: now)
+        #expect(centre.ended == ["old"])
+        #expect(centre.started == [activityTarget()] && centre.updated.isEmpty)
+        // Without a target it is only cleared away.
+        let idle = FakeActivityCentre()
+        idle.activities = [.init(activityID: "old", target: activityTarget(), isLive: false)]
+        TripNowNextActivityService(centre: idle).sync(target: nil, now: now)
+        #expect(idle.ended == ["old"] && idle.started.isEmpty)
+    }
+
     @Test func syncingTwiceNeverStartsASecondActivity() {
         let centre = FakeActivityCentre()
         let service = TripNowNextActivityService(centre: centre)
@@ -168,6 +183,13 @@ final class FakeActivityCentre: NowNextActivityCentre {
         #expect(NowNextActivityPlanner.staleDate(bare, now: now) == bare.start)
         // Once leave-by has passed the activity goes stale at the start.
         #expect(NowNextActivityPlanner.staleDate(state, now: state.leaveBy!.addingTimeInterval(1)) == state.start)
+    }
+
+    @Test func fromTheSecondOfLeaveByTheActivityIsStaleAtTheStart() {
+        // At leave-by itself the big line already reads "Time to leave": a stale date of now would be in the past.
+        let state = activityState()
+        #expect(NowNextActivityPlanner.staleDate(state, now: state.leaveBy!) == state.start)
+        #expect(NowNextActivityPlanner.staleDate(state, now: state.leaveBy!.addingTimeInterval(-1)) == state.leaveBy)
     }
 
     @Test func moreRelevantInTheLastHour() {

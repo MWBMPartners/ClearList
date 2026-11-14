@@ -145,6 +145,23 @@ nonisolated enum LeaveNotices {
         return Array(sorted.prefix(maxPending))
     }
 
+    /// The previously scheduled notices that are about to go off (fireAt < now + minAhead) for a plan still to remind:
+    /// upcoming, reminded here, with a travel time and the same start. `plan` no longer wants them (never late), but
+    /// removing one in its last seconds would lose it and adding it again would repeat it, so they are left as they
+    /// are and kept in the ledger until `fired` records them. (A plan done, moved or gone still loses it; a new
+    /// travel time whose moment is still ahead replaces it under the same id.) `lateBy`: how long after its moment one
+    /// may still be on its way (Android's inexact alarms; iOS passes only the requests still pending). By (fireAt, plan id).
+    static func imminent(_ scheduled: [Notice], plans: [NowNextPlan], now: Int, lateBy: Int = 0) -> [Notice] {
+        let upcoming = Dictionary(NowNext.upcoming(plans, now: now).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return scheduled.compactMap { notice -> Notice? in
+            guard notice.fireAt < now + minAhead, notice.fireAt > now - lateBy, let p = upcoming[notice.plan.id], p.remindsHere,
+                  p.start == notice.plan.start,
+                  let leave = NowNext.leaveBy(p) else { return nil }
+            return Notice(id: notice.id, plan: p, fireAt: notice.fireAt, leaveBy: leave)
+        }
+        .sorted { ($0.fireAt, $0.plan.id) < ($1.fireAt, $1.plan.id) }
+    }
+
     /// The fired ledger after a refresh:
     /// - a previously scheduled notice whose fireAt ≤ now has fired, so record plan id → start;
     /// - drop records whose start < now − 86 400.
@@ -279,6 +296,9 @@ nonisolated enum NowNextActivityPlanner {
     struct Running: Equatable {
         var activityID: String
         var target: Target
+        /// False once the system has ended it (ActivityKit's 8-hour limit): it stays listed, on the Lock Screen, until
+        /// dismissed, but can't be updated any more.
+        var isLive = true
     }
 
     struct Plan: Equatable {
@@ -300,14 +320,18 @@ nonisolated enum NowNextActivityPlanner {
     /// - Same tripID and same name/emoji/colour: update when the state differs, else nothing.
     /// - Otherwise end it and start again.
     /// - Duplicates of the kept activity are ended.
-    static func plan(target: Target?, running: [Running]) -> Plan {
+    /// - One the system ended (a day of plans outlasts ActivityKit's 8 hours) is cleared away and never kept, so a
+    ///   new one starts for the target.
+    static func plan(target: Target?, running all: [Running]) -> Plan {
         var plan = Plan()
+        plan.end = all.filter { !$0.isLive }.map(\.activityID)
+        let running = all.filter(\.isLive)
         guard let target else {
-            plan.end = running.map(\.activityID)
+            plan.end += running.map(\.activityID)
             return plan
         }
         let mine = running.filter { $0.target.tripID == target.tripID }
-        plan.end = running.filter { $0.target.tripID != target.tripID }.map(\.activityID)
+        plan.end += running.filter { $0.target.tripID != target.tripID }.map(\.activityID)
         let same: (Running) -> Bool = {
             $0.target.tripName == target.tripName && $0.target.tripEmoji == target.tripEmoji
                 && $0.target.accentColorHex == target.accentColorHex

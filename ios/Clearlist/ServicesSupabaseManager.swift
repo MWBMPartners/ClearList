@@ -1837,6 +1837,7 @@ final class SupabaseManager: ObservableObject {
         try validate(lease)
         try AccountDeletionFinalizer.finish(prepare: {
             TravelETAStore.shared.clearCache() // where they went: travel times and forecasts are caches of the places
+            EtaCallControls.shared.quota.clear() // Optimise's eta call count, as Android's TravelEtaStore.clear drops its quota
             WeatherCache.removeAll()
             try SharedListSyncEngine.shared.removeDeletedAccountData(scope: lease.scope)
             try AppGroupService.removeAccountData(scope: lease.scope)

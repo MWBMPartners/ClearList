@@ -54,9 +54,11 @@ struct TripNowNextLiveActivity: Widget {
                         .accessibilityHidden(true)
                 }
             } compactTrailing: {
+                // One reading of the clock, so the range checked is the range drawn (a later `now` past `to` would trap).
+                let now = Date.now
                 Group {
-                    if !context.isStale, let to = state.leaveBy.flatMap({ $0 > .now ? $0 : nil }) ?? (state.start > .now ? state.start : nil) {
-                        Text(timerInterval: Date.now...to, pauseTime: to, countsDown: true).monospacedDigit()
+                    if !context.isStale, let to = state.leaveBy.flatMap({ $0 > now ? $0 : nil }) ?? (state.start > now ? state.start : nil) {
+                        Text(timerInterval: now...to, pauseTime: to, countsDown: true).monospacedDigit()
                     } else {
                         Text(state.startText)
                     }
@@ -146,9 +148,11 @@ private struct NowNextBigLine: View {
     let size: CGFloat
 
     var body: some View {
+        // One reading of the clock, so the range checked is the range drawn (a later `now` past `to` would trap).
+        let now = Date.now
         Group {
-            if let to = phase.countdownTo, to > Date.now, !isStale {
-                Text(phase.words) + Text(timerInterval: Date.now...to, pauseTime: to, countsDown: true).monospacedDigit()
+            if let to = phase.countdownTo, to > now, !isStale {
+                Text(phase.words) + Text(timerInterval: now...to, pauseTime: to, countsDown: true).monospacedDigit()
             } else {
                 Text(fallback.words)
             }

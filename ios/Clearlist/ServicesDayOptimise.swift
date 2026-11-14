@@ -56,7 +56,9 @@ nonisolated enum PlacesETAReply {
     private static func coordinate(_ point: TravelPoint) -> [String: Any] { ["lat": point.lat, "lng": point.lng] }
 
     /// The reply for `expected` destinations: 503 and 429 as the weather function's (the same clamps), 422 refused,
-    /// 200 with `{"etas":[{"seconds","meters"}|null …]}` of exactly `expected` entries, anything else failed.
+    /// 200 with `{"etas":[{"seconds","meters"}|null …]}` of exactly `expected` entries, anything else failed. An
+    /// entry that is neither null nor an object with a usable `seconds` fails the whole reply, as on Android
+    /// (`PlacesReply.etas`): a reply that bad says nothing, and a "no route" read from it would hide that gap's time.
     static func parse(status: Int, data: Data, expected: Int) -> MatrixReply {
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         switch status {
@@ -71,13 +73,19 @@ nonisolated enum PlacesETAReply {
             return .invalid
         case 200:
             guard let rows = object?["etas"] as? [Any], rows.count == expected else { return .failed }
-            return .etas(rows.map(eta))
+            var etas: [TravelETA?] = []
+            for row in rows {
+                if row is NSNull { etas.append(nil); continue }
+                guard let eta = eta(row) else { return .failed }
+                etas.append(eta)
+            }
+            return .etas(etas)
         default:
             return .failed
         }
     }
 
-    /// An entry: null, or anything without a usable `seconds`, is "no route".
+    /// An object entry with a usable `seconds` (and `meters`, when usable); nil for anything else.
     private static func eta(_ row: Any) -> TravelETA? {
         guard let object = row as? [String: Any], let seconds = number(object["seconds"]), seconds >= 0, seconds < maxETA else { return nil }
         let meters = number(object["meters"]).flatMap { $0 >= 0 && $0 < maxETA ? Int($0) : nil }
@@ -312,13 +320,16 @@ struct DayOptimiseRunner {
         guard controls.isOpen(nowMs: nowMs) else { return false }
         let remaining = deadline - nowMs
         guard remaining > 0 else { return false }
-        let nowSeconds = TripTime.epoch(store.now)
-        guard controls.quota.waitMs(nowSeconds: nowSeconds) <= remaining else { return false }
-        let wait = controls.budget.wait(now: nowMs)
-        guard wait <= remaining else { return false }
+        let quotaWait = controls.quota.waitMs(nowSeconds: TripTime.epoch(store.now))
+        guard quotaWait <= remaining else { return false }
+        let budgetWait = controls.budget.wait(now: nowMs)
+        guard budgetWait <= remaining else { return false }
+        // Both limits are waited for, so a call never goes over the hour's or the day's count.
+        let wait = max(quotaWait, budgetWait)
         if wait > 0 { await sleep(wait) }
-        guard !Task.isCancelled, controls.budget.spend(now: ticks()) else { return false }
-        controls.quota.record(nowSeconds: nowSeconds)
+        let sentAt = TripTime.epoch(store.now)
+        guard !Task.isCancelled, controls.quota.waitMs(nowSeconds: sentAt) == 0, controls.budget.spend(now: ticks()) else { return false }
+        controls.quota.record(nowSeconds: sentAt)
         controls.quota.save()
         return true
     }
