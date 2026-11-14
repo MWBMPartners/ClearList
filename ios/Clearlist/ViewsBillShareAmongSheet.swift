@@ -12,6 +12,8 @@ struct BillShareAmongSheet: View {
     let lineName: String
     /// Everyone on the bill, with their names.
     let people: [(id: UUID, name: String, isGuest: Bool)]
+    /// People who said they had none of this line (M9.10): a caption; choosing them is allowed.
+    var hadNone: Set<UUID> = []
     let preselected: UUID?
     /// Where a refusal that arrives while the sheet is up is explained.
     var refusals: (listID: UUID?, billID: UUID?) = (nil, nil)
@@ -29,9 +31,16 @@ struct BillShareAmongSheet: View {
                             if chosen.contains(person.id) { chosen.remove(person.id) } else { chosen.insert(person.id) }
                         } label: {
                             HStack {
-                                Text(person.name)
-                                    .font(.app(.body))
-                                    .foregroundStyle(Theme.current.text)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(person.name)
+                                        .font(.app(.body))
+                                        .foregroundStyle(Theme.current.text)
+                                    if hadNone.contains(person.id) {
+                                        Text("Didn't have any")
+                                            .font(.app(.caption))
+                                            .foregroundStyle(Theme.current.textSecondary)
+                                    }
+                                }
                                 if person.isGuest { GuestBadge() }
                                 Spacer()
                                 if chosen.contains(person.id) {

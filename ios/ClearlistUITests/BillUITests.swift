@@ -77,6 +77,46 @@ final class BillUITests: XCTestCase {
         XCTAssertTrue(line("Cake", in: app).waitForExistence(timeout: 5))
     }
 
+    /// "I didn't have any" (M9.10): Sam says he had none of the Wine, so Split the Rest Evenly gives You the Wine
+    /// and shares the Pasta. Claiming For ▸ Sam, the None capsule, then Options ▸ Split the Rest Evenly.
+    @MainActor
+    func testHadNoneLeavesYouOutOfSplitTheRest() {
+        let app = launch()
+        let place = restaurant("None")
+        newBillFromReceipts(in: app)
+        fillBill(place, lines: [("Wine", 1, "30.00"), ("Pasta", 1, "12.00")], guest: "Sam", in: app)
+        save(in: app)
+        XCTAssertTrue(element(app, "bill-compliance").waitForExistence(timeout: 10), "The claim screen opens on the saved bill")
+
+        element(app, "bill-claiming-for-Sam").tap()
+        let none = element(app, "bill-had-none-Wine")
+        XCTAssertTrue(none.waitForExistence(timeout: 5), "A line with parts left offers None for the person claiming")
+        none.tap()
+        XCTAssertTrue(waitUntil { self.line("Wine", in: app).value as? String == "Sam didn't have any, 1 unclaimed" },
+                      line("Wine", in: app).value as? String ?? "")
+        XCTAssertTrue(element(app, "bill-had-none-Wine").isSelected, "The capsule shows the mark")
+        capture("Sam had none of the wine", app: app)
+
+        element(app, "bill-menu").tap()
+        let splitRest = element(app, "bill-split-rest")
+        XCTAssertTrue(splitRest.waitForExistence(timeout: 5), "Split the Rest Evenly is offered")
+        XCTAssertTrue(waitUntil { splitRest.isHittable }, "The menu has settled")
+        splitRest.tap()
+        let alert = app.alerts["Split the rest evenly?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.allElementsBoundByIndex.contains {
+            $0.label.contains("leaving out anyone who didn't have a line.")
+        }, "The message says people who had none are left out")
+        alert.buttons["Split Evenly"].tap()
+
+        element(app, "bill-claiming-for-You").tap()
+        XCTAssertTrue(waitUntil { self.element(app, "bill-your-total").label == "Your total £36.00" ||
+            self.element(app, "bill-your-total").label.contains("36.00") }, element(app, "bill-your-total").label)
+        let progress = element(app, "bill-progress").label
+        XCTAssertTrue(progress.contains("42.00 of") && progress.hasSuffix("42.00 claimed"), progress)
+        XCTAssertEqual(line("Wine", in: app).value as? String, "You have 1 of 1", "You took the wine Sam had none of")
+    }
+
     /// Closing a bill makes it read-only (taps change nothing) until it is reopened; the bills list shows it closed.
     @MainActor
     func testClosedBillIsReadOnlyAndShowsInTheBillsList() {

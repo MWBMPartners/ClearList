@@ -193,6 +193,138 @@ import Testing
         #expect(BillText.pickText(merchant: nil) == "Pick what you had")
     }
 
+    // MARK: "I didn't have any" (M9.10, docs/plans/designs/M9d-grocery-splits-optout-price.md §2.5)
+
+    private func mark(_ bill: inout BillSnapshot, _ line: UUID, _ people: UUID...) {
+        for person in people { bill.hadNone.insert(BillMath.LinePerson(lineID: line, participantID: person)) }
+    }
+
+    @Test func hadNoneShowsOnTheRowAndInVoiceOver() {
+        var bill = bill()
+        mark(&bill, cake, jo, me)
+        mark(&bill, wine, me) // stale: you hold a share of the wine, so a claim beats the mark
+        let context = BillRowContext(bill, names: names)
+        #expect(context.hadNoneNames(line: cake) == ["You", "Jo"], "names.ordered order: you first, then by position")
+        #expect(context.hadNoneCaption(line: cake)?.text == "Didn't have any: You, Jo")
+        #expect(context.hadNoneCaption(line: cake)?.isWarning == false)
+        #expect(context.hadNoneNames(line: wine).isEmpty, "a claim voids the mark")
+        #expect(context.hadNoneCaption(line: wine) == nil)
+        #expect(context.hadNoneCaption(line: pasta) == nil)
+        let cakeLine = bill.lines[2]
+        #expect(BillText.lineValue(bill, line: cakeLine, for: me, names: names) == "You didn't have any, 1 unclaimed")
+        #expect(BillText.lineValue(bill, line: cakeLine, for: jo, names: names) == "Jo didn't have any, 1 unclaimed")
+        #expect(BillText.lineValue(bill, line: cakeLine, for: sam, names: names) == "Sam has 0 of 1, 1 unclaimed", "not marked: as before")
+        #expect(BillText.lineValue(bill, line: bill.lines[1], for: me, names: names) == "You have 1 of 2, 1 unclaimed")
+        #expect(BillText.noneLabel(isOn: false, name: nil) == "I Didn't Have Any")
+        #expect(BillText.noneLabel(isOn: false, name: "Jo") == "Jo Didn't Have Any")
+        #expect(BillText.noneLabel(isOn: true, name: "Jo") == "Undo Didn't Have Any")
+        #expect(BillText.noneLabel(isOn: true, name: nil) == "Undo Didn't Have Any")
+        var gone = bill
+        gone.participants.removeAll { $0.id == jo }
+        #expect(BillRowContext(gone, names: names).hadNoneNames(line: cake) == ["You"], "a mark by someone who left is ignored")
+    }
+
+    @Test func nobodyHadThisWhenEveryoneSaysSo() {
+        var bill = bill()
+        mark(&bill, cake, sam, me)
+        let some = BillRowContext(bill, names: names)
+        #expect(!some.allHadNone(line: cake))
+        #expect(some.hadNoneCaption(line: cake)?.text == "Didn't have any: You, Sam")
+        mark(&bill, cake, jo)
+        let all = BillRowContext(bill, names: names)
+        #expect(all.allHadNone(line: cake))
+        #expect(all.hadNoneCaption(line: cake)?.text == "Nobody had this")
+        #expect(all.hadNoneCaption(line: cake)?.isWarning == true)
+        #expect(!all.allHadNone(line: wine), "no marks on the wine")
+        // A line with nothing to take (no valid quantity) has no parts left, so there is no "nobody had this" to warn about.
+        let blank = UUID()
+        bill.lines.append(.init(id: blank, name: "Blank", quantity: 0, unitPriceMinor: nil, totalMinor: 0, position: 3))
+        mark(&bill, blank, sam, me, jo)
+        #expect(BillRowContext(bill, names: names).hadNoneCaption(line: blank)?.text == "Didn't have any: You, Sam, Jo")
+        var empty = bill
+        empty.participants = []
+        #expect(!BillRowContext(empty, names: names).allHadNone(line: cake), "nobody on the bill is not everybody")
+    }
+
+    @Test func theNoneControlShowsOnlyForPlacesYouMayMark() {
+        var bill = bill()
+        let context = BillRowContext(bill, names: names)
+        let pastaLine = bill.lines[0], wineLine = bill.lines[1], cakeLine = bill.lines[2]
+        // Unclaimed parts left: the capsule and the menu.
+        #expect(context.noneState(line: cakeLine, for: me, canMark: true) == .init(isOn: false, showsCapsule: true, label: "I Didn't Have Any"))
+        #expect(context.noneState(line: cakeLine, for: jo, canMark: true)?.label == "Jo Didn't Have Any", "a manager marking a guest")
+        #expect(context.noneState(line: cakeLine, for: nil, canMark: true)?.label == "I Didn't Have Any", "not on the bill yet")
+        // Not markable by me (a member, the extras probe, a closed bill's store): nothing.
+        #expect(context.noneState(line: cakeLine, for: sam, canMark: false) == nil)
+        // Fully claimed by someone else: the menu entry only.
+        #expect(context.noneState(line: pastaLine, for: me, canMark: true) == .init(isOn: false, showsCapsule: false, label: "I Didn't Have Any"))
+        // Holding parts of the line: nothing (the tap already says what you had).
+        #expect(context.noneState(line: wineLine, for: me, canMark: true) == nil)
+        #expect(context.noneState(line: pastaLine, for: sam, canMark: true) == nil)
+        // Marked: on, with the undo label, and the capsule stays even with nothing left to take.
+        mark(&bill, pastaLine.id, me)
+        let marked = BillRowContext(bill, names: names)
+        #expect(marked.noneState(line: pastaLine, for: me, canMark: true) == .init(isOn: true, showsCapsule: true, label: "Undo Didn't Have Any"))
+        #expect(marked.noneState(line: pastaLine, for: jo, canMark: true)?.isOn == false)
+        // A closed bill is read-only.
+        var closed = bill
+        closed.status = .closed
+        #expect(BillRowContext(closed, names: names).noneState(line: cakeLine, for: me, canMark: true) == nil)
+        #expect(BillRowContext(closed, names: names).hadNoneCaption(line: pastaLine.id)?.text == "Didn't have any: You", "captions still show")
+    }
+
+    @Test func pickBannerHidesOnceYouSayYouHadNone() {
+        var bill = bill()
+        bill.claims = []
+        #expect(BillText.billToPick(in: [bill], myUserID: nil, dismissed: [])?.id == bill.id)
+        var jos = bill
+        mark(&jos, cake, jo)
+        #expect(BillText.billToPick(in: [jos], myUserID: nil, dismissed: [])?.id == bill.id, "someone else's mark doesn't count")
+        var mine = bill
+        mark(&mine, cake, me)
+        #expect(BillText.billToPick(in: [mine], myUserID: nil, dismissed: []) == nil, "saying you had none counts as having looked")
+        var gone = mine
+        gone.lines.removeAll { $0.id == cake }
+        #expect(BillText.billToPick(in: [gone], myUserID: nil, dismissed: [])?.id == bill.id, "a mark on a removed line counts for nothing")
+    }
+
+    @Test func splitRestMessageSaysWhoIsLeftOutAndWhatStays() {
+        var bill = bill() // £10.00 of wine and £10.00 of cake unclaimed
+        func message(_ bill: BillSnapshot) -> String { BillText.splitRestMessage(bill, result: bill.result, locale: gb) }
+        #expect(message(bill) == "The unclaimed £20.00 is shared equally by everyone on the bill.")
+        mark(&bill, pasta, me) // the pasta is fully claimed: this mark leaves nobody out of anything
+        #expect(message(bill) == "The unclaimed £20.00 is shared equally by everyone on the bill.", "a mark on a taken line says nothing")
+        mark(&bill, cake, me)
+        #expect(message(bill) == "The unclaimed £20.00 is shared equally, leaving out anyone who didn't have a line.")
+        mark(&bill, cake, sam, jo)
+        #expect(message(bill) == "The unclaimed £10.00 is shared equally, leaving out anyone who didn't have a line. "
+                + "£10.00 that nobody had stays unclaimed.", "the cake nobody had stays, the wine is shared")
+        var stale = self.bill()
+        mark(&stale, wine, me) // you hold a share of the wine: the mark is void
+        #expect(message(stale) == "The unclaimed £20.00 is shared equally by everyone on the bill.", "only counted marks change the words")
+    }
+
+    @Test func splitTheRestHidesWhenItWouldChangeNothing() {
+        var bill = bill()
+        #expect(BillText.offersSplitTheRest(bill, manages: true))
+        #expect(!BillText.offersSplitTheRest(bill, manages: false), "managers only")
+        var closed = bill
+        closed.status = .closed
+        #expect(!BillText.offersSplitTheRest(closed, manages: true))
+        var settled = bill
+        settled.claims.append(.init(lineID: wine, participantID: sam, parts: unit))
+        settled.claims.append(.init(lineID: cake, participantID: sam, parts: unit))
+        #expect(!BillText.offersSplitTheRest(settled, manages: true), "nothing unclaimed")
+        mark(&bill, wine, me, sam, jo) // you hold a share of the wine, so your own mark is void: you can still take the rest
+        mark(&bill, cake, me, sam, jo)
+        #expect(BillText.offersSplitTheRest(bill, manages: true), "the rest of the wine is still yours to take")
+        bill.claims.removeAll { $0.lineID == wine }
+        #expect(!BillText.offersSplitTheRest(bill, manages: true), "parts are left but everyone had none: nothing would change")
+        mark(&bill, wine, jo)
+        bill.hadNone.remove(BillMath.LinePerson(lineID: cake, participantID: jo))
+        #expect(BillText.offersSplitTheRest(bill, manages: true), "one person didn't say so: the cake is shared again")
+    }
+
     @Test func dismissedBannersAreRemembered() throws {
         let defaults = try #require(UserDefaults(suiteName: "BillPresentationTests-\(UUID().uuidString)"))
         let id = UUID()

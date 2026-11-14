@@ -144,7 +144,7 @@ struct BillClaimView: View {
                 header(bill)
                 if let result { progress(bill, result: result) }
                 if manages, bill.isOpen { claimingForChips(bill, names: names, myID: myID, target: target) }
-                lines(bill, context: context, manages: manages, target: target)
+                lines(bill, context: context, manages: manages, target: target, canMark: canMark(bill, target: target))
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -164,6 +164,7 @@ struct BillClaimView: View {
                 BillShareAmongSheet(
                     lineName: model.name,
                     people: names.ordered(current).map { (id: $0.id, name: names.name($0), isGuest: $0.isGuest) },
+                    hadNone: BillMath.countedHadNone(current.input)[line.id] ?? [],
                     preselected: claimingFor ?? store.myParticipantID(in: current),
                     refusals: (listID: current.listID, billID: current.id)
                 ) { group in
@@ -202,7 +203,7 @@ struct BillClaimView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The unclaimed \(MinorUnits.text(result?.unclaimed.total ?? 0, code: bill.currency)) is shared equally by everyone on the bill.")
+            Text(BillText.splitRestMessage(bill, result: result))
         }
         .alert("Close this bill?", isPresented: $showClose) {
             Button("Close Bill") { act { store in try store.close(bill: ref.id) } }
@@ -314,7 +315,7 @@ struct BillClaimView: View {
 
     // MARK: Lines
 
-    private func lines(_ bill: BillSnapshot, context: BillRowContext, manages: Bool, target: UUID?) -> some View {
+    private func lines(_ bill: BillSnapshot, context: BillRowContext, manages: Bool, target: UUID?, canMark: Bool) -> some View {
         LazyVStack(spacing: 8) {
             ForEach(bill.lines) { line in
                 let unclaimed = context.unclaimedParts(line: line.id)
@@ -322,11 +323,19 @@ struct BillClaimView: View {
                 let title = BillText.lineTitle(line, currency: bill.currency)
                 let total = MinorUnits.text(line.totalMinor, code: bill.currency)
                 let highlights = bill.isOpen && unclaimed > 0
+                let caption = context.hadNoneCaption(line: line.id)
+                let none = context.noneState(line: line, for: target, canMark: canMark)
                 BillLineRow(
                     content: .init(
                         title: title, total: total,
                         claimers: context.claimers(line: line.id),
                         unclaimed: unclaimed > 0 ? BillText.unclaimed(unclaimed) : nil,
+                        hadNone: caption?.text,
+                        hadNoneIsWarning: caption?.isWarning ?? false,
+                        noneToggle: none.map {
+                            .init(isOn: $0.isOn, showsCapsule: $0.showsCapsule, label: $0.label,
+                                  identifier: "bill-had-none-\(line.name)")
+                        },
                         accessibilityLabel: "\(title), \(total)",
                         accessibilityValue: context.lineValue(line: line, for: target),
                         identifier: "bill-line-\(line.name)"),
@@ -340,6 +349,7 @@ struct BillClaimView: View {
                         shareAmong: manages ? { shareAmongLine = LineRef(id: line.id) } : nil,
                         edit: manages ? { editingLine = LineRef(id: line.id) } : nil,
                         delete: manages ? { lineToDelete = LineRef(id: line.id) } : nil,
+                        toggleNone: none.map { state in { toggleNone(line.id, isOn: state.isOn) } },
                         increment: { claim(line.id) { BillMath.nextWholeUnitParts(current: $0.current, available: $0.available) } },
                         decrement: { claim(line.id) { BillMath.previousWholeUnitParts(current: $0.current) } }))
             }
@@ -432,7 +442,7 @@ struct BillClaimView: View {
                     Button { showEditor = true } label: { Label("Edit Bill", systemImage: "pencil") }
                         .accessibilityIdentifier("bill-edit")
                 }
-                if manages, bill.isOpen, let result, result.unclaimed.total > 0 {
+                if BillText.offersSplitTheRest(bill, manages: manages) {
                     Button { showSplitRest = true } label: { Label("Split the Rest Evenly", systemImage: "divide.circle") }
                         .accessibilityIdentifier("bill-split-rest")
                 }
@@ -499,6 +509,29 @@ struct BillClaimView: View {
             guard store.canClaim(for: who, in: bill) else { throw bill.isOpen ? BillStoreError.forbidden : BillStoreError.closed }
             let state = ClaimState(current: bill.parts(of: who, line: line), available: bill.available(for: who, line: line))
             try store.setClaim(parts: parts(state), line: line, participant: who, bill: bill.id)
+        }
+    }
+
+    /// Whether the claiming-for person may say "I didn't have any" (M9.10): the store's rule (who may mark, the
+    /// open bill, the shared extras probe); for the device's user not on the bill yet, an open bill and the probe.
+    private func canMark(_ bill: BillSnapshot, target: UUID?) -> Bool {
+        if let target { return store.canMarkHadNone(for: target, in: bill) }
+        return bill.isOpen && (!ref.isShared || SharedBills.shared.extrasAvailable == true)
+    }
+
+    /// Marks or unmarks the claiming-for person (joining the bill first when the device's user isn't on it).
+    private func toggleNone(_ line: UUID, isOn: Bool) {
+        act { store in
+            guard var bill = store.bill(id: ref.id) else { throw BillStoreError.notFound }
+            var who = BillClaimTarget.resolve(claimingFor: claimingFor, manages: store.canManage(bill), in: bill,
+                                              myID: store.myParticipantID(in: bill))
+            if who == nil {
+                guard bill.isOpen else { throw BillStoreError.closed }
+                who = try store.addParticipant(.me, bill: bill.id)
+                bill = store.bill(id: ref.id) ?? bill
+            }
+            guard let who else { return }
+            try store.setHadNone(!isOn, line: line, participant: who, bill: bill.id)
         }
     }
 
