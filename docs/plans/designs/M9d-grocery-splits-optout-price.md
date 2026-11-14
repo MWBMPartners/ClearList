@@ -498,7 +498,9 @@ Identifier: `bill-had-none-<line name>`.
 
 ## 3. M9.11 Price check on links
 
-Dropped by the owner on 13 November: links stay for opening; no price checking.
+Dropped by the owner on 13 November, then reinstated on 14 November with link previews showing the price again. The
+design now lives in its own file, `docs/plans/designs/M9e-link-price-check.md`; the task rows below marked "dropped"
+are replaced by that file's §15.
 
 ---
 

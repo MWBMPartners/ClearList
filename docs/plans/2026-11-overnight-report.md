@@ -339,6 +339,9 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 ### M9 extras
 **Dropped by the owner on 13 November:** the website trip page (M9.7) and the link price check (M9.11). Link previews no
 longer show a price (`f94a4a4d`, `04f0bf3c`).
+**Reinstated by the owner on 14 November:** the link price check (M9.11), with the price back on link previews. The
+backend is restored on local/m9e (`20261107200100_item_link_price`, unchanged) and the design is
+`docs/plans/designs/M9e-link-price-check.md`; the iOS and Android work starts after the F1 branches merge.
 
 #### M9c. Ideas-board votes: done, pushed (3aea8779)
 - **Backend:** `434d01cb`.
@@ -583,6 +586,9 @@ Every re-record was checked by the conductor, old against new, before it was acc
 - **M9.11 (owner, 13 November):** the price check on links is dropped. Links stay for opening; nothing records or compares prices.
 - **M9.7 (owner, 13 November):** the read-only web trip page is dropped (the website part is removed in 5ec6de88; the trip-page function and the web-links migration built on local/m9c are discarded). M9c keeps ideas voting.
 - **M1 (owner, 13 November):** the link preview no longer shows the page's price; links keep their title, image and tap-to-open.
+- **M9.11 (owner, 14 November):** M9.11 reinstated by the owner on 14 November; link previews show the price again. This
+  reverses the two 13 November entries above for M9.11 and M1. The migration keeps its name, `20261107200100`: it still
+  sorts last and nothing from `20261027120000` on has been released.
 - **Trips × bills:** a stop with bills can't move to another trip (its bills would reach the other trip's members). Muting is per trip.
 
 ## Deviations from the plan
@@ -598,8 +604,9 @@ Every re-record was checked by the conductor, old against new, before it was acc
 - **M7:** "Split a bill" sits on the Receipts screen (Analytics ▸ Receipts). Neither app has a Receipts tab.
 - **M7:** a summary can be shared only for personal bills.
 - **M9 order:** extras 7, 9 and 10 (the website and the bill extras; the website trip page and extra 11, the link price
-  check, were later dropped) and parts of 1, 3 and 4 were built before M8 finished. This used the parallel capacity the
-  owner asked for on 12 November. Each milestone was still reviewed and gated on its own before it was pushed.
+  check, were later dropped; extra 11 was reinstated on 14 November) and parts of 1, 3 and 4 were built before M8
+  finished. This used the parallel capacity the owner asked for on 12 November. Each milestone was still reviewed and
+  gated on its own before it was pushed.
 - **Merge order:** the milestones were pushed in the order M9c, M8, M9b, M9a, M9d. Each was first merged with everything
   already pushed, in its own worktree, then gated, then fast-forwarded or merged onto the feature branch.
 - **M8:** "Settle up" became two-sided at the owner's request (design §TWO-SIDED), and the duplicate window is 5 minutes,
@@ -740,11 +747,14 @@ Every re-record was checked by the conductor, old against new, before it was acc
   - Six new Android icons are approved: bus, ferry, filled hotel and ticket, a two-way arrow and repeat. The icon-sheet screenshot is
     re-recorded once on the feature branch after the merges, and inspected old against new.
 - **CloudKit for M9d:** before the iOS build ships, deploy the new optional field `CD_hadNone` on `CD_BillClaim`.
+- **CloudKit for M9e (the link price check):** before the iOS build with it ships, deploy four new optional fields on
+  `CD_ListItem`: `CD_linkPriceMinor`, `CD_linkPriceCurrency`, `CD_linkPriceAt` and `CD_linkPriceKey`.
 - **Rollout order for M8 and M9.** `supabase/ROLLOUT.md` lists every step. In short:
   1. Apply the migrations in timestamp order:
      - `20261107170000_balances`;
      - `20261107190000_plan_votes`;
-     - `20261107200000_bill_extras`.
+     - `20261107200000_bill_extras`;
+     - `20261107200100_item_link_price` (M9e: before any build of this release, TestFlight included).
   2. Deploy the Edge functions:
      - `fx`;
      - `parse-receipt`, now with booking mode;
