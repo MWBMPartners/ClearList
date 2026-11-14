@@ -246,8 +246,8 @@ public class TravelEtaStore(
      * answer is cached (so the gap rows read it); the result holds what was fetched by request key, null for "no route". Before each
      * batch, in this order (design M9a section 4.3): the run was cancelled or the user is signed out, the gate is closed or a 429 pause
      * or the hiding of an unconfigured service is in force, no time is left, the client quota's wait is longer than the time left, the
-     * per-minute budget's wait is longer than the time left (a shorter one is slept); then the call is spent and recorded (and the quota
-     * saved) before it is sent. 429 and 503 stop the run, a 422 skips that batch only, a failure or no answer stops the run.
+     * per-minute budget's wait is longer than the time left (shorter waits of both are slept); then the call is spent and recorded (and
+     * the quota saved) before it is sent. 429 and 503 stop the run, a 422 skips that batch only, a failure or no answer stops the run.
      */
     public suspend fun fetchMatrix(
         batches: List<List<TravelRequest>>,
@@ -274,11 +274,14 @@ public class TravelEtaStore(
         if (gate?.isOpen() == false || nowMs < pausedUntilMs || nowMs < hiddenUntilMs) return false
         val remaining = deadlineMs - nowMs
         if (remaining <= 0) return false
-        if (quota.waitMs(nowSeconds) > remaining) return false
-        val wait = budget.wait(nowMs)
-        if (wait > remaining) return false
+        val quotaWait = quota.waitMs(nowSeconds)
+        if (quotaWait > remaining) return false
+        val budgetWait = budget.wait(nowMs)
+        if (budgetWait > remaining) return false
+        // Both limits are waited for, so a call never goes over the hour's or the day's count (iOS DayOptimiseRunner.mayCall).
+        val wait = maxOf(quotaWait, budgetWait)
         if (wait > 0) sleep(wait)
-        if (!currentCoroutineContext().isActive || !budget.spend(nowMs)) return false
+        if (!currentCoroutineContext().isActive || quota.waitMs(nowSeconds) > 0 || !budget.spend(nowMs)) return false
         quota.record(nowSeconds)
         withContext(io) { quota.save() }
         calls++

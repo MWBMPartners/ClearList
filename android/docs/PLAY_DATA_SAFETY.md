@@ -93,7 +93,8 @@ Every permission in the release build's merged manifest (`app/build/intermediate
 | Permission | From | Why | Asked | Play declaration or risk |
 |---|---|---|---|---|
 | `android.permission.INTERNET` | app (declared since M14d; also Firebase, Play services) | Every request above | Install-time | None |
-| `android.permission.ACCESS_NETWORK_STATE` | firebase-messaging, play-services-cloud-messaging | FCM checks connectivity | Install-time | None |
+| `android.permission.ACCESS_NETWORK_STATE` | firebase-messaging, play-services-cloud-messaging; org.maplibre.gl:android-sdk-opengl (M9a) | FCM checks connectivity; the Day map's MapLibre checks it before loading tiles | Install-time | None |
+| `android.permission.ACCESS_WIFI_STATE` | org.maplibre.gl:android-sdk-opengl (M9a Day map) | MapLibre reads whether the connection is Wi-Fi for its tile requests; the app reads no Wi-Fi details | Install-time | None |
 | `android.permission.WAKE_LOCK` | firebase-messaging, play-services-cloud-messaging | FCM delivers a message while the phone sleeps | Install-time | None |
 | `com.google.android.c2dm.permission.RECEIVE` | firebase-messaging | Receiving FCM messages | Install-time | None |
 | `android.permission.POST_NOTIFICATIONS` | core/platform; firebase-messaging | Reminders, due items, shared-list alerts, store arrival, shopping progress (`ClearlistNotifications`) | Runtime (13+): the first shared list, the Schedule sheet, Shared List Alerts, store arrival setup (inventory §5.31) | None |

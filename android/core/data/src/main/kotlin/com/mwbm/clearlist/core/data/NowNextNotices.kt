@@ -197,14 +197,17 @@ public class NowNextNotices(
         }
 
     /**
-     * A leave alarm went off for [planId], reminding for [start]: remembers it so the plan isn't reminded again for that start, then looks
-     * again (the next reminder is armed).
+     * A leave alarm went off for [planId], reminding for [start]: remembers it so the plan isn't reminded again for that start, and that
+     * it is no longer armed, then looks again (the next reminder is armed).
      */
     public suspend fun leaveDelivered(
         planId: String,
         start: Long,
     ) {
-        serial.withLock { saveFired(fired + (planId to start)) }
+        serial.withLock {
+            saveFired(fired + (planId to start))
+            saveScheduled(scheduled - (LeaveNotices.PREFIX + planId))
+        }
         refresh()
     }
 
@@ -292,9 +295,13 @@ public class NowNextNotices(
             return
         }
         val wanted = LeaveNotices.plan(plans, now, firedNow)
-        val keep = wanted.mapTo(HashSet()) { it.id }
+        // One about to go off (or inside an inexact alarm's window) is left alone: cancelling it would lose it, arming it again
+        // would repeat it (iOS LeaveReminderScheduler.perform, ServicesNowNext.swift).
+        val imminent = LeaveNotices.imminent(before, plans, now, LeaveNotices.INEXACT_LATE)
+        val keep = (wanted + imminent).mapTo(HashSet()) { it.id }
         for (id in previous.keys - keep) leaveAlarms.cancel(id)
         val ledger = LinkedHashMap<String, LeaveScheduledRecord>()
+        for (notice in imminent) ledger[notice.id] = LeaveScheduledRecord(notice.plan.id, notice.fireAt, notice.plan.start)
         for (notice in wanted) {
             val plan = notice.plan
             val body = NowNextText.leaveBody(plan, locale(), use24Hour())

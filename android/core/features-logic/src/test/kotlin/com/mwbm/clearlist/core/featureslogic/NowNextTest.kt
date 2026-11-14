@@ -285,6 +285,39 @@ class NowNextTest {
     }
 
     @Test
+    fun imminentNoticesAreLeftOnlyForPlansStillToRemind() {
+        val p = plan(start = 10_000, travel = 600)
+        val armed = LeaveNotices.plan(listOf(p), 0, emptyMap()).single() // fires at 8 800
+
+        fun imminent(
+            plans: List<NowNextPlan>,
+            now: Long,
+            lateBy: Long = 0,
+        ) = LeaveNotices.imminent(listOf(armed), plans, now, lateBy).map { it.id }
+        // Inside its last 5 s (too late to plan again, so plan no longer wants it): left as it is.
+        assertEquals(listOf(armed.id), imminent(listOf(p), armed.fireAt - 4))
+        assertTrue(LeaveNotices.plan(listOf(p), armed.fireAt - 4, emptyMap()).isEmpty())
+        // Further ahead it is plan's to keep; once its moment has passed it has gone off, unless it may be late by up to lateBy.
+        assertTrue(imminent(listOf(p), armed.fireAt - 5).isEmpty())
+        assertTrue(imminent(listOf(p), armed.fireAt).isEmpty())
+        assertEquals(listOf(armed.id), imminent(listOf(p), armed.fireAt + 299, LeaveNotices.INEXACT_LATE))
+        assertTrue(imminent(listOf(p), armed.fireAt + 300, LeaveNotices.INEXACT_LATE).isEmpty())
+        assertEquals(300L, LeaveNotices.INEXACT_LATE)
+        // A longer journey keeps it; done, crossed out, moved, someone else's, without travel or another plan loses it.
+        assertEquals(listOf(armed.id), imminent(listOf(plan(start = 10_000, travel = 660)), armed.fireAt - 3))
+        val changed =
+            listOf(
+                plan(start = 10_000, travel = 600, checked = true),
+                plan(start = 10_000, travel = 600, crossedOut = true),
+                plan(start = 13_600, travel = 600),
+                plan(start = 10_000, travel = 600, reminds = false),
+                plan(start = 10_000, travel = null),
+                plan(id = "b", start = 10_000, travel = 600),
+            )
+        for (plan in changed) assertTrue(imminent(listOf(plan), armed.fireAt - 3).isEmpty(), "$plan")
+    }
+
+    @Test
     fun minutesLeftFollowTheVectors() {
         for (row in NowNextVectorFile.rows("minutesLeft")) {
             val leave = row.getValue("leaveBy").jsonPrimitive.long

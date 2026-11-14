@@ -209,6 +209,20 @@ class NowNextNotificationTest {
     }
 
     @Test
+    fun `a leave reminder armed again inside its window still goes off by five minutes after its minute`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        // Two minutes before its minute (a refresh inside the window): the window starts now and still ends 5 min after the minute,
+        // the most NowNextNotices allows for (LeaveNotices.INEXACT_LATE).
+        val alarm = leave(fireIn = 120, leaveIn = 720, startIn = 1_620)
+        surface.arm(alarm)
+        val scheduled = alarms.scheduledAlarms.single()
+        val half = Duration.ofMinutes(5).toMillis()
+        assertEquals(alarm.fireAt.toEpochMilli() + half, scheduled.triggerAtMs + scheduled.windowLengthMs)
+        assertEquals(AlarmManagerDueReminderAlarms.WINDOW / 2, half)
+        assertTrue(scheduled.triggerAtMs <= alarm.fireAt.toEpochMilli())
+    }
+
+    @Test
     fun `an intent that is not a leave reminder is nothing`() {
         assertNull(AndroidNowNext.leaveAlarm(Intent(AndroidNowNext.LEAVE_ACTION)))
         assertNull(AndroidNowNext.leaveAlarm(Intent(AndroidNowNext.ACTION)))

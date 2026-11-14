@@ -203,6 +203,12 @@ public object LeaveNotices {
     /** Fired records whose plan started longer ago than this are forgotten. */
     public const val KEEP_FIRED: Long = 86_400L
 
+    /**
+     * The latest an inexact leave alarm goes off after its moment: half of the 10-minute window AndroidNowNext centres on it
+     * (`AlarmManagerDueReminderAlarms.WINDOW / 2`). Android only.
+     */
+    public const val INEXACT_LATE: Long = 300L
+
     public data class Notice(
         val id: String,
         val plan: NowNextPlan,
@@ -233,6 +239,32 @@ public object LeaveNotices {
                 Notice(PREFIX + p.id, p, fireAt, leave)
             }.sortedWith(ORDER)
             .take(MAX_PENDING)
+
+    /**
+     * The previously scheduled notices that are about to go off (fireAt < now + [MIN_AHEAD]) for a plan still to remind: upcoming,
+     * reminded here, with a travel time and the same start (iOS `LeaveNotices.imminent`, UtilitiesNowNext.swift). [plan] no longer
+     * wants them (never late), but cancelling one in its last seconds (or, for an inexact alarm, inside its window) would lose it and
+     * arming it again would repeat it, so they are left as they are and kept in the ledger until [fired] records them. (A plan done,
+     * moved or gone still loses it; a new travel time whose moment is still ahead replaces it under the same id.) [lateBy]: how long
+     * after its moment one may still be on its way ([INEXACT_LATE] on Android; iOS passes only the requests still pending). By
+     * (fireAt, plan id).
+     */
+    public fun imminent(
+        scheduled: List<Notice>,
+        plans: List<NowNextPlan>,
+        now: Long,
+        lateBy: Long = 0,
+    ): List<Notice> {
+        val upcoming = NowNext.upcoming(plans, now).associateBy { it.id }
+        return scheduled
+            .mapNotNull { notice ->
+                val p = upcoming[notice.plan.id]
+                val leave = p?.let(NowNext::leaveBy)
+                val soon = notice.fireAt < now + MIN_AHEAD && notice.fireAt > now - lateBy
+                if (!soon || p == null || !p.remindsHere || p.start != notice.plan.start || leave == null) return@mapNotNull null
+                Notice(notice.id, p, notice.fireAt, leave)
+            }.sortedWith(ORDER)
+    }
 
     /**
      * The fired ledger after a refresh:

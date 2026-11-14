@@ -215,15 +215,18 @@ public class AndroidNowNext(
     ) {
         val window = AlarmManagerDueReminderAlarms.WINDOW
         val windowStart = if (centred) maxOf(System.currentTimeMillis(), at - window / 2) else at
+        // A centred window keeps its end 5 minutes after the minute even when armed again inside it (a refresh then), so it never
+        // goes off later than that (NowNextNotices leaves it alone until then: LeaveNotices.INEXACT_LATE).
+        val length = if (centred) maxOf(1L, at + window / 2 - windowStart) else window
         try {
             if (AlarmManagerDueReminderAlarms.canBeExact(context)) {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation)
             } else {
-                alarms.setWindow(AlarmManager.RTC_WAKEUP, windowStart, window, operation)
+                alarms.setWindow(AlarmManager.RTC_WAKEUP, windowStart, length, operation)
             }
         } catch (_: SecurityException) {
             // Exact alarms were refused between the check and the call.
-            alarms.setWindow(AlarmManager.RTC_WAKEUP, windowStart, window, operation)
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, windowStart, length, operation)
         } catch (_: IllegalStateException) {
             // The app's alarm limit.
         }

@@ -458,6 +458,24 @@ class TravelMatrixTest {
         }
 
     @Test
+    fun aQuotaWaitInsideTheDeadlineIsWaitedForNotSkipped() =
+        runTest {
+            val directory = tempDirectory()
+            val rig = Rig(this, perHour = 2, directory = directory)
+            val now = rig.wall
+            // The hour is full, and its two calls age out 3 s and 4 s from now: inside the 15 s the run has.
+            rig.quota.record(now - 3_600 + 3)
+            rig.quota.record(now - 3_600 + 4)
+            val sentAt = mutableListOf<Long>()
+            rig.places.onCall = { sentAt += rig.wall }
+            val run = rig.run(movable(4))
+            assertEquals(listOf(now + 3, now + 4), sentAt, "Each call waits until the hour has room; the third's wait is past the deadline")
+            assertEquals(2, run.calls)
+            assertTrue(run.usesEstimates)
+            assertEquals(listOf(now + 3, now + 4), recorded(directory).takeLast(2), "Recorded at the moment each was sent")
+        }
+
+    @Test
     fun aRefusedQuotaSpendsNoBudget() =
         runTest {
             val budget = TravelBudget(limit = 1)

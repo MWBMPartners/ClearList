@@ -354,6 +354,73 @@ class NowNextNoticesTest {
         }
 
     @Test
+    fun `a fired reminder is not repeated when a shorter journey moves it later`() =
+        testScope.runTest {
+            // The dedupe on its own (iOS aFiredReminderIsNotRepeatedWhenAShorterJourneyMovesItLater): the new moment is still ahead,
+            // so only the fired ledger keeps it from coming again.
+            val sut = notices()
+            show(plan("p1", base + 7_200, travel = 900))
+            sut.refresh()
+            val fireAt = base + 7_200 - 900 - 600
+            now = fireAt
+            sut.leaveDelivered("p1", base + 7_200)
+            // Two minutes after it went off the journey is 5 min: leave-by is 10 min later and its reminder time still ahead, but the
+            // start is the same.
+            now = fireAt + 120
+            show(plan("p1", base + 7_200, travel = 300))
+            sut.refresh()
+            assertEquals(mapOf("p1" to base + 7_200), sut.fired)
+            assertEquals(1, alarms.added.size, "Reminded once for this start")
+            assertTrue(sut.armedLeaveIds.isEmpty())
+        }
+
+    @Test
+    fun `a reminder about to go off is left to fire`() =
+        testScope.runTest {
+            val sut = notices()
+            val plan = plan("p1", base + 7_200)
+            show(plan)
+            sut.refresh()
+            val fireAt = base + 7_200 - 900 - 600
+            // A look 3 s before it goes off (or inside an inexact alarm's window): too late to arm it again, and cancelling would lose it.
+            now = fireAt - 3
+            sut.refresh()
+            assertTrue(alarms.removed.isEmpty(), "It is left to fire")
+            assertEquals(1, alarms.added.size, "…and not armed again")
+            assertEquals(listOf("clearlist.leave.p1"), alarms.armed.keys.toList())
+            assertEquals(listOf("clearlist.leave.p1"), sut.armedLeaveIds.toList(), "It stays in the ledger…")
+            // An inexact alarm still not delivered a minute after its mark: still left alone, and recorded.
+            now = fireAt + 60
+            show(plan("p1", base + 7_200, travel = 300))
+            sut.refresh()
+            assertEquals(mapOf("p1" to plan.start), sut.fired, "…until it has fired")
+            assertTrue(alarms.removed.isEmpty())
+            assertEquals(1, alarms.added.size, "A shorter journey doesn't repeat it")
+        }
+
+    @Test
+    fun `in its last seconds a done plans reminder goes and a longer journey keeps it`() =
+        testScope.runTest {
+            val sut = notices()
+            show(plan("p1", base + 7_200), plan("p2", base + 7_200), plan("p3", base + 7_200))
+            sut.refresh()
+            val fireAt = base + 7_200 - 900 - 600
+            // 3 s before they go off: p1 is done, p2's journey grows by a minute (its new moment has passed: it still goes off at the one
+            // armed), p3 moved an hour later (the same id, armed again for the new start).
+            now = fireAt - 3
+            show(plan("p1", base + 7_200).copy(checked = true), plan("p2", base + 7_200, travel = 960), plan("p3", base + 10_800))
+            sut.refresh()
+            assertEquals(listOf("clearlist.leave.p1"), alarms.removed)
+            assertEquals(setOf("clearlist.leave.p2", "clearlist.leave.p3"), alarms.armed.keys)
+            assertEquals(
+                listOf("clearlist.leave.p1", "clearlist.leave.p2", "clearlist.leave.p3", "clearlist.leave.p3"),
+                alarms.added.map { it.id },
+            )
+            assertEquals(instant(base + 10_800 - 1_500), alarms.armed.getValue("clearlist.leave.p3").fireAt)
+            assertEquals(setOf("clearlist.leave.p2", "clearlist.leave.p3"), sut.armedLeaveIds)
+        }
+
+    @Test
     fun `a delivered alarm is remembered and the next one armed`() =
         testScope.runTest {
             val sut = notices()
