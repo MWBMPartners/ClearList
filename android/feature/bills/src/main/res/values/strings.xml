@@ -56,6 +56,24 @@
     <string name="bill_line_theirs">%1$s has %2$s of %3$d</string>
     <!-- UtilitiesBillText.swift:344 -->
     <string name="bill_line_value_unclaimed">, %1$s unclaimed</string>
+    <!-- ViewsComponentsBillLineRow.swift:121 -->
+    <string name="bill_none">None</string>
+    <!-- UtilitiesBillText.swift:413 -->
+    <string name="bill_none_mine">I Didn\'t Have Any</string>
+    <!-- UtilitiesBillText.swift:414 -->
+    <string name="bill_none_theirs">%1$s Didn\'t Have Any</string>
+    <!-- UtilitiesBillText.swift:412 -->
+    <string name="bill_none_undo">Undo Didn\'t Have Any</string>
+    <!-- UtilitiesBillText.swift:362 -->
+    <string name="bill_had_none_caption">Didn\'t have any: %1$s</string>
+    <!-- UtilitiesBillText.swift:407 -->
+    <string name="bill_nobody_had_this">Nobody had this</string>
+    <!-- UtilitiesBillText.swift:392 -->
+    <string name="bill_line_none_mine">You didn\'t have any</string>
+    <!-- UtilitiesBillText.swift:392 -->
+    <string name="bill_line_none_theirs">%1$s didn\'t have any</string>
+    <!-- ViewsBillShareAmongSheet.swift:39 -->
+    <string name="bill_share_among_had_none">Didn\'t have any</string>
     <!-- ViewsComponentsBillLineRow.swift:137 -->
     <string name="bill_claim_all">Claim All</string>
     <!-- ViewsComponentsBillLineRow.swift:143 -->
@@ -103,8 +121,12 @@
     <string name="bill_delete">Delete Bill</string>
     <!-- ViewsBillClaimView.swift:192 -->
     <string name="bill_split_rest_title">Split the rest evenly?</string>
-    <!-- ViewsBillClaimView.swift:201 -->
+    <!-- UtilitiesBillText.swift:435 -->
     <string name="bill_split_rest_message">The unclaimed %1$s is shared equally by everyone on the bill.</string>
+    <!-- UtilitiesBillText.swift:434 -->
+    <string name="bill_split_rest_message_leaving_out">The unclaimed %1$s is shared equally, leaving out anyone who didn\'t have a line.</string>
+    <!-- UtilitiesBillText.swift:437: iOS appends " <amount> that nobody had stays unclaimed." to the message; the space is joined in Kotlin -->
+    <string name="bill_split_rest_stays">%1$s that nobody had stays unclaimed.</string>
     <!-- ViewsBillClaimView.swift:193 -->
     <string name="bill_split_evenly">Split Evenly</string>
     <!-- ViewsBillClaimView.swift:203 -->

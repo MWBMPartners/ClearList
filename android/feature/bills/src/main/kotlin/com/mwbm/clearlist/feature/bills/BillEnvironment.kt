@@ -67,6 +67,12 @@ public interface BillEnvironment {
 
     public fun clearRefusal(shown: BillSyncError)
 
+    /**
+     * Whether the server has the "I didn't have any" columns (iOS `SharedBills.shared.extrasAvailable`): null until asked. A shared
+     * bill's None control waits for true; a personal bill never asks.
+     */
+    public val extrasAvailable: StateFlow<Boolean?>
+
     /** A shared list's bill screen appeared (iOS `SharedBills.shared.open(listID:)`). */
     public fun open(listId: UUID)
 
@@ -108,6 +114,8 @@ public class AppBillEnvironment
         override val refusals: StateFlow<BillSyncError?> get() = shared.lastError
 
         override fun clearRefusal(shown: BillSyncError): Unit = shared.clearError(shown)
+
+        override val extrasAvailable: StateFlow<Boolean?> get() = shared.extrasAvailable
 
         override fun open(listId: UUID): Unit = shared.open(listId)
 

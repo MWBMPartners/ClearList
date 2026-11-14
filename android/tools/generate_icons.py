@@ -214,6 +214,7 @@ SYMBOLS = {
     "megaphone.fill": "campaign:fill",
     "mic": "mic",
     "mic.fill": "mic:fill",
+    "minus.circle": "do_not_disturb_on",
     "minus.circle.fill": "do_not_disturb_on:fill",
     "mug": "sports_bar",
     "music.note": "music_note",

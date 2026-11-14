@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -23,6 +26,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -32,6 +37,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.feature.bills.BillEditorForm.Person
@@ -376,5 +382,309 @@ class BillScreenSemanticsTest {
         compose.onNodeWithTag("bill-row-Dishoom").assertExists()
         compose.onNodeWithTag("bill-row-Pizzeria").assertExists()
         compose.onNodeWithTag("bills-scan").assertExists()
+    }
+
+    // M9.10: "I didn't have any" (docs/plans/designs/M9d-grocery-splits-optout-price.md §2.5)
+
+    private fun noneRow(
+        toggle: NoneToggle? = NoneToggle(isOn = false, showsCapsule = true, label = "I Didn't Have Any", tag = "bill-had-none-Wine"),
+        interactive: Boolean = true,
+        hadNone: String? = null,
+        warning: Boolean = false,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+    ) {
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        BillLineRow(
+                            BillLineContent(
+                                "2 × Wine · £15.00",
+                                "£30.00",
+                                "Sam 1",
+                                "1 unclaimed",
+                                "2 × Wine · £15.00, £30.00",
+                                "You have 0 of 2, 1 unclaimed",
+                                "bill-line-Wine",
+                                hadNone = hadNone,
+                                hadNoneIsWarning = warning,
+                                noneToggle = toggle,
+                            ),
+                            isInteractive = interactive,
+                            highlightsUnclaimed = true,
+                            actions =
+                                BillLineActions(
+                                    tap = { asked += "tap" },
+                                    claimAll = { asked += "all" },
+                                    shareAmong = { asked += "share" },
+                                    toggleNone = { asked += "none" },
+                                    claimPart = {},
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private val dp48 get() = with(compose.density) { 48.dp.toPx() }
+
+    @Test
+    fun `the None capsule is its own element labelled with the toggle, at least 48 dp, and the row offers the same action`() {
+        noneRow()
+        val capsule = compose.onNodeWithTag("bill-had-none-Wine")
+        val config = capsule.fetchSemanticsNode().config
+        assertEquals("I Didn't Have Any", config.getOrNull(SemanticsProperties.ContentDescription)?.single())
+        assertEquals("off: selected is false", false, config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
+        val size = capsule.fetchSemanticsNode().size
+        assertTrue("a tap target of 48 dp: $size", size.width >= dp48 && size.height >= dp48)
+        // The row is a node of its own and does not read the capsule's words.
+        val row = compose.onNodeWithTag("bill-line-Wine").fetchSemanticsNode().config
+        assertEquals("2 × Wine · £15.00, £30.00", row.getOrNull(SemanticsProperties.ContentDescription)?.single())
+        assertTrue(row.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertEquals(
+            "the row's own actions, then None",
+            listOf("Claim One More", "Claim All", "Share Among…", "I Didn't Have Any"),
+            row.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label },
+        )
+        row
+            .getOrNull(SemanticsActions.CustomActions)
+            .orEmpty()
+            .single { it.label == "I Didn't Have Any" }
+            .action()
+        assertEquals(listOf("none"), asked)
+        asked.clear()
+        capsule.performClick()
+        assertEquals("the capsule toggles and the row doesn't claim", listOf("none"), asked)
+    }
+
+    @Test
+    fun `a marked line says so to TalkBack with Undo and selected`() {
+        noneRow(NoneToggle(isOn = true, showsCapsule = true, label = "Undo Didn't Have Any", tag = "bill-had-none-Wine"))
+        val config = compose.onNodeWithTag("bill-had-none-Wine").fetchSemanticsNode().config
+        assertEquals("Undo Didn't Have Any", config.getOrNull(SemanticsProperties.ContentDescription)?.single())
+        assertEquals(true, config.getOrNull(SemanticsProperties.Selected))
+        val labels =
+            compose
+                .onNodeWithTag("bill-line-Wine")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        assertTrue(labels.any { it.label == "Undo Didn't Have Any" })
+    }
+
+    @Test
+    fun `without parts left or a mark there is no capsule but the TalkBack action stays`() {
+        noneRow(NoneToggle(isOn = false, showsCapsule = false, label = "I Didn't Have Any", tag = "bill-had-none-Wine"))
+        assertEquals(0, compose.onAllNodesWithTag("bill-had-none-Wine").fetchSemanticsNodes().size)
+        val actions =
+            compose
+                .onNodeWithTag(
+                    "bill-line-Wine",
+                ).fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        assertTrue(actions.any { it.label == "I Didn't Have Any" })
+    }
+
+    @Test
+    fun `a closed bill's row has no capsule and no None action`() {
+        noneRow(interactive = false)
+        assertEquals(0, compose.onAllNodesWithTag("bill-had-none-Wine").fetchSemanticsNodes().size)
+        val actions =
+            compose
+                .onNodeWithTag(
+                    "bill-line-Wine",
+                ).fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test
+    fun `a row without the None control has the actions it had`() {
+        noneRow(toggle = null)
+        assertEquals(0, compose.onAllNodesWithTag("bill-had-none-Wine").fetchSemanticsNodes().size)
+        val actions =
+            compose
+                .onNodeWithTag(
+                    "bill-line-Wine",
+                ).fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        assertTrue(actions.none { it.label.contains("Didn't Have Any") })
+    }
+
+    @Test
+    fun `the caption and the nobody had this warning show under the claimers`() {
+        noneRow(hadNone = "Didn't have any: You, Jo")
+        assertEquals(1, compose.onAllNodesWithText("Didn't have any: You, Jo", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `the capsule stays a 48 dp target at the largest font and sits at the end of the row in both directions`() {
+        noneRow(fontScale = 2f, hadNone = "Nobody had this", warning = true)
+        val big = compose.onNodeWithTag("bill-had-none-Wine").fetchSemanticsNode()
+        assertTrue(big.size.width >= dp48 && big.size.height >= dp48)
+        val row = compose.onNodeWithTag("bill-line-Wine").fetchSemanticsNode()
+        assertTrue("inside the row", big.boundsInRoot.bottom <= row.boundsInRoot.bottom && big.boundsInRoot.top >= row.boundsInRoot.top)
+        assertEquals("Nobody had this", 1, compose.onAllNodesWithText("Nobody had this", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `the capsule is at the right in left to right`() {
+        noneRow()
+        val capsule = compose.onNodeWithTag("bill-had-none-Wine").fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithTag("bill-line-Wine").fetchSemanticsNode().boundsInRoot
+        assertTrue("capsule $capsule in row $row", capsule.center.x > row.center.x)
+    }
+
+    @Test
+    fun `the capsule is at the left in right to left`() {
+        noneRow(rtl = true)
+        val capsule = compose.onNodeWithTag("bill-had-none-Wine").fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithTag("bill-line-Wine").fetchSemanticsNode().boundsInRoot
+        assertTrue("capsule $capsule in row $row", capsule.center.x < row.center.x)
+    }
+
+    private val samId = UUID.fromString("00000000-0000-4000-8000-0000000000a2")
+
+    /** Dishoom with You and Sam (a guest) on it; [marks] are (line, person) pairs who said they had none. */
+    private fun withSam(vararg marks: Pair<UUID, UUID>): BillSnapshot =
+        dishoom().let {
+            it.copy(
+                participants = it.participants + BillSnapshot.Participant(samId, BillSnapshot.Participant.Kind.Guest, "Sam", 1),
+                hadNone = marks.map { (line, person) -> BillMath.LinePerson(line, person) }.toSet(),
+            )
+        }
+
+    private fun claimWith(
+        bill: BillSnapshot,
+        canMark: Boolean,
+        actions: BillClaimActions = BillClaimActions(),
+        menu: Boolean = false,
+        alert: String? = null,
+    ) {
+        val state = BillClaimState(loaded = true, bill = bill, manages = true, myParticipantId = meId, canMark = canMark)
+        frame {
+            BillSheet(onDismiss = {}) {
+                BillClaimPage(
+                    state,
+                    actions,
+                    BillRef(bill.id, null, false),
+                    leading = {},
+                    leave = {},
+                    initialMenuOpen = menu,
+                    initialAlert = alert,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `the claim screen offers the None capsule only when the store lets you mark`() {
+        val toggled = mutableListOf<Pair<UUID, Boolean>>()
+        claimWith(withSam(), canMark = true, actions = BillClaimActions(toggleNone = { line, on -> toggled += line to on }))
+        compose.onNodeWithTag("bill-had-none-Pasta").assertExists()
+        compose.onNodeWithTag("bill-had-none-Wine").assertExists().performClick()
+        assertEquals(listOf(wineId to false), toggled)
+    }
+
+    @Test
+    fun `the claim screen has no None control when marking isn't allowed`() {
+        claimWith(withSam(), canMark = false)
+        assertEquals(0, compose.onAllNodesWithTag("bill-had-none-Pasta").fetchSemanticsNodes().size)
+        val actions =
+            compose
+                .onNodeWithTag(
+                    "bill-line-Pasta",
+                ).fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        assertTrue(actions.none { it.label.contains("Didn't Have Any") })
+    }
+
+    @Test
+    fun `a marked line shows the caption and its capsule to undo and Nobody had this when everyone said so`() {
+        claimWith(withSam(pastaId to meId, wineId to meId, wineId to samId, pastaId to samId), canMark = true)
+        compose.onNodeWithTag("bill-had-none-Pasta").assertExists()
+        assertEquals(
+            "everyone had none of both lines",
+            2,
+            compose.onAllNodesWithText("Nobody had this", useUnmergedTree = true).fetchSemanticsNodes().size,
+        )
+        val pasta = compose.onNodeWithTag("bill-had-none-Pasta").fetchSemanticsNode().config
+        assertEquals("Undo Didn't Have Any", pasta.getOrNull(SemanticsProperties.ContentDescription)?.single())
+        assertEquals(true, pasta.getOrNull(SemanticsProperties.Selected))
+    }
+
+    @Test
+    fun `a line that some people had none of says who in the claim screen`() {
+        claimWith(withSam(pastaId to samId), canMark = true)
+        compose.onNodeWithText("Didn't have any: Sam", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `Split the Rest is offered when something is unclaimed`() {
+        claimWith(withSam(), canMark = true, menu = true)
+        compose.onNodeWithTag("bill-split-rest").assertExists()
+    }
+
+    @Test
+    fun `Split the Rest is hidden when everyone had none of what is left`() {
+        claimWith(withSam(pastaId to meId, pastaId to samId, wineId to meId, wineId to samId), canMark = true, menu = true)
+        assertEquals(0, compose.onAllNodesWithTag("bill-split-rest").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("bill-people").assertExists()
+    }
+
+    @Test
+    fun `the Split the Rest alert says who is left out`() {
+        claimWith(withSam(pastaId to samId), canMark = true, alert = "SPLIT_REST")
+        compose.onNodeWithText("The unclaimed £42.00 is shared equally, leaving out anyone who didn't have a line.").assertExists()
+    }
+
+    @Test
+    fun `Share Among captions a person who had none and still lets you choose them`() {
+        var shared: List<UUID>? = null
+        frame {
+            BillShareAmongSheet(
+                lineName = "Wine",
+                people = listOf(ShareAmongPerson(meId, "You", false), ShareAmongPerson(samId, "Sam", true, hadNone = true)),
+                preselected = meId,
+                onShare = { shared = it },
+                onDismiss = {},
+            )
+        }
+        assertEquals("only Sam has the caption", 1, compose.onAllNodesWithText("Didn't have any").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("bill-share-among-Sam").performClick()
+        compose.onNodeWithTag("bill-share-confirm").performClick()
+        assertEquals(listOf(meId, samId), shared)
+    }
+
+    @Test
+    fun `Share Among opened from the claim screen captions the people who had none of that line`() {
+        claimWith(withSam(wineId to samId), canMark = true)
+        val action =
+            compose
+                .onNodeWithTag("bill-line-Wine")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+                .single { it.label == "Share Among…" }
+        compose.runOnIdle { action.action() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("bill-share-among-Sam").assertExists()
+        assertEquals(1, compose.onAllNodesWithText("Didn't have any", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }

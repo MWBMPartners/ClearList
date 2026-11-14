@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.NoneState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -164,5 +165,66 @@ class BillSentencesTest {
         assertEquals("Former member", sentences.words.former)
         assertEquals("Guest", sentences.words.guest)
         assertEquals("Member", sentences.words.member)
+    }
+
+    // M9.10: "I didn't have any" (iOS BillPresentationTests.swift:196-325, the wording halves; the rules are BillPresentationTest's)
+
+    private fun BillSnapshot.marking(
+        line: UUID,
+        vararg people: UUID,
+    ): BillSnapshot = copy(hadNone = hadNone + people.map { BillMath.LinePerson(line, it) })
+
+    @Test
+    fun `had none shows on the row and in TalkBack`() {
+        val bill = bill().marking(cake, jo, me).marking(wine, me)
+        val context = BillRowContext(bill, names, GB)
+        assertEquals("Didn't have any: You, Jo", sentences.hadNoneCaption(checkNotNull(context.hadNoneCaption(cake))))
+        val cakeLine = bill.lines[2]
+        assertEquals("You didn't have any, 1 unclaimed", sentences.lineValue(context, cakeLine, me))
+        assertEquals("Jo didn't have any, 1 unclaimed", sentences.lineValue(context, cakeLine, jo))
+        assertEquals("not marked: as before", "Sam has 0 of 1, 1 unclaimed", sentences.lineValue(context, cakeLine, sam))
+        assertEquals("a claim voids the mark", "You have 1 of 2, 1 unclaimed", sentences.lineValue(context, bill.lines[1], me))
+        val none = NoneState(isOn = false, showsCapsule = true, name = null)
+        assertEquals("I Didn't Have Any", sentences.noneLabel(none))
+        assertEquals("Jo Didn't Have Any", sentences.noneLabel(none.copy(name = "Jo")))
+        assertEquals("Undo Didn't Have Any", sentences.noneLabel(none.copy(isOn = true, name = "Jo")))
+        assertEquals("Undo Didn't Have Any", sentences.noneLabel(none.copy(isOn = true)))
+    }
+
+    @Test
+    fun `nobody had this when everyone says so`() {
+        val some = BillRowContext(bill().marking(cake, sam, me), names, GB)
+        assertEquals("Didn't have any: You, Sam", sentences.hadNoneCaption(checkNotNull(some.hadNoneCaption(cake))))
+        val all = BillRowContext(bill().marking(cake, sam, me, jo), names, GB)
+        assertEquals("Nobody had this", sentences.hadNoneCaption(checkNotNull(all.hadNoneCaption(cake))))
+        assertTrue(checkNotNull(all.hadNoneCaption(cake)).nobodyHadThis)
+    }
+
+    @Test
+    fun `the split the rest message says who is left out and what stays`() {
+        fun message(bill: BillSnapshot) = sentences.splitRestMessage(bill, bill.result)
+        var bill = bill() // £10.00 of wine and £10.00 of cake unclaimed
+        assertEquals("The unclaimed £20.00 is shared equally by everyone on the bill.", message(bill))
+        bill = bill.marking(pasta, me) // the pasta is fully claimed: this mark leaves nobody out of anything
+        assertEquals(
+            "a mark on a taken line says nothing",
+            "The unclaimed £20.00 is shared equally by everyone on the bill.",
+            message(bill),
+        )
+        bill = bill.marking(cake, me)
+        assertEquals("The unclaimed £20.00 is shared equally, leaving out anyone who didn't have a line.", message(bill))
+        bill = bill.marking(cake, sam, jo)
+        assertEquals(
+            "the cake nobody had stays, the wine is shared",
+            "The unclaimed £10.00 is shared equally, leaving out anyone who didn't have a line. " +
+                "£10.00 that nobody had stays unclaimed.",
+            message(bill),
+        )
+        val stale = bill().marking(wine, me) // you hold a share of the wine: the mark is void
+        assertEquals(
+            "only counted marks change the words",
+            "The unclaimed £20.00 is shared equally by everyone on the bill.",
+            message(stale),
+        )
     }
 }

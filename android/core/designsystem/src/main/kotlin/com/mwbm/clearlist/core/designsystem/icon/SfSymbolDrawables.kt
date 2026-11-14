@@ -176,6 +176,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "megaphone.fill" to R.drawable.ic_sym_campaign_fill,
         "mic" to R.drawable.ic_sym_mic,
         "mic.fill" to R.drawable.ic_sym_mic_fill,
+        "minus.circle" to R.drawable.ic_sym_do_not_disturb_on,
         "minus.circle.fill" to R.drawable.ic_sym_do_not_disturb_on_fill,
         "moon.stars.fill" to R.drawable.ic_sym_bedtime_fill,
         "mug" to R.drawable.ic_sym_sports_bar,

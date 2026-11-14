@@ -1,9 +1,18 @@
 package com.mwbm.clearlist.feature.bills
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.BillStore
 import com.mwbm.clearlist.core.data.BillSyncError
+import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillNames
+import com.mwbm.clearlist.core.featureslogic.BillPerson
+import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillText
+import com.mwbm.clearlist.core.featureslogic.offersSplitTheRest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -299,5 +308,181 @@ class BillClaimViewModelTest {
             s.vm.saveLine(wine, wine.copy(name = "Red"))
             s.settle()
             assertEquals("“Wine” was removed by someone else, so your change to it was skipped.", s.state.toast)
+        }
+
+    // M9.10: "I didn't have any" (iOS BillUITests.testHadNoneLeavesYouOutOfSplitTheRest, ViewsBillClaimView.swift:515-536)
+
+    /** The device's user has no place on the bill until they join it (a member opening a shared bill the first time). */
+    private class NotOnTheBillStore(
+        inner: BillStore,
+    ) : BillStore by inner {
+        private val real = inner
+        var joined = false
+
+        override fun myParticipantId(bill: BillSnapshot): UUID? = if (joined) real.myParticipantId(bill) else null
+
+        override suspend fun addParticipant(
+            person: BillPerson,
+            bill: UUID,
+        ): UUID {
+            joined = true
+            return real.addParticipant(person, bill)
+        }
+
+        override suspend fun canManage(bill: BillSnapshot): Boolean = false
+    }
+
+    private suspend fun TestScope.wineAndPasta(): Screen {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        room = BillRoom(StandardTestDispatcher(testScheduler))
+        val bill =
+            room.store.create(
+                BillDraft(
+                    currency = "GBP",
+                    merchant = "None",
+                    lines =
+                        listOf(
+                            BillDraft.Line(name = "Pasta", quantity = 1, totalMinor = 1200),
+                            BillDraft.Line(name = "Wine", quantity = 1, totalMinor = 3000),
+                        ),
+                ),
+                null,
+                listOf(
+                    BillPerson.Me,
+                    BillPerson.Guest("Sam"),
+                ),
+                BillPerson.Me,
+                BillMode.ONE_PAID,
+            )
+        val env = FakeBillEnvironment(room.store)
+        val vm = BillClaimViewModel(BillRef(bill.id, null, false), env)
+        runCurrent()
+        return Screen(vm, bill, env, this)
+    }
+
+    @Test
+    fun `had none leaves you out of split the rest`() =
+        runTest {
+            val s = wineAndPasta()
+            s.vm.setClaimingFor(s.sam)
+            s.settle()
+            assertTrue("a guest's place may be marked by the manager", s.state.canMark)
+            s.vm.toggleNone(s.wine, isOn = false)
+            s.settle()
+            assertEquals(
+                setOf(s.sam),
+                s.current.hadNone
+                    .map { it.participantId }
+                    .toSet(),
+            )
+            val row = BillRowContext(s.current, BillNames(), GB)
+            assertEquals(true, row.noneState(s.current.lines[1], s.sam, true)?.isOn)
+            val sentences = BillSentences(ApplicationProvider.getApplicationContext<Context>().resources, GB)
+            assertEquals("Sam didn't have any, 1 unclaimed", sentences.lineValue(row, s.current.lines[1], s.sam))
+            assertTrue(BillText.offersSplitTheRest(s.current, manages = true))
+            val message = sentences.splitRestMessage(s.current, s.current.result)
+            assertTrue(message, "leaving out anyone who didn't have a line." in message)
+            s.vm.splitTheRestEvenly()
+            s.settle()
+            s.vm.setClaimingFor(null)
+            s.settle()
+            val result = checkNotNull(s.current.result)
+            assertEquals("You take the Wine Sam had none of, and share the Pasta", 3600L, result.shares.getValue(s.me).total)
+            assertEquals(1200L - 600L, result.shares.getValue(s.sam).total)
+            assertEquals(0L, result.unclaimed.total)
+            assertEquals(UNIT, s.parts(s.me, s.wine))
+        }
+
+    @Test
+    fun `toggling none again clears the mark`() =
+        runTest {
+            val s = wineAndPasta()
+            s.vm.toggleNone(s.wine, isOn = false)
+            s.settle()
+            assertEquals(1, s.current.hadNone.size)
+            s.vm.toggleNone(s.wine, isOn = true)
+            s.settle()
+            assertTrue(s.current.hadNone.isEmpty())
+            assertNull("no refusal", s.state.toast)
+        }
+
+    @Test
+    fun `the None control waits for the store's rule`() =
+        runTest {
+            val s = wineAndPasta()
+            assertTrue("your own place on an open bill", s.state.canMark)
+            s.vm.close()
+            s.settle()
+            assertTrue("a closed bill is read only", !s.state.canMark)
+            s.vm.reopen()
+            s.settle()
+            assertTrue(s.state.canMark)
+            val refusing =
+                object : BillStore by room.store {
+                    override suspend fun canMarkHadNone(
+                        participant: UUID,
+                        bill: BillSnapshot,
+                    ): Boolean = false
+                }
+            val env = FakeBillEnvironment(refusing)
+            val vm = BillClaimViewModel(BillRef(s.bill.id, null, false), env)
+            runCurrent()
+            assertTrue("the store says no (another member's place): no control", !vm.state.value.canMark)
+        }
+
+    @Test
+    fun `a person not yet on the bill may mark when the bill is open and the server has the feature`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            room = BillRoom(StandardTestDispatcher(testScheduler))
+            val bill = room.makeBill()
+            val store = NotOnTheBillStore(room.store)
+            val env = FakeBillEnvironment(store)
+            val shared = BillClaimViewModel(BillRef(bill.id, UUID.randomUUID(), true), env)
+            runCurrent()
+            assertNull("not on the bill", shared.state.value.target)
+            assertTrue("a shared bill waits for the probe", !shared.state.value.canMark)
+            env.extras.value = false
+            runCurrent()
+            assertTrue(!shared.state.value.canMark)
+            env.extras.value = true
+            runCurrent()
+            assertTrue(shared.state.value.canMark)
+            val personal = BillClaimViewModel(BillRef(bill.id, null, false), env)
+            runCurrent()
+            env.extras.value = null
+            runCurrent()
+            assertTrue("a personal bill never asks the server", personal.state.value.canMark)
+            // Marking joins first, then marks the new place.
+            val wine = bill.lines[1].id
+            shared.toggleNone(wine, isOn = false)
+            runCurrent()
+            assertTrue(store.joined)
+            val mine = checkNotNull(room.store.bill(bill.id))
+            assertEquals(
+                setOf(
+                    mine.participants
+                        .first {
+                            it.kind == BillSnapshot.Participant.Kind.Me
+                        }.id,
+                ),
+                mine.hadNone.map { it.participantId }.toSet(),
+            )
+        }
+
+    @Test
+    fun `a closed bill refuses the join and the mark with its own words`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            room = BillRoom(StandardTestDispatcher(testScheduler))
+            val bill = room.makeBill()
+            room.store.close(bill.id)
+            val store = NotOnTheBillStore(room.store)
+            val vm = BillClaimViewModel(BillRef(bill.id, null, false), FakeBillEnvironment(store))
+            runCurrent()
+            vm.toggleNone(bill.lines[0].id, isOn = false)
+            runCurrent()
+            assertEquals("This bill is closed.", vm.state.value.toast)
+            assertTrue("no place was added", !store.joined)
         }
 }

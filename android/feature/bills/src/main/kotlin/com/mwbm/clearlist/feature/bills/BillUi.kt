@@ -80,6 +80,9 @@ internal object BillTags {
 
     fun line(name: String) = "bill-line-$name"
 
+    /** The None capsule of a line (ViewsBillClaimView.swift `bill-had-none-\(line.name)`). */
+    fun hadNone(name: String) = "bill-had-none-$name"
+
     fun breakdown(component: String) = "bill-breakdown-$component"
 
     // Editor (ViewsBillEditorView.swift)

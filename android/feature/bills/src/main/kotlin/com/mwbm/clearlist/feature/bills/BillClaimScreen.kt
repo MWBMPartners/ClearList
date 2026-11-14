@@ -73,6 +73,8 @@ import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
+import com.mwbm.clearlist.core.featureslogic.BillText
+import com.mwbm.clearlist.core.featureslogic.offersSplitTheRest
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +93,8 @@ internal class BillClaimActions(
     val claimAll: (UUID) -> Unit = {},
     val claimPart: (UUID, Long) -> Unit = { _, _ -> },
     val unclaim: (UUID) -> Unit = {},
+    /** "I didn't have any" for the claiming-for person: the line, and whether it is on now (M9.10). */
+    val toggleNone: (line: UUID, isOn: Boolean) -> Unit = { _, _ -> },
     val increment: (UUID) -> Unit = {},
     val decrement: (UUID) -> Unit = {},
     val shareAmong: (line: UUID, group: List<UUID>) -> Unit = { _, _ -> },
@@ -155,6 +159,7 @@ internal fun BillClaimViewModel.actions(): BillClaimActions =
         claimAll = ::claimAll,
         claimPart = ::claimPart,
         unclaim = ::unclaim,
+        toggleNone = ::toggleNone,
         increment = ::increment,
         decrement = ::decrement,
         shareAmong = ::shareAmong,
@@ -314,7 +319,7 @@ internal fun BillClaimPage(
                             actions.splitRest()
                         }, bold = true)
                     },
-                ) { PromptMessage(stringResource(R.string.bill_split_rest_message, unclaimed)) }
+                ) { PromptMessage(sentences.splitRestMessage(bill, result)) }
             Alert.CLOSE ->
                 Prompt(
                     stringResource(R.string.bill_close_title),
@@ -366,11 +371,15 @@ internal fun BillClaimPage(
         shareAmongLine?.let { id ->
             val line = bill.line(UUID.fromString(id))
             if (line != null) {
+                val hadNone = BillMath.countedHadNone(bill.input)
                 BillShareAmongSheet(
                     alert = state.alert,
                     onDismissAlert = actions.dismissAlert,
                     lineName = line.name,
-                    people = names.ordered(bill).map { ShareAmongPerson(it.id, names.name(it), it.isGuest) },
+                    people =
+                        names.ordered(bill).map {
+                            ShareAmongPerson(it.id, names.name(it), it.isGuest, hadNone = it.id in (hadNone[line.id] ?: emptySet()))
+                        },
                     preselected = state.claimingFor ?: state.myParticipantId,
                     onShare = { group -> actions.shareAmong(line.id, group) },
                     onDismiss = { shareAmongLine = null },
@@ -441,7 +450,8 @@ private fun optionsEntries(
         } else if (manages && bill.isOpen) {
             add(MenuEntry(stringResource(R.string.bill_edit), "pencil", tag = BillTags.EDIT) { edit() })
         }
-        if (manages && bill.isOpen && result != null && result.unclaimed.total > 0) {
+        // Offered when it would change something (M9.10: a line nobody had stays unclaimed, so unclaimed money alone isn't enough).
+        if (BillText.offersSplitTheRest(bill, manages)) {
             add(MenuEntry(stringResource(R.string.bill_split_rest), "divide.circle", tag = BillTags.SPLIT_REST) { splitRest() })
         }
         add(MenuEntry(stringResource(R.string.bill_everyone), "person.2", tag = BillTags.PEOPLE) { totals() })
@@ -525,6 +535,8 @@ private fun BillContent(
             val mine = target?.let { context.parts(it, line.id) } ?: 0L
             val title = sentences.lineTitle(line, bill.currency)
             val total = sentences.money(line.totalMinor, bill.currency)
+            val caption = context.hadNoneCaption(line.id)
+            val none = context.noneState(line, target, state.canMark)
             BillLineRow(
                 content =
                     BillLineContent(
@@ -532,6 +544,12 @@ private fun BillContent(
                         total = total,
                         claimers = context.claimers(line.id),
                         unclaimed = if (unclaimed > 0) sentences.unclaimed(unclaimed) else null,
+                        hadNone = caption?.let(sentences::hadNoneCaption),
+                        hadNoneIsWarning = caption?.nobodyHadThis ?: false,
+                        noneToggle =
+                            none?.let {
+                                NoneToggle(it.isOn, it.showsCapsule, sentences.noneLabel(it), BillTags.hadNone(line.name))
+                            },
                         accessibilityLabel = "$title, $total",
                         accessibilityValue = sentences.lineValue(context, line, target),
                         tag = BillTags.line(line.name),
@@ -547,6 +565,7 @@ private fun BillContent(
                         shareAmong = if (manages) ({ ask(line.id, LineAsk.SHARE) }) else null,
                         edit = if (manages) ({ ask(line.id, LineAsk.EDIT) }) else null,
                         delete = if (manages) ({ ask(line.id, LineAsk.DELETE) }) else null,
+                        toggleNone = none?.let { state -> { actions.toggleNone(line.id, state.isOn) } },
                         increment = { actions.increment(line.id) },
                         decrement = { actions.decrement(line.id) },
                     ),

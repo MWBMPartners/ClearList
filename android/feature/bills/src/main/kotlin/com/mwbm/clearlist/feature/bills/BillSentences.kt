@@ -14,6 +14,9 @@ import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillText
 import com.mwbm.clearlist.core.featureslogic.BillWords
+import com.mwbm.clearlist.core.featureslogic.HadNoneCaption
+import com.mwbm.clearlist.core.featureslogic.NoneState
+import com.mwbm.clearlist.core.featureslogic.splitRestFacts
 import java.util.Locale
 import java.util.UUID
 
@@ -67,7 +70,16 @@ public class BillSentences(
         val who = participant?.let { id -> context.people.firstOrNull { it.id == id } }
         val quantity = line.quantity.toInt()
         var value =
-            if (who != null && !who.isMe) {
+            if (participant != null && context.isMarked(participant, line.id)) {
+                // A person who had none of the line (M9.10; iOS :390-393): "You didn't have any", "Sam didn't have any".
+                if (who != null &&
+                    !who.isMe
+                ) {
+                    res.getString(R.string.bill_line_none_theirs, who.name)
+                } else {
+                    res.getString(R.string.bill_line_none_mine)
+                }
+            } else if (who != null && !who.isMe) {
                 res.getString(R.string.bill_line_theirs, who.name, BillText.units(parts, locale), quantity)
             } else {
                 res.getString(R.string.bill_line_mine, BillText.units(parts, locale), quantity)
@@ -75,6 +87,38 @@ public class BillSentences(
         val rest = context.unclaimedParts(line.id)
         if (rest > 0) value += res.getString(R.string.bill_line_value_unclaimed, BillText.units(rest, locale))
         return value
+    }
+
+    /** The row's caption under the claimers: "Didn't have any: You, Jo", or the warning "Nobody had this" (iOS `hadNoneCaption`, :360-366). */
+    public fun hadNoneCaption(caption: HadNoneCaption): String =
+        if (caption.nobodyHadThis) {
+            res.getString(R.string.bill_nobody_had_this)
+        } else {
+            res.getString(R.string.bill_had_none_caption, caption.names.joinToString(", "))
+        }
+
+    /** The menu entry and TalkBack action: "I Didn't Have Any", "Sam Didn't Have Any" (a manager marking a guest) or "Undo Didn't Have Any". */
+    public fun noneLabel(state: NoneState): String =
+        when {
+            state.isOn -> res.getString(R.string.bill_none_undo)
+            state.name == null -> res.getString(R.string.bill_none_mine)
+            else -> res.getString(R.string.bill_none_theirs, state.name)
+        }
+
+    /** Split the Rest's alert: what is shared, whether people who had none are left out, and what stays unclaimed (iOS `splitRestMessage`, :421-439). */
+    public fun splitRestMessage(
+        bill: BillSnapshot,
+        result: BillMath.Result?,
+    ): String {
+        val facts = BillText.splitRestFacts(bill, result)
+        val amount = money(facts.shared, bill.currency)
+        val message = if (facts.leavesOut) R.string.bill_split_rest_message_leaving_out else R.string.bill_split_rest_message
+        val stays =
+            facts.stillUnclaimed.takeIf { it > 0 }?.let {
+                " " +
+                    res.getString(R.string.bill_split_rest_stays, money(it, bill.currency))
+            }
+        return res.getString(message, amount) + stays.orEmpty()
     }
 
     /** "£84.00 of £118.00 claimed". */

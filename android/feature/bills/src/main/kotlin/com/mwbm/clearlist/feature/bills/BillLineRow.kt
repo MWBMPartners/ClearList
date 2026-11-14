@@ -1,15 +1,18 @@
 package com.mwbm.clearlist.feature.bills
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
@@ -22,14 +25,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -44,8 +50,9 @@ import com.mwbm.clearlist.feature.listdetail.longPressMenu
 
 // A claimable line of a bill (holiday plan M7, docs/plans/designs/M7-bills.md §5.5, §5.7): the title and total, who has what, and
 // what nobody has. One tap claims one more (up to the next whole unit, then back to none); a long press offers Claim All, Claim
-// Part, Share Among, Unclaim and the managers' edits. To TalkBack the row is one element with the same actions by name. iOS:
-// ViewsComponentsBillLineRow.swift.
+// Part, Share Among, Unclaim and the managers' edits. To TalkBack the row is one element with the same actions by name. "I didn't
+// have any" (M9.10, docs/plans/designs/M9d-grocery-splits-optout-price.md §2.5) adds a caption, the one-tap None capsule, a menu
+// entry and a TalkBack action. iOS: ViewsComponentsBillLineRow.swift.
 
 /** What the row says; the screen works these out from the bill (iOS `BillLineRow.Content`, :14-25). */
 @Immutable
@@ -60,6 +67,23 @@ internal data class BillLineContent(
     val accessibilityLabel: String,
     val accessibilityValue: String,
     val tag: String,
+    /** "Didn't have any: You, Jo" or "Nobody had this" (M9.10), null when nobody said so (iOS `hadNone`, :24). */
+    val hadNone: String? = null,
+    /** [hadNone] is the warning "Nobody had this". */
+    val hadNoneIsWarning: Boolean = false,
+    /** The None control for the person claiming, null when it isn't offered. */
+    val noneToggle: NoneToggle? = null,
+)
+
+/** "I didn't have any" for the person claiming (iOS `BillLineRow.NoneToggle`, :37-44). */
+@Immutable
+internal data class NoneToggle(
+    val isOn: Boolean,
+    /** The capsule shows only with parts left or a mark to undo; the menu and TalkBack entry always. */
+    val showsCapsule: Boolean,
+    /** The menu entry, TalkBack action and capsule label: "I Didn't Have Any", "Jo Didn't Have Any", "Undo Didn't Have Any". */
+    val label: String,
+    val tag: String,
 )
 
 /** What the row can do; null leaves the action out of the menu (iOS `BillLineRow.Actions`, :28-39). */
@@ -72,6 +96,8 @@ internal class BillLineActions(
     val shareAmong: (() -> Unit)? = null,
     val edit: (() -> Unit)? = null,
     val delete: (() -> Unit)? = null,
+    /** Toggles "I didn't have any" for the person claiming; null leaves it out (iOS `toggleNone`, :56). */
+    val toggleNone: (() -> Unit)? = null,
     /** VoiceOver's adjust up and down: by whole units, never cycling (iOS :62-68); TalkBack gets them as custom actions. */
     val increment: (() -> Unit)? = null,
     val decrement: (() -> Unit)? = null,
@@ -118,6 +144,10 @@ internal fun BillLineRow(
                         actions.decrement?.let { run -> add(CustomAccessibilityAction(unitFewer) { run().let { true } }) }
                         actions.unclaim?.let { run -> add(CustomAccessibilityAction(unclaim) { run().let { true } }) }
                         actions.shareAmong?.let { run -> add(CustomAccessibilityAction(shareAmong) { run().let { true } }) }
+                        val none = content.noneToggle
+                        actions.toggleNone?.let { run ->
+                            if (none != null) add(CustomAccessibilityAction(none.label) { run().let { true } })
+                        }
                     }
             }
         }
@@ -160,22 +190,37 @@ internal fun BillLineRow(
                 if (content.claimers.isNotEmpty()) {
                     BasicText(content.claimers, style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = colors.textSecondary))
                 }
+                content.hadNone?.let {
+                    BasicText(
+                        it,
+                        style =
+                            AppFont
+                                .app(AppTextStyle.SUBHEADLINE, if (content.hadNoneIsWarning) FontWeight.SemiBold else FontWeight.Normal)
+                                .copy(color = if (content.hadNoneIsWarning) WarningText.color() else colors.textSecondary),
+                    )
+                }
                 content.unclaimed?.let {
                     BasicText(it, style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = WarningText.color()))
                 }
             }
         }
         val total: @Composable () -> Unit = {
-            BasicText(
-                content.total,
-                Modifier.clearAndSetSemantics {},
-                style =
-                    AppFont
-                        .appNumber(
-                            AppFont.size(ClearlistTheme.style, AppTextStyle.BODY),
-                            FontWeight.SemiBold,
-                        ).copy(color = colors.text),
-            )
+            // The capsule sits under the total, a node of its own: it merges its own words, so the row's merge leaves it out.
+            Column(horizontalAlignment = if (stacked) Alignment.Start else Alignment.End) {
+                BasicText(
+                    content.total,
+                    Modifier.clearAndSetSemantics {},
+                    style =
+                        AppFont
+                            .appNumber(
+                                AppFont.size(ClearlistTheme.style, AppTextStyle.BODY),
+                                FontWeight.SemiBold,
+                            ).copy(color = colors.text),
+                )
+                val none = content.noneToggle
+                val toggle = actions.toggleNone
+                if (isInteractive && none != null && none.showsCapsule && toggle != null) NoneCapsule(none, toggle)
+            }
         }
         if (stacked) {
             Column(
@@ -201,7 +246,7 @@ internal fun BillLineRow(
                     menu = false
                     claimPart = false
                 },
-                entries = menuEntries(actions, claimPart) { claimPart = true },
+                entries = menuEntries(actions, content.noneToggle, claimPart) { claimPart = true },
                 closesOnPick = { it.tag != CLAIM_PART_TAG },
             )
         }
@@ -214,6 +259,7 @@ private const val CLAIM_PART_TAG = "bill-claim-part"
 @Composable
 private fun menuEntries(
     actions: BillLineActions,
+    noneToggle: NoneToggle?,
     inClaimPart: Boolean,
     openClaimPart: () -> Unit,
 ): List<MenuEntry> {
@@ -227,9 +273,54 @@ private fun menuEntries(
     return buildList {
         add(MenuEntry(stringResource(R.string.bill_claim_all), "checkmark.circle") { actions.claimAll() })
         add(MenuEntry(stringResource(R.string.bill_claim_part), "chart.pie", tag = CLAIM_PART_TAG) { openClaimPart() })
+        val none = noneToggle
+        actions.toggleNone?.let { run ->
+            if (none != null) add(MenuEntry(none.label, if (none.isOn) "arrow.uturn.backward" else "minus.circle") { run() })
+        }
         actions.shareAmong?.let { run -> add(MenuEntry(stringResource(R.string.bill_share_among), "person.2") { run() }) }
         actions.unclaim?.let { run -> add(MenuEntry(stringResource(R.string.bill_unclaim), "xmark.circle") { run() }) }
         actions.edit?.let { run -> add(MenuEntry(stringResource(R.string.bill_edit_line), "pencil") { run() }) }
         actions.delete?.let { run -> add(MenuEntry(stringResource(R.string.bill_delete_line), "trash", destructive = true) { run() }) }
+    }
+}
+
+/**
+ * The one-tap None capsule (iOS `noneLabelView`/`noneCapsule`, :113-146): "None" with a minus (off) or a tick (on), at least 48dp
+ * to tap. It is a node of its own to TalkBack, labelled with the toggle ("I Didn't Have Any") and selected when on; the row
+ * reaches the same toggle by its custom action.
+ */
+@Composable
+private fun NoneCapsule(
+    toggle: NoneToggle,
+    onToggle: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val tint = if (toggle.isOn) colors.text else colors.textSecondary
+    val shape = CircleShape
+    Box(
+        Modifier
+            .testTag(toggle.tag)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = toggle.label
+                selected = toggle.isOn
+            }.clickable(role = Role.Button, onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .background(if (toggle.isOn) colors.field else Color.Transparent, shape)
+                .then(if (toggle.isOn) Modifier else Modifier.border(1.dp, colors.separator, shape))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .clearAndSetSemantics {},
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BillSymbol(if (toggle.isOn) "checkmark" else "minus.circle", 13f, tint)
+            BasicText(
+                stringResource(R.string.bill_none),
+                style = AppFont.app(AppTextStyle.FOOTNOTE, FontWeight.SemiBold).copy(color = tint),
+            )
+        }
     }
 }

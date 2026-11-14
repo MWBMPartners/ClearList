@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.network.ListShareMember
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -55,6 +56,12 @@ public data class BillClaimState(
     val myParticipantId: UUID? = null,
     /** Who taps claim for (a manager's choice); null is the device's user. */
     val claimingFor: UUID? = null,
+    /**
+     * Whether the claiming-for person may say "I didn't have any" now (M9.10; iOS `canMark`, ViewsBillClaimView.swift:517-521): the
+     * store's rule (who may mark, the open bill, the shared extras probe); for the device's user not on the bill yet, an open
+     * bill and, on a shared one, the probe.
+     */
+    val canMark: Boolean = false,
     /** The bottom toast (a refusal, or a note). */
     val toast: String? = null,
     /** A refusal explained over Share Among or Everyone's Totals, which hide the toast (iOS `billRefusalAlert`). */
@@ -113,17 +120,33 @@ public class BillClaimViewModel
         /** Changes the screen starts outlive it (a delete asked for, then the sheet closing), as iOS's `Task`s do. */
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+        private data class Inputs(
+            val bill: BillSnapshot?,
+            val members: List<ListShareMember>,
+            val local: Local,
+            val extras: Boolean?,
+        )
+
         public val state: StateFlow<BillClaimState> =
-            combine(store.observeBill(ref.id), env.members(ref.listId), local) { bill, members, local -> Triple(bill, members, local) }
-                .mapLatest { (bill, members, local) ->
+            combine(store.observeBill(ref.id), env.members(ref.listId), local, env.extrasAvailable, ::Inputs)
+                .mapLatest { (bill, members, local, extras) ->
                     val manages = bill?.let { store.canManage(it) } ?: false
+                    val mine = bill?.let { store.myParticipantId(it) }
+                    val target = bill?.let { BillClaimTarget.resolve(local.claimingFor.takeIf { manages }, manages, it, mine) }
+                    val canMark =
+                        when {
+                            bill == null -> false
+                            target != null -> store.canMarkHadNone(target, bill)
+                            else -> bill.isOpen && (!ref.isShared || extras == true)
+                        }
                     BillClaimState(
                         loaded = true,
                         bill = bill,
                         members = members.mapNotNull { m -> m.displayName?.takeIf { it.isNotEmpty() }?.let { m.userId to it } }.toMap(),
                         myUserId = env.myUserId,
                         manages = manages,
-                        myParticipantId = bill?.let { store.myParticipantId(it) },
+                        myParticipantId = mine,
+                        canMark = canMark,
                         // A manager who no longer manages claims for themselves again.
                         claimingFor = local.claimingFor.takeIf { manages },
                         toast = local.toast,
@@ -185,6 +208,26 @@ public class BillClaimViewModel
         ): Unit = claim(line) { BillMath.claimPartParts(divisor, it.available) }
 
         public fun unclaim(line: UUID): Unit = claim(line) { 0L }
+
+        /**
+         * "I didn't have any" for the claiming-for person: marks the line, or with [isOn] clears the mark, joining the bill first
+         * when the device's user isn't on it yet (iOS `toggleNone`, :523-536).
+         */
+        public fun toggleNone(
+            line: UUID,
+            isOn: Boolean,
+        ) {
+            act {
+                var bill = store.bill(ref.id) ?: throw BillStoreError.NotFound()
+                var who = BillClaimTarget.resolve(local.value.claimingFor, store.canManage(bill), bill, store.myParticipantId(bill))
+                if (who == null) {
+                    if (!bill.isOpen) throw BillStoreError.Closed()
+                    who = store.addParticipant(BillPerson.Me, bill.id)
+                    bill = store.bill(ref.id) ?: bill
+                }
+                store.setHadNone(!isOn, line, who, bill.id)
+            }
+        }
 
         /** TalkBack's adjust up: to the next whole unit, never cycling. */
         public fun increment(line: UUID): Unit = claim(line) { BillMath.nextWholeUnitParts(it.current, it.available) }

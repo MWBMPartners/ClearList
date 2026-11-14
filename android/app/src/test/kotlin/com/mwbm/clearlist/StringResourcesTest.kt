@@ -389,6 +389,8 @@ class StringResourcesTest {
                 "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
                 // M8: a Settle Up row's hint, after TalkBack's "Double-tap to" (ViewsBalancesView.swift:401).
                 "balances_row_hint" to "\"Double-tap to settle up.\"",
+                // M9.10: iOS appends " <amount> that nobody had stays unclaimed." to Split the Rest's message (UtilitiesBillText.swift:437).
+                "bill_split_rest_stays" to "that nobody had stays unclaimed.\"",
                 "bill_summary_total_paid_by" to "total += \" · paid by \\(names.name(payer))\"",
                 "bill_summary_put_in" to "row += \" (put in \\(money(cash, currency, locale)))\"",
                 // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:309).

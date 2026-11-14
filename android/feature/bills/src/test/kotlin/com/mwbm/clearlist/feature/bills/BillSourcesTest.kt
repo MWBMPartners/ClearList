@@ -104,12 +104,40 @@ class BillSourcesTest {
             listOf("bill_reopen", "ViewsBillClaimView.swift", "Label(\"Reopen Bill\"", "Reopen Bill"),
             listOf("bill_delete", "ViewsBillClaimView.swift", "Label(\"Delete Bill\"", "Delete Bill"),
             listOf("bill_split_rest_title", "ViewsBillClaimView.swift", ".alert(\"Split the rest evenly?\"", "Split the rest evenly?"),
+            // M9.10 (iOS 9bb2a7b4): the message moved to UtilitiesBillText.splitRestMessage and has two forms and an ending.
             listOf(
                 "bill_split_rest_message",
-                "ViewsBillClaimView.swift",
-                "The unclaimed",
+                "UtilitiesBillText.swift",
+                ": \"The unclaimed \\(amount) is shared equally by everyone on the bill.\"",
                 "The unclaimed %1\$s is shared equally by everyone on the bill.",
             ),
+            listOf(
+                "bill_split_rest_message_leaving_out",
+                "UtilitiesBillText.swift",
+                "? \"The unclaimed \\(amount) is shared equally, leaving out anyone who didn't have a line.\"",
+                "The unclaimed %1\$s is shared equally, leaving out anyone who didn't have a line.",
+            ),
+            // iOS appends " <amount> that nobody had stays unclaimed." after a space; Android's string is the sentence, joined by a space.
+            listOf(
+                "bill_split_rest_stays",
+                "UtilitiesBillText.swift",
+                "text += \" \\(money(left, bill.currency, locale)) that nobody had stays unclaimed.\"",
+                "%1\$s that nobody had stays unclaimed.",
+            ),
+            listOf("bill_none", "ViewsComponentsBillLineRow.swift", "Label(\"None\"", "None"),
+            listOf("bill_none_mine", "UtilitiesBillText.swift", "return \"I Didn't Have Any\"", "I Didn't Have Any"),
+            listOf("bill_none_theirs", "UtilitiesBillText.swift", "return \"\\(name) Didn't Have Any\"", "%1\$s Didn't Have Any"),
+            listOf("bill_none_undo", "UtilitiesBillText.swift", "return \"Undo Didn't Have Any\"", "Undo Didn't Have Any"),
+            listOf(
+                "bill_had_none_caption",
+                "UtilitiesBillText.swift",
+                "(\"Didn't have any: \\(who.joined(separator: \", \"))\", false)",
+                "Didn't have any: %1\$s",
+            ),
+            listOf("bill_nobody_had_this", "UtilitiesBillText.swift", "static let nobodyHadThis = \"Nobody had this\"", "Nobody had this"),
+            listOf("bill_line_none_mine", "UtilitiesBillText.swift", "? \"You didn't have any\" :", "You didn't have any"),
+            listOf("bill_line_none_theirs", "UtilitiesBillText.swift", ": \"\\(\$0.name) didn't have any\"", "%1\$s didn't have any"),
+            listOf("bill_share_among_had_none", "ViewsBillShareAmongSheet.swift", "Text(\"Didn't have any\")", "Didn't have any"),
             listOf("bill_split_evenly", "ViewsBillClaimView.swift", "Button(\"Split Evenly\")", "Split Evenly"),
             listOf("bill_close_title", "ViewsBillClaimView.swift", ".alert(\"Close this bill?\"", "Close this bill?"),
             listOf("bill_close_message", "ViewsBillClaimView.swift", "Close it anyway?", "%1\$s is still unclaimed. Close it anyway?"),
@@ -282,6 +310,7 @@ class BillSourcesTest {
             Triple("ViewsBillClaimView.swift", "bill-edit-line-quantity", BillTags.EDIT_LINE_QUANTITY),
             Triple("ViewsBillClaimView.swift", "bill-edit-line-price", BillTags.EDIT_LINE_PRICE),
             Triple("ViewsBillClaimView.swift", "bill-line-\\(line.name)", BillTags.line("\\(line.name)")),
+            Triple("ViewsBillClaimView.swift", "bill-had-none-\\(line.name)", BillTags.hadNone("\\(line.name)")),
             Triple("ViewsBillEditorView.swift", "bill-cancel", BillTags.CANCEL),
             Triple("ViewsBillEditorView.swift", "bill-save\"", BillTags.SAVE + "\""),
             Triple("ViewsBillEditorView.swift", "bill-merchant", BillTags.MERCHANT),
@@ -357,5 +386,67 @@ class BillSourcesTest {
             assertTrue("$text in iOS", text in errors)
         }
         assertTrue("The discount can't be more than the lines." in swift("UtilitiesBillEditPlan.swift"))
+    }
+
+    /**
+     * M9.10's rules (iOS 9bb2a7b4): each is the Swift condition and the Android condition that ports it, so a change on either side
+     * fails here. The behaviours are `BillPresentationTest`'s and `BillClaimViewModelTest`'s.
+     */
+    @Test
+    fun `the I didn't have any rules read as iOS's do`() {
+        val text = swift("UtilitiesBillText.swift")
+        val kotlin = File("../../core/features-logic/src/main/kotlin/com/mwbm/clearlist/core/featureslogic/BillPresentation.kt").readText()
+        val pairs =
+            listOf(
+                // The None control: open bill, canMark, no parts held; the capsule needs parts left or a mark to undo.
+                "guard canMark, bill.isOpen else { return nil }" to "if (!canMark || !bill.isOpen) return null",
+                "guard held == 0 else { return nil }" to "if (held != 0L) return null",
+                "showsCapsule: isOn || index.unclaimedParts(line: line.id) > 0" to
+                    "showsCapsule = isOn || index.unclaimedParts(line.id) > 0",
+                // The caption: every participant, and parts left, for the warning.
+                "!people.isEmpty && people.allSatisfy { isMarked(\$0.id, line: line) }" to
+                    "people.isNotEmpty() && people.all { isMarked(it.id, line) }",
+                "if allHadNone(line: line), index.unclaimedParts(line: line) > 0" to
+                    "if (allHadNone(line) && index.unclaimedParts(line) > 0)",
+                // Counted marks, never the raw ones.
+                "marks = BillMath.countedHadNone(bill.input)" to "BillMath.countedHadNone(bill.input)",
+                // Split the Rest: managers, open, something to change; shared is what the action takes off the unclaimed.
+                "manages && bill.isOpen && !BillMath.splitTheRestEvenly(bill.input).isEmpty" to
+                    "manages && bill.isOpen && BillMath.splitTheRestEvenly(bill.input).isNotEmpty()",
+                "let shared = (before?.unclaimed.total ?? 0) - (after?.unclaimed.total ?? 0)" to
+                    "val shared = (before?.unclaimed?.total ?: 0L) - (after?.unclaimed?.total ?: 0L)",
+                "!(marks[\$0.id] ?? []).isEmpty && index.unclaimedParts(line: \$0.id) > 0" to
+                    "!marks[it.id].isNullOrEmpty() && index.unclaimedParts(it.id) > 0",
+                "if let left = after?.unclaimed.total, left > 0" to "facts.stillUnclaimed.takeIf { it > 0 }",
+                // The pick banner: a counted mark on my place counts as having looked.
+                "let marked = BillMath.countedHadNone(bill.input).values.contains { \$0.contains(mine.id) }" to
+                    "val marked = BillMath.countedHadNone(bill.input).values.any { mine.id in it }",
+            )
+        val problems =
+            pairs.mapNotNull { (swiftText, android) ->
+                val sources = text + kotlin + File("src/main/kotlin/com/mwbm/clearlist/feature/bills/BillSentences.kt").readText()
+                when {
+                    swiftText !in text && swiftText.removePrefix("let ") !in text -> "iOS has no: $swiftText"
+                    android !in sources -> "Android has no: $android"
+                    else -> null
+                }
+            }
+        assertEquals(problems.joinToString("\n"), emptyList<String>(), problems)
+        // Who may mark: the store's rule, or for a person not on the bill yet an open bill and (shared) the extras probe.
+        val claim = swift("ViewsBillClaimView.swift")
+        assertTrue("return bill.isOpen && (!ref.isShared || SharedBills.shared.extrasAvailable == true)" in claim)
+        val model = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/BillClaimViewModel.kt").readText()
+        assertTrue("else -> bill.isOpen && (!ref.isShared || extras == true)" in model)
+        assertTrue("if let target { return store.canMarkHadNone(for: target, in: bill) }" in claim)
+        assertTrue("target != null -> store.canMarkHadNone(target, bill)" in model)
+        // Marking joins the bill first; Share Among gets the line's counted marks.
+        assertTrue("who = try store.addParticipant(.me, bill: bill.id)" in claim)
+        assertTrue("who = store.addParticipant(BillPerson.Me, bill.id)" in model)
+        assertTrue("hadNone: BillMath.countedHadNone(current.input)[line.id] ?? []," in claim)
+        assertTrue(
+            "BillMath.countedHadNone(bill.input)" in File("src/main/kotlin/com/mwbm/clearlist/feature/bills/BillClaimScreen.kt").readText(),
+        )
+        // The capsule's identifier and its 44-point floor (Android: 48 dp).
+        assertTrue("minWidth: 44, minHeight: 44" in swift("ViewsComponentsBillLineRow.swift"))
     }
 }
