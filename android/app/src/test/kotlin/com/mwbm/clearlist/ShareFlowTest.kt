@@ -207,4 +207,14 @@ class ShareFlowTest {
         assertTrue(compose.onAllNodesWithTag("share-import-booking").fetchSemanticsNodes().isEmpty())
         assertNull(shadowOf(context).peekNextStartedActivity())
     }
+
+    /** The resolver drops a user id before it finds the provider (M9b T11): `0@<package>.exports` is still the app's own. */
+    @Test
+    fun `a pdf of the app's own files named with a user id is never taken`() {
+        val own = android.net.Uri.parse("content://0@${context.packageName}.exports/secret.pdf")
+        scenario = ActivityScenario.launch(sharePdf(own))
+        waitFor { shown("share-add") }
+        assertTrue(compose.onAllNodesWithTag("share-import-booking").fetchSemanticsNodes().isEmpty())
+        assertNull(shadowOf(context).peekNextStartedActivity())
+    }
 }

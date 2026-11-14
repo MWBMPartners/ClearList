@@ -69,13 +69,25 @@ internal object SharedIntent {
             @Suppress("DEPRECATION")
             val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return ShareBooking(null, null)
             // Only another app's content: never a file of this app's own, which a hostile sender could name.
-            if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority?.startsWith(ownPackage) == true) {
-                return ShareBooking(null, null)
-            }
+            if (uri.scheme != ContentResolver.SCHEME_CONTENT || isOwnContent(uri, ownPackage)) return ShareBooking(null, null)
             return ShareBooking(null, SharedPdf.of(uri, resolver))
         }
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         return ShareBooking(text, null)
+    }
+
+    /**
+     * Whether [uri] names one of this app's own providers (every one is `<package>.<name>`), or no provider at all. An authority may
+     * carry a user id, `0@com.mwbm.clearlist.exports`, as a share from a work profile does: the resolver strips it before it finds
+     * the provider (`ContentProvider.getAuthorityWithoutUserId`), so the check reads what follows the last `@`, or a hostile
+     * sender could still name this app's own files (M9b T11).
+     */
+    fun isOwnContent(
+        uri: Uri,
+        ownPackage: String,
+    ): Boolean {
+        val authority = uri.authority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() } ?: return true
+        return authority.startsWith(ownPackage, ignoreCase = true)
     }
 
     const val PDF_TYPE: String = "application/pdf"
