@@ -26,6 +26,8 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
@@ -91,6 +93,7 @@ class TripViewModelRoomTest {
         val vm: TripViewModel,
         val store: RoomListStore,
         val bills: FakeTripBills,
+        val votes: FakeTripVotes,
         val personal: RoomBillStore,
         val backend: FakeBackend,
     ) {
@@ -162,6 +165,7 @@ class TripViewModelRoomTest {
             )
         val personal = RoomBillStore(db) { now }
         val bills = FakeTripBills(personal, settings, account)
+        val votes = FakeTripVotes()
         val vm =
             TripViewModel(
                 seed.root.id,
@@ -176,9 +180,10 @@ class TripViewModelRoomTest {
                 auth,
                 Clock.fixed(now, ZoneOffset.UTC),
                 bills,
+                votes,
             )
         runCurrent()
-        Trip(vm, store, bills, personal, backend).body()
+        Trip(vm, store, bills, votes, personal, backend).body()
     }
 
     private fun sharing(
@@ -501,6 +506,116 @@ class TripViewModelRoomTest {
             }
         }
 
+    /**
+     * The ideas board (M9c §A6): a shared trip's stops read the store's tallies, and the order follows them (the cards sort by
+     * `TripPlanEdits.ideas` over [TripVotes]); a personal list has no entry, and a store that says no shows nothing.
+     */
+    @Test
+    fun `a shared stop reads its votes and the ideas follow them`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                val thames = named(london.id, "Thames walk")
+                votes.held.value = mapOf(london.id to mapOf(thames.id to VoteTally(2, false)))
+                settle()
+                // The store doesn't show votes yet (the server hasn't said it has them): nothing is shown, sort order.
+                assertTrue(state.votes.shown.isEmpty())
+                assertFalse(state.showsVotes(london))
+                votes.shows.value = setOf(london.id)
+                settle()
+                assertTrue(state.showsVotes(london))
+                assertEquals(VoteTally(2, false), state.votes.tally(london.id, thames.id))
+                val ideas = { tallies: Map<UUID, VoteTally>? ->
+                    TripPlanEdits.ideas(state.items(london.id), state.days(london), tallies).map { it.name }
+                }
+                assertEquals(listOf("Thames walk", "Borough Market"), ideas(state.votes.tallies(london.id)))
+                assertEquals(listOf("Borough Market", "Thames walk"), ideas(null))
+                // The other stop isn't shown unless the store says so.
+                assertFalse(state.showsVotes(paris))
+                votes.shows.value = emptySet()
+                settle()
+                assertFalse(state.showsVotes(london))
+            }
+        }
+
+    /** The vote button's tap goes to the store as the opposite of what it showed, and a second tap takes it back. */
+    @Test
+    fun `a vote toggles through the store`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                val thames = named(london.id, "Thames walk")
+                votes.shows.value = setOf(london.id)
+                settle()
+                vm.setVote(london.id, thames.id, true)
+                settle()
+                assertEquals(VoteTally(1, true), state.votes.tally(london.id, thames.id))
+                vm.setVote(london.id, thames.id, false)
+                settle()
+                assertEquals(VoteTally(0, false), state.votes.tally(london.id, thames.id))
+                assertEquals(listOf(Triple(true, thames.id, london.id), Triple(false, thames.id, london.id)), votes.sent)
+            }
+        }
+
+    /** Viewers vote too; an archived (read-only) trip and a store that doesn't show votes send nothing. */
+    @Test
+    fun `viewers vote but a stale tap or an archived trip sends nothing`() =
+        runTest {
+            trip(shared = ShareRole.VIEWER) {
+                val thames = named(london.id, "Thames walk")
+                votes.shows.value = setOf(london.id)
+                settle()
+                vm.setVote(london.id, thames.id, true)
+                settle()
+                assertEquals("A viewer votes", 1, votes.sent.size)
+                // The store stops showing votes (the server lost them): a stale tap sends nothing.
+                votes.shows.value = emptySet()
+                settle()
+                vm.setVote(london.id, thames.id, false)
+                settle()
+                assertEquals(1, votes.sent.size)
+                votes.shows.value = setOf(london.id)
+                settle()
+                vm.shown(readOnly = true)
+                settle()
+                vm.setVote(london.id, thames.id, false)
+                settle()
+                assertEquals("An archived trip sends nothing", 1, votes.sent.size)
+            }
+        }
+
+    /** A personal trip has no votes, whatever the store holds. */
+    @Test
+    fun `a personal trip sends and shows no votes`() =
+        runTest {
+            trip {
+                val thames = named(london.id, "Thames walk")
+                votes.shows.value = setOf(london.id)
+                votes.held.value = mapOf(london.id to mapOf(thames.id to VoteTally(2, false)))
+                settle()
+                assertFalse(state.showsVotes(london))
+                assertTrue(state.votes.shown.isEmpty())
+                vm.setVote(london.id, thames.id, true)
+                vm.votesShown(london.id)
+                settle()
+                assertTrue(votes.sent.isEmpty())
+                assertTrue(votes.opened.isEmpty())
+            }
+        }
+
+    /** A shared stop's screen opens its votes when it appears, as it does its bills; not on an archived trip. */
+    @Test
+    fun `a stop opens its votes when it appears`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                vm.votesShown(london.id)
+                settle()
+                assertEquals(listOf(listOf(london.id)), votes.opened)
+                vm.shown(readOnly = true)
+                vm.votesShown(paris.id)
+                settle()
+                assertEquals("An archived trip opens nothing", 1, votes.opened.size)
+            }
+        }
+
     /** Seams review S3: Move Out of Trip on a stop the server keeps in its trip (it has bills) says why, and changes nothing. */
     @Test
     fun `moving out a stop with bills says it stays in the trip`() =
@@ -523,6 +638,40 @@ class TripViewModelRoomTest {
                 assertEquals(TripAlert.MOVE_OUT_OFFLINE, state.alert)
             }
         }
+
+    /** The ideas board's store, scripted: which lists show votes, each list's tallies, what the screens asked of it and sent. */
+    class FakeTripVotes : TripVotesSource {
+        val shows = MutableStateFlow<Set<UUID>>(emptySet())
+        val held = MutableStateFlow<Map<UUID, Map<UUID, VoteTally>>>(emptyMap())
+        val opened = mutableListOf<List<UUID>>()
+        val sent = mutableListOf<Triple<Boolean, UUID, UUID>>()
+
+        override fun showsVotes(listId: UUID): Flow<Boolean> = shows.map { listId in it }
+
+        override fun tallies(listId: UUID): Flow<Map<UUID, VoteTally>> = held.map { it[listId].orEmpty() }
+
+        override fun open(listIds: List<UUID>) {
+            opened += listIds
+        }
+
+        /** The store's rule: this account's vote counts at once. */
+        override suspend fun setVote(
+            voted: Boolean,
+            itemId: UUID,
+            listId: UUID,
+        ) {
+            sent += Triple(voted, itemId, listId)
+            val list = held.value[listId].orEmpty()
+            val tally = list[itemId] ?: VoteTally(0, false)
+            val next =
+                when {
+                    voted && !tally.mine -> VoteTally(tally.count + 1, true)
+                    !voted && tally.mine -> VoteTally(tally.count - 1, false)
+                    else -> tally
+                }
+            held.value = held.value + (listId to (list + (itemId to next)))
+        }
+    }
 
     /** The trip's bill stores, scripted where they're the server's: personal bills on Room, shared ones held here. */
     private class FakeTripBills(

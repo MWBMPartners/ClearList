@@ -1405,8 +1405,9 @@ function bodies included.
   duplicate rule), `infinity` → `-infinity`, and each extra's 10⁹ bound is
   tried on a bill with no lines (M7's test set 10⁹ on a bill with lines,
   which the gross cap now refuses: the design's "M7's tests unchanged" can't
-  hold there). `bootstrap`: ten published tables. `full-schema`: the M8
-  surfaces beside the others and the deletion lifecycle's new effects.
+  hold there). `bootstrap`: ten published tables (eleven with
+  `20261107190000`'s `plan_votes`). `full-schema`: the M8 surfaces beside the
+  others and the deletion lifecycle's new effects.
 - **Residual risks.**
   1. The duplicate window refuses an honest second identical payment within
      five minutes (same people, currency and amount; the owner set five, was
@@ -1499,6 +1500,107 @@ function bodies included.
   (the read policy already hides the row from them, as in M7; the test now
   asks the helper directly), and `retry_after` one row off (every row of a
   full window shared one timestamp; the test now spreads them).
+
+## 12 November: plan votes (local only, not deployed)
+
+Holiday plan M9.4 (`docs/plans/designs/M9c-votes-web-trip.md` part A):
+members of a shared trip vote for the plans in a stop's Ideas, and the board
+sorts by votes. `20261107190000_plan_votes` (step A) is the whole server
+side: one table, one RPC, two clean-up triggers, two policies and the realtime
+publication. Personal trips have no votes; nothing is stored for them.
+
+- **Threat model.** A vote is a small opinion row tied to a person on a trip.
+  The risks: someone off the trip learning who is on it or what it plans
+  (member probing through the RPC's answers); a member forging someone else's
+  vote; votes outliving the voter's place on the trip; realtime fanning a
+  clean-up out to other trips' subscribers.
+- **Writes only through the RPC.** Clients have `SELECT` on `plan_votes` and
+  nothing else (anon nothing; the service role reads and writes), so there are
+  no write policies to mis-state. `clearlist_set_plan_vote(p_list, p_item,
+  p_voted)` (SECURITY DEFINER, `search_path = ''`, `authenticated` only, as
+  `clearlist_set_rsvp`) takes no user: it stamps `auth.uid()`, so nobody votes
+  for anyone else. It refuses an inactive account, a null list and a
+  non-member of `p_list` with one answer (`42501` "Not a member of this
+  list") **before it reads the plan**, so a stranger learns nothing, not even
+  whether the plan or the list exists (the M7 oracle rule). Then the plan must
+  be `p_list`'s (`P0002`); a vote, not an un-vote, needs a live plan on a trip
+  node (`23514` "Votes are for trips" / "The plan was deleted"), so an
+  offline un-vote of a plan deleted meanwhile still lands. Membership is
+  `clearlist_bill_list_role` (called, not copied, so `20261107160100`'s body,
+  which requires every list above to be live, applies here too): viewers
+  vote, and a deleted list, stop or trip answers NULL for everyone.
+- **Absolute and idempotent.** One row per (plan, member)
+  (`plan_votes_one_per_member`); `INSERT … ON CONFLICT DO UPDATE` with
+  `updated_at = clock_timestamp()`, which runs after the conflicting row is
+  locked, so one row's stamps follow commit order (the apps order rows by it,
+  SYNC_SPEC §12.6). Un-voting is `voted = false`, an UPDATE, which Realtime
+  filters through RLS per subscriber; clients never cause a DELETE.
+- **The surrogate key.** `id` is a random `gen_random_uuid()`, not
+  `(item_id, user_id)`: Realtime can't filter or authorise a DELETE event, so
+  a clean-up's DELETE may reach subscribers of other trips, and with only this
+  key it names neither the plan nor the person (default replica identity).
+- **Clean-up triggers** (SECURITY DEFINER: they run as the remover, who has no
+  DELETE grant). `list_shares_release_votes` (AFTER DELETE): the leaver's
+  votes in every list of the tree (memberships exist only on roots; Stop
+  Sharing deletes every membership, so every vote), skipped when the list
+  itself is going. `grocery_lists_release_votes`: a list that leaves its trip
+  drops its votes. **The `UPDATE OF` note:** a column-specific trigger fires
+  only for columns in the UPDATE's SET list, and `root_list_id` is usually set
+  by `grocery_lists_tree_guard`, not the client, so `OF root_list_id` alone
+  never fires on a move; the trigger lists `parent_list_id, root_list_id` and
+  its `WHEN` compares the stored roots (a move within the trip keeps votes).
+  Votes never block a move (design D-A7), unlike bills: `20261107160100`
+  refuses moving a list that holds bills to another tree (`has_bills`), and a
+  refused move rolls back with its trigger, so the votes stay.
+  The foreign keys cascade for a plan or list deleted for good and for an
+  account deletion (no anonymised remainder: nobody else's data depends on a
+  vote). A tombstoned or rescheduled plan keeps its votes, hidden.
+- **Reads.** `plan_votes: member read` is `clearlist_bill_role(list_id) IS
+  NOT NULL` (tree-aware, live lists only), plus the restrictive active-account
+  policy. The probe is a primary-key miss (a test checks the plan).
+- **Residual risks.** 1. A vote racing its plan's deletion leaves a vote on a
+  tombstone (nothing locks the plan); no app shows it, and it goes with the
+  list. 2. A plan moved to another stop is a copy with a new id: its votes stay
+  on the tombstone and the copy starts at 0 (design D-A6; a move RPC is a
+  follow-up). 3. Turning a trip back into a list keeps its votes, hidden,
+  until the list goes or its members leave. 4. Realtime DELETEs carry only the
+  random `id` and reach other trips' subscribers; the apps ignore ids they
+  don't hold.
+- **Tests.** `plan-votes.test.mjs` (14: members vote, viewers included; one
+  row per member and plan; stamps follow the row lock; non-members refused
+  before the plan is read; the plan must be on the named list; votes need a
+  live trip plan, un-votes always land, deleted stops and trips refuse
+  everyone; tree-wide reads and nothing outside; no direct writes and no user
+  parameter; leaving, removal and Stop Sharing; a list leaving its trip;
+  hard deletes; account deletion; pending accounts; the probe's plan),
+  `plan-votes-schema.test.mjs` (a catalog diff: only the table, its
+  constraints and indexes, the two policies with their expressions, the two
+  triggers with their definitions, three definer functions with
+  `search_path = ''` and their EXECUTE grants, `SELECT` only for clients; the
+  publication with every column and default replica identity),
+  `full-schema.test.mjs` (owner, editor and viewer vote beside every other
+  app surface; a pending member's vote refused) and `bootstrap.test.mjs`
+  (ten published tables; eleven with `20261107170000`'s `bill_recurrences`).
+  `trips-rls.test.mjs`'s existing-lists tests, which build a database
+  without the trips file, leave this file out with it (its trigger needs the
+  tree columns); the catalog tests, this file's included,
+  build the schema just before their file. 23 weakenings of the file in
+  a scratch copy each made a test fail, and the file was restored (`cmp`): the
+  membership check after the plan read, or dropped; `clearlist_list_role`
+  (deleted lists) instead of `clearlist_bill_list_role`; the layout check
+  dropped; the deleted check on un-votes too; the plan not tied to `p_list`;
+  `now()` for the stamp; INSERT/UPDATE granted to clients (behaviour and
+  schema tests); the read policy through `is_list_member` (not tree-aware);
+  the leave trigger without its user filter, without its tree filter, on the
+  root only, or `SECURITY INVOKER`; the move trigger `OF root_list_id` only or
+  without its `WHEN`; `user_id … ON DELETE SET NULL`; `item_id` without
+  `CASCADE`; no restrictive policy; a composite `(item_id, user_id)` key; the
+  RPC granted to anon or without `search_path`; the table left out of the
+  publication.
+- **Dropped.** The read-only trip pages (M9.7, the trip links and the
+  `trip-page` function) were dropped by the owner on 13 November. No trip-link
+  table, RPC or function is built or kept on this branch, so this review
+  covers votes only.
 
 ## 12 November: bill extras (local only, not deployed)
 

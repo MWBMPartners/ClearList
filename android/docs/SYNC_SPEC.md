@@ -1450,6 +1450,48 @@ Android ports these under the same names, as sentences (design §11.3): `core/fe
 | `sharedVectorsBalanceExactly`, `guestKeysMatchSHA256OfTheNormalisedName`, `payAtTableBillsOweNothing`, `unclaimedAndPayerlessBillsAreReportedNotCounted`, `settlementsNetAgainstDebts`, `formerMembersStayOutOfTheTransfers`, `creditsMakeThePayerOwe`, `simplifyVectorsMatch`, `simplifyIsMinimalOnSmallSets`, `simplifyPreservesEveryNet`, `nobodyBothPaysAndReceives`, `atMostOneFewerTransferThanParties`, `aboveFifteenPartiesTheGreedyMatchRuns`, `inputOrderNeverChangesTransfers`, `ledgersSumToZeroPerCurrency`, `largePaymentsChunkIntoRows`, `convertedPlansSettleEveryCurrency`, `rowsOrderMeFirstThenByCurrencyAndAmount`, `pendingPaymentsLeaveTheDebtAndAreReported`, `confirmedPaymentsSettleTheDebt`, `declinedPendingPaymentsDisappear`, `paymentsWaitForAMemberRecipientToConfirm`, `billsPastTheGrossCapAreTooLarge`, `expenseAndRecurringBillSourcesReadBack`, `balanceSentencesNameEveryone` | Balances: the shared vectors balance exactly; a guest's key is the SHA-256 of its normalised name; pay-at-table, unclaimed and payerless bills count nothing; settlements net against debts, and former members stay out of the transfers; simplification is minimal on small sets, keeps every net and, above 15 parties, runs the greedy match; input order never changes the transfers; ledgers sum to zero per currency; large payments chunk into rows; converted plans settle every currency; rows order me first; a waiting payment leaves the debt and is reported, a confirmed one settles it, a declined one disappears; a bill past the gross cap is too large; the sources read back; the sentences name everyone. |
 Three iOS names are ported under another sentence and are kept out of the table above, because `tools/test_port_map.py` takes its other-name ports from a code map that this change doesn't edit (to confirm: whether to add them there): `cancelTakesBackEveryRowOfAGroupAndUndoBringsThemBack` (`BalancesViewModelTest`, "cancel asks first then takes every row back and undo brings them again"), `aNewExpensesPlacesAreDerivedAsOnAndroid` (`QuickExpenseTest`, "a new expense's places are derived as on iOS") and `settlementGroupFieldsRoundTripThroughSwiftData` (`BillDaoTest`, "settlement group fields round trip").
 
+### 9.19 PlanVotesTests.swift, SharedVotesTests.swift (holiday plan M9c, §13)
+
+Android ports these under the same names (design §A4 and §A6): `core/features-logic` `PlanVotesTest` (the pure order, tallies and words) and `core/data` `SharedVotesTest` (the store against a fake server: the probe, the pulls, the vote RPC and realtime rows; a silent socket; a test clock; temporary files). The stop screen's rules (`StopAgendaVotesTests.swift`) are not in this table: Android tests them as `feature/trip`'s `TripStateVotesTest`, `TripViewModelRoomTest` and `TripVotesScreenTest`, and as the iOS UI test `TripVotesUITests` (see §13.9).
+
+**PlanVotesTests.swift**:
+
+| Test | Rule |
+|---|---|
+| `ideasSortByVotesThenSortOrderThenID` | The Ideas order is most votes first, then sort order, then the id; crossed-out ideas weigh 0 (`IdeaOrderVectors.json`, the same on both platforms). |
+| `idsOrderBytewiseInLowercase` | Ids compare as their lowercase UTF-8 bytes. |
+| `personalTripsKeepTheirIdeasOrder` | With no tallies (a personal trip, or votes not shown) the board keeps its sort order. |
+| `tallyCountsServerRowsAndMyPendingVote` | A tally counts each member once, from voted rows only; my pending vote replaces my row; every plan seen has an entry. |
+| `voteTextReadsCountAndMine` | `VoteText`: "No votes", "Your vote" (one vote, mine), "1 vote", "N votes", "N votes, including yours". |
+
+**SharedVotesTests.swift**:
+
+| Test | Rule |
+|---|---|
+| `votesSendTheRPCWithAbsoluteValues` | A vote is `POST /rpc/clearlist_set_plan_vote` with exactly `{p_list, p_item, p_voted}`, lowercase, no Prefer header; the reply's row is applied by the echo rule. |
+| `aTapAndUndoOfflineSendNothing` | A vote and its undo, made offline, leave nothing to send when the value is the one the server holds. |
+| `aChangeWhileInFlightIsSentNext` | A tap during a send waits behind the op in flight and is sent next; the op in flight is never changed. |
+| `aDoubleTapSendsTheValueOnce` | A waiting vote equal to the one in flight is dropped, so a double tap sends one RPC (M9c review F2). |
+| `opsWaitForTheirPlanToReachTheServer` | A vote on a plan not yet on the server waits and goes once the plan is uploaded. |
+| `repliesAndRealtimeRowsFollowTheEchoRule` | Replies and realtime rows follow §13.7. |
+| `deletesRemoveTheHeldRowByID` | A DELETE removes the held row with that `id` in any list; an unknown `id` does nothing. |
+| `pullsPageByIDOverATripsLists` | A trip's pull pages by `id` over the trip's lists (`in.(…)`), 500 a page, then `id=gt.<last>`. |
+| `pullsReplaceAndReplayWhatArrivedMeanwhile` | A pull replaces each list's held rows, then replays what arrived while it ran, by the echo rule. |
+| `pullsHoldUnvotedRowsSoALateOlderVoteIsIgnored` | A pull holds `voted = false` rows, so a late, older vote doesn't bring back a taken-back one. |
+| `refusalsAreDroppedSilentlyAndPulled` | A refused write (API_CONTRACT §3.21) drops its op and pulls its list; nothing is shown. |
+| `networkErrorsBackOffAndRetry` | Network errors, 408, 425, 429 and 5xx back off 1, 2, 4, 8, 16, then 30 s, and retry. |
+| `aReplyAfterAnAccountSwitchIsNeitherAppliedNorRetried` | A reply that arrives after the account changed is neither applied nor retried. |
+| `bindingsWaitForAvailabilityAndAreForTripsOnly` | The vote binding joins only a trip's channel, and only once the probe says available (§4.2). |
+| `openingAStopPullsOnce` | Opening a stop pulls its votes once: a pull started since the channel's join isn't repeated (the pull mark, §13.4). |
+| `forgettingAListDropsItsVotesCacheAndOps` | Forgetting a list drops its held rows, tallies, cache file and waiting ops. |
+| `leavingRemovalAndAStopRemovedForgetTheirVotes` | Leaving a trip, being removed from it, or a stop leaving the tree forgets their votes. |
+| `signOutClearsVotesCacheAndOutbox` | Sign-out clears the votes cache and the outbox. |
+| `outboxRoundTripsAndForeignScopesAreDiscarded` | The outbox round-trips through its file; another account's scope, or a version other than 1, is discarded. |
+| `offlineVotesReplayInOrderAfterARestart` | Votes made offline survive a restart and are sent in order. |
+| `offlineCacheShowsVotesBeforeTheProbe` | The cached votes show before the probe has answered. |
+| `talliesFeedTheIdeasOrder` | The tallies, including my unsent vote, feed the Ideas order. |
+| `aUITestSeedShowsVotesWithoutTheServer` | The debug UI-test seed shows its rows with no probe, pull, send or cache write (§13.9). |
+
 ## 10. Interop checklist (summary of the MUSTs)
 
 1. **Echo suppression:**
@@ -1699,3 +1741,85 @@ The M8 server is `20261107170000_balances.sql`, the `fx` function and list-notif
 - **Sign-out.** Forgets the templates, declined rows, the dismissed-rows file, the prompt memory, the pull marks, the asks and the payment-link cache. The public fx rates stay.
 
 Android-only M8 tests (added by the 14 November milestone review; not iOS names, so not in §9): `BalanceEntriesTest` (the alert route's gate: waits, then focuses the group; forgotten after 20 s; a screen that goes keeps the key), `BalanceEntriesSourcesTest` (the trip screen's M8 slots are passed), `a payment recorded on another screen moves a personal scope's balances` (`BalancesViewModelTest`), `testADoubleTapRecordsOnePayment` (`BalancesUITest`), `the preview's pennies are the ones stored on a shared list` (`SharedBillsBalancesTest`), `personal payments are observed as they change, and a payment is deleted whole` (`RoomBillStoreTest`) and `the convert switch's spoken value keeps its state` (`BalanceSourcesTest`).
+
+## 13. Plan votes (holiday plan M9c)
+
+Design: `docs/plans/designs/M9c-votes-web-trip.md` §A4 (the ideas board's votes, part A). Part B, the read-only trip pages, was dropped by the owner on 13 November and has no rules here. iOS: `SharedVotes` (`ServicesSharedVotes.swift`) and the engine's glue in `ServicesSharedListSyncEngine.swift` (`treeBindings`, `refreshVotes`, `catchUpVotes`, `votesBecameAvailable`, `handleRemoteChange`, `forget`, the account lifecycle). Wire: API_CONTRACT §2.13, §3.21, §4.2, §5.22.
+
+### 13.1 Model
+
+- **Votes are server rows, held as a read cache.** One row per (plan, member), absolute: `voted` true or false, keyed `<item_id>|<user_id>` in lowercase. The device keeps its held rows per list and an outbox of unsent votes, one op per plan. What's shown = the held rows ⊕ the unsent ops, recomputed after every change. Tallies count each member once, from voted rows only; my unsent vote replaces my row.
+- **Who votes and sees votes:** the members of a shared trip, viewers included (the role is a member's role; no role, and a revoked role, show nothing). A personal trip has no votes and asks the server for none.
+- **A stop's votes open only on a shared trip.** Both apps open a stop's votes only when the trip is shared (iOS `StopAgendaVotes.opens`, Android `votesShown`), so a personal stop makes no probe and no pull. On a read-only (archived) screen, or for an archived trip, the stop shows no vote buttons and sorts by sort order.
+- **What gets a button:** Idea cards that aren't crossed out, on a stop of a shared trip. Scheduled plans and tombstones show none.
+
+### 13.2 Lifecycle
+
+| Event | What happens |
+|---|---|
+| Engine `configure` (signed in) | after the first reconcile and the bills probe, `probeIfNeeded` (`GET plan_votes?select=id&id=eq.00000000-…`, API_CONTRACT §5.22), once a session; an unknown answer is asked again |
+| Probe says available | `votesBecameAvailable`: each open trip channel joins again with the vote binding, the trip's votes are pulled, and the outbox flushes |
+| A trip's channel opens | after `reconcileUnit`, `refreshVotes` for the tree's roots, unless a pull started since the channel's join (the pull mark, §13.4) |
+| A rebind's join is acknowledged | the tree's votes are pulled with its tree (`onJoined`) |
+| Realtime reconnect | `catchUpVotes`: probe if unknown, pull every open trip's votes, flush |
+| Foreground | the outbox flushes |
+| A shared trip's stop screen opens (not read-only) | `open(listIDs:)`: the cache shows at once; probe; one pull unless one started since the call; flush |
+| A plan reaches the server (its upload) | `plansReachedServer`: a vote waiting for it is sent |
+| A list is forgotten (removed, left, a stop removed or moved out, Stop Sharing, deleted) | `forget(listIDs:)`: its held rows, tallies, cache file, waiting ops and pull state go |
+| Sign-out, account switch | `resetForAccountTransition`: the votes cache and the outbox are deleted, memory cleared |
+| Account deletion | `removeDeletedAccountData(scope:)`: the same for that account |
+
+### 13.3 Availability
+
+`VoteWire.availability` answers as the bills' probe does (§12.3): 2xx available; 404 `PGRST205` or 400 `42P01` unavailable for the session (no vote binding; a vote is refused in memory); anything else unknown, asked again on reconnect or when a stop opens. While unknown, the cached votes show and a vote is queued; it waits for the probe to say available before it's sent.
+
+### 13.4 Pull
+
+For a trip: the held rows of each of its lists are pulled as pages of 500 by `id` (`list_id=in.(…)`, or `eq.` for one list), `&id=gt.<last>` until a short page. A page that brings no new id ends the pull. Rows with `voted = false` are held, so a late, older vote can't come back. When the pull ends, each list's held rows are replaced by the pulled ones, then whatever arrived during the pull (realtime rows and DELETEs, buffered) is replayed over them by the echo rule (§13.7), and the cache is written. **The pull mark:** the count of pulls as they start, so a list whose pull started after a caller's mark is skipped; the channel takes its mark before the join and `open` takes one when called, so opening a stop pulls once. A list that's busy is pulled once more afterwards. A list forgotten while its pull ran isn't put back.
+
+### 13.5 Outbox
+
+The outbox is a file `{"v":1,"scope":"<account>","ops":[{"id","listID","itemID","voted"}]}`: another scope, or a version other than 1, is discarded; an op without a list or plan id is skipped; a missing `voted` is false; a missing `id` is a new op.
+
+**Voting (`setVote(voted, itemID, listID)`).** Shown at once, then queued:
+
+- A waiting op for the plan takes the new value in place; otherwise one is appended. **The op in flight is never changed**; a tap meanwhile waits behind it and is sent next.
+- **A waiting vote equal to the one in flight is dropped** (the op in flight carries that value, and stays queued if its send fails). A double tap faster than a redraw therefore sends one RPC (M9c review F2).
+- When nothing is in flight for the plan and the value equals what the server holds for me (false when nothing is held), the plan's op is removed: a tap and its undo send nothing.
+- A no-op when the caller isn't a member of the list, is signed out, or the server is known to lack votes.
+
+**Sending (`flush`).** FIFO, one op at a time, while signed in, available and not pending deletion. The flush picks the first op whose plan is on the server (`isItemOnServer`); the session's lease is checked after each send.
+
+- 2xx: the op is removed if the value sent is still its value; the reply's row is applied by the echo rule (and appended to a running pull's buffer). A reply that can't be read, isn't for the op's list and plan, or is `tied` or `unordered` (§13.7) pulls the list.
+- Network error, 401 (after one refresh), 408, 425, 429 or 5xx: back off 1, 2, 4, 8, 16, then 30 s, and retry. The reply under a lease that has gone is neither applied nor retried.
+- Any other answer: the op is dropped silently and its list is pulled (unless it was forgotten meanwhile). A refusal's reasons are API_CONTRACT §3.21; no message is shown.
+
+### 13.6 Realtime
+
+The vote binding is API_CONTRACT §4.2. The engine hands each `plan_votes` change to `SharedVotes.apply` before any tree routing. An INSERT or UPDATE is applied to its own list by the echo rule; a row of a list not pulled yet is left for that list's pull (it's buffered if a pull is running). A DELETE carries only `id`: the held row with that `id` is removed from whichever list holds it; an unknown `id` changes nothing and asks for no pull; a running pull's buffer gets it too.
+
+### 13.7 The echo rule
+
+The same rule as the bills (§12.6), `BillWire.order`, on the server's `updated_at` (set by `clock_timestamp()` under the row lock, API_CONTRACT §2.13). Who wrote a row isn't read. The incoming row against the held row for the same (plan, member):
+
+| Stamps | Order | What happens |
+|---|---|---|
+| nothing held, or the incoming stamp is later | `newer` | applied |
+| the incoming stamp is earlier | `older` | ignored |
+| the same stamp | `same` | nothing (a write's own echo; the held row isn't overwritten) |
+| the same stamp, other values | `tied` | applied, then the list is pulled |
+| a stamp missing on either side | `unordered` | applied, then the list is pulled |
+
+A pull the rule asks for is requested once per list, and none is requested during a pull's replay.
+
+### 13.8 Clean-ups and limits
+
+- **Clients never delete a vote.** Taking one back is `voted = false`. The server removes votes when a member leaves or is removed, on Stop Sharing, when a list leaves its trip, when a plan or list is deleted for good, and when an account is deleted (API_CONTRACT §2.13). A DELETE for an id the device doesn't hold is ignored.
+- A vote on a plan that never reaches the server (added offline, then deleted before its upload) waits in the outbox until its list is forgotten or the account changes. The plan is gone, so nothing shows it.
+
+### 13.9 Android, and the UI
+
+- `core/data` `SharedVotes.kt` ports `SharedVotes`, `VoteOp`, `VoteWire` and the outbox and cache under the same names; the wire is `core/network` `VoteRows.kt` (the paths, the list filter, the RPC body) and `SupabaseRest` (`probeVotes`, `setPlanVote`, `fetchVoteRows`); the binding is `CoopChannel.voteBindings`. `SharedVotes` is a Hilt singleton on the main dispatcher. `setVote` and `showsVotes` are `suspend`, because a list's role is read from Room. `runFlush` clears the in-flight id in a `finally`, so a cancelled send doesn't leave the op marked in flight.
+- The UI reads it through `TripVotesSource` (`feature/trip` `TripVotes.kt`). The stop screen's Idea cards carry a thumbs-up button (`plan-vote-<uuid>`; the count beside it once anyone has voted), and the card's menu has Vote or Remove Vote. The Ideas header reads "Ideas, N, most votes first" when votes order the board.
+- The iOS UI test seed (`-clearlist.uiTestSeedVotes`, DEBUG only) has no Android launch twin. Android's screens are tested with Compose over a fake `TripVotesSource`; `SharedVotes.seedForUiTests` is for instrumented tests.
+- The §9.19 tests pair with their Kotlin ports in `docs/TEST_PORT_MAP.md`. That map covers the §9 tests only, so the stop screen's UI tests are not in it: iOS `TripVotesUITests` and `StopAgendaVotesTests` pair with Android's `TripVotesScreenTest` and `TripStateVotesTest` (to confirm the pairs in the port map before it lists them).

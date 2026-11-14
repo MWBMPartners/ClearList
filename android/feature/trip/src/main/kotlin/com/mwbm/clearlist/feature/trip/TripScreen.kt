@@ -98,6 +98,10 @@ internal class TripActions(
     val setTravelMode: (stop: UUID, item: UUID, mode: com.mwbm.clearlist.core.featureslogic.TravelMode) -> Unit = { _, _, _ -> },
     /** A node's screen appeared: its scope's bills are pulled (seams review S1). */
     val billsShown: (node: UUID) -> Unit = {},
+    /** A stop's screen appeared: its votes are shown from the cache and pulled (M9c). */
+    val votesShown: (stop: UUID) -> Unit = {},
+    /** An Idea card's vote button: this account's vote on the plan, true to vote and false to take it back (M9c). */
+    val setVote: (stop: UUID, item: UUID, voted: Boolean) -> Unit = { _, _, _ -> },
     /** The pick banner's close button. */
     val dismissBillPick: (bill: UUID) -> Unit = {},
     /** More ▸ Mute Alerts (true) or Unmute Alerts (false), whichever node it's asked on (seams review S2). */

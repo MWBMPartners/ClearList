@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.VoteRows
 import com.mwbm.clearlist.core.network.isHasBillsRefusal
 import com.mwbm.clearlist.core.network.isTreeRefusal
 import com.mwbm.clearlist.core.sync.CoalescedWrite
@@ -105,15 +106,20 @@ public class SharedListSyncEngine(
     /**
      * Shared-list bills (holiday plan M7 §7): their bindings ride on each list's channel once the server has bills, and
      * their rows go to [SharedBills.apply]. Null for an engine that doesn't exercise them (iOS `bills`,
-     * ServicesSharedListSyncEngine.swift:89-91).
+     * ServicesSharedListSyncEngine.swift:94-96).
      */
     private val bills: SharedBills? = null,
     /**
      * Co-members' payment links (M8 §5.2, memory only) and the exchange rates' back-off (§4.4): forgotten with the account (and a
-     * list's links with the list). Null for a test engine (iOS `paymentLinks`, `fxRates`, ServicesSharedListSyncEngine.swift:92-94).
+     * list's links with the list). Null for a test engine (iOS `paymentLinks`, `fxRates`, ServicesSharedListSyncEngine.swift:97-100).
      */
     private val paymentLinks: PaymentLinksRepository? = null,
     private val fxRates: FxRates? = null,
+    /**
+     * Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes, and their rows go to
+     * [SharedVotes.apply]. Null for an engine that doesn't exercise them (iOS `votes`, ServicesSharedListSyncEngine.swift:101-103).
+     */
+    private val votes: SharedVotes? = null,
 ) {
     private var configuredLease: AccountLease? = null
 
@@ -264,11 +270,17 @@ public class SharedListSyncEngine(
                 reconcileAllShared()
                 flushQueues()
                 catchUpBills()
+                catchUpVotes()
             }
         }
         // A list's role as its local copy has it (a stop's is its trip's); the probe's yes rebinds the open channels.
         bills?.listRole = { listId -> store.list(listId, accountScope)?.shareRole }
         bills?.onAvailable = { billsBecameAvailable() }
+        votes?.listRole = { listId -> store.list(listId, accountScope)?.shareRole }
+        votes?.onAvailable = { votesBecameAvailable() }
+        // A vote waits until its plan is on the server: this device holds the plan's server baseline (M9c §A4.5;
+        // ServicesSharedListSyncEngine.swift:329-330).
+        votes?.isItemOnServer = { itemId -> serverFields[itemId] != null }
         // Joined channels hold the JWT they joined with: hand them every new one.
         refreshCollector = scope.launch { auth.sessionRefreshed.collect { realtime?.refreshAccessToken() } }
         try {
@@ -284,6 +296,7 @@ public class SharedListSyncEngine(
             reconcileAllShared()
             flushQueues()
             bills?.probeIfNeeded()
+            votes?.probeIfNeeded()
         }
     }
 
@@ -298,6 +311,7 @@ public class SharedListSyncEngine(
             bills?.flush()
             // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
             bills?.materializeDue(subscribedLists.toList().flatMap { liveTreeIds(it) })
+            votes?.flush()
         }
     }
 
@@ -333,6 +347,8 @@ public class SharedListSyncEngine(
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope)
         paymentLinks?.resetForAccountTransition()
+        // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
+        votes?.removeDeletedAccountData(scope)
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
         queueWriter.now()
         for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
@@ -355,6 +371,7 @@ public class SharedListSyncEngine(
         pushFlushJob?.cancel()
         pushFlushJob = null
         bills?.suspend()
+        votes?.suspend()
     }
 
     /**
@@ -411,6 +428,8 @@ public class SharedListSyncEngine(
         bills?.resetForAccountTransition()
         paymentLinks?.resetForAccountTransition()
         fxRates?.resetForAccountTransition()
+        // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
+        votes?.resetForAccountTransition()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -630,6 +649,8 @@ public class SharedListSyncEngine(
                 }
             },
         )
+        // A vote cast on the plan while it was uploading goes right after it (M9c §A4.5; ServicesSharedListSyncEngine.swift:1311-1312).
+        if (isCurrentOperation() && serverFields[itemId] != null) votes?.plansReachedServer(listOf(itemId))
     }
 
     /**
@@ -1037,6 +1058,8 @@ public class SharedListSyncEngine(
             itemJournal.remember(fields, itemId, listId)
         }
         persistQueues()
+        // Votes waiting for these plans go now (M9c §A4.5; ServicesSharedListSyncEngine.swift:1241).
+        votes?.plansReachedServer(outbound.map { it.first.second })
     }
 
     /** The server now holds [sent]: it's the baseline, and anything edited since is pending (ServicesSharedListSyncEngine.swift:1069-1081). */
@@ -1568,6 +1591,9 @@ public class SharedListSyncEngine(
             openChannel(list)
             return
         }
+        // The trip's vote pull mark is this call's, as on iOS, whose `openChannel` runs inside `subscribe`: a stop screen's
+        // `SharedVotes.open` right after it then pulls the stop once, with the channel's catch-up (M9c §A4.3).
+        val votesMark = votes?.pullMark()
         launch {
             val root = channelRoot(list)
             if (root.id != candidate) {
@@ -1576,7 +1602,7 @@ public class SharedListSyncEngine(
                 presenterRoots[list.id] = root.id
                 subscriberCounts.add(root.id)
             }
-            openChannel(root)
+            openChannel(root, votesMark)
         }
     }
 
@@ -1599,8 +1625,14 @@ public class SharedListSyncEngine(
     /** [channelRoot]'s id: read [members], [onlineUserIds], [shoppers] and [activity] with it. */
     public suspend fun channelRootId(listId: UUID): UUID = store.list(listId, accountScope)?.let { channelRoot(it).id } ?: listId
 
-    /** Nothing opens while an account deletion is pending, at start-up too (iOS `openChannel`'s guard, :297). */
-    private fun openChannel(list: ClearList) {
+    /**
+     * Nothing opens while an account deletion is pending, at start-up too (iOS `openChannel`'s guard, :297). [votesMark] is the
+     * vote pull mark the channel's catch-up goes by ([SharedVotes.pullMark]: now, unless [subscribe] took it).
+     */
+    private fun openChannel(
+        list: ClearList,
+        votesMark: Int? = votes?.pullMark(),
+    ) {
         if (!auth.isAuthenticated || auth.hasPendingAccountDeletion || !syncs(list) || list.shareRole == ShareRole.REVOKED) return
         val listId = list.id
         if (sharedListIds.add(listId)) launch { seedMissingBaselines(list) }
@@ -1625,6 +1657,7 @@ public class SharedListSyncEngine(
                 launch {
                     reconcileUnit(listId)
                     refreshBills(listId)
+                    refreshVotes(listId)
                 }
             }
         }
@@ -1635,10 +1668,12 @@ public class SharedListSyncEngine(
         // A bill pull that starts from here on (the list's screen asks for one too) is the channel's catch-up (M7 review N9;
         // ServicesSharedListSyncEngine.swift:423-434).
         val billsMark = bills?.pullMark()
+        // So is a trip's vote pull from [votesMark] on (M9c §A4.3; the stop screen's `SharedVotes.open` asks for one too).
         realtime.join(channel, bindings, myUserId, presencePayload(listId))
         launch {
             reconcileUnit(listId)
             refreshBills(listId, unlessPulledAfter = billsMark)
+            refreshVotes(listId, unlessPulledAfter = votesMark)
             refreshMembersQuietly(listId)
             refreshActivity(listId)
             flushQueues()
@@ -1661,12 +1696,18 @@ public class SharedListSyncEngine(
      */
     private fun treeBindings(root: ClearList): List<RealtimePostgresBinding> {
         val ids = liveTreeIdsNow(root.id)
-        val bindings = TripTreeSync.bindings(root.id, ids, isTreeRoot(root))
+        val isTree = isTreeRoot(root)
+        var bindings = TripTreeSync.bindings(root.id, ids, isTree)
         // Bills once the server is known to have them (M7 §7.4: a server without the tables could refuse the join;
-        // ServicesSharedListSyncEngine.swift:448-455).
+        // ServicesSharedListSyncEngine.swift:518-530).
         val bills = bills
-        if (bills?.isAvailable?.value != true) return bindings
-        return bindings + CoopChannel.billBindings(ids + root.id, balances = bills.balancesAvailable.value == true)
+        if (bills?.isAvailable?.value == true) {
+            bindings = bindings + CoopChannel.billBindings(ids + root.id, balances = bills.balancesAvailable.value == true)
+        }
+        // On a trip only, its votes once the server is known to have them, after the bills' (M9c §A4.4; plain lists never bind
+        // them; smoke check V3: 11 bindings on a trip, 12 once M8's balances add bill_recurrences).
+        if (isTree && votes?.isAvailable?.value == true) bindings = bindings + CoopChannel.voteBindings(ids + root.id)
+        return bindings
     }
 
     // Bills (M7 §7; ServicesSharedListSyncEngine.swift:459-484)
@@ -1698,6 +1739,41 @@ public class SharedListSyncEngine(
             launch {
                 rebindTreeChannelIfNeeded(rootId)
                 refreshBills(rootId)
+            }
+        }
+    }
+
+    // Votes (M9c §A4; ServicesSharedListSyncEngine.swift:536-561)
+
+    /**
+     * Pulls the votes of a trip channel's lists (its stops ride on its root's channel); with [unlessPulledAfter], not a list whose
+     * pull started after it ([SharedVotes.pullMark]). Plain lists have no votes.
+     */
+    private suspend fun refreshVotes(
+        rootId: UUID,
+        unlessPulledAfter: Int? = null,
+    ) {
+        val votes = votes ?: return
+        if (votes.isAvailable.value != true || !isCurrentOperation() || rootId !in subscribedLists) return
+        val root = store.list(rootId, accountScope) ?: return
+        if (!isTreeRoot(root)) return
+        votes.refresh(liveTreeIds(rootId), unlessPulledAfter)
+    }
+
+    /** Reconnect: ask again whether the server has votes if that's unknown, pull every open trip channel's votes, and send the outbox. */
+    private suspend fun catchUpVotes() {
+        val votes = votes ?: return
+        votes.probeIfNeeded()
+        for (rootId in subscribedLists.toList()) refreshVotes(rootId)
+        votes.flush()
+    }
+
+    /** The probe found votes: open trip channels join again with the vote binding, then pull their votes. */
+    private fun votesBecameAvailable() {
+        for (rootId in subscribedLists.toList()) {
+            launch {
+                rebindTreeChannelIfNeeded(rootId)
+                refreshVotes(rootId)
             }
         }
     }
@@ -1781,6 +1857,10 @@ public class SharedListSyncEngine(
     ) {
         if (change.table in SharedBills.tableNames) {
             bills?.apply(change) // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
+            return
+        }
+        if (change.table == VoteRows.TABLE) {
+            votes?.apply(change) // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
         }
         when (val route = TripTreeSync.route(change.table, change.record, listId) { treeOf[it] }) {
@@ -2386,7 +2466,7 @@ public class SharedListSyncEngine(
      * Stops syncing a list entirely and drops every piece of its sync state. Every caller abandons the id for good (leave,
      * revocation, Stop Sharing, a stop deleted, moved out, detached or re-identified, the tree plan's remove), so its bills go
      * too, from memory, the cache and the outbox: they're other people's financial details, and nothing would ever pull or
-     * show them again (M7 review N8; seams review S4).
+     * show them again (M7 review N8; seams review S4). So do its votes (M9c §A4.6; ServicesSharedListSyncEngine.swift:2481).
      */
     internal suspend fun forgetList(listId: UUID) {
         subscriberCounts.forget(listId)
@@ -2399,6 +2479,7 @@ public class SharedListSyncEngine(
         pendingTreeUploads -= Ids.wire(listId)
         bills?.forget(listOf(listId))
         paymentLinks?.forget(listOf(listId))
+        votes?.forget(listOf(listId))
     }
 
     // Offline queues
@@ -2554,6 +2635,9 @@ public class SharedListSyncEngine(
             sendQueuedItem(itemId)
         }
         queueWriter.request()
+        // Votes go after the plans they're for (M9c §A4.5): one cast on a plan that was still uploading goes now.
+        if (!isCurrentOperation()) return
+        votes?.flush()
     }
 
     /** Writes the queues now: callers are about to start I/O and must not lose the journal to a crash. */

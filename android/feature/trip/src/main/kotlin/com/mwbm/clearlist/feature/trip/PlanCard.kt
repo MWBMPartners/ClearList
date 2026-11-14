@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.trip
 import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -28,6 +31,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -36,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
@@ -49,9 +54,13 @@ import com.mwbm.clearlist.core.designsystem.component.CheckboxButton
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.LinkChip
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripText
+import com.mwbm.clearlist.core.featureslogic.VoteTally
+import com.mwbm.clearlist.core.featureslogic.VoteText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
@@ -99,6 +108,8 @@ internal fun PlanCard(
     crossOutGesture: CrossOutGesture,
     modifier: Modifier = Modifier,
     isIdea: Boolean = false,
+    /** Set on a shared trip's live Idea cards while votes are shown (M9c §A6; iOS `PlanCard.vote`). */
+    vote: PlanVoteUi? = null,
 ) {
     val colors = ClearlistTheme.colors
     val context = LocalContext.current
@@ -151,8 +162,57 @@ internal fun PlanCard(
                 add(CustomAccessibilityAction(deleteLabel) { true.also { actions.delete() } })
             }
         }
-    val menu = planMenu(item, access, canCrossOut, actions)
+    val menu = planMenu(item, access, canCrossOut, actions, vote.takeIf { isIdea })
     val shape = RoundedCornerShape(12.dp)
+    val details: @Composable (Modifier) -> Unit = { frame ->
+        Column(
+            frame
+                .heightIn(min = 44.dp)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = actions.open,
+                    onDoubleClick = if (doubleTapCrossesOut) actions.toggleCrossOut else null,
+                ).semantics {
+                    testTag = "plan-$uuid"
+                    contentDescription = label
+                    role = Role.Button
+                    if (yourTime != null) stateDescription = yourTime
+                    customActions = a11yActions
+                }.padding(vertical = 6.dp),
+            verticalArrangement =
+                androidx.compose.foundation.layout.Arrangement
+                    .spacedBy(2.dp),
+        ) {
+            val secondary = if (isIdea || item.isChecked) colors.textTertiary else colors.textSecondary
+            TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone)?.let { time ->
+                BasicText(time, Modifier.alpha(fade), style = appNumber(13f, secondary, FontWeight.SemiBold))
+            }
+            BasicText(
+                item.name,
+                Modifier.alpha(fade),
+                style =
+                    appText(17f, if (item.isChecked) colors.textSecondary else colors.text).copy(
+                        textDecoration = if (item.isChecked || item.isCrossedOut) TextDecoration.LineThrough else null,
+                    ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TripText.planDetails(item.place?.name, item.bookingRef, item.costMinor, item.currency)?.let { details ->
+                BasicText(
+                    details,
+                    Modifier.alpha(fade),
+                    style = appText(13f, colors.textSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val link = item.link
+            val host = link?.let(LinkUrl::displayHost)
+            if (link != null && host != null) {
+                LinkChip(item.name, ItemLinkChip(host, null) { context.openLink(link) }, item.isChecked, Modifier.alpha(fade))
+            }
+        }
+    }
     Box(modifier) {
         Row(
             Modifier
@@ -172,53 +232,16 @@ internal fun PlanCard(
             ) {
                 CheckboxButton(item.name, item.isChecked, accent, onToggle = { if (access.canEdit) actions.toggleCheck() })
             }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .combinedClickable(
-                        role = Role.Button,
-                        onClick = actions.open,
-                        onDoubleClick = if (doubleTapCrossesOut) actions.toggleCrossOut else null,
-                    ).semantics {
-                        testTag = "plan-$uuid"
-                        contentDescription = label
-                        role = Role.Button
-                        if (yourTime != null) stateDescription = yourTime
-                        customActions = a11yActions
-                    }.padding(vertical = 6.dp),
-                verticalArrangement =
-                    androidx.compose.foundation.layout.Arrangement
-                        .spacedBy(2.dp),
-            ) {
-                val secondary = if (isIdea || item.isChecked) colors.textTertiary else colors.textSecondary
-                TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone)?.let { time ->
-                    BasicText(time, Modifier.alpha(fade), style = appNumber(13f, secondary, FontWeight.SemiBold))
+            val underText = vote != null && isIdea && LocalDensity.current.fontScale >= VOTE_UNDER_TEXT_FONT_SCALE
+            if (vote != null && underText) {
+                // At large text the button goes under the text so the name keeps its width (iOS: accessibility sizes).
+                Column(Modifier.weight(1f)) {
+                    details(Modifier.fillMaxWidth())
+                    PlanVoteButton(vote, accent, uuid)
                 }
-                BasicText(
-                    item.name,
-                    Modifier.alpha(fade),
-                    style =
-                        appText(17f, if (item.isChecked) colors.textSecondary else colors.text).copy(
-                            textDecoration = if (item.isChecked || item.isCrossedOut) TextDecoration.LineThrough else null,
-                        ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TripText.planDetails(item.place?.name, item.bookingRef, item.costMinor, item.currency)?.let { details ->
-                    BasicText(
-                        details,
-                        Modifier.alpha(fade),
-                        style = appText(13f, colors.textSecondary),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val link = item.link
-                val host = link?.let(LinkUrl::displayHost)
-                if (link != null && host != null) {
-                    LinkChip(item.name, ItemLinkChip(host, null) { context.openLink(link) }, item.isChecked, Modifier.alpha(fade))
-                }
+            } else {
+                details(Modifier.weight(1f))
+                if (vote != null && isIdea) PlanVoteButton(vote, accent, uuid)
             }
         }
         ContextMenu(menuOpen, onDismiss = { menuOpen = false }, entries = menu, modifier = Modifier.widthIn(min = 250.dp))
@@ -232,6 +255,7 @@ private fun planMenu(
     access: TripAccess,
     canCrossOut: Boolean,
     actions: PlanActions,
+    vote: PlanVoteUi?,
 ): List<MenuEntry> {
     val viewDetails = stringResource(R.string.menu_view_details)
     val cross = stringResource(if (item.isCrossedOut) R.string.menu_restore_crossed_out else R.string.menu_cross_out)
@@ -242,8 +266,20 @@ private fun planMenu(
     val toStop = stringResource(R.string.plan_move_to_stop)
     val delete = stringResource(R.string.plan_delete)
     val moveTo = stringResource(R.string.plan_move_to_action)
+    val voteLabel = stringResource(R.string.plan_vote)
+    val removeVote = stringResource(R.string.plan_vote_remove)
     return buildList {
         add(MenuEntry(viewDetails, "info.circle", onClick = actions.open))
+        // Viewers vote too, so this sits outside the editors-only entries (iOS `PlanCard.menu`, ViewsPlanCard.swift:163-168).
+        if (vote != null) {
+            add(
+                MenuEntry(
+                    if (vote.mine) removeVote else voteLabel,
+                    if (vote.mine) "hand.thumbsup.fill" else "hand.thumbsup",
+                    onClick = vote.toggle,
+                ),
+            )
+        }
         if (!access.canEdit) return@buildList
         if (canCrossOut) {
             add(MenuEntry(cross, if (item.isCrossedOut) "arrow.uturn.backward" else "strikethrough", onClick = actions.toggleCrossOut))
@@ -315,4 +351,53 @@ internal fun Modifier.planLift(
                 }
             },
         )
+}
+
+/** From this font scale the vote button sits under the text (iOS: accessibility type sizes; M9c §A6). */
+internal const val VOTE_UNDER_TEXT_FONT_SCALE: Float = 1.5f
+
+/**
+ * The thumbs-up on an Idea card (iOS `PlanVoteButton`, ViewsPlanCard.swift:188-220; `plan-vote-<uuid>`): the count beside it once
+ * anyone has voted, on a pill (the accent's tint when it's this person's vote). One element for TalkBack: "Vote", its state the
+ * tally in words ([VoteText.value]), selected when it is this person's vote. At least 44 x 44 dp.
+ */
+@Composable
+internal fun PlanVoteButton(
+    vote: PlanVoteUi,
+    accent: androidx.compose.ui.graphics.Color,
+    uuid: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClearlistTheme.colors
+    val haptics = rememberClearlistHaptics()
+    val label = stringResource(R.string.plan_vote)
+    val value = VoteText.value(VoteTally(vote.count, vote.mine))
+    val tint = if (vote.mine) accent else colors.textSecondary
+    Box(
+        modifier
+            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .clickable(role = Role.Button) {
+                haptics(ClearlistHaptic.LIGHT)
+                vote.toggle()
+            }.semantics(mergeDescendants = true) {
+                testTag = "plan-vote-$uuid"
+                contentDescription = label
+                stateDescription = value
+                selected = vote.mine
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .background(if (vote.mine) accent.copy(alpha = 0.15f) else colors.field, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement =
+                androidx.compose.foundation.layout.Arrangement
+                    .spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Symbol(if (vote.mine) "hand.thumbsup.fill" else "hand.thumbsup", 15f, tint)
+            if (vote.count > 0) BasicText("${vote.count}", style = appNumber(15f, tint, FontWeight.SemiBold))
+        }
+    }
 }

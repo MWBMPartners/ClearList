@@ -230,6 +230,50 @@ public class SupabaseRest(
         throw SupabaseError.DecodingFailed("$table paging exceeded its pages")
     }
 
+    // Plan votes (holiday plan M9.4, M9c §A4; API_CONTRACT §2.13, §3.21)
+
+    /** Whether the server has votes: [VoteRows.PROBE_PATH], answered as the bills' probe is (iOS `probeIfNeeded`, ServicesSharedVotes.swift:382-399). */
+    public suspend fun probeVotes(): HttpResponse = billRequest(VoteRows.PROBE_PATH, "GET")
+
+    /**
+     * This account's vote on a plan of [listId] (`clearlist_set_plan_vote`, [VoteRows.body]; no Prefer header: an RPC returns
+     * its stored row as a JSON object), with its status and body whatever the status (iOS `send`, ServicesSharedVotes.swift:317-328).
+     */
+    public suspend fun setPlanVote(
+        listId: UUID,
+        itemId: UUID,
+        voted: Boolean,
+    ): HttpResponse = billRequest(VoteRows.RPC_PATH, "POST", VoteRows.body(listId, itemId, voted))
+
+    /**
+     * Every vote of [listIds], `voted = false` rows too, in keyset pages of [VoteRows.PAGE_SIZE] ordered by id
+     * ([VoteRows.pullPath]; iOS `fetchAll`, ServicesSharedVotes.swift:494-512). Throws [SupabaseError.Http] for a page that isn't
+     * 2xx and [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
+     */
+    public suspend fun fetchVoteRows(listIds: List<UUID>): List<JsonObject> {
+        val rows = ArrayList<JsonObject>()
+        var cursor: String? = null
+        repeat(PagedPull.MAX_PAGES) {
+            val reply = billRequest(VoteRows.pullPath(listIds, cursor), "GET")
+            if (reply.status !in 200..299) throw SupabaseError.http(reply.status, reply.body)
+            val page =
+                try {
+                    (Json.parseToJsonElement(reply.body) as? JsonArray)?.map {
+                        it as? JsonObject ?: throw IllegalArgumentException(VoteRows.TABLE)
+                    }
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "votes pull")
+                } ?: throw SupabaseError.DecodingFailed("votes pull returned no rows")
+            rows += page
+            val last = page.lastOrNull()
+            if (page.size < VoteRows.PAGE_SIZE || last == null) return rows
+            val next = Ids.parse(last.string("id"))?.let(Ids::wire)
+            if (next == null || next == cursor) throw SupabaseError.DecodingFailed("plan_votes paging made no progress")
+            cursor = next
+        }
+        throw SupabaseError.DecodingFailed("plan_votes paging exceeded its pages")
+    }
+
     /** One authenticated call, whatever its status. */
     private suspend fun send(
         path: String,

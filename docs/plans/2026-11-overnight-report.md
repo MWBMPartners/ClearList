@@ -295,16 +295,52 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - Android's trip screens are done (`283345b3`). An existing iOS bug, where Back from a stop closed the whole trip, is fixed in `ec18f8a4`; Android didn't have it.
   - **Gate on `ec18f8a4`, pushed:** backend 300/300 and deno OK; Android 6085 tests, 0 failures; iOS 963 unit tests, 40 UI tests, release and Watch builds.
 - **Designs:** M8 (`ae493047`) and all four M9 designs (`f0f73b78`, `2621b3cd`, `cffa0b39`, `17346465`) are committed.
-- **M8:** building in worktree ClearList-m8.
-  - Done there: `fx` (`0dab3398`), the migration (`23ea559c`, 344 backend tests, 83/83 mutants), and iOS maths (`bb364d63`, 983 unit tests).
-  - In progress: the redesign to two-sided settlements, and the Android maths port.
+- **M8 (ClearList-m8, local/m8), status at 23:00 on 13 November:**
+  - Backend: `fx` (`0dab3398`), the migration (`23ea559c`), then two-sided settlements and the review fixes (`c4099a53`).
+  - iOS:
+    - maths: `bb364d63` and `dcb8b23a`;
+    - data and sync: `fffc283e`, 57/57 mutants;
+    - screens: `f8b33d4a`;
+    - review fixes: `35dccef3` and `d2ac8c6b`. The high one: a recurring bill over 62 days old couldn't be edited.
+    - Tests: 1073 unit tests and BalancesUITests 5/5.
+  - Android:
+    - maths: `d813c626`;
+    - data and sync: `1401e588`, Room v7, 76 mutants. Its mutation pass found and fixed a real bug: recurring-bill realtime changes weren't routed.
+    - screens: in progress.
+  - The feature branch was merged in (`9cd1f812`). Two tests that collided on merge were fixed (`d2972637`). Backend 386/386.
+  - Left: the Android screens, docs, the milestone review, then the gate and push.
 - **M9:** parts are built ahead of order, in their own worktrees; this is a deviation, listed below.
-  - Website trip page: dropped by the owner on 13 November (removed in `5ec6de88`).
-  - Bill extras backend: on the branch (`ef3a6613`).
-  - Booking mode with its security fixes: local/m9b.
-  - Idea ordering and voting on both platforms: local/m9c (its trip-page function is dropped).
-  - Optimise maths on both platforms: local/m9a.
-  - The rest is paused; at most 3–4 agents now run at once.
+  - **Dropped by the owner on 13 November:** the website trip page (M9.7) and the link price check (M9.11). Link previews no longer show a price.
+  - **M9c, votes (local/m9c):**
+    - backend `434d01cb`;
+    - iOS: logic `8e9e645d`, sync `06303d1b`, screens `a7b73c0a`;
+    - Android: logic `5f2f1470` and `d97ab77a`, sync `5db3229d`, screens `567fac41`;
+    - review fixes `08d47e24` and `1bec2b7e`: four untested iOS rules, and a double tap that sent a vote twice on both platforms.
+    - Docs: `fe3dcef3`. The privacy-policy votes paragraph in `Legal.tsx` is a DRAFT for the owner, and Play Data Safety marks votes "Shared: No"; both need the owner's check.
+    - **Merged (`3aea8779`), gated and pushed:**
+      - Android `./gradlew check` passed.
+      - iOS `check.sh`: 999 unit tests and 46 UI tests passed, and the Release and Watch builds built.
+      - `deno check`: OK.
+      - Backend: 313 of 313 passed.
+      - Website: 13 tests passed, and the build succeeded.
+  - **M9b, bookings, calendar export, zones and offline (local/m9b):**
+    - backend `3eb10f35` and `1080062b`;
+    - pure logic: iOS `65482a33` and `fec9970a`, Android `63b13816`;
+    - iOS: booking import `f3ce6279`, share-sheet PDF `1a14857e`, zones and offline `bc4a74dc`, calendar export `e50988b6`;
+    - Android: booking import `0a92a8d1`;
+    - iOS review in progress. The owner approved its first fix: one wrong-typed field in a booking place dropped that endpoint's date and time.
+    - Left: Android zones and calendar export, the Android review, docs and the gate.
+  - **M9a, now and next, day map, optimise (local/m9a):**
+    - optimise maths, both platforms;
+    - iOS: now-next rules, app side `48f3f01f`, Live Activity and widget `489b18fb`;
+    - Android: now-next rules `b62fe7c1`, platform side `77dca483`, widget `c68ad19a`;
+    - iOS day map in progress.
+    - Left: Android day map, optimise on both platforms, docs, reviews and the gate.
+  - **M9d, grocery splits and "I didn't have any":** backend on the branch (`ef3a6613`). The iOS maths are paused, uncommitted, in ClearList-m9d.
+  - At most 3–4 agents run at once (owner's limit). The usage limit paused all agents three times; each was resumed where it stopped.
+- **Screenshots re-recorded this afternoon:** all inspected by the conductor, old against new, before acceptance:
+  - 35 Android Settings captures (`77dca483`): the only change is the new Leave Reminders row and footer sentence.
+  - The Android icon sheet (`567fac41`): the only change is the two thumbs-up icons.
 
 ### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
@@ -474,6 +510,11 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - The owner can record any amount between two made-up guest names.
 - **M7:** a viewer whose place is the payer manages that bill (design §1.1). The access table now says
   so; restricting it to editors would need a change on all three tiers.
+- **M8: a payment to someone who has left the list.** The design keeps it waiting, and the recipient can
+  still confirm it through the RPC while they hold a bill place. But neither app shows a list you've left,
+  and list-notify doesn't alert people who have left, so in practice it waits until they rejoin or the
+  recorder cancels it. Should a payment to someone who has left count at once, as one to a guest or
+  former member does? (M8 milestone review, finding 14.)
 
 ## Owner steps (§10, plus the ones found along the way)
 - **CloudKit:** before the iOS build ships, deploy the CloudKit schema to Production. It gains new
@@ -493,3 +534,13 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - the bill alert arriving once on both platforms.
 - **Store listings:** bill photos go to Anthropic for reading, as receipt photos already do. Check that the
   Play Data Safety and App Privacy entries cover bills.
+- **M9b share sheet (iOS), on a device:**
+  - Text from Notes, a Safari page and a PDF in Files must show ClearList, and a photo must not.
+  - Share a PDF booking from Mail.
+  - Unit tests evaluate the activation rule (`1a14857e`), but only iOS itself can show how the share sheet applies it.
+- **M9b booking smoke checks:** check that the live Claude API accepts booking's plain-text document block and the
+  `count_tokens` preflight. The design's §8 gives a fallback form if it refuses them.
+- **Owner decisions on 13 November (evening):**
+  - The M9b booking fix above is approved.
+  - Six new Android icons are approved: bus, ferry, filled hotel and ticket, a two-way arrow and repeat. The icon-sheet screenshot is
+    re-recorded once on the feature branch after the merges, and inspected old against new.

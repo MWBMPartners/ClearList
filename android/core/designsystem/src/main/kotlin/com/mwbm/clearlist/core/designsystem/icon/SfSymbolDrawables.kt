@@ -144,6 +144,8 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "hammer" to R.drawable.ic_sym_handyman,
         "hand.raised" to R.drawable.ic_sym_back_hand,
         "hand.raised.fill" to R.drawable.ic_sym_back_hand_fill,
+        "hand.thumbsup" to R.drawable.ic_sym_thumb_up,
+        "hand.thumbsup.fill" to R.drawable.ic_sym_thumb_up_fill,
         "heart" to R.drawable.ic_sym_favorite,
         "heart.circle" to R.drawable.ic_sym_favorite_ring,
         "house" to R.drawable.ic_sym_home,

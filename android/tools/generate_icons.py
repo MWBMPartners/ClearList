@@ -183,6 +183,8 @@ SYMBOLS = {
     "hammer": "handyman",
     "hand.raised": "back_hand",
     "hand.raised.fill": "back_hand:fill",
+    "hand.thumbsup": "thumb_up",
+    "hand.thumbsup.fill": "thumb_up:fill",
     "heart": "favorite",
     "heart.circle": "ring:favorite",
     "house": "home",

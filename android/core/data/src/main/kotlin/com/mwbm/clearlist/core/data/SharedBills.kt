@@ -998,6 +998,7 @@ public class BillCache(
     }
 }
 
+/** A JSON object from [file], or null when it's missing or unreadable (the bills' and the votes' files). */
 internal fun readJson(file: File): JsonObject? =
     try {
         SyncJson.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
@@ -1009,6 +1010,7 @@ internal fun readJson(file: File): JsonObject? =
         null
     }
 
+/** [text] into [target] through a temporary file and a rename (the bills' and the votes' files). */
 internal fun writeAtomically(
     target: File,
     text: String,
