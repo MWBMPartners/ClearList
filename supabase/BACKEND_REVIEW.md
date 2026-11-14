@@ -1357,3 +1357,26 @@ was dropped by the owner on 13 November; its file and tests are gone.)
   (members read the place through their read policy, and strangers never
   reach it) and the pin firing on every UPDATE instead of `UPDATE OF
   receipt_id` (it keeps the same value).
+
+## 14 November: Optimise Day's eta calls (no server change)
+
+Holiday plan M9a (`docs/plans/designs/M9a-now-next-map-optimise.md` §4.3, §4.6):
+Optimise Day asks the `places` function's `eta` op, as the Android gap rows
+already did. iOS now calls it too (`ServicesDayOptimise.swift`, through
+`SupabaseManager.places`, where iOS's gap rows use MapKit on the device). No
+migration and no Edge function change; the request and reply are §3.15's.
+
+- **Worst case per run.** 12 calls (`MatrixPlan.maxCalls`), each from one plan
+  to at most 10 others, so at most 120 pairs; each call has the origin plan's
+  mode and end as `departAt` where the rule allows. The run stops 15 s after the
+  sheet opens, and a call that would wait past that is not sent.
+- **Limits.** The server's `eta` limits are 20 a minute, 120 an hour and 600 a
+  day per account (§2.9). The clients stay under them: iOS's `eta` budget is
+  15 a minute, Android's is shared with the gap rows and is also 15 a minute,
+  and the client quota is 100 an hour and 500 a day. A cache hit still
+  reserves cost 0 and counts once, so a second run in a minute adds to the
+  count even when everything is cached.
+- **Apple's budget.** Only cache misses reach Apple, so a run costs Apple at
+  most as many calls as it sends. It shares the day's Maps budget with
+  autocomplete, geocode and the gap rows' `eta` calls.
+- **Smoke check.** `supabase/ROLLOUT.md`, "Apple Maps and WeatherKit", step 14.

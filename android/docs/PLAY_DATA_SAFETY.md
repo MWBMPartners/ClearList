@@ -73,6 +73,7 @@ One row per Play data type. "—" in Collected means not collected; the reason i
 | Google: Credential Manager / Sign in with Google | Sign-in provider | The person's Google account, chosen in Google's own sheet | Sign-in and account deletion |
 | Google: Firebase Cloud Messaging and Installations | Service provider | Installation id, FCM token, app version | Launch, in a build with Firebase (D3) |
 | Google: ML Kit | SDK provider (diagnostics) | Device and app information, per-installation ids, performance | Receipt and barcode scanning |
+| OpenFreeMap (`tiles.openfreemap.org`: the Day map's style and tiles) | **Third party** (DRAFT, M9a: owner to confirm) | The device's IP address and the map area viewed, in tile requests; nothing from the app's data | While the Day map is open (Android) |
 | Recipe websites | The site the person chose | An HTTPS GET from the phone | Recipe import from a link |
 | Android backup (the person's Google account) | Platform, not us | `clearlist.db` and the backed-up settings (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`; `BackupRulesTest`) | Android's schedule, if the person has backup on |
 
@@ -82,7 +83,7 @@ Android's own backup: Auto Backup and device transfer carry the database (lists,
 
 ## 4. Kept on the phone only
 
-Not declared, because none of it leaves the phone through the app: personal lists while signed out (and every list before Back Up Unassigned Personal Lists adopts it); receipts, their lines and their photos (Android never stores a receipt photo); purchase history and learned store routes; loyalty cards; household members; store locations and visits (M12i); calendar events and detected trips (M12j); item photos; remembered emoji and learned custom items; the nutrition cache; settings; the session and the personal Anthropic key (sealed with a Keystore key in the no-backup directory, `EncryptedSecretStore`); speech (handed to the platform, above).
+Not declared, because none of it leaves the phone through the app: personal lists while signed out (and every list before Back Up Unassigned Personal Lists adopts it); receipts, their lines and their photos (Android never stores a receipt photo); purchase history and learned store routes; loyalty cards; household members; store locations and visits (M12i); calendar events and detected trips (M12j); leave reminders and their records, the Now and next widget and its ongoing notification, and the Day map's tile cache (DRAFT, M9a; to confirm where MapLibre keeps the cache); item photos; remembered emoji and learned custom items; the nutrition cache; settings; the session and the personal Anthropic key (sealed with a Keystore key in the no-backup directory, `EncryptedSecretStore`); speech (handed to the platform, above).
 
 ---
 
@@ -166,6 +167,7 @@ Play wants a page, entered in the Data safety form, where someone can ask for th
 13. **Terms.** Neither the website nor either app has terms of use; Play doesn't require them (owner decision whether to add a page and an About row on both apps).
 14. **The page is a client-side route.** `/privacy` serves `index.html` and the text appears once JavaScript runs (`web/public/.htaccess`, `_redirects`). Play's review loads it in a browser, so this works, but a static `privacy.html` (as `/join` and `/get` have) would also read without JavaScript.
 15. **iOS has no in-app privacy link either.** App Review guideline 5.1.1(i) asks for one "within the app in an easily accessible manner"; Android now has About ▸ Privacy Policy. Owner step: add the same row to iOS's About.
+16. **Day map, Optimise and leave reminders (M9a; DRAFT, not yet approved).** The wording drafted for `web/src/pages/Legal.tsx` (a JSX comment marks it there): on Android the day map loads its tiles from OpenFreeMap, which receives the device's IP address and the map area viewed, and Clearlist stores none of it. On iPhone, Optimise Day sends the coordinates of the day's places, and the departure time for drive and transit, to our server for travel times, as Android already does for travel between plans (`places` `eta`, API_CONTRACT §3.15). Leave reminders, the Now and next widget and the Live Activity or ongoing notification stay on the device. (to confirm: whether the policy should name the place-search and travel-time service, which the current page doesn't, or leave it under "server providers".)
 
 ---
 
@@ -178,7 +180,7 @@ Play Console ▸ App content ▸ Sensitive app permissions ▸ Location permissi
 **Find Receipts in Photos is iPhone-only, by owner decision (2026-11-06).** Android has no such feature: the setting, Home's receipt-detected card, the photo-library scan (`MediaStoreReceiptPhotoLibrary`, `ReceiptPhotoDetection`) and `READ_MEDIA_IMAGES`, `READ_MEDIA_VISUAL_USER_SELECTED` and `READ_EXTERNAL_STORAGE` are gone (PLAN §6.3). Receipts are scanned with the camera, picked one at a time with the system photo picker, or opened from Files, none of which needs a permission, so there is no Photo and Video Permissions declaration to make. `PlayDataSafetyTest` fails if the merged manifest gains a photo permission again.
 
 ### 8.3 Exact alarms, **low**
-`SCHEDULE_EXACT_ALARM` only, for reminders the person sets; the app copes when it is refused (an inexact window). No declaration expected; if Play Console's App content shows an exact-alarm question, answer "reminders the user schedules". Never add `USE_EXACT_ALARM`.
+`SCHEDULE_EXACT_ALARM` only, for reminders the person sets; the app copes when it is refused (an inexact window). M9a's leave reminders (on by default, `clearlist.trip.leaveReminders`) are set by the app from the person's timed plans and their travel time, and use the same permission (to confirm with the owner whether "reminders the user schedules" still answers the form, or needs other wording). No declaration expected; if Play Console's App content shows an exact-alarm question, answer "reminders the user schedules". Never add `USE_EXACT_ALARM`.
 
 ### 8.4 Microphone and calendar, **low**
 `RECORD_AUDIO` and `READ_CALENDAR` aren't restricted permissions and need no form. Both are asked at the moment of use (the mic's first tap; Calendar Scanning's switch), which is Play's expectation. Neither's data leaves the phone through the app (§2.2), so the Data safety answers stay "not collected"; keep it that way or revisit §2.

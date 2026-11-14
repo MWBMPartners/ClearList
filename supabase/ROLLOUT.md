@@ -750,6 +750,17 @@ tokens stay in each isolate's memory, never in the database.
        28 minutes, aren't counted there). If Apple's numbers run higher, or
        the app's audience grows, change the budget constants in a new
        migration that replaces `clearlist_reserve_apple_call`.
+   14. **Optimise Day (M9a; no migration, no deploy).** With a staging
+       account signed in, plan a day with nine placed, untimed to-do plans
+       and run Optimise in the app. Expect one `eta` call per origin plan
+       (each up to 10 destinations), each answered 200 with `etas` of the
+       right length, and one `clearlist_api_usage` row with
+       `endpoint = 'eta'` per call sent. A second run within the same minute
+       adds rows again even when every answer is cached, since a cache hit
+       costs no Apple call but counts once against the account (§3.15). The
+       counts must stay under 20 `eta` a minute, 120 an hour and 600 a day.
+       (to confirm: the design's check is nine calls, but the worst case is
+       twelve, §4.3, which also fits the 20-a-minute limit.)
 5. Before release the owner confirms that the 24 h Maps cache and the stored
    place IDs and coordinates are within the Maps Server API terms, and the
    3 h and 30-day weather caches within WeatherKit's
