@@ -219,6 +219,20 @@ private func claimants(_ lines: [GrocerySplit.LineNames], _ candidates: [Candida
         let lateNight = date(2026, 11, 12, 23, 59)
         #expect(GrocerySplit.draft(receipt: receipt(milk, total: 1, on: lateNight), deviceCurrency: "GBP").bill.billDate
             == BillDates.string(from: lateNight))
+        // The receipt's day where the phone is, not in UTC: half past eleven at night in Los Angeles is already the 13th in
+        // UTC, and seven in the morning in Tokyo still the 11th.
+        func zone(_ identifier: String) -> Calendar {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: identifier)!
+            return calendar
+        }
+        let losAngeles = zone("America/Los_Angeles"), tokyo = zone("Asia/Tokyo")
+        let evening = losAngeles.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 23, minute: 30))!
+        let morning = tokyo.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 7))!
+        #expect(GrocerySplit.draft(receipt: receipt(milk, total: 1, on: evening), deviceCurrency: "USD", calendar: losAngeles).bill.billDate
+            == "2026-11-12")
+        #expect(GrocerySplit.draft(receipt: receipt(milk, total: 1, on: morning), deviceCurrency: "JPY", calendar: tokyo).bill.billDate
+            == "2026-11-12")
     }
 
     // MARK: Matched items → people (§1.4)

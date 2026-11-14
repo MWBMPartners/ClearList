@@ -238,7 +238,10 @@ nonisolated enum BillDates {
     }
 
     /// "yyyy-MM-dd" for `date`'s day, or nil before 1970 / when it isn't a valid bill date.
-    static func string(from date: Date) -> String? {
+    static func string(from date: Date) -> String? { string(from: date, calendar: calendar) }
+
+    /// The same, for `date`'s day in `calendar`'s zone (a grocery split's tests pin a zone).
+    static func string(from date: Date, calendar: Calendar) -> String? {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
         return BillDraft.validDate(String(format: "%04d-%02d-%02d", year, month, day))

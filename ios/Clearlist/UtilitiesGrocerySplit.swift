@@ -72,8 +72,8 @@ nonisolated enum GrocerySplit {
     /// - the tax is added on top (US sales tax) only when the printed total says so to within 1 minor unit
     ///   and the lines alone don't; otherwise it's VAT already in the prices (information only);
     /// - the printed total (so the editor flags a misread), the store unless it's unknown, the receipt's
-    ///   day in the device's zone, and the receipt's id.
-    static func draft(receipt: Receipt, deviceCurrency: String) -> Draft {
+    ///   day in the device's zone (`calendar`'s), and the receipt's id.
+    static func draft(receipt: Receipt, deviceCurrency: String, calendar: Calendar = BillDates.calendar) -> Draft {
         let currency = BillDraft.validCurrency(receipt.currency) ?? BillDraft.validCurrency(deviceCurrency) ?? "GBP"
         var bill = BillDraft(currency: currency, source: .scan)
         bill.currencyFromReceipt = true
@@ -111,7 +111,7 @@ nonisolated enum GrocerySplit {
 
         let store = receipt.storeName.trimmingCharacters(in: .whitespacesAndNewlines)
         bill.merchant = store.isEmpty || store == "Unknown Store" ? nil : store
-        bill.billDate = BillDates.string(from: receipt.receiptDate)
+        bill.billDate = BillDates.string(from: receipt.receiptDate, calendar: calendar)
         bill = bill.bounded()
         return Draft(bill: bill, lines: bill.lines.compactMap { names[$0.id] })
     }
