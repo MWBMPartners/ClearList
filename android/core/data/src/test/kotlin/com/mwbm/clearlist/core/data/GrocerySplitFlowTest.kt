@@ -9,7 +9,14 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.ListShareMember
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.lang.reflect.Proxy
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -17,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -25,6 +33,7 @@ import kotlin.test.assertTrue
  * (none, offer, already split) over the shared store's stub server. Each test is named after its iOS twin in
  * GrocerySplitFlowTests.swift.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class GrocerySplitFlowTest {
     private val london = ZoneId.of("Europe/London")
     private val sam = "00000000-0000-4000-8000-00000000005a"
@@ -229,6 +238,108 @@ class GrocerySplitFlowTest {
                 assertIs<GrocerySplitFlow.Offer.None>(
                     GrocerySplitFlow.offer(receipt, list.copy(isSharedRemotely = false), device.bills, "GBP", london),
                 )
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * iOS GrocerySplitFlowTests.aSplitTheServerRefusedGivesWayToTheOneThere (the iOS review's finding 2): after Save Bill the server can
+     * still refuse the split (another phone split the receipt first, `23505`); the split sheet then offers the bill the server kept
+     * instead of a claim screen that only says the bill isn't there.
+     */
+    @Test
+    fun `a split the server refused gives way to the one there`() =
+        runTest {
+            val device = BillDevice(this)
+            val phone = BillDevice(this, server = device.server)
+            try {
+                device.server.hasExtras = true
+                device.start()
+                val list = groceryList()
+                val receipt = shop(listOf(line("Milk", 1.75), line("Bread", 1.40)), total = 3.15)
+                val first = GrocerySplitFlow.prepare(receipt, emptyList(), members, device.me, emptyMap(), "GBP", london)
+                val kept = device.bills.create(first.draft, list.id, listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
+                device.bills.settle()
+                assertNull(GrocerySplitFlow.replacement(kept.id, receipt.id, list, device.bills), "Saved, and there")
+
+                // Another phone that hadn't pulled the list splits it too, offline: shown at once.
+                phone.start()
+                device.server.offline = true
+                val again = GrocerySplitFlow.prepare(receipt, emptyList(), members, phone.me, emptyMap(), "GBP", london)
+                val refused = phone.bills.create(again.draft, list.id, listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
+                phone.bills.settle()
+                assertNull(GrocerySplitFlow.replacement(refused.id, receipt.id, list, phone.bills), "Still there until the server answers")
+                // Online, a pull brings the first split in before this one goes up: both show, and nothing gives way yet.
+                device.server.offline = false
+                phone.bills.refresh(listOf(list.id))
+                assertTrue(phone.bills.billNow(refused.id) != null && phone.bills.billNow(kept.id) != null)
+                assertNull(GrocerySplitFlow.replacement(refused.id, receipt.id, list, phone.bills), "Still there until the server answers")
+                // Its insert goes up and is refused (23505); its pull shows the split that's there.
+                phone.bills.flush()
+                phone.bills.settle()
+                assertEquals(
+                    "This receipt is already split.",
+                    phone.bills.lastError.value
+                        ?.message,
+                )
+                assertNull(phone.bills.billNow(refused.id))
+                assertEquals(kept.id, GrocerySplitFlow.replacement(refused.id, receipt.id, list, phone.bills)?.id)
+                assertNull(GrocerySplitFlow.replacement(kept.id, receipt.id, list, phone.bills), "The kept one is there")
+                // Another receipt or another list has nothing to give way to; nor does the list once the kept split is deleted.
+                assertNull(GrocerySplitFlow.replacement(refused.id, UUID.randomUUID(), list, phone.bills))
+                assertNull(GrocerySplitFlow.replacement(refused.id, receipt.id, groceryList(), phone.bills))
+                device.bills.delete(kept.id)
+                device.bills.settle()
+                phone.bills.refresh(listOf(list.id))
+                assertNull(GrocerySplitFlow.replacement(refused.id, receipt.id, list, phone.bills))
+            } finally {
+                phone.remove()
+                device.remove()
+            }
+        }
+
+    /** A list store with only the account's active lists, all Receipt details reads of it. */
+    private fun listStore(active: Flow<List<ClearList>>): ListStore =
+        Proxy.newProxyInstance(ListStore::class.java.classLoader, arrayOf(ListStore::class.java)) { _, method, _ ->
+            when (method.name) {
+                "activeLists" -> active
+                "toString" -> "ListStore(active)"
+                else -> throw UnsupportedOperationException(method.name)
+            }
+        } as ListStore
+
+    /**
+     * Receipt details asks again which lists can take the split when the account's lists change (one shared or left while the screen is
+     * open), not only when the extras answer does: iOS reads them on every body (the M9d Android review).
+     */
+    @Test
+    fun `receipt details asks again when the lists change`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.server.hasExtras = true
+                device.start()
+                val personal = groceryList(shared = false)
+                val shared = groceryList()
+                val active = MutableStateFlow(listOf(personal))
+                val splitting = SharedBillsGrocerySplitting(device.bills, listStore(active), { "scope" }, { "GBP" }, { london })
+                val receipt = shop(listOf(line("Milk", 1.75)), total = 1.75)
+                val answers = mutableListOf<List<UUID>>()
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    splitting.availability.collect { answers += splitting.eligibleLists(receipt).map { it.id } }
+                }
+                runCurrent()
+                assertEquals(listOf(emptyList<UUID>()), answers)
+                // The list is shared now: Split This Receipt appears.
+                active.value = listOf(personal, shared)
+                runCurrent()
+                assertEquals(listOf(shared.id), answers.last())
+                // It's left: the button goes.
+                active.value = listOf(personal)
+                runCurrent()
+                assertEquals(emptyList<UUID>(), answers.last())
+                assertEquals(3, answers.size)
             } finally {
                 device.remove()
             }

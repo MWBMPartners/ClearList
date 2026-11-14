@@ -11,9 +11,12 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -78,6 +81,25 @@ public class GrocerySplitViewModel
         /** The editor saved the bill: its claim screen follows. */
         public fun saved(ref: BillRef) {
             ui.update { it.copy(saved = ref) }
+            watch(ref)
+        }
+
+        /** What [watch] is waiting on: the bill the claim screen shows now. */
+        private var watching: Job? = null
+
+        /**
+         * Another phone split the receipt first: the server refused [saved], so its claim screen would only say the bill isn't there.
+         * Say why, and offer the split the server kept (iOS `GrocerySplitSheet`'s `onChange(of: replacedSplit)`, the iOS review's
+         * finding 2).
+         */
+        private fun watch(saved: BillRef) {
+            val kind = request.kind as? GrocerySplitRequest.Kind.Split ?: return
+            watching?.cancel()
+            watching =
+                viewModelScope.launch {
+                    val kept = env.replacement(saved.id, kind.receipt.id, request.target).filterNotNull().first()
+                    ui.update { it.copy(alreadySplit = true, existing = BillRef(kept.id, request.target.id, true)) }
+                }
         }
 
         /** The server (or this phone) already has a bill for the receipt: offer to open it (iOS `alreadySplit`). */
@@ -91,6 +113,7 @@ public class GrocerySplitViewModel
         /** "Open Split": the bill already there. */
         public fun openExisting() {
             ui.update { it.copy(alreadySplit = false, saved = it.existing) }
+            ui.value.saved?.let(::watch)
         }
 
         public fun dismissAlreadySplit() {

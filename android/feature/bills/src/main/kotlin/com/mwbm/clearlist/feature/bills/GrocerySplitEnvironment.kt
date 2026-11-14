@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.bills
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.GrocerySplit
+import com.mwbm.clearlist.core.data.GrocerySplitFlow
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -16,7 +17,10 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
@@ -57,6 +61,16 @@ public interface GrocerySplitEnvironment {
         receiptId: UUID,
         list: ClearList,
     ): BillSnapshot?
+
+    /**
+     * As the list's bills change: the split of [receiptId] the server kept instead of the bill [saved] once the server has refused
+     * that one (`23505`, another phone split the receipt first), null while [saved] is there ([GrocerySplitFlow.replacement]).
+     */
+    public fun replacement(
+        saved: UUID,
+        receiptId: UUID,
+        list: ClearList,
+    ): Flow<BillSnapshot?>
 }
 
 /** [GrocerySplitEnvironment] over the app's stores. */
@@ -91,6 +105,15 @@ public class AppGrocerySplitEnvironment
             receiptId: UUID,
             list: ClearList,
         ): BillSnapshot? = GrocerySplit.existingSplit(receiptId, list, bills)
+
+        override fun replacement(
+            saved: UUID,
+            receiptId: UUID,
+            list: ClearList,
+        ): Flow<BillSnapshot?> =
+            bills.billsByList
+                .map { GrocerySplitFlow.replacement(saved, receiptId, list, bills) }
+                .distinctUntilChangedBy { it?.id }
     }
 
 @Module

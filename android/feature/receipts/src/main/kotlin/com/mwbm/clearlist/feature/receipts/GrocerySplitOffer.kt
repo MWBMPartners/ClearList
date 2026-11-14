@@ -31,7 +31,8 @@ public fun interface GrocerySplitHost {
 
 /**
  * The app's split sheet, set once by the shell. The scanner is shown from four modules, so the host reaches the review through the
- * composition rather than through each of their calls. With none, a split is never begun (the offer isn't made).
+ * composition rather than through each of their calls. With none (a review shown alone, as in its tests), the offer is still made and
+ * Split Receipt closes the review at once, the receipt saved; :app's GrocerySplitEntriesSourcesTest pins that the shell provides it.
  */
 public val LocalGrocerySplitHost: ProvidableCompositionLocal<GrocerySplitHost?> = compositionLocalOf<GrocerySplitHost?> { null }
 

@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.ListShareMember
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import java.time.ZoneId
 import java.util.UUID
@@ -254,6 +255,21 @@ public object GrocerySplitFlow {
         val draft = draft(receipt, deviceCurrency, zone)
         return lists.filter { it.isVisible(scope) && GrocerySplit.canOffer(it, draft, bills) }
     }
+
+    /**
+     * The receipt's split the server kept instead of the bill just [saved] (another phone's, which arrived with the list's pull after
+     * the server refused this one `23505`), once [saved] is gone; null while [saved] is there, or when no other split of the receipt is
+     * on the list (iOS `replacement(of:receiptID:in:bills:)`, the iOS review's finding 2).
+     */
+    public fun replacement(
+        saved: UUID,
+        receiptId: UUID,
+        list: ClearList,
+        bills: SharedBills,
+    ): BillSnapshot? {
+        if (bills.billNow(saved) != null) return null
+        return GrocerySplit.existingSplit(receiptId, list, bills)
+    }
 }
 
 /**
@@ -261,7 +277,10 @@ public object GrocerySplitFlow {
  * receipt just saved, and Receipt details' lists and route. Scripted in the screens' tests.
  */
 public interface GrocerySplitting {
-    /** The server's extras answer (null until asked): when it changes, Receipt details asks again which lists can take a split. */
+    /**
+     * The server's extras answer (null until asked), again whenever the account's lists change (a list shared, left or deleted, a role
+     * changed): each time, Receipt details asks again which lists can take a split (iOS reads them on every body).
+     */
     public val availability: Flow<Boolean?>
 
     /** The offer for [receipt] on its [target] list (the review: nothing can have split a fresh scan, so no pull first). */
@@ -288,7 +307,8 @@ public class SharedBillsGrocerySplitting(
     private val deviceCurrency: () -> String,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : GrocerySplitting {
-    override val availability: Flow<Boolean?> get() = bills.extrasAvailable
+    override val availability: Flow<Boolean?>
+        get() = combine(bills.extrasAvailable, lists.activeLists(scope())) { extras, _ -> extras }
 
     override suspend fun offer(
         receipt: GrocerySplit.Receipt,

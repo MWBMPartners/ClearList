@@ -45,7 +45,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.data.GrocerySplitRequest
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
@@ -146,8 +145,10 @@ fun ClearlistAppShell(
                         // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
                         // opened it.
                         var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
-                        // The grocery split sheet over Receipt details (iOS `splitRequest` there); the review's is shown by the review itself.
-                        var grocerySplit by remember { mutableStateOf<GrocerySplitRequest?>(null) }
+                        // The grocery split sheet over Receipt details (iOS `splitRequest` there), kept over a configuration change; the
+                        // review's is shown by the review itself.
+                        val splitShowing = hiltViewModel<GrocerySplitShowing>()
+                        val grocerySplit = splitShowing.request(current.lease.generation)
                         // Export Data while it shows (iOS `showExportSheet` on Analytics): a new showing each time it opens.
                         var export by rememberSaveable { mutableStateOf<String?>(null) }
                         // An archived trip, opened from the Archive: its screens with nothing to change (iOS `ArchivedListDetailView`).
@@ -318,7 +319,7 @@ fun ClearlistAppShell(
                                         hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> { it.create(receiptId) },
                                         onBack = onBack,
                                         onBuyAgain = { buyAgain = BuyAgainRequest.FromReceipt(it.id) },
-                                        onSplit = { grocerySplit = it },
+                                        onSplit = { splitShowing.show(current.lease.generation, it) },
                                     )
                                 }
                             },
@@ -352,7 +353,7 @@ fun ClearlistAppShell(
                         }
                         openedBill?.let(BillRef::decode)?.let { ref -> key(ref) { BillClaimSheet(ref, onDismiss = { openedBill = null }) } }
                         buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
-                        grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = { grocerySplit = null }) } }
+                        grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = splitShowing::closed) } }
                         export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                         notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                         recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }

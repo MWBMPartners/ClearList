@@ -16,6 +16,9 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.feature.bills.BillEditorForm.Person
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -64,6 +67,19 @@ internal class ScriptedSplitEnvironment : GrocerySplitEnvironment {
         receiptId: UUID,
         list: ClearList,
     ): BillSnapshot? = existing
+
+    /** The split the server kept, by the refused bill it replaces (null: that bill is still there). */
+    val kept = MutableStateFlow<Map<UUID, BillSnapshot>>(emptyMap())
+    val watched = mutableListOf<UUID>()
+
+    override fun replacement(
+        saved: UUID,
+        receiptId: UUID,
+        list: ClearList,
+    ): Flow<BillSnapshot?> {
+        watched += saved
+        return kept.map { it[saved] }
+    }
 }
 
 /**
@@ -256,6 +272,43 @@ class GrocerySplitViewModelTest {
             assertFalse(other.state.value.alreadySplit)
             assertNull(other.state.value.saved)
             assertNotNull(other.state.value.prepared)
+        }
+
+    /**
+     * iOS GrocerySplitFlowTests.aSplitTheServerRefusedGivesWayToTheOneThere, the sheet's half (the iOS review's finding 2): once the
+     * server refuses the saved split (another phone split the receipt first), the sheet says so and Open Split shows the split it kept.
+     */
+    @Test
+    fun `a split the server refused gives way to the one there`() =
+        runTest {
+            val env = splitShop()
+            val vm = sheet(env, receipt(line("Milk", 1.75)))
+            runCurrent()
+            val refused = BillRef(UUID.randomUUID(), list.id, true)
+            vm.saved(refused)
+            runCurrent()
+            assertEquals(listOf(refused.id), env.watched)
+            assertFalse("The saved bill is there: its claim screen shows", vm.state.value.alreadySplit)
+            assertEquals(refused, vm.state.value.saved)
+            // The server refused it (23505) and the pull brought in the split it kept.
+            val kept = BillSnapshot(id = UUID.randomUUID(), currency = "GBP", receiptId = UUID.randomUUID())
+            env.kept.value = mapOf(refused.id to kept)
+            runCurrent()
+            assertTrue(vm.state.value.alreadySplit)
+            assertEquals(BillRef(kept.id, list.id, true), vm.state.value.existing)
+            vm.openExisting()
+            runCurrent()
+            assertFalse(vm.state.value.alreadySplit)
+            assertEquals(BillRef(kept.id, list.id, true), vm.state.value.saved)
+            // The kept bill is watched now, not the refused one: nothing more to say while it's there.
+            assertEquals(listOf(refused.id, kept.id), env.watched)
+            assertFalse(vm.state.value.alreadySplit)
+            // A saved bill the server keeps says nothing.
+            val quiet = sheet(splitShop(), receipt(line("Milk", 1.75)))
+            runCurrent()
+            quiet.saved(BillRef(UUID.randomUUID(), list.id, true))
+            runCurrent()
+            assertFalse(quiet.state.value.alreadySplit)
         }
 
     @Test
