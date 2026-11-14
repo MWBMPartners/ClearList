@@ -303,6 +303,14 @@ class GrocerySplitTest {
         val early = receipt(milk, total = 1.0, on = date(2026, 7, 12, 0, 30))
         assertEquals("2026-07-12", GrocerySplit.draft(early, "GBP", london).bill.billDate)
         assertEquals("2026-07-11", GrocerySplit.draft(early, "GBP", ZoneOffset.UTC).bill.billDate)
+        // The receipt's day where the phone is, not in UTC (iOS's review vectors): half past eleven at night in Los Angeles is
+        // already the 13th in UTC, and seven in the morning in Tokyo still the 11th.
+        val losAngeles = ZoneId.of("America/Los_Angeles")
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val evening = ZonedDateTime.of(2026, 11, 12, 23, 30, 0, 0, losAngeles).toInstant()
+        val morning = ZonedDateTime.of(2026, 11, 12, 7, 0, 0, 0, tokyo).toInstant()
+        assertEquals("2026-11-12", GrocerySplit.draft(receipt(milk, total = 1.0, on = evening), "USD", losAngeles).bill.billDate)
+        assertEquals("2026-11-12", GrocerySplit.draft(receipt(milk, total = 1.0, on = morning), "JPY", tokyo).bill.billDate)
     }
 
     // Matched items to people (§1.4)

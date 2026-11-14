@@ -96,7 +96,9 @@ class GrocerySplitOfferSourcesTest {
         assertTrue(review.contains("checkOffGroceryItems()\n                continueAfterCheckOff()"))
         assertTrue(review.contains("continueAfterCheckOff(afterAlert: false)"))
         // The offer is decided on the list check-off targets, from the receipt as saved (its lines in the order they were saved).
-        assertTrue(review.contains("GrocerySplitFlow.offer(receipt: receipt, target: checkOffList)"))
+        // (The iOS review passes the store explicitly, `bills: .shared`, instead of a nonisolated default argument.)
+        val offer = Regex("""GrocerySplitFlow\.offer\(receipt: receipt, target: checkOffList(, bills: \.shared)?\)""")
+        assertTrue(offer.containsMatchIn(review))
         assertTrue(review.contains("savedReceipt = GrocerySplitFlow.snapshot(of: receipt, items: savedItems)"))
         // None closes the review; an offer asks; an existing split says so.
         val route = review.substringAfter("private func continueAfterCheckOff").substringBefore("private func beginSplit")

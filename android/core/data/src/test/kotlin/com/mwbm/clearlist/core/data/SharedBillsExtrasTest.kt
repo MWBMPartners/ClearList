@@ -799,6 +799,30 @@ class SharedBillsExtrasTest {
                 assertFailsWith<BillStoreError.Forbidden> { device.bills.setHadNone(true, line, guest, other) }
                 device.bills.setHadNone(true, line, myPlace, other)
                 assertEquals(setOf(BillMath.LinePerson(line, myPlace)), device.bills.billNow(other)?.hadNone)
+                device.bills.settle()
+
+                // Taking a mark back needs the right to claim for the place: Al's (a manager marked him) isn't this editor's to undo.
+                device.server.put(
+                    "bill_claims",
+                    obj(
+                        "line_id" to lower(line),
+                        "participant_id" to lower(guest),
+                        "bill_id" to lower(other),
+                        "parts" to 0,
+                        "had_none" to true,
+                    ),
+                )
+                device.bills.refresh(listOf(list))
+                assertTrue(assertNotNull(device.bills.billNow(other)).hadNone.contains(BillMath.LinePerson(line, guest)))
+                assertFailsWith<BillStoreError.Forbidden> { device.bills.setHadNone(false, line, guest, other) }
+                // A viewer says it of their own place too; someone who has left the list says nothing and takes nothing back.
+                device.role = ShareRole.VIEWER
+                assertTrue(device.bills.canMarkHadNone(myPlace, assertNotNull(device.bills.billNow(other))))
+                device.role = null
+                val left = assertNotNull(device.bills.billNow(other))
+                assertFalse(device.bills.canMarkHadNone(myPlace, left), "Not on the list any more")
+                assertFailsWith<BillStoreError.Forbidden> { device.bills.setHadNone(false, line, myPlace, other) }
+                assertTrue(device.bills.outbox.isEmpty(), "Nothing was queued")
             }
         }
 
@@ -844,11 +868,16 @@ class SharedBillsExtrasTest {
                 assertFailsWith<BillStoreError.Unavailable> { device.bills.create(draft, list, people, BillPerson.Me, BillMode.ONE_PAID) }
                 assertTrue(device.bills.outbox.isEmpty() && device.server.writes.isEmpty())
 
-                // Asked again (a bill screen opens): now it has them.
+                // Asked again (a bill screen opens): now it has them. Bills and balances were already known, so the extras answer alone
+                // binds and pulls nothing again (iOS `probeIfNeeded`: `!hadBills || (!hadBalances && balancesAvailable == true)`).
+                var rebound = 0
+                device.bills.onAvailable = { rebound += 1 }
                 device.server.hasExtras = true
                 device.bills.open(list)
                 device.bills.settle()
                 assertEquals(true, device.bills.extrasAvailable.value)
+                assertEquals(0, rebound, "The extras bind nothing new")
+                device.bills.onAvailable = null
                 assertTrue(device.bills.canMarkHadNone(mine, bill) && device.bills.canSplitReceipts(list))
                 device.bills.setHadNone(true, bill.lines[0].id, mine, bill.id)
                 device.bills.create(draft, list, people, BillPerson.Me, BillMode.ONE_PAID)
