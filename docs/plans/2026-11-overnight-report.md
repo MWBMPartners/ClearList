@@ -510,6 +510,11 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - The owner can record any amount between two made-up guest names.
 - **M7:** a viewer whose place is the payer manages that bill (design §1.1). The access table now says
   so; restricting it to editors would need a change on all three tiers.
+- **M8: a payment to someone who has left the list.** The design keeps it waiting, and the recipient can
+  still confirm it through the RPC while they hold a bill place. But neither app shows a list you've left,
+  and list-notify doesn't alert people who have left, so in practice it waits until they rejoin or the
+  recorder cancels it. Should a payment to someone who has left count at once, as one to a guest or
+  former member does? (M8 milestone review, finding 14.)
 
 ## Owner steps (§10, plus the ones found along the way)
 - **CloudKit:** before the iOS build ships, deploy the CloudKit schema to Production. It gains new
