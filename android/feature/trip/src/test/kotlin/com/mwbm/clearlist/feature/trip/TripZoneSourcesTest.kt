@@ -226,4 +226,33 @@ class TripZoneSourcesTest {
             assertFalse(name, swift(name).contains("deviceZone: .current"))
         }
     }
+
+    /**
+     * The same bug outside trips (M9b T10b): the app's `Clock` is UTC, so no production source reads a zone from a clock. The list screen
+     * and both shopping modes read `DeviceZone` instead (the list screen's weather request also follows `DeviceZoneChanges`).
+     */
+    @Test
+    fun `no production source reads a zone from the injected clock`() {
+        val root = checkNotNull(android.parentFile)
+        val readers =
+            root
+                .walkTopDown()
+                .onEnter { it.name != "build" && it.name != ".gradle" }
+                .filter { it.isFile && it.extension == "kt" && "/src/main/" in it.path }
+                .filter { file ->
+                    file.readLines().any { line ->
+                        val code = line.trim()
+                        !code.startsWith("*") && !code.startsWith("//") && Regex("""\bclock\.(zone|getZone\(\))""").containsMatchIn(code)
+                    }
+                }.map { it.relativeTo(root).path }
+                .toList()
+        assertEquals("these read the UTC clock's zone", emptyList<String>(), readers)
+        val list = kotlin("listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/ListDetailViewModel.kt")
+        assertTrue(list.contains("private val deviceZone: DeviceZone"))
+        assertTrue(list.contains("zoneChanges.changes().onStart { emit(Unit) }"))
+        for (file in listOf("ShoppingModeViewModel.kt", "CombinedShoppingViewModel.kt")) {
+            val model = kotlin("shopping/src/main/kotlin/com/mwbm/clearlist/feature/shopping/$file")
+            assertTrue(file, model.contains("zone = deviceZone.current()"))
+        }
+    }
 }

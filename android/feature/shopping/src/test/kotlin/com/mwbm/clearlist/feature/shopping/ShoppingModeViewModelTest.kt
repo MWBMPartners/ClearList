@@ -32,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
@@ -724,5 +725,30 @@ class ShoppingModeViewModelTest : ShoppingTestBase() {
             runCurrent()
             assertEquals(1, viewing.state.value.uncheckedCount)
             assertFalse(viewing.state.value.canStartSolo)
+        }
+
+    /**
+     * The archive's day is the phone's, not the (UTC) clock's: 18:30 UTC on 28 October is already 29 October in Auckland. The
+     * clock's zone is UTC, so reading it names the 28th.
+     */
+    @Test
+    fun `the archived trip is dated in the phone's zone, not the clock's`() =
+        runTest {
+            phoneZone = ZoneId.of("Pacific/Auckland")
+            val weekly = groceries.copy(isPermanent = true)
+            val shop = shop(weekly) { it.insertList(weekly, shopItems) }
+            shop.vm.collect(milk.id)
+            runCurrent()
+            shop.vm.done()
+            runCurrent()
+            shop.vm.finish(Locale.UK)
+            runCurrent()
+            val archive =
+                shop.db
+                    .clearListDao()
+                    .allLists()
+                    .single { it.isArchived }
+                    .toDomain()
+            assertEquals("Groceries · 29 Oct 2026", archive.name)
         }
 }

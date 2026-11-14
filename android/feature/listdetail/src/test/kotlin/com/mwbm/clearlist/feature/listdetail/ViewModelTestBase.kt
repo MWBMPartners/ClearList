@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeSpeechRecognition
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
@@ -42,10 +43,12 @@ import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -57,6 +60,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -76,6 +80,19 @@ abstract class ViewModelTestBase {
     private val opened = mutableListOf<ClearlistDatabase>()
     protected val t0: Instant = Instant.parse("2026-10-28T09:00:00Z")
     protected val now: Instant = t0.plusSeconds(3_600)
+
+    /** The (UTC) clock's instant when a test needs another day than [now]; the stores keep [now]. */
+    protected var clockAt: Instant? = null
+
+    /** The phone's zone, which is not the (UTC) clock's: tests change it, then send [zoneChanged]. */
+    protected var phoneZone: ZoneId = ZoneOffset.UTC
+    private val zoneChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
+    /** The system broadcast for a changed time zone. */
+    protected fun zoneChanged() {
+        check(zoneChanges.tryEmit(Unit))
+    }
+
     protected val account: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     protected val sent: MutableList<String> = mutableListOf()
 
@@ -218,7 +235,9 @@ abstract class ViewModelTestBase {
                 weather ?: signedOutWeather(backgroundScope),
                 places ?: signedOutPlaces(backgroundScope),
                 ItemDeleteUndoFactory(repository, PendingItemDelete(prefs), backgroundScope),
-                Clock.fixed(now, ZoneOffset.UTC),
+                Clock.fixed(clockAt ?: now, ZoneOffset.UTC),
+                DeviceZone { phoneZone },
+                DeviceZoneChanges { zoneChanges },
                 speech,
                 billsSource,
             )

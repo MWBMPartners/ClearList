@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.data.ActivityEntry
@@ -72,6 +73,7 @@ import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -100,6 +102,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -388,6 +391,8 @@ public class ListDetailViewModel
         private val places: PlaceSearch,
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
+        private val zoneChanges: DeviceZoneChanges,
         speech: SpeechRecognition,
         private val billsSource: ListBillsSource,
     ) : ViewModel() {
@@ -430,7 +435,9 @@ public class ListDetailViewModel
 
         /** The list's weather request (iOS `WeatherRequest.forList`), null without a place and an event. */
         private val weatherRequest: Flow<WeatherRequest?> =
-            list.map { stored -> stored?.list?.let { WeatherRequest.forList(it, clock.instant(), clock.zone) } }.distinctUntilChanged()
+            combine(list, zoneChanges.changes().onStart { emit(Unit) }) { stored, _ ->
+                stored?.list?.let { WeatherRequest.forList(it, clock.instant(), deviceZone.current()) }
+            }.distinctUntilChanged()
 
         private val weatherUi: Flow<WeatherUi?> =
             combine(
@@ -763,7 +770,7 @@ public class ListDetailViewModel
         private val currentList: ClearList? get() = list.value?.list
 
         /** This month in the person's calendar (iOS `Calendar.current.component(.month, from: .now)`). */
-        private fun month(): Int = clock.instant().atZone(clock.zone).monthValue
+        private fun month(): Int = clock.instant().atZone(deviceZone.current()).monthValue
 
         // Showing (iOS onAppear / onDisappear)
 
@@ -1280,7 +1287,7 @@ public class ListDetailViewModel
         ) {
             if (list.listType != ListType.GROCERY) return
             val now = clock.instant()
-            val zone = clock.zone
+            val zone = deviceZone.current()
             val start = now.atZone(zone).minusDays(AddPanel.BOUGHT_TOGETHER_LOOKBACK_DAYS).toInstant()
             val pending = undo.pending.value?.id
             val names = store.items(list.key).filter { it.id != pending }.map { it.name }
@@ -1554,7 +1561,7 @@ public class ListDetailViewModel
                 settings.set(AppSetting.SHAKE_LAST_TRIGGER, seconds)
                 val records = purchases.all()
                 val emoji = rememberedEmoji.remembered().also { remembered.value = it }
-                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, clock.zone)
+                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, deviceZone.current())
             }
             return true
         }
