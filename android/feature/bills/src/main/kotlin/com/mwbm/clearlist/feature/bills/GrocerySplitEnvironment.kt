@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.bills
 
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.GrocerySplit
@@ -83,6 +84,7 @@ public class AppGrocerySplitEnvironment
         private val rest: SupabaseRest,
         private val bills: SharedBills,
         private val settings: AppSettings,
+        private val deviceZone: DeviceZone,
     ) : GrocerySplitEnvironment {
         override val myUserId: String get() = auth.currentUserId?.lowercase().orEmpty()
 
@@ -90,7 +92,7 @@ public class AppGrocerySplitEnvironment
 
         override val deviceCurrency: String get() = settings[AppSetting.CURRENCY_CODE]
 
-        override val zone: ZoneId get() = ZoneId.systemDefault()
+        override val zone: ZoneId get() = deviceZone.current()
 
         override suspend fun members(listId: UUID): List<ListShareMember> = engine.membersOf(listId).first()
 

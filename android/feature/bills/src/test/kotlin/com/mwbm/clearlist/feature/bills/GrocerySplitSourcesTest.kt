@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.bills
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -221,5 +222,31 @@ class GrocerySplitSourcesTest {
         assertTrue(form.contains("draft.receiptID = receiptID"))
         // A bill that isn't a grocery split has no note.
         assertTrue(form.contains("self.grocery = draft.receiptID == nil ? nil : grocery"))
+    }
+
+    /**
+     * The receipt's day and the matching's cutoff are the phone's days, read through `DeviceZone` as the rest of the app reads the
+     * phone's zone (M9b §3.3), never straight from the system or from the app's UTC clock.
+     */
+    @Test
+    fun `the split's days are the phone's, read through DeviceZone`() {
+        val bills = "src/main/kotlin/com/mwbm/clearlist/feature/bills"
+        val data = "../../core/data/src/main/kotlin/com/mwbm/clearlist/core/data"
+        val environment = File("$bills/GrocerySplitEnvironment.kt").readText()
+        assertTrue(environment.contains("override val zone: ZoneId get() = deviceZone.current()"))
+        assertTrue(File("$bills/GrocerySplitViewModel.kt").readText().contains("env.zone,"))
+        for (path in listOf(
+            "$bills/GrocerySplitEnvironment.kt",
+            "$bills/GrocerySplitViewModel.kt",
+            "$data/GrocerySplit.kt",
+            "$data/GrocerySplitFlow.kt",
+        )) {
+            val source = File(path).readText()
+            for (read in listOf("ZoneId.systemDefault", "ZoneId::systemDefault", "clock.zone")) {
+                assertFalse("$path reads $read", source.contains(read))
+            }
+        }
+        val flow = File("$data/GrocerySplitFlow.kt").readText()
+        assertTrue(flow.contains("private val zone: () -> ZoneId = DeviceZone.system::current,"))
     }
 }

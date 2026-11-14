@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.BillDates
@@ -23,7 +24,7 @@ import kotlin.math.abs
  * on a shared list becomes an ordinary M7 bill whose lines are the receipt's and whose claims start from who each matched
  * list item is for. These are the pure values: the receipt to draft conversion, which list items each line matches, and who
  * each line goes to. A port of iOS `GrocerySplit` (UtilitiesGrocerySplit.swift). Pure Kotlin on java.time, so it runs on ART
- * at minSdk 26 as on the JVM; the "device's zone" is a parameter, [ZoneId.systemDefault] by default.
+ * at minSdk 26 as on the JVM; the "device's zone" is a parameter: the caller's [DeviceZone], [DeviceZone.system] by default.
  */
 public object GrocerySplit {
     // Receipt to bill draft (§1.3)
@@ -86,7 +87,7 @@ public object GrocerySplit {
     public fun draft(
         receipt: Receipt,
         deviceCurrency: String,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): Draft {
         val currency = BillDraft.validCurrency(receipt.currency) ?: BillDraft.validCurrency(deviceCurrency) ?: "GBP"
         var bill = BillDraft(currency = currency, source = BillSource.SCAN, currencyFromReceipt = true, receiptId = receipt.id)
@@ -171,7 +172,7 @@ public object GrocerySplit {
      */
     public fun cutoff(
         receiptDate: Instant,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): Instant =
         receiptDate
             .atZone(zone)
@@ -188,7 +189,7 @@ public object GrocerySplit {
         lines: List<LineNames>,
         candidates: List<Candidate>,
         receiptDate: Instant,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): Map<UUID, List<Candidate>> {
         val since = cutoff(receiptDate, zone)
         val eligible =
@@ -214,7 +215,7 @@ public object GrocerySplit {
         members: List<Member>,
         me: String,
         receiptDate: Instant,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): List<UUID> {
         val roster = Roster(me, members)
         val matched = matches(lines, candidates, receiptDate, zone)
@@ -246,7 +247,7 @@ public object GrocerySplit {
         me: String,
         adders: Map<UUID, String>?,
         receiptDate: Instant,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): Map<UUID, List<BillPerson>> {
         val roster = Roster(me, members)
         val matched = matches(lines, candidates, receiptDate, zone)

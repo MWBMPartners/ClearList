@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.GrocerySplitRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.shell.GrocerySplitShowing
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +39,14 @@ class GrocerySplitEntriesSourcesTest {
         assertTrue("val grocerySplit = splitShowing.request(current.lease.generation)" in shell)
         assertTrue("onSplit = { splitShowing.show(current.lease.generation, it) }," in shell)
         assertTrue("GrocerySplitSheet(request, onClosed = splitShowing::closed)" in shell)
+    }
+
+    @Test
+    fun `the offer reads the phone's zone through DeviceZone at each ask`() {
+        val module = File("src/main/kotlin/com/mwbm/clearlist/di/GrocerySplitModule.kt").readText()
+        assertTrue(module.contains("deviceZone: DeviceZone,"))
+        assertTrue(module.contains("deviceZone::current,\n        )"))
+        assertFalse(module.contains("systemDefault"))
     }
 
     @Test

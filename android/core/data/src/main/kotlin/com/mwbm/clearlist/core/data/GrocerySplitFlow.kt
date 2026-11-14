@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillPerson
@@ -114,7 +115,7 @@ public object GrocerySplitFlow {
     public fun draft(
         receipt: GrocerySplit.Receipt,
         deviceCurrency: String,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): GrocerySplit.Draft = GrocerySplit.draft(receipt, deviceCurrency, zone)
 
     // The list
@@ -155,7 +156,7 @@ public object GrocerySplitFlow {
         draft: GrocerySplit.Draft,
         candidates: List<GrocerySplit.Candidate>,
         receiptDate: java.time.Instant,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): Int {
         val matched = GrocerySplit.matches(draft.lines, candidates, receiptDate, zone)
         return draft.lines.count { matched[it.lineId].orEmpty().isNotEmpty() }
@@ -172,7 +173,7 @@ public object GrocerySplitFlow {
         me: String,
         adders: Map<UUID, String>?,
         deviceCurrency: String = "GBP",
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
         you: String = "You",
     ): GrocerySplitPrepared {
         val draft = draft(receipt, deviceCurrency, zone)
@@ -204,7 +205,7 @@ public object GrocerySplitFlow {
         members: List<GrocerySplit.Member>,
         me: String,
         deviceCurrency: String = "GBP",
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
         you: String = "You",
         fetchAdders: suspend (List<UUID>) -> Map<UUID, String>,
     ): GrocerySplitPrepared {
@@ -233,7 +234,7 @@ public object GrocerySplitFlow {
         target: ClearList?,
         bills: SharedBills,
         deviceCurrency: String = "GBP",
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): Offer {
         if (!GrocerySplit.canOffer(target, draft(receipt, deviceCurrency, zone), bills)) return Offer.None
         GrocerySplit.existingSplit(receipt.id, target, bills)?.let { return Offer.AlreadySplit(it) }
@@ -250,7 +251,7 @@ public object GrocerySplitFlow {
         bills: SharedBills,
         scope: String,
         deviceCurrency: String = "GBP",
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = DeviceZone.system.current(),
     ): List<ClearList> {
         val draft = draft(receipt, deviceCurrency, zone)
         return lists.filter { it.isVisible(scope) && GrocerySplit.canOffer(it, draft, bills) }
@@ -305,7 +306,8 @@ public class SharedBillsGrocerySplitting(
     private val lists: ListStore,
     private val scope: () -> String,
     private val deviceCurrency: () -> String,
-    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** The phone's zone, read at each ask (the app passes its [DeviceZone]): the receipt's day and the matching's cutoff are its days. */
+    private val zone: () -> ZoneId = DeviceZone.system::current,
 ) : GrocerySplitting {
     override val availability: Flow<Boolean?>
         get() = combine(bills.extrasAvailable, lists.activeLists(scope())) { extras, _ -> extras }
