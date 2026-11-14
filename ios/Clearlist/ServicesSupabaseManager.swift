@@ -1135,9 +1135,15 @@ final class SupabaseManager: ObservableObject {
 
     /// Asks the weather function for a place's days or one day's hours (see
     /// `WeatherReplies`, which reads the reply; `WeatherRequest` builds the body).
-    /// There's no iOS `places` call: iPhone searches with MapKit.
     func weather(_ body: [String: Any]) async throws -> (status: Int, data: Data) {
         try await edgeFunction("weather", body: body, timeout: 15)
+    }
+
+    /// Asks the places function for travel times, the `eta` op (see `PlacesETAReply`, which builds the body and
+    /// reads the reply). Optimise Day is the only caller: iPhone searches for places with MapKit and gets the gap
+    /// rows' times from MKDirections.
+    func places(_ body: [String: Any]) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("places", body: body, timeout: 15)
     }
 
     /// POSTs to an Edge Function as the signed-in account and hands back the raw reply.

@@ -41,6 +41,10 @@ private struct TripDayContent: View {
     @State private var detailItem: ListItem?
     @State private var tapGate = RowTapGate()
     @State private var showMap = false
+    @State private var showOptimise = false
+    /// What Undo needs after "Use This Order" (the toast shows for 5 s).
+    @State private var optimiseUndo: OptimiseUndo?
+    @State private var undoTask: Task<Void, Never>?
 
     private var days: [String] { TripTree.days(of: stop, in: lists) }
     private var tripDays: [String] { TripTree.tripDays(rootID: stop.treeRootID, in: lists) }
@@ -68,6 +72,21 @@ private struct TripDayContent: View {
             }
             .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
             .sheet(isPresented: $showMap) { DayMapSheet(stop: stop, lists: lists, day: current) }
+            .sheet(isPresented: $showOptimise) {
+                OptimiseDaySheet(stop: stop, lists: lists, day: current) { showUndo($0) }
+            }
+            .overlay(alignment: .bottom) {
+                if let undo = optimiseUndo {
+                    TripUndoToast(message: undo.message) {
+                        DayOptimiseEdits.undo(undo, stop: stop, context: modelContext)
+                        dismissUndo()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: optimiseUndo?.message)
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
             .background(Theme.current.canvas.ignoresSafeArea())
@@ -105,6 +124,11 @@ private struct TripDayContent: View {
                 .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
         }
+        if canOptimise {
+            Button { showOptimise = true } label: { BarIcon("Optimise Day", systemImage: "wand.and.stars") }
+                .accessibilityLabel(OptimiseText.title)
+                .accessibilityIdentifier("day-optimise")
+        }
         Button { step(-1) } label: { BarIcon("Previous Day", systemImage: "chevron.left").flipsForRightToLeftLayoutDirection(true) }
             .disabled((index ?? 0) == 0)
             .accessibilityLabel("Previous Day")
@@ -113,6 +137,27 @@ private struct TripDayContent: View {
             .disabled((index ?? 0) >= days.count - 1)
             .accessibilityLabel("Next Day")
             .accessibilityIdentifier("day-next")
+    }
+
+    /// "Optimise Day" shows when the person can edit, the day has 2 to 20 plans that can move, and it isn't past.
+    private var canOptimise: Bool {
+        access.canEdit && current >= TripTime.localDate(Date(), zone: zone)
+            && DayOptimise.isEligible(DayOptimiseEdits.plans(of: stop, on: current))
+    }
+
+    private func showUndo(_ undo: OptimiseUndo) {
+        undoTask?.cancel()
+        optimiseUndo = undo
+        undoTask = Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            optimiseUndo = nil
+        }
+    }
+
+    private func dismissUndo() {
+        undoTask?.cancel()
+        optimiseUndo = nil
     }
 
     private func step(_ delta: Int) {
