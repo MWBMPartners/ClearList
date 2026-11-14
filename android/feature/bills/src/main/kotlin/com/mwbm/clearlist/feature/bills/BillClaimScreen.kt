@@ -72,6 +72,7 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillRowContext
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.Dispatchers
@@ -395,7 +396,13 @@ internal fun BillClaimPage(
                 onDismissAlert = actions.dismissAlert,
             )
         }
-        if (showEditor) editor(ref) { showEditor = false }
+        if (showEditor) {
+            if (bill.source == BillSource.EXPENSE) {
+                QuickExpenseSheet(QuickExpenseRequest(ref.listId, ref.isShared, ref), onDismiss = { showEditor = false })
+            } else {
+                editor(ref) { showEditor = false }
+            }
+        }
     }
 }
 
@@ -428,7 +435,12 @@ private fun optionsEntries(
         )
     }
     return buildList {
-        if (manages && bill.isOpen) add(MenuEntry(stringResource(R.string.bill_edit), "pencil", tag = BillTags.EDIT) { edit() })
+        // A quick expense is edited as one, closed or not (iOS `bill-edit-expense`, ViewsBillClaimView.swift:428-433).
+        if (manages && bill.source == BillSource.EXPENSE) {
+            add(MenuEntry(stringResource(R.string.expense_edit), "pencil", tag = BalanceTags.BILL_EDIT_EXPENSE) { edit() })
+        } else if (manages && bill.isOpen) {
+            add(MenuEntry(stringResource(R.string.bill_edit), "pencil", tag = BillTags.EDIT) { edit() })
+        }
         if (manages && bill.isOpen && result != null && result.unclaimed.total > 0) {
             add(MenuEntry(stringResource(R.string.bill_split_rest), "divide.circle", tag = BillTags.SPLIT_REST) { splitRest() })
         }

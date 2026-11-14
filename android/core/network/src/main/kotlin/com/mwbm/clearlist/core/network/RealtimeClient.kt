@@ -481,6 +481,7 @@ public object CoopChannel {
     public fun bindings(
         listId: UUID,
         billsAvailable: Boolean = false,
+        balancesAvailable: Boolean = false,
     ): List<RealtimePostgresBinding> {
         val id = Ids.wire(listId)
         val list =
@@ -490,7 +491,7 @@ public object CoopChannel {
                 RealtimePostgresBinding("INSERT", "list_activity", "list_id=eq.$id"),
                 RealtimePostgresBinding("*", "list_shares", "list_id=eq.$id"),
             )
-        return if (billsAvailable) list + billBindings(listOf(listId)) else list
+        return if (billsAvailable) list + billBindings(listOf(listId), balancesAvailable) else list
     }
 
     /**
@@ -498,11 +499,26 @@ public object CoopChannel {
      * ServicesSharedBills.swift:312-320): one list's `list_id=eq.<id>`, or a trip's lists' `list_id=in.(…)` (lowercase,
      * sorted, once each), since the trip's one channel carries its stops' bills.
      */
-    public fun billBindings(listIds: List<UUID>): List<RealtimePostgresBinding> {
+    public fun billBindings(
+        listIds: List<UUID>,
+        balances: Boolean = false,
+    ): List<RealtimePostgresBinding> {
         val ids = listIds.map(Ids::wire).toSortedSet().toList()
         if (ids.isEmpty()) return emptyList()
         val filter = if (ids.size == 1) "list_id=eq.${ids[0]}" else "list_id=in.(${ids.joinToString(",")})"
-        return BillRows.TABLES.map { RealtimePostgresBinding("*", it, filter) }
+        // With balances (the M8 probe said yes), bill_recurrences too (§8.3).
+        return (if (balances) BillRows.ALL_TABLES else BillRows.TABLES).map { RealtimePostgresBinding("*", it, filter) }
+    }
+
+    /**
+     * The one binding a trip's channel adds when votes are available (M9c §A4.4; iOS `VoteWire.bindings(listIDs:)`,
+     * ServicesSharedVotes.swift:107-112): one `list_id` filter over the trip's lists, the same set as the bills'
+     * ([billBindings]: lowercase, sorted, once each; `eq.` for one list). Plain lists never bind it (the engine's
+     * `treeBindings`).
+     */
+    public fun voteBindings(listIds: List<UUID>): List<RealtimePostgresBinding> {
+        if (listIds.isEmpty()) return emptyList()
+        return listOf(RealtimePostgresBinding("*", VoteRows.TABLE, "list_id=${VoteRows.listFilter(listIds)}"))
     }
 
     /** What this device tracks: `{"name", "shopping", "user_id"?}`. */

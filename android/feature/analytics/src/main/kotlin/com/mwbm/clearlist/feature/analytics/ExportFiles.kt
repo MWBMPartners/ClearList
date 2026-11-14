@@ -72,13 +72,15 @@ public class CacheExportFiles internal constructor(
  * Shares the app's exports (`cacheDir/exports/`, res/xml/export_paths.xml, named in the manifest) with the app the
  * person picks, read-only and only through the share sheet's grant; nothing else in the app's storage is reachable
  * through it. Its own class, so no other module's FileProvider can collide with it in the merged manifest. A CSV is
- * typed `text/csv` whatever the platform's MIME table says (older releases' have `text/comma-separated-values`).
+ * typed `text/csv` whatever the platform's MIME table says (older releases' have `text/comma-separated-values`), and a calendar
+ * file `text/calendar`.
  */
 public class ExportFileProvider : FileProvider() {
     override fun getType(uri: Uri): String? =
         when (uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()) {
             "csv" -> CSV
             "txt" -> TEXT
+            "ics" -> CALENDAR
             else -> super.getType(uri)
         }
 
@@ -87,6 +89,9 @@ public class ExportFileProvider : FileProvider() {
         public const val DIRECTORY: String = "exports"
         public const val CSV: String = "text/csv"
         public const val TEXT: String = "text/plain"
+
+        /** A calendar file (M9b's trip and day export), typed `text/calendar` whatever the platform's MIME table says. */
+        public const val CALENDAR: String = "text/calendar"
 
         /** The provider's authority: the app's id with `.exports` (AndroidManifest.xml). */
         public fun authority(context: Context): String = "${context.packageName}.exports"

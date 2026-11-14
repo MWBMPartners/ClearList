@@ -19,9 +19,14 @@ dependencies {
     implementation(project(":feature:listdetail"))
     // Item Details, opened by a plan's tap.
     implementation(project(":feature:itemdetail"))
+    // ExportFiles, ExportedFile and the share intent: the calendar file is written and shared as the CSV exports are.
+    implementation(project(":feature:analytics"))
     // Share List (on the trip's root) and the activity feed.
     implementation(project(":feature:sharing"))
     implementation(project(":core:platform"))
+    // The camera and PDF helpers, and the photo loader, behind Import Booking's Scan Ticket, Choose Photo and Choose PDF.
+    implementation(project(":feature:receipts"))
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
@@ -67,9 +72,21 @@ tasks.withType<Test>().configureEach {
                     "UtilitiesDayOptimise.swift",
                     "ServicesNowNext.swift",
                     "UtilitiesNowNext.swift",
+                    "ViewsBooking*.swift",
+                    "ServicesBookingImportService.swift",
+                    // The zone note, the weather's retention and the calendar export (M9b).
+                    "UtilitiesTripZone.swift",
+                    "UtilitiesWeather.swift",
+                    "ServicesWeatherService.swift",
+                    "ViewsPlanDetailsSection.swift",
+                    "ViewsWeatherStrip.swift",
+                    "ServicesTripCalendarExport.swift",
                     // The trips' bill rules and the move-out refusal's words (seams review S1, S3).
                     "UtilitiesTripBills.swift",
                     "ServicesSharedListSyncEngine.swift",
+                    // The ideas board's votes (M9c §A6): the order's call and the vote button's words.
+                    "ServicesTripPlanEdits.swift",
+                    "UtilitiesPlanVotes.swift",
                 )
             },
         ).withPropertyName("iosSources")

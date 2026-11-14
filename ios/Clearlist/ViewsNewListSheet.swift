@@ -382,6 +382,10 @@ struct NewListSheet: View {
             newList.emoji = selectedEmoji
             newList.listType = selectedType
             newList.accentColorHex = selectedColorHex
+        } else if ListKind.matching(emoji: selectedEmoji)?.id == "trip" {
+            // The Trip kind makes an itinerary (M5 design 6.2): stops, days and plans instead of items.
+            newList = TripTreeEdits.newTrip(named: trimmed, emoji: selectedEmoji, listType: selectedType,
+                                            accentColorHex: selectedColorHex, in: modelContext)
         } else {
             newList = ClearList(
                 name: trimmed,
@@ -392,8 +396,6 @@ struct NewListSheet: View {
             AccountDataMigration.bindNewPersonalList(newList)
             modelContext.insert(newList)
         }
-        // The Trip kind makes an itinerary (M5 design 6.2): stops, days and plans instead of items.
-        if selectedTemplate == nil, ListKind.matching(emoji: selectedEmoji)?.id == "trip" { newList.layout = TripLayout.itinerary }
         // Parse optional budget — ignore empty / non-numeric input
         let budgetValue = CurrencyFormat.parseInput(budgetText)
         newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil

@@ -30,6 +30,7 @@ import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
+import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -71,6 +72,64 @@ internal object TripGallery {
 
     fun day(offset: Int): String = TripSeed.day(TODAY, offset)
 
+    /** The ids of M9c's other people (iOS `UITestTripSeed` rows: users ...b1, b2, b3) and of the account itself (...a1). */
+    const val VOTES_ME: String = "00000000-0000-4000-8000-0000000000a1"
+
+    /**
+     * The seed of iOS's `-clearlist.uiTestSeedVotes` (ServicesTripSeed.swift, M9c §A8.2): the London stop gets "Camden Market" (sort
+     * order 2) and a crossed-out "Old idea" (3) beside Borough Market (0) and the Thames walk (1); two other people voted for Camden
+     * Market and three for the crossed-out one (which weighs 0). [shared] makes every list a shared one this account has [role] on;
+     * without it the trip stays personal (the votes are still handed to the store, and nothing may show).
+     */
+    class VotesSeed(
+        val seeded: TripSeed.Seeded,
+        val votes: TripVotes,
+    ) {
+        val london: ClearList get() = seeded.londonStop
+
+        fun item(name: String): ListItem = seeded.items.getValue(london.id).first { it.name == name }
+
+        /** The votes with this account's own on [name], which [others] other people have voted for too. */
+        fun withMyVote(
+            name: String,
+            others: Int,
+        ): TripVotes =
+            votes.copy(tallies = votes.tallies + (london.id to (votes.tallies(london.id) + (item(name).id to VoteTally(others + 1, true)))))
+    }
+
+    fun votesSeed(
+        role: com.mwbm.clearlist.core.model.ShareRole = com.mwbm.clearlist.core.model.ShareRole.EDITOR,
+        shared: Boolean = true,
+    ): VotesSeed {
+        val base = seed
+        val london = base.londonStop
+        val borough = base.items.getValue(london.id).first { it.name == "Borough Market" }
+        val camden =
+            borough.copy(
+                id = UUID.nameUUIDFromBytes("clearlist-trip-seed/plan/Camden Market".toByteArray()),
+                name = "Camden Market",
+                sortOrder = 2,
+            )
+        val old =
+            borough.copy(
+                id = UUID.nameUUIDFromBytes("clearlist-trip-seed/plan/Old idea".toByteArray()),
+                name = "Old idea",
+                sortOrder = 3,
+                crossedOutAt = NOW,
+            )
+        val lists =
+            base.lists.map {
+                if (shared) it.copy(isSharedRemotely = true, sharedAccountScope = "uitest-votes", shareRole = role) else it
+            }
+        val seeded = TripSeed.Seeded(lists, base.items + (london.id to base.items.getValue(london.id) + camden + old))
+        val votes =
+            TripVotes(
+                shown = if (shared) setOf(london.id) else emptySet(),
+                tallies = mapOf(london.id to mapOf(camden.id to VoteTally(2, false), old.id to VoteTally(3, false))),
+            )
+        return VotesSeed(seeded, votes)
+    }
+
     private val attribution =
         WeatherAttribution(
             "Apple Weather",
@@ -80,7 +139,10 @@ internal object TripGallery {
         )
 
     /** The forecast the iOS capture shows: London 17°, 18°, 14° (cloud, sun with rain, sun), Paris 15° and 16°. */
-    fun weather(lists: List<ClearList>): Map<UUID, WeatherUi> =
+    fun weather(
+        lists: List<ClearList>,
+        updated: Instant? = null,
+    ): Map<UUID, WeatherUi> =
         lists
             .mapNotNull { list ->
                 val place = list.place ?: return@mapNotNull null
@@ -113,6 +175,7 @@ internal object TripGallery {
                         null,
                         null,
                         false,
+                        updated = updated,
                     )
             }.toMap()
 
@@ -139,13 +202,19 @@ internal object TripGallery {
 internal class TripHarness(
     seeded: TripSeed.Seeded = TripGallery.seed,
     private val withWeather: Boolean = true,
+    /** When the forecast the screens show was fetched, if it is no longer fresh ("Updated 14:05"). */
+    private val weatherUpdated: Instant? = null,
     /** The travel seed (places on more plans, a crossed-out picnic, a dinner) with a stub ETA source and its clock at 08:00 on the first day. */
     private val withTravel: Boolean = false,
     /** Optimise Day with nothing to fetch with (signed out, or Maps not configured): the run is the cache-less estimates-only one. */
     private val optimiseEstimatesOnly: Boolean = false,
     /** Optimise Day stays on "Checking travel times…": the run never comes back (the loading state, and Cancel cancelling it). */
     private val optimiseLoads: Boolean = false,
+    /** The ideas board's votes the screens read (M9c); the actions below keep this account's vote in it as the store does. */
+    initialVotes: TripVotes = TripVotes(),
 ) {
+    var votes by mutableStateOf(initialVotes)
+    val votesShownFor = mutableListOf<UUID>()
     var lists by mutableStateOf(seeded.lists)
     var items by mutableStateOf(seeded.items)
     var undo by mutableStateOf<TripUndo?>(null)
@@ -154,7 +223,17 @@ internal class TripHarness(
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
     var alert by mutableStateOf<TripAlert?>(null)
+
+    /** The phone's zone, as the screens read it (London unless a test moves the phone). */
+    var deviceZone by mutableStateOf(TripGallery.LONDON)
+
+    /** What an export gives, and the scopes it was asked for. */
+    var exportOutcome: TripCalendarShare.Outcome = TripCalendarShare.Outcome.Nothing
+    val exports = mutableListOf<com.mwbm.clearlist.core.featureslogic.TripCalendar.Scope>()
     val calls = mutableListOf<String>()
+
+    /** The travel requests the gap rows made and took back: "want <from>|<to>", "unwant <from>|<to>". */
+    val wants = mutableListOf<String>()
     var defaultTravelMode by mutableStateOf(TravelMode.WALK)
     private var travelRevision by mutableStateOf(0)
     private val travelClock = TravelStub.Clock()
@@ -168,18 +247,19 @@ internal class TripHarness(
                 rootId = root.id,
                 lists = lists,
                 items = items,
-                weatherUis = if (withWeather) TripGallery.weather(lists) else emptyMap(),
+                weatherUis = if (withWeather) TripGallery.weather(lists, weatherUpdated) else emptyMap(),
                 shiftLater = shiftLater,
                 defaultTravelMode = defaultTravelMode,
                 travel = travelStore,
                 travelRevision = travelRevision,
                 readOnly = readOnly,
+                votes = votes,
                 undo = undo,
                 optimise = optimise,
                 optimiseUndo = optimiseUndo,
                 alert = alert,
                 now = TripGallery.NOW,
-                deviceZone = TripGallery.LONDON,
+                deviceZone = deviceZone,
             )
 
     private fun zone(stop: UUID) = state.zone(lists.first { it.id == stop })
@@ -206,6 +286,19 @@ internal class TripHarness(
                 val ids = payloads.mapNotNull(com.mwbm.clearlist.core.featureslogic.PlanDrag::plan).filter { it in here }
                 ids.forEach { id -> update(stop) { TripPlanEdits.move(it, id, day, zone(stop), shiftLater) } }
                 ids.isNotEmpty()
+            },
+            votesShown = { votesShownFor += it },
+            setVote = { stop, item, voted ->
+                calls += "vote $item $voted"
+                val held = votes.tallies(stop)
+                val tally = votes.tally(stop, item)
+                val next =
+                    when {
+                        voted && !tally.mine -> VoteTally(tally.count + 1, true)
+                        !voted && tally.mine -> VoteTally(tally.count - 1, false)
+                        else -> tally
+                    }
+                votes = votes.copy(tallies = votes.tallies + (stop to (held + (item to next))))
             },
             shift = { stop, item, delta -> update(stop) { TripPlanEdits.shift(it, item, delta, zone(stop), shiftLater) } },
             reorder = { stop, day, item, index -> update(stop) { TripPlanEdits.reorder(it, day, item, index, zone(stop), shiftLater) } },
@@ -338,10 +431,18 @@ internal class TripHarness(
             setShiftLater = { shiftLater = it },
             dismissAlert = { alert = null },
             wantTravel = { slot, request ->
+                wants += "want $slot"
                 travelStore?.want(slot, request)
                 travelRevision = travelStore?.revision?.value ?: 0
             },
-            unwantTravel = { slot, request -> travelStore?.unwant(slot, request) },
+            unwantTravel = { slot, request ->
+                wants += "unwant $slot"
+                travelStore?.unwant(slot, request)
+            },
+            exportCalendar = { scope ->
+                exports += scope
+                exportOutcome
+            },
             setTravelMode = { stop, item, mode ->
                 calls += "travel $item ${mode.raw}"
                 update(stop) { all -> all.map { if (it.id == item) it.copy(travelModeToNext = mode.raw) else it } }

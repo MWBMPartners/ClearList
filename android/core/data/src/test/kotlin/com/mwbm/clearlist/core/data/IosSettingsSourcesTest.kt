@@ -89,6 +89,18 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
+            // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
+            // launch flag to port. (The weather seed's "stale" value and the travel seed's "none"/"stale" values are in the same flags.)
+            "clearlist.uiTestSeedTripZone" to "iOS UI-test launch flag",
+            // M9b T6 (UtilitiesBookingUITestSeed.swift): canned booking replies and a queued shared booking for the iOS UI tests.
+            // Android's tests script the backend in-process (BookingImportRoomTest), so there is no launch flag to port.
+            "clearlist.uiTestSeedBooking" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedBookingInbox" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:27 (M9c §A8.2): the votes seed for XCUITest (a shared "Spring tour", ideas with other people's
+            // votes, `SharedVotes` seeded in memory). Android has no launch seed for it: its votes screens are driven in Compose tests
+            // over a fake source (`TripVotesScreenTest`), and `SharedVotes.seedForUiTests` is for instrumented tests only.
+            "clearlist.uiTestSeedVotes" to "iOS UI-test launch flag",
             // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",
@@ -98,6 +110,8 @@ class IosSettingsSourcesTest {
             "clearlist.widgetData" to "App Group inbox",
             "clearlist.toggleQueue" to "App Group inbox",
             "clearlist.travelImportQueue" to "App Group inbox",
+            // M9b T4b: a shared booking waits here on iOS; Android's share intent opens the import screen directly.
+            "clearlist.bookingImportQueue" to "App Group inbox",
             "clearlist.spendingSummary" to "App Group inbox",
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
@@ -154,7 +168,12 @@ class IosSettingsSourcesTest {
         // their UI reads it (docs/plans/designs/M2-cross-out.md §4); its default is checked below wherever it's declared.
         // Temperature (M4) likewise: UtilitiesWeather.swift names its key, and the strip and Settings declare it once their
         // UI lands (docs/plans/designs/M4-places-weather.md §4.4-§4.5).
-        val declared = declarations.map { it.second }.toSet() - AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key
+        // The payment a settlement alert opens (M8, `clearlist.openSettlementID`) is counted apart too: ClearlistApp.swift's `AlertRoute`
+        // names its key, and the screens' `BalanceSheets` modifier declares it with @AppStorage (ViewsBalancesView.swift, which is in
+        // the tree now; the next test pins that declaration); its default is checked below wherever it's declared.
+        val declared =
+            declarations.map { it.second }.toSet() -
+                AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
         // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
         // ViewsListDetailView.swift:175, `clearlist.openBillID`).
         assertEquals(24, declared.size, declarations.joinToString { it.first })
@@ -164,6 +183,37 @@ class IosSettingsSourcesTest {
             val setting = AppSetting.forKey(key) ?: fail("$where isn't a setting")
             assertEquals(literal, setting.encode(setting.default), where)
         }
+    }
+
+    /**
+     * What M8's data layer keeps in files, not defaults (iOS ServicesSharedBills.swift `dismissedURL`, ServicesFxRates.swift): the
+     * declined payments this account dismissed (`Application Support/bill-dismissed.json`, per account, deleted on sign-out) and the
+     * ECB's rates (`Library/Caches/fx-rates.json`, public data, kept on sign-out). Android keeps them in `filesDir` and `cacheDir`
+     * under the same names; neither is a setting, neither is backed up (backup_rules.xml lists what is). The settlement alert's
+     * `clearlist.openSettlementID` is [AppSetting.OPEN_SETTLEMENT_ID] (written before the list's, cleared with the open requests).
+     */
+    @Test
+    fun `M8's files and its settlement key are kept as iOS keeps them`() {
+        assertTrue("\"bill-dismissed.json\"" in sources.getValue("ServicesSharedBills.swift"))
+        assertTrue("\"fx-rates.json\"" in sources.getValue("ServicesFxRates.swift"))
+        assertEquals("bill-dismissed.json", BillDismissed.FILE_NAME)
+        assertEquals("fx-rates.json", FxRates.FILE_NAME)
+        val route = sources.getValue("ClearlistApp.swift")
+        assertTrue("static let openSettlementKey = \"clearlist.openSettlementID\"" in route)
+        assertTrue(
+            "@AppStorage(\"clearlist.openSettlementID\") private var openSettlementID: String = \"\"" in
+                sources.getValue("ViewsBalancesView.swift"),
+            "The Balances screens read the key the alert wrote, an empty string when none",
+        )
+        assertEquals("clearlist.openSettlementID", AppSetting.OPEN_SETTLEMENT_ID.key)
+        assertEquals(false, AppSetting.OPEN_SETTLEMENT_ID.backedUp)
+        assertEquals("", AppSetting.OPEN_SETTLEMENT_ID.default)
+        // The alert's tap writes the payment before the list, and an account change clears it with the others.
+        assertTrue(
+            route.indexOf("defaults.set(settlementID, forKey: Self.openSettlementKey)") <
+                route.indexOf("defaults.set(listID, forKey: Self.openListKey)"),
+        )
+        assertTrue("defaults.removeObject(forKey: AlertRoute.openSettlementKey)" in sources.getValue("ServicesSupabaseManager.swift"))
     }
 
     @Test

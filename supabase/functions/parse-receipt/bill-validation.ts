@@ -1,5 +1,5 @@
 /** Validates and converts Claude's bill JSON to integer minor units (docs/plans/designs/M7-bills.md §3.4). */
-import { decimalToMinor, exponent, knownCurrency, NO_MINOR_UNIT } from "../_shared/money.ts";
+import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
 
 export type BillErrorCode = "NO_LINES" | "TOO_LARGE";
@@ -55,12 +55,6 @@ function shown(value: unknown, e: number): number | null {
 
 /** Cleaned, cut to the table's 200 code points at a grapheme boundary, trimmed again. */
 const bounded = (raw: string): string => cutCodePoints(cleanText(raw), MAX_TEXT).trim();
-
-function validCurrency(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const code = value.trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(code) && !NO_MINOR_UNIT.has(code) && knownCurrency(code) ? code : null;
-}
 
 function realDate(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < MIN_YEAR) return null;

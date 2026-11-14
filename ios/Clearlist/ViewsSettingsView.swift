@@ -120,6 +120,7 @@ struct SettingsView: View {
                 Group {
                     accountSection
                     if supabase.isAuthenticated { ListAlertsSection() }
+                    if supabase.isAuthenticated { PaymentLinksSection() }
                     appearanceSection
                     shoppingSection
                     learnedLayoutsSection

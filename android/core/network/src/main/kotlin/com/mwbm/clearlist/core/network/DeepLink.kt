@@ -30,6 +30,8 @@ public sealed interface DeepLink {
         val listId: String,
         val billId: String? = null,
         val tripDay: String? = null,
+        /** A payment alert's tap adds `&settlement=<id>` (M8 §9.10): that id, lowercase, when it's one. */
+        val settlementId: String? = null,
     ) : DeepLink
 
     /**
@@ -82,7 +84,12 @@ public sealed interface DeepLink {
                 }
                 "list" ->
                     params["id"]?.takeIf { it.isNotEmpty() }?.let {
-                        OpenList(it, Ids.parse(params["bill"])?.let(Ids::wire), tripDay(params["stop"], params["day"]))
+                        OpenList(
+                            it,
+                            billId = Ids.parse(params["bill"])?.let(Ids::wire),
+                            tripDay = tripDay(params["stop"], params["day"]),
+                            settlementId = Ids.parse(params["settlement"])?.let(Ids::wire),
+                        )
                     }
                 "recipe" -> params["code"]?.takeIf { it.isNotEmpty() }?.let(::Recipe)
                 // One path segment, the intent (URI decodes it).

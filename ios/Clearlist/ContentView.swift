@@ -55,6 +55,13 @@ struct ContentView: View {
     @State private var exportedAILists: [AIExportList]?
     /// Process-wide (survives the account remount): see `endStaleLiveActivitiesOnce`.
     private static var hasEndedStaleLiveActivities = false
+    #if canImport(UIKit)
+    /// A booking shared from the share sheet, waiting to be reviewed (M9b §1.12), and the ones put off until the
+    /// next foreground.
+    @State private var pendingBooking: InboxEntry<BookingImportItem>?
+    @State private var keptBookings: Set<UUID> = []
+    @State private var bookingToast: String?
+    #endif
 
     var body: some View {
         // Native keeps the system tab bar; the other styles draw their own on
@@ -79,6 +86,20 @@ struct ContentView: View {
             if storeIsTemporary { TemporaryStoreBanner() }
         }
         .displayNamePrompt(before: $joinAfterNamePrompt)
+        #if canImport(UIKit)
+        .sheet(item: $pendingBooking) { entry in
+            BookingImportView(target: .shared(entry), onAdded: { bookingToast = $0 }, onKeepForLater: { keptBookings.insert(entry.id) })
+        }
+        .overlay(alignment: .bottom) {
+            if let message = bookingToast {
+                BookingAddedToast(message: message) { bookingToast = nil }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bookingToast)
+        #endif
         .task {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce() }
@@ -97,6 +118,10 @@ struct ContentView: View {
             seedOrSettleStarterList()
             deleteOrphanedItems()
             ReceiptMaintenance.runAtLaunch(in: modelContext)
+            AppGroupService.sweepBookingFiles()
+            #if DEBUG
+            if accountDataReady { UITestBookingSeed.enqueueInboxIfRequested(accountScope: accountScope) }
+            #endif
             applyExtensionQueues()
             archiveEndedPermanentTrips()
             updateListCompletionDates()
@@ -133,6 +158,9 @@ struct ContentView: View {
                 activateAccountData(reportingFailure: false)
                 // Widget, Siri, Watch and Share Extension changes must land in
                 // SwiftData before the snapshot below overwrites the App Group.
+                #if canImport(UIKit)
+                keptBookings.removeAll()
+                #endif
                 applyExtensionQueues()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
                 seedOrSettleStarterList()
@@ -475,6 +503,20 @@ struct ContentView: View {
         processToggleQueue()
         processTravelImportQueue()
         processCreateListQueue()
+        presentBookingImports()
+    }
+
+    // MARK: - Booking Import Queue
+
+    /// Shows the oldest shared booking not put off (M9b §1.12) when nothing else is being reviewed. It stays queued
+    /// until the person adds it or discards it, and nothing is written to a trip before then.
+    private func presentBookingImports() {
+        #if canImport(UIKit)
+        guard isCurrentAccount, pendingBooking == nil,
+              let queue = readInbox({ try AppGroupService.readBookingQueue(accountScope: accountScope) }),
+              let next = queue.first(where: { !keptBookings.contains($0.id) }) else { return }
+        pendingBooking = next
+        #endif
     }
 
     // MARK: - Import Queue

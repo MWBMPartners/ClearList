@@ -136,13 +136,13 @@ internal object ReceiptBitmaps {
 }
 
 /** A PDF receipt's first page as an image (iOS `renderPDFFirstPage`): on white, at [ReceiptPdf.renderScale]. */
-internal object ReceiptPdfPages {
-    fun firstPage(
+public object ReceiptPdfPages {
+    public fun firstPage(
         resolver: ContentResolver,
         uri: Uri,
     ): Bitmap? = resolver.openFileDescriptor(uri, "r")?.use(::firstPage)
 
-    fun firstPage(descriptor: ParcelFileDescriptor): Bitmap? =
+    public fun firstPage(descriptor: ParcelFileDescriptor): Bitmap? =
         PdfRenderer(descriptor).use { renderer ->
             if (renderer.pageCount < 1) return null
             renderer.openPage(0).use { page ->
@@ -156,7 +156,7 @@ internal object ReceiptPdfPages {
      * A page [width] × [height] points in size, drawn by [draw] (given the bitmap and the points-to-pixels transform)
      * over white at twice its size, or less so its longest side fits 4096 px; null for an empty or malformed page.
      */
-    fun render(
+    public fun render(
         width: Int,
         height: Int,
         draw: (Bitmap, Matrix) -> Unit,
@@ -171,8 +171,8 @@ internal object ReceiptPdfPages {
 }
 
 /** The JPEG an AI read sends (iOS `receiptUploadJPEG()`): at most 2000 px, 85% and lower until it fits 4 MiB. */
-internal object ReceiptJpeg {
-    fun encode(
+public object ReceiptJpeg {
+    public fun encode(
         bitmap: Bitmap,
         maxDimension: Int = ReceiptUpload.MAX_DIMENSION,
         maxBytes: Int = ReceiptUpload.MAX_BYTES,

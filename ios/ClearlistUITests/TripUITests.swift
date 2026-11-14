@@ -243,6 +243,135 @@ final class TripUITests: XCTestCase {
         return "Add a plan to \(formatter.string(from: date))…"
     }
 
+    // MARK: Zones and offline (holiday plan M9b §3.4-3.6)
+
+    /// The spoken zone note for a Tokyo stop read from a London phone, at noon of the trip's first day (the stop is
+    /// viewed before its days): "Times are Tokyo time, 8 hours ahead of you" (9 in winter).
+    private func tokyoNote() -> String {
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!, london = TimeZone(identifier: "Europe/London")!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = tokyo
+        let parts = day(0).split(separator: "-").compactMap { Int($0) }
+        let noon = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))!
+        let hours = (tokyo.secondsFromGMT(for: noon) - london.secondsFromGMT(for: noon)) / 3600
+        return "Times are Tokyo time, \(hours) hours ahead of you"
+    }
+
+    @MainActor
+    private func launch(arguments extra: [String], environment: [String: String] = [:]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.uiTestTapWindow", "0.2",
+                               "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedPlaces", "YES"] + extra
+        app.launchEnvironment = environment
+        app.launch()
+        return app
+    }
+
+    /// A London phone and a Tokyo stop: the stop's agenda, its Day screen and a plan's details say whose time it is.
+    @MainActor
+    func testZoneNoteShowsForAFarAwayStop() {
+        let app = launch(arguments: ["-clearlist.uiTestSeedWeather", "forecast", "-clearlist.uiTestSeedTripZone", "Asia/Tokyo"],
+                         environment: ["TZ": "Europe/London"])
+        openLondon(in: app)
+        let note = element(app, "trip-zone-note")
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "The zone note sits under the day strip")
+        XCTAssertEqual(note.label, tokyoNote())
+        XCTAssertFalse(element(app, "trip-zone-none").exists)
+
+        let open = app.buttons["day-open-\(day(0))"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "trip-zone-note").waitForExistence(timeout: 5), "and the Day screen's first row")
+        XCTAssertEqual(element(app, "trip-zone-note").label, tokyoNote())
+
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "plan-", "British Museum")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        let footer = element(app, "plan-zone-footer")
+        XCTAssertTrue(footer.waitForExistence(timeout: 10), "Item Details says the plan's times are Tokyo time")
+        XCTAssertTrue(footer.label.hasPrefix("Times are Tokyo time (GMT+9). Starts at "), footer.label)
+        XCTAssertTrue(footer.label.hasSuffix(" your time."), footer.label)
+    }
+
+    /// The same phone and stop: no note at all.
+    @MainActor
+    func testNoZoneNoteWhenTheStopIsInThePhonesZone() {
+        let app = launch(arguments: ["-clearlist.uiTestSeedWeather", "forecast"], environment: ["TZ": "Europe/London"])
+        openLondon(in: app)
+        XCTAssertTrue(element(app, "stop-agenda").exists)
+        XCTAssertFalse(element(app, "trip-zone-note").waitForExistence(timeout: 2))
+        XCTAssertFalse(element(app, "trip-zone-none").exists)
+    }
+
+    /// A trip with no place has no zone: it says the times follow the phone, and an editor can add a place.
+    @MainActor
+    func testZonelessTripSaysTheTimesFollowThisPhone() {
+        let app = launch(arguments: ["-clearlist.uiTestSeedWeather", "forecast", "-clearlist.uiTestSeedTripZone", "none"],
+                         environment: ["TZ": "Europe/London"])
+        openLondon(in: app)
+        let none = element(app, "trip-zone-none")
+        XCTAssertTrue(none.waitForExistence(timeout: 10))
+        XCTAssertEqual(none.label, "Times follow this phone's time zone.")
+        XCTAssertFalse(element(app, "trip-zone-note").exists)
+        let add = element(app, "trip-zone-add-place")
+        XCTAssertTrue(add.exists)
+        add.tap()
+        XCTAssertTrue(element(app, "stop-details-sheet").waitForExistence(timeout: 5), "Add a Place opens the stop's details")
+    }
+
+    /// Offline with last night's forecast and travel times: the plans, "Updated" and a greyed gap all show.
+    @MainActor
+    func testTripOpensOfflineWithSavedWeatherAndTimes() {
+        let app = launch(arguments: ["-clearlist.uiTestSeedWeather", "stale", "-clearlist.uiTestSeedTravel", "stale"])
+        openLondon(in: app)
+        let plans = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "plan-", "British Museum"))
+        XCTAssertTrue(plans.firstMatch.waitForExistence(timeout: 10), "The plans come from the device")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "day-chip-")).firstMatch.waitForExistence(timeout: 10),
+                      "The saved forecast shows on the day strip")
+        let gap = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "gap-", "last known")).firstMatch
+        XCTAssertTrue(gap.waitForExistence(timeout: 15), "The travel time is the last one, greyed")
+        let updated = element(app, "weather-updated")
+        var swipes = 0
+        while !updated.exists && swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(updated.waitForExistence(timeout: 5), "and says when it was fetched")
+        XCTAssertTrue(updated.label.hasPrefix("Updated "), updated.label)
+    }
+
+    // MARK: Calendar export (holiday plan M9b T7b)
+
+    /// Trip menu: "Export to Calendar" opens the share sheet. The test stops there and never picks another app.
+    @MainActor
+    func testExportToCalendarFromTheMoreMenuOpensTheShareSheet() {
+        let app = launch(seed: true)
+        XCTAssertTrue(openTrip(in: app), "The seeded trip opens")
+        element(app, "trip-more").tap()
+        let item = element(app, "trip-export-calendar")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "More has Export to Calendar")
+        XCTAssertEqual(item.label, "Export to Calendar")
+        item.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
+    }
+
+    /// Day screen: the toolbar's calendar button opens the share sheet for that day. The test stops there.
+    @MainActor
+    func testExportDayOpensTheShareSheet() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        let open = app.buttons["day-open-\(day(0))"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+        let export = app.buttons["day-export-calendar"]
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "the Day toolbar has the export button")
+        XCTAssertEqual(export.label, "Export Day to Calendar")
+        export.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
+    }
+
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
     }

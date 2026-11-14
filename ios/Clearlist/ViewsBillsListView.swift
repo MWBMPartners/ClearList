@@ -30,6 +30,9 @@ struct BillsListView: View {
 
     @State private var showScanner = false
     @State private var showManual = false
+    @State private var showExpense = false
+    @State private var showBalances = false
+    @State private var showRecurring = false
     @State private var pending: BillRef?
     @State private var opened: BillRef?
     @State private var pushed: BillRef?
@@ -153,10 +156,20 @@ struct BillsListView: View {
                 }
                 #endif
             }
+            #if canImport(UIKit)
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
+            #else
+            ToolbarItem(placement: .automatic) { moreMenu }
+            #endif
         }
         .navigationDestination(item: $pushed) { ref in
             BillClaimView(ref: ref, embedded: true)
         }
+        .navigationDestination(isPresented: $showRecurring) {
+            if let list { RecurringBillsView(list: list) }
+        }
+        .modifier(BalanceSheets(scope: balanceScope, expenseList: list, routeListIDs: [], showBalances: $showBalances,
+                                showExpense: $showExpense))
         .sheet(item: $opened) { ref in BillClaimView(ref: ref) }
         #if canImport(UIKit)
         .sheet(isPresented: $showScanner, onDismiss: openPending) {
@@ -196,6 +209,39 @@ struct BillsListView: View {
         .task {
             if let list, list.isSharedRemotely { SharedBills.shared.open(listIDs: lists.map(\.id)) }
         }
+    }
+
+    // MARK: More (M8 §9.2)
+
+    private var balanceScope: BalanceScope {
+        switch scope {
+        case .list(let list): .list(list)
+        case .trip(let node, _): .trip(rootID: node.treeRootID)
+        case .personal: .unlisted
+        }
+    }
+
+    private var isTrip: Bool { if case .trip = scope { true } else { false } }
+
+    /// Add Expense where bills can be started (a shared list once the server has balances), Balances, and Recurring
+    /// Bills on a shared list that isn't in a trip.
+    private var moreMenu: some View {
+        let expense = canCreate && (isShared ? SharedBills.shared.balancesAvailable == true : true)
+        let recurring = isShared && !isTrip && SharedBills.shared.balancesAvailable == true
+        return Menu {
+            if expense {
+                Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                    .accessibilityIdentifier("bills-add-expense")
+            }
+            Button { showBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
+                .accessibilityIdentifier("bills-balances")
+            if recurring {
+                Button { showRecurring = true } label: { Label("Recurring Bills", systemImage: "repeat") }
+                    .accessibilityIdentifier("bills-recurring")
+            }
+        } label: { BarIcon("More", systemImage: "ellipsis.circle") }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("bills-more")
     }
 
     private func openPending() {

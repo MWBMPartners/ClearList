@@ -92,6 +92,14 @@ import SwiftData
     var currency: String = "GBP"
     var settledAt: Date? = nil
     var createdAt: Date = Date()
+    /// M8 §2.6 (optional CloudKit fields, so older builds keep decoding): the rows of one converted
+    /// settle-up, or of one payment past 10⁹ in chunks, share a group; a converted one also records what
+    /// was paid, in which currency, at which day's rates ("yyyy-MM-dd"). Personal settlements are always
+    /// confirmed: nobody else is asked.
+    var groupID: UUID? = nil
+    var paidAmountMinor: Int? = nil
+    var paidCurrency: String? = nil
+    var fxDate: String? = nil
     init() {}
 }
 
@@ -250,9 +258,13 @@ extension BillSettlement {
             if isMe { return .me }
             return name.map { .guest(name: $0) } ?? .former
         }
+        // The paid fields come all together or not at all, and only with a group (as the server's shape check).
+        let paid = groupID != nil ? paidAmountMinor.flatMap { minor in paidCurrency.flatMap { code in fxDate.map { (minor, code, $0) } } } : nil
         return BillSettlementSnapshot(id: id, listID: listID, billID: billID, from: party(isMe: fromIsMe, name: fromName),
                                       to: party(isMe: toIsMe, name: toName), amountMinor: Int64(amountMinor),
-                                      currency: currency, settledAt: settledAt, createdBy: nil, createdAt: createdAt)
+                                      currency: currency, settledAt: settledAt, createdBy: nil, createdAt: createdAt,
+                                      groupID: groupID, paidMinor: paid.map { Int64($0.0) }, paidCurrency: paid?.1,
+                                      fxDate: paid?.2, status: .confirmed)
     }
 }
 

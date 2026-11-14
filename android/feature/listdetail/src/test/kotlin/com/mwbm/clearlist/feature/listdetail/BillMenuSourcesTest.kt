@@ -47,6 +47,14 @@ class BillMenuSourcesTest {
             // The banner is BillPickBanner, which the trip screens show too (seams review S1).
             listOf("bill_pick", "ViewsBillsListView.swift", "Button(\"Pick\", action: onPick)", "Pick"),
             listOf("bill_pick_dismiss", "ViewsBillsListView.swift", "accessibilityLabel(\"Dismiss\")", "Dismiss"),
+            // M8 §9.2: the list's More menu.
+            listOf("menu_add_expense", "ViewsListDetailView.swift", "Label(\"Add Expense\", systemImage: \"plus.circle\")", "Add Expense"),
+            listOf(
+                "menu_balances",
+                "ViewsListDetailView.swift",
+                "Label(\"Balances\", systemImage: \"arrow.left.arrow.right\")",
+                "Balances",
+            ),
         )
 
     @Test
@@ -88,5 +96,32 @@ class BillMenuSourcesTest {
         assertTrue("milliseconds(500)" in swift("ViewsListDetailView.swift"))
         val model = File("src/main/kotlin/com/mwbm/clearlist/feature/listdetail/ListDetailViewModel.kt").readText()
         assertTrue("REQUESTED_BILL_POLLS = 40" in model && "REQUESTED_BILL_POLL_MILLIS = 500L" in model)
+    }
+
+    /**
+     * M8 §9.2 (ViewsListDetailView.swift:1204-1231, :1325-1337): Add Expense follows Scan Bill, Balances follows Bills (n); the
+     * section is there for a payment alone (`hasSettlements`), and an expense needs the server's balances on a shared list.
+     */
+    @Test
+    fun `the balances entries carry iOS's identifiers symbols order and conditions`() {
+        val screen = swift("ViewsListDetailView.swift")
+        for (id in listOf("list-add-expense", "list-balances")) assertTrue("$id in iOS", "accessibilityIdentifier(\"$id\")" in screen)
+        val kotlin =
+            File("src/main/kotlin/com/mwbm/clearlist/feature/listdetail")
+                .walkTopDown()
+                .filter { it.extension == "kt" }
+                .joinToString("\n") { it.readText() }
+        for (id in listOf("list-add-expense", "list-balances")) assertTrue("$id in Android", "\"$id\"" in kotlin)
+        val scan = screen.indexOf("accessibilityIdentifier(\"list-scan-bill\")")
+        val expense = screen.indexOf("accessibilityIdentifier(\"list-add-expense\")")
+        val bills = screen.indexOf("accessibilityIdentifier(\"list-bills\")")
+        val balances = screen.indexOf("accessibilityIdentifier(\"list-balances\")")
+        assertTrue("iOS orders the section scan, expense, bills, balances", scan in 0 until expense && expense < bills && bills < balances)
+        assertTrue("if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate" in screen)
+        assertTrue("if billCount > 0 || hasSettlements {" in screen)
+        assertTrue("list.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true" in screen)
+        assertTrue("guard billScanShown else { return false }" in screen)
+        // The screen's sheets and the alert's route (BalanceSheets, §9.10).
+        assertTrue("routeListIDs: list.isSharedRemotely ? [list.id] : []" in screen)
     }
 }

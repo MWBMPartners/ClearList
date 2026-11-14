@@ -150,6 +150,8 @@ The local session, sync queues and caches are then reset. Queues are scoped per 
 
 See Edge function `delete-account` in §3.11. It also uses a nonce, generated as in §1.1 with `requestedScopes = []` (`ViewsDeleteAccountView.swift:47-49`).
 
+Plan votes (§2.13) need no step of their own: their `user_id` foreign key `CASCADE`s at the Auth delete, the existing last step, so the person's votes go with the account (no anonymised remainder: nobody else's data depends on a vote). A pending account can't vote.
+
 ### 1.7 Android sign-in: Google ID token only (not iOS behaviour)
 
 Android signs in with **Google** (Credential Manager) only: there is no Sign in with Apple on Android (owner decision 2026-11-06). An account that signs in only with Apple (made on an iPhone) can't sign in on Android; lists it shares still reach Android members through the usual sharing (§5). It ends in the same session reply as §1.1. Sources: Supabase Auth (GoTrue) `POST /token` and the Android code (`AuthClient`, `SignInFlow`).
@@ -164,6 +166,40 @@ Prefer: return=minimal
 {"display_name":"<given + family, trimmed, ≤ 200 scalars>"}
 ```
 Failures are ignored, as for §1.3.
+
+### 1.8 Payment handles (M8)
+
+`20261107170000_balances.sql`; design `docs/plans/designs/M8-balances.md` §5.1-§5.2. A user's own Monzo, PayPal and Revolut usernames, so the people they share a list with can open their payment page. ClearList never sees or moves money.
+
+**Read your own** (when Settings ▸ Payments appears):
+```
+GET /rest/v1/clearlist_profiles?id=eq.<uid>&select=pay_monzo,pay_paypal,pay_revolut
+→ [{"pay_monzo":"sam-smith"|null,"pay_paypal":null,"pay_revolut":"sam123"}]
+```
+`400` with `code` `42703` (or `PGRST204`) means the server has no M8 migration: the section says "Payment links aren't available yet." and its fields are disabled.
+
+**Write your own**, one provider per request, after the app's `PaymentLinks.normalise` (design §2.11):
+```
+PATCH /rest/v1/clearlist_profiles?id=eq.<uid>
+Prefer: return=representation
+
+{"pay_monzo":"sam-smith"}        or        {"pay_monzo":null}
+→ [{…the row…}]
+```
+- The handle is lowercase ASCII in the provider's format, enforced by CHECKs whoever writes (§2.7): Monzo `^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$`, PayPal `^[a-z0-9]{1,20}$`, Revolut `^[a-z0-9]{3,32}$`. Anything else is `400` `23514` (`clearlist_profiles_pay_<provider>_format`).
+- The own-row UPDATE policy (`public-schema.sql:1828`) and the restrictive active-account policy are the only write paths: a PATCH naming another user's id changes nothing and answers `[]`, as does any PATCH from an account being deleted. An empty array or a `23514` → "Couldn't save your payment link. Try again."
+
+**Read co-members'** only through the RPC (profiles stay owner-only for SELECT):
+```
+POST /rest/v1/rpc/clearlist_payment_links
+{"p_list":"<the scope's list id, a stop's or the root's>"}
+→ [{"user_id":"<uuid>","monzo":"sam-smith"|null,"paypal":null,"revolut":"sam123"|null}, …]
+```
+- The answer is the members of the list's **tree** (its root's owner and every `list_shares` row on the root, any role), **the caller included**, who have set at least one handle and whose accounts are active (no pending deletion), ordered by `user_id`. A stop or sub-stop answers for its trip.
+- A caller who isn't on the list (a stranger, someone who left, a deleted list or a list id that doesn't exist, a null id) and an account being deleted all get **`403` `42501` "Not a member of this list"**; anon has no EXECUTE (`403`, "permission denied for function").
+- Cache the answer **in memory only**, per root list, for 10 minutes; forget it on sign-out, account switch and `forget(listIDs:)`. `404 PGRST202` means no RPC (an M7 server): no pay buttons for the session.
+
+Account deletion clears the handles (`clearlist_release_bills`, §2.9), and the profile row goes with the Auth delete (`ON DELETE CASCADE`).
 
 ---
 
@@ -302,7 +338,7 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `booking_ref` | text | null; CHECK `char_length BETWEEN 1 AND 200` and no C0/C1 control (U+0001-U+001F, U+007F-U+009F; `list_items_booking_ref_format`, `:70-72`) | W/R |
 | `cost_minor` | bigint | null; CHECK `BETWEEN 0 AND 1000000000` (`list_items_cost_range`); integer minor units, returned as a JSON number | W/R |
 | `currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_currency_format`); CHECK `(cost_minor IS NULL) = (currency IS NULL)` (`list_items_cost_pair`, `:84`) | W/R |
-| `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6), others read as the trip's default | W/R |
+| `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6); `none` (M9b) known too: the departure of a transport leg whose arrival is the next plan, so no gap row and no ETA request for it (`ServerBounds.travelMode` lets it through, `TravelGaps.pairs` skips it; §7.7); others read as the trip's default | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to a body that carries it, and every personal backup and first share from this release carries it (`null` when unset, §5.2), so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`).
 
@@ -443,8 +479,9 @@ Columns:
 - `created_at`, `updated_at` (set by trigger)
 - `notify_*` flags, `budget_alert_threshold`
 - `email`
+- `pay_monzo`, `pay_paypal`, `pay_revolut` (M8, `20261107170000`): text, nullable, lowercase payment handles with CHECKs `clearlist_profiles_pay_monzo_format` (`^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$`), `_pay_paypal_format` (`^[a-z0-9]{1,20}$`), `_pay_revolut_format` (`^[a-z0-9]{3,32}$`); §1.8
 
-iOS reads and writes only `id`, `display_name` and `email` (§1.3, §1.4).
+iOS reads and writes only `id`, `display_name` and `email` (§1.3, §1.4), and from M8 its own `pay_*` (§1.8).
 
 RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and DELETE are own-row only. **Other members' names must come from `list_shares.display_name`.**
 
@@ -469,8 +506,8 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` | `20261018120000:34-40`, `20261107160000` (`bill`) |
-| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview` and the Apple services (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`; one row per Apple call, or one for a cache hit; no URL, query or position) | `public-schema.sql:583-594` |
-| `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id. Data keys are `places:v1:<ac\|geo>:`, `weather:v1:forecast:` or `weather:v1:day:` plus a 64-hex HMAC-SHA-256 of the request's parts (no query, coordinate or zone in the clear); eta answers are never stored here; `weather:v1:attribution:<lang>` is plain. `places:v1:quota` / `weather:v1:quota` are the breakers and `places:v1:refused` / `weather:v1:refused` the refused-key entries, each `{"until": epochMs}`. Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. Expiries are rounded up to the next 10 minutes. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150`, `20261107140100:179-205` |
+| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`; one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query or position). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
+| `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id. Data keys are `places:v1:<ac\|geo>:`, `weather:v1:forecast:` or `weather:v1:day:` plus a 64-hex HMAC-SHA-256 of the request's parts (no query, coordinate or zone in the clear); eta answers are never stored here; `weather:v1:attribution:<lang>` is plain. `places:v1:quota` / `weather:v1:quota` are the breakers and `places:v1:refused` / `weather:v1:refused` the refused-key entries, each `{"until": epochMs}`. The `fx` function (§3.17) keeps two user-free keys: `fx:v1:latest` (`{date, rates, fetchedAt: epochMs}`, TTL 30 days, the put's maximum) and `fx:v1:pause` (its breaker, `{"until": epochMs}`). Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. Expiries are rounded up to the next 10 minutes. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150`, `20261107140100:179-205` |
 | `clearlist_apple_budget(product, day, calls)` | Apple calls per UTC day by every account together, for the global budget: `product` is `maps` (places, eta) or `weatherkit` (weather, weather-history). No user. Rows older than 60 days are pruned. RLS on, only the restrictive active-account policy, no privilege for anon, authenticated or service_role (only the reservation writes it). | `20261107140100:31-41` |
 | `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
 
@@ -504,7 +541,14 @@ Bill functions (`20261107160000_bills.sql`; §2.11), each SECURITY DEFINER with 
 - **Caller-only helpers** (`EXECUTE` for `authenticated` and `service_role`; the bill policies call them per row, and each answers only for `auth.uid()`, false or NULL for ids that don't exist): `clearlist_bill_role(p_list) → text` (the caller's role on the list, through the trip's root; NULL when the list, its parent stop or its trip is deleted), `clearlist_manages_bill(p_bill) → bool`, `clearlist_edits_bill(p_bill) → bool` (an open bill the caller manages), `clearlist_can_join_bill(p_bill) → bool` (an open, live bill on a list the caller is on), `clearlist_can_claim(p_participant) → bool` (their own live place, or any on a bill they manage; open and live). Apps don't need to call them.
 - **Internal** (`service_role` only, so nobody can probe another person's membership): `clearlist_bill_list_role(p_list, p_user) → text`, the one place a list maps to a role: M5's `clearlist_list_role` (§2.9 above), NULL when the list, its parent stop or its trip's root is deleted (the parent since `20261107160100`: a sub-stop restored under a stop that is still deleted shows no bills); `clearlist_bill_manager(p_bill, p_user) → bool`.
 - **`clearlist_prepare_bill_notification(p_list uuid, p_bill uuid, p_actor uuid) → json`** (service only; list-notify's kind `bill`, §3.12). `{"status":"forbidden"}` unless the bill is live and on `p_list`, `p_actor` created it, is active and is still on the list; `{"status":"nothing"}` (nothing recorded) when it was already announced, is closed, has no live line, or no other member has a live place on it; `{"status":"wait","retry_after":s}` within 60 s of the actor's last bill announcement on that list (`clearlist_list_notifications` kind `bill`); otherwise it sets `bills.notified_at` (under the bill's row lock, so once per bill) and returns `{"status":"send","actor":"<display name or Someone>","list":{"name","emoji","type"},"bill":{"id":"<p_bill>","merchant":<text|null>,"source":"scan"|"manual"},"batches":[{"count":1,"names":[],"all_done":false,"note":null,"devices":[{"token","environment","platform"}…]}]}`. The devices are those of the bill's other live member places whose accounts are active, still on the list and haven't muted it (`list_shares.alerts_muted`, read on the trip's root for a stop); guests and former members have none. Null arguments raise `Invalid bill notification` (22023).
-- **`clearlist_release_bills(p_user uuid) → integer`** (service only; delete-account, §3.11): needs a pending deletion (`clearlist_account_deletions.phase = 'apple_revoked'`), else `No authorized pending deletion` (42501). Returns the number of places released; a retry returns 0.
+- **`clearlist_release_bills(p_user uuid) → integer`** (service only; delete-account, §3.11): needs a pending deletion (`clearlist_account_deletions.phase = 'apple_revoked'`), else `No authorized pending deletion` (42501). Returns the number of places released; a retry returns 0. Replaced by `20261107170000` (same signature and grants): it also tombstones the live **pending** settlements that name the person (payer, recipient or recorder; not declined), clears `bill_settlements.confirmed_by` naming them, clears the person's `pay_*` handles, takes them out of every `bill_recurrences` row as payer (the template pauses), removes their share from every template's `shares` (the template pauses: its parts no longer add up), and clears `created_by` / `last_modified_by` on templates.
+
+Balances functions (`20261107170000_balances.sql`; §2.11, §2.12), SECURITY DEFINER with `search_path = ''` unless said:
+- **`clearlist_reserve_fx_call(p_user uuid) → json`** (service only; the `fx` function, §3.17). Per account, rolling, in `clearlist_api_usage` rows with `endpoint = 'fx'`: **10 a minute, 60 an hour, 300 a day**; every validated request counts once, cache hits included. Replies are the three shapes of `clearlist_reserve_link_preview`: `{"allowed":true,"reason":null,"retry_after":null}`, `{"allowed":false,"reason":"rate_limited","retry_after":<seconds ≥ 1, when the latest-freeing full window's oldest needed row ages out>}`, `{"allowed":false,"reason":"account_unavailable","retry_after":null}` (pending deletion or no such user). A refusal records nothing; an allowed call inserts one row (`success` true). Concurrent requests of one account queue on an advisory lock. A null `p_user` raises `Invalid fx reservation` (22023). The scan allowance (§3.9) counts only `parse-receipt`.
+- **Internal** (`service_role` only): `clearlist_recurrence_date(p_anchor date, p_repeats text, p_index integer) → date` (IMMUTABLE, not SECURITY DEFINER: `weekly` +7·index days, `biweekly` +14·index, else monthly `anchor + index months`, clamped to the month's end and always counted from the anchor); `clearlist_settlement_lists(p_root) → setof uuid` (the tree's **live** lists: each with its parent and root live, as `clearlist_bill_list_role` reads liveness); `clearlist_settlement_member(p_root, p_list, p_user) → bool` (on the list now, or, for a live list, holding a live member place on a live bill of the tree's live lists); `clearlist_settlement_guest(p_root, p_name) → bool` (a live guest place of that name, after NFC and lowercasing, on a live bill of the tree's live lists); and, plain IMMUTABLE SQL, `clearlist_settlement_party(p_user, p_guest) → text` (the party key: the id, or `g:` + the NFC-lowercased guest name), `clearlist_settlement_authority(p_paid, p_from, p_to, p_by) → uuid` (who confirms a settlement, §2.11) and `clearlist_settlement_counterpart(…) → uuid` (who hears its answer: the payer; a converted settle-up's recorder); `clearlist_answer_settlement(p_settlement uuid, p_confirm boolean) → json` (behind §3.20's two RPCs).
+- **`clearlist_prepare_settlement_notification(p_list uuid, p_settlement uuid, p_actor uuid) → json`** (service only; list-notify's kind `settlement`, §3.12). `{"status":"forbidden"}` unless `p_settlement` is on `p_list` and `p_actor` is active, on the list, and its recorder or the one who confirms it (checked before the payment's rows are locked); `{"status":"nothing"}` when the actor has no step to announce now (pending: they recorded it and it's still live and pending; confirmed: they confirmed it through §3.20; declined: they declined it), it was announced already, or whoever would hear it isn't on the list or isn't active (nothing recorded); `{"status":"wait","retry_after":s}` within 60 s of the actor's last alert of that kind (pending, or answers) to the same person in the tree (read from the rows' marks, not `clearlist_list_notifications`); otherwise it sets `notified_at` (pending) or `answer_notified_at` (answers) on every row of the payment and returns `{"status":"send","actor":"<display name or Someone>","list":{"name","emoji","type"},"settlement":{"id":"<p_settlement>","event":"pending"|"confirmed"|"declined","amount_minor":<the group's: a converted one's paid_minor, else the rows' sum>,"currency":"<its currency>","converted":<bool>,"payer":<the payer's name when someone else recorded a pending one, else null>},"batches":[{"count":1,"names":[],"all_done":false,"note":null,"devices":[…]}]}`. The devices are the hearer's (pending: the one who confirms it; answers: the payer, or a converted settle-up's recorder), unless they muted the list (read on the trip's root). Null arguments raise `Invalid settlement notification` (22023).
+- **Caller-only** (`EXECUTE` for `authenticated` and `service_role`): `clearlist_manages_recurrence(p_recurrence uuid) → bool` (the caller is the template's creator, its paying member or the list's owner, while on the list; false for ids that don't exist or deleted templates). The `bill_recurrences` UPDATE policy calls it; apps don't need to.
+- **Client RPCs:** `clearlist_add_recurring_bill` (§3.18) and `clearlist_payment_links` (§1.8, §3.19).
 
 Legacy tables still exist in production until Step B but are unused: `shared_lists`, `shared_list_*`, `shared_item_comments`, `household_members`, `purchase_*`, `budget_history`, `frequently_bought_together`, `item_variants`, `receipt_scan_log`, `recipe_saves`, and 5 views. **Do not use them.**
 
@@ -540,9 +584,22 @@ Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Tru
 | `billMerchantLength` | 200 | `bills.merchant` | `bills_merchant_length` (1–200) |
 | `billLineNameLength` | 200 | `bill_lines.name` | `bill_lines_name_length` (1–200) |
 | `billGuestNameLength` | 60 | `bill_participants.name` (guests), `bill_settlements.from_guest`/`to_guest` | `bill_participants_name_length`, `bill_settlements_*_guest_length` (1–60) |
-| `billMaxMinor` | 1,000,000,000 | every amount (`*_minor`), and the sum of a bill's live lines | column CHECKs (0–10⁹; a settlement 1–10⁹); the sum: `bill_lines_guard` ("The bill is too large to split") |
+| `billMaxMinor` | 1,000,000,000 | every amount (`*_minor`), the sum of a bill's live lines, and (M8) a bill's **gross total**: live lines + `service_minor` + `tip_minor` + `tax_minor` (not the discount or the printed total) | column CHECKs (0–10⁹; a settlement 1–10⁹); the sum: `bill_lines_guard`; the gross total: `bills_limits` and `bill_lines_limits` (`20261107170000`). All "The bill is too large to split" (`23514`) |
 | `billMaxQuantity` | 999 | `bill_lines.quantity` (1–999) | column CHECK |
 | `billMaxLines` / `billMaxPeople` | 300 / 50 | live lines / live participants per bill | `bill_lines_guard` / `bill_participants_guard` ("The bill has too many lines" / "…people") |
+
+**Balances (M8, `20261107170000`).** Server bounds the apps check before sending (design §2.9, §5, §7):
+
+| Field | Bound | Server |
+|---|---|---|
+| `bill_recurrences.name` | 1–200 after trim | `bill_recurrences_name_length` (the guard trims) |
+| `bill_recurrences.amount_minor` | 1…10⁹ | `bill_recurrences_amount_range` |
+| `bill_recurrences.payer_guest`, a share's `name` | 1–60 after trim | `bill_recurrences_payer_guest_length`; the guard ("Each guest needs a different name") |
+| `bill_recurrences.shares` | 1–50 entries; weights 1–1000 (the editor offers 1–99); parts 0–720,720 adding up to 720,720; with a payer outside them at most 50 people; ≤ 16 KiB as text | the guard; `bill_recurrences_shares_size` |
+| `bill_recurrences.anchor_date` | today (UTC) −62 … +366 days when set or changed; 2000-01-01…2999-12-31 always | the guard ("Choose a first date within a year"); `bill_recurrences_anchor_range` |
+| `bill_settlements.paid_minor` / `paid_currency` / `fx_date` | 0…10⁹ / 3 letters A–Z / 1999-01-04…9999-12-31; all three or none, and only with `group_id` | `bill_settlements_paid_range`, `_paid_currency_format`, `_fx_date_range`, `_paid_shape` |
+| `bill_settlements.amount_minor` | 1…10⁹ per row (unchanged); a bigger payment is chunked into rows of one `group_id` (at most 20) | column CHECK |
+| `clearlist_profiles.pay_*` | the provider formats of §1.8 | `clearlist_profiles_pay_*_format` |
 
 iOS: the constants and `ServerBounds.billText(_:limit:)` (trimmed, cut to the limit in scalars at a Character, trimmed again; empty → nil), `billAmount` (clamped to 0…10⁹) and `billQuantity` (clamped to 1…999) are `ServicesSharedListItemMerge.swift:86-114`. `BillDraft.bounded()` (`UtilitiesBillMath.swift`) applies them to a scanned or typed draft (also: a currency of 3 letters A-Z else GBP, a real `yyyy-MM-dd` date in 1970…9999 else none, at most 300 lines, a line without a name dropped); `BillRules` (`ServicesBillStore.swift`) applies them before every change on both stores, and refuses a sum of lines past 10⁹ (`tooLarge`) and more than 300 lines or 50 people.
 
@@ -572,7 +629,7 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `id` | uuid PK | app-supplied | W/R |
 | `list_id` | uuid | NOT NULL FK `grocery_lists` CASCADE; fixed after insert | W (insert) / R |
 | `created_by` | uuid | FK `auth.users` SET NULL; **the caller**, stamped | S/R |
-| `source` | text | `scan` / `manual` (default `manual`) | W/R |
+| `source` | text | `scan` / `manual` / `expense` / `recurring` (default `manual`; M8 widened `bills_source_check`). A client can't write `recurring`: on insert it's stored as `manual`, and on update a bill's `recurring`-ness never changes (`bills_limits`) | W/R (never `recurring`) |
 | `mode` | text | `one_paid` / `pay_at_table` (default `one_paid`) | W/R |
 | `payer_participant_id` | uuid | no FK; NULL at insert whatever is sent; then a live participant **of this bill** ("The payer must be on the bill") | W (PATCH after the participants) / R |
 | `currency` | text | NOT NULL `^[A-Z]{3}$` | W/R |
@@ -587,6 +644,9 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `notified_at` | timestamptz | set by `clearlist_prepare_bill_notification` only; the apps read it to decide whether to announce (§3.12) | S/R |
 | `created_at`, `updated_at`, `last_modified_by` | | stamped (`last_modified_by` = the caller: echo suppression) | S/R |
 | `deleted_at` | timestamptz | tombstone | W (soft delete) / R |
+| `recurrence_id`, `recurrence_index` | uuid (FK `bill_recurrences` SET NULL), integer 0–100000 | M8. The template and occurrence a `recurring` bill was made for; UNIQUE (`recurrence_id`, `recurrence_index`) where set (`bills_recurrence_occurrence`). **Server-owned**: only `clearlist_add_recurring_bill` sets them (a client's are dropped on insert and kept on update) | S/R |
+
+`bills_limits` (M8; fires after `bills_guard`, trigger names sort `bills_guard` < `bills_limits`) refuses a live bill whose live lines plus `service_minor`, `tip_minor` and `tax_minor` pass 10⁹ ("The bill is too large to split", `23514`), checked on insert, when an extra changes and when a deleted bill is restored; `bill_lines_limits` (after `bill_lines_guard`) refuses a live line that would take it past. Both run for the service role too. A stranger still gets `42501` "Not a member of this list" first, and a closed bill "Reopen the bill to change it".
 
 `bills_guard`: on a **closed** bill an end user's write that changes any of `source`, `mode`, `payer_participant_id`, `currency`, `merchant`, `bill_date`, the four amounts and splits, or `receipt_total_minor` (without changing `status`) raises **"Reopen the bill to change it"** — the PATCH that soft-deletes a closed bill included: it may change only `deleted_at` (and the server-stamped columns), so a closed bill stays as it was closed, deleted or not. Reopening and editing in one PATCH is allowed (a reopen, then an edit). The payer row is locked `FOR SHARE` while it's checked. RLS: SELECT any member; INSERT owners and editors (`created_by` is checked after the stamp, so an omitted one passes); UPDATE managers.
 
@@ -637,7 +697,7 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 
 **Marks** (`20261107200000`, design M9d §2.2): a mark is the pair's claim row with `parts = 0, had_none = true`, written with the same upsert as a claim. `bill_claims_had_none` (BEFORE INSERT OR UPDATE, SECURITY DEFINER) fires **after** `bill_claims_guard` (name order), so every guard refusal above (not a member, a closed or deleted bill, someone else's place for a non-manager) comes first. It then: (1) **a claim wins**: any `parts > 0` sets `had_none` to false, whatever was sent, so a claim over a mark (from any app version) clears it, and a body with both is stored as a claim; (2) refuses an end user **setting** a mark (`had_none` true, on insert or where the stored row wasn't marked) on a place whose `user_id` is another account: `42501` (HTTP 403) **"Only they can say they had none"**, no hint. Who may mark: a person their own place; a bill's managers a **guest's** or a **former member's** place; nobody another member's, managers included. Unmarking (`had_none` false) is whoever may claim for the place (self or manager). Because only a mark being set is judged, a write that leaves `had_none` out keeps it: an older manager app's unclaim (`{parts: 0}`) of a member's marked row keeps the mark. A closed or deleted bill takes no marks and no unmarks (the guard's `42501` "Reopen the bill to change it" / "The bill was deleted"). Marks have no parts, so they never count in a line's capacity, the quantity check or a returning place's cut, and have no money effect on the server.
 
-**`bill_settlements`** (no UI before M8)
+**`bill_settlements`** (M8 adds the UI, ten columns, a new guard body, a new UPDATE policy and two RPCs: `20261107170000`)
 
 | Column | Type | Constraint | Apps |
 |---|---|---|---|
@@ -650,10 +710,75 @@ A bill's **managers** are its creator, the member whose place is the payer, and 
 | `settled_at` | timestamptz | null; finite (`bill_settlements_settled_at_finite`) | W/R |
 | `created_by` | uuid | the caller, stamped; FK SET NULL | S/R |
 | `created_at`, `updated_at`, `last_modified_by`, `deleted_at` | | as `bills` | S/R, W (tombstone) |
+| `group_id` | uuid, null | M8. The rows of one converted settle-up, or of one payment past 10⁹ in chunks (index `bill_settlements_group`) | W (insert) / R |
+| `paid_minor`, `paid_currency`, `fx_date` | bigint 0–10⁹, `^[A-Z]{3}$`, date 1999-01-04…9999-12-31 | M8. A converted settle-up: what was paid, in which currency, at which day's ECB rates; **all three or none, and only with `group_id`** (`bill_settlements_paid_shape`) | W (insert, together) / R |
+| `status` | text NOT NULL, default `confirmed` | M8, both sides agree (design §3.5, 13 November): `pending` (waits for the one who confirms it; **counts for nothing**) or `confirmed` (counts) (`bill_settlements_status_values`). Set by the guard at insert, changed only by §3.20's RPCs. A row from before the file reads `confirmed`. **Apps:** missing (an M7 server) → confirmed; any value they don't know → pending | S/R |
+| `confirmed_at`, `confirmed_by` | timestamptz, uuid (FK `auth.users` SET NULL, index `bill_settlements_confirmed_by`) | when and by whom: the RPC's caller, or the recorder when it counted at once (null for rows from before the file); both null while pending (`bill_settlements_status_shape`) | S/R |
+| `declined_at` | timestamptz | set with `deleted_at` (the same instant) when the one who confirms it declines it ("I haven't received it"); only on a pending, tombstoned row (`bill_settlements_status_shape`); final | S/R |
+| `notified_at`, `answer_notified_at` | timestamptz | set by `clearlist_prepare_settlement_notification` (§3.12 kind `settlement`) on every row of the payment: its pending alert, its answer's alert | S/R |
 
-`bill_settlements_guard` refuses (at insert) a missing party, the same party twice (the same account, or guest names equal ignoring case), a member party who isn't on the list and a bill on another list ("A settlement is between two people on the list"). After insert an end user's UPDATE changes only `settled_at` and `deleted_at`; the rest is kept. A referential action is let through: when a bill is hard-deleted (only with its list, or by the service role) its settlements keep their amounts with `bill_id` null. RLS: SELECT any member; INSERT a member who is a party, or the list's owner, or a manager of `bill_id`; UPDATE a member who is a party, its recorder, or the list's owner.
+**Who confirms a settlement** (`clearlist_settlement_authority`): its recipient (`to_user_id`); for a **converted settle-up** (paid fields set) the person who **didn't record it**, whichever way its rows go (the server can't check the rates and stores no direction). It is **confirmed at once** (`confirmed_by` = the recorder) when the recorder is that person, or that person can't confirm: a guest, a former member (a deleted account), an account being deleted. Otherwise **pending**: a payer's record of a payment to a member, an owner's or bill manager's record between members (or of a guest paying a member), every converted settle-up with another member, and (since the M8 review, 13 November, the conductor's decision) **a payment to someone who has left the list but still holds a place on one of its bills**, whoever records it: that place is what lets them be paid, so it lets them confirm it (§3.20). Apps: their optimistic `pending` for any member party other than the recorder now matches the server for such a person too.
 
-**Account deletion** (§1.6, §3.11): `delete-account` calls `clearlist_release_bills` before the Auth delete. The person's places on other people's bills become `former` (no account, no name) with their claims, so everyone else's amounts don't change; their settlements keep the amount without naming them; every `created_by`, `closed_by` and `last_modified_by` naming them is cleared. Bills on lists they own go with those lists (`list_id` cascades). The foreign keys (`SET NULL`) and `bill_participants_guard` give the same result at the Auth delete without the RPC, except the bare `last_modified_by` ids.
+`bill_settlements_guard` (replaced by `20261107170000`), at insert:
+1. For an end user, before anything is read: an account being deleted or someone not on the list (a list or trip that doesn't exist or is deleted included) → **`42501` "Not a member of this list"**.
+2. `created_by` = the caller, `created_at` = now; **`settled_at` = now when missing or more than a day ahead** (so `infinity` too), else kept; guest names trimmed.
+3. **`23514` "A settlement is between two people on the list"** unless both sides name a party and they differ (the same account, or guest names equal after NFC and lowercasing, is one party), and each party is: a member **on the list now**, or a member who left but **holds a live place on a live bill of the list's tree** (the trip's root and every stop), or a **guest who holds a live place on a live bill of the tree** (NFC, any case). Only the tree's **live** lists count: a bill on a deleted stop (or on a stop or sub-stop under a deleted one, even brought back alone) makes no one a party. Former members (neither column set) can't be named. Applies to the service role too. **Guest names:** send them as typed; the server matches them after Unicode NFC and PostgreSQL's `lower()` (the hosted database's `C.UTF-8` collation). That differs from Swift's `lowercased()` and Kotlin's `lowercase(Locale.ROOT)` for a few letters, dotted capital `İ` (`lower('İPEK')` = `ipek`; the apps give `i̇pek`) and final sigma (`lower('ΟΔΟΣ')` = `οδοσ`; the apps give `οδος`), so two such spellings can be one guest on the server and two on a phone, or the reverse (BACKEND_REVIEW residual risk, 13 November).
+4. With `bill_id`: the bill must exist on the same `list_id` ("A settlement is between two people on the list"), and **the settlement must be in the bill's currency (`23514` "A bill is settled in its own currency")**. A settlement for one bill sits on that bill's own list (a stop's for a stop's bill); a trip-level settlement names no bill and sits on the root. Trip balances count both.
+5. A retried insert of an **id that's already there** (a lost reply) skips rules 6 and 8 and is ignored (`Prefer: resolution=ignore-duplicates`). Its status columns are stamped (rule 7) **before** that shortcut, so a retry that races another commit removing the old row is stored as the server decided, never with the values sent.
+6. **A group is one payment**: every row of a `group_id` is written **in one request** (one POST, one transaction), by one recorder, in one tree, between the same two people, with the same paid fields; chunks (no paid fields) also in one direction and currency; a converted group is recorded by one of its two people; **at most 20 rows**. Otherwise **`23514` "A group is one payment between two people, recorded at once"** (a row joining a group an earlier request wrote, and a 21st row, included).
+7. The status, as above. Whatever is sent for `status`, `confirmed_*`, `declined_at`, `notified_at`, `answer_notified_at` is replaced (the service role's `status` is kept).
+8. **The same payment twice** (same payer and recipient — accounts, or guest names after NFC and lowercasing — currency and amount, anywhere on the tree's **live** lists: a row on a deleted stop, which nobody can answer or cancel, blocks nothing; rows of one group don't count against each other), under an advisory lock per (tree, **pair of people**, either direction), so two phones queue and the second sees the first:
+   - a **live pending** one exists, whatever its age → **`23505` "This payment is waiting for you to confirm it"**, `hint` = that row's id, when the caller is the one who confirms it (don't add a record: confirm that one, §3.20); else **`23505` "This payment is waiting to be confirmed"**;
+   - a **live confirmed** one was recorded or confirmed less than **5 minutes** ago (`COALESCE(confirmed_at, created_at)`) → **`23505` "This payment was already recorded"** (a backstop).
+
+   These checks run before RLS, so a member who may not record a payment between others can get `23505` instead of `42501` for one that's already there. All `23505`s are HTTP 409.
+
+After insert an end user's UPDATE changes **only `deleted_at`** (the rest, `settled_at`, the group fields and the status columns included, is kept); the status columns change only inside §3.20's RPCs (a transaction-local marker naming the payment). A row brought back (`deleted_at` → null) is checked as a new record: **both its people must still be parties** (rule 3: not a former member, not someone who left with no place left, not a guest whose place went; else `23514` "A settlement is between two people on the list"), **no row of its group may be declined** (else `23514` "A group is one payment between two people, recorded at once"), and a pending one against doubles (rule 8). A referential action is let through: when a bill is hard-deleted its settlements keep their amounts with `bill_id` null, and an account's Auth delete nulls its party columns. RLS: SELECT any member; INSERT a member who is a party, or the list's owner, or a manager of `bill_id` (M7's policy, unchanged); **UPDATE (policy "bill_settlements: cancel, undo or restore"), while on the list: a pending one only its recorder (`created_by`: cancel, and its undo); a confirmed one its recipient (`to_user_id`) or its confirmer (`confirmed_by`) (undo, restore), and the list's owner may undo a live one but never restore one (since the M8 review, the conductor's decision of 13 November: an owner who owes money could otherwise put back a payment its recipient took back), unless they're its recipient or confirmer; a declined one nobody.** The payer named by someone else's record can't erase it; the recipient declines a pending one through §3.20, never by PATCH. A refused PATCH matches nothing (`[]`).
+
+**A group is taken back whole** (since the M8 review, 13 November; the deferred constraint trigger `bill_settlements_group_whole`): at the end of the transaction the rows of every group a write touched must be all deleted or all live, whoever wrote them. **Cancel, undo and restore a group with one `PATCH ?group_id=eq.<G>`** (or its rows one by one inside one transaction, which PostgREST can't send). A PATCH of **one row of a group** (`?id=eq.<row>`), a group PATCH that the policy lets the caller apply to only some rows (the recorder of a converted settle-up the other person confirmed: she received one of its rows, so the policy matches that row alone), and a group POSTed with a row already deleted are refused **at commit**: HTTP 400, `23514` "A group is one payment between two people, recorded at once", and nothing of the request is kept (the `return=representation` rows are never sent). Apps offer Undo/Restore of a group only to someone allowed on every row: its confirmer, the list's owner (undo of a live one), or, for chunks, their recipient.
+
+**Account deletion** (§1.6, §3.11): `delete-account` calls `clearlist_release_bills` before the Auth delete. The person's places on other people's bills become `former` (no account, no name) with their claims, so everyone else's amounts don't change; their settlements keep the amount without naming them; every `created_by`, `closed_by` and `last_modified_by` naming them is cleared. Bills on lists they own go with those lists (`list_id` cascades). The foreign keys (`SET NULL`) and `bill_participants_guard` give the same result at the Auth delete without the RPC, except the bare `last_modified_by` ids. Since M8 the release also withdraws (tombstones, not declines) the **pending** settlements that name them as payer, recipient or recorder, clears `confirmed_by`, clears their payment handles and releases them from recurring templates (§2.9, §2.12); without it, the Auth delete still nulls a template's payer (which pauses it) and creator, but their id stays in a template's `shares` JSON (no foreign key; new bills skip it).
+
+### 2.12 Recurring bill templates (`bill_recurrences`, M8)
+
+`20261107170000_balances.sql`; design §7. A template makes a shared bill each week, fortnight or month: **the server makes each bill**, once, inside `clearlist_add_recurring_bill` (§3.18) when an owner's or editor's app asks. Shared lists only (the apps offer it on lists outside trips; the server doesn't refuse a stop). Clients have `SELECT`, `INSERT`, `UPDATE` (no `DELETE`: tombstone with `deleted_at`); anon nothing; the restrictive active-account policy; realtime (§4.7).
+
+| Column | Type | Constraint | Apps |
+|---|---|---|---|
+| `id` | uuid PK | app-supplied | W/R |
+| `list_id` | uuid | NOT NULL FK `grocery_lists` CASCADE; fixed | W (insert) / R |
+| `created_by` | uuid | FK `auth.users` SET NULL; **the caller**, stamped; fixed | S/R |
+| `name` | text | NOT NULL 1–200, trimmed by the guard; becomes each bill's `merchant` and line name | W/R |
+| `currency` | text | `^[A-Z]{3}$` | W/R |
+| `amount_minor` | bigint | 1–10⁹ | W/R |
+| `repeats` | text | `weekly` / `biweekly` / `monthly` (`RecurringInterval`'s raw values) | W/R |
+| `anchor_date` | date | the first bill's date; 2000-01-01…2999-12-31, and within today (UTC) −62…+366 days when set or changed ("Choose a first date within a year"); `"yyyy-MM-dd"` | W/R |
+| `payer_user_id` / `payer_guest` | uuid (FK SET NULL) / text 1–60 | at most one (`bill_recurrences_payer_one`); one of them required while not paused ("Choose who pays it"); a member payer must be on the list ("The payer must be on the list"). Send both together, the other as `null` | W/R |
+| `shares` | jsonb | an array of 1–50 `{"user_id":"<uuid>","weight":w,"parts":p}` or `{"name":"<guest>","weight":w,"parts":p}`; weights 1–1000, parts 0–720,720 (`QuickSplit.parts`), **adding up to exactly 720,720**; members on the list, each once; guest names 1–60 after trim, each once (NFC, any case); with a payer outside the shares at most 50 people. **Normalised by the guard**: ids lowercased, names trimmed, numbers as numbers, every other key dropped. Checked only when it changes | W/R |
+| `paused` | boolean | default false | W/R |
+| `next_index` | integer | 0–100000; **server-owned**: how many bills it has made; resuming moves it past the dates that passed while paused, and a list's return from the bin past all but the latest four due (§3.18) | S/R |
+| `next_due` | date | **server-owned**: `clearlist_recurrence_date(anchor_date, repeats, next_index)`, recomputed on every write | S/R |
+| `last_bill_id` | uuid | **server-owned**: the latest bill it made (no FK) | S/R |
+| `created_at`, `updated_at`, `last_modified_by`, `deleted_at` | | as `bills` (`updated_at` by `clock_timestamp()`) | S/R, W (tombstone) |
+
+`bill_recurrences_guard` (for end users; the service role and referential actions skip the checks): an insert by someone off the list or an account being deleted → `42501` "Not a member of this list" before anything is read; the 21st live template of a list's **tree** (a trip's root and its stops share 20; counted under a per-tree advisory lock, so two at once can't make 21; a retried id isn't counted against itself) → `23514` "A list can have at most 20 recurring bills"; then the checks above, each `23514`: "Choose a first date within a year", "Choose who shares it" (not an array, empty, more than 50), "The shares aren't valid" (an entry that isn't an object, a missing or non-integer `weight` or `parts`, a weight outside 1–1000, parts above 720,720, both or neither of `user_id` and `name`, a `user_id` that isn't a UUID), "Only members of the list can share it" (or the same member twice), "Each guest needs a different name" (empty, longer than 60, or repeated), "The shares must add up to the whole bill" (also on resuming a template whose parts no longer add up, after an account deletion took a share out), "Choose who pays it", "The payer must be on the list", "The bill has too many people" (shares plus a payer outside them past 50). A payer cleared by the service role or the Auth delete pauses the template. **Never sent** (the guard keeps or replaces them): `created_by`, `next_index`, `next_due`, `last_bill_id`, the timestamps, `last_modified_by`.
+
+RLS: SELECT any member of the list; INSERT owners and editors (`created_by` checked after the stamp); UPDATE (edit, pause, resume, delete) the template's **managers**: its creator, its paying member (`payer_user_id`; a viewer included) and the list's owner, while on the list (`clearlist_manages_recurrence`). A deleted template has no managers.
+
+### 2.13 `plan_votes` (M9.4, Ideas board voting)
+
+`20261107190000_plan_votes.sql`. One row per (plan, member) on a **shared trip**: a member's 👍 on a plan in a stop's Ideas. Every member of the trip's root votes and reads, **viewers included**. Clients **read only** (`SELECT` for `authenticated`; no INSERT, UPDATE or DELETE; anon nothing) and write only through `clearlist_set_plan_vote` (§3.21). RLS: the restrictive active-account policy and `plan_votes: member read` = `clearlist_bill_role(list_id) IS NOT NULL` (the caller's role through the trip's root; NULL for a deleted list or trip, so their votes go dark for everyone, the owner included).
+
+| Column | Type | Constraint | Apps |
+|---|---|---|---|
+| `id` | uuid PK | `gen_random_uuid()`, made by the server: a random key that names neither the plan nor the person | S/R |
+| `item_id` | uuid | NOT NULL FK `list_items` CASCADE | S/R (sent as `p_item`) |
+| `list_id` | uuid | NOT NULL FK `grocery_lists` CASCADE; the plan's list (the binding filters on it) | S/R (sent as `p_list`) |
+| `user_id` | uuid | NOT NULL FK `auth.users` CASCADE; the voter, always the caller | S/R |
+| `voted` | boolean | NOT NULL; `false` = vote taken back (an UPDATE, never a DELETE) | S/R (sent as `p_voted`) |
+| `updated_at` | timestamptz | `clock_timestamp()` under the row lock: one row's stamps follow commit order; order rows by it | S/R |
+
+`UNIQUE (item_id, user_id)` (`plan_votes_one_per_member`); indexes on `list_id` and `user_id`. **Clients never delete a vote.** The server deletes them only in its clean-ups: a member leaving or removed (`list_shares_release_votes`: their votes in every list of the tree; Stop Sharing deletes every membership, so every vote); a list leaving its trip (`grocery_lists_release_votes`: moved to the top level or into another trip; a move within the trip keeps them); a plan or list deleted for good, and an account deletion (cascades). A tombstoned plan, a plan moved to another stop (a copy plus a delete, §10 invariant 21) and a scheduled plan keep their votes, hidden; only Idea cards show them. Published for realtime with every column (§4.7).
 
 ---
 
@@ -881,6 +1006,75 @@ Only a 200 with `stop_reason` `end_turn` is read, by its first `text` block (wit
 
 - **An older server** (before `e4c18791`) ignores `mode` and answers a grocery `receipt`; when that grocery read succeeds it **uses up one of the month's scans**. A 200 without `bill` therefore means "Bill reading isn't available yet." (the clients fall back to on-device OCR). ROLLOUT deploys `parse-receipt` before the apps ship.
 
+**Booking mode (M9): the clients** (design `docs/plans/designs/M9b-bookings-ics-offline.md` §1.2–§1.8, §1.11). Android: `SupabaseRpc.parseBooking`, `bookingScanBody` and `bookingResponse` (`core/network`; `BookingResponse`, `BookingImportError`, `BookingScanSource` in `ScanAllowance.kt`); `BookingImporter`, `BookingSanitizer` and `BookingTripContext` (`core/data`). iOS: `ServicesSupabaseManager` `parseBooking`, `bookingScanBody` and `bookingResponse`; `ServicesBookingImportService`.
+- **Request:** `POST /functions/v1/parse-receipt`, 90 s (as grocery and bill), body `{"mode":"booking", …}` with exactly one of `"text"`, `"imageBase64"` (a JPEG) or `"pdfBase64"`, plus `"today":"YYYY-MM-DD"` (the device's local date in the device zone), and optionally `"locale"` and `"tripStart"`/`"tripEnd"`.
+  - **Absent, never null.** An absent source or optional key is left out of the JSON. A `null` is refused (`"imageBase64": null` gives 422 `imageBase64 must be a string`). On Android the encoder must drop absent fields (kotlinx `explicitNulls` is the trap).
+  - **`locale`** is language-REGION in today's ISO 639 codes, for example `he-IL`, `id-ID`, `yi-…`, never the older `iw`, `in` or `ji`. It comes from the date-format locale (iOS `language.languageCode` + `region.identifier`; Android `Locale.getDefault(Locale.Category.FORMAT)`, with `bookingLocale` giving today's codes, pinned by `BookingScanTest`). It is **absent** when either part is missing, and never sent as a bare language or as null.
+  - **`tripStart`/`tripEnd`:** the first and last of the trip's days, **both or neither** (not sent for a new trip or a trip with no days).
+  - Nothing else is sent: no `ocrText`, `currencyHint` or `mimeType`.
+- **Text handling on the device.** `BookingText.prepare` (iOS `BookingInbox.prepare`): CRLF and CR become LF; these are removed: C0 controls except TAB and LF, U+007F, C1, U+00AD, U+200B, U+200E, U+200F, U+202A–202E, U+2060–2064, U+2066–206F, U+FEFF and the tag characters U+E0000–E007F (ZWJ and ZWNJ stay); TAB becomes a space; runs of spaces, and runs of empty lines, collapse; the text is trimmed; then it's cut to **20,000 UTF-16 units** at a grapheme boundary. Android trims only U+0020 and LF (NBSP and U+3000 are kept, and a test pins it). Read is enabled at **20 units or more** after that.
+- **Reply handling (untrusted text).** Booking strings are shown as **plain text only**: iOS `Text(verbatim:)` and Android `BasicText(String)`. Nothing is linkified, parsed as Markdown or made an `AnnotatedString`. Android's `BookingSourcesTest` bans `AnnotatedString`, `LinkAnnotation`, `ClickableText`, `Linkify` and `fromHtml` in the booking screens; iOS pins the same with a source test and a rendering test. `BookingSanitizer` runs on each reply entry before bounding, on both platforms. It removes the prepare set above plus **U+034F, U+17B4–17B5, U+180B–180D, U+180F, U+FE00–FE0E, U+1BCA0–1BCA3, U+1D173–1D17A and U+E0100–E01EF** (VS16, U+FE0F, stays for emoji); it turns line breaks into spaces in one-line fields; and it **nulls a field** that holds a link or a `+` international phone number, the title then falling back as the server's does.
+- **Errors and the one retry.** The client's reading of the server's answers (the server table is below):
+  - 422 `Unsupported mode` (a server before M9b): "Booking import isn't available yet.", and no scan is used.
+  - **413 `PDF_TOO_LONG`** ("This PDF is too long to read in one scan."): retried **once**, and only for a PDF sent whole, with page 1 rendered to a JPEG (`imageBase64`). (To confirm: the review doesn't yet say that only page 1 was read, and the retry matches the server's exact text rather than the code. Both are open items: `android/STATUS.md` M9b and `docs/IOS_RECOMMENDED_CHANGES.md`.)
+  - 413, 422, 502 and 504 are shown as refunded. A 200 with no entry the client can use shows "Couldn't find a booking in this." and the scan is kept (`refunded` false).
+  - Android: a transport failure (`IOException`) shows "Couldn't reach ClearList…" and is not marked refunded, because the client can't tell what the server did.
+  - A 200 with no `booking` key is the "unavailable" outcome (the shape an older server answers in). (To confirm: the exact message on each platform.)
+- **Double tap and "Add to" (both apps).** Add sets a synchronous guard before its write (iOS `adding`, Android the plain field `addStarted`), so a second tap in the same frame imports nothing. The guard clears only when the write fails. Add is also disabled while places are being found, and waits while another trip's choice is being prepared. A choice whose rebuild has been overtaken never applies (iOS `choose`; Android `BookingImportViewModel`).
+- **Places.** Android geocodes each booking place with `places` `geocode {q}` (§3.15): at most 8 queries per import, first result only, no autocomplete. iOS resolves with MapKit and sends no `places` call.
+- **Shared input (not on the wire).** Android's share target takes a PDF only from another app's content provider. The authority is read after any `userId@` prefix, so `content://0@<own package>/…` is refused. Size is capped at 10,000,000 bytes, both declared and while read. The manifest takes `text/plain`, `text/uri-list` and `application/pdf`, not images. iOS's share extension activates by the rule in `ios/ClearlistShare/Info.plist` (a PDF, plain text or a web link, but not a photo or a file URL). **Owner device check** (design §8): ClearList appears from Notes text, a Safari page and a PDF in Files, and not from a photo.
+- **An older server.** Before M9b's server, booking mode is 422 `Unsupported mode`, with no reservation. Deploy `parse-receipt` first (`supabase/ROLLOUT.md`).
+
+**Booking mode (M9): the server** (`parse-receipt/booking-validation.ts`, `booking.ts`, `booking-scan.ts`, `mode-scan.ts`; design §1.4–§1.7). Grocery and bill are unchanged (`receipt-snapshots.mjs`).
+- **Validation, before any reservation** (`validateBookingBody`): `mode` is exactly `"booking"`; `text`, `imageBase64` and `pdfBase64`, when present, are strings; exactly one is non-empty after trim; `text` is ≤ 20,000 UTF-16 units before trim and ≥ 20 after the hidden characters below are removed; `imageBase64` is a JPEG (`/9j/`, base64, ≤ 6,900,000 characters); `pdfBase64` starts `JVBERi0`, is base64 and ≤ 6,000,000 characters; `today` is a real date with year 2000–2100; `locale` is kept only when it matches `^[a-z]{2,3}(-[A-Z]{2})?$`; the trip dates are kept only as a pair, both real dates with years 2000–2100, start ≤ end and at most 400 days apart. Other keys are ignored.
+  - **Hidden characters on the server too.** The device's removal set and the sanitizer set above are applied to `text` before the length check, so text padded with invisible characters can't pass the minimum. Photos and PDFs are sent as given.
+- **PDF preflight (S3, BACKEND_REVIEW).** After the reservation and before the real call, `POST /v1/messages/count_tokens` (the same `model`, `system` and `messages`, 5 s timeout) counts the request. Over **100,000 input tokens** gives **413 `PDF_TOO_LONG`** and a refund, with no real call. Any failure of the count (a non-2xx, a timeout, an unreadable reply) carries on to the real call. (To confirm: the owner smoke check that `count_tokens` accepts the PDF `document` block with `title` and `context`, and whether the count is billed.)
+- **Request to the model.** The `text` (or the PDF, or the photo) goes in one `document` block (`title` "Shared booking", a `context` that says it's untrusted, no `citations`), or in an `image` block. Instructions are in `system` and in the trailing text, and only the validated `today`, `locale` and trip dates are interpolated. The request has no `tools`, `tool_choice`, `thinking` or `temperature`, and the schema is closed. The prompt and schema are in design §1.5 and `booking.ts`. The shipped text form is the plain text `document` block. **It isn't yet checked against the live API** (owner smoke check in ROLLOUT; the fallback is `bookingContent()`).
+- **Reply cleaning** (`parseBookingJson`; design §1.6, with the review fixes of `1080062b`):
+  - **Text fields** (`clean`): `cleanText`, the hidden set, a cut at a grapheme boundary, then trim. A value that matches a scrub is `null`. The scrub runs on the cut plus 64 more code points, so a card or an email that straddles the cap is still caught.
+  - **Scrubs:** an email; a **link** (a scheme such as `https://`, a `www.` host, a host with a path, or a `javascript:`, `vbscript:`, `data:`, `tel:`, `sms:` or `mailto:` scheme); an **international phone** (`+` then digits, with spaces, `(`, `)`, `.` or `-`); a **card** (13–19 digits, digit groups joined by a space, `.`, `-` or U+2010–2015, Luhn valid; fullwidth digits and `＠` are folded by NFKC first). Flight numbers, PNRs and references survive. A local number with no `+` is **not** caught (accepted).
+  - **Caps (code points):** `title` 200, `number` 20, `reference` 200, `details` 300, place `name` 200, `address` 500, `city` 100, `country` 100; place `code` is uppercased, `^[A-Z0-9]{2,5}$`, else null.
+  - **`timeZone`** is the **canonical Intl id** (`europe/london` becomes `Europe/London`), and an id that doesn't resolve is `null`. iOS's and Java's zone parsers refuse other spellings, so this keeps the clients and the server in step.
+  - **Title fallback:** `title`, then `number`, then the start place's name, then the end place's. If none is left the entry is dropped. A place with neither a name nor a city is `null`.
+  - **Kind:** lowercased and in `BOOKING_KINDS` (`flight`, `train`, `bus`, `ferry`, `hotel`, `car`, `event`, `restaurant`, `other`), else `other`. The server imports the constant, so the two can't drift.
+  - **Dates** are real `YYYY-MM-DD` values from today − 400 days to today + 1,100 days; **times** are `HH:MM`, and only with a date.
+  - **Price:** kept when the currency is valid and the amount is finite, ≥ 0, with no exponent and ≤ 1,000,000,000 minor units. Otherwise both are `null`. The price is never fatal.
+  - At most **20** entries are kept (`truncated` says if there were more); none left gives `NO_BOOKINGS`.
+- **Reply 200** (`Cache-Control: no-store`):
+```json
+{"booking":{"entries":[{"kind":"flight","title":"British Airways","number":"BA117","reference":"XKCD42",
+   "start":{"date":"2026-06-03","time":"10:30","place":{"name":"London Heathrow Terminal 5","address":null,"city":"London",
+            "country":"United Kingdom","code":"LHR","timeZone":"Europe/London"}},
+   "end":{"date":"2026-06-03","time":"13:05","place":{…}},
+   "costMinor":45200,"currency":"GBP","details":"Seat 32A"}],"truncated":false},
+ "freeScansRemaining":2,"freeScansPerMonth":4,"resetsAt":"…Z"}
+```
+  `start`, `end`, `place` and every optional string may be `null`, and an endpoint is `null` when all three of its parts are. `costMinor` is an integer.
+- **Errors.** Before the reservation: 401, 402 `scan_limit`, 403, 429 and the 500s, as for grocery. A `mode` key whose value is neither `booking` nor `bill` (`"Booking"`, `null`) is 422 `Unsupported mode`. After the reservation, every path gives the scan back exactly once (the `finally`, and the `finish` RPC settles only `PENDING` rows):
+
+| Status | `error` | `errorCode` (recorded) |
+|---|---|---|
+| 422 | `Unsupported mode` | none (no reservation) |
+| 422 | `Send one of text, imageBase64 or pdfBase64.` | none |
+| 422 | `<key> must be a string` | none |
+| 422 | `Booking text is too short.` | none |
+| 413 | `Booking text is too long.` | none |
+| 413 | `Booking photo is too large.` | none |
+| 422 | `Booking photo must be a base64-encoded JPEG.` | none |
+| 413 | `Booking PDF is too large.` | none |
+| 422 | `Booking file must be a base64-encoded PDF.` | none |
+| 422 | `today must be a date (YYYY-MM-DD).` | none |
+| 504 | `Reading the booking timed out. Please try again.` | `NETWORK` (also when reading the reply body times out, N5) |
+| 502 | `Booking reading is temporarily unavailable.` | `HTTP_<status>` |
+| 502 | `Couldn't read the booking's details. Please try again.` | `JSON_PARSE_ERROR` or `UNEXPECTED_STOP` |
+| 422 | `Couldn't read this booking.` | `REFUSAL` |
+| 502 | `This booking is too long to read in one scan.` | `MAX_TOKENS` |
+| 413 | `This PDF is too long to read in one scan.` | `PDF_TOO_LONG` (the count_tokens preflight) |
+| 422 | `Couldn't find a booking in this.` | `NO_BOOKINGS` |
+| 500 | `Internal server error` | `INTERNAL` |
+
+- **Retention.** The request's text, photo, PDF and token are never logged or stored. The only record is the usage row (user, endpoint, outcome, error code, model, token counts, latency), as for grocery. No table is added (D1: no migration).
+
 ### 3.11 Edge function `delete-account`
 
 `verify_jwt = false`; the function validates internally.
@@ -1017,6 +1211,22 @@ Notifications delivered:
 - Opening from the alert (`ClearlistApp.swift:41-52`): `userInfo["billID"]` is stored, lowercase, under `clearlist.openBillID` before `clearlist.openListID`; the list's screen opens the bill once its bills are loaded (M7 §5.2).
 - **Android** (the same rules): `SupabaseRpc.notifyBill(listId, billId)` sends the same body in 20 s; the outbox's `notify` op is `SharedBills.sendNotify` (`core/data` `SharedBills.kt`). FCM's `data` `{listID, billID}` is read by `SharedListPush.of` (`billId`); a tap opens `clearlist://list?id=<LIST>&bill=<bill lowercase>` (`SharedListPush.link`/`openLink`, also the foreground notice's intent), and `AppLinkRouter` stores `AppSetting.OPEN_BILL_ID` (`clearlist.openBillID`) before `OPEN_LIST_ID`.
 
+**Kind `settlement`: the server** (M8, both sides agree; `list-notify/handler.ts`; `clearlist_prepare_settlement_notification` in `20261107170000_balances.sql`, §2.9; design §3.5.6–§3.5.7).
+- **Request:** `{"listId":"<the settlement's list_id>","kind":"settlement","settlementId":"<any row of the payment>"}`. `settlementId` is required and must be a UUID; `itemIds` absent, `null` or `[]`; a stray `billId` is ignored; anything else is 400 `Invalid notification request`. Both ids are lowercased.
+- **403 `{"error":"Not allowed to announce this payment"}`**: the caller isn't the payment's recorder or the one who confirms it, isn't active, isn't on the list (the one who confirms it may instead hold a live place on a live bill of the tree, as §3.20 lets them answer; a recorder must be on the list), or the row isn't on `listId` (or doesn't exist).
+- **`{"sent":0}`** with nothing recorded when the caller has no step to announce (it counted at once; it was cancelled; the answer isn't theirs) or whoever would hear it has left or isn't active; **`{"sent":0}`** once that step was announced.
+- **Steps, once each** (marked on every row of the payment, under their row locks): **pending** — by its recorder, to the one who confirms it; **confirmed** (through §3.20) and **declined** — by whoever answered, to the payer (a converted settle-up's recorder). A record that counted at once is never announced.
+- **Throttle:** one alert of each kind (pending, or answers) per (actor, hearer) in the tree per **60 s**, else **429** `{"error":"Too soon","retryAfter":<s>}`. Settling with three people in a row reaches all three.
+- **Audience:** the hearer's registered devices, unless they mute the list (`list_shares.alerts_muted`, read on the trip's root). No notification preference applies.
+- **Title:** as every kind (the stop's own name for a stop). **Body** (the actor and a named payer cleaned as every kind's names; `"Someone"` when nothing is left):
+  - pending: `"<Actor> says they paid you <amount>"`; someone else recorded it: `"<Actor> says <Payer> paid you <amount>"`; converted: `"<Actor> says you're settled up: <amount> in total"`;
+  - confirmed: `"<Actor> confirmed your <amount>"`; converted: `"<Actor> confirmed your settle-up of <amount>"`;
+  - declined: `"<Actor> hasn't received your <amount> yet"`; converted: `"<Actor> hasn't agreed to your settle-up of <amount> yet"`.
+  - **Amount** (`moneyText`, `_shared/money.ts`): ISO 4217's exponent, `Intl.NumberFormat("en-GB", currency)`: `£23.40`, `€10.00`, `US$5.00`, `JP¥4,953`, `KWD 1.234` (a no-break space after a code); a code whose sign is Intl's generic `¤` (`XXX`) is written as the code, `XXX 0.01`. A group's total (chunks added up; a converted one's `paid_minor` in `paid_currency`).
+- **APNs payload:** `{"aps":{…},"listID":"<listID>","settlementID":"<settlementId>"}`. **FCM:** `data: {"listID","settlementID"}`.
+
+**Kind `settlement`: when the apps call it** (design §8.4, §9.10): after a settlement insert whose stored row came back `pending` with `notified_at` null (a group: once, with any row's id), and after `clearlist_confirm_settlement` answers `confirmed` or `clearlist_decline_settlement` answers `declined` — a `notify` op queued after the write, as kind `bill`'s, with the same reply handling (429 waits `retryAfter` once; everything else is dropped silently). A tap stores `settlementID` lowercase under `clearlist.openSettlementID` (Android `AppSetting.OPEN_SETTLEMENT_ID`; link `clearlist://list?id=<LIST>&settlement=<id>`) before `clearlist.openListID`; the list opens its Balances screen and, for the one who confirms it, the prompt.
+
 ### 3.13 Retired or legacy functions
 
 | Function | Behaviour |
@@ -1123,6 +1333,8 @@ Errors are `{"error":<message>,"code":<code>}`; 401 has `{"error"}` only.
 | 502 | `upstream_failed` | any other Apple failure or a malformed reply |
 | 504 | `timeout` | the 8 s deadline |
 
+**Android client, booking import (M9b, design §1.8).** `PlaceSearch.geocodeQuery(q)` (`core/data`) sends `geocode {q}` (`PlacesReply.geocodeQueryBody`, the query normalised as autocomplete's is, and skipped when `isAvailable` is false or the rate limit is open). It's called once per booking place query, at most **8** per import, in entry order, then trip dates and new stops; each answer is the first geocode result, through `ServerBounds.place`. It takes no `near` and no completion, doesn't use the debounce, and its answers are cached by the server like any geocode (§3.15 Caching, 24 h). Each call counts against the account's places limits above (30 a minute, 240 an hour, 1000 a day), and a cache hit costs nothing. A 503 closes the places gate and a 429 sets the rate-limit window, so later queries are skipped. A place that doesn't resolve keeps its stop's zone, marked as a guess, and its query goes in the plan's notes as `📍 <query>`.
+
 ### 3.16 Edge function `weather`
 
 `verify_jwt = true` (`supabase/config.toml`, `[functions.weather]`). Source: `supabase/functions/weather/*` (`handler.ts`, `weatherkit.ts`, `typical.ts`), with `_shared/apple.ts` and `_shared/timezone.ts`. Design: `docs/plans/designs/M4-places-weather.md` §3. Both apps call it for the list header's weather strip and the day sheet. It reaches WeatherKit's REST API and stores no user data.
@@ -1178,6 +1390,77 @@ Errors are as in §3.15, with these differences:
 - **The mark** is fetched by the device from Apple, never through the function: only `https://weatherkit.apple.com/assets/branding/…png` with no query, fragment, escape or `..` (iOS `WeatherMarkLoader.allows`; Android `WeatherMarkFetcher.allows`, `core/network/…/WeatherMarkFetcher.kt:52-58`), no redirect followed, a 200 `image/png` of at most 256 KiB starting with the PNG signature, 15 s, no cookies or cache; cached as `mark-<sha256 of the URL>.png` and refreshed after 30 days.
 - The request (iOS `WeatherRequest`, `ServicesWeatherService.swift:280-363`; Android `core/features-logic/…/Weather.kt:215-319`) rounds the place to 2 decimals on the device, sends the place's zone when it has a valid one, and covers its local days from today (in the place's zone) to the event's effective end, at most 31; none when the trip is over or starts more than 365 days ahead.
 
+### 3.17 Edge function `fx` (M8)
+
+`functions/fx/` (design §4); `config.toml` `[functions.fx] verify_jwt = true`. The European Central Bank's daily reference rates (through Frankfurter v1, `https://api.frankfurter.dev/v1/latest`), for converted figures and converted settle-ups. No secrets; the request carries nothing about the user or their bills.
+
+```
+POST /functions/v1/fx      Authorization: Bearer <supabase_jwt>      body: {}   (≤ 256 bytes; keys ignored)
+
+200 {"source":"ECB","base":"EUR","date":"2026-11-12",
+     "rates":{"AUD":"1.6246",…,"EUR":"1",…},"fetchedAt":"2026-11-12T16:03:00Z","stale":false,"expiresIn":86123}
+```
+- `rates`: decimal strings of at most 6 places and at most 9 whole digits (`^[0-9]{1,9}(\.[0-9]{1,6})?$`; a rate just under 10⁹ is written `999999999.999999`, never rounded up to `1000000000`), units per 1 EUR; `EUR` is always `"1"`. `date` is the ECB's publication date (the last working day on weekends and holidays). An upstream reply with **fewer than 10 valid rates** (after dropping malformed entries, `EUR` not counted) is a failure: the server keeps its last good rates and serves them `stale: true` (or 503 with none), as for an outage.
+- `expiresIn`: fresh → seconds to the next refresh slot (16:00 UTC), clamped to 300–86,400; `stale: true` (upstream down, the cached rates at most 30 days old) → seconds until the server tries upstream again, 60–900. Keep showing "Rates from the ECB, <date>".
+- Errors `{error, code}` (401 is `{error}` only): 400 `invalid_body`, 413 `body_too_large`, 403 `account_unavailable`, 429 `rate_limited` (`retryAfter` in the body and a `Retry-After` header), 503 `fx_unavailable` (`retryAfter`; only with no cached rates and upstream down), 500 (`Could not check rate limit` when the reservation fails, e.g. before `20261107170000`), 405 for anything but POST. Every reply is `Cache-Control: no-store`.
+- Limits: `clearlist_reserve_fx_call` (§2.9), 10 a minute / 60 an hour / 300 a day per account, cache hits included. The rates are cached user-free in `clearlist_apple_cache` (`fx:v1:latest` 30 days, `fx:v1:pause` the breaker).
+- Apps cache the reply on disk until `expiresIn` and back off: 503 → its `retryAfter` (60 s–6 h), 429 → its `retryAfter` (60 s–1 day), anything else → 5 minutes.
+
+### 3.18 `clearlist_add_recurring_bill(p_recurrence uuid, p_index integer) → json` (M8)
+
+`20261107170000`; design §7. The server makes a template's `p_index`-th bill (§2.12) when it's due, once, under the template's row lock (`FOR UPDATE`, after the caller is authorised), so two phones asking at once make one bill.
+```
+POST /rest/v1/rpc/clearlist_add_recurring_bill
+{"p_recurrence":"<template id>","p_index":<the template's next_index>}
+```
+| Reply | When | App |
+|---|---|---|
+| `{"status":"created","bill_id","next_index","next_due"}` | made: the caller is the bill's creator | pull the list's bills; ask again while the new `next_due` is due (at most 12 per template per pull, 24 per session) |
+| `{"status":"exists","bill_id"\|null,"next_index","next_due"}` | `p_index` < `next_index` (already made; `bill_id` null if it was never made: skipped by a resume, or by a list's return from the bin, below) | pull |
+| `{"status":"stale","next_index","next_due"}` | `p_index` > `next_index` (the device is behind) | pull |
+| `{"status":"paused","next_index","next_due"}` / `{"status":"not_due","next_index","next_due"}` | paused; or `next_due` later than tomorrow in UTC (no zone is more than a day ahead) | skip |
+| `{"status":"gone"}` | the template is deleted | skip |
+| `{"status":"forbidden"}` | the caller isn't an owner or editor of the template's list (a viewer, a stranger, a deleted list), **or there is no such template** (the same answer) | skip |
+
+`next_due` is `"yyyy-MM-dd"`. **A list back from the bin** (its `deleted_at` cleared, or its trip's, or the stop's above it; since the M8 review, 13 November, trigger `grocery_lists_restore_recurrences`): each of its live, unpaused templates keeps at most its latest due date (by tomorrow in UTC) and the **three** before it; the older dates that passed while it was deleted are skipped (their `next_index` moves on, as a resume's does), so the next asks make at most four bills. A template nobody asked for while its list was live still catches up in full (12 a pull). An account being deleted, or a null argument, raises `42501` "Not allowed" (HTTP 403); anon has no EXECUTE. `404 PGRST202` (no RPC): stop asking for the session; network errors and 5xx: stop, the next pull retries.
+
+**The bill it makes** (one transaction; the M7 guards check each write as the caller's): `bills` `{source: "recurring", mode: "one_paid", currency, merchant: <name>, bill_date: <next_due>, recurrence_id, recurrence_index: <p_index>}`, **closed** (`closed_by` the caller, no `notified_at`: no alert); one line `{name: <name>, quantity: 1, total_minor: <amount_minor>, position: 0}`; a place for each share in order (members still on the list, named from their profiles; **members who left are skipped**, so their share stays unclaimed; guests by name), each with its `parts` as a claim when > 0; the payer's place as `payer_participant_id` (a payer outside the shares gets a place with no claims; a member payer who left means no payer). Then `next_index` + 1 and `last_bill_id`. Its rows reach the members by realtime and pulls like any bill's. Managers may reopen and edit it like any bill; edits never change the template, and its `source` and recurrence columns can't change. A second bill for one occurrence is impossible (`bills_recurrence_occurrence`; a service-role bill already there makes the call fail with `23505`).
+
+### 3.19 `clearlist_payment_links(p_list uuid) → json` (M8)
+
+The members' payment handles of a list's tree, for a caller on that list: §1.8.
+
+### 3.20 `clearlist_confirm_settlement(p_settlement uuid)`, `clearlist_decline_settlement(p_settlement uuid) → json` (M8)
+
+`20261107170000`; design §3.5.2. "Confirm" and "I haven't received it", by **the one who confirms the payment** (§2.11: its recipient; a converted settle-up's other person), on an active account, **on the list or, having left it, still holding a live place on a live bill of the tree** (the place that let them be paid; since the M8 review, 13 November). Either acts on **the whole payment**: every row of its `group_id` (any row's id will do), atomically, under the rows' locks (taken in id order after the caller is authorised; a missing id answers as someone else's), and **only while every row is live and pending**: a payment part cancelled, undone or declined is never half answered.
+```
+POST /rest/v1/rpc/clearlist_confirm_settlement   {"p_settlement":"<id>"}
+POST /rest/v1/rpc/clearlist_decline_settlement   {"p_settlement":"<id>"}
+```
+| Reply | confirm | decline | App |
+|---|---|---|---|
+| `{"status":"confirmed","rows":[…]}` | all its rows were live and pending, and are confirmed now (`confirmed_at` now, `confirmed_by` the caller) | all of it was already confirmed; nothing changed | apply `rows` by the echo rule; after a confirm, queue the `settlement` notify (§3.12); after a decline, say "This payment was already confirmed." |
+| `{"status":"declined","rows":[…]}` | – | all its rows were live and pending, and are tombstoned with `declined_at` = `deleted_at` = now (`status` stays `pending`; final) | apply `rows`; queue the notify |
+| `{"status":"already","rows":[…]}` | all of it was confirmed already (a retry, the other phone) | all of it was declined already | apply `rows`; done |
+| `{"status":"gone","rows":[…]}` | anything else: cancelled, declined or undone meanwhile, **even in part**; nothing changed | the same | apply `rows`; "This payment was cancelled." |
+| `{"status":"forbidden"}` | not the one who confirms it, not on the list, or no such row | the same | "You can't change this payment."; pull |
+
+`rows` are the payment's rows as stored (every column, `to_json` of the row: timestamps `2026-11-13T10:00:00.123456+00:00`), by id. An account being deleted, a null id or no user raises `42501` "Not allowed" (HTTP 403); anon has no EXECUTE; `404 PGRST202` means an older server (pull; treat as forbidden). The internal `clearlist_answer_settlement(uuid, boolean)` behind them is service-only.
+
+### 3.21 `clearlist_set_plan_vote(p_list uuid, p_item uuid, p_voted bool) → json`
+
+`20261107190000:70-106`. Request `{"p_list":"<list>","p_item":"<plan>","p_voted":true}` (lowercase UUIDs; no user id, no timestamps; `p_voted: false` takes the vote back). SECURITY DEFINER, `search_path = ''`; `EXECUTE` for `authenticated` only (not anon, not the service role). Absolute and idempotent: the caller's one row for the plan is inserted or updated to `p_voted`, so a retried or replayed call lands the same row. Returns the stored row:
+```json
+{"id":"<uuid>","item_id":"<p_item>","list_id":"<p_list>","user_id":"<caller>","voted":true,"updated_at":"2026-11-12T21:08:07.428123+00:00"}
+```
+Checks, in this order (PostgREST mapping as above):
+1. No caller, an account being deleted, a null `p_list`, or a caller who isn't a member of `p_list` (any role, through the trip's root; NULL also for a deleted list or a deleted trip): **`42501` "Not a member of this list"** (HTTP 403), the same for a list or plan that doesn't exist. The plan isn't read before this.
+2. A null `p_item` or `p_voted`: `22023` "Invalid vote" (400).
+3. `p_item` isn't a plan of `p_list`: **`P0002` "No such plan on this list"** (HTTP 400, PostgREST's mapping of the `P0` class; read the body's `code`).
+4. Only when `p_voted` is true: the list isn't a trip node (`layout` ≠ `itinerary`): **`23514` "Votes are for trips"**; the plan is tombstoned: **`23514` "The plan was deleted"** (400). Taking a vote back is never refused by these, so an offline un-vote of a plan deleted meanwhile still lands.
+
+The apps drop a refused op and pull the list again, with no message (design §A4.5).
+
 ---
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
@@ -1232,11 +1515,21 @@ Leaving: `{"topic":"…","event":"phx_leave","payload":{},"ref":"…"}`. The soc
 | `*` | `bill_claims` | `list_id=eq.<id>` |
 | `*` | `bill_settlements` | `list_id=eq.<id>` |
 
+**Balances (M8, design §8.1-§8.3).** A second probe, once per signed-in session after the bills probe: `GET /rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000` (a primary-key miss, `balances-schema.test.mjs` checks the plan). 200 means the server has the whole of `20261107170000` (`balancesAvailable = true`); `404 PGRST205` or `400 42P01` means it doesn't: no `bill_recurrences` binding or pull, no recurring bills, converted or chunked settle-ups, payment links or quick expenses on shared lists (an `expense` source fails M7's CHECK), and (since 13 November) **no Mark as Paid on shared lists**: such a server has no `status`, so it would count a payer's word at once; its settlement rows read as confirmed. Balances still work. Only when it's true, each list's bill bindings also include:
+
+| event | table | filter |
+|---|---|---|
+| `*` | `bill_recurrences` | `list_id=eq.<id>` (a trip's channel: `list_id=in.(…)`, as the other bill tables) |
+
+Template rows apply by key `id` under the echo rule (the guard stamps `updated_at` with `clock_timestamp()`). A settlement from another phone arrives as an INSERT on `bill_settlements` (pending or confirmed); a confirmation as an UPDATE of `status` and `confirmed_*`; a decline as an UPDATE of `deleted_at` and `declined_at`; a cancel, undo or restore as an UPDATE of `deleted_at`; list-notify's marks (`notified_at`, `answer_notified_at`) as UPDATEs that change nothing shown. All carry the guard's `clock_timestamp()` `updated_at`.
+
 Realtime authorises each row with the tables' SELECT policies as the subscriber (§2.11), so a viewer receives a list's bills and someone off the list nothing; a trip's members receive a stop's bills. Subscribing to an unpublished table can make Realtime refuse the whole join, hence the probe. A row with `deleted_at` (or a claim with `parts = 0` and `had_none` false or absent) hides the entity, a claim with `parts = 0` and `had_none` true is a mark (M9.10: shown as "Didn't have any", no money), and is held like any row so its stamp keeps ordering later ones. **Each row is applied by the echo rule** (SYNC_SPEC §12.6; M7 iOS client review S2): by the server's `updated_at`, whoever wrote it (`last_modified_by` isn't read), applied unless the row held from the server has a later stamp; the same stamp with other values, or a stamp missing on either side, is applied and the list pulled. The stamp is reliable per row because every bill guard sets it with `clock_timestamp()` under the row lock (`20261107160000_bills.sql:243-248`, :263, :336, :405, :502, :557): a later writer of a row waits for the earlier one's commit, so a row's stamps follow commit order (`now()`, the transaction's start, didn't).
 
 iOS: the probe is `SharedBills.probeIfNeeded` (`ServicesSharedBills.swift:1316-1334`; the answer `BillWire.availability`, `:443-451`), run after the first reconcile of a session, again on reconnect while unknown, and when a bill screen opens. The five bindings (`BillWire.bindings(listIDs:)`, `:431-439`) are appended by the engine's `treeBindings` (`ServicesSharedListSyncEngine.swift:450-457`) only while `isAvailable == true`: a plain list binds `list_id=eq.<id>`; **a trip's one channel binds them once, with `list_id=in.(<root and every live stop, lowercase, sorted>)`**, so a stop's bills ride on its trip's channel like its plans. When the probe turns available, `billsBecameAvailable` (`:478-483`) joins every open channel again with the bill bindings (`rebindTreeChannelIfNeeded`) and pulls their bills. The channel's own catch-up pull is passed the pull mark taken just before its `phx_join` (`:423-434`), so it's skipped when the list's screen pulled the bills first (SYNC_SPEC §12.4). The engine hands every bill table's change to `SharedBills.apply` before any tree routing (`:1389-1390`); the row's own `list_id` says which list it belongs to (`apply`, `ServicesSharedBills.swift:1489-1516`). A DELETE (account deletion's cascade) carries only the key and is removed wherever it's held. Rows of a list that hasn't been pulled are left for its pull; rows arriving during a pull are replayed over it, by the echo rule.
 
 When the bindings change (a stop created, adopted, uploaded or removed; a list turned into a trip or back) the channel is joined again with the new bindings (`rebindTreeChannelIfNeeded`); a repeated `phx_join` supersedes the old join (its frames are dropped as stale, §4.2), so iOS sends no `phx_leave` first and the socket stays up. A re-join isn't a drop, so `onReconnected` doesn't fire: instead, once the new join's `phx_reply` is `ok`, the engine runs that tree's pull (§5.17; `TreeCatchUps`, `RealtimeChannel.onJoined`), because events on any of the tree's lists during the switch, and a new stop's plans until it, reach the client only through a pull. A realtime row that creates a stop is followed at once by that stop's item pull (§5.6). A tree has at most 50 lists; hosted Realtime takes up to 100 `in` values (ROLLOUT smoke check).
+
+**Plan votes (M9c, §2.13)** bind on a trip's channel only. The probe is `GET /rest/v1/plan_votes?select=id&id=eq.00000000-0000-0000-0000-000000000000` (a primary-key miss), once per session and answered as the bills' probe is: 2xx available; 404 `PGRST205` or 400 `42P01` unavailable; anything else unknown, asked again on reconnect or when a stop opens. While it's available, a **trip's** channel binds the table once, after the bills, with one more binding: `{"event":"*","schema":"public","table":"plan_votes","filter":"list_id=in.(<root and every live stop, lowercase, sorted>)"}` (`list_id=eq.<id>` for one list). A trip's channel therefore carries 12 bindings (5 tree, 6 bills with M8's `bill_recurrences`, 1 votes; 11 on a server without M8, whose balances probe says no); a plain list's carries none. When the probe turns available, the channel joins again, as it does for the bills (iOS `treeBindings`, `votesBecameAvailable`; Android `SharedListSyncEngine`). Changes are applied by the echo rule (§5.22); a DELETE carries only `id` (§4.7).
 
 ### 4.3 Incoming `postgres_changes`
 
@@ -1280,6 +1573,10 @@ The first meta per key is used (`ServicesRealtimeClient.swift:404-413,436-444`).
 `supabase_realtime` includes `grocery_lists`, `list_items`, `list_shares` and `list_activity` (`20260611111837_cooperative_lists_hardening.sql:432-451`; `platform-bindings.json`). Delivery is filtered by RLS using the joined JWT. The tables are published without a column list, so later columns (the tree columns on `grocery_lists`, the plan columns on `list_items`) arrive with no publication change (`trips-rls.test.mjs` "realtime publishes the new columns"); since `20261107150000` the SELECT policies resolve a stop to its trip, so a trip's member receives its stops' rows and plans, and stops receiving them when removed. Filters on `root_list_id=eq.<root>` and `list_id=in.(…)` (up to 100 values on hosted Realtime; a tree has at most 50 lists) are a ROLLOUT.md smoke check. `grocery_lists` and `list_items` keep the default replica identity, so a hard DELETE's event carries only the key and doesn't match a `root_list_id`/`list_id` filter; stops are soft-deleted (`deleted_at`, an UPDATE), and a tree pull removes anything gone. `list_rsvps` is **not** published; refetch it instead (§5.14).
 
 Since `20261107160000` the publication also has `bills`, `bill_lines`, `bill_participants`, `bill_claims` and `bill_settlements`, without a column list (the migration adds them only where `supabase_realtime` exists; `bills-schema.test.mjs`). Each has default replica identity. Clients never delete their rows directly (soft delete, `parts = 0`), so the changes they cause are INSERTs and UPDATEs carrying `list_id`. Two things do hard-delete them, through the foreign keys' cascades: an owner's `DELETE` of a list (its policy allows it) and an account deletion. Realtime can't filter or authorise a DELETE, so those arrive as **key-only DELETE events** (the primary key, no `list_id`) that can reach any subscriber of the table, from any list: only UUIDs leak. Clients remove a deleted key they hold and **ignore keys they don't hold** (iOS does, `SharedBills.apply`). A server without the migration has no bill tables: the probe (§4.2) keeps their bindings out of the join.
+
+Since `20261107170000` the publication also has `bill_recurrences` (no column list, default replica identity; `balances-schema.test.mjs`), and the new columns of `bills` and `bill_settlements` (`recurrence_*`, `group_id`, `paid_*`, `fx_date`, `status`, `confirmed_*`, `declined_at`, the two notify marks) arrive with no publication change. A server without it has no such table: the second probe keeps its binding out.
+
+Since `20261107190000` the publication also has `plan_votes` (§2.13), without a column list and with default replica identity. Clients never delete a vote (taking one back is an UPDATE to `voted = false`), so the changes they cause are INSERTs and UPDATEs carrying `list_id`, filtered through RLS per subscriber. The server's clean-ups (a member leaving or removed, Stop Sharing, a list leaving its trip, hard deletes, account deletion) arrive as **key-only DELETE events** carrying only the random `id`, which can reach subscribers of other trips: remove a held row with that `id` and ignore unknown ids.
 
 ---
 
@@ -1645,22 +1942,81 @@ PATCH /rest/v1/bills?id=eq.<B>     Prefer: return=representation   {"status":"cl
 - **Before a change** (`BillRules`, `ServicesBillStore.swift`; `SharedBills.canManage` / `canClaim` / `canCreate`, `:552-571`): owners and editors create; the bill's creator, its member payer and the list's owner manage it (the role is the local copy's `shareRole`, a stop's being its trip's); anyone on the list joins and claims for themselves; a closed bill refuses everything but reopen and delete (`BillStoreError.closed`); claims past a line's capacity (`claimed`), a quantity below its claims (`unclaimFirst`) and removing the payer (`choosePayerFirst`) are refused locally. Known bills may change offline before the session's probe answers; only a server known to lack bills refuses (`unavailable`).
 - **Sign-out and account switch** (`resetForAccountTransition`, `:1561-1573`, called from `SharedListSyncEngine.resetForAccountTransition`) delete the cache directory and the outbox, and `SupabaseManager.forgetOpenRequests` forgets `clearlist.openListID` and `clearlist.openBillID` (`ServicesSupabaseManager.swift:750-755`); account deletion (`removeDeletedAccountData`, from the engine's) does the same for that account. A list the user is removed from or leaves drops its bills, cache file and outbox ops (`forget(listIDs:)`, `:1575-1591`, from the engine's revocation and leave). Personal bills are untouched (§1.8 of the design).
 
-**Android client** (`core/data` `SharedBills.kt`, a port of `SharedBills` under the same names; SYNC_SPEC §12.8): the rows are `core/network` `BillRows.kt` (`@Serializable`, snake_case, encoded without nulls so optional columns stay out until set); the calls are `SupabaseRest.billRequest` (status and body whatever the status, a 401 refreshing the session once), `insertBillRow`, `insertBillRows` (one POST per `SupabaseRows.columnGroups` group, returning every group's reply so their rows are collected), `patchBillRow`, `upsertBillClaim`, `probeBills` (`BILLS_PROBE_PATH`), `fetchBillParticipants` and `fetchBillRows` (500-row keyset pages); a close, reopen or tombstone PATCH is never coalesced with another (it carries `status` or `deleted_at` alone, so a delete of a closed bill sends only `deleted_at`); the outbox is `filesDir/bill-outbox.json` (`BillOutbox`) and the cache `cacheDir/bills/<list>.json` (`BillCache`), neither in Android's backup rules. Personal bills are Room tables (`bills`, `bill_lines`, `bill_participants`, `bill_claims`, `bill_settlements`, Room version 6) and never reach the server.
+**Android client** (`core/data` `SharedBills.kt`, a port of `SharedBills` under the same names; SYNC_SPEC §12.8): the rows are `core/network` `BillRows.kt` (`@Serializable`, snake_case, encoded without nulls so optional columns stay out until set); the calls are `SupabaseRest.billRequest` (status and body whatever the status, a 401 refreshing the session once), `insertBillRow`, `insertBillRows` (one POST per `SupabaseRows.columnGroups` group, returning every group's reply so their rows are collected), `patchBillRow`, `upsertBillClaim`, `probeBills` (`BILLS_PROBE_PATH`), `fetchBillParticipants` and `fetchBillRows` (500-row keyset pages); a close, reopen or tombstone PATCH is never coalesced with another (it carries `status` or `deleted_at` alone, so a delete of a closed bill sends only `deleted_at`); the outbox is `filesDir/bill-outbox.json` (`BillOutbox`) and the cache `cacheDir/bills/<list>.json` (`BillCache`), neither in Android's backup rules. Personal bills are Room tables (`bills`, `bill_lines`, `bill_participants`, `bill_claims`, `bill_settlements`, Room version 7: M8 adds `groupId`, `paidAmountMinor`, `paidCurrency` and `fxDate` to the settlements, which are always confirmed) and never reach the server. **M8** (design `docs/plans/designs/M8-balances.md` §8; iOS `ServicesSharedBills.swift`): a second probe (`SupabaseRest.probeBalances`, `bill_recurrences`, same primary-key miss) sets `SharedBills.balancesAvailable`; while it isn't true there are no template bindings or pulls, groups, converted plans, payment links or quick expenses on shared lists, and once it's false no shared Mark as Paid. The outbox gains the op kind `answer` (`{settlementID, confirm}` → `rpc/clearlist_confirm_settlement` / `clearlist_decline_settlement` `{"p_settlement"}`, no `Prefer`, the reply's `{status, rows}` applied by the echo rule), the settlement `notify` (`{listId, kind: "settlement", settlementId}`), and `"byGroup": true` on a patch of every row of a payment (`PATCH ?group_id=eq.<G>`, a barrier). A payment's rows go in ONE POST (`insertBillRowsTogether`), each with all four party columns (`null` where unset) and the paid fields together; a client never sends `status`, `confirmed_*`, `declined_at` or a bill source of `recurring`. The settlements pull is `or=(deleted_at.is.null,declined_at.gte.<now − 30 days>)`; the dismissed ones are `filesDir/bill-dismissed.json` (`{"v":1,"scope","ids"}`, per account, deleted on sign-out) and the ECB's rates `cacheDir/fx-rates.json` (public, kept on sign-out).
+
+### 5.21 Balances, settlements and recurring bills (M8)
+
+Design §6, §8.4; columns and rules in §1.8, §2.11, §2.12. Balances are never on the server: each app derives them from the bills and settlements it already holds (§5.20's pull), so there's no balance request.
+
+```
+POST  /rest/v1/bill_settlements    Prefer: resolution=ignore-duplicates,return=representation
+      {id, list_id, amount_minor, currency, from_user_id | from_guest, to_user_id | to_guest, settled_at}                       Mark as Paid / Mark as Sent, one row
+      [{…, group_id, from_user_id, from_guest, to_user_id, to_guest}, …]                                                     a payment past 10^9: ALL its rows in ONE POST (rows of 10^9 and the rest, ≤ 20)
+      [{…, group_id, paid_minor, paid_currency, fx_date, from_user_id, from_guest, to_user_id, to_guest}, …]                  a converted settle-up: ALL its rows (one per currency) in ONE POST, the same four on each
+POST  /rest/v1/rpc/clearlist_confirm_settlement   {"p_settlement":"<S>"}                                                      Confirm (§3.20)
+POST  /rest/v1/rpc/clearlist_decline_settlement   {"p_settlement":"<S>"}                                                      I haven't received it (§3.20)
+PATCH /rest/v1/bill_settlements?id=eq.<S>         Prefer: return=representation   {"deleted_at":"<whole-second Z>"} / {"deleted_at":null}   cancel (pending) or undo (confirmed) / restore
+PATCH /rest/v1/bill_settlements?group_id=eq.<G>   Prefer: return=representation   the same, for every row of a group in one request
+GET   /rest/v1/bill_settlements?list_id=eq.<L>&or=(deleted_at.is.null,declined_at.gte.<now − 30 days, whole-second Z>)&order=id.asc&limit=500[&id=gt.<last>]   the settlement pull when balancesAvailable (declined rows for 30 days; an M7 server: §5.20's)
+GET   /rest/v1/bill_recurrences?list_id=eq.<L>&deleted_at=is.null&order=id.asc&limit=500[&id=gt.<last>]                     the sixth paged pull, only when balancesAvailable
+POST  /rest/v1/bill_recurrences    Prefer: resolution=ignore-duplicates,return=representation
+      {id, list_id, name, currency, amount_minor, repeats, anchor_date ("yyyy-MM-dd"), shares, paused: false} + payer_user_id or payer_guest
+PATCH /rest/v1/bill_recurrences?id=eq.<R>   Prefer: return=representation   {changed fields only; payer_user_id and payer_guest together, the other null; {"deleted_at":…} to delete}
+POST  /rest/v1/rpc/clearlist_add_recurring_bill   {"p_recurrence":"<R>","p_index":<next_index>}                                 §3.18
+POST  /rest/v1/rpc/clearlist_payment_links        {"p_list":"<L>"}                                                              §1.8
+```
+- A **trip** settlement goes on the root's `list_id` with no `bill_id`; a settlement for one bill on that bill's list, in its currency. M8's screens never set `bill_id`.
+- **Both sides agree** (design §3.5): the server sets `status`; read it from the stored row (`return=representation`), which replaces the app's optimistic guess (design §2.6). **Balances count `confirmed` rows only**; `pending` ones are listed as waiting; a row without `status` (an M7 server) is confirmed; an unknown `status` is pending. A **group's rows go in one POST** (one request; the server refuses a row joining a group an earlier request wrote), so every row has the same keys: send all four party columns, `null` where unset (§10.15). After a pending insert (or group), queue the `settlement` notify (§3.12); after a confirm or decline that changed something, the same. Cancel, undo and restore a group with one PATCH filtered `group_id=eq.<G>`, never row by row: a PATCH leaving part of a group deleted is refused at commit (§2.11, "A group is taken back whole"). Restore (Undo of a removal) a confirmed payment only as its recipient or confirmer: the owner's restore matches nothing (`[]`). Shared Mark as Paid is withheld once the probe says `false` (an M7 server would count it at once); while the probe is unknown it's queued as usual.
+- A **quick expense** is an ordinary bill (§5.20) with `source: "expense"`, `mode: "one_paid"`, one line (`quantity` 1, `total_minor` the amount), a place per person and for the payer, one absolute claim per person with parts > 0, the payer PATCH, then `{"status":"closed"}` (a barrier). No `notify` op. On a shared list only when `balancesAvailable` (an M7 server's CHECK refuses `expense`).
+- **Never sent:** `created_by`, `created_at`, `updated_at`, `last_modified_by`, `next_index`, `next_due`, `last_bill_id`, `recurrence_id`, `recurrence_index`, a bill `source` of `recurring`, and a settlement's `status`, `confirmed_at`, `confirmed_by`, `declined_at`, `notified_at`, `answer_notified_at`.
+- **Refusals** (dropped, pulled and explained as §5.20):
+
+  | Refusal | Code | Message shown |
+  |---|---|---|
+  | `bill_settlements` insert "This payment was already recorded" | `23505` (409) | `Someone already recorded this payment.` |
+  | `bill_settlements` insert "This payment is waiting to be confirmed" | `23505` (409) | `This payment is already waiting to be confirmed.` |
+  | `bill_settlements` insert "This payment is waiting for you to confirm it" (`hint` = the pending row's id) | `23505` (409) | none: open the recipient's prompt for the `hint` row (design §9.10) |
+  | `bill_settlements` insert "A group is one payment between two people, recorded at once" | `23514` (400) | `This payment couldn't be recorded.` |
+  | `bill_settlements` PATCH (cancel, undo, restore) "A group is one payment between two people, recorded at once" (part of a group, at commit; or a restore of a group with a declined row) | `23514` (400) | `You can't change this payment.` |
+  | `bill_settlements` PATCH (restore) "A settlement is between two people on the list" (one of its people is no longer a party) | `23514` (400) | `You can't change this payment.` |
+  | `bill_settlements`, RLS or "Not a member of this list", or an empty PATCH | `42501` (403) / `[]` | `You can't change this payment.` |
+  | `bill_settlements` "A settlement is between two people on the list", "A bill is settled in its own currency", a CHECK | `23514` (400) | `This payment couldn't be recorded.` |
+  | `bill_recurrences` "A list can have at most 20 recurring bills" | `23514` | `A list can have at most 20 recurring bills.` |
+  | `bill_recurrences`, anything else (the guard's other `23514`s, `42501`, an empty PATCH) | | `You can't change this recurring bill.` |
+  | a bill or line write "The bill is too large to split" | `23514` | `This bill is too large to split.` |
+
+  The participants' `23505` remap (§5.20) stays only for `bill_participants`.
+
+### 5.22 Plan votes (M9c)
+
+Design `docs/plans/designs/M9c-votes-web-trip.md` §A4. The columns and the server's rules are §2.13 and §3.21; the device's rules are SYNC_SPEC §13. Calls go through the standard REST path (`billRequest` on both apps), with no Prefer header.
+
+```
+GET  /rest/v1/plan_votes?select=id&id=eq.00000000-0000-0000-0000-000000000000          probe (§4.2)
+GET  /rest/v1/plan_votes?list_id=eq.<L>&select=id,item_id,list_id,user_id,voted,updated_at&order=id.asc&limit=500[&id=gt.<last>]
+GET  /rest/v1/plan_votes?list_id=in.(<ids, lowercase, sorted, once each>)&select=<same>&order=id.asc&limit=500[&id=gt.<last>]
+POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","p_voted":true|false}
+```
+
+- **Pull:** pages of 500 in `id` order; the next page is `&id=gt.<last id>` until a short page. A page that brings no new id ends the pull. Rows with `voted = false` are held as well, so a late, older vote is ignored by the echo rule instead of coming back.
+- **Write:** the body is exactly those three keys, lowercase, with no user id and no timestamp; the server stamps the voter and `updated_at`. A 200 returns the stored row (`id`, `item_id`, `list_id`, `user_id`, `voted`, `updated_at`), applied by the echo rule (SYNC_SPEC §13). A refusal (§3.21: `42501`, `22023`, `P0002`, and `23514` twice) drops the op and pulls its list, with no message. Network errors, 408, 425, 429 and 5xx back off 1, 2, 4, 8, 16, 30 s, then 30 s, and retry. A 401 refreshes the session once on the write, on both apps. On Android the probe and the pulls refresh too; on iOS they don't yet (a 401 pull waits for the next trigger; M9c review F6, to confirm whether it is fixed).
+- **Retries are safe:** the call is absolute and idempotent (§3.21).
+- **Realtime** (§4.2, §4.7): INSERT and UPDATE events carry the full row; a DELETE carries only `id`.
 
 ### 5.16 Summary of Prefer headers
 
 | Call | Prefer |
 |---|---|
 | Upserts (lists, items, profile) | `resolution=merge-duplicates,return=minimal` |
-| Bill, participant, line and settlement inserts (§5.20) | `resolution=ignore-duplicates,return=representation` (the stored rows, with `updated_at`; none for ignored duplicates) |
+| Bill, participant, line and settlement inserts (§5.20), template inserts (§5.21) | `resolution=ignore-duplicates,return=representation` (the stored rows, with `updated_at`; none for ignored duplicates) |
 | Bill claims (§5.20) | `resolution=merge-duplicates,return=representation` with `?on_conflict=line_id,participant_id` |
-| Bill edits, payer, close/reopen, soft deletes (§5.20) | `return=representation` (an empty array is a refusal) |
+| Bill edits, payer, close/reopen, soft deletes (§5.20); settlement undo/restore, template edits, own payment handle (§5.21, §1.8) | `return=representation` (an empty array is a refusal) |
 | PATCH where the caller needs to know a row matched | `return=representation` with `&select=id` |
 | Inserts (activity, membership, recipe_imports), owner list soft-delete, stop delete (§5.18), invite revoke | `return=minimal` |
 | Tree uploads (§5.19) | `resolution=merge-duplicates,return=representation` with `?select=*` |
 | List metadata PATCH with structure columns (§5.4) | `return=representation` with `&select=id,layout,parent_list_id,root_list_id,sort_order_in_parent` |
 | Invite insert | `return=representation` |
-| Role PATCH, DELETEs, RPCs | none |
+| Role PATCH, DELETEs, RPCs (including `clearlist_set_plan_vote`, §5.22) | none |
 
 ---
 
@@ -1762,10 +2118,16 @@ CHECK constraint values (`20261017120000:68-70`): `added`, `checked`, `unchecked
 | Field | Values |
 |---|---|
 | `list_rsvps.status` | `going`, `maybe`, `not_going` |
-| list-notify `kind` | `collected`, `given`, `noted`, `shopping`, `bill` (M7: `clearlist_list_notifications_kind_check` since `20261107160000`) |
+| list-notify `kind` | `collected`, `given`, `noted`, `shopping`, `bill` (M7: `clearlist_list_notifications_kind_check` since `20261107160000`), `settlement` (M8; a request kind only: its throttle is kept on the settlement rows, so the CHECK is unchanged) |
+| `bill_settlements.status` (M8) | `pending`, `confirmed` (`bill_settlements_status_values`); apps read a missing value as `confirmed` and an unknown one as `pending` |
+| `clearlist_confirm_settlement` / `clearlist_decline_settlement` `status` (M8) | `confirmed`, `declined`, `already`, `gone`, `forbidden` (§3.20) |
+| `clearlist_prepare_settlement_notification` `settlement.event` (M8) | `pending`, `confirmed`, `declined` |
 | push `environment` | `production`, `sandbox` |
 | push `platform` | `apns`, `fcm` |
 | scan refusal `reason` | `scan_limit`, `attempts`, `account_unavailable` (internal); 402 body `code: "scan_limit"` |
+| `list_items.travel_mode_to_next` (M6, M9b) | `walk`, `drive`, `transit`, `none` (M9b: no gap after a transport departure). Any other 1–16 lowercase letters are kept and read as the trip's default |
+| parse-receipt booking `kind` (M9b) | `flight`, `train`, `bus`, `ferry`, `hotel`, `car`, `event`, `restaurant`, `other`. Matched case-insensitively; anything else is read as `other` (§3.10) |
+| parse-receipt booking `errorCode` (M9b) | `NETWORK`, `HTTP_<status>`, `JSON_PARSE_ERROR`, `UNEXPECTED_STOP`, `REFUSAL`, `MAX_TOKENS`, `PDF_TOO_LONG`, `NO_BOOKINGS`, `INTERNAL` (§3.10) |
 
 ### 7.11 Bills (M7)
 
@@ -1773,12 +2135,14 @@ Server CHECKs in `20261107160000_bills.sql` (§2.11). A value outside a set is r
 
 | Field | Values | Unknown value read by an app (design §1.5) |
 |---|---|---|
-| `bills.source` | `scan`, `manual` | `manual` |
+| `bills.source` | `scan`, `manual`; M8 (`20261107170000`): `expense` (a quick expense), `recurring` (made by `clearlist_add_recurring_bill` only) | `manual` |
 | `bills.mode` | `one_paid`, `pay_at_table` | `one_paid` |
 | `bills.service_split`, `tip_split`, `tax_split`, `discount_split` | `pro_rata`, `equal` | `pro_rata` |
 | `bills.status` | `open`, `closed` | `closed` (read-only, so an older build never edits a future status) |
 | `bill_participants.kind` (server-stamped) | `member`, `guest`, `former` | — (apps never send it; the device-only `me` is never on the server) |
 | `bill_claims.parts` | integer parts, 720,720 per unit (`lcm(1…16)`) | — |
+| `bill_recurrences.repeats` (M8) | `weekly`, `biweekly`, `monthly` (`RecurringInterval`'s raw values; no case added) | — |
+| `clearlist_add_recurring_bill` `status` (M8) | `created`, `exists`, `stale`, `paused`, `not_due`, `gone`, `forbidden` | skip |
 
 ### 7.8 Accent presets
 
@@ -1875,7 +2239,17 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 26. **Never send a bill's server-owned columns** (`created_by`, `closed_*`, `notified_at`, `kind`, children's `list_id`, claims' `bill_id`, the timestamps, `last_modified_by`); the guards replace them (§2.11).
 27. **The bill outbox never merges into an op it has already sent** (an ignore-duplicates insert that may have landed would drop the merged change), and never moves a claim ahead of a change to its line (§5.20 iOS client).
 28. **Bill rows are keyed by their own `list_id`**, not the channel's: a trip's root channel carries its stops' bills (`list_id=in.(…)`), and a pull of a channel's lists replaces each list's rows separately (§4.2).
-29. **A claim always wins over a mark.** Any `parts > 0` clears `had_none` on the server and in every snapshot; a mark is `parts = 0, had_none = true` (§2.11).
-30. **A mark op carries `had_none`; a claim or unclaim op doesn't** (`{line_id, participant_id, parts}` as in M7), and the claims pull has no `parts` filter (§5.20).
-31. **`receipt_id` only on a grocery split's insert**, never in a PATCH or a full row; a second split of one receipt on a list is `409 23505` → "This receipt is already split." (§2.11, §5.20).
-32. (Removed 13 November: the M9.11 price check was dropped by the owner.)
+29. **Balances are derived, never stored**: from the synced bills and settlements of the scope's lists; there is no server balance and no balance request (§5.21).
+30. **Settlements are insert-and-tombstone only**, and **both sides agree**: after insert an end user changes only `deleted_at` — a pending one only its recorder (cancel), a confirmed one its recipient or its confirmer (undo, restore) or the list's owner (undo only), a declined one nobody (§2.11). Confirm and decline go through §3.20's RPCs, never a PATCH. **Balances count confirmed rows only.** Another record of a pending payment is `23505` (confirm that one instead when you're its recipient: the `hint`); a confirmed one again within five minutes is `23505`: drop, pull, explain.
+31. **Recurring bills come only from `clearlist_add_recurring_bill`**: a client never writes `source: "recurring"` or the recurrence columns, and asks with `p_index = next_index`, one call at a time per template (§3.18).
+32. **Other people's payment handles never go to disk**: memory only, per root list, ≤ 10 minutes (§1.8).
+33. **M8's server features wait for the second probe** (`bill_recurrences`, §4.2): no template binding or pull, no recurring bills, converted or chunked settle-ups, payment links or shared quick expenses until it answers 200; and no shared Mark as Paid once it answers 404 (a server without `status`).
+34. **A settlement group is one request**: all its rows in one POST (uniform keys, the four party columns `null` where unset, at most 20), its cancel, undo or restore one PATCH by `group_id` (a PATCH leaving part of it deleted is refused at commit); one answer covers all of it, and only while all of it waits (§2.11, §3.20).
+35. **Never send a settlement's status columns** (`status`, `confirmed_*`, `declined_at`, `notified_at`, `answer_notified_at`); read them from the stored row. A missing `status` is confirmed, an unknown one pending.
+36. **A claim always wins over a mark.** Any `parts > 0` clears `had_none` on the server and in every snapshot; a mark is `parts = 0, had_none = true` (§2.11).
+37. **A mark op carries `had_none`; a claim or unclaim op doesn't** (`{line_id, participant_id, parts}` as in M7), and the claims pull has no `parts` filter (§5.20).
+38. **`receipt_id` only on a grocery split's insert**, never in a PATCH or a full row; a second split of one receipt on a list is `409 23505` → "This receipt is already split." (§2.11, §5.20).
+39. (Removed 13 November: the M9.11 price check was dropped by the owner.)
+40. **Votes are absolute per (plan, me) and never deleted by clients**: `clearlist_set_plan_vote` with `p_voted` true or false; taking a vote back is `false` (§3.21). Only the server deletes vote rows (§2.13).
+41. **A vote waits for its plan.** An op for a plan that isn't on the server yet is held and sent once the plan is uploaded (SYNC_SPEC §13). If the plan never reaches the server, its op stays until its list is forgotten or the account changes; the plan is gone, so nothing shows it.
+42. **The vote binding is for trips only, and only after the probe says available** (§4.2). A plain list binds no votes table.

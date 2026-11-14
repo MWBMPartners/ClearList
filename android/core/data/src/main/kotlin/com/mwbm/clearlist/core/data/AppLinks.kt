@@ -156,6 +156,8 @@ public class AppLinkRouter(
                 route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
                 // A Now and next tap also names the trip day, which the trip's screen opens once (ContentView.swift, M9a §2.8).
                 route.tripDay?.let { settings.set(AppSetting.OPEN_TRIP_DAY, it) }
+                // A payment alert's payment, stored before the list too (holiday plan M8 §9.10; ClearlistApp.swift AlertRoute.store).
+                route.settlementId?.let { settings.set(AppSetting.OPEN_SETTLEMENT_ID, it) }
                 settings.set(AppSetting.OPEN_LIST_ID, route.listId)
             }
             is DeepLink.AddItems -> imports.addItems(route)

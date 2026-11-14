@@ -83,6 +83,46 @@ class WeatherScreenTest {
 
     private fun chipLabels(): List<String> = dayChips.fetchSemanticsNodes().map(::label)
 
+    /** The strip says when a forecast that is no longer fresh was fetched (M9b T7a): "Updated 14:05" beside the attribution, and in its label. */
+    @Test
+    fun testStripSaysWhenAStaleForecastWasFetched() {
+        val list = SeededWeather.trip()
+        val fresh = SeededWeather.ui(store, list)
+        val fetched = Gallery.NOW.minusSeconds(3 * 3_600) // 06:41 in London on the gallery's morning (BST ended on 25 October).
+        state =
+            Gallery.state(list, Gallery.lomlItems).copy(
+                weather =
+                    WeatherUi(
+                        fresh.request,
+                        fresh.placeName,
+                        fresh.forecast,
+                        fresh.today,
+                        fresh.lightMark,
+                        fresh.darkMark,
+                        fresh.fahrenheit,
+                        updated = fetched,
+                    ),
+            )
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(
+                    LocalNow provides { Gallery.NOW },
+                    LocalZone provides { Gallery.ZONE },
+                    LocalSheetWindow provides inPlaceSheetWindow(),
+                ) { ListDetailScreen(state, actions) }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodes(tagStartsWith("weather-strip")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("Weather for London, updated 06:41", label(compose.onNodeWithTag("weather-strip").fetchSemanticsNode()))
+        compose.onNodeWithTag("weather-updated").assertIsDisplayed()
+        compose.onNodeWithText("Updated 06:41").assertIsDisplayed()
+        // Not stale: no label.
+        state = state.copy(weather = fresh)
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodes(tagStartsWith("weather-updated")).fetchSemanticsNodes().size)
+        assertEquals("Weather for London", label(compose.onNodeWithTag("weather-strip").fetchSemanticsNode()))
+    }
+
     /** 8 forecast days, then 8 typical ones with a badge; Apple's mark and legal link sit under the strip. */
     @Test
     fun testWeatherStripShowsSeededDaysTypicalBadgeAndAttribution() {

@@ -2,8 +2,8 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TravelMatrix
+import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
@@ -25,8 +26,8 @@ import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
-import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -35,6 +36,8 @@ import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
+import com.mwbm.clearlist.feature.analytics.ExportFiles
 import com.mwbm.clearlist.feature.listdetail.BillPick
 import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.ListBillsSource
@@ -62,6 +65,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -97,8 +101,16 @@ public class TripViewModel
         private val travel: TravelEtaStore,
         private val settings: AppSettings,
         auth: AuthClient,
+        /** Instants only: the app's clock is UTC, so its zone is never the phone's. */
         private val clock: Clock,
+        /** The phone's zone, for "today", "your time" and the zone note (M9b §3.3). */
+        private val deviceZone: DeviceZone,
+        /** When the phone's zone changes, the state reads it again. */
+        private val zoneChanges: DeviceZoneChanges,
+        /** Where the calendar file is written (M9b §2.5). */
+        private val exportFiles: ExportFiles,
         private val billsSource: ListBillsSource,
+        private val votesSource: TripVotesSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -110,7 +122,7 @@ public class TripViewModel
 
         /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view (ListDetailViewModel's `work`). */
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private val zone: ZoneId get() = clock.zone
+        private val zone: ZoneId get() = deviceZone.current()
         private val undo = MutableStateFlow<TripUndo?>(null)
         private val prompt = MutableStateFlow<FirstStopPrompt?>(null)
         private val alert = MutableStateFlow<TripAlert?>(null)
@@ -128,6 +140,36 @@ public class TripViewModel
         private val tree = store.observeTree(rootId, scope)
         private val plans = store.observeTreeItems(rootId, scope)
 
+        /**
+         * Each shared list's votes (M9c §A4/§A6): whether its Idea cards show them (the store's `showsVotes`) and its tallies. Read again
+         * when a list's sharing or role changes (the store re-reads availability and the cache on its own).
+         */
+        private val votes: Flow<TripVotes> =
+            tree
+                .distinctUntilChanged { old, new -> voteShape(old) == voteShape(new) }
+                .flatMapLatest { lists ->
+                    val shared = lists.filter { it.isSharedRemotely }.map { it.id }.distinct()
+                    if (shared.isEmpty()) {
+                        flowOf(TripVotes())
+                    } else {
+                        combine(
+                            shared.map { id ->
+                                combine(
+                                    votesSource.showsVotes(id),
+                                    votesSource.tallies(id),
+                                ) { shows, tallies -> Triple(id, shows, tallies) }
+                            },
+                        ) { rows ->
+                            TripVotes(
+                                shown = rows.filter { it.second }.mapTo(HashSet()) { it.first },
+                                tallies = rows.associate { it.first to it.third },
+                            )
+                        }
+                    }
+                }
+
+        private fun voteShape(lists: List<ClearList>): List<Any?> = lists.map { listOf(it.id, it.isSharedRemotely, it.shareRole) }
+
         public val state: StateFlow<TripState> =
             combine(
                 combine(tree, plans, ::Pair),
@@ -139,8 +181,13 @@ public class TripViewModel
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
                 combine(undo, prompt, alert, readOnlyFlow, optimiseOverlay, ::Overlay),
-                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, ::Pair),
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision) ->
+                combine(
+                    settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
+                    travel.revision,
+                    zoneChanges.changes().onStart { emit(Unit) },
+                    votes,
+                ) { travelMode, travelRevision, _, votes -> Triple(travelMode, travelRevision, votes) },
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -157,6 +204,7 @@ public class TripViewModel
                                     attribution?.let { weather.mark(it, dark = false) },
                                     attribution?.let { weather.mark(it, dark = true) },
                                     unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                                    updated = weather.updatedAt(request),
                                 )
                         }.toMap()
                 TripState(
@@ -180,6 +228,7 @@ public class TripViewModel
                     firstStopPrompt = overlay.prompt,
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
+                    votes = votes,
                     isGone = lists.none { it.id == rootId },
                     now = clock.instant(),
                     deviceZone = zone,
@@ -435,50 +484,13 @@ public class TripViewModel
         ) {
             val current = state.value
             val node = current.list(nodeId) ?: return
-            val lists = current.lists
-            val oldDays = current.days(node)
-            val oldZone = current.zone(node)
-            val oldStart = node.eventDate
-            val oldEnd = node.eventEndDate
-            val bounded = with(ServerBounds) { place(form.place) }
             val name = form.name.trim().takeIf { it.isNotEmpty() && it != node.name } ?: node.name
-            val withPlace = node.copy(name = name, eventPlace = bounded?.name, place = bounded)
-            val newZone = TripTree.zone(withPlace, lists.map { if (it.id == nodeId) withPlace else it }, zone)
-            val first = form.firstDay
-            val start = if (first != null) TripTime.noon(first, newZone) else null
-            val last = form.lastDay
-            val end = if (first != null && last != null && last > first) TripTime.noon(last, newZone) else null
-            val updated = withPlace.copy(eventDate = start, eventEndDate = end)
             viewModelScope.launch {
-                repository.editList(node) {
-                    it.copy(
-                        name = updated.name,
-                        eventPlace = updated.eventPlace,
-                        place = updated.place,
-                        eventDate = start,
-                        eventEndDate = end,
-                    )
-                }
-                var items = current.items
-                var latest = lists.map { if (it.id == nodeId) updated else it }
-                if (oldZone.id != newZone.id) {
-                    val moved = TripPlanEdits.rezone(updated, latest, items, oldZone, newZone)
-                    for (list in moved.lists) {
-                        repository.editList(list) { it.copy(eventDate = list.eventDate, eventEndDate = list.eventEndDate) }
-                    }
-                    latest = latest.map { l -> moved.lists.firstOrNull { it.id == l.id } ?: l }
-                    for ((listId, rezoned) in moved.items) {
-                        val list = latest.firstOrNull { it.id == listId } ?: continue
-                        write(list, items[listId].orEmpty(), rezoned)
-                    }
-                    items = items + moved.items
-                }
-                val newDays = TripTree.days(updated, latest, zone)
-                val shrunk = TripPlanEdits.shrink(updated, items[nodeId].orEmpty(), oldDays, newDays, oldStart, oldEnd)
-                if (shrunk != null) {
-                    write(updated, items[nodeId].orEmpty(), shrunk.items)
-                    show(shrunk.undo)
-                }
+                // One zone for the old and the new range: the state's (a zone change the state hasn't read yet can't rezone a
+                // trip with no place).
+                TripDetails
+                    .save(repository, node, name, form.place, form.firstDay, form.lastDay, current.lists, current.items, current.deviceZone)
+                    ?.let(::show)
             }
         }
 
@@ -649,7 +661,17 @@ public class TripViewModel
                                 combine(
                                     billsSource.bills(list.id, list.isSharedRemotely),
                                     billsSource.canCreate(list.id, list.isSharedRemotely),
-                                ) { held, canCreate -> Triple(list.id, held, canCreate) }
+                                    billsSource.offersExpense(list.id, list.isSharedRemotely),
+                                    billsSource.settlementCount(list.id, list.isSharedRemotely),
+                                ) { held, canCreate, expenseGate, settlements ->
+                                    ListBillsRow(
+                                        list.id,
+                                        held,
+                                        canCreate,
+                                        expenseGate,
+                                        settlements,
+                                    )
+                                }
                             }
                         combine(combine(perList) { it.toList() }, billsSource.dismissed) { rows, dismissed ->
                             billsState(lists, readOnly, rows, dismissed)
@@ -662,14 +684,25 @@ public class TripViewModel
             value.first.map { listOf(it.id, it.parentListId, it.sortOrderInParent, it.isSharedRemotely, it.shareRole, it.isTemplate) } +
                 value.second
 
+        /** One list's bills and what More's entries read of it. */
+        private data class ListBillsRow(
+            val id: UUID,
+            val held: List<BillSnapshot>,
+            val canCreate: Boolean,
+            val expenseGate: Boolean,
+            val settlements: Int,
+        )
+
         private fun billsState(
             lists: List<ClearList>,
             readOnly: Boolean,
-            rows: List<Triple<UUID, List<BillSnapshot>, Boolean>>,
+            rows: List<ListBillsRow>,
             dismissed: Set<UUID>,
         ): TripBillsState {
-            val byList = rows.associate { it.first to it.second }
-            val creatable = rows.filter { it.third }.mapTo(HashSet()) { it.first }
+            val byList = rows.associate { it.id to it.held }
+            val creatable = rows.filter { it.canCreate }.mapTo(HashSet()) { it.id }
+            val expenseGate = rows.filter { it.expenseGate }.mapTo(HashSet()) { it.id }
+            val settled = rows.filter { it.settlements > 0 }.mapTo(HashSet()) { it.id }
             val held = { id: UUID -> byList[id].orEmpty() }
             val root = lists.firstOrNull { it.id == rootId }
             val access =
@@ -688,6 +721,12 @@ public class TripViewModel
                         ListBills(
                             count = TripBills.count(scope, held),
                             offersScan = TripBills.showsScan(node, access, readOnly, sharedCanCreate = node.id in creatable),
+                            // Add Expense where Scan Bill is, once the server has balances on a shared trip (iOS `expense`, :425-428).
+                            offersExpense =
+                                TripBills.showsScan(node, access, readOnly, sharedCanCreate = node.id in creatable) &&
+                                    node.id in expenseGate,
+                            // The trip has payments, so Balances is worth opening even with no bill left (iOS `hasSettlements`).
+                            hasSettlements = settled.isNotEmpty(),
                             pick =
                                 if (node.isSharedRemotely && !readOnly) {
                                     TripBills.billToPick(scope, held, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }
@@ -712,6 +751,37 @@ public class TripViewModel
                 val node = lists.firstOrNull { it.id == nodeId }?.takeIf { it.isSharedRemotely } ?: return@launch
                 billsSource.open(TripBills.scope(node, lists).map { it.id })
             }
+        }
+
+        /**
+         * A stop's screen appeared: its cached votes show at once, then they're pulled (once, if the trip's channel hasn't) and what
+         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:185, :552-554). Only a
+         * shared list has votes, so a personal one isn't asked (iOS checks its trip's root, which a stop's sharing follows).
+         */
+        public fun votesShown(nodeId: UUID) {
+            if (readOnly) return
+            viewModelScope.launch {
+                tree
+                    .first()
+                    .firstOrNull { it.id == nodeId }
+                    ?.takeIf { it.isSharedRemotely }
+                    ?.let { votesSource.open(listOf(it.id)) }
+            }
+        }
+
+        /**
+         * A vote button's tap (iOS `StopAgendaView.vote(for:)`, :290-294): [voted] is the opposite of what the button showed. Only where the
+         * card shows votes ([TripState.showsVotes]); the store sends it once the plan is on the server.
+         */
+        public fun setVote(
+            stopId: UUID,
+            itemId: UUID,
+            voted: Boolean,
+        ) {
+            val current = state.value
+            val stop = current.list(stopId) ?: return
+            if (!current.showsVotes(stop)) return
+            viewModelScope.launch { votesSource.setVote(voted, itemId, stopId) }
         }
 
         /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */
@@ -858,6 +928,20 @@ public class TripViewModel
             val current = state.value.items(stopId).firstOrNull { it.id == itemId } ?: return
             if (current.travelModeToNext == mode.raw) return
             viewModelScope.launch { repository.editItem(stop, itemId) { it.copy(travelModeToNext = mode.raw) } }
+        }
+
+        // Calendar export (M9b §2)
+
+        /**
+         * Export to Calendar / Export Day to Calendar: the trip as it is now (the stored plans, read as the screens read them),
+         * written as `<name>.ics`. [TripCalendarShare.Outcome.Nothing] writes no file; a write that fails is
+         * [TripCalendarShare.Outcome.Failed].
+         */
+        internal suspend fun exportCalendar(scope: TripCalendar.Scope): TripCalendarShare.Outcome {
+            val current = state.value
+            val root = current.root ?: return TripCalendarShare.Outcome.Nothing
+            val snapshot = TripCalendarShare.snapshot(root, current.lists, current.items, zone, clock.instant())
+            return TripCalendarShare.export(snapshot, scope, exportFiles)
         }
 
         // Weather and places

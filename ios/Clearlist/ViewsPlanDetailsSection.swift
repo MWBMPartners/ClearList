@@ -71,6 +71,7 @@ private struct PlanDetailsFields: View {
     let lists: [ClearList]
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deviceZone) private var deviceZone
     @State private var costText = ""
     @State private var currency = CurrencyFormat.currencyCode
     @State private var showPlaceSearch = false
@@ -79,6 +80,11 @@ private struct PlanDetailsFields: View {
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
     private var days: [String] { TripTree.days(of: stop, in: lists) }
     private var accent: Color { Theme.current.listBaseColor(stop.accentColorHex) }
+
+    /// "Times are Tokyo time (GMT+9). Starts at 02:00 your time.", only where the stop's zone differs from the phone's.
+    private var zoneFooter: String? {
+        TripZoneText.planFooter(stopZone: zone, deviceZone: deviceZone, start: item.startAt, days: days, now: Date())
+    }
 
     private var anchorDay: String {
         item.dayDate ?? item.startAt.map { TripTime.localDate($0, zone: zone) } ?? days.first ?? TripTime.localDate(Date(), zone: zone)
@@ -116,6 +122,15 @@ private struct PlanDetailsFields: View {
             }
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if let footer = zoneFooter {
+                Text(verbatim: footer)
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("plan-zone-footer")
+            }
         }
         .onAppear(perform: load)
         .navigationDestination(isPresented: $showPlaceSearch) {

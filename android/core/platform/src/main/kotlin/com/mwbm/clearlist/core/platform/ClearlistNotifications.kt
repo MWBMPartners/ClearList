@@ -268,7 +268,7 @@ public object ClearlistNotifications {
         createChannels(context)
         if (!canPost(context)) return
         // A bill's alert opens its bill on the list (holiday plan M7 §4.3).
-        val tap = push.listId?.let { openList(context, it, push.billId) } ?: openApp(context)
+        val tap = push.listId?.let { openList(context, it, push.billId, push.settlementId) } ?: openApp(context)
         val notification =
             NotificationCompat
                 .Builder(context, SHARED_LISTS)
@@ -296,7 +296,8 @@ public object ClearlistNotifications {
         context: Context,
         listId: UUID,
         billId: UUID? = null,
-    ): Intent = openLinkIntent(context, SharedListPush.link(listId, billId))
+        settlementId: UUID? = null,
+    ): Intent = openLinkIntent(context, SharedListPush.link(listId, billId, settlementId))
 
     /**
      * The tap on a Now and next notification (M9a §2.8): the trip's list with the day it names,
@@ -343,11 +344,12 @@ public object ClearlistNotifications {
         context: Context,
         listId: UUID,
         billId: UUID? = null,
+        settlementId: UUID? = null,
     ): PendingIntent =
         PendingIntent.getActivity(
             context,
             0,
-            openListIntent(context, listId, billId),
+            openListIntent(context, listId, billId, settlementId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 }

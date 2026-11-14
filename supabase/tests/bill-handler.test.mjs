@@ -3,7 +3,8 @@ import test from "node:test";
 import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
 import { BILL_SCHEMA } from "../functions/parse-receipt/bill.ts";
 import { reply } from "./receipt-replies.mjs";
-import { GROCERY_IMAGE_REQUEST, GROCERY_OCR_REQUEST, GROCERY_REPLY } from "./receipt-snapshots.mjs";
+import { GROCERY_IMAGE_REQUEST, GROCERY_OCR_REQUEST, GROCERY_REPLY, BILL_IMAGE_REQUEST, BILL_OCR_REQUEST, BILL_REPLY,
+  BILL_FAILURES } from "./receipt-snapshots.mjs";
 import { billReply, dishoom, bill, line } from "./bill-fixtures.mjs";
 
 // parse-receipt through the real handler with a recording store and a stubbed Anthropic: no network.
@@ -40,9 +41,42 @@ test("grocery requests and replies are byte-for-byte unchanged without a mode", 
   assert.equal(h.outcomes.every(o => o.success), true);
 });
 
+test("bill requests, replies and failures are byte-for-byte unchanged", async () => {
+  const h = harness();
+  h.providerBody = billReply(dishoom);
+  const res = await h.handler(h.request({ mode: "bill", imageBase64: img, ocrText: "Peroni 16.50", currencyHint: "GBP" }));
+  assert.equal(await res.text(), BILL_REPLY);
+  await h.handler(h.request({ mode: "bill", ocrText: "Peroni 16.50" }));
+  assert.equal(h.requests[0].init.body, BILL_IMAGE_REQUEST);
+  assert.equal(h.requests[1].init.body, BILL_OCR_REQUEST);
+  const text = obj => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }], stop_reason: "end_turn" });
+  const providers = [
+    () => { throw new Error("mock timeout"); },
+    () => new Response("overloaded", { status: 529 }),
+    () => Response.json({ stop_reason: "end_turn", content: {} }),
+    () => Response.json(text("not json at all")),
+    () => Response.json(text(bill({ lines: Array.from({ length: 301 }, () => line("A", 1)) }))),
+    () => Response.json({ stop_reason: "refusal", content: [] }),
+    () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] }),
+    () => Response.json({ stop_reason: "pause_turn", content: [{ type: "text", text: "{}" }] }),
+    () => Response.json(text(bill({ lines: [line("", 3)] }))),
+    () => Response.json(text(bill())),
+    () => Response.json(text(bill({ lines: [line("Yacht", 20_000_000)] }))),
+    () => ({ ok: false, status: 500, body: { cancel: async () => { throw new Error("stream broke"); } } }),
+  ];
+  assert.equal(providers.length, BILL_FAILURES.length);
+  const failures = [];
+  for (const provider of providers) {
+    h.provider = provider;
+    const failed = await h.handler(h.request({ mode: "bill", ocrText: "Beer 4.50" }));
+    failures.push([h.outcomes.at(-1).errorCode, failed.status, await failed.text()]);
+  }
+  assert.deepEqual(failures, BILL_FAILURES);
+});
+
 test("unknown or null modes are refused before any reservation", async () => {
   const h = harness();
-  for (const mode of [null, "grocery", "Bill", "booking", "", 1, true, ["bill"]]) {
+  for (const mode of [null, "grocery", "Bill", "Booking", "bookings", "", 1, true, ["bill"]]) {
     const res = await h.handler(h.request({ mode, ocrText: "Milk" }));
     assert.equal(res.status, 422, JSON.stringify(mode));
     assert.deepEqual(await res.json(), { error: "Unsupported mode" });

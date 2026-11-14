@@ -235,6 +235,24 @@ public class PlaceSearch(
         }
     }
 
+    /**
+     * The first place for a free-text query, bounded, or null (M9b design §1.8: a booking's airport, hotel or station,
+     * `geocode` by `q`). Unlike [resolve] it touches no search state, so a screen's own search is left alone. One call, behind
+     * the same gate and limits as every request: signed out, a closed gate or a rate limit asks nothing. The query is cut
+     * to [MAXIMUM_QUERY_SCALARS] scalars at a grapheme boundary, as the server's limit reads it.
+     */
+    public suspend fun geocodeQuery(q: String): Place? {
+        val query = normalized(ServerBounds.text(q, MAXIMUM_QUERY_SCALARS)) ?: return null
+        if (!canAsk()) return null
+        return when (val outcome = ask { PlacesReply.places(fetch(PlacesReply.geocodeQueryBody(query, language()))) }) {
+            is PlacesOutcome.Places -> outcome.places.firstOrNull()?.let(ServerBounds::place)
+            else -> {
+                handle(outcome)
+                null
+            }
+        }
+    }
+
     private fun canAsk(): Boolean = isAvailable && rateLimitedUntil?.let { clock().isBefore(it) } != true
 
     private suspend fun ask(call: suspend () -> PlacesOutcome): PlacesOutcome =

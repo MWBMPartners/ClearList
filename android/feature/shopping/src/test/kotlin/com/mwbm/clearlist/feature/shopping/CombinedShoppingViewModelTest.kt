@@ -27,6 +27,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -654,5 +655,28 @@ class CombinedShoppingViewModelTest : ShoppingTestBase() {
             assertEquals(listOf(groceries.id), state.selectedLists.map { it.list.id })
             assertFalse(state.isCombining)
             assertNotNull(state.list)
+        }
+
+    /** The archive's day is the phone's (Auckland: 29 October), not the UTC clock's (the 28th). */
+    @Test
+    fun `the archived trip is dated in the phone's zone, not the clock's`() =
+        runTest {
+            phoneZone = ZoneId.of("Pacific/Auckland")
+            val weekly = groceries.copy(name = "Weekly", isPermanent = true)
+            val world = world { it.insertList(weekly, listOf(milk, eggs.copy(isChecked = false, checkedAt = null))) }
+            val vm = combinedShop(world, listOf(weekly))
+            vm.collect(vm.row("Milk").id)
+            runCurrent()
+            vm.done()
+            runCurrent()
+            vm.finish(Locale.UK)
+            runCurrent()
+            val archived =
+                world.db
+                    .clearListDao()
+                    .allLists()
+                    .filter { it.isArchived }
+                    .map { it.toDomain() }
+            assertEquals(listOf("Weekly · 29 Oct 2026"), archived.map { it.name })
         }
 }

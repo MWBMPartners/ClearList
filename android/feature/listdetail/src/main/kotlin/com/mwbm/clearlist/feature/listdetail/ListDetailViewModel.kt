@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.data.ActivityEntry
@@ -72,6 +73,7 @@ import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -100,6 +102,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -295,6 +298,8 @@ public class WeatherUi(
     public val lightMark: ByteArray?,
     public val darkMark: ByteArray?,
     public val fahrenheit: Boolean,
+    /** When the shown forecast was fetched, if it is no longer fresh: the strip's "Updated 14:05" (M9b §3.5). */
+    public val updated: Instant? = null,
 ) {
     /** The mark for this appearance. */
     public fun mark(dark: Boolean): ByteArray? = if (dark) darkMark else lightMark
@@ -307,7 +312,8 @@ public class WeatherUi(
             today == other.today &&
             lightMark.contentEquals(other.lightMark) &&
             darkMark.contentEquals(other.darkMark) &&
-            fahrenheit == other.fahrenheit
+            fahrenheit == other.fahrenheit &&
+            updated == other.updated
 
     override fun hashCode(): Int = request.hashCode() * 31 + (forecast?.hashCode() ?: 0)
 }
@@ -385,6 +391,8 @@ public class ListDetailViewModel
         private val places: PlaceSearch,
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
+        private val zoneChanges: DeviceZoneChanges,
         speech: SpeechRecognition,
         private val billsSource: ListBillsSource,
     ) : ViewModel() {
@@ -427,7 +435,9 @@ public class ListDetailViewModel
 
         /** The list's weather request (iOS `WeatherRequest.forList`), null without a place and an event. */
         private val weatherRequest: Flow<WeatherRequest?> =
-            list.map { stored -> stored?.list?.let { WeatherRequest.forList(it, clock.instant(), clock.zone) } }.distinctUntilChanged()
+            combine(list, zoneChanges.changes().onStart { emit(Unit) }) { stored, _ ->
+                stored?.list?.let { WeatherRequest.forList(it, clock.instant(), deviceZone.current()) }
+            }.distinctUntilChanged()
 
         private val weatherUi: Flow<WeatherUi?> =
             combine(
@@ -448,6 +458,7 @@ public class ListDetailViewModel
                     attribution?.let { weather.mark(it, dark = false) },
                     attribution?.let { weather.mark(it, dark = true) },
                     unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                    updated = weather.updatedAt(request),
                 )
             }.distinctUntilChanged()
 
@@ -759,7 +770,7 @@ public class ListDetailViewModel
         private val currentList: ClearList? get() = list.value?.list
 
         /** This month in the person's calendar (iOS `Calendar.current.component(.month, from: .now)`). */
-        private fun month(): Int = clock.instant().atZone(clock.zone).monthValue
+        private fun month(): Int = clock.instant().atZone(deviceZone.current()).monthValue
 
         // Showing (iOS onAppear / onDisappear)
 
@@ -1276,7 +1287,7 @@ public class ListDetailViewModel
         ) {
             if (list.listType != ListType.GROCERY) return
             val now = clock.instant()
-            val zone = clock.zone
+            val zone = deviceZone.current()
             val start = now.atZone(zone).minusDays(AddPanel.BOUGHT_TOGETHER_LOOKBACK_DAYS).toInstant()
             val pending = undo.pending.value?.id
             val names = store.items(list.key).filter { it.id != pending }.map { it.name }
@@ -1457,10 +1468,15 @@ public class ListDetailViewModel
                             billsSource.bills(id, shared),
                             billsSource.canCreate(id, shared),
                             billsSource.dismissed,
-                        ) { bills, canCreate, dismissed ->
+                            billsSource.offersExpense(id, shared),
+                            billsSource.settlementCount(id, shared),
+                        ) { bills, canCreate, dismissed, expenseGate, settlements ->
+                            val scan = canCreate && !current.isSharedViewer && !current.isTemplate
                             ListBills(
                                 count = bills.size,
-                                offersScan = canCreate && !current.isSharedViewer && !current.isTemplate,
+                                offersScan = scan,
+                                offersExpense = scan && expenseGate,
+                                hasSettlements = settlements > 0,
                                 pick =
                                     if (shared) {
                                         BillText.billToPick(bills, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }
@@ -1550,7 +1566,7 @@ public class ListDetailViewModel
                 settings.set(AppSetting.SHAKE_LAST_TRIGGER, seconds)
                 val records = purchases.all()
                 val emoji = rememberedEmoji.remembered().also { remembered.value = it }
-                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, clock.zone)
+                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, deviceZone.current())
             }
             return true
         }

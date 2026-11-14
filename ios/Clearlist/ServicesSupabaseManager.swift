@@ -165,6 +165,53 @@ struct SupabaseBillResponse: Decodable {
     }
 }
 
+/// parse-receipt's `mode: "booking"` reply (M9b §1.6). `booking` is nil from a server before booking mode, which
+/// answers with a grocery `receipt` instead (`bookingResponse` then throws `BookingImportError.unavailable`).
+struct SupabaseBookingResponse: Decodable {
+    struct Booking: Decodable {
+        var entries: [BookingEntry]
+        var truncated: Bool
+
+        private struct Lossy: Decodable {
+            let entry: BookingEntry?
+            init(from decoder: Decoder) throws { entry = try? BookingEntry(from: decoder) }
+        }
+
+        private enum Keys: String, CodingKey { case entries, truncated }
+
+        /// An entry that doesn't decode is skipped rather than failing the scan.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            entries = try c.decode([Lossy].self, forKey: .entries).compactMap(\.entry)
+            truncated = (try? c.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
+        }
+
+        init(entries: [BookingEntry], truncated: Bool = false) {
+            self.entries = entries
+            self.truncated = truncated
+        }
+    }
+
+    let booking:            Booking?
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let resetsAt:           String?
+
+    init(booking: Booking?, freeScansRemaining: Int? = nil, freeScansPerMonth: Int? = nil, resetsAt: String? = nil) {
+        self.booking = booking
+        self.freeScansRemaining = freeScansRemaining
+        self.freeScansPerMonth = freeScansPerMonth
+        self.resetsAt = resetsAt
+    }
+
+    var balance: ScanBalance? {
+        guard let freeScansRemaining else { return nil }
+        return ScanBalance(remaining: freeScansRemaining,
+                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
+                           resetsAt: SupabaseTimestamp.parse(resetsAt))
+    }
+}
+
 /// A scanned bill in integer minor units of `currency` (the server's `parseBillJson`). A line that doesn't
 /// decode is skipped rather than failing the scan; `BillScanService.draft(from:hint:)` bounds the rest.
 struct SupabaseBill: Decodable {
@@ -768,11 +815,12 @@ final class SupabaseManager: ObservableObject {
         WatchConnectivityService.shared.sendListsToWatch()
     }
 
-    /// The list and the bill a notification, widget or link asked to open: the old account's, so an account
-    /// transition forgets them (M7 review N8: the bill was left behind).
+    /// The list, the bill and the payment a notification, widget or link asked to open: the old account's, so an
+    /// account transition forgets them (M7 review N8: the bill was left behind; M8 §9.10 adds the payment).
     nonisolated static func forgetOpenRequests(in defaults: UserDefaults) {
         defaults.removeObject(forKey: "clearlist.openListID")
         defaults.removeObject(forKey: "clearlist.openBillID")
+        defaults.removeObject(forKey: AlertRoute.openSettlementKey)
     }
 
     /// For tests: what an account switch does to the requests already under way (a new generation of the
@@ -1059,6 +1107,57 @@ final class SupabaseManager: ObservableObject {
         return response
     }
 
+    /// Reads a booking (parse-receipt `mode: "booking"`, M9b §1.4): one of the same monthly AI scans, given back by
+    /// the server on any failure. `body` is `bookingScanBody`. Throws as `parseReceipt` does, and
+    /// `BookingImportError.unavailable` when the server has no booking mode yet.
+    func parseBooking(_ body: [String: Any]) async throws -> SupabaseBookingResponse {
+        let reply = try await edgeFunction("parse-receipt", body: body, timeout: 90)
+        return try Self.bookingResponse(status: reply.status, data: reply.data)
+    }
+
+    /// §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}`. An absent
+    /// value is left out, never `null`; nothing else (no `ocrText`, `currencyHint` or `mimeType`) is sent.
+    /// `locale` is language-REGION of `locale` when both exist; the trip dates go together or not at all.
+    nonisolated static func bookingScanBody(source: BookingScanSource, today: String, locale: Locale,
+                                            trip: (start: String, end: String)?) -> [String: Any] {
+        var body: [String: Any] = ["mode": "booking", "today": today]
+        switch source {
+        case .text(let text): body["text"] = text
+        case .imageBase64(let image): body["imageBase64"] = image
+        case .pdfBase64(let pdf): body["pdfBase64"] = pdf
+        }
+        if let language = locale.language.languageCode?.identifier, let region = locale.region?.identifier,
+           !language.isEmpty, !region.isEmpty {
+            body["locale"] = "\(language)-\(region)"
+        }
+        if let trip {
+            body["tripStart"] = trip.start
+            body["tripEnd"] = trip.end
+        }
+        return body
+    }
+
+    /// `billResponse`'s mapping (402 `scan_limit`, 429, other statuses), for a booking; 422 `Unsupported mode`
+    /// and a 200 without a `booking` (an older server's grocery `receipt`) are `BookingImportError.unavailable`.
+    static func bookingResponse(status: Int, data: Data) throws -> SupabaseBookingResponse {
+        let decoder = JSONDecoder()
+        if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
+        let message = { (fallback: String) in
+            (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
+        }
+        if status == 429 { throw SupabaseError.rateLimited(message("Too many scan attempts. Try again later.")) }
+        if status == 422, message("") == BookingImportError.unsupportedModeMessage { throw BookingImportError.unavailable }
+        guard status == 200 else { throw SupabaseError.httpError(statusCode: status, message: message("HTTP \(status)")) }
+        let response: SupabaseBookingResponse
+        do {
+            response = try decoder.decode(SupabaseBookingResponse.self, from: data)
+        } catch {
+            throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+        guard response.booking != nil else { throw BookingImportError.unavailable }
+        return response
+    }
+
     /// The signed-in account's AI scan allowance this month.
     func fetchScanBalance() async throws -> ScanBalance {
         let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_scan_balance", method: "POST",
@@ -1124,6 +1223,42 @@ final class SupabaseManager: ObservableObject {
     func notifyBill(listID: UUID, billID: UUID) async throws -> (status: Int, data: Data) {
         try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "bill",
                                                      "billId": billID.uuidString.lowercased()], timeout: 20)
+    }
+
+    /// Asks list-notify to announce a payment's step (kind `settlement`, M8 §3.5.6): `{listId, kind:
+    /// "settlement", settlementId}` (any row of the payment). The server picks the step and its hearer.
+    func notifySettlement(listID: UUID, settlementID: UUID) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "settlement",
+                                                     "settlementId": settlementID.uuidString.lowercased()], timeout: 20)
+    }
+
+    /// The ECB's daily rates (the `fx` function, M8 §4.3): `POST {}`; `FxReplies` reads the reply.
+    func fx() async throws -> (status: Int, data: Data) {
+        try await edgeFunction("fx", body: [:], timeout: 15)
+    }
+
+    // ── MARK: Payment links (M8 §5) ──────────────────────────────────────────
+
+    /// The signed-in user's own handles: `GET clearlist_profiles?id=eq.<me>&select=pay_monzo,pay_paypal,pay_revolut`.
+    func fetchPaymentHandles() async throws -> (status: Int, data: Data) {
+        guard let me = currentUserId?.lowercased() else { throw SupabaseError.notAuthenticated }
+        return try await billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(me)&select=pay_monzo,pay_paypal,pay_revolut",
+                                     method: "GET")
+    }
+
+    /// One of the signed-in user's own handles (`null` clears it): `PATCH clearlist_profiles?id=eq.<me>`,
+    /// always the signed-in id, `Prefer: return=representation` (an empty reply is a refusal).
+    func setPaymentHandle(_ provider: PaymentProvider, handle: String?) async throws -> (status: Int, data: Data) {
+        guard let me = currentUserId?.lowercased() else { throw SupabaseError.notAuthenticated }
+        return try await billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(me)", method: "PATCH",
+                                     body: ["pay_\(provider.rawValue)": handle.map { $0 as Any } ?? NSNull()],
+                                     prefer: "return=representation")
+    }
+
+    /// The co-members' handles of a list's tree: `rpc/clearlist_payment_links {"p_list"}`.
+    func fetchPaymentLinks(listID: UUID) async throws -> (status: Int, data: Data) {
+        try await billRequest(path: "/rest/v1/rpc/clearlist_payment_links", method: "POST",
+                              body: ["p_list": listID.uuidString.lowercased()])
     }
 
     /// Asks link-preview for a page's title, picture and price (see

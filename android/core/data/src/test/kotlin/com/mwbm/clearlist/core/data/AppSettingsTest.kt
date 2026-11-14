@@ -77,6 +77,8 @@ class AppSettingsTest {
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
             // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
             "clearlist.openTripDay" to Row("", StoredValue.Text::class, backedUp = false),
+            // M8: ClearlistApp.swift AlertRoute.openSettlementKey (the payment a settlement alert opens, written before openListID).
+            "clearlist.openSettlementID" to Row("", StoredValue.Text::class, backedUp = false),
             "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
             // ContentView.swift:19
             "clearlist.nativeGroceryListID" to Row("", StoredValue.Text::class),
@@ -246,6 +248,8 @@ class AppSettingsTest {
                 // M9a: the trip day a tap opens, one-shot; the "Know when to leave" card's dismissal, for this device.
                 "clearlist.openTripDay",
                 "clearlist.trip.leavePromptDismissed",
+                // The payment a settlement alert opens (M8), one-shot too.
+                "clearlist.openSettlementID",
                 "clearlist.location.requestedAlways",
             ),
             AppSetting.ALL

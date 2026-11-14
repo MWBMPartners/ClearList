@@ -39,22 +39,50 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key). A bill
-    /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded.
+    /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded; a
+    /// payment's alert (M8 §9.10) names its payment, whose Balances screen and prompt open; a "Leave in
+    /// 10 min" reminder (M9a §2.6) names the trip day it opens.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        guard let listID = info["listID"] as? String else { return }
-        let billID = (info["billID"] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
-        // A "Leave in 10 min" reminder (M9a §2.6) also names the day it opens.
-        let tripStop = info["tripStopID"] as? String, tripDay = info["tripDay"] as? String
-        await MainActor.run {
-            if let billID { UserDefaults.standard.set(billID, forKey: "clearlist.openBillID") }
-            TripDayLink.record(stop: tripStop, day: tripDay)
-            UserDefaults.standard.set(listID, forKey: "clearlist.openListID")
-        }
+        guard let route = AlertRoute(userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { route.store(in: .standard) }
     }
 }
 #endif
+
+/// What a tapped alert asks to open: its list, and its bill (M7 §4.3) or its payment (M8 §9.10, APNs
+/// `settlementID`), stored lowercase before the list, so the list's screen finds them once it opens; a
+/// leave reminder's trip day (M9a §2.6, `tripStopID` and `tripDay`) is stored before the list too.
+nonisolated struct AlertRoute: Equatable, Sendable {
+    static let openListKey = "clearlist.openListID"
+    static let openBillKey = "clearlist.openBillID"
+    static let openSettlementKey = "clearlist.openSettlementID"
+
+    var listID: String
+    var billID: String?
+    var settlementID: String?
+    /// A "Leave in 10 min" reminder's stop and day (M9a §2.6), as it sent them: `TripDayLink.record` checks them.
+    var tripStop: String?
+    var tripDay: String?
+
+    /// Nil without a list.
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let listID = userInfo["listID"] as? String else { return nil }
+        func id(_ key: String) -> String? { (userInfo[key] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased() }
+        self.listID = listID
+        billID = id("billID")
+        settlementID = id("settlementID")
+        tripStop = userInfo["tripStopID"] as? String
+        tripDay = userInfo["tripDay"] as? String
+    }
+
+    func store(in defaults: UserDefaults) {
+        if let billID { defaults.set(billID, forKey: Self.openBillKey) }
+        if let settlementID { defaults.set(settlementID, forKey: Self.openSettlementKey) }
+        TripDayLink.record(stop: tripStop, day: tripDay, in: defaults)
+        defaults.set(listID, forKey: Self.openListKey)
+    }
+}
 
 /// Which store this launch opened; Settings and the app shell explain a fallback.
 enum StoreHealth {

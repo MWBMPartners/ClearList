@@ -45,6 +45,7 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,8 +72,11 @@ import com.mwbm.clearlist.core.featureslogic.TripAddBar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.openLink
+import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -150,9 +154,14 @@ internal fun StopAgenda(
     val zone = state.zone(node)
     val accent = ClearlistTheme.tokens.listBaseColor(node.accentColorHex)
     val weather = state.weather(node)
-    val ideas = TripPlanEdits.ideas(items, days)
+    val context = LocalContext.current
+    // The ideas board's votes (M9c §A6; iOS `StopAgendaView.showsVotes`, `agenda`): a shared trip's Idea cards, by votes first.
+    val showsVotes = state.showsVotes(node)
+    val tallies = if (showsVotes) state.votes.tallies(node.id) else null
+    val ideas = TripPlanEdits.ideas(items, days, tallies)
+    val byVotes = showsVotes && ideas.any { !it.isCrossedOut && state.votes.tally(node.id, it.id).count > 0 }
     val rows =
-        remember(items, days, tripDays) {
+        remember(items, days, tripDays, tallies) {
             buildList {
                 add(AgendaRow.IdeasHeader)
                 if (ideas.isEmpty()) add(AgendaRow.IdeasEmpty)
@@ -190,6 +199,8 @@ internal fun StopAgenda(
     val ideasAtTopNow = ideasAtTop && pinned == null
     var text by remember { mutableStateOf("") }
     LaunchedEffect(node.id, state.wantsWeather(node), state.days(node)) { actions.loadWeather(node.id) }
+    // Votes (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`): the cached ones show, then they're pulled.
+    LaunchedEffect(node.id, state.readOnly) { if (!state.readOnly) actions.votesShown(node.id) }
     val select: (String) -> Unit = { day ->
         pinned = day
         val index = rows.indexOfFirst { it is AgendaRow.DayHeader && it.day == day }
@@ -212,6 +223,10 @@ internal fun StopAgenda(
                 onOpenDay,
             ) { payloads, day -> actions.drop(node.id, payloads, day) }
         }
+        // The zone note (or the zone-less note) under the day strip; also on a stop without days (M9b §3.4).
+        state.zoneBanner(node, LocalTripNow.current())?.let { banner ->
+            TripZoneNote(banner, { nodeActions.editStop(node) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
         LazyColumn(
             Modifier
                 .weight(1f)
@@ -232,7 +247,12 @@ internal fun StopAgenda(
                 when (row) {
                     AgendaRow.IdeasHeader ->
                         stickyHeader(key = row.key) {
-                            IdeasHeader(ideas.size, accent, access.allowsDrag) { payloads -> actions.drop(node.id, payloads, null) }
+                            IdeasHeader(
+                                ideas.size,
+                                byVotes,
+                                accent,
+                                access.allowsDrag,
+                            ) { payloads -> actions.drop(node.id, payloads, null) }
                         }
                     AgendaRow.IdeasEmpty ->
                         item(key = row.key) {
@@ -244,6 +264,14 @@ internal fun StopAgenda(
                         }
                     is AgendaRow.Plan ->
                         item(key = row.key) {
+                            // An Idea card shows a vote while votes are shown and it isn't crossed out (iOS `card(_:idea:showsVotes:)`).
+                            val vote =
+                                if (row.idea && showsVotes && !row.item.isCrossedOut) {
+                                    val tally = state.votes.tally(node.id, row.item.id)
+                                    PlanVoteUi(tally.count, tally.mine) { actions.setVote(node.id, row.item.id, !tally.mine) }
+                                } else {
+                                    null
+                                }
                             PlanCard(
                                 row.item,
                                 zone,
@@ -252,8 +280,10 @@ internal fun StopAgenda(
                                 access,
                                 planActions(row.item, row.idea),
                                 state.crossOutGesture,
-                                Modifier.padding(horizontal = 16.dp),
+                                // A re-sort moves the cards (iOS `.animation(.snappy)`, none with Reduce Motion).
+                                Modifier.padding(horizontal = 16.dp).then(if (reduceMotion) Modifier else Modifier.animateItem()),
                                 isIdea = row.idea,
+                                vote = vote,
                             )
                         }
                     is AgendaRow.Gap -> item(key = row.key) { TravelGapRow(row.from, row.to, node, zone, state, actions) }
@@ -271,6 +301,27 @@ internal fun StopAgenda(
                                 style = appText(13f, ClearlistTheme.colors.textSecondary),
                             )
                         }
+                }
+            }
+            // Apple's mark and "Other data sources" under the days whose weather the chips and headers show: WeatherKit's attribution
+            // rule is wherever its data is shown (iOS `WeatherAttributionRow(attribution:).padding(.top, 8)`,
+            // ViewsStopAgendaView.swift:264-265; M9b T11).
+            val weatherUi = state.weatherUi(node)
+            weatherUi?.forecast?.attribution?.takeIf { weather.isNotEmpty() }?.let { attribution ->
+                item(key = "weather-attribution") {
+                    Box(Modifier.padding(top = 8.dp)) {
+                        WeatherAttributionRow(attribution, weatherUi.mark(ClearlistTheme.tokens.darkMode)) { context.openLink(it) }
+                    }
+                }
+            }
+            // "Updated 14:05" when the forecast the day chips show is no longer fresh (iOS `StopWeather.updated`, M9b T7a).
+            weatherUi?.updated?.takeIf { weather.isNotEmpty() }?.let { updated ->
+                item(key = "weather-updated") {
+                    BasicText(
+                        WeatherText.updated(updated, state.now, state.deviceZone),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("weather-updated"),
+                        style = appText(13f, ClearlistTheme.colors.textTertiary),
+                    )
                 }
             }
             item(key = "end") { Spacer(Modifier.height(8.dp)) }
@@ -433,13 +484,14 @@ private const val SYMBOL_BOX = 1.25f
 @Composable
 private fun IdeasHeader(
     count: Int,
+    byVotes: Boolean,
     accent: Color,
     canDrop: Boolean,
     onDrop: (List<String>) -> Boolean,
 ) {
     val colors = ClearlistTheme.colors
     var targeted by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.stop_ideas_label, count)
+    val label = stringResource(if (byVotes) R.string.stop_ideas_label_by_votes else R.string.stop_ideas_label, count)
     Row(
         Modifier
             .fillMaxWidth()
@@ -455,6 +507,15 @@ private fun IdeasHeader(
     ) {
         BasicText(stringResource(R.string.stop_ideas), style = appText(15f, colors.text, FontWeight.SemiBold))
         BasicText("$count", style = appText(15f, colors.textSecondary))
+        if (byVotes) {
+            // As on iOS, the header is one element, so this tag is in the code but not in the semantics tree: tests read the label.
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                stringResource(R.string.stop_ideas_by_votes),
+                Modifier.testTag("stop-ideas-sorted"),
+                style = appText(13f, colors.textSecondary),
+            )
+        }
     }
 }
 

@@ -30,12 +30,12 @@ extension ListItem {
 }
 
 extension TravelRequests {
-    /// The gap from `from` to `to` exactly as the gap row asks for it: the earlier plan's mode (else the device
-    /// default), departure = its planEnd, keyed in `zone`. Nil unless both have places.
+    /// The gap from `from` to `to` exactly as the gap row asks for it (`TravelGapSlot.makeRequest`): the earlier plan's
+    /// mode (else the device default), departure = its planEnd, keyed in `zone`. Nil unless both have places, and nil
+    /// when the earlier plan ends elsewhere (`TravelMode.noGap`, a flight's departure).
     @MainActor static func gap(from: ListItem, to: ListItem, zone: TimeZone) -> TravelRequest? {
-        guard let a = from.travelPoint, let b = to.travelPoint else { return nil }
         let mode = TravelMode.effective(from.travelModeToNext, fallback: TravelDefaults.mode)
-        return of(from: a, to: b, mode: mode, departure: from.planEnd.map(TripTime.epoch), zone: zone)
+        return TravelGapSlot.makeRequest(from: from, to: to, mode: mode, zone: zone)
     }
 }
 
@@ -58,7 +58,16 @@ struct TravelGapSlot: View {
     private var fromID: String { from.id.uuidString.lowercased() }
     private var mode: TravelMode { TravelMode.effective(from.travelModeToNext, fallback: TravelMode.effective(defaultRaw, fallback: .walk)) }
 
-    private var request: TravelRequest? { TravelRequests.gap(from: from, to: to, zone: zone) }
+    private var request: TravelRequest? { Self.makeRequest(from: from, to: to, mode: mode, zone: zone) }
+
+    /// What the row asks the ETA store for, or nil: nothing when either plan has no place, and nothing when the
+    /// earlier plan "ends elsewhere" (`travelModeToNext == "none"`, a flight's departure): no row, no request.
+    static func makeRequest(from: ListItem, to: ListItem, mode: TravelMode, zone: TimeZone) -> TravelRequest? {
+        guard from.travelModeToNext != TravelMode.noGap, let a = from.travelPoint, let b = to.travelPoint else { return nil }
+        let departure = TravelKey.departure(from.planEnd.map(TripTime.epoch), mode: mode) // none for a walk: one key all week
+        return TravelRequest(key: TravelKey.key(from: a, to: b, mode: mode, departure: departure, zone: zone),
+                             from: a, to: b, mode: mode, departure: departure)
+    }
 
     private var value: TravelValue? { request.flatMap { store.value(for: $0) } }
     private var minutes: Int? { value?.seconds.map(TravelMath.minutes(seconds:)) }

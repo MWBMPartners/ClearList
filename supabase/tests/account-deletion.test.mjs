@@ -3,6 +3,7 @@ import test from "node:test";
 import { createDeletionHandler, supabaseDeletionStore } from "../functions/delete-account/handler.ts";
 import { DeletionError, sha256, verifyAppleToken } from "../functions/delete-account/apple.ts";
 import { editor, id, other, owner, p1, pR, pT, R, S1, T1, TREE, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
+import { billFixture, editor2, L } from "./bills-fixture.mjs";
 
 const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
 const jwk = { ...await crypto.subtle.exportKey("jwk", rsa.publicKey), kid: "test-key", alg: "RS256" };
@@ -336,5 +337,32 @@ test("an owner's deletion removes their trips and a member's plans in stops go t
     assert.deepEqual(await f.visible(viewer, "grocery_lists"), []);
     // Another owner's trip is untouched.
     assert.deepEqual(await f.visible(other, "grocery_lists"), [XR, XS].sort());
+  } finally { await f.db.close(); }
+});
+
+// Balances (20261107170000): what the release step now also does, in the
+// handler's order (handover, release, then the Auth delete).
+test("an account deletion clears the person's payment handles and releases their recurring templates", async () => {
+  const f = await billFixture();
+  try {
+    const shares = JSON.stringify([{ user_id: owner, weight: 1, parts: 360360 }, { user_id: editor2, weight: 1, parts: 360360 }]);
+    await f.db.query("UPDATE clearlist_profiles SET pay_monzo='evan', pay_paypal='evan', pay_revolut='evan' WHERE id=$1", [editor2]);
+    await f.as(owner, `INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares)
+      VALUES ($1,$2,'Rent','GBP',100000,'monthly',(now() AT TIME ZONE 'UTC')::date,$3,$4)`, [id(90), L, editor2, shares]);
+    await f.as(editor2, `INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares)
+      VALUES ($1,$2,'Wifi','GBP',3000,'monthly',(now() AT TIME ZONE 'UTC')::date,$3,$4)`, [id(91), L, owner, shares]);
+    await f.db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES ($1,$2,'apple_revoked')", ["9".repeat(64), editor2]);
+    // While the deletion is pending, co-members no longer get his handles.
+    assert.deepEqual(await f.as(owner, "SELECT clearlist_payment_links($1) AS r", [L]), [{ r: [] }]);
+    await f.service("SELECT clearlist_handover_shared_items($1)", [editor2]);
+    await f.service("SELECT clearlist_release_bills($1)", [editor2]);
+    assert.deepEqual(await f.row("clearlist_profiles", editor2, "pay_monzo, pay_paypal, pay_revolut"), { pay_monzo: null, pay_paypal: null, pay_revolut: null });
+    assert.deepEqual((await f.db.query("SELECT id, payer_user_id, created_by, paused, shares FROM bill_recurrences ORDER BY id")).rows, [
+      { id: id(90), payer_user_id: null, created_by: owner, paused: true, shares: [{ user_id: owner, weight: 1, parts: 360360 }] },
+      { id: id(91), payer_user_id: owner, created_by: null, paused: true, shares: [{ user_id: owner, weight: 1, parts: 360360 }] }]);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [editor2]);
+    assert.equal(await f.row("clearlist_profiles", editor2, "id"), undefined);
+    // The templates stay with the list (paused until a manager gives them a payer and whole shares).
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM bill_recurrences WHERE list_id=$1", [L])).rows[0].n, 2);
   } finally { await f.db.close(); }
 });

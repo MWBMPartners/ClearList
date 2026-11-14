@@ -28,6 +28,12 @@ struct PlanActions {
     var moveLater: (() -> Void)?
 }
 
+/// An Idea card's vote on the ideas board (M9c §A6): the tally and what a tap does.
+struct PlanVote {
+    var tally: VoteTally
+    var toggle: () -> Void
+}
+
 struct PlanCard: View {
     let item: ListItem
     let zone: TimeZone
@@ -36,6 +42,8 @@ struct PlanCard: View {
     let actions: PlanActions
     /// Ideas show a remembered time muted.
     var isIdea = false
+    /// Set on a shared trip's live Idea cards while votes are shown.
+    var vote: PlanVote? = nil
     let tapGate: RowTapGate
 
     @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
@@ -43,6 +51,8 @@ struct PlanCard: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deviceZone) private var deviceZone
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
     private var canCrossOut: Bool { access.canEdit && !item.isChecked }
@@ -65,33 +75,49 @@ struct PlanCard: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("plan-check-\(uuid)")
 
-            Button {
-                if usesDoubleTap {
-                    tapGate.tap(item.id, single: {
-                        if ListViewSafety.isAvailable(item, in: modelContext) { actions.open() }
-                    }, double: { actions.toggleCrossOut() })
-                } else {
-                    actions.open()
+            if let vote, isIdea, typeSize.isAccessibilitySize {
+                // At accessibility sizes the button goes under the text so the name keeps its width.
+                VStack(alignment: .leading, spacing: 0) {
+                    detailsButton(theme)
+                    PlanVoteButton(tally: vote.tally, accent: accent, toggle: vote.toggle, identifier: "plan-vote-\(uuid)")
                 }
-            } label: {
-                content(theme)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                detailsButton(theme)
+                if let vote, isIdea {
+                    PlanVoteButton(tally: vote.tally, accent: accent, toggle: vote.toggle, identifier: "plan-vote-\(uuid)")
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-            .accessibilityHint(item.startAt.flatMap { TripText.yourTime($0, stopZone: zone, deviceZone: .current) } ?? "")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("plan-\(uuid)")
-            .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
-                                               opensDirectly: usesDoubleTap, actions: actions))
         }
         .padding(.vertical, 6)
         .padding(.leading, 6)
         .padding(.trailing, 12)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contextMenu { menu }
+    }
+
+    private func detailsButton(_ theme: Theme) -> some View {
+        Button {
+            if usesDoubleTap {
+                tapGate.tap(item.id, single: {
+                    if ListViewSafety.isAvailable(item, in: modelContext) { actions.open() }
+                }, double: { actions.toggleCrossOut() })
+            } else {
+                actions.open()
+            }
+        } label: {
+            content(theme)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityHint(item.startAt.flatMap { TripText.yourTime($0, stopZone: zone, deviceZone: deviceZone) } ?? "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("plan-\(uuid)")
+        .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
+                                           opensDirectly: usesDoubleTap, actions: actions))
     }
 
     private func content(_ theme: Theme) -> some View {
@@ -135,6 +161,12 @@ struct PlanCard: View {
     @ViewBuilder
     private var menu: some View {
         Button { actions.open() } label: { Label("View Details", systemImage: "info.circle") }
+        if let vote, isIdea {
+            // Viewers vote too, so this sits outside the canEdit block.
+            Button { vote.toggle() } label: {
+                Label(vote.tally.mine ? "Remove Vote" : "Vote", systemImage: vote.tally.mine ? "hand.thumbsup.fill" : "hand.thumbsup")
+            }
+        }
         if access.canEdit {
             if canCrossOut {
                 Button { actions.toggleCrossOut() } label: {
@@ -148,6 +180,44 @@ struct PlanCard: View {
             Divider()
             Button(role: .destructive) { actions.delete() } label: { Label("Delete", systemImage: "trash") }
         }
+    }
+}
+
+/// The thumbs-up on an Idea card (M9c §A6): the count beside it once anyone has voted. One accessibility element: label
+/// "Vote", value `VoteText.value`, selected when it is this person's vote.
+struct PlanVoteButton: View {
+    let tally: VoteTally
+    let accent: Color
+    let toggle: () -> Void
+    let identifier: String
+
+    var body: some View {
+        let theme = Theme.current
+        let mine = tally.mine
+        Button {
+            #if canImport(UIKit)
+            HapticFeedback.impact(.light)
+            #endif
+            toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: mine ? "hand.thumbsup.fill" : "hand.thumbsup")
+                if tally.count > 0 { Text("\(tally.count)").monospacedDigit() }
+            }
+            .appFont(size: 15, weight: .semibold)
+            .foregroundStyle(mine ? accent : theme.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(mine ? accent.opacity(0.15) : theme.field))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Vote")
+        .accessibilityValue(VoteText.value(tally))
+        .accessibilityAddTraits(mine ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(identifier)
     }
 }
 

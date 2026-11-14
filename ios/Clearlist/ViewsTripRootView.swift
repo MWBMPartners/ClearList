@@ -241,6 +241,7 @@ struct TripNodeView: View {
                 Color.clear
             }
         }
+        .modifier(FollowsDeviceZone())
         .modifier(PushedWhen(nodeID != rootID))
     }
 }
@@ -274,9 +275,16 @@ private struct TripNodeContent: View {
     @State private var undo: TripPlanEdits.Undo?
     @State private var undoTask: Task<Void, Never>?
     @State private var firstStopPrompt: FirstStopPrompt?
+    #if canImport(UIKit)
+    @State private var showImportBooking = false
+    @State private var exportScope: TripCalendar.Scope?
+    @State private var bookingToast: String?
+    #endif
     // Bills (seams review S1) and alerts (S2), as a list's screen has them.
     @State private var showBillScanner = false
     @State private var showBills = false
+    @State private var showTripExpense = false
+    @State private var showTripBalances = false
     @State private var openBill: BillRef?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
@@ -306,7 +314,7 @@ private struct TripNodeContent: View {
     var body: some View {
         Group {
             if children.isEmpty {
-                StopAgendaView(node: node, lists: lists, access: access, actions: actions)
+                StopAgendaView(node: node, lists: lists, access: access, actions: actions, readOnly: readOnly)
             } else {
                 TripOverviewView(node: node, lists: lists, access: access, actions: actions, reordering: $reordering)
             }
@@ -315,6 +323,9 @@ private struct TripNodeContent: View {
         .modifier(TripChannelSubscription(node: node, readOnly: readOnly))
         .modifier(TripNodeBills(node: node, lists: lists, readOnly: readOnly, showScanner: $showBillScanner,
                                 showBills: $showBills, openBill: $openBill))
+        .modifier(BalanceSheets(scope: .trip(rootID: node.treeRootID), expenseList: node,
+                                routeListIDs: node.isSharedRemotely && !readOnly ? TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id) : [],
+                                showBalances: $showTripBalances, showExpense: $showTripExpense))
         .toolbar { toolbar }
         .overlay(alignment: .bottom) {
             if let undo {
@@ -334,6 +345,21 @@ private struct TripNodeContent: View {
         }
         .animation(.easeInOut(duration: 0.2), value: undo?.message)
         .animation(.easeInOut(duration: 0.2), value: toast)
+        #if canImport(UIKit)
+        .overlay(alignment: .bottom) {
+            if let message = bookingToast {
+                BookingAddedToast(message: message) { bookingToast = nil }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bookingToast)
+        .sheet(isPresented: $showImportBooking) {
+            BookingImportView(target: .trip(root.id), onAdded: { bookingToast = $0 })
+        }
+        .tripCalendarExport($exportScope, root: root, lists: lists)
+        #endif
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .addStop(let parentID):
@@ -415,6 +441,11 @@ private struct TripNodeContent: View {
                     Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
                 }
                 .accessibilityIdentifier("trip-details")
+                #if canImport(UIKit)
+                // Always into the whole trip, whichever stop this is (M9b §1.2).
+                Button { showImportBooking = true } label: { Label("Import Booking…", systemImage: "envelope.open") }
+                    .accessibilityIdentifier("trip-import-booking")
+                #endif
             }
             if access.canShape {
                 if TripTree.canAddChild(to: node, in: lists) {
@@ -435,6 +466,11 @@ private struct TripNodeContent: View {
                 }
                 .accessibilityIdentifier("trip-mute")
             }
+            #if canImport(UIKit)
+            // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
+            Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
+                .accessibilityIdentifier("trip-export-calendar")
+            #endif
             if access.canShape {
                 if !node.isStop, children.isEmpty {
                     Button { turnBack() } label: { Label("Turn Back into a List", systemImage: "list.bullet") }
@@ -470,12 +506,21 @@ private struct TripNodeContent: View {
                         personalListIDs: localBills.map(\.listID))
     }
 
+    /// The trip has payments, so Balances is worth opening even with no bill left.
+    private var hasSettlements: Bool {
+        let ids = Set(TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id))
+        if node.isSharedRemotely { return ids.contains { !SharedBills.shared.settlements(listID: $0).isEmpty } }
+        return LocalBillStore(context: modelContext).settlements(listID: node.treeRootID).count > 0
+    }
+
     /// "Scan Bill" (onto this node) and "Bills (n)" (this node's and its stops'), as a list's More menu has them.
     @ViewBuilder
     private var billItems: some View {
         let scan = billScanShown
         let count = billCount
-        if scan || count > 0 {
+        let expense = scan && (node.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true)
+        let balances = !readOnly && (count > 0 || hasSettlements)
+        if scan || count > 0 || balances {
             Section {
                 if scan {
                     Button { showBillScanner = true } label: {
@@ -483,11 +528,19 @@ private struct TripNodeContent: View {
                     }
                     .accessibilityIdentifier("list-scan-bill")
                 }
+                if expense {
+                    Button { showTripExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                        .accessibilityIdentifier("trip-add-expense")
+                }
                 if count > 0 {
                     Button { showBills = true } label: {
                         Label("Bills (\(count))", systemImage: "list.bullet.rectangle")
                     }
                     .accessibilityIdentifier("list-bills")
+                }
+                if balances {
+                    Button { showTripBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
+                        .accessibilityIdentifier("trip-balances")
                 }
             }
         }

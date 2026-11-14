@@ -33,6 +33,8 @@ class ListDetailBillsScreenTest {
         ListDetailActions(
             onScanBill = { calls += "scan" },
             onOpenBills = { calls += "bills" },
+            onAddExpense = { calls += "expense" },
+            onOpenBalances = { calls += "balances" },
             onPickBill = { calls += "pick $it" },
             dismissBillPick = { calls += "dismiss $it" },
         )
@@ -63,6 +65,33 @@ class ListDetailBillsScreenTest {
         compose.onNodeWithTag("list-bills").assertIsDisplayed()
         compose.onNodeWithTag("list-scan-bill").performClick()
         assertEquals(listOf("scan"), calls)
+    }
+
+    /** M8 §9.2: Add Expense after Scan Bill, Balances after Bills (n) (iOS ViewsListDetailView.swift:1204-1231). */
+    @Test
+    fun `more offers add expense and balances with their identifiers`() {
+        show(ListBills(count = 3, offersScan = true, offersExpense = true), menuOpen = true)
+        compose.onNodeWithText("Add Expense").assertIsDisplayed()
+        compose.onNodeWithTag("list-add-expense").assertIsDisplayed()
+        compose.onNodeWithText("Balances").assertIsDisplayed()
+        compose.onNodeWithTag("list-balances").assertIsDisplayed()
+        compose.onNodeWithTag("list-add-expense").performClick()
+        assertEquals(listOf("expense"), calls)
+    }
+
+    @Test
+    fun `balances is worth opening with payments and no bill left`() {
+        show(ListBills(count = 0, offersScan = false, hasSettlements = true), menuOpen = true)
+        compose.onNodeWithTag("list-balances").assertIsDisplayed()
+        compose.onAllNodesWithTagCount("list-bills", 0)
+        compose.onAllNodesWithTagCount("list-add-expense", 0)
+    }
+
+    @Test
+    fun `add expense waits for the server's balances and for somewhere to make one`() {
+        show(ListBills(count = 3, offersScan = true, offersExpense = false), menuOpen = true)
+        compose.onAllNodesWithTagCount("list-add-expense", 0)
+        compose.onNodeWithTag("list-balances").assertIsDisplayed()
     }
 
     @Test

@@ -113,6 +113,19 @@ nonisolated enum ServerBounds {
     /// A quantity clamped to 1…`billMaxQuantity`.
     static func billQuantity(_ quantity: Int64) -> Int64 { min(max(quantity, 1), billMaxQuantity) }
 
+    // MARK: Balances (20261107170000, M8 §9.1)
+
+    /// `clearlist_profiles.pay_<provider>`: the longest handle any provider's CHECK accepts (Monzo's 40).
+    static let paymentHandleLength = 40
+    /// A quick expense's shares per person (the editor's stepper).
+    static let expenseMaxShares: Int64 = 99
+    /// A recurring template's weight per share (`bill_recurrences_guard`).
+    static let recurrenceMaxWeight: Int64 = 1000
+    /// Live templates per list's tree (`bill_recurrences_guard`: "A list can have at most 20 recurring bills").
+    static let recurrenceMaxPerList = 20
+    /// Rows of one payment (a converted settle-up, or chunks of 10⁹): `bill_settlements_guard`'s group limit.
+    static let settlementMaxRows = 20
+
     // MARK: Places and date ranges (20261107140000, 20261107140100)
 
     /// `grocery_lists.place_address`'s CHECK: 1-500 characters.

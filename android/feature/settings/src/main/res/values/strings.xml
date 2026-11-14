@@ -427,4 +427,22 @@
     <string name="stores_background_message">ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a store you saved and remind you of its list.</string>
     <string name="stores_background_continue">Continue</string>
     <string name="stores_background_not_now">Not Now</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsPaymentLinksSection.swift:34 -->
+    <string name="settings_payments">Payments</string>
+    <!-- ViewsPaymentLinksSection.swift:50 -->
+    <string name="settings_payments_username">username</string>
+    <!-- ViewsPaymentLinksSection.swift:78 -->
+    <string name="settings_payments_monzo_rule">Use 2 to 40 letters, numbers or hyphens.</string>
+    <!-- ViewsPaymentLinksSection.swift:79 -->
+    <string name="settings_payments_paypal_rule">Use up to 20 letters or numbers.</string>
+    <!-- ViewsPaymentLinksSection.swift:80 -->
+    <string name="settings_payments_revolut_rule">Use 3 to 32 letters or numbers.</string>
+    <!-- ViewsPaymentLinksSection.swift:36 -->
+    <string name="settings_payments_footer">Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.</string>
+    <!-- ViewsPaymentLinksSection.swift:29 -->
+    <string name="settings_payments_save_failed">Couldn\'t save your payment link. Try again.</string>
+    <!-- ViewsPaymentLinksSection.swift:25 -->
+    <string name="settings_payments_unavailable">Payment links aren\'t available yet.</string>
 </resources>

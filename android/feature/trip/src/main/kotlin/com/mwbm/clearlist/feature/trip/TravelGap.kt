@@ -73,6 +73,23 @@ internal fun ListItem.travelPoint(): com.mwbm.clearlist.core.featureslogic.Trave
     }
 
 /**
+ * What the row asks the travel store for, or null: nothing when either plan has no place, and nothing when the earlier plan "ends
+ * elsewhere" (`travelModeToNext == "none"`, a flight's departure): no row, no request (iOS `TravelGapSlot.makeRequest`,
+ * ViewsTravelGap.swift:51-59).
+ */
+internal fun travelRequest(
+    from: ListItem,
+    to: ListItem,
+    mode: TravelMode,
+    zone: ZoneId,
+): TravelRequest? {
+    if (from.travelModeToNext == TravelMode.NO_GAP) return null
+    val a = from.travelPoint() ?: return null
+    val b = to.travelPoint() ?: return null
+    return TravelRequests.of(a, b, mode, from.planEnd?.epochSecond, zone)
+}
+
+/**
  * The row between two plans that both have a place (iOS `TravelGapSlot`, ViewsTravelGap.swift:40-180): a mode icon and the travel
  * time, then "8 min late" in amber when the trip won't fit, else "Leave by 10:42" during the trip. It opens a menu to change the
  * mode for this gap (stored on the earlier plan as `travelModeToNext`, which syncs) or to open directions. A gap with no known time
@@ -96,16 +113,15 @@ internal fun TravelGapRow(
     leading: Dp = 0.dp,
     active: Boolean = true,
 ) {
-    val a = from.travelPoint() ?: return
-    val b = to.travelPoint() ?: return
     val colors = ClearlistTheme.colors
     val fromId = from.id.toString().lowercase()
     val slot = "$fromId|${to.id.toString().lowercase()}"
     val mode = TravelMode.effective(from.travelModeToNext, state.defaultTravelMode)
+    // Nothing to ask for without both places, or when the earlier plan ends elsewhere ("none": a flight's departure).
     val request =
-        remember(a, b, mode, from.endAt, from.startAt, from.durationMinutes, zone) {
-            checkNotNull(TravelRequests.gap(from, to, zone, state.defaultTravelMode))
-        }
+        remember(from.place, to.place, from.travelModeToNext, mode, from.endAt, from.startAt, from.durationMinutes, zone) {
+            travelRequest(from, to, mode, zone)
+        } ?: return
     // Ask only while this row is on screen on the current page; leaving takes a still-waiting request back.
     DisposableEffect(active, request) {
         if (active) actions.wantTravel(slot, request)

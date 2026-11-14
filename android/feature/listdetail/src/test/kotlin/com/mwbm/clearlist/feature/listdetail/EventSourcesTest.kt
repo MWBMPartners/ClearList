@@ -91,7 +91,8 @@ class EventSourcesTest {
                 "Text(\"Couldn't find that place. Try another.\")",
                 "Couldn't find that place. Try another.",
             ),
-            listOf("weather_strip_label", weather, ".accessibilityLabel(\"Weather for \\(placeName)\")", "Weather for %1\$s"),
+            // iOS appends ", updated 14:05" to this label when the forecast is no longer fresh (M9b T7a); Android joins it the same way.
+            listOf("weather_strip_label", weather, ".accessibilityLabel(\"Weather for \\(placeName)\"", "Weather for %1\$s"),
             listOf("weather_typical", weather, "Text(\"Typical\")", "Typical"),
             listOf("weather_day_hint", weather, ".accessibilityHint(\"Shows the day's weather\")", "show the day's weather"),
             listOf("weather_other_sources", weather, "Text(\"Other data sources\")", "Other data sources"),

@@ -695,4 +695,129 @@ private func makeStore(_ stub: WeatherStub, clock: TestClock, signedIn: Bool = t
         list.eventPlace = "Barcelona, Spain"                     // an older build's edit: no place, no weather
         #expect(PackingWeather.suggestions(for: list, store: store, now: start) == nil)
     }
+    // MARK: Offline: retention and "Updated" (M9b §3.5)
+
+    /// Forecast days on the 7th and 9th, typical days on the 20th and 25th, fetched at `start` (7 November 10:00 UTC).
+    private func mixedReply() -> String {
+        daysReply([day("2026-11-07"), day("2026-11-09"), day("2026-11-20", kind: "typical", extra: #","samples":3"#),
+                   day("2026-11-25", kind: "typical", extra: #","samples":3"#)])
+    }
+
+    @Test func typicalDaysShowForThirtyDays() async {
+        let stub = WeatherStub([(200, mixedReply())])
+        let clock = TestClock(start)
+        let store = makeStore(stub, clock: clock)
+        await store.load(barcelona)
+        stub.offline = true
+        #expect(store.forecast(barcelona)?.days.map(\.date) == ["2026-11-07", "2026-11-09", "2026-11-20", "2026-11-25"])
+        // Three days on: the forecast days are over 48 hours old, the typical ones stay.
+        clock.now = start.addingTimeInterval(3 * 86_400)
+        await store.load(barcelona)
+        #expect(store.forecast(barcelona)?.days.map(\.date) == ["2026-11-20", "2026-11-25"])
+        #expect(store.forecast(barcelona)?.days.allSatisfy(\.isTypical) == true)
+        // 29 days 23 hours on: inside the 30 days, but every typical day is a past date by then.
+        clock.now = start.addingTimeInterval(30 * 86_400 - 3600)
+        #expect(store.forecast(barcelona) == nil, "typical days before today are dropped, and none are left")
+        // A day's typical value is shown until its date passes.
+        clock.now = start.addingTimeInterval(10 * 86_400)
+        #expect(store.forecast(barcelona)?.days.map(\.date) == ["2026-11-20", "2026-11-25"])
+        clock.now = start.addingTimeInterval(15 * 86_400)
+        #expect(store.forecast(barcelona)?.days.map(\.date) == ["2026-11-25"], "the 20th is behind")
+        // Thirty days after the fetch nothing shows, whatever dates are left.
+        let long = WeatherStub([(200, daysReply([day("2026-12-20", kind: "typical", extra: #","samples":3"#)]))])
+        let longClock = TestClock(start)
+        let longStore = makeStore(long, clock: longClock)
+        await longStore.load(barcelona)
+        longClock.now = start.addingTimeInterval(30 * 86_400 - 1)
+        #expect(longStore.forecast(barcelona)?.days.map(\.date) == ["2026-12-20"])
+        longClock.now = start.addingTimeInterval(30 * 86_400)
+        #expect(longStore.forecast(barcelona) == nil)
+    }
+
+    @Test func forecastDaysHideAfter48Hours() async {
+        let stub = WeatherStub([(200, mixedReply())])
+        let clock = TestClock(start)
+        let store = makeStore(stub, clock: clock)
+        await store.load(barcelona)
+        stub.offline = true
+        clock.now = start.addingTimeInterval(48 * 3600 - 1)
+        #expect(store.forecast(barcelona)?.days.filter { !$0.isTypical }.map(\.date) == ["2026-11-09"], "kept until 48 hours")
+        clock.now = start.addingTimeInterval(48 * 3600)
+        #expect(store.forecast(barcelona)?.days.map(\.date) == ["2026-11-20", "2026-11-25"])
+        // A reply with no typical days has nothing left at 48 hours.
+        let plain = WeatherStub([(200, daysReply([day("2026-11-09"), day("2026-11-10")]))])
+        let plainClock = TestClock(start)
+        let plainStore = makeStore(plain, clock: plainClock)
+        await plainStore.load(barcelona)
+        plainClock.now = start.addingTimeInterval(48 * 3600)
+        #expect(plainStore.forecast(barcelona) == nil)
+    }
+
+    @Test func staleWeatherIsKeptWhenAFetchFailsOffline() async {
+        let stub = WeatherStub([(200, mixedReply())])
+        let clock = TestClock(start)
+        let store = makeStore(stub, clock: clock)
+        await store.load(barcelona)
+        let fetched = clock.now
+        stub.offline = true
+        clock.advance(30 * 3600)                           // a day and a half on, long past its 3 hours
+        await store.load(barcelona)
+        #expect(stub.calls == 2, "it asked, and the failure kept the last good reply")
+        #expect(store.forecast(barcelona)?.days.map(\.date) == ["2026-11-09", "2026-11-20", "2026-11-25"])
+        #expect(store.updatedAt(barcelona) == fetched)
+        // A new store on the same cache directory (a relaunch offline) shows it too.
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let online = WeatherStub([(200, mixedReply())])
+        let writerClock = TestClock(start)
+        await makeStore(online, clock: writerClock, directory: directory).load(barcelona)
+        let offline = WeatherStub([(200, mixedReply())])
+        offline.offline = true
+        let readerClock = TestClock(start.addingTimeInterval(30 * 3600))
+        let reader = makeStore(offline, clock: readerClock, directory: directory)
+        await reader.load(barcelona)
+        #expect(reader.forecast(barcelona)?.days.map(\.date) == ["2026-11-09", "2026-11-20", "2026-11-25"])
+        #expect(reader.updatedAt(barcelona) == start)
+    }
+
+    @Test func updatedAtOnlyWhenStale() async {
+        let stub = WeatherStub([(200, mixedReply())])
+        let clock = TestClock(start)
+        let store = makeStore(stub, clock: clock)
+        #expect(store.updatedAt(barcelona) == nil, "nothing loaded")
+        await store.load(barcelona)
+        #expect(store.updatedAt(barcelona) == nil, "fresh")
+        clock.advance(10_799)
+        #expect(store.updatedAt(barcelona) == nil, "still fresh")
+        clock.advance(1)
+        #expect(store.updatedAt(barcelona) == start, "past its expiry: when it was fetched")
+        // Online again: the refresh replaces the reply and the label goes.
+        await store.load(barcelona)
+        #expect(stub.calls == 2)
+        #expect(store.updatedAt(barcelona) == nil)
+        #expect(store.forecast(barcelona) != nil)
+        // Not shown (30 days on): no label either.
+        stub.offline = true
+        clock.advance(31 * 86_400)
+        #expect(store.forecast(barcelona) == nil && store.updatedAt(barcelona) == nil)
+        // Signed out: nothing.
+        let signedOut = makeStore(WeatherStub(), clock: TestClock(start), signedIn: false)
+        #expect(signedOut.updatedAt(barcelona) == nil)
+    }
+
+    @Test func updatedLabelTodayAndEarlier() {
+        let london = TimeZone(identifier: "Europe/London")!
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        let fetched = utc("2026-11-12T14:05:00Z")
+        let sameDay = utc("2026-11-12T20:00:00Z")
+        #expect(WeatherText.updated(fetched, now: sameDay, deviceZone: london, locale: gb) == "Updated 14:05")
+        #expect(WeatherText.updatedSpoken(fetched, now: sameDay, deviceZone: london, locale: gb) == ", updated 14:05")
+        // The day is the phone's: 14:05 in London is already the 12th evening in Tokyo, and "now" is the 13th there.
+        let nextDayInTokyo = utc("2026-11-12T20:00:00Z")
+        #expect(WeatherText.updated(fetched, now: nextDayInTokyo, deviceZone: tokyo, locale: gb) == "Updated Thu 12 Nov")
+        // Earlier days read as a date.
+        let later = utc("2026-11-14T09:00:00Z")
+        #expect(WeatherText.updated(fetched, now: later, deviceZone: london, locale: gb) == "Updated Thu 12 Nov")
+        #expect(WeatherText.updatedSpoken(fetched, now: later, deviceZone: london, locale: gb) == ", updated Thu 12 Nov")
+    }
 }

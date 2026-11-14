@@ -176,7 +176,7 @@ enum TripTree {
             if let zone = ownZone(of: list) { return zone }
             current = list.parentListID.flatMap { byID[$0] }
         }
-        return .current
+        return .autoupdatingCurrent
     }
 
     /// The zone of a node's own stored place, nil when it has none (its zone is then inherited). The stored
@@ -268,6 +268,21 @@ enum TripTreeEdits {
         join(stop, under: parent, root: root, lists: lists)
         context.insert(stop)
         return stop
+    }
+
+    /// A new trip, as the New List sheet's Trip kind makes it (M5 §6.2, extracted for M9b's "Add to ▸ New Trip"): a
+    /// personal list of the kind's emoji, type and colour (unless given), bound to the signed-in account's backup
+    /// scope, with the itinerary layout. Inserted, not saved.
+    @discardableResult
+    static func newTrip(named name: String, emoji: String? = nil, listType: ListType? = nil, accentColorHex: String? = nil,
+                        in context: ModelContext) -> ClearList {
+        let kind = ListKind.all.first { $0.id == "trip" }
+        let trip = ClearList(name: name, emoji: emoji ?? kind?.emoji ?? "🧭", listType: listType ?? kind?.type ?? .general,
+                             accentColorHex: accentColorHex ?? kind?.colorHex ?? "#2DD4BF")
+        AccountDataMigration.bindNewPersonalList(trip)
+        context.insert(trip)
+        trip.layout = TripLayout.itinerary
+        return trip
     }
 
     /// Moves an existing top-level, personal, childless list into a tree of the same owner (invariants 4, 5).

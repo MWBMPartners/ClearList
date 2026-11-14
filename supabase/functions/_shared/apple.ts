@@ -113,10 +113,10 @@ export const MAX_PUTS = 100;
 
 /** The shared table with an L1 in front. [label] names the function in its (value-free) logs. */
 export class AppleCache {
-  store: AppleStore;
+  store: Pick<AppleStore, "cacheGet" | "cachePut">;
   label: string;
   l1 = new MemoryCache();
-  constructor(store: AppleStore, label: string) {
+  constructor(store: Pick<AppleStore, "cacheGet" | "cachePut">, label: string) {
     this.store = store;
     this.label = label;
   }

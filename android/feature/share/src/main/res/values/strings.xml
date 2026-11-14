@@ -48,4 +48,10 @@
         <item quantity="one">%1$d item from Siri or the Share sheet went to %2$s: the list it was sent to was deleted, archived or is read-only.</item>
         <item quantity="other">%1$d items from Siri or the Share sheet went to %2$s: the list they were sent to was deleted, archived or is read-only.</item>
     </plurals>
+    <!-- Import into a Trip (holiday plan M9b, design §1.12): the share target's booking import (ShareView.swift:208, :221-246). -->
+    <string name="share_import_booking">Import into a Trip</string>
+    <string name="share_booking_title">Import Booking</string>
+    <string name="share_booking_too_large">This PDF is too large to import (over 10 MB).</string>
+    <!-- Android only: iOS shows the system's own description of why the inbox couldn\'t be written. -->
+    <string name="share_booking_not_saved">Couldn\'t keep the booking. Check your storage and try again.</string>
 </resources>

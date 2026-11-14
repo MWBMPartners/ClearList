@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -96,6 +97,12 @@ public fun TripRoot(
         { _, _, _, _ -> },
     /** A bill's claim screen (iOS `BillClaimView(ref:)`). */
     billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Balances (iOS `BalancesView(scope: .trip(rootID:), focus:)`): the whole trip; [focus] is a tapped alert's payment. */
+    balancesSheet: (@Composable (rootId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit)? = null,
+    /** More ▸ Add Expense (iOS `QuickExpenseSheet(list: node)`): the expense goes on the trip's root. */
+    expenseSheet: (@Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    /** The route a tapped payment alert takes over the trip's lists (iOS `routeListIDs`). */
+    settlementRoute: @Composable (listIds: List<UUID>, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
 ) {
     val model = hiltViewModel<TripViewModel, TripViewModel.Factory>(key = "trip/$rootId") { it.create(rootId) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -117,7 +124,7 @@ public fun TripRoot(
             openTripDay = openTripDay,
             onOpenTripDayTaken = model::consumeOpenTripDay,
             billsUi = TripBillsUi(bills, alertsMuted, muteResult),
-            billSlots = TripBillSlots(billScanner, billsSheet, billSheet),
+            billSlots = TripBillSlots(billScanner, billsSheet, billSheet, balancesSheet, expenseSheet, settlementRoute),
             requestedBills = model.requestedBill,
             itemDetail = { listId, itemId, readOnly, onDismiss ->
                 ItemDetailSheet(
@@ -139,8 +146,26 @@ public fun TripRoot(
             },
             shareSheet = { root, onDismiss, onLeave -> ShareListSheet(shareListViewModel(root), onDismiss, onLeave) },
             activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
+            bookingImport = { root, onAdded, onDismiss -> BookingImportRoute(BookingImportTarget.Trip(root), onAdded, onDismiss) },
         )
     }
+}
+
+/**
+ * Import Booking (iOS `BookingImportView`, M9b design §1.11) for [target]: from a trip's More menu, or the shell's shared
+ * booking. A new model for each showing, so a closed import's text and review never come back; [onAdded] gets "Added 3 plans to
+ * Spring tour" for the screen that presented it to show.
+ */
+@Composable
+public fun BookingImportRoute(
+    target: BookingImportTarget,
+    onAdded: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onKeepForLater: () -> Unit = onDismiss,
+) {
+    val showing = rememberSaveable { UUID.randomUUID().toString() }
+    val model = hiltViewModel<BookingImportViewModel, BookingImportViewModel.Factory>(key = "booking/$showing") { it.create(target) }
+    BookingImportScreen(model, onAdded, onDismiss, onKeepForLater)
 }
 
 /** The view model's operations as the screens' [TripActions]. */
@@ -179,7 +204,10 @@ internal fun TripViewModel.actions(): TripActions =
         wantTravel = ::wantTravel,
         unwantTravel = ::unwantTravel,
         setTravelMode = ::setTravelMode,
+        exportCalendar = ::exportCalendar,
         billsShown = ::billsShown,
+        votesShown = ::votesShown,
+        setVote = ::setVote,
         dismissBillPick = ::dismissBillPick,
         setAlertsMuted = ::setAlertsMuted,
         dismissMuteResult = ::dismissMuteResult,

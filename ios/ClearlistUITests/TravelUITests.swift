@@ -47,6 +47,27 @@ final class TravelUITests: XCTestCase {
     }
 
     @MainActor
+    private func launch(travel: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.uiTestTapWindow", "0.2",
+                               "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedWeather", "forecast",
+                               "-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestSeedTravel", travel]
+        app.launch()
+        return app
+    }
+
+    /// A plan whose next-step word is "none" (the trip continues elsewhere) has no gap after it: lunch ends elsewhere,
+    /// so the museum-to-lunch gap stays and the lunch-to-Tower gap is gone.
+    @MainActor
+    func testAPlanThatEndsElsewhereHasNoGapAfterIt() {
+        let app = launch(travel: "none")
+        openDay(0, in: app)
+        XCTAssertTrue(gap(app, "walking to Lunch at Dishoom").waitForExistence(timeout: 10), "The gap before lunch stays")
+        XCTAssertFalse(gap(app, "to Tower of London").waitForExistence(timeout: 3), "No gap after the plan that ends elsewhere")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "gap-")).count, 1)
+    }
+
+    @MainActor
     private func capture(_ name: String, app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
