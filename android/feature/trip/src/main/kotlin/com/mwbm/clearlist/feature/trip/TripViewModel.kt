@@ -8,10 +8,13 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.OptimiseEdits
+import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TravelMatrix
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
@@ -61,6 +64,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
@@ -111,6 +115,9 @@ public class TripViewModel
         private val prompt = MutableStateFlow<FirstStopPrompt?>(null)
         private val alert = MutableStateFlow<TripAlert?>(null)
         private var undoTimer: Job? = null
+        private val optimiseOverlay = MutableStateFlow(OptimiseOverlay())
+        private var optimiseJob: Job? = null
+        private var optimiseUndoTimer: Job? = null
         private val readOnlyFlow = MutableStateFlow(false)
         private var readOnly: Boolean
             get() = readOnlyFlow.value
@@ -131,7 +138,7 @@ public class TripViewModel
                     ::Triple,
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
-                combine(undo, prompt, alert, readOnlyFlow, ::Overlay),
+                combine(undo, prompt, alert, readOnlyFlow, optimiseOverlay, ::Overlay),
                 combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, ::Pair),
             ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision) ->
                 val byId = lists.associateBy { it.id }
@@ -168,6 +175,8 @@ public class TripViewModel
                     canFindPlace = places.isAvailable,
                     placeSearch = search,
                     undo = overlay.undo,
+                    optimise = overlay.optimise.sheet,
+                    optimiseUndo = overlay.optimise.undo,
                     firstStopPrompt = overlay.prompt,
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
@@ -500,6 +509,86 @@ public class TripViewModel
             undo.value = null
         }
 
+        // Optimise Day (M9a design section 4.4; iOS `OptimiseDaySheet`, `DayOptimiseEdits`)
+
+        /**
+         * The sheet opened on [day] of a stop: the day's plans are read now, the travel times checked (cache, the `places` function, then
+         * straight-line estimates) and the quickest order solved; [TripState.optimise] is loading until then. Closing the sheet
+         * ([closeOptimise]) cancels the fetching.
+         */
+        public fun optimise(
+            stopId: UUID,
+            day: String,
+        ) {
+            val stop = stop(stopId) ?: return
+            val current = state.value
+            if (!current.access.canEdit) return
+            val plans = OptimiseEdits.plans(current.items(stopId), day, current.defaultTravelMode)
+            val zone = current.zone(stop)
+            optimiseJob?.cancel()
+            optimiseOverlay.update { it.copy(sheet = OptimiseUi(stopId, day)) }
+            val job =
+                viewModelScope.launch {
+                    val run = TravelMatrix.run(plans, zone, travel)
+                    optimiseOverlay.update { it.copy(sheet = OptimiseUi(stopId, day, run)) }
+                }
+            optimiseJob = job
+        }
+
+        /** Cancel, Keep Current Order, Done, or the alert's OK: the sheet goes and its fetching stops. */
+        public fun closeOptimise() {
+            optimiseJob?.cancel()
+            optimiseJob = null
+            optimiseOverlay.update { it.copy(sheet = null) }
+        }
+
+        /**
+         * "Use This Order": the day is read again, and unless its movable plans or a fixed plan's place changed (then nothing is written
+         * and [OptimiseUi.changed] shows "The Day Changed") each plan whose sort order differs is written, as a reorder is, so a shared
+         * trip syncs it; the sheet closes and the Undo toast shows for 5 seconds.
+         */
+        public fun applyOptimised() {
+            val sheet = optimiseOverlay.value.sheet ?: return
+            val run = sheet.run ?: return
+            val stop = stop(sheet.stopId) ?: return
+            val current = state.value
+            if (!current.access.canEdit) return
+            val before = current.items(stop.id)
+            when (val outcome = OptimiseEdits.apply(run, stop.id, sheet.day, before, current.defaultTravelMode)) {
+                OptimiseEdits.Outcome.DayChanged -> optimiseOverlay.update { it.copy(sheet = sheet.copy(changed = true)) }
+                is OptimiseEdits.Outcome.Applied -> {
+                    closeOptimise()
+                    showOptimiseUndo(outcome.undo)
+                    viewModelScope.launch { write(stop, before, outcome.items) }
+                }
+            }
+        }
+
+        private fun showOptimiseUndo(value: OptimiseUndo) {
+            optimiseUndoTimer?.cancel()
+            optimiseOverlay.update { it.copy(undo = value) }
+            optimiseUndoTimer =
+                viewModelScope.launch {
+                    delay(UNDO_SECONDS.seconds)
+                    optimiseOverlay.update { it.copy(undo = null) }
+                }
+        }
+
+        /** The toast's Undo: the old sort orders go back for the plans still on that day, then the day is normalised. */
+        public fun undoOptimise() {
+            val value = optimiseOverlay.value.undo ?: return
+            dismissOptimiseUndo()
+            val stop = stop(value.stopId) ?: return
+            val before = state.value.items(stop.id)
+            val restored = OptimiseEdits.undo(value, before).first
+            viewModelScope.launch { write(stop, before, restored) }
+        }
+
+        public fun dismissOptimiseUndo() {
+            optimiseUndoTimer?.cancel()
+            optimiseOverlay.update { it.copy(undo = null) }
+        }
+
         public fun deleteStop(stopId: UUID) {
             val stop = stop(stopId) ?: return
             viewModelScope.launch { trips.deleteStop(stop) }
@@ -825,4 +914,11 @@ private data class Overlay(
     val prompt: FirstStopPrompt?,
     val alert: TripAlert?,
     val readOnly: Boolean,
+    val optimise: OptimiseOverlay,
+)
+
+/** The Optimise Day sheet and the toast that undoes it. */
+private data class OptimiseOverlay(
+    val sheet: OptimiseUi? = null,
+    val undo: OptimiseUndo? = null,
 )

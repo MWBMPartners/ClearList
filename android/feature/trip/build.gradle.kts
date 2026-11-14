@@ -61,6 +61,10 @@ tasks.withType<Test>().configureEach {
                     // The Day map (M9a): its sheet's words and identifiers, and the pure rules' words.
                     "ViewsDayMapSheet.swift",
                     "UtilitiesDayMap.swift",
+                    // Optimise Day (M9a): its sheet's words and identifiers, the runner, quota and the words (OptimiseText).
+                    "ViewsOptimiseDaySheet.swift",
+                    "ServicesDayOptimise.swift",
+                    "UtilitiesDayOptimise.swift",
                     "ServicesNowNext.swift",
                     "UtilitiesNowNext.swift",
                     // The trips' bill rules and the move-out refusal's words (seams review S1, S3).

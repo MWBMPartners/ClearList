@@ -13,8 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.OptimiseEdits
+import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.TravelCache
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TravelMatrix
 import com.mwbm.clearlist.core.data.TravelQuota
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -38,6 +41,7 @@ import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -137,10 +141,16 @@ internal class TripHarness(
     private val withWeather: Boolean = true,
     /** The travel seed (places on more plans, a crossed-out picnic, a dinner) with a stub ETA source and its clock at 08:00 on the first day. */
     private val withTravel: Boolean = false,
+    /** Optimise Day with nothing to fetch with (signed out, or Maps not configured): the run is the cache-less estimates-only one. */
+    private val optimiseEstimatesOnly: Boolean = false,
+    /** Optimise Day stays on "Checking travel times…": the run never comes back (the loading state, and Cancel cancelling it). */
+    private val optimiseLoads: Boolean = false,
 ) {
     var lists by mutableStateOf(seeded.lists)
     var items by mutableStateOf(seeded.items)
     var undo by mutableStateOf<TripUndo?>(null)
+    var optimise by mutableStateOf<OptimiseUi?>(null)
+    var optimiseUndo by mutableStateOf<OptimiseUndo?>(null)
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
     var alert by mutableStateOf<TripAlert?>(null)
@@ -165,6 +175,8 @@ internal class TripHarness(
                 travelRevision = travelRevision,
                 readOnly = readOnly,
                 undo = undo,
+                optimise = optimise,
+                optimiseUndo = optimiseUndo,
                 alert = alert,
                 now = TripGallery.NOW,
                 deviceZone = TripGallery.LONDON,
@@ -276,6 +288,51 @@ internal class TripHarness(
                         items = items + (stop.id to restored)
                     }
                     undo = null
+                }
+            },
+            optimise = { stop, day ->
+                calls += "optimise $day"
+                optimise = OptimiseUi(stop, day)
+                if (!optimiseLoads) {
+                    val plans = OptimiseEdits.plans(items[stop].orEmpty(), day, defaultTravelMode)
+                    val run = runBlocking { TravelMatrix.run(plans, zone(stop), if (optimiseEstimatesOnly) null else travelStore) }
+                    optimise = OptimiseUi(stop, day, run)
+                }
+            },
+            applyOptimised = {
+                val sheet = optimise
+                val run = sheet?.run
+                if (sheet != null && run != null) {
+                    when (
+                        val outcome =
+                            OptimiseEdits.apply(
+                                run,
+                                sheet.stopId,
+                                sheet.day,
+                                items[sheet.stopId].orEmpty(),
+                                defaultTravelMode,
+                            )
+                    ) {
+                        OptimiseEdits.Outcome.DayChanged -> optimise = sheet.copy(changed = true)
+                        is OptimiseEdits.Outcome.Applied -> {
+                            calls += "optimise applied ${outcome.written.size}"
+                            items = items + (sheet.stopId to outcome.items)
+                            optimise = null
+                            optimiseUndo = outcome.undo
+                        }
+                    }
+                }
+            },
+            closeOptimise = {
+                calls += "optimise closed"
+                optimise = null
+            },
+            undoOptimise = {
+                val value = optimiseUndo
+                if (value != null) {
+                    calls += "optimise undone"
+                    items = items + (value.stopId to OptimiseEdits.undo(value, items[value.stopId].orEmpty()).first)
+                    optimiseUndo = null
                 }
             },
             setShiftLater = { shiftLater = it },

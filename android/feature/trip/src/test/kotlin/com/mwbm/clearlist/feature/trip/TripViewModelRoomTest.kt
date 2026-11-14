@@ -25,7 +25,9 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.DayOptimise
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
@@ -57,6 +59,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -108,6 +111,7 @@ class TripViewModelRoomTest {
     private suspend fun TestScope.trip(
         settings: InMemoryAppSettings = InMemoryAppSettings(),
         shared: ShareRole? = null,
+        seeded: TripSeed.Seeded = seed,
         body: suspend Trip.() -> Unit,
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -119,7 +123,7 @@ class TripViewModelRoomTest {
                 .build()
                 .also { opened += it }
         val store = RoomListStore(db)
-        for (list in seed.lists) store.insertList(sharing(list, shared), seed.items.getValue(list.id))
+        for (list in seeded.lists) store.insertList(sharing(list, shared), seeded.items.getValue(list.id))
         val auth =
             AuthClient(
                 SupabaseConfig("https://example.invalid", "anon"),
@@ -253,6 +257,129 @@ class TripViewModelRoomTest {
                 assertNull(state.undo)
                 assertEquals(4, plans(london.id).count { it.dayDate != null })
                 assertEquals(london.eventDate, state.list(london.id)!!.eventDate)
+            }
+        }
+
+    /** The Optimise day of the travel seed: a timed hotel breakfast, then Tate Modern, the Natural History Museum and St Paul's untimed. */
+    private fun Trip.optimiseDay(): List<String> = TripPlanEdits.plans(plans(london.id), TripGallery.day(2)).map { it.name }
+
+    @Test
+    fun `optimise applies and undoes the order`() =
+        runTest {
+            trip(seeded = TripGallery.travelSeed) {
+                settle()
+                val day = TripGallery.day(2)
+                val original = listOf("Hotel breakfast", "Tate Modern", "Natural History Museum", "St Paul's Cathedral")
+                assertEquals(original, optimiseDay())
+                assertNull(state.optimise)
+
+                // Signed out: the sheet loads, then holds a solved order made of estimates; nothing is written yet.
+                vm.optimise(london.id, day)
+                settle()
+                val run = checkNotNull(state.optimise?.run)
+                assertTrue("Saves ${run.result.saved} s", DayOptimise.isWorthApplying(run.result))
+                assertTrue(run.allEstimated && run.calls == 0)
+                assertEquals(original, optimiseDay())
+
+                vm.applyOptimised()
+                settle()
+                assertNull("The sheet closes", state.optimise)
+                val applied = optimiseDay()
+                assertEquals(run.result.order, TripPlanEdits.plans(plans(london.id), day).map { it.id.toString() })
+                assertNotEquals(original, applied)
+                assertEquals("The timed plan holds its place", "Hotel breakfast", applied.first())
+                assertEquals(original.toSet(), applied.toSet())
+                val undo = checkNotNull(state.optimiseUndo)
+                assertEquals(run.result.saved, undo.saved)
+                assertEquals("Times are not touched", original.map(::seed0), original.map { named(london.id, it).startAt })
+
+                vm.undoOptimise()
+                settle()
+                assertNull(state.optimiseUndo)
+                assertEquals(original, optimiseDay())
+                assertEquals(
+                    "Every sort order is back",
+                    TripGallery.travelSeed.items
+                        .getValue(london.id)
+                        .filter { it.dayDate == day }
+                        .associate { it.id to it.sortOrder },
+                    plans(london.id).filter { it.dayDate == day }.associate { it.id to it.sortOrder },
+                )
+            }
+        }
+
+    private fun seed0(name: String) =
+        TripGallery.travelSeed.items
+            .getValue(london.id)
+            .first { it.name == name }
+            .startAt
+
+    @Test
+    fun `optimise refuses when the day changed`() =
+        runTest {
+            trip(seeded = TripGallery.travelSeed) {
+                settle()
+                val day = TripGallery.day(2)
+                val original = optimiseDay()
+                val sortOrders = plans(london.id).associate { it.id to it.sortOrder }
+                vm.optimise(london.id, day)
+                settle()
+                assertNotNull(state.optimise?.run)
+
+                // A movable plan is done while the sheet is open: it is fixed now.
+                vm.toggleCheck(london.id, named(london.id, "Tate Modern").id)
+                settle()
+                vm.applyOptimised()
+                settle()
+                assertEquals("The Day Changed shows", true, state.optimise?.changed)
+                assertNull(state.optimiseUndo)
+                assertEquals(original, optimiseDay())
+                assertEquals("Nothing was written", sortOrders, plans(london.id).associate { it.id to it.sortOrder })
+
+                vm.closeOptimise()
+                settle()
+                assertNull(state.optimise)
+            }
+        }
+
+    @Test
+    fun `the optimise undo toast goes after five seconds`() =
+        runTest {
+            trip(seeded = TripGallery.travelSeed) {
+                settle()
+                vm.optimise(london.id, TripGallery.day(2))
+                settle()
+                vm.applyOptimised()
+                settle()
+                assertNotNull(state.optimiseUndo)
+                advanceTimeBy(4_900)
+                runCurrent()
+                assertNotNull("Still there before the five seconds", state.optimiseUndo)
+                advanceTimeBy(200)
+                runCurrent()
+                assertNull(state.optimiseUndo)
+                vm.undoOptimise() // too late: nothing to undo
+                settle()
+                assertNotEquals(listOf("Hotel breakfast", "Tate Modern", "Natural History Museum", "St Paul's Cathedral"), optimiseDay())
+            }
+        }
+
+    @Test
+    fun `closing the optimise sheet stops the run and a viewer cannot open it`() =
+        runTest {
+            trip(seeded = TripGallery.travelSeed) {
+                settle()
+                vm.optimise(london.id, TripGallery.day(2))
+                vm.closeOptimise()
+                settle()
+                assertNull("The run that was out does not bring the sheet back", state.optimise)
+                assertNull(state.optimiseUndo)
+            }
+            trip(shared = ShareRole.VIEWER, seeded = TripGallery.travelSeed) {
+                settle()
+                vm.optimise(london.id, TripGallery.day(2))
+                settle()
+                assertNull("A viewer can't change the order", state.optimise)
             }
         }
 

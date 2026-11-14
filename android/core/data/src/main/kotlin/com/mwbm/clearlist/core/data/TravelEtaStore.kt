@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -82,6 +83,9 @@ public class TravelEtaStore(
     public val now: Instant get() = clock()
 
     private val nowMs: Long get() = monotonicMs() - started
+
+    /** The store's monotonic clock in milliseconds since it was made: what [fetchMatrix]'s `deadlineMs` is measured on. */
+    public val elapsedMs: Long get() = nowMs
     private val nowSeconds: Long get() = clock().epochSecond
 
     /** The answer to show for a request, from the cache only; null while an unconfigured service hides the times. */
@@ -187,10 +191,15 @@ public class TravelEtaStore(
         }
     }
 
+    /**
+     * Sends [live] (one origin, up to 10 destinations) and applies the reply: the one place a call's request is built and its outcome
+     * handled, for the gap rows' queue and for [fetchMatrix] alike. A 429 puts the batch back on the queue under its slot when there
+     * are [slots] (the gap rows); a matrix run has none, and stops instead.
+     */
     private suspend fun send(
         live: List<TravelRequest>,
-        slots: Map<String, String>,
-    ) {
+        slots: Map<String, String>?,
+    ): EtaOutcome {
         val first = live.first()
         val body =
             PlacesReply.etaBody(
@@ -217,7 +226,7 @@ public class TravelEtaStore(
             }
             is EtaOutcome.RetryAfter -> {
                 pausedUntilMs = nowMs + (outcome.seconds * MILLIS).toLong()
-                defer(live, slots, pausedUntilMs)
+                if (slots != null) defer(live, slots, pausedUntilMs)
             }
             is EtaOutcome.Unavailable -> {
                 val millis = (outcome.seconds * MILLIS).toLong()
@@ -228,6 +237,52 @@ public class TravelEtaStore(
             EtaOutcome.Invalid -> live.forEach { invalidKeys += it.key }
             EtaOutcome.Failed, EtaOutcome.Offline -> live.forEach { failedAtMs[it.key] = nowMs }
         }
+        return outcome
+    }
+
+    /**
+     * Sends [batches] (each: one origin to up to 10 destinations, one mode, the first request's departure) in order, now (no debounce),
+     * under the same gate, pauses, quota and budget as the gap rows' calls, and stops at [deadlineMs] (on [elapsedMs]'s clock). Every
+     * answer is cached (so the gap rows read it); the result holds what was fetched by request key, null for "no route". Before each
+     * batch, in this order (design M9a section 4.3): the run was cancelled or the user is signed out, the gate is closed or a 429 pause
+     * or the hiding of an unconfigured service is in force, no time is left, the client quota's wait is longer than the time left, the
+     * per-minute budget's wait is longer than the time left (a shorter one is slept); then the call is spent and recorded (and the quota
+     * saved) before it is sent. 429 and 503 stop the run, a 422 skips that batch only, a failure or no answer stops the run.
+     */
+    public suspend fun fetchMatrix(
+        batches: List<List<TravelRequest>>,
+        deadlineMs: Long,
+    ): Map<String, Long?> {
+        val fetched = LinkedHashMap<String, Long?>()
+        for (batch in batches) {
+            if (batch.isEmpty()) continue
+            if (!mayCall(deadlineMs)) break
+            val outcome = send(batch, null)
+            changes.value++
+            when (outcome) {
+                is EtaOutcome.Etas -> batch.forEachIndexed { index, request -> fetched[request.key] = outcome.etas[index]?.seconds }
+                EtaOutcome.Invalid -> continue
+                else -> break
+            }
+        }
+        return fetched
+    }
+
+    /** The checks before a matrix call (see [fetchMatrix]); records the call against the quota and the budget when it says yes. */
+    private suspend fun mayCall(deadlineMs: Long): Boolean {
+        if (!currentCoroutineContext().isActive || !isSignedIn()) return false
+        if (gate?.isOpen() == false || nowMs < pausedUntilMs || nowMs < hiddenUntilMs) return false
+        val remaining = deadlineMs - nowMs
+        if (remaining <= 0) return false
+        if (quota.waitMs(nowSeconds) > remaining) return false
+        val wait = budget.wait(nowMs)
+        if (wait > remaining) return false
+        if (wait > 0) sleep(wait)
+        if (!currentCoroutineContext().isActive || !budget.spend(nowMs)) return false
+        quota.record(nowSeconds)
+        withContext(io) { quota.save() }
+        calls++
+        return true
     }
 
     private fun defer(

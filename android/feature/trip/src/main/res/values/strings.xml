@@ -164,4 +164,24 @@
         <item quantity="one">Map of %1$d stop</item>
         <item quantity="other">Map of %1$d stops</item>
     </plurals>
+
+    <!-- Optimise Day (holiday plan M9a §4.6): the toolbar button's label and the sheet's words (ServicesDayOptimise.swift OptimiseText :341-:360, the sheet's
+         "Cancel" and "OK" ViewsOptimiseDaySheet.swift:56, :69). "Any time" is plan_any_time. -->
+    <string name="optimise_day">Optimise Day</string>
+    <string name="optimise_close">Cancel</string>
+    <string name="optimise_loading">Checking travel times…</string>
+    <string name="optimise_saving">Saves about %1$s of travel</string>
+    <string name="optimise_new_order">New order</string>
+    <string name="optimise_moved">Moved</string>
+    <string name="optimise_apply">Use This Order</string>
+    <string name="optimise_keep">Keep Current Order</string>
+    <string name="optimise_done">Done</string>
+    <string name="optimise_already">Your plans are already in the quickest order.</string>
+    <string name="optimise_rules">Only plans without a time move. Plans with a time, done plans and plans without a place stay where they are.</string>
+    <string name="optimise_some_estimates">Some travel times are estimates.</string>
+    <string name="optimise_all_estimates">Travel times aren\'t available right now, so this order uses straight-line estimates.</string>
+    <string name="optimise_changed_title">The Day Changed</string>
+    <string name="optimise_changed_message">Plans on this day changed while you were looking. Try again.</string>
+    <string name="optimise_changed_ok">OK</string>
+    <string name="optimise_undo_message">New order saves about %1$s</string>
 </resources>

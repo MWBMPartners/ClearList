@@ -3,6 +3,8 @@ package com.mwbm.clearlist.feature.trip
 import androidx.compose.runtime.Immutable
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.MatrixRun
+import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
@@ -91,6 +93,17 @@ internal object TripDayLinkOpener {
 /** What Undo restores, and what it says (iOS `TripPlanEdits.Undo`, shown by `TripUndoToast`). */
 public typealias TripUndo = TripPlanEdits.Undo
 
+/**
+ * The Optimise Day sheet's state (iOS `OptimiseDaySheet`'s `run` and `showChanged`): loading while [run] is null, then the solved
+ * order; [changed] shows "The Day Changed" after "Use This Order" found the day different from when the run read it.
+ */
+public data class OptimiseUi(
+    val stopId: UUID,
+    val day: String,
+    val run: MatrixRun? = null,
+    val changed: Boolean = false,
+)
+
 /** A message the trip's screen shows in an alert ("Couldn't Move the Stop"). */
 public enum class TripAlert {
     /** A shared trip's stop moves out online only. */
@@ -175,6 +188,10 @@ public data class TripState(
     val canFindPlace: Boolean = false,
     val placeSearch: PlaceSearch.State = PlaceSearch.State(),
     val undo: TripUndo? = null,
+    /** The Optimise Day sheet while it is open (M9a); null when it isn't. */
+    val optimise: OptimiseUi? = null,
+    /** What the Day screen's Undo toast after "Use This Order" restores, for 5 seconds. */
+    val optimiseUndo: OptimiseUndo? = null,
     val firstStopPrompt: FirstStopPrompt? = null,
     val alert: TripAlert? = null,
     val activity: List<ActivityEntry> = emptyList(),

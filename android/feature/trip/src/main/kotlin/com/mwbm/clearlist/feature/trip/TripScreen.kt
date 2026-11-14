@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -81,6 +82,11 @@ internal class TripActions(
     val keepPlansInTrip: () -> Unit = {},
     val undoShrink: () -> Unit = {},
     val dismissUndo: () -> Unit = {},
+    /** Optimise Day (M9a): open the sheet on a stop's day, "Use This Order", close it, and the toast's Undo. */
+    val optimise: (stop: UUID, day: String) -> Unit = { _, _ -> },
+    val applyOptimised: () -> Unit = {},
+    val closeOptimise: () -> Unit = {},
+    val undoOptimise: () -> Unit = {},
     val deleteStop: (UUID) -> Unit = {},
     val moveOut: (UUID) -> Unit = {},
     val dismissAlert: () -> Unit = {},
@@ -684,12 +690,24 @@ private fun TripDayScreen(
     val zone = state.zone(stop)
     val startsOpen = LocalDayMapOpen.current
     var showMap by rememberSaveable { mutableStateOf(startsOpen) }
+    val now = LocalTripNow.current()
+    // Leaving the screen with the Optimise sheet open (Back, a link) stops its fetching.
+    DisposableEffect(stop.id) { onDispose { actions.closeOptimise() } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             TripTopBar(title, onBack, trailing = {
                 // The Day map (M9a; iOS ViewsTripDayView.swift:123-124): only when the day has a placed plan that isn't crossed out.
                 if (showsDayMapButton(state, stop, current)) {
                     StyleIconButton("map", stringResource(R.string.day_map), { showMap = true }, Modifier.testTag("day-map"))
+                }
+                // Optimise Day (M9a; iOS ViewsTripDayView.swift:127-130): after Map, before Previous Day.
+                if (showsOptimiseButton(state, stop, current, now)) {
+                    StyleIconButton(
+                        "wand.and.stars",
+                        stringResource(R.string.optimise_day),
+                        { actions.optimise(stop.id, current) },
+                        Modifier.testTag("day-optimise"),
+                    )
                 }
                 StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
                 StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }
@@ -700,6 +718,17 @@ private fun TripDayScreen(
             }
         }
         if (showMap) DayMapSheet(stop, state, current) { showMap = false }
+        state.optimise?.takeIf { it.stopId == stop.id }?.let { ui ->
+            OptimiseSheet(ui, stop, state, onApply = actions.applyOptimised, onClose = actions.closeOptimise)
+        }
+        // After "Use This Order": what it saves, with Undo, for 5 seconds (iOS `TripUndoToast`; the shrink toast's place and timing).
+        state.optimiseUndo?.takeIf { it.stopId == stop.id }?.let { undo ->
+            TripUndoToast(
+                stringResource(R.string.optimise_undo_message, TripText.duration((undo.saved / SECONDS_PER_MINUTE).toInt())),
+                actions.undoOptimise,
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 72.dp),
+            )
+        }
     }
 }
 
@@ -724,3 +753,4 @@ private fun StepButton(
 }
 
 private const val DISABLED_ALPHA = 0.38f
+private const val SECONDS_PER_MINUTE = 60L
