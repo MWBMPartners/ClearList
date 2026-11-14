@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
@@ -20,7 +21,6 @@ import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDraft
 import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
-import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
