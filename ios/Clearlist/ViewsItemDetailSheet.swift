@@ -20,6 +20,10 @@ struct ItemDetailSheet: View {
     var onAssign: (AssignablePerson?) -> Void = { _ in }
     /// Shows the sheet read-only whatever the list's role says (a plan in an archived trip).
     var forceReadOnly = false
+    /// Asked once the sheet has settled: true opens with the name field focused and its text
+    /// selected (Rename from the list). A closure, because the list sets that request in the
+    /// same update that presents the sheet.
+    var startsRenaming: () -> Bool = { false }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -73,6 +77,8 @@ struct ItemDetailSheet: View {
     @FocusState private var notesFocused: Bool
     @State private var linkTarget: LinkTarget?
     @State private var notesSelection: TextSelection?
+    @FocusState private var nameFocused: Bool
+    @State private var nameSelection: TextSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: Body
@@ -196,6 +202,10 @@ struct ItemDetailSheet: View {
             .onAppear {
                 guard originalName == nil, ListViewSafety.isAvailable(item, in: modelContext) else { return }
                 originalName = item.name
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(800))   // after the sheet has settled
+                    if startsRenaming() { beginRenaming() }
+                }
                 if let price = item.estimatedPrice, price > 0 {
                     // Seed with the locale's decimal separator so the field matches
                     // what the decimal pad produces (e.g. "4,50" in comma locales),
@@ -252,12 +262,40 @@ struct ItemDetailSheet: View {
             .accessibilityIdentifier("item-emoji")
 
             // Name
-            TextField("Item name", text: editableBinding(\.name))
-                .font(.app(size: 24, weight: .bold))
-                .multilineTextAlignment(.center)
-                .submitLabel(.done)
+            HStack(spacing: 8) {
+                TextField("Item name", text: editableBinding(\.name), selection: $nameSelection)
+                    .font(.app(size: 24, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .submitLabel(.done)
+                    .focused($nameFocused)
+                if !isReadOnly {
+                    Button(action: beginRenaming) {
+                        Image(systemName: "pencil")
+                            .font(.app(size: 16, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rename")
+                    .accessibilityIdentifier("item-name-edit")
+                }
+            }
         }
         .padding(.top, 8)
+    }
+
+    /// Focuses the name and selects all of it, so typing replaces it. The selection is set
+    /// once the field has focus (set earlier it is dropped).
+    private func beginRenaming() {
+        guard !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        nameFocused = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard nameFocused, !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+            let name = item.name
+            nameSelection = TextSelection(range: name.startIndex..<name.endIndex)
+        }
     }
 
     // MARK: - Photo
@@ -717,3 +755,4 @@ struct ItemDetailSheet: View {
     return ItemDetailSheet(item: item, accentColor: .green)
         .modelContainer(for: ListItem.self, inMemory: true)
 }
+
