@@ -78,7 +78,8 @@ public enum class BillSource(
 /**
  * One bill as both stores and every screen see it (iOS `BillSnapshot`, UtilitiesBillMath.swift:566-667): a personal bill's
  * Room rows (`RoomBillStore`), or a shared bill's server rows (`SharedBills`). Lines are in step order and participants in
- * position order; only claims with parts > 0 are kept.
+ * position order; only claims with parts > 0 are kept, and a pair with no parts whose person said they had none is a mark in
+ * [hadNone] (M9.10).
  */
 public data class BillSnapshot(
     val id: UUID,
@@ -87,6 +88,8 @@ public data class BillSnapshot(
     /** The creating member's lowercase user id (shared bills only). */
     val createdBy: String? = null,
     val source: BillSource = BillSource.MANUAL,
+    /** The grocery receipt this bill splits (M9.9; shared bills only): set on insert, never changed. */
+    val receiptId: UUID? = null,
     val mode: BillMode = BillMode.ONE_PAID,
     val payerParticipantId: UUID? = null,
     val currency: String = "GBP",
@@ -110,6 +113,8 @@ public data class BillSnapshot(
     val lines: List<Line> = emptyList(),
     val participants: List<Participant> = emptyList(),
     val claims: List<BillMath.Claim> = emptyList(),
+    /** "I didn't have any" marks (M9.10): (line, participant) pairs with no parts. */
+    val hadNone: Set<BillMath.LinePerson> = emptySet(),
 ) {
     public data class Line(
         val id: UUID,
@@ -170,6 +175,7 @@ public data class BillSnapshot(
                 tax = tax,
                 discount = discount,
                 receiptTotalMinor = receiptTotalMinor,
+                hadNone = hadNone,
             )
 
     val problems: List<BillMath.Problem> get() = BillMath.problems(input)
@@ -333,6 +339,8 @@ public sealed interface BillPerson {
 public data class BillDraft(
     val currency: String = "GBP",
     val source: BillSource = BillSource.MANUAL,
+    /** The grocery receipt this draft splits (M9.9): a list has one live bill per receipt. */
+    val receiptId: UUID? = null,
     /** False when the currency is a guess (the device's setting): the editor asks to check it. */
     val currencyFromReceipt: Boolean = false,
     val merchant: String? = null,
@@ -354,12 +362,15 @@ public data class BillDraft(
         val quantity: Long = 1,
         val unitPriceMinor: Long? = null,
         val totalMinor: Long = 0,
+        /** Who it's pre-claimed for (a grocery split, M9.9), shared evenly; empty: unclaimed. */
+        val claimants: List<BillPerson> = emptyList(),
     )
 
     /**
      * Within the server's bounds (M7 §1.7, [ServerBounds]): text trimmed and cut, empty names and merchants dropped,
      * quantities 1…999, amounts 0…1,000,000,000, at most 300 lines, a valid currency (else GBP) and a real date (else none)
-     * (iOS `bounded()`, UtilitiesBillMath.swift:725-743).
+     * (iOS `bounded()`, UtilitiesBillMath.swift:725-743). The receipt and each kept line's claimants stay; a dropped line takes its
+     * claimants with it.
      */
     public fun bounded(): BillDraft {
         val kept =
@@ -371,6 +382,7 @@ public data class BillDraft(
                     quantity = ServerBounds.billQuantity(line.quantity),
                     unitPriceMinor = line.unitPriceMinor?.let(ServerBounds::billAmount),
                     totalMinor = ServerBounds.billAmount(line.totalMinor),
+                    claimants = line.claimants,
                 )
             }
         return copy(

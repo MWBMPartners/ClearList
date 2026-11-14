@@ -44,6 +44,12 @@ public object BillMath {
         public val parts: Long,
     )
 
+    /** One person's place on one line: the key of a claim, and of an "I didn't have any" mark (M9.10; iOS `LinePerson`). */
+    public data class LinePerson(
+        public val lineId: UUID,
+        public val participantId: UUID,
+    )
+
     /** Service, tip, tax added on top, or the discount (UtilitiesBillMath.swift:86-93). */
     public data class Extra(
         public val amountMinor: Long,
@@ -67,13 +73,20 @@ public object BillMath {
         public val discount: Extra = Extra.ZERO,
         /** The total printed on the receipt, for [Problem.TotalMismatch] only. */
         public val receiptTotalMinor: Long? = null,
+        /**
+         * "I didn't have any" marks (M9.10): Split the Rest Evenly leaves each marked person out of that line. Only marks
+         * without a claim on the pair count ([countedHadNone]); they never move money.
+         */
+        public val hadNone: Set<LinePerson> = emptySet(),
     ) {
         /**
          * These claims written over the input's, as absolute parts per (line, participant); parts of 0 or less remove the
-         * claim. Claim actions return such claims.
+         * claim. Claim actions return such claims. A claim (parts > 0) also clears the pair's mark, as the server does;
+         * removing a claim leaves a mark alone.
          */
         public fun applying(changes: List<Claim>): Input {
             val claims = this.claims.toMutableList()
+            val marks = hadNone.toMutableSet()
             for (change in changes) {
                 val index = claims.indexOfFirst { it.lineId == change.lineId && it.participantId == change.participantId }
                 when {
@@ -81,8 +94,9 @@ public object BillMath {
                     index >= 0 -> claims.removeAt(index)
                     change.parts > 0 -> claims.add(change)
                 }
+                if (change.parts > 0) marks.remove(LinePerson(change.lineId, change.participantId))
             }
-            return copy(claims = claims)
+            return copy(claims = claims, hadNone = marks)
         }
     }
 
@@ -226,6 +240,24 @@ public object BillMath {
             if (claim.parts <= 0 || claim.lineId !in lineIds || claim.participantId !in people) continue
             val line = counted.getOrPut(claim.lineId) { HashMap() }
             line[claim.participantId] = maxOf(line[claim.participantId] ?: 0L, claim.parts)
+        }
+        return counted
+    }
+
+    /**
+     * The "I didn't have any" marks that count (M9.10), as line to people: on a known line, by a known participant who holds
+     * no counted claim on it. A claim always wins, so a stale mark beside one is void (iOS `countedHadNone`).
+     */
+    public fun countedHadNone(input: Input): Map<UUID, Set<UUID>> {
+        if (input.hadNone.isEmpty()) return emptyMap()
+        val lineIds = input.lines.mapTo(HashSet()) { it.id }
+        val people = input.participants.toHashSet()
+        val claims = countedClaims(input)
+        val counted = HashMap<UUID, MutableSet<UUID>>()
+        for (mark in input.hadNone) {
+            if (mark.lineId in lineIds && mark.participantId in people && claims[mark.lineId]?.get(mark.participantId) == null) {
+                counted.getOrPut(mark.lineId) { HashSet() }.add(mark.participantId)
+            }
         }
         return counted
     }
@@ -479,28 +511,42 @@ public object BillMath {
     }
 
     /**
-     * Split the Rest Evenly (managers): on every line with parts left, each participant gets an even share of them, the
-     * leftover parts one each in rank order. Returns the claims that change, lines in step order and people in rank order.
+     * Split the Rest Evenly (managers): on every line with parts left, each participant who didn't say they had none of it
+     * ([countedHadNone]) gets an even share of them, the leftover parts one each in rank order. A line every participant had
+     * none of is skipped: it stays unclaimed. Returns the claims that change, lines in step order and people in rank order.
      * Running it again changes nothing. UtilitiesBillMath.swift:451-469.
      */
     public fun splitTheRestEvenly(input: Input): List<Claim> {
         val people = rankOrder(input.participants, input.billId)
         if (people.isEmpty()) return emptyList()
-        val count = people.size.toLong()
         val claims = countedClaims(input)
+        val marks = countedHadNone(input)
         val changes = mutableListOf<Claim>()
         for (line in stepOrder(input.lines)) {
             if (!hasValidQuantity(line)) continue
             val held = claims[line.id].orEmpty()
             val rest = capacity(line) - claimedParts(held)
             if (rest <= 0) continue
-            people.forEachIndexed { index, person ->
+            val skipped = marks[line.id].orEmpty()
+            val takers = people.filter { it !in skipped }
+            if (takers.isEmpty()) continue
+            val count = takers.size.toLong()
+            takers.forEachIndexed { index, person ->
                 val added = rest / count + if (index < rest % count) 1 else 0
                 if (added > 0) changes += Claim(line.id, person, (held[person] ?: 0L) + added)
             }
         }
         return changes
     }
+
+    /**
+     * A grocery split's pre-filled claims (M9.9): each line in [groups] is shared evenly by its group, as [shareAmong] shares
+     * it. Lines in step order, people in rank order; a line or a person that isn't on the bill is left out.
+     */
+    public fun prefilledClaims(
+        groups: Map<UUID, List<UUID>>,
+        input: Input,
+    ): List<Claim> = stepOrder(input.lines).flatMap { line -> groups[line.id]?.let { shareAmong(it, line.id, input) }.orEmpty() }
 
     // Cash at the table (§2.4)
 
