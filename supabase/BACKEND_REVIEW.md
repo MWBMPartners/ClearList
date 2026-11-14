@@ -1146,3 +1146,84 @@ Personal bills never reach the server.
   fatal, each display-only amount fatal, lines counted before cleaning or off
   by one, alert names not cleaned) each made a test fail, and the files were
   restored (`cmp`).
+
+## 13 November: booking mode (local only, not deployed)
+
+Holiday plan M9b (`docs/plans/designs/M9b-bookings-ics-offline.md` §1): paste,
+share, photograph or pick a booking (an airline or hotel email, an e-ticket PDF,
+a paper ticket), and `parse-receipt` with `mode: "booking"` reads it into plans
+for a trip. No migration (D1): the server side is `parse-receipt/booking-*.ts`,
+`booking.ts`, `booking-scan.ts` and the shared `mode-scan.ts` that the bill and
+booking paths now both use. Grocery and bill are unchanged, proven by the
+byte-for-byte snapshots (`receipt-snapshots.mjs`).
+
+- **Threat model.** The input is a third party's text, PDF or photo, read by a
+  model. The risks are: an injected instruction that puts a phishing link, a
+  phone number or someone's card or email into a plan (plan notes sync to every
+  member of a shared trip and are written into the `.ics` description, so the
+  calendar apps make them tappable); hidden characters carrying a payload past
+  the reviewer; a PDF large enough to cost much more than a scan; and a reply the
+  clients would read differently (zone spellings, lengths).
+- **The review** (adversarial, of `ef402e0a` and `3eb10f35`; the fixes are in
+  `1080062b`). No blocker. The fixes:
+  - **Links and phone numbers are scrubbed from every text field** (the review's
+    S1). A scheme URL, a `www.` host, a host with a path, a script-like scheme or
+    a `+` international number nulls the field, as an email or card does. Flight
+    numbers, PNRs and references survive. The test that fed the URL in now
+    asserts it's gone.
+  - **The scrub runs on the cut plus 64 code points** (S2). The old order cut
+    first, so a card or an email that straddled the cap leaked almost whole. The
+    scrub never runs on the whole string, because the email pattern backtracks
+    quadratically (20,000 characters took 4 s).
+  - **The PDF cost is bounded on the server** (S3, option a). After the
+    reservation, a `POST /v1/messages/count_tokens` counts the request; over
+    100,000 input tokens gives `413 PDF_TOO_LONG`, a refund and no real call. The
+    client then renders page 1 as a JPEG. Any failure of the count carries on to
+    the real call, so it can never fail a scan.
+  - **Hidden characters are removed on the server** (N2, N3): the device's
+    removal set, and the default-ignorable set the device keeps (U+034F, U+17B4–
+    17B5, U+180B–180D, U+180F, U+FE00–FE0E, U+1BCA0–1BCA3, U+1D173–1D17A,
+    U+E0100–E01EF; VS16 stays for emoji), are removed from `text` before the
+    20-character minimum, so padding can't pass it.
+  - **Zones are canonical** (N1). `europe/london` becomes `Europe/London`, as
+    both clients' zone parsers need it; an id that doesn't resolve is `null`.
+  - **A body read that times out is 504 `NETWORK`** (N5), not a bad reply. The
+    refund was already right.
+  - **Absent fields are omitted, never null** (N6): `"imageBase64": null` is a 422,
+    so the Android encoder must leave absent keys out (API_CONTRACT §3.10).
+  - **Trip dates are bounded to 2000–2100** (N7), as `today` is; the kinds list is
+    imported from `BOOKING_KINDS` (N8), so the server can't accept a kind the
+    schema lacks.
+  - **Caps are pinned** (N4): each of the five caps (place name, address, city,
+    country, reference) has a vector at cap + 1, which the review showed nothing
+    tested.
+- **Cost, stated plainly.** With the preflight working, one attempt sends at most
+  about 100,000 input tokens (about $0.20 at Sonnet 5.5's $2/MTok). If the
+  preflight fails (a timeout, a non-2xx, an unreadable reply), the real call
+  runs without the bound, up to the model's context window (about $2 for a
+  1M-token PDF). Each account gets at most 20 failed or in-flight attempts in 24
+  hours, so that is the exposure per account per day. The design's "$0.10 per
+  10 pages" (§1.3) describes a normal PDF, not the worst case. (To confirm: the
+  design text is the conductor's to correct.)
+- **Injection, not solved.** A crafted email can still make the model put a wrong
+  date, time, flight number or price into an entry, because those are the data.
+  The controls are the closed schema and no tools, the server's validation
+  (date window, `HH:MM`, caps, scrubs), and the person's review before Add (design
+  §1.5 layers 1–7, §9).
+- **Checked, no finding.** The text goes only in a `document` block marked
+  untrusted; the instruction text interpolates only validated values; the request
+  has no `tools`, `tool_choice`, `thinking` or `temperature`; the handler fetches
+  only Anthropic's two constant URLs (the message and the count); every path records one outcome and refunds once; nothing
+  from the text, the PDF, the photo or the token is logged or stored; every reply
+  is `no-store`; a `__proto__` key is inert; surrogates, bidi controls and tag
+  characters are removed.
+- **Accepted.** A local number with no `+` ("020 7946 0958") passes the scrub,
+  because references look like numbers too much to scrub them. The Luhn scrub
+  drops about 10% of legitimate 13–19 digit references (D8). The count's billing
+  and rate limit are to confirm in the Console (ROLLOUT).
+- **Tests.** `booking-parse.test.mjs` (the vectors for every rule above) and
+  `booking-handler.test.mjs` (the validation table, the refunds, the preflight).
+  The review's full-suite run was 302 of 303: the one failure is
+  `link-handler.test.mjs`'s timing test under load (it fails the same way on the
+  pre-M9b tree). Rerun the whole suite on an idle machine at the T13 gate (to
+  confirm).
