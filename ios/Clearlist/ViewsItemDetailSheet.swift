@@ -262,12 +262,23 @@ struct ItemDetailSheet: View {
             .accessibilityIdentifier("item-emoji")
 
             // Name
-            HStack(spacing: 8) {
-                TextField("Item name", text: editableBinding(\.name), selection: $nameSelection)
+            HStack(spacing: 4) {
+                // A hidden copy of the name sizes the field to its text, so the pencil sits right
+                // after the name and the pair stays centred; a long name fills the row (the
+                // pencil keeps its own room) and the field scrolls as before.
+                Text(item.name.isEmpty ? "Item name" : item.name)
                     .font(.app(size: 24, weight: .bold))
-                    .multilineTextAlignment(.center)
-                    .submitLabel(.done)
-                    .focused($nameFocused)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .hidden()
+                    .accessibilityHidden(true)
+                    .overlay {
+                        TextField("Item name", text: editableBinding(\.name), selection: $nameSelection)
+                            .font(.app(size: 24, weight: .bold))
+                            .multilineTextAlignment(.center)
+                            .submitLabel(.done)
+                            .focused($nameFocused)
+                    }
                 if !isReadOnly {
                     Button(action: beginRenaming) {
                         Image(systemName: "pencil")
