@@ -165,4 +165,19 @@
     <string name="scanner_no_lines">No Lines Found</string>
     <!-- ViewsReceiptScannerView.swift:274 -->
     <string name="scanner_no_lines_message">We couldn\'t read any lines on this bill. Try a sharper photo, or enter it by hand.</string>
+    <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
+    <!-- ViewsGrocerySplitSheet.swift:203 -->
+    <string name="receipt_split_title">Split this shop?</string>
+    <!-- ViewsGrocerySplitSheet.swift:209 -->
+    <string name="receipt_split_message">Items go to whoever they\'re assigned to, or whoever added them. You can check before saving.</string>
+    <!-- ViewsGrocerySplitSheet.swift:204 -->
+    <string name="receipt_split">Split Receipt</string>
+    <!-- ViewsGrocerySplitSheet.swift:206 -->
+    <string name="receipt_split_not_now">Not Now</string>
+    <!-- ViewsGrocerySplitSheet.swift:211 -->
+    <string name="receipt_already_split">This receipt is already split.</string>
+    <!-- ViewsGrocerySplitSheet.swift:213 -->
+    <string name="receipt_open_split">Open Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:215 -->
+    <string name="receipt_already_split_ok">OK</string>
 </resources>

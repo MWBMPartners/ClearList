@@ -387,6 +387,8 @@ class StringResourcesTest {
                 // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:55), and the summary text's
                 // pieces are joined as iOS joins them (UtilitiesBillText.swift:200-205).
                 "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
+                // M9.9: Who Had What's row hint, after TalkBack's "Double-tap to" (ViewsBillEditorView.swift:345).
+                "bill_assign_hint" to ".accessibilityHint(\"Double-tap to choose who had it.\")",
                 // M8: a Settle Up row's hint, after TalkBack's "Double-tap to" (ViewsBalancesView.swift:401).
                 "balances_row_hint" to "\"Double-tap to settle up.\"",
                 // M9.10: iOS appends " <amount> that nobody had stays unclaimed." to Split the Rest's message (UtilitiesBillText.swift:437).

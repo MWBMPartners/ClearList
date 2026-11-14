@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +99,11 @@ public class FormSection(
     public val footerColor: Color? = null,
     /** A stable key for each row, in order, for a lazy form (a row keeps its state when rows before it come and go). */
     public val rowKeys: List<Any>? = null,
+    /**
+     * The footer drawn by the caller, for one whose lines each need their own identity (the grocery split's matched and offline lines):
+     * it takes the place of [footer]'s text, which still says there is a footer (and is what a plain reader sees).
+     */
+    public val footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 )
 
 /** The sections one after another, spaced as iOS spaces them (closer after a footer, which already leaves room). */
@@ -189,11 +195,16 @@ private fun SectionHead(
 @Composable
 private fun SectionFoot(section: FormSection) {
     if (section.footer != null) {
-        BasicText(
-            section.footer,
-            Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP),
-            style = formBody(section.footerColor ?: ClearlistTheme.colors.text),
-        )
+        val content = section.footerContent
+        if (content != null) {
+            Column(Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP), content = content)
+        } else {
+            BasicText(
+                section.footer,
+                Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP),
+                style = formBody(section.footerColor ?: ClearlistTheme.colors.text),
+            )
+        }
     }
 }
 

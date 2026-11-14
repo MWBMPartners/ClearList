@@ -3,6 +3,8 @@ package com.mwbm.clearlist.feature.bills
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.BillStoreError
+import com.mwbm.clearlist.core.data.GrocerySplitPrepared
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillNames
@@ -31,6 +33,8 @@ public sealed interface BillEditorRequest {
         val scope: BillScope,
         /** Why the AI didn't read the scan, shown above the form. */
         val aiFallbackMessage: String? = null,
+        /** A grocery split's people and what matched (M9.9): the editor then shows Who Had What and is titled Split Receipt. */
+        val grocery: GrocerySplitPrepared? = null,
     ) : BillEditorRequest
 
     /** A saved bill, by its managers while it is open. */
@@ -58,6 +62,8 @@ public data class BillEditorState(
     val saved: BillRef? = null,
     /** A save is in flight: Save is off until it ends (iOS saves synchronously, so it can't be pressed twice). */
     val saving: Boolean = false,
+    /** The server already has a split of this grocery receipt (iOS `onAlreadySplit`): the caller says "This receipt is already split.". */
+    val alreadySplit: Boolean = false,
 ) {
     /** Save Bill is on: the form can be saved, no save is running and the bill isn't saved already. */
     val canSave: Boolean get() = form.canSave() && !saving && saved == null
@@ -129,6 +135,19 @@ public class BillEditorViewModel
                     is BillEditorRequest.New -> {
                         // A manual bill starts in the device's currency (iOS `BillDraft(currency: CurrencyFormat.currencyCode)`).
                         val draft = request.draft.let { if (it.currency.isBlank()) it.copy(currency = env.currency) else it }
+                        val grocery = request.grocery
+                        if (grocery != null) {
+                            // The split's own people: the device's user, the members and the guests the lines name (iOS `formPeople`).
+                            val named =
+                                grocery.people.map { person ->
+                                    Person(Person.Key.of(person), grocery.names[person] ?: words.member)
+                                }
+                            ui.update {
+                                it.copy(form = BillEditorForm.of(draft, named, locale, grocery.note), loaded = true)
+                            }
+                            refreshSuggestions(immediately = true)
+                            return@launch
+                        }
                         val people = mutableListOf(Person(Person.Key.Me, words.you))
                         if (request.scope.shared) {
                             val me = env.myUserId
@@ -284,6 +303,13 @@ public class BillEditorViewModel
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: BillStoreError.AlreadySplit) {
+                    // A grocery split's caller explains it (iOS `catch BillStoreError.alreadySplit where onAlreadySplit != nil`).
+                    if ((request as? BillEditorRequest.New)?.grocery != null) {
+                        ui.update { it.copy(alreadySplit = true) }
+                    } else {
+                        ui.update { it.copy(errorMessage = BillStoreError.AlreadySplit().message) }
+                    }
                 } catch (error: Exception) {
                     ui.update { it.copy(errorMessage = error.message ?: error.toString()) }
                 } finally {
@@ -299,6 +325,11 @@ public class BillEditorViewModel
 
         public fun dismissSkippedNote() {
             ui.update { it.copy(skippedNote = null) }
+        }
+
+        /** The caller took "already split". */
+        public fun alreadySplitHandled() {
+            ui.update { it.copy(alreadySplit = false) }
         }
 
         /** The caller took the saved bill. */

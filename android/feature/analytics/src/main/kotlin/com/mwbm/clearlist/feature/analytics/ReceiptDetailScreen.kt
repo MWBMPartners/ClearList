@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.GrocerySplitRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.tactile
@@ -58,6 +59,7 @@ import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptDetail
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
+import com.mwbm.clearlist.core.model.ClearList
 
 /** What a receipt's screen can ask for; a null [onBuyAgain] hides Buy Again (its sheet is M11's). */
 internal data class ReceiptDetailActions(
@@ -65,6 +67,15 @@ internal data class ReceiptDetailActions(
     val onShare: (String) -> Unit = {},
     val onDelete: () -> Unit = {},
     val onBuyAgain: ((Receipt) -> Unit)? = null,
+    /** Split This Receipt (M9.9): one list goes straight to the split, several ask which. */
+    val startSplit: () -> Unit = {},
+    val pickSplitList: (ClearList) -> Unit = {},
+    val cancelPickingList: () -> Unit = {},
+    val openExistingSplit: () -> Unit = {},
+    val dismissAlreadySplit: () -> Unit = {},
+    /** The split sheet is the app's: [onSplit] shows it for a request, and [requestHandled] says it was taken. */
+    val onSplit: (GrocerySplitRequest) -> Unit = {},
+    val requestHandled: () -> Unit = {},
 )
 
 /**
@@ -79,12 +90,26 @@ public fun ReceiptDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onBuyAgain: ((Receipt) -> Unit)? = null,
+    /** Shows the split sheet the app owns (`:feature:bills` can't be reached from here): the receipt's grocery split, or the one already made. */
+    onSplit: (GrocerySplitRequest) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val actions =
-        remember(viewModel, onBack, onBuyAgain) {
-            ReceiptDetailActions(onBack, { text -> context.shareText(text) }, viewModel::delete, onBuyAgain)
+        remember(viewModel, onBack, onBuyAgain, onSplit) {
+            ReceiptDetailActions(
+                onBack,
+                { text -> context.shareText(text) },
+                viewModel::delete,
+                onBuyAgain,
+                viewModel::startSplit,
+                viewModel::pick,
+                viewModel::cancelChoosing,
+                viewModel::openExistingSplit,
+                viewModel::dismissAlreadySplit,
+                onSplit,
+                viewModel::requestHandled,
+            )
         }
     ReceiptDetailFrame(state, actions, modifier)
 }
@@ -109,6 +134,14 @@ internal fun ReceiptDetailFrame(
     LaunchedEffect(state.isGone) { if (state.isGone) actions.onBack() }
     var confirmingDelete by rememberSaveable { mutableStateOf(initialDeleteAlert) }
     val locale = currentLocale()
+    // The split sheet is the app's: hand it the request once, then say it was taken.
+    val request = state.splitRequest
+    LaunchedEffect(request) {
+        if (request != null) {
+            actions.onSplit(request)
+            actions.requestHandled()
+        }
+    }
     Column(modifier.fillMaxSize().background(colors.canvas)) {
         NavigationBar(onBack = actions.onBack, title = receipt?.storeName) {
             if (receipt != null) {
@@ -129,12 +162,29 @@ internal fun ReceiptDetailFrame(
                 ItemsSection(receipt, state.currencyCode)
                 TotalsCard(receipt, state.currencyCode)
                 NutritionSummary(state, receipt)
-                ActionsSection(receipt, actions, onDelete = { confirmingDelete = true })
+                ActionsSection(receipt, actions, state.splitLists.isNotEmpty(), onDelete = { confirmingDelete = true })
                 Spacer(Modifier.height(40.dp))
                 // Clear of the system navigation bar, which a pushed screen draws behind (edge to edge).
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
+    }
+    if (state.choosingList) SplitWithSheet(state.splitLists, actions.pickSplitList, actions.cancelPickingList)
+    if (state.alreadySplit != null) {
+        AlertDialog(
+            onDismissRequest = actions.dismissAlreadySplit,
+            title = { Text(stringResource(R.string.receipt_already_split)) },
+            confirmButton = {
+                TextButton(onClick = actions.openExistingSplit, modifier = Modifier.testTag(AnalyticsTags.OPEN_SPLIT)) {
+                    Text(stringResource(R.string.receipt_open_split))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = actions.dismissAlreadySplit,
+                ) { Text(stringResource(R.string.receipt_already_split_ok)) }
+            },
+        )
     }
     if (confirmingDelete && receipt != null) {
         AlertDialog(
@@ -453,6 +503,7 @@ private fun NutritionSummary(
 private fun ActionsSection(
     receipt: Receipt,
     actions: ReceiptDetailActions,
+    canSplit: Boolean,
     onDelete: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -470,6 +521,17 @@ private fun ActionsSection(
         actions.onBuyAgain?.let { buyAgain ->
             WideButton("cart.badge.plus", stringResource(R.string.receipt_buy_again), colors.text, colors.field) { buyAgain(receipt) }
         }
+        // Split This Receipt, between Buy Again and Delete: where a shared list can take it (iOS :613-627).
+        if (canSplit) {
+            WideButton(
+                "person.2",
+                stringResource(R.string.receipt_detail_split),
+                colors.text,
+                colors.field,
+                Modifier.testTag(AnalyticsTags.DETAIL_SPLIT),
+                actions.startSplit,
+            )
+        }
         val red = tokens.system.red
         WideButton("trash", stringResource(R.string.receipt_delete), red, red.copy(alpha = 0.08f), onClick = onDelete)
     }
@@ -482,12 +544,13 @@ private fun WideButton(
     text: String,
     tint: Color,
     fill: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .tactile(source)
             .clip(shape)

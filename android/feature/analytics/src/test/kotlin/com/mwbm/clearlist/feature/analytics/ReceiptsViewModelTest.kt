@@ -93,7 +93,16 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
             db.loyaltyCardDao().upsert(AnalyticsSamples.clubcard.toEntity())
             db.householdMemberDao().upsert(AnalyticsSamples.sam.toEntity())
             settings.set(AppSetting.CURRENCY_CODE, "EUR")
-            val vm = viewModel { ReceiptDetailViewModel(AnalyticsSamples.superstore.id, store, nutrition(clock()), settings) }
+            val vm =
+                viewModel {
+                    ReceiptDetailViewModel(
+                        AnalyticsSamples.superstore.id,
+                        store,
+                        nutrition(clock()),
+                        settings,
+                        ScriptedSplitting(),
+                    )
+                }
             val state = vm.state.value
             assertTrue(state.loaded)
             assertFalse(state.isGone)
@@ -104,7 +113,16 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
             assertEquals("EUR", state.currencyCode)
 
             // A receipt without lines that have figures has no nutrition, and no card or shopper of its own.
-            val corner = viewModel { ReceiptDetailViewModel(AnalyticsSamples.cornerShop.id, store, nutrition(clock()), settings) }
+            val corner =
+                viewModel {
+                    ReceiptDetailViewModel(
+                        AnalyticsSamples.cornerShop.id,
+                        store,
+                        nutrition(clock()),
+                        settings,
+                        ScriptedSplitting(),
+                    )
+                }
             assertTrue(
                 corner.state.value.nutrition
                     .isEmpty(),
@@ -117,7 +135,16 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
     fun `deleting a receipt removes it with its lines, and its screen closes`() =
         runTest {
             database()
-            val vm = viewModel { ReceiptDetailViewModel(AnalyticsSamples.superstore.id, store, nutrition(clock()), settings) }
+            val vm =
+                viewModel {
+                    ReceiptDetailViewModel(
+                        AnalyticsSamples.superstore.id,
+                        store,
+                        nutrition(clock()),
+                        settings,
+                        ScriptedSplitting(),
+                    )
+                }
             val list = viewModel { ReceiptsViewModel(store, settings, clock(), PersonalBillCount { kotlinx.coroutines.flow.flowOf(0) }) }
             assertFalse(vm.state.value.isGone)
             vm.delete()
@@ -133,7 +160,7 @@ class ReceiptsViewModelTest : AnalyticsTestBase() {
     fun `a receipt that isn't there closes at once`() =
         runTest {
             database()
-            val vm = viewModel { ReceiptDetailViewModel(UUID.randomUUID(), store, nutrition(clock()), settings) }
+            val vm = viewModel { ReceiptDetailViewModel(UUID.randomUUID(), store, nutrition(clock()), settings, ScriptedSplitting()) }
             assertTrue(vm.state.value.loaded)
             assertTrue(vm.state.value.isGone)
         }

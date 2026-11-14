@@ -76,6 +76,12 @@ internal object AnalyticsTags {
     const val BILLS = "receipts-bills"
     const val RECEIPT_LIST = "receipt-detail"
 
+    // Grocery splits (M9.9; ViewsReceiptDetailView.swift:625, ViewsGrocerySplitSheet.swift:214, :351)
+    const val DETAIL_SPLIT = "receipt-detail-split"
+    const val OPEN_SPLIT = "receipt-open-split"
+
+    fun splitList(name: String): String = "receipt-split-list-$name"
+
     fun section(section: AnalyticsSection): String = "analytics-section-${section.raw}"
 
     fun period(period: TimePeriod): String = "analytics-period-${period.raw}"
