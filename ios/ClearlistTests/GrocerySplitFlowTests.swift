@@ -197,6 +197,53 @@ import Testing
         }
     }
 
+    /// After Save Bill, the server can still refuse the split (another phone split the receipt first, `23505`): the split
+    /// sheet then offers the bill the server kept instead of a claim screen that only says the bill isn't there.
+    @Test func aSplitTheServerRefusedGivesWayToTheOneThere() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasExtras = true
+        await device.start()
+        let context = try container()
+        let list = try sharedList(context)
+        let receipt = shop([line("Milk", 1.75), line("Bread", 1.40)], total: 3.15)
+        let first = GrocerySplitFlow.prepare(receipt: receipt, candidates: [], members: members, me: device.me, adders: [:])
+        let kept = try device.bills.create(draft: first.draft, listID: list.id, people: [.me], payer: .me, mode: .onePaid)
+        await device.bills.settle()
+        #expect(GrocerySplitFlow.replacement(of: kept.id, receiptID: receipt.id, in: list, bills: device.bills) == nil, "Saved, and there")
+
+        // Another phone that hadn't pulled the list splits it too, offline: shown at once.
+        let phone = BillDevice(server: device.server)
+        defer { phone.remove() }
+        await phone.start()
+        device.server.offline = true
+        let again = GrocerySplitFlow.prepare(receipt: receipt, candidates: [], members: members, me: phone.me, adders: [:])
+        let refused = try phone.bills.create(draft: again.draft, listID: list.id, people: [.me], payer: .me, mode: .onePaid)
+        await phone.bills.settle()
+        #expect(GrocerySplitFlow.replacement(of: refused.id, receiptID: receipt.id, in: list, bills: phone.bills) == nil,
+                "Still there until the server answers")
+        // Online, a pull brings the first split in before this one goes up: both show, and nothing gives way yet.
+        device.server.offline = false
+        await phone.bills.refresh(listIDs: [list.id])
+        #expect(phone.bills.bill(id: refused.id) != nil && phone.bills.bill(id: kept.id) != nil)
+        #expect(GrocerySplitFlow.replacement(of: refused.id, receiptID: receipt.id, in: list, bills: phone.bills) == nil,
+                "Still there until the server answers")
+        // Its insert goes up and is refused (23505); its pull shows the split that's there.
+        await phone.bills.flush()
+        await phone.bills.settle()
+        #expect(phone.bills.lastError?.message == "This receipt is already split." && phone.bills.bill(id: refused.id) == nil)
+        #expect(GrocerySplitFlow.replacement(of: refused.id, receiptID: receipt.id, in: list, bills: phone.bills)?.id == kept.id)
+        #expect(GrocerySplitFlow.replacement(of: kept.id, receiptID: receipt.id, in: list, bills: phone.bills) == nil, "The kept one is there")
+        // Another receipt or another list has nothing to give way to; nor does the list once the kept split is deleted.
+        #expect(GrocerySplitFlow.replacement(of: refused.id, receiptID: UUID(), in: list, bills: phone.bills) == nil)
+        let other = try sharedList(context)
+        #expect(GrocerySplitFlow.replacement(of: refused.id, receiptID: receipt.id, in: other, bills: phone.bills) == nil)
+        try device.bills.delete(bill: kept.id)
+        await device.bills.settle()
+        await phone.bills.refresh(listIDs: [list.id])
+        #expect(GrocerySplitFlow.replacement(of: refused.id, receiptID: receipt.id, in: list, bills: phone.bills) == nil)
+    }
+
     @Test func receiptDetailsListsTheSharedListsThatCanTakeTheSplit() async throws {
         let device = BillDevice()
         defer { device.remove() }
@@ -210,6 +257,12 @@ import Testing
         let receipt = shop([line("Milk", 1.75)], total: 1.75)
         let eligible = GrocerySplitFlow.eligibleLists([first, personal, template, second], receipt: receipt, bills: device.bills)
         #expect(eligible.map(\.id) == [first.id, second.id])
+        // A shared list of another account once signed in on this phone isn't this account's to split on.
+        let foreign = try sharedList(context)
+        foreign.sharedAccountScope = "another-account"
+        #expect(!foreign.isVisibleToCurrentAccount && GrocerySplit.canOffer(target: foreign, draft: GrocerySplitFlow.draft(of: receipt),
+                                                                             bills: device.bills))
+        #expect(GrocerySplitFlow.eligibleLists([foreign, first], receipt: receipt, bills: device.bills).map(\.id) == [first.id])
         // A viewer can't bill on any list, and a server without the extras has none to offer.
         device.role = "viewer"
         #expect(GrocerySplitFlow.eligibleLists([first, second], receipt: receipt, bills: device.bills).isEmpty)

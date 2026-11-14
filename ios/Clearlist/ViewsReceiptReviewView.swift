@@ -108,7 +108,9 @@ struct ReceiptReviewView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 BarButton("Cancel", systemImage: "xmark") { dismiss() }
-                    .disabled(isSaving)
+                    // Once the receipt is saved, leaving loses nothing: if the split offer that follows check-off
+                    // never shows (an alert can't open over one still closing), the review can still be closed.
+                    .disabled(isSaving && savedReceipt == nil)
             }
         }
         // A swipe must not throw away a reviewed receipt (or close mid-save); Cancel still leaves.
@@ -682,7 +684,7 @@ struct ReceiptReviewView: View {
     /// user can bill on, else the review closes. Checked-off items are ticked by now; the matching accepts recent ticks.
     private func continueAfterCheckOff(afterAlert: Bool = true) {
         guard let receipt = savedReceipt else { dismiss(); return }
-        let offer = GrocerySplitFlow.offer(receipt: receipt, target: checkOffList)
+        let offer = GrocerySplitFlow.offer(receipt: receipt, target: checkOffList, bills: .shared)
         if case .none = offer { dismiss(); return }
         // The check-off alert that called this is still closing; another can't open over it until it has.
         Task { @MainActor in

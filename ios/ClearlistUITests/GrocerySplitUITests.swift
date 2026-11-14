@@ -27,6 +27,7 @@ final class GrocerySplitUITests: XCTestCase {
         reveal(milk, in: app)
         XCTAssertEqual(milk.label, "Milk")
         XCTAssertEqual(milk.value as? String, "Sam")
+        XCTAssertEqual(milk.elementType, .button, "One element a screen reader can open: the row is the menu's button")
         let eggs = element(app, "bill-assign-1")
         reveal(eggs, in: app)
         XCTAssertEqual(eggs.value as? String, "Jo")

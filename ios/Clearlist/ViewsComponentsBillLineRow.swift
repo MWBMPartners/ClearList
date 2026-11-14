@@ -136,6 +136,8 @@ struct BillLineRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(toggle.label)
+            // Voice Control goes by what's on screen: "Tap None" reaches the capsule as well as its spoken label.
+            .accessibilityInputLabels([toggle.label, "None"])
             .accessibilityAddTraits(toggle.isOn ? .isSelected : [])
             .accessibilityIdentifier(toggle.identifier)
         }

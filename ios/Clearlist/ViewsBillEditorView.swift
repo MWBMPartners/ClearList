@@ -339,7 +339,8 @@ struct BillEditorView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .ignore)
+        // The menu is already one element (a button that opens it); a new element over it would read as text, not
+        // as something VoiceOver can open.
         .accessibilityLabel(line.name)
         .accessibilityValue(text)
         .accessibilityHint("Double-tap to choose who had it.")

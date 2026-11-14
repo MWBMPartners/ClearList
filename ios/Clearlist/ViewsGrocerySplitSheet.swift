@@ -146,7 +146,7 @@ enum GrocerySplitFlow {
     // MARK: Routing
 
     /// The offer for `receipt` on `target`: none, "Split this shop?", or "already split" with the bill there.
-    @MainActor static func offer(receipt: GrocerySplit.Receipt, target: ClearList?, bills: SharedBills = .shared) -> Offer {
+    @MainActor static func offer(receipt: GrocerySplit.Receipt, target: ClearList?, bills: SharedBills) -> Offer {
         guard GrocerySplit.canOffer(target: target, draft: draft(of: receipt), bills: bills) else { return .none }
         if let existing = GrocerySplit.existingSplit(receiptID: receipt.id, in: target, bills: bills) { return .alreadySplit(existing) }
         return .offer
@@ -154,13 +154,21 @@ enum GrocerySplitFlow {
 
     /// The lists Receipt details can split `receipt` on: shared, not templates, visible, where the device's user can
     /// start bills on an extras server, and the receipt has something to owe. Order as given (newest first).
-    @MainActor static func eligibleLists(_ lists: [ClearList], receipt: GrocerySplit.Receipt, bills: SharedBills = .shared) -> [ClearList] {
+    @MainActor static func eligibleLists(_ lists: [ClearList], receipt: GrocerySplit.Receipt, bills: SharedBills) -> [ClearList] {
         let draft = draft(of: receipt)
         return lists.filter { $0.isVisibleToCurrentAccount && GrocerySplit.canOffer(target: $0, draft: draft, bills: bills) }
     }
 
     @MainActor static func ref(of bill: BillSnapshot, in list: ClearList) -> BillRef {
         BillRef(id: bill.id, listID: list.id, isShared: true)
+    }
+
+    /// The receipt's split the server kept instead of the one just `saved` (another phone's, which arrived with the
+    /// list's pull after the server refused this one `23505`), once `saved` is gone; nil while `saved` is there, or when
+    /// no other split of the receipt is on the list.
+    @MainActor static func replacement(of saved: UUID, receiptID: UUID, in list: ClearList, bills: SharedBills) -> BillSnapshot? {
+        guard bills.bill(id: saved) == nil else { return nil }
+        return GrocerySplit.existingSplit(receiptID: receiptID, in: list, bills: bills)
     }
 }
 
@@ -272,6 +280,13 @@ struct GrocerySplitSheet: View {
             }
             .task { await match(receipt) }
             .interactiveDismissDisabled(true)
+            // Another phone split the receipt first: the server refused this save, so its claim screen would only say the
+            // bill isn't there. Say why, and offer the split that's there.
+            .onChange(of: replacedSplit(receipt)) { _, kept in
+                guard let kept else { return }
+                existing = BillRef(id: kept, listID: request.target.id, isShared: true)
+                showAlreadySplit = true
+            }
             .alert("This receipt is already split.", isPresented: $showAlreadySplit) {
                 Button("Open Split") { saved = existing }
                     .accessibilityIdentifier("receipt-open-split")
@@ -307,6 +322,12 @@ struct GrocerySplitSheet: View {
         prepared = await GrocerySplitFlow.prepare(receipt: receipt, candidates: candidates, members: members, me: me) { ids in
             try await SupabaseManager.shared.itemAdders(listID: list.id, itemIDs: ids)
         }
+    }
+
+    /// The split the server kept for this receipt after refusing the one saved here (`GrocerySplitFlow.replacement`).
+    private func replacedSplit(_ receipt: GrocerySplit.Receipt) -> UUID? {
+        guard let saved else { return nil }
+        return GrocerySplitFlow.replacement(of: saved.id, receiptID: receipt.id, in: request.target, bills: .shared)?.id
     }
 
     /// The server (or this phone) already has a bill for the receipt: offer to open it.

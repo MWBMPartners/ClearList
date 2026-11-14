@@ -148,7 +148,7 @@ struct ReceiptDetailView: View {
 
     /// The shared lists this receipt can be split on (newest first).
     private var splitEligibleLists: [ClearList] {
-        GrocerySplitFlow.eligibleLists(storedLists, receipt: splitReceipt)
+        GrocerySplitFlow.eligibleLists(storedLists, receipt: splitReceipt, bills: .shared)
     }
 
     private func startSplit() {
@@ -164,7 +164,7 @@ struct ReceiptDetailView: View {
     private func routeSplit(on list: ClearList) async {
         await SharedBills.shared.refresh(listIDs: [list.id])
         let snapshot = splitReceipt
-        switch GrocerySplitFlow.offer(receipt: snapshot, target: list) {
+        switch GrocerySplitFlow.offer(receipt: snapshot, target: list, bills: .shared) {
         case .none:
             break
         case .offer:
