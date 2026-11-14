@@ -79,6 +79,29 @@ class IosBillSourcesTest {
         assertTrue("func forget(listIDs: [UUID]) {" in shared)
     }
 
+    /**
+     * M9d's words, paths and numbers (b4d4d18f; docs/plans/designs/M9d-grocery-splits-optout-price.md §1.6, §2.4): the "already split"
+     * refusal's text, the extras probe's path and what it answers, the mark's body, `receipt_id` read and sent, and `itemAdders`' 50
+     * ids and 10 s. Every other new iOS string in that commit is a Swift identifier (`alreadySplit`, `hadNone`, `extrasAvailable`),
+     * not text a user reads.
+     */
+    @Test
+    fun `M9d's refusal, probe, mark body and item adders follow iOS`() {
+        assertTrue("case .alreadySplit: return \"${BillStoreError.AlreadySplit().message}\"" in store)
+        assertTrue("nonisolated static let extrasProbePath = \"${BillWire.EXTRAS_PROBE_PATH}\"" in shared)
+        assertTrue("if status == 400, errorCode(data) == \"42703\" { return false }" in shared)
+        assertTrue("[\"line_id\": lower(line), \"participant_id\": lower(participant), \"parts\": 0, \"had_none\": hadNone]" in shared)
+        assertTrue("if let receipt = bill.receiptID { row[\"receipt_id\"] = lower(receipt) }" in shared)
+        assertTrue(
+            "op.kind == .insert, op.table == \"bills\", code == \"23505\", (op.body as? [String: Any])?[\"receipt_id\"] != nil" in shared,
+        )
+        assertTrue("async let claims = fetchAll(\"bill_claims\", where: \"list_id=\\(filter)\")" in shared)
+        val manager = swift("ServicesSupabaseManager.swift")
+        assertTrue("static let itemAddersPerRequest = ${SupabaseRest.ITEM_ADDERS_PER_REQUEST}" in manager)
+        assertTrue("method: \"GET\", timeout: ${SupabaseRest.ITEM_ADDERS_TIMEOUT.inWholeSeconds})" in manager)
+        assertTrue("/rest/v1/list_items?select=id,user_id&list_id=eq." in manager)
+    }
+
     @Test
     fun `the bounds are iOS's`() {
         val merge = swift("ServicesSharedListItemMerge.swift")

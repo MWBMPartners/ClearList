@@ -7,9 +7,11 @@ import com.mwbm.clearlist.core.featureslogic.BillDates
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillPerson
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.ReceiptParser
+import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -340,6 +342,35 @@ public object GrocerySplit {
         }
         val name = item.addedBy?.let(SwiftText::trimmed)?.takeIf { it.isNotEmpty() } ?: return null
         return roster.byName(name)
+    }
+
+    // The offer (§1.2), over the shared store (iOS ServicesSharedBills.swift `extension GrocerySplit`)
+
+    /**
+     * Whether to offer splitting a grocery receipt on [target] (the receipt's list as check-off finds it): a shared list that isn't a
+     * template, on a server with the bill extras, where the device's user can start bills (owners and editors), and the draft has a
+     * line with something to owe. Personal lists, viewers, signed-out users and older servers get no offer.
+     */
+    public suspend fun canOffer(
+        target: ClearList?,
+        draft: Draft,
+        bills: SharedBills,
+    ): Boolean {
+        if (target == null || !target.isSharedRemotely || target.isTemplate) return false
+        return bills.canSplitReceipts(target.id) && draft.bill.lines.any { it.totalMinor > 0 }
+    }
+
+    /**
+     * The live bill already splitting [receiptId] on [list] (after `open`'s pull), which the offer then opens instead of a second
+     * split ("This receipt is already split.").
+     */
+    public fun existingSplit(
+        receiptId: UUID,
+        list: ClearList?,
+        bills: SharedBills,
+    ): BillSnapshot? {
+        if (list == null || !list.isSharedRemotely) return null
+        return bills.split(receiptId, list.id)
     }
 
     /** Names compare case-insensitively (iOS `caseInsensitiveCompare`). */

@@ -45,6 +45,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import okhttp3.Request
@@ -2703,6 +2704,15 @@ class SharedBillsTest {
          */
         var hasBalances: Boolean? = false
 
+        // M9d (SharedBillsExtrasTest; iOS BillServer.hasExtras).
+
+        /**
+         * The extras probe's answer: true has `20261107200000_bill_extras` (`bills.receipt_id` and its one-live-split index and pin,
+         * `bill_claims.had_none` and its trigger), false is a server without it (M7's and M8's tests run on one: 42703 to the probe,
+         * PGRST204 to a body naming the columns), null a 503.
+         */
+        var hasExtras: Boolean? = false
+
         /** The caller's role on every list (the M8 update policies read it): owner, editor, viewer or revoked. */
         var role: String = "owner"
 
@@ -2823,6 +2833,13 @@ class SharedBillsTest {
                     null -> reply(503, obj("message" to "unavailable"))
                 }
             }
+            if (table == "bills" && params["id"] == "eq.$NIL_ID" && params["select"] == "receipt_id") {
+                return when (hasExtras) {
+                    true -> reply(200, JsonArray(emptyList()))
+                    false -> reply(400, obj("code" to "42703", "message" to "column bills.receipt_id does not exist"))
+                    null -> reply(503, obj("message" to "unavailable"))
+                }
+            }
             params["bill_id"]?.let { filter -> return reply(200, JsonArray(rows(table).filter { it.str("bill_id") == filter.drop(3) })) }
             val filter = params["list_id"].orEmpty()
             val lists =
@@ -2864,10 +2881,35 @@ class SharedBillsTest {
                     }
                 }
             }
+            if (table == "bills" && hasExtras != true && incoming.any { it["receipt_id"] != null }) {
+                return reply(
+                    400,
+                    obj(
+                        "code" to "PGRST204",
+                        "message" to "Could not find the 'receipt_id' column of 'bills' in the schema cache",
+                    ),
+                )
+            }
             val inserted = mutableListOf<JsonObject>()
             for (sent in incoming) {
                 val id = sent.str("id") ?: continue
                 if (row(table, id) != null) continue // ignore-duplicates
+                // `bills_one_per_receipt`: one live bill per receipt and list. ignore-duplicates is ON CONFLICT (id), so another id for
+                // a split receipt is a unique violation, not ignored.
+                val receipt = sent.str("receipt_id")
+                if (table == "bills" &&
+                    receipt != null &&
+                    rows("bills").any { it.str("receipt_id") == receipt && it.str("list_id") == sent.str("list_id") && isLive(it) }
+                ) {
+                    return reply(
+                        409,
+                        obj(
+                            "code" to "23505",
+                            "message" to "duplicate key value violates unique constraint \"bills_one_per_receipt\"",
+                            "details" to "Key (list_id, receipt_id)=(${sent.str("list_id")}, $receipt) already exists.",
+                        ),
+                    )
+                }
                 val row = sent.toMutableMap()
                 val now = JsonPrimitive(stamp())
                 row["created_at"] = now
@@ -2880,6 +2922,7 @@ class SharedBillsTest {
                         row["payer_participant_id"] = JsonNull // set once that participant exists
                         row["notified_at"] = JsonNull
                         row["closed_at"] = JsonNull
+                        if (hasExtras == true && row["receipt_id"] == null) row["receipt_id"] = JsonNull
                     }
                     "bill_participants", "bill_lines" -> {
                         if (table == "bill_participants") {
@@ -2929,6 +2972,15 @@ class SharedBillsTest {
             body: JsonObject,
             representation: Boolean,
         ): HttpResponse {
+            if (body["had_none"] != null && hasExtras != true) {
+                return reply(
+                    400,
+                    obj(
+                        "code" to "PGRST204",
+                        "message" to "Could not find the 'had_none' column of 'bill_claims' in the schema cache",
+                    ),
+                )
+            }
             val lineId = body.str("line_id")
             val person = body.str("participant_id")
             val line = lineId?.let { row("bill_lines", it) }
@@ -2954,6 +3006,18 @@ class SharedBillsTest {
             }
             val claim =
                 (row("bill_claims", key) ?: obj("line_id" to lineId, "participant_id" to person, "created_at" to stamp())).toMutableMap()
+            if (hasExtras == true) {
+                // `bill_claims_had_none` (M9d §2.2): any parts clear the mark; setting a mark on another account's place is 42501
+                // "Only they can say they had none"; a write that leaves `had_none` out keeps what's stored.
+                val stored = (claim["had_none"] as? JsonPrimitive)?.booleanOrNull ?: false
+                var hadNone = (body["had_none"] as? JsonPrimitive)?.booleanOrNull ?: stored
+                if (parts > 0) hadNone = false // a claim wins
+                val owner = place.str("user_id")
+                if (hadNone && !stored && owner != null && owner != userId) {
+                    return reply(403, obj("code" to "42501", "message" to "Only they can say they had none"))
+                }
+                claim["had_none"] = JsonPrimitive(hadNone)
+            }
             claim["parts"] = JsonPrimitive(parts)
             claim["bill_id"] = JsonPrimitive(billId)
             claim["list_id"] = bill["list_id"] ?: JsonNull
@@ -3050,7 +3114,8 @@ class SharedBillsTest {
                     }
                 }
             }
-            current += fields
+            // `bills_receipt_fixed`: the insert's receipt_id stays, whoever writes the row.
+            current += if (table == "bills") fields.filterKeys { it != "receipt_id" } else fields
             current["updated_at"] = now
             current["last_modified_by"] = JsonPrimitive(userId)
             store(table, id, current)

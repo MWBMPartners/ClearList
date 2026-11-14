@@ -433,4 +433,92 @@ class ClearlistMigrationsTest {
                 db.close()
             }
         }
+
+    /**
+     * "I didn't have any" (M9d, docs/plans/designs/M9d-grocery-splits-optout-price.md §2.4): version 8 adds `bill_claims.hadNone`
+     * (not null, default 0). A claim recorded before keeps its parts and reads as a claim, not a mark; after the migration a mark is
+     * written, read back and cleared by a claim, as the stores do it.
+     */
+    @Test
+    fun `a version 7 database migrates to version 8 keeping its claims as claims`() =
+        runTest {
+            val unit = com.mwbm.clearlist.core.featureslogic.BillMath.PARTS_PER_UNIT
+            helper.createDatabase(7).apply {
+                execSQL(
+                    "INSERT INTO bills (id, listId, source, mode, currency, serviceMinor, serviceSplit, tipMinor, tipSplit, taxMinor, " +
+                        "taxSplit, discountMinor, discountSplit, status, createdAt, updatedAt) VALUES ('${id(1)}', NULL, 'manual', " +
+                        "'one_paid', 'GBP', 0, 'pro_rata', 0, 'pro_rata', 0, 'pro_rata', 0, 'pro_rata', 'open', " +
+                        "'2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z')",
+                )
+                for ((index, name) in listOf("Pasta", "Wine").withIndex()) {
+                    execSQL(
+                        "INSERT INTO bill_lines (id, billId, name, quantity, totalMinor, position) VALUES " +
+                            "('${id(11 + index)}', '${id(1)}', '$name', 1, 1200, $index)",
+                    )
+                }
+                execSQL("INSERT INTO bill_participants (id, billId, isMe, position) VALUES ('${id(21)}', '${id(1)}', 1, 0)")
+                execSQL(
+                    "INSERT INTO bill_claims (lineId, participantId, billId, parts, updatedAt) VALUES " +
+                        "('${id(11)}', '${id(21)}', '${id(1)}', $unit, '2026-10-28T09:15:30.000000000Z')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(8, listOf(ClearlistMigrations.MIGRATION_7_8)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val kept =
+                    db
+                        .billDao()
+                        .bill(id(1))!!
+                        .claims
+                        .single()
+                assertEquals(unit.toInt(), kept.parts)
+                assertEquals(false, kept.hadNone)
+                val store = RoomBillStore(db)
+                val before = store.bill(id(1))!!
+                assertEquals(
+                    listOf(
+                        com.mwbm.clearlist.core.featureslogic.BillMath
+                            .Claim(id(11), id(21), unit),
+                    ),
+                    before.claims,
+                )
+                assertTrue(before.hadNone.isEmpty())
+                // A mark on the other line, kept through a read back; a claim on it clears it.
+                store.setHadNone(true, id(12), id(21), id(1))
+                val marked = store.bill(id(1))!!
+                assertEquals(
+                    setOf(
+                        com.mwbm.clearlist.core.featureslogic.BillMath
+                            .LinePerson(id(12), id(21)),
+                    ),
+                    marked.hadNone,
+                )
+                assertEquals(1, marked.claims.size)
+                assertEquals(
+                    true,
+                    db
+                        .billDao()
+                        .bill(id(1))!!
+                        .claims
+                        .single { it.lineId == id(12) }
+                        .hadNone,
+                )
+                store.setClaim(unit, id(12), id(21), id(1))
+                assertTrue(store.bill(id(1))!!.hadNone.isEmpty())
+                assertEquals(
+                    false,
+                    db
+                        .billDao()
+                        .bill(id(1))!!
+                        .claims
+                        .single { it.lineId == id(12) }
+                        .hadNone,
+                )
+            } finally {
+                db.close()
+            }
+        }
 }

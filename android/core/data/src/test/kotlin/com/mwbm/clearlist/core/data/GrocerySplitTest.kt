@@ -3,13 +3,18 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.GrocerySplit.Candidate
+import com.mwbm.clearlist.core.data.SharedBillsTest.BillDevice
 import com.mwbm.clearlist.core.featureslogic.BillDates
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
+import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.ReceiptParser
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ShareRole
+import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -17,6 +22,8 @@ import java.time.ZonedDateTime
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -591,4 +598,116 @@ class GrocerySplitTest {
         assertTrue(result.unclaimed.discount == 5L && result.unclaimed.items == 82L)
         assertTrue(result.total == 727L && ids.fold(result.unclaimed.total) { sum, id -> sum + (result.shares[id]?.total ?: 0L) } == 727L)
     }
+
+    // The offer and "already split" (§1.2), over the shared store (iOS GrocerySplitTests, "The offer and already split")
+
+    /** A list as the device holds it. */
+    private fun groceryList(
+        shared: Boolean = true,
+        template: Boolean = false,
+    ) = ClearList(name = "Groceries", isSharedRemotely = shared, isTemplate = template)
+
+    /** iOS GrocerySplitTests.theOfferNeedsASharedListYouCanBillAndTheExtras. */
+    @Test
+    fun `the offer needs a shared list you can bill and the extras`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.server.hasExtras = true
+                device.start()
+                val draft = draftOf(receipt(listOf(item("Milk", total = 1.75)), total = 1.75))
+                val shared = groceryList()
+                assertTrue(GrocerySplit.canOffer(shared, draft, device.bills))
+                // A personal list, a template, no list: no offer.
+                assertFalse(GrocerySplit.canOffer(groceryList(shared = false), draft, device.bills))
+                assertFalse(GrocerySplit.canOffer(groceryList(template = true), draft, device.bills))
+                assertFalse(GrocerySplit.canOffer(null, draft, device.bills))
+                // Only savings (R5): nothing to split.
+                val savings = draftOf(receipt(listOf(item("Saving", total = -0.50)), total = 0.0))
+                assertTrue(savings.bill.lines.isEmpty() && !GrocerySplit.canOffer(shared, savings, device.bills))
+                // Viewers can't start bills; editors can.
+                device.role = ShareRole.VIEWER
+                assertFalse(GrocerySplit.canOffer(shared, draft, device.bills))
+                device.role = ShareRole.EDITOR
+                assertTrue(GrocerySplit.canOffer(shared, draft, device.bills))
+                // A server without the extras, or one that hasn't said yet; signed out (the probe forgotten).
+                val old = BillDevice(this)
+                try {
+                    old.start()
+                    assertEquals(false, old.bills.extrasAvailable.value)
+                    assertFalse(GrocerySplit.canOffer(shared, draft, old.bills))
+                } finally {
+                    old.remove()
+                }
+                val unknown = BillDevice(this)
+                try {
+                    unknown.server.hasExtras = null
+                    unknown.start()
+                    assertTrue(unknown.bills.canCreate(shared.id))
+                    assertFalse(GrocerySplit.canOffer(shared, draft, unknown.bills))
+                } finally {
+                    unknown.remove()
+                }
+                device.bills.resetForAccountTransition()
+                assertFalse(GrocerySplit.canOffer(shared, draft, device.bills))
+            } finally {
+                device.remove()
+            }
+        }
+
+    /** iOS GrocerySplitTests.aSplitReceiptOpensItsBillInsteadOfASecond. */
+    @Test
+    fun `a split receipt opens its bill instead of a second`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.server.hasExtras = true
+                device.start()
+                val list = groceryList()
+                val shop = receipt(listOf(item("Milk", total = 1.75), item("Bread", total = 1.40)), total = 3.15)
+                val draft = draftOf(shop)
+                assertEquals(shop.id, draft.bill.receiptId)
+                assertNull(GrocerySplit.existingSplit(shop.id, list, device.bills))
+                val split =
+                    device.bills.create(
+                        draft.prefilled(emptyMap()),
+                        list.id,
+                        listOf(BillPerson.Me),
+                        BillPerson.Me,
+                        BillMode.ONE_PAID,
+                    )
+                device.bills.settle()
+                // The offer becomes "already split", whose Open Split opens this bill; a second split is refused.
+                assertEquals(split.id, GrocerySplit.existingSplit(shop.id, list, device.bills)?.id)
+                assertFailsWith<BillStoreError.AlreadySplit> {
+                    device.bills.create(draft.prefilled(emptyMap()), list.id, listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
+                }
+                // Another phone that hasn't pulled the list yet: the server refuses its split, and its pull shows the one there.
+                val phone = BillDevice(this, device.server)
+                try {
+                    phone.start()
+                    val again = draftOf(shop)
+                    phone.bills.create(again.prefilled(emptyMap()), list.id, listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
+                    phone.bills.settle()
+                    assertEquals(
+                        "This receipt is already split.",
+                        phone.bills.lastError.value
+                            ?.message,
+                    )
+                    assertEquals(split.id, GrocerySplit.existingSplit(shop.id, list, phone.bills)?.id)
+                } finally {
+                    phone.remove()
+                }
+                // Not on another list, nor on a personal one; a deleted split frees the receipt.
+                assertNull(GrocerySplit.existingSplit(shop.id, groceryList(), device.bills))
+                assertNull(GrocerySplit.existingSplit(shop.id, groceryList(shared = false), device.bills))
+                // Even a personal copy of the list that holds the split finds none: only shared lists have them.
+                assertNull(GrocerySplit.existingSplit(shop.id, list.copy(isSharedRemotely = false), device.bills))
+                device.bills.delete(split.id)
+                device.bills.settle()
+                assertNull(GrocerySplit.existingSplit(shop.id, list, device.bills))
+            } finally {
+                device.remove()
+            }
+        }
 }

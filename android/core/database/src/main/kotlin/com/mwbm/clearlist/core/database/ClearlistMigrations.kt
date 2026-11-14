@@ -160,6 +160,18 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 8 (holiday plan M9d, "I didn't have any"): `bill_claims.hadNone` (iOS `BillClaim.hadNone`, docs/plans/designs/
+     * M9d-grocery-splits-optout-price.md §2.4). The statement is copied from the exported `schemas/.../8.json`'s table, so the
+     * migration and the entity can't disagree. Every existing claim keeps its parts and reads as a claim (not a mark).
+     */
+    public val MIGRATION_7_8: Migration =
+        object : Migration(7, 8) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE `bill_claims` ADD COLUMN `hadNone` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
     public val all: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 }
