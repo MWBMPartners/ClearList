@@ -46,6 +46,12 @@ struct ReceiptReviewView: View {
     @State private var selectedLoyaltyCardId: UUID?
     @State private var selectedHouseholdMemberId: UUID?
 
+    // Grocery split (M9.9): the saved receipt as values, then the offer, the sheet or "already split".
+    @State private var savedReceipt: GrocerySplit.Receipt?
+    @State private var splitStage: GrocerySplitStage?
+    @State private var splitRequest: GrocerySplitRequest?
+    @State private var existingSplit: BillSnapshot?
+
     // Price alerts: item ID → % change vs historical median (positive = more expensive)
     @State private var priceDeltas: [UUID: Double] = [:]
 
@@ -113,12 +119,18 @@ struct ReceiptReviewView: View {
         .alert("Check off grocery items?", isPresented: $showGroceryCheckOff) {
             Button("Check Off \(matchedGroceryCount) Items") {
                 checkOffGroceryItems()
-                dismiss()
+                continueAfterCheckOff()
             }
-            Button("Skip", role: .cancel) { dismiss() }
+            Button("Skip", role: .cancel) { continueAfterCheckOff() }
         } message: {
             Text("Found \(matchedGroceryCount) matching items in \(checkOffListName).")
         }
+        .grocerySplitPresentation(
+            stage: $splitStage, request: $splitRequest,
+            split: { beginSplit() },
+            openSplit: { openExistingSplit() },
+            declined: { dismiss() },
+            sheetClosed: { dismiss() })
     }
 
     // MARK: - Header Section
@@ -625,6 +637,7 @@ struct ReceiptReviewView: View {
 
         modelContext.insert(receipt)
 
+        var savedItems: [ReceiptItem] = []
         for item in items where !item.name.isEmpty {
             let receiptItem = ReceiptItem(
                 name: item.name,
@@ -640,7 +653,11 @@ struct ReceiptReviewView: View {
             )
             receiptItem.receipt = receipt
             modelContext.insert(receiptItem)
+            savedItems.append(receiptItem)
         }
+
+        // The saved lines in the order they were saved: a grocery split reads them as they are.
+        savedReceipt = GrocerySplitFlow.snapshot(of: receipt, items: savedItems)
 
         // Persist first so the receipt exists before the nutrition lookup runs.
         try? modelContext.save()
@@ -656,7 +673,40 @@ struct ReceiptReviewView: View {
             }
         }
 
-        dismiss()
+        continueAfterCheckOff(afterAlert: false)
+    }
+
+    // MARK: - Grocery split (M9.9)
+
+    /// After check-off (its buttons, or no matches): offer to split the shop when the list is a shared one the device's
+    /// user can bill on, else the review closes. Checked-off items are ticked by now; the matching accepts recent ticks.
+    private func continueAfterCheckOff(afterAlert: Bool = true) {
+        guard let receipt = savedReceipt else { dismiss(); return }
+        let offer = GrocerySplitFlow.offer(receipt: receipt, target: checkOffList)
+        if case .none = offer { dismiss(); return }
+        // The check-off alert that called this is still closing; another can't open over it until it has.
+        Task { @MainActor in
+            if afterAlert { try? await Task.sleep(for: .milliseconds(450)) }
+            switch offer {
+            case .none:
+                dismiss()
+            case .offer:
+                splitStage = .offer
+            case .alreadySplit(let bill):
+                existingSplit = bill
+                splitStage = .alreadySplit
+            }
+        }
+    }
+
+    private func beginSplit() {
+        guard let receipt = savedReceipt, let target = checkOffList else { dismiss(); return }
+        splitRequest = GrocerySplitRequest(target: target, kind: .split(receipt))
+    }
+
+    private func openExistingSplit() {
+        guard let bill = existingSplit, let target = checkOffList else { dismiss(); return }
+        splitRequest = GrocerySplitRequest(target: target, kind: .open(GrocerySplitFlow.ref(of: bill, in: target)))
     }
 
     private var checkOffList: ClearList? {

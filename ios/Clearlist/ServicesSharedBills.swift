@@ -703,8 +703,26 @@ final class SharedBills: BillStore {
         loadDismissed()
     }
 
-    private var me: String? { supabase.currentUserId?.lowercased() }
+    private var me: String? { uiTestMe ?? supabase.currentUserId?.lowercased() }
     private var scope: String { supabase.accountScope }
+    /// The signed-in account (lowercase): who the device's user is on a bill, and in a grocery split's matching.
+    var currentUserID: String? { me }
+    /// UI tests only (`seedForUITests`): the account that stands in for the signed-in one.
+    @ObservationIgnored private var uiTestMe: String?
+
+    #if DEBUG
+    /// UI tests only (`-ClearlistGallery receiptsplit`, M9d §1.7): the bills, balances and extras servers are taken as there,
+    /// `me` stands in for the signed-in account and `role` for its role on every list. Nothing is probed, pulled or sent
+    /// (signed out, the outbox stays in memory), so a bill made on a shared list shows from this phone's own changes.
+    func seedForUITests(me: String, role: String = "editor") {
+        suspend()
+        uiTestMe = me.lowercased()
+        listRole = { _ in role }
+        isAvailable = true
+        balancesAvailable = true
+        extrasAvailable = true
+    }
+    #endif
 
     // MARK: Reading
 

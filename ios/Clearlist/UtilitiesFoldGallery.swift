@@ -9,6 +9,9 @@
 //    barcodescan, barcodefound      the barcode scanner, empty and with products
 //    receiptscan, receiptread       receipts: ready to photograph, and one read
 //    listscan, listread             handwritten lists: the same
+//    receiptsplit                   a read receipt to review on a shared list ("Split shop", account Alex, editor; Sam
+//                                   and Jo are its other members), so Save Receipt offers the grocery split (M9.9) with no
+//                                   server: SharedBills and the engine's members are seeded in memory
 //    recipeurl, reciperead          recipe import: the link, and a recipe read
 //    foldlab                        the raw arrangement and reserved regions
 //  The photos "read" are drawn here, so text recognition runs for real.
@@ -21,7 +24,7 @@ import SwiftData
 enum FoldGallery {
     static let screens: Set<String> = [
         "trip", "triptogether", "tripdone", "barcodescan", "barcodefound", "receiptscan", "receiptread",
-        "listscan", "listread", "recipeurl", "reciperead", "foldlab",
+        "listscan", "listread", "recipeurl", "reciperead", "foldlab", "receiptsplit",
     ]
     static let tripName = "Big shop"
 
@@ -64,6 +67,53 @@ enum FoldGallery {
         }
         try? context.save()
         return list
+    }
+
+    static let splitShopName = "Split shop"
+    static let splitMe = "00000000-0000-4000-8000-0000000000c1"
+    static let splitSam = "00000000-0000-4000-8000-0000000000c2"
+    static let splitJo = "00000000-0000-4000-8000-0000000000c3"
+
+    /// A shared grocery list for the grocery split's UI test: Milk (Sam's), Eggs (added by Jo, unassigned, so matched by
+    /// name while the adders can't be asked) and Rice (unrelated). The device's user is Alex, an editor.
+    @MainActor static func splitShop(in context: ModelContext) -> ClearList {
+        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        for old in existing where old.name == splitShopName { context.delete(old) }
+        let list = ClearList(name: splitShopName, emoji: "🛍️", listType: .grocery, accentColorHex: "#34C759")
+        list.isSharedRemotely = true
+        list.sharedAccountScope = UITestTripSeed.votesAccountScope
+        list.shareRole = "editor"
+        list.isPermanent = true
+        context.insert(list)
+        func add(_ name: String, order: Int, assignedTo: String? = nil, assignedToUserID: String? = nil, addedBy: String? = nil) {
+            let item = ListItem(name: name, emoji: "", category: .other, sortOrder: order)
+            item.assignedTo = assignedTo
+            item.assignedToUserID = assignedToUserID
+            item.addedBy = addedBy
+            item.list = list
+            context.insert(item)
+        }
+        add("Milk", order: 0, assignedTo: "Sam", assignedToUserID: splitSam)
+        add("Eggs", order: 1, addedBy: "Jo")
+        add("Rice", order: 2)
+        try? context.save()
+        SharedBills.shared.seedForUITests(me: splitMe, role: "editor")
+        SharedListSyncEngine.shared.seedMembersForUITests([
+            ListShareMember(id: "m1", listId: list.id.uuidString, userId: splitMe, role: "editor", displayName: "Alex"),
+            ListShareMember(id: "m2", listId: list.id.uuidString, userId: splitSam, role: "editor", displayName: "Sam"),
+            ListShareMember(id: "m3", listId: list.id.uuidString, userId: splitJo, role: "editor", displayName: "Jo"),
+        ], of: list.id)
+        return list
+    }
+
+    /// What the review shows for `receiptsplit`: milk, eggs and bread, £7.80.
+    static var splitReceipt: ParsedReceipt {
+        func item(_ name: String, _ price: Double) -> ParsedReceiptItem {
+            ParsedReceiptItem(name: name, normalizedName: ProductName.canonical(name), emoji: "", category: .other, quantity: 1,
+                              unitPrice: price, totalPrice: price, confidence: 0.95, needsReview: false)
+        }
+        return ParsedReceipt(storeName: "Split Shop Tesco", receiptDate: Date(), items: [item("Milk", 1.75), item("Eggs", 3.25), item("Bread", 2.80)],
+                             subtotal: 7.80, tax: nil, total: 7.80, paymentMethod: "Card")
     }
 
     static func groceries(in context: ModelContext) -> ClearList? {
@@ -160,6 +210,7 @@ struct FoldGalleryModifier: ViewModifier {
     @State private var groceries: ClearList?
     @State private var together: CombinedShoppingSession?
     @State private var photo: UIImage?
+    @State private var splitShop: ClearList?
 
     func body(content: Content) -> some View {
         content
@@ -173,6 +224,7 @@ struct FoldGalleryModifier: ViewModifier {
                     together = CombinedShoppingSession(lists: [trip] + [groceries].compactMap { $0 })
                 }
                 if screen == "receiptread" { photo = FoldGallery.receiptPhoto }
+                if screen == "receiptsplit" { splitShop = FoldGallery.splitShop(in: modelContext) }
                 if screen == "listread" { photo = FoldGallery.listPhoto }
                 page = GalleryPage(id: screen)
             }
@@ -206,6 +258,12 @@ struct FoldGalleryModifier: ViewModifier {
             BarcodeScannerSheet(found: FoldGallery.products) { _ in }
         case "receiptscan", "receiptread":
             ReceiptScannerView(initialImage: photo, targetList: groceries)
+        case "receiptsplit":
+            if let splitShop {
+                NavigationStack {
+                    ReceiptReviewView(parsed: FoldGallery.splitReceipt, accentColor: Color(hex: "#2DD4BF"), targetList: splitShop)
+                }
+            }
         case "listscan", "listread":
             OCRScanSheet(accentColor: Theme.current.accent, onAdd: { _ in }, initialImage: photo)
         case "recipeurl", "reciperead":

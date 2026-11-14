@@ -21,6 +21,10 @@ struct BillEditorView: View {
     let mode: Mode
     /// Why the AI didn't read the scan, shown above the form.
     var aiFallbackMessage: String? = nil
+    /// A grocery split's people and what matched (M9.9): the editor then shows `Who Had What`.
+    var grocery: GrocerySplitPrepared? = nil
+    /// The server already has a split of this receipt: the caller shows "This receipt is already split."
+    var onAlreadySplit: (() -> Void)? = nil
     /// Called once the bill is saved (a new bill: the caller dismisses; an edit: the editor does).
     let onSaved: (BillRef) -> Void
 
@@ -41,12 +45,19 @@ struct BillEditorView: View {
     /// What a save left out (someone else's change got there first); shown once, then the editor closes.
     @State private var skippedNote: String?
 
-    init(mode: Mode, aiFallbackMessage: String? = nil, onSaved: @escaping (BillRef) -> Void) {
+    init(mode: Mode, aiFallbackMessage: String? = nil, grocery: GrocerySplitPrepared? = nil,
+         onAlreadySplit: (() -> Void)? = nil, onSaved: @escaping (BillRef) -> Void) {
         self.mode = mode
         self.aiFallbackMessage = aiFallbackMessage
+        self.grocery = grocery
+        self.onAlreadySplit = onAlreadySplit
         self.onSaved = onSaved
         if case let .new(draft, list) = mode {
-            _form = State(initialValue: BillEditorForm(draft: draft, people: Self.members(of: list?.isSharedRemotely == true ? list?.id : nil)))
+            if let grocery {
+                _form = State(initialValue: BillEditorForm(draft: draft, people: grocery.formPeople, grocery: grocery.note))
+            } else {
+                _form = State(initialValue: BillEditorForm(draft: draft, people: Self.members(of: list?.isSharedRemotely == true ? list?.id : nil)))
+            }
             _loaded = State(initialValue: true)
         }
     }
@@ -90,6 +101,7 @@ struct BillEditorView: View {
             #endif
             whereAndWhen
             linesSection
+            if form.isGrocerySplit { whoHadWhatSection }
             extrasSection
             totalsSection
             peopleSection
@@ -97,7 +109,7 @@ struct BillEditorView: View {
         }
         .styledList()
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(isNew ? "New Bill" : "Edit Bill")
+        .navigationTitle(isNew ? (form.isGrocerySplit ? "Split Receipt" : "New Bill") : "Edit Bill")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -268,6 +280,70 @@ struct BillEditorView: View {
             }
         }
         .styledRow()
+    }
+
+    // MARK: Who had what (grocery split, M9.9)
+
+    private var whoHadWhatSection: some View {
+        Section {
+            ForEach(Array(form.namedLines.enumerated()), id: \.element.id) { index, line in
+                assignRow(index: index, line: line)
+            }
+        } header: {
+            Text("Who Had What")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let note = form.grocery {
+                    Text("\(note.matchedLines) of \(note.totalLines) lines matched to the list.")
+                        .accessibilityIdentifier("bill-split-matched")
+                }
+                Text("Items go to whoever they're assigned to, or whoever added them. The rest stay unclaimed for people to pick.")
+                if form.grocery?.offline == true {
+                    Text("You're offline, so items are matched to who added them by name.")
+                        .accessibilityIdentifier("bill-split-offline")
+                }
+            }
+        }
+        .styledRow()
+    }
+
+    /// One element per line: its name, the menu's label as the value, and the hint.
+    private func assignRow(index: Int, line: BillEditorForm.Line) -> some View {
+        let text = form.assignmentText(for: line)
+        let unclaimed = form.assignees(of: line).isEmpty
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        return Menu {
+            Button { form.assign(line.id, to: []) } label: {
+                if unclaimed { Label("Unclaimed", systemImage: "checkmark") } else { Text("Unclaimed") }
+            }
+            ForEach(form.included) { person in
+                Button { form.assign(line.id, to: [person.key]) } label: {
+                    if form.isOnlyAssignee(person, of: line) { Label(person.name, systemImage: "checkmark") } else { Text(person.name) }
+                }
+            }
+            Button { form.assignEveryone(line.id) } label: {
+                if form.isEveryoneAssigned(line) { Label("Everyone", systemImage: "checkmark") } else { Text("Everyone") }
+            }
+        } label: {
+            layout {
+                Text(line.name)
+                    .foregroundStyle(Theme.current.text)
+                    .lineLimit(stacked ? nil : 1)
+                    .truncationMode(.tail)
+                if !stacked { Spacer(minLength: 8) }
+                Text(text)
+                    .foregroundStyle(unclaimed ? Color.warningText : Theme.current.textSecondary)
+                    .multilineTextAlignment(stacked ? .leading : .trailing)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line.name)
+        .accessibilityValue(text)
+        .accessibilityHint("Double-tap to choose who had it.")
+        .accessibilityIdentifier("bill-assign-\(index)")
     }
 
     private func extraRow(_ title: String, text: Binding<String>, split: Binding<BillSplit>, id: String) -> some View {
@@ -479,6 +555,8 @@ struct BillEditorView: View {
                     skippedNote = outcome.skipped.joined(separator: "\n")
                 }
             }
+        } catch BillStoreError.alreadySplit where onAlreadySplit != nil {
+            onAlreadySplit?()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

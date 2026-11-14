@@ -45,6 +45,9 @@ struct BillEditorForm: Equatable {
         var totalText = ""
         /// The price of one from the scan, kept while it still agrees with the total.
         var unitPriceMinor: Int64?
+        /// Who had it, on a grocery split (M9.9 `Who Had What`): kept as chosen, so taking someone off the bill and
+        /// putting them back brings their lines back; `assignees` is who still counts.
+        var assigned: [Person.Key] = []
     }
 
     struct Person: Identifiable, Equatable {
@@ -54,6 +57,15 @@ struct BillEditorForm: Equatable {
             case guest(String)
             /// A place already on the bill that has no account any more.
             case place(UUID)
+
+            /// The key of a store's person (a grocery draft's claimant).
+            init(_ person: BillPerson) {
+                switch person {
+                case .me: self = .me
+                case .member(let id): self = .member(id.lowercased())
+                case .guest(let name): self = .guest(name)
+                }
+            }
         }
         var key: Key
         var name: String
@@ -79,6 +91,10 @@ struct BillEditorForm: Equatable {
     }
 
     var source: BillSource = .manual
+    /// The grocery receipt this bill splits (M9.9): the editor then has `Who Had What`.
+    var receiptID: UUID?
+    /// What the grocery split matched to the list (`Who Had What`'s footer); nil on any other bill.
+    var grocery: GroceryNote?
     var merchant = ""
     var date: Date?
     var currency = "GBP"
@@ -100,6 +116,14 @@ struct BillEditorForm: Equatable {
     /// A saved bill as this form was loaded from it: what "the user's own changes" are measured against.
     var baseline: Baseline?
 
+    /// How well a grocery split's lines matched the list's items, and whether the adders were known.
+    struct GroceryNote: Equatable {
+        var matchedLines: Int
+        var totalLines: Int
+        /// The adders couldn't be asked, so items were matched to who added them by name.
+        var offline: Bool
+    }
+
     struct Baseline: Equatable {
         var bill: BillSnapshot
         /// The key each of the bill's places has in `people`.
@@ -111,8 +135,10 @@ struct BillEditorForm: Equatable {
     init() {}
 
     /// The form for a scan's (or an empty) draft.
-    init(draft: BillDraft, people: [Person] = [], locale: Locale = .current) {
+    init(draft: BillDraft, people: [Person] = [], grocery: GroceryNote? = nil, locale: Locale = .current) {
         source = draft.source
+        receiptID = draft.receiptID
+        self.grocery = draft.receiptID == nil ? nil : grocery
         merchant = draft.merchant ?? ""
         date = draft.billDate.flatMap(BillDates.date(from:))
         currency = draft.currency
@@ -120,7 +146,7 @@ struct BillEditorForm: Equatable {
         lines = draft.lines.map {
             Line(id: $0.id, name: $0.name, quantity: Int($0.quantity),
                  totalText: BillAmountText.plain($0.totalMinor, code: draft.currency, locale: locale),
-                 unitPriceMinor: $0.unitPriceMinor)
+                 unitPriceMinor: $0.unitPriceMinor, assigned: $0.claimants.map(Person.Key.init))
         }
         serviceText = BillAmountText.plain(draft.service.amountMinor, code: draft.currency, locale: locale, blankZero: true)
         tipText = BillAmountText.plain(draft.tip.amountMinor, code: draft.currency, locale: locale, blankZero: true)
@@ -257,8 +283,10 @@ struct BillEditorForm: Equatable {
             let quantity = Int64(line.quantity)
             // The scan's price of one stays only while it still adds up to the total.
             let unit = line.unitPriceMinor.flatMap { $0 * quantity == total ? $0 : nil }
-            return BillDraft.Line(id: line.id, name: line.name, quantity: quantity, unitPriceMinor: unit, totalMinor: total)
+            return BillDraft.Line(id: line.id, name: line.name, quantity: quantity, unitPriceMinor: unit, totalMinor: total,
+                                  claimants: assignees(of: line).compactMap(\.person))
         }
+        draft.receiptID = receiptID
         draft.service = BillMath.Extra(amountMinor: minor(serviceText, locale: locale) ?? 0, split: serviceSplit)
         draft.tip = BillMath.Extra(amountMinor: minor(tipText, locale: locale) ?? 0, split: tipSplit)
         draft.tax = BillMath.Extra(amountMinor: minor(taxText, locale: locale) ?? 0, split: taxSplit)
@@ -266,6 +294,50 @@ struct BillEditorForm: Equatable {
         draft.taxIncludedMinor = taxIncludedMinor
         draft.receiptTotalMinor = receiptTotalMinor
         return draft
+    }
+
+    // MARK: Who had what (a grocery split, M9.9)
+
+    /// Whether this is a grocery split: its lines were pre-claimed from the list's items, and `Who Had What` shows.
+    var isGrocerySplit: Bool { receiptID != nil }
+
+    /// Who has `line` now: the people it was given to who are still on the bill, in the people's order. A person
+    /// taken off the bill (or a guest removed) leaves their lines unclaimed.
+    func assignees(of line: Line) -> [Person] {
+        included.filter { line.assigned.contains($0.key) }
+    }
+
+    /// `Unclaimed`, one person's name, `<A> & <B>`, or `Shared by <n>` (three or more).
+    func assignmentText(for line: Line) -> String {
+        let people = assignees(of: line)
+        switch people.count {
+        case 0: return "Unclaimed"
+        case 1: return people[0].name
+        case 2: return "\(people[0].name) & \(people[1].name)"
+        default: return "Shared by \(people.count)"
+        }
+    }
+
+    /// Gives `lineID` to `keys` alone (empty: unclaimed). Keys of people not on the bill are ignored.
+    mutating func assign(_ lineID: Line.ID, to keys: [Person.Key]) {
+        guard let index = lines.firstIndex(where: { $0.id == lineID }) else { return }
+        let onBill = Set(included.map(\.key))
+        lines[index].assigned = keys.filter(onBill.contains)
+    }
+
+    /// Gives `lineID` to everyone on the bill.
+    mutating func assignEveryone(_ lineID: Line.ID) { assign(lineID, to: included.map(\.key)) }
+
+    /// Whether the menu's checkmark sits on `person`: they alone have the line.
+    func isOnlyAssignee(_ person: Person, of line: Line) -> Bool {
+        let people = assignees(of: line)
+        return people.count == 1 && people[0].key == person.key
+    }
+
+    /// Whether the menu's checkmark sits on Everyone: all of the bill's people have the line.
+    func isEveryoneAssigned(_ line: Line) -> Bool {
+        let people = assignees(of: line)
+        return !people.isEmpty && people.count == included.count
     }
 
     // MARK: People
