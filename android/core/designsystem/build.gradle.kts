@@ -23,3 +23,17 @@ dependencies {
     // A sheet's dialog window draws the status bar's icons for the theme (WindowCompat).
     implementation(libs.androidx.core.ktx)
 }
+
+// The source pins read the iOS Swift (this repository's ios/): ComponentSourcesTest, ClearlistColorsTest, AppFontTest, SwipeGesturesTest and
+// ItemRowTextTest read named views; SheetGeometryTest walks all of Clearlist/; ClearlistIconsTest walks the app, widget and share targets
+// for the symbols they name. A change there reruns the tests.
+val iosRoot = rootProject.layout.projectDirectory.dir("../ios")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            fileTree(iosRoot) {
+                include("Clearlist/**/*.swift", "ClearlistWidget/**/*.swift", "ClearlistShare/**/*.swift")
+            },
+        ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

@@ -45,3 +45,19 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 }
+
+// BillScannerSourcesTest and GrocerySplitOfferSourcesTest read the Swift views their words come from (this repository's ios/): a change there reruns them.
+val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            fileTree(iosSources) {
+                include(
+                    "ViewsReceiptScannerView.swift",
+                    "ViewsGrocerySplitSheet.swift",
+                    "ViewsReceiptReviewView.swift",
+                )
+            },
+        ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

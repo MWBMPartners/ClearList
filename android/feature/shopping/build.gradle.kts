@@ -47,6 +47,7 @@ tasks.withType<Test>().configureEach {
                     "ViewsCombineShoppingSheet.swift",
                     "ViewsCombinedShoppingModeView.swift",
                     "ModelsCombinedSession.swift",
+                    "ViewsComponentsVerticalBars.swift",
                 )
             },
         ).withPropertyName("iosSources")

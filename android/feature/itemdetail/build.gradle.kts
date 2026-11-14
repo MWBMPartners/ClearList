@@ -39,3 +39,21 @@ dependencies {
     testImplementation(project(":core:database"))
     testImplementation(testFixtures(project(":core:data")))
 }
+
+// PlanSourcesTest and LinkSourcesTest read the Swift views their words come from (this repository's ios/): a change there reruns them.
+val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            fileTree(iosSources) {
+                include(
+                    "ViewsPlanDetailsSection.swift",
+                    "ViewsItemDetailSheet.swift",
+                    "ViewsItemLinkSection.swift",
+                    "ViewsComponentsItemRow.swift",
+                    "ViewsListDetailView.swift",
+                )
+            },
+        ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
