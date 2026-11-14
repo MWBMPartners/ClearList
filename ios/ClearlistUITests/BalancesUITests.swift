@@ -139,6 +139,7 @@ final class BalancesUITests: XCTestCase {
 
         app.buttons["More options"].firstMatch.tap()
         let add = element(app, "list-add-expense")
+        scrollMenu(to: add, in: app)
         XCTAssertTrue(add.waitForExistence(timeout: 5), "A personal list can add an expense")
         add.tap()
         let what = app.textFields["expense-name"]
@@ -168,14 +169,27 @@ final class BalancesUITests: XCTestCase {
     private func openBalances(in app: XCUIApplication) {
         app.buttons["More options"].firstMatch.tap()
         let balances = element(app, "list-balances")
-        // At the largest text size the menu scrolls: its items are built as they come near.
-        for _ in 0..<6 where !(balances.exists && balances.isHittable) {
-            _ = balances.waitForExistence(timeout: 2)
-            if balances.exists && balances.isHittable { break }
-            app.swipeUp()
-        }
+        scrollMenu(to: balances, in: app)
         XCTAssertTrue(balances.exists, "Balances is in the menu once there's a bill")
         balances.tap()
+    }
+
+    /// At the largest text size the More menu scrolls and builds its items only as they come near (on the 6.3-inch
+    /// Pro, Add Expense is below the fold), so a user reaches an item by scrolling the menu. A full swipe can jump
+    /// over an item that isn't built yet (and the menu doesn't scroll back), so this drags a short way each time, inside
+    /// the popover (at that size it is only the top ~60% of the screen; a drag below it dismisses the menu).
+    /// Bounded; a no-op when the item is already there.
+    @MainActor
+    private func scrollMenu(to target: XCUIElement, in app: XCUIApplication) {
+        // The menu animates open: wait for its first entry before judging where anything is.
+        XCTAssertTrue(app.buttons["Sort By"].firstMatch.waitForExistence(timeout: 10), "The More menu opens")
+        for _ in 0..<24 where !(target.exists && target.isHittable) {
+            _ = target.waitForExistence(timeout: 1)
+            if target.exists && target.isHittable { break }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.50))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+            from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
+        }
     }
 
     @MainActor
