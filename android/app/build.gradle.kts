@@ -26,6 +26,8 @@ licensee {
     // Protocol Buffers in DataStore and in Glance).
     allow("MIT")
     allow("BSD-3-Clause")
+    // MapLibre Native and its gestures library (the Day map, M9a), each with its own notice in :feature:settings' assets/licenses/notices/.
+    allow("BSD-2-Clause")
     allowUrl("https://developer.android.com/studio/terms.html") {
         because("Google Play services and Google ID: the Android Software Development Kit License, linked from Credits")
     }
@@ -202,6 +204,20 @@ tasks.withType<Test>().configureEach {
                 "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/BillVectors.kt",
             ),
         ).withPropertyName("billVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // M9VectorsSourcesTest: iOS's M9 vectors and the copies :core:features-logic's tests read (a file not written yet is
+    // tracked as missing).
+    inputs
+        .files(
+            listOf("NowNext", "DayMap", "Optimise").flatMap { name ->
+                listOf(
+                    iosSources.file("ClearlistTests/${name}Vectors.json"),
+                    rootProject.layout.projectDirectory.file(
+                        "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/${name}Vectors.kt",
+                    ),
+                )
+            },
+        ).withPropertyName("m9Vectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // BalanceVectorsSourcesTest (M8): iOS's balance vectors and the copy :core:features-logic's BalanceMathTest, FxTest,
     // PaymentLinkTest, RecurrenceTest and QuickExpenseTest read. (BalanceTextSourcesTest's Swift is in iosSwiftSources.)

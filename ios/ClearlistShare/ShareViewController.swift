@@ -27,16 +27,17 @@ final class ShareViewController: UIViewController {
             let content = await SharedContent.load(from: providers, title: title)
             // The host may have dismissed the sheet while the attachment loaded.
             guard let self else { return }
-            presentShareView(pageTitle: content.title, pageURL: content.url)
+            presentShareView(pageTitle: content.title, pageURL: content.url, booking: content.booking)
         }
     }
 
     // MARK: - SwiftUI Presentation
 
-    private func presentShareView(pageTitle: String?, pageURL: URL?) {
+    private func presentShareView(pageTitle: String?, pageURL: URL?, booking: SharedBooking) {
         let shareView = ShareView(
             pageTitle:  pageTitle ?? "",
             pageURL:    pageURL,
+            booking:    booking,
             onComplete: { [weak self] in
                 self?.extensionContext?.completeRequest(returningItems: nil)
             },
@@ -66,6 +67,8 @@ final class ShareViewController: UIViewController {
 struct SharedContent: Sendable {
     var title: String?
     var url: URL?
+    /// What "Import into a Trip" would queue (M9b §1.12).
+    var booking = SharedBooking()
 
     /// Shared text is capped: an enormous paste would otherwise become thousands of
     /// editable rows and push the extension past its memory limit.
@@ -74,12 +77,18 @@ struct SharedContent: Sendable {
     /// A URL attachment first; else plain text (also the title when the item has none),
     /// which may itself be a URL.
     static func load(from providers: [NSItemProvider], title: String?) async -> SharedContent {
+        // A PDF first: it is copied into the app group for the app to read (the file the sheet lends is temporary).
+        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) }) {
+            let pdf = await copyPDF(provider)
+            return SharedContent(title: pdf.name, url: nil, booking: SharedBooking(pdfFile: pdf.file, pdfName: pdf.name, pdfTooLarge: pdf.tooLarge))
+        }
         if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }) {
-            return SharedContent(title: title, url: await loadValue(provider, type: .url).url)
+            let loaded = await loadValue(provider, type: .url)
+            return SharedContent(title: title, url: loaded.url)
         }
         if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }) {
             let loaded = await loadValue(provider, type: .plainText)
-            return SharedContent(title: title ?? loaded.text ?? "", url: loaded.url)
+            return SharedContent(title: title ?? loaded.text ?? "", url: loaded.url, booking: SharedBooking(text: loaded.rawText))
         }
         return SharedContent(title: nil, url: nil)
     }
@@ -94,9 +103,30 @@ struct SharedContent: Sendable {
         }
     }
 
+    /// A shared PDF copied into `AppGroupService.bookingInboxDirectory` inside the provider's callback.
+    private static func copyPDF(_ provider: NSItemProvider) async -> (file: String?, name: String?, tooLarge: Bool) {
+        let suggested = provider.suggestedName
+        return await withCheckedContinuation { continuation in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.pdf.identifier) { url, _ in
+                guard let url, let directory = AppGroupService.bookingInboxDirectory else {
+                    continuation.resume(returning: (nil, suggested, false))
+                    return
+                }
+                let name = suggested ?? url.lastPathComponent
+                switch BookingInbox.copyPDF(from: url, into: directory) {
+                case .copied(let file): continuation.resume(returning: (file, name, false))
+                case .tooLarge: continuation.resume(returning: (nil, name, true))
+                case .failed: continuation.resume(returning: (nil, name, false))
+                }
+            }
+        }
+    }
+
     private struct LoadedValue: Sendable {
         var url: URL?
         var text: String?
+        /// The shared text before the item form's cap (bookings are cut by `BookingInbox.prepare` instead).
+        var rawText: String?
 
         init(_ value: Any?, isURL: Bool) {
             switch value {
@@ -115,6 +145,7 @@ struct SharedContent: Sendable {
             default:
                 break
             }
+            rawText = text.map { String($0.prefix(SharedBooking.maxRawText)) }
             text = text.map { String($0.prefix(SharedContent.maxTextLength)) }
             // Only treat shared plain text as a URL when it's http(s); never let
             // arbitrary text become a javascript:/file:/custom-scheme URL.
@@ -125,6 +156,18 @@ struct SharedContent: Sendable {
             }
         }
     }
+}
+
+/// What a share carries for "Import into a Trip": plain text, or a PDF already copied into the inbox folder.
+struct SharedBooking: Sendable {
+    /// Text beyond this is cut before preparing (a memory limit for the extension).
+    static let maxRawText = 100_000
+    var text: String?
+    var pdfFile: String?
+    var pdfName: String?
+    var pdfTooLarge = false
+
+    var isPDF: Bool { pdfFile != nil || pdfTooLarge }
 }
 
 private enum ShareError: Error {

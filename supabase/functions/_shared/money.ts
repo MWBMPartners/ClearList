@@ -44,3 +44,10 @@ export function decimalToMinor(text: string, e: number): bigint {
   if (fraction.length > e && fraction[e] >= "5") amount += 1n;
   return amount;
 }
+
+/** An uppercased 3-letter ISO 4217 code with a minor unit that Intl knows, else null (bill and booking replies). */
+export function validCurrency(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) && !NO_MINOR_UNIT.has(code) && knownCurrency(code) ? code : null;
+}

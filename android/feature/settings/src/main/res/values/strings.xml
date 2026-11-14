@@ -247,7 +247,10 @@
     <string name="settings_cross_out_long_press">Long-Press Menu</string>
     <!-- Lists ▸ Shift Later Plans and the footer's second paragraph (ViewsSettingsView.swift:768-779; holiday plans M5 and M6). -->
     <string name="settings_shift_later">Shift Later Plans</string>
-    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.</string>
+    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
+    <!-- Lists ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:781-788; holiday plan M9a §2.6). -->
+    <string name="settings_leave_reminders">Leave Reminders</string>
+    <string name="settings_leave_reminders_off">Turn on notifications for Clearlist in Settings to get them.</string>
     <!-- Lists ▸ Default Travel Mode and its options (ViewsSettingsView.swift:772; UtilitiesTravel.swift:299-301; holiday plan M6). -->
     <string name="settings_default_travel_mode">Default Travel Mode</string>
     <string name="settings_travel_walk">Walk</string>
@@ -315,6 +318,8 @@
     <string name="credits_libraries">Open-Source Libraries</string>
     <!-- Android only: a library's caption, %1$s its version, %2$s its licences. -->
     <string name="credits_library_caption">%1$s · %2$s</string>
+    <!-- Android only: the Day map's credit (M9a §3.1): OpenStreetMap's data, OpenFreeMap's tiles. -->
+    <string name="credits_map_data">Map data © OpenStreetMap contributors (ODbL); map tiles by OpenFreeMap © OpenMapTiles.</string>
 
     <!-- The Currency picker (ViewsCurrencyPickerView.swift:53-120). -->
     <string name="currency_title">Currency</string>

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.model.ListItem
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.ZoneId
@@ -31,6 +32,12 @@ public enum class TravelMode(
     ;
 
     public companion object {
+        /**
+         * The stored word for "the trip continues somewhere else: no travel gap after this plan" (a flight's departure, M9b;
+         * iOS `TravelMode.noGap`). It isn't a mode: [effective] reads it as the fallback, and no request is made for it.
+         */
+        public const val NO_GAP: String = "none"
+
         /** The mode with this raw word, else null. */
         public fun fromRaw(raw: String?): TravelMode? = entries.firstOrNull { it.raw == raw }
 
@@ -55,6 +62,8 @@ public data class TravelPlan(
     val start: Long?,
     val end: Long?,
     val crossedOut: Boolean = false,
+    /** `travelModeToNext == TravelMode.NO_GAP`: no gap is drawn after this plan. */
+    val endsElsewhere: Boolean = false,
 )
 
 public data class TravelPair(
@@ -63,11 +72,14 @@ public data class TravelPair(
 )
 
 public object TravelGaps {
-    /** The gaps of a day's plans (in day order): crossed-out plans are skipped, then each two consecutive plans with places make one gap. */
+    /**
+     * The gaps of a day's plans (in day order): crossed-out plans are skipped, then each two consecutive plans with places
+     * make one gap, unless the earlier one ends elsewhere ([TravelMode.NO_GAP]).
+     */
     public fun pairs(plans: List<TravelPlan>): List<TravelPair> {
         val live = plans.filter { !it.crossedOut }
         return (0 until live.size - 1)
-            .filter { live[it].point != null && live[it + 1].point != null }
+            .filter { live[it].point != null && live[it + 1].point != null && !live[it].endsElsewhere }
             .map { TravelPair(live[it].id, live[it + 1].id) }
     }
 }
@@ -195,6 +207,24 @@ public object TravelRequests {
     ): TravelRequest {
         val at = departure.takeIf { mode != TravelMode.WALK }
         return TravelRequest(TravelKey.key(from, to, mode, at, zone), from, to, mode, at)
+    }
+
+    /**
+     * The gap from [from] to [to] exactly as the gap row asks for it (iOS `TravelRequests.gap`): the earlier plan's mode (else
+     * [defaultMode]), departure = its planEnd, keyed in [zone]. Null unless both have places, and null when the earlier plan ends
+     * elsewhere ([TravelMode.NO_GAP], a flight's departure), as the row (feature/trip `travelRequest`) asks for nothing then.
+     */
+    public fun gap(
+        from: ListItem,
+        to: ListItem,
+        zone: ZoneId,
+        defaultMode: TravelMode,
+    ): TravelRequest? {
+        if (from.travelModeToNext == TravelMode.NO_GAP) return null
+        val a = from.place?.let { TravelPoint(it.latitude, it.longitude) } ?: return null
+        val b = to.place?.let { TravelPoint(it.latitude, it.longitude) } ?: return null
+        val mode = TravelMode.effective(from.travelModeToNext, defaultMode)
+        return of(a, b, mode, from.planEnd?.epochSecond, zone)
     }
 }
 
@@ -376,6 +406,12 @@ public object TravelText {
 
     /** "8 min late". */
     public fun late(minutes: Int): String = "${TripText.duration(minutes)} late"
+
+    /** "14 min walking", "9 min driving", "22 min by public transport". */
+    public fun journey(
+        minutes: Int,
+        mode: TravelMode,
+    ): String = "${TripText.duration(minutes)} ${spokenMode(mode)}"
 
     /** "Leave by 10:42". */
     public fun leaveBy(clock: String): String = "Leave by $clock"

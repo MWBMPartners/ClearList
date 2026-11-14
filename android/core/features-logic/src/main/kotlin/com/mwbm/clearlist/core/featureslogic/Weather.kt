@@ -162,6 +162,37 @@ public object WeatherText {
         return parts.joinToString(", ")
     }
 
+    /**
+     * When the forecast was fetched, for the strip's "Updated 14:05": the time when it was today in the phone's zone, else the date
+     * ("Mon 9 Nov"; iOS `WeatherText.updatedWhen`).
+     */
+    public fun updatedWhen(
+        fetchedAt: Instant,
+        now: Instant,
+        deviceZone: ZoneId,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val fetchedDay = TripTime.localDate(fetchedAt, deviceZone)
+        if (fetchedDay == TripTime.localDate(now, deviceZone)) return TripText.time(fetchedAt, deviceZone, locale)
+        return TripText.headerDate(fetchedDay, locale)
+    }
+
+    /** "Updated 14:05" (today) or "Updated Mon 9 Nov" (earlier). */
+    public fun updated(
+        fetchedAt: Instant,
+        now: Instant,
+        deviceZone: ZoneId,
+        locale: Locale = Locale.getDefault(),
+    ): String = "Updated " + updatedWhen(fetchedAt, now, deviceZone, locale)
+
+    /** The strip's spoken tail: ", updated 14:05". */
+    public fun updatedSpoken(
+        fetchedAt: Instant,
+        now: Instant,
+        deviceZone: ZoneId,
+        locale: Locale = Locale.getDefault(),
+    ): String = ", updated " + updatedWhen(fetchedAt, now, deviceZone, locale)
+
     /** Rain chances under 10% aren't shown. */
     public fun showsRain(precipChance: Int): Boolean = precipChance >= 10
 

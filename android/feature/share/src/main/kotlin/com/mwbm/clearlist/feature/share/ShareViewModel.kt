@@ -2,17 +2,22 @@ package com.mwbm.clearlist.feature.share
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.ShareImports
 import com.mwbm.clearlist.core.data.ShareResult
+import com.mwbm.clearlist.core.featureslogic.BookingInbox
 import com.mwbm.clearlist.core.featureslogic.ShareForm
 import com.mwbm.clearlist.core.featureslogic.ShareImport
 import com.mwbm.clearlist.core.featureslogic.SharedContent
+import com.mwbm.clearlist.core.network.AuthClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -28,6 +33,16 @@ public data class ShareState(
     val redirected: Redirected? = null,
     /** Added, or the packing list made: the sheet closes. */
     val finished: Boolean = false,
+    /** Text of at least 20 characters (not a link), or a PDF, can be read as a booking (M9b §1.12): "Import into a Trip". */
+    val canImportBooking: Boolean = false,
+    /** A shared PDF's name: the sheet is the Import Booking form, not the item or travel form. */
+    val pdfName: String? = null,
+    /** The shared PDF is over 10 MB: nothing is imported. */
+    val pdfTooLarge: Boolean = false,
+    /** The booking is kept in the inbox under this id: the app opens on it, and this sheet is done. */
+    val importedId: String? = null,
+    /** "Import into a Trip" is writing the inbox: it runs once. */
+    val isImporting: Boolean = false,
 ) {
     public data class Redirected(
         val listName: String,
@@ -39,6 +54,9 @@ public data class ShareState(
 public enum class ShareError {
     /** Another account signed in since the sheet opened. */
     ACCOUNT_CHANGED,
+
+    /** The inbox couldn't be written (storage full or unavailable). */
+    BOOKING_NOT_SAVED,
 }
 
 /**
@@ -53,6 +71,8 @@ public class ShareViewModel
     constructor(
         private val imports: ShareImports,
         private val clock: Clock,
+        private val inbox: BookingInboxStore,
+        private val auth: AuthClient,
     ) : ViewModel() {
         private val mutable = MutableStateFlow(ShareState())
         public val state: StateFlow<ShareState> = mutable.asStateFlow()
@@ -61,10 +81,26 @@ public class ShareViewModel
         /** The time zone the dates are read in. */
         internal var zone: ZoneId = ZoneId.systemDefault()
 
+        private var booking: ShareBooking? = null
+
         /** Once per share: starting again would detect travel again and undo "Switch to Item Import". */
-        public fun start(content: SharedContent) {
+        internal fun start(
+            content: SharedContent,
+            shared: ShareBooking = ShareBooking(null, null),
+        ) {
             if (started) return
             started = true
+            booking = shared
+            // iOS `canImportBookingText`: text of at least 20 characters once prepared, and not a link.
+            val canImportText = content.url == null && shared.text?.let { BookingInbox.prepare(it).text.length >= BOOKING_MINIMUM } == true
+            val pdf = shared.pdf
+            mutable.update {
+                it.copy(
+                    canImportBooking = canImportText || (pdf != null && !pdf.isTooLarge),
+                    pdfName = pdf?.name,
+                    pdfTooLarge = pdf?.isTooLarge == true,
+                )
+            }
             viewModelScope.launch {
                 val destinations = imports.destinations()
                 val form = ShareImport.start(content, destinations.lists, destinations.groceryId, clock.instant(), zone)
@@ -142,6 +178,29 @@ public class ShareViewModel
             }
         }
 
+        /**
+         * "Import into a Trip" (iOS `importBooking`, ShareView.swift:216-229): the prepared text, or the PDF (at most 10 MB), is
+         * kept in the inbox, and [ShareState.importedId] tells the activity to open the app on it. It runs once.
+         */
+        public fun importBooking() {
+            val offer = booking ?: return
+            if (!state.value.canImportBooking || state.value.isImporting) return
+            mutable.update { it.copy(isImporting = true) }
+            viewModelScope.launch {
+                try {
+                    val pdf = offer.pdf
+                    val bytes = pdf?.read?.invoke()
+                    if (pdf != null && bytes == null) throw BookingInboxStore.TooLarge()
+                    val entry = inbox.enqueue(if (pdf == null) offer.text else null, bytes, pdf?.name, auth.accountScope)
+                    mutable.update { it.copy(importedId = entry?.id, isImporting = false) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: IOException) {
+                    mutable.update { it.copy(error = ShareError.BOOKING_NOT_SAVED, isImporting = false) }
+                }
+            }
+        }
+
         /** "Create Packing List" (iOS `createTravelImport`). */
         public fun createPackingList() {
             val form = state.value.form?.takeIf { it.canCreatePackingList } ?: return
@@ -152,3 +211,5 @@ public class ShareViewModel
             }
         }
     }
+
+private const val BOOKING_MINIMUM = 20

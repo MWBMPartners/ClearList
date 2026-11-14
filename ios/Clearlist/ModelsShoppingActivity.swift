@@ -145,6 +145,39 @@ nonisolated struct EventCountdownAttributes: ActivityAttributes {
     }
 }
 
+/// "Now and next" during a trip: the next plan, its travel and when to leave. Fixed per trip; the plan changes in
+/// the content state. Shared with the widget extension, which draws it.
+nonisolated struct TripNowNextAttributes: ActivityAttributes {
+    let tripID:         String   // root id, lowercase
+    let tripName:       String
+    let tripEmoji:      String
+    let accentColorHex: String
+
+    struct ContentState: Codable, Hashable {
+        var planID: String
+        var stopID: String
+        var day: String
+        var planName: String
+        /// "Next · Tower of London · 11:00" (NowNextText.caption).
+        var caption: String
+        var start: Date
+        /// "11:00" in the stop's zone.
+        var startText: String
+        var leaveBy: Date?
+        /// "14 min walking" (TravelText.journey).
+        var journey: String?
+        /// TravelText.symbol(mode): figure.walk / car.fill / tram.fill.
+        var modeSymbol: String?
+    }
+}
+
+extension NowNextPhase {
+    /// The phase of a Live Activity's state at `now`.
+    init(state: TripNowNextAttributes.ContentState, now: Date) {
+        self.init(start: state.start, leaveBy: state.leaveBy, now: now)
+    }
+}
+
 /// Keeps an accent readable: the lowest-contrast list colours (Amber on white, navy on black)
 /// are mixed toward black or white, in 2% steps, until they reach `minimum` against the
 /// background. Pure maths on "#RRGGBB" strings, shared with the widget extension.

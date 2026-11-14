@@ -24,6 +24,10 @@ import Foundation
 nonisolated enum TravelMode: String, CaseIterable, Sendable {
     case walk, drive, transit
 
+    /// The stored word for "the trip continues somewhere else: no travel gap after this plan" (a flight's
+    /// departure, M9b). It isn't a mode: `effective` reads it as `fallback`, and no request is made for it.
+    static let noGap = "none"
+
     /// The mode a plan's stored word means, else `fallback`.
     static func effective(_ stored: String?, fallback: TravelMode) -> TravelMode {
         stored.flatMap(TravelMode.init(rawValue:)) ?? fallback
@@ -44,6 +48,8 @@ nonisolated struct TravelPlan: Equatable, Sendable {
     var start: Int?
     var end: Int?
     var crossedOut: Bool = false
+    /// `travelModeToNext == TravelMode.noGap`: no gap is drawn after this plan.
+    var endsElsewhere: Bool = false
 }
 
 // MARK: - Gaps
@@ -55,11 +61,12 @@ nonisolated struct TravelPair: Equatable, Sendable {
 
 nonisolated enum TravelGaps {
     /// The gaps of a day's plans (in day order): crossed-out plans are skipped, then each two consecutive
-    /// plans that both have a place make one gap.
+    /// plans that both have a place make one gap, unless the earlier one ends elsewhere (`TravelMode.noGap`).
     static func pairs(_ plans: [TravelPlan]) -> [TravelPair] {
         let live = plans.filter { !$0.crossedOut }
         var result: [TravelPair] = []
-        for index in live.indices.dropLast() where live[index].point != nil && live[index + 1].point != nil {
+        for index in live.indices.dropLast()
+        where live[index].point != nil && live[index + 1].point != nil && !live[index].endsElsewhere {
             result.append(TravelPair(from: live[index].id, to: live[index + 1].id))
         }
         return result
@@ -156,6 +163,15 @@ nonisolated struct TravelRequest: Equatable, Hashable, Sendable {
     var mode: TravelMode
     /// When to set off (the earlier plan's end), whole seconds since 1970; nil when it isn't known.
     var departure: Int?
+}
+
+nonisolated enum TravelRequests {
+    /// The request for one leg. A walk has no departure (one key all week); drive and transit keep it.
+    static func of(from: TravelPoint, to: TravelPoint, mode: TravelMode, departure: Int?, zone: TimeZone) -> TravelRequest {
+        let departure = TravelKey.departure(departure, mode: mode)
+        return TravelRequest(key: TravelKey.key(from: from, to: to, mode: mode, departure: departure, zone: zone),
+                             from: from, to: to, mode: mode, departure: departure)
+    }
 }
 
 nonisolated enum TravelBatcher {
@@ -324,6 +340,9 @@ nonisolated enum TravelText {
     static func spoken(minutes: Int, locale: Locale = .current) -> String {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide).locale(locale))
     }
+
+    /// "14 min walking", "9 min driving", "22 min by public transport".
+    static func journey(minutes: Int, mode: TravelMode) -> String { "\(TripText.duration(minutes: minutes)) \(spokenMode(mode))" }
 
     /// "walking", "driving", "by public transport".
     static func spokenMode(_ mode: TravelMode) -> String {

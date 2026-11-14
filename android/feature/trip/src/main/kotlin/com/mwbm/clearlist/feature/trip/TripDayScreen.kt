@@ -82,10 +82,12 @@ internal fun TripDayPages(
     actions: TripActions,
     onOpenDetail: (stop: UUID, item: UUID) -> Unit,
     modifier: Modifier = Modifier,
+    /** The zone-less note's "Add a Place": opens the stop's details. */
+    editPlace: () -> Unit = {},
 ) {
     HorizontalPager(pager, modifier.fillMaxSize().testTag("trip-day"), key = { days[it] }) { page ->
         // Only the page on screen asks for travel times: a neighbouring page doesn't fetch ahead (iOS `isCurrent`).
-        DayPage(stop, days[page], state, actions, onOpenDetail, active = pager.currentPage == page)
+        DayPage(stop, days[page], state, actions, onOpenDetail, active = pager.currentPage == page, editPlace = editPlace)
     }
 }
 
@@ -98,6 +100,7 @@ private fun DayPage(
     actions: TripActions,
     onOpenDetail: (stop: UUID, item: UUID) -> Unit,
     active: Boolean,
+    editPlace: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val access = state.access
@@ -112,13 +115,22 @@ private fun DayPage(
     val byId = plans.associateBy { it.id.toString() }
     val railWidth = with(LocalDensity.current) { RAIL_SP.sp.toDp() }
     val now = LocalTripNow.current()
+    val leavePrompt = LocalLeavePrompt.current
     LazyColumn(
         Modifier.fillMaxSize().testTag("day-page-$day"),
         contentPadding =
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        // The zone note is the first row, above "Now and next" (iOS `DayPage`, ViewsTripDayView.swift:154-158).
+        state.zoneBanner(stop, now)?.let { banner ->
+            item(key = "zone-note") { TripZoneNote(banner, editPlace, Modifier.padding(bottom = 4.dp)) }
+        }
         if (TripTime.localDate(now, zone) == day) {
+            // "Know when to leave": the first row, above Now and next, on the page on screen only (iOS `isCurrent`).
+            if (active) {
+                item(key = "leave-prompt") { leavePrompt(LeavePromptRule.hasUpcomingTimedPlan(plans, now)) }
+            }
             item(key = "now-next") { NowNextBanner(plans.map(TripPlanEdits::timedPlan), zone) }
         }
         if (plans.isEmpty()) {

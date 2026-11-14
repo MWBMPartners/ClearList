@@ -36,7 +36,7 @@ import java.time.Instant
  * - a 503 closes [gate] for its `retryAfter` (60 s…6 h, 6 h when missing): every request on the device waits;
  * - a 429 holds every request on the account for its `retryAfter` (60 s…24 h, a minute when missing), in memory;
  * - a failed reply or no connection holds only that request, for 5 minutes;
- * - a forecast already held keeps showing (up to 48 hours old) while the gate is closed.
+ * - a forecast already held keeps showing while the gate is closed: its days up to 48 hours old, its typical days up to 30 days.
  *
  * Loads run in [scope] (the application's, so a load outlives the screen that started it, as iOS's unstructured task
  * does) and file reads and writes on [io]. Use from the scope's thread (the main thread in the app), where iOS's is
@@ -68,6 +68,12 @@ public class WeatherStore(
 
         /** A forecast still shows this long after it was fetched (refreshed after its `expiresIn`). */
         public val SHOW_FOR: Duration = Duration.ofHours(48)
+
+        /**
+         * A forecast's typical days (30-day averages) still show this long after it was fetched, matching the server's
+         * typical-value cache; later than that nothing shows (iOS `typicalFor`, M9b T7a).
+         */
+        public val TYPICAL_FOR: Duration = Duration.ofDays(30)
 
         /** A day's hours are kept this long. */
         public val HOURS_FOR: Duration = Duration.ofHours(3)
@@ -101,15 +107,33 @@ public class WeatherStore(
     public val isAvailable: Boolean get() = gate.isOpen()
 
     /**
-     * The last reply for [request], without days before today (in the place's zone); null signed out, before any reply,
-     * or 48 hours after it was fetched (:554-563).
+     * The last reply for [request], without days before today (in the place's zone); null signed out, before any reply, or
+     * 30 days after it was fetched. Within 48 hours of the fetch every day shows; after that only its typical days do (a
+     * forecast that old is no forecast), and null when none are left (iOS `forecast`, M9b T7a).
      */
     public fun forecast(request: WeatherRequest): WeatherForecast? {
         if (!isSignedIn()) return null
         val reply = known.value[request.cacheKey] ?: return null
-        if (Duration.between(reply.fetchedAt, clock()) >= SHOW_FOR) return null
+        val age = Duration.between(reply.fetchedAt, clock())
+        if (age >= TYPICAL_FOR) return null
         val today = EventRange.localDate(clock(), EventPlace.zone(reply.forecast.tz))
-        return reply.forecast.copy(days = reply.forecast.days.filterNot { it.date < today })
+        var days = reply.forecast.days.filterNot { it.date < today }
+        if (age >= SHOW_FOR) {
+            days = days.filter { it.isTypical }
+            if (days.isEmpty()) return null
+        }
+        return reply.forecast.copy(days = days)
+    }
+
+    /**
+     * When the shown reply was fetched, if it is shown and no longer fresh (older than its `expiresIn`): the strip's "Updated
+     * 14:05". Null while fresh, and when nothing is shown.
+     */
+    public fun updatedAt(request: WeatherRequest): Instant? {
+        if (forecast(request) == null) return null
+        val key = request.cacheKey
+        val reply = known.value[key] ?: return null
+        return if (isFresh(key)) null else reply.fetchedAt
     }
 
     /** The place's local date today, for `WeatherStripContent.days(today = …)` (:565-568). */

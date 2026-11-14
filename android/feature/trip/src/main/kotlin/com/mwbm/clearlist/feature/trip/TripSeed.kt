@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.trip
 
+import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -23,7 +24,13 @@ public object TripSeed {
     public const val PARIS_NAME: String = "Paris"
     public const val LONDON_DAYS: Int = 3
     public const val PARIS_DAYS: Int = 2
+
+    /** Days from today to the first day: 3 (the trip is coming up), or 0 with `-clearlist.uiTestSeedTripToday YES` (iOS `firstDayOffset`, in progress). */
     public const val FIRST_DAY_OFFSET: Long = 3
+    public const val TODAY_OFFSET: Long = 0
+
+    /** `-clearlist.uiTestOpenTripDay London:1`: the stop's name and the day's 0-based offset ([openDay]). */
+    public const val OPEN_DAY_ARG: String = "clearlist.uiTestOpenTripDay"
 
     private val londonZone: ZoneId = ZoneId.of("Europe/London")
     private val parisZone: ZoneId = ZoneId.of("Europe/Paris")
@@ -42,11 +49,28 @@ public object TripSeed {
         public val parisStop: ClearList get() = lists.first { it.name == PARIS_NAME }
     }
 
-    /** The seed's day [offset] (0 is its first day): [FIRST_DAY_OFFSET] days from [today] (London's local date). */
+    /** The seed's day [offset] (0 is its first day): [firstDayOffset] days from [today] (London's local date). */
     public fun day(
         today: String,
         offset: Int,
-    ): String = TripTime.parseDay(today)!!.plusDays(FIRST_DAY_OFFSET + offset).toString()
+        firstDayOffset: Long = FIRST_DAY_OFFSET,
+    ): String = TripTime.parseDay(today)!!.plusDays(firstDayOffset + offset).toString()
+
+    /**
+     * `<stop lowercase>|<day>`, the key a link or a "Leave in 10 min" tap writes, for the `Stop:offset` spec of
+     * [OPEN_DAY_ARG] (iOS `UITestTripSeed.seedIfRequested`'s last step); null for a spec that names no stop of [seeded].
+     */
+    public fun openDay(
+        spec: String,
+        seeded: Seeded,
+        today: String,
+        firstDayOffset: Long = FIRST_DAY_OFFSET,
+    ): String? {
+        val parts = spec.split(':')
+        val offset = parts.getOrNull(1)?.toIntOrNull()?.takeIf { parts.size == 2 } ?: return null
+        val stop = seeded.lists.firstOrNull { it.name == parts[0] } ?: return null
+        return TripDayLink.stored(TripDayLink.Target(stop.id.toString().lowercase(), day(today, offset, firstDayOffset)))
+    }
 
     private fun id(name: String): UUID = UUID.nameUUIDFromBytes("clearlist-trip-seed/$name".toByteArray())
 
@@ -55,11 +79,14 @@ public object TripSeed {
         now: Instant = Instant.now(),
         accountScope: String? = null,
         travel: Boolean = false,
+        firstDayOffset: Long = FIRST_DAY_OFFSET,
     ): Seeded {
+        fun dayOf(offset: Int) = day(today, offset, firstDayOffset)
+
         fun noon(
             offset: Int,
             zone: ZoneId,
-        ) = TripTime.noon(day(today, offset), zone)
+        ) = TripTime.noon(dayOf(offset), zone)
         val root =
             ClearList(
                 id = id("root"),
@@ -117,14 +144,14 @@ public object TripSeed {
             cost: Long? = null,
             crossedOut: Boolean = false,
         ): ListItem {
-            val dayText = day?.let { day(today, it) }
+            val dayText = day?.let { dayOf(it) }
             return ListItem(
                 id = id("plan/$name"),
                 name = name,
                 category = AisleCategory.OTHER,
                 sortOrder = order,
                 dayDate = dayText,
-                startAt = minute?.let { TripTime.instant(dayText ?: day(today, 0), it, zone) },
+                startAt = minute?.let { TripTime.instant(dayText ?: dayOf(0), it, zone) },
                 durationMinutes = duration,
                 place = place,
                 bookingRef = ref,
@@ -162,6 +189,27 @@ public object TripSeed {
                         londonZone,
                         4,
                         spot("Padella Borough Market", 51.5055, -0.091),
+                    )
+                } else {
+                    null
+                },
+                // The optimise day (M9a §4): a timed anchor, then three untimed plans in a deliberately bad order.
+                if (travel) plan("Hotel breakfast", 2, 480, 60, londonZone, 0, spot("Covent Garden hotel", 51.5117, -0.124)) else null,
+                if (travel) plan("Tate Modern", 2, null, null, londonZone, 1, spot("Tate Modern", 51.5076, -0.0994)) else null,
+                if (travel) {
+                    plan("Natural History Museum", 2, null, null, londonZone, 2, spot("Natural History Museum", 51.4967, -0.1764))
+                } else {
+                    null
+                },
+                if (travel) {
+                    plan(
+                        "St Paul's Cathedral",
+                        2,
+                        null,
+                        null,
+                        londonZone,
+                        3,
+                        spot("St Paul's Cathedral", 51.5138, -0.0984),
                     )
                 } else {
                     null

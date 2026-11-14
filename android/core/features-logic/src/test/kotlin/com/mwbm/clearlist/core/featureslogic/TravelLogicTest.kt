@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +15,9 @@ import kotlinx.serialization.json.long
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** TravelVectors.json ([TravelVectors.JSON]), read as iOS's `TravelVectors` (TravelTests.swift) reads it. */
 internal object TravelVectorFile {
@@ -57,6 +63,7 @@ class TravelLogicTest {
                         plan.long("start"),
                         plan.long("end"),
                         plan.flag("crossedOut"),
+                        plan["endsElsewhere"]?.let { it.jsonPrimitive.boolean } ?: false,
                     )
                 }
             val expected =
@@ -271,5 +278,41 @@ class TravelLogicTest {
             "5 minutes driving to A; last known",
             TravelText.sentence(5, TravelMode.DRIVE, "A", TravelMath.Verdict.None, null, true),
         )
+    }
+
+    /** M9b §1.9: the "none" gap value, on the vector rows that carry `endsElsewhere` (iOS `noneEndsTheGapAfterAPlan`). */
+    @Test
+    fun `none ends the gap after a plan`() {
+        val rows = rows("gaps").filter { row -> row.getValue("plans").jsonArray.any { it.jsonObject["endsElsewhere"] != null } }
+        assertTrue(rows.size >= 3, "The vectors carry the none cases")
+        val a = TravelPlan("a", TravelPoint(1.0, 2.0), null, null, endsElsewhere = true)
+        val b = TravelPlan("b", TravelPoint(3.0, 4.0), null, null)
+        val c = TravelPlan("c", TravelPoint(5.0, 6.0), null, null)
+        assertEquals(listOf(TravelPair("b", "c")), TravelGaps.pairs(listOf(a, b, c)))
+        assertEquals(listOf(TravelPair("b", "a")), TravelGaps.pairs(listOf(b, a, c)), "The gap before it stays")
+    }
+
+    /**
+     * M9b §1.9: "none" is stored on the earlier plan, syncs as a word, and is not a mode, so no request exists for it (iOS
+     * `noneModeHasNoRequest`).
+     */
+    @Test
+    fun `none mode has no request`() {
+        val a =
+            ListItem(
+                name = "Flight",
+                place = Place(name = "LHR", latitude = 51.47, longitude = -0.45),
+                travelModeToNext = TravelMode.NO_GAP,
+            )
+        val b = ListItem(name = "Hotel", place = Place(name = "Hotel", latitude = 51.5, longitude = -0.1))
+        assertEquals("none", TravelMode.NO_GAP)
+        assertNull(TravelMode.fromRaw(TravelMode.NO_GAP), "It is not a mode")
+        assertEquals(TravelMode.DRIVE, TravelMode.effective(a.travelModeToNext, TravelMode.DRIVE))
+        assertEquals("none", ServerBounds.travelMode(a.travelModeToNext), "The wire rule lets it through")
+        assertTrue(TripPlanEdits.travelPlan(a).endsElsewhere)
+        assertFalse(TripPlanEdits.travelPlan(b).endsElsewhere)
+        val walking = a.copy(travelModeToNext = TravelMode.WALK.raw)
+        assertFalse(TripPlanEdits.travelPlan(walking).endsElsewhere)
+        assertTrue(TravelGaps.pairs(listOf(a, b).map(TripPlanEdits::travelPlan)).isEmpty())
     }
 }

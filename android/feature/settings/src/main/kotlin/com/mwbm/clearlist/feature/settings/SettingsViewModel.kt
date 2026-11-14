@@ -216,6 +216,8 @@ public class SettingsViewModel
                         AppSetting.TRAVEL_DETECTION_ENABLED,
                         AppSetting.SMART_SUGGESTIONS,
                         AppSetting.SHIFT_LATER_PLANS,
+                        // M9a: Leave Reminders (ViewsSettingsView.swift:781).
+                        AppSetting.LEAVE_REMINDERS,
                     )
 
             /** How long "Saved ✓" shows (iOS `asyncAfter(deadline: .now() + 2)`). */

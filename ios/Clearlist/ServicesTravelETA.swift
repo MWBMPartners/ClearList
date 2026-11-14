@@ -215,6 +215,16 @@ final class TravelETAStore {
     private var nowSeconds: Int { TripTime.epoch(clock()) }
     private var nowMs: Int { ticks() }
 
+    // MARK: Absorbing
+
+    /// Takes an answer fetched elsewhere (Optimise Day's `eta` calls) into the cache and tells the views that read
+    /// it, so the gap rows show it too. nil: no route.
+    func absorb(_ request: TravelRequest, _ eta: TravelETA?) {
+        cache.put(request.key, eta, now: nowSeconds)
+        failedAtMs[request.key] = nil
+        revision += 1
+    }
+
     // MARK: Asking
 
     /// The answer to show for a request, from the cache only.

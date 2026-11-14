@@ -52,6 +52,7 @@ tasks.withType<Test>().configureEach {
                     "ClearlistWidget/ClearlistWidget.swift",
                     "ClearlistWidget/ClearlistWidgetViews.swift",
                     "ClearlistWidget/SelectListIntent.swift",
+                    "ClearlistWidget/TripNowNextWidget.swift",
                     "Clearlist/UtilitiesAppGroup.swift",
                 )
             },

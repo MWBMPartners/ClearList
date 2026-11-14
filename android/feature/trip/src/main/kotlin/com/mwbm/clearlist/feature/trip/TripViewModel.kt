@@ -2,16 +2,20 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.OptimiseEdits
+import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TravelMatrix
+import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
@@ -22,8 +26,8 @@ import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
-import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -32,6 +36,8 @@ import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
+import com.mwbm.clearlist.feature.analytics.ExportFiles
 import com.mwbm.clearlist.feature.listdetail.BillPick
 import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.ListBillsSource
@@ -59,8 +65,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
@@ -93,7 +101,14 @@ public class TripViewModel
         private val travel: TravelEtaStore,
         private val settings: AppSettings,
         auth: AuthClient,
+        /** Instants only: the app's clock is UTC, so its zone is never the phone's. */
         private val clock: Clock,
+        /** The phone's zone, for "today", "your time" and the zone note (M9b §3.3). */
+        private val deviceZone: DeviceZone,
+        /** When the phone's zone changes, the state reads it again. */
+        private val zoneChanges: DeviceZoneChanges,
+        /** Where the calendar file is written (M9b §2.5). */
+        private val exportFiles: ExportFiles,
         private val billsSource: ListBillsSource,
         private val votesSource: TripVotesSource,
     ) : ViewModel() {
@@ -107,11 +122,14 @@ public class TripViewModel
 
         /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view (ListDetailViewModel's `work`). */
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private val zone: ZoneId get() = clock.zone
+        private val zone: ZoneId get() = deviceZone.current()
         private val undo = MutableStateFlow<TripUndo?>(null)
         private val prompt = MutableStateFlow<FirstStopPrompt?>(null)
         private val alert = MutableStateFlow<TripAlert?>(null)
         private var undoTimer: Job? = null
+        private val optimiseOverlay = MutableStateFlow(OptimiseOverlay())
+        private var optimiseJob: Job? = null
+        private var optimiseUndoTimer: Job? = null
         private val readOnlyFlow = MutableStateFlow(false)
         private var readOnly: Boolean
             get() = readOnlyFlow.value
@@ -162,8 +180,13 @@ public class TripViewModel
                     ::Triple,
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
-                combine(undo, prompt, alert, readOnlyFlow, ::Overlay),
-                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, votes, ::Triple),
+                combine(undo, prompt, alert, readOnlyFlow, optimiseOverlay, ::Overlay),
+                combine(
+                    settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
+                    travel.revision,
+                    zoneChanges.changes().onStart { emit(Unit) },
+                    votes,
+                ) { travelMode, travelRevision, _, votes -> Triple(travelMode, travelRevision, votes) },
             ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
@@ -181,6 +204,7 @@ public class TripViewModel
                                     attribution?.let { weather.mark(it, dark = false) },
                                     attribution?.let { weather.mark(it, dark = true) },
                                     unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                                    updated = weather.updatedAt(request),
                                 )
                         }.toMap()
                 TripState(
@@ -199,6 +223,8 @@ public class TripViewModel
                     canFindPlace = places.isAvailable,
                     placeSearch = search,
                     undo = overlay.undo,
+                    optimise = overlay.optimise.sheet,
+                    optimiseUndo = overlay.optimise.undo,
                     firstStopPrompt = overlay.prompt,
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
@@ -458,50 +484,13 @@ public class TripViewModel
         ) {
             val current = state.value
             val node = current.list(nodeId) ?: return
-            val lists = current.lists
-            val oldDays = current.days(node)
-            val oldZone = current.zone(node)
-            val oldStart = node.eventDate
-            val oldEnd = node.eventEndDate
-            val bounded = with(ServerBounds) { place(form.place) }
             val name = form.name.trim().takeIf { it.isNotEmpty() && it != node.name } ?: node.name
-            val withPlace = node.copy(name = name, eventPlace = bounded?.name, place = bounded)
-            val newZone = TripTree.zone(withPlace, lists.map { if (it.id == nodeId) withPlace else it }, zone)
-            val first = form.firstDay
-            val start = if (first != null) TripTime.noon(first, newZone) else null
-            val last = form.lastDay
-            val end = if (first != null && last != null && last > first) TripTime.noon(last, newZone) else null
-            val updated = withPlace.copy(eventDate = start, eventEndDate = end)
             viewModelScope.launch {
-                repository.editList(node) {
-                    it.copy(
-                        name = updated.name,
-                        eventPlace = updated.eventPlace,
-                        place = updated.place,
-                        eventDate = start,
-                        eventEndDate = end,
-                    )
-                }
-                var items = current.items
-                var latest = lists.map { if (it.id == nodeId) updated else it }
-                if (oldZone.id != newZone.id) {
-                    val moved = TripPlanEdits.rezone(updated, latest, items, oldZone, newZone)
-                    for (list in moved.lists) {
-                        repository.editList(list) { it.copy(eventDate = list.eventDate, eventEndDate = list.eventEndDate) }
-                    }
-                    latest = latest.map { l -> moved.lists.firstOrNull { it.id == l.id } ?: l }
-                    for ((listId, rezoned) in moved.items) {
-                        val list = latest.firstOrNull { it.id == listId } ?: continue
-                        write(list, items[listId].orEmpty(), rezoned)
-                    }
-                    items = items + moved.items
-                }
-                val newDays = TripTree.days(updated, latest, zone)
-                val shrunk = TripPlanEdits.shrink(updated, items[nodeId].orEmpty(), oldDays, newDays, oldStart, oldEnd)
-                if (shrunk != null) {
-                    write(updated, items[nodeId].orEmpty(), shrunk.items)
-                    show(shrunk.undo)
-                }
+                // One zone for the old and the new range: the state's (a zone change the state hasn't read yet can't rezone a
+                // trip with no place).
+                TripDetails
+                    .save(repository, node, name, form.place, form.firstDay, form.lastDay, current.lists, current.items, current.deviceZone)
+                    ?.let(::show)
             }
         }
 
@@ -530,6 +519,86 @@ public class TripViewModel
         public fun dismissUndo() {
             undoTimer?.cancel()
             undo.value = null
+        }
+
+        // Optimise Day (M9a design section 4.4; iOS `OptimiseDaySheet`, `DayOptimiseEdits`)
+
+        /**
+         * The sheet opened on [day] of a stop: the day's plans are read now, the travel times checked (cache, the `places` function, then
+         * straight-line estimates) and the quickest order solved; [TripState.optimise] is loading until then. Closing the sheet
+         * ([closeOptimise]) cancels the fetching.
+         */
+        public fun optimise(
+            stopId: UUID,
+            day: String,
+        ) {
+            val stop = stop(stopId) ?: return
+            val current = state.value
+            if (!current.access.canEdit) return
+            val plans = OptimiseEdits.plans(current.items(stopId), day, current.defaultTravelMode)
+            val zone = current.zone(stop)
+            optimiseJob?.cancel()
+            optimiseOverlay.update { it.copy(sheet = OptimiseUi(stopId, day)) }
+            val job =
+                viewModelScope.launch {
+                    val run = TravelMatrix.run(plans, zone, travel)
+                    optimiseOverlay.update { it.copy(sheet = OptimiseUi(stopId, day, run)) }
+                }
+            optimiseJob = job
+        }
+
+        /** Cancel, Keep Current Order, Done, or the alert's OK: the sheet goes and its fetching stops. */
+        public fun closeOptimise() {
+            optimiseJob?.cancel()
+            optimiseJob = null
+            optimiseOverlay.update { it.copy(sheet = null) }
+        }
+
+        /**
+         * "Use This Order": the day is read again, and unless its movable plans or a fixed plan's place changed (then nothing is written
+         * and [OptimiseUi.changed] shows "The Day Changed") each plan whose sort order differs is written, as a reorder is, so a shared
+         * trip syncs it; the sheet closes and the Undo toast shows for 5 seconds.
+         */
+        public fun applyOptimised() {
+            val sheet = optimiseOverlay.value.sheet ?: return
+            val run = sheet.run ?: return
+            val stop = stop(sheet.stopId) ?: return
+            val current = state.value
+            if (!current.access.canEdit) return
+            val before = current.items(stop.id)
+            when (val outcome = OptimiseEdits.apply(run, stop.id, sheet.day, before, current.defaultTravelMode)) {
+                OptimiseEdits.Outcome.DayChanged -> optimiseOverlay.update { it.copy(sheet = sheet.copy(changed = true)) }
+                is OptimiseEdits.Outcome.Applied -> {
+                    closeOptimise()
+                    showOptimiseUndo(outcome.undo)
+                    viewModelScope.launch { write(stop, before, outcome.items) }
+                }
+            }
+        }
+
+        private fun showOptimiseUndo(value: OptimiseUndo) {
+            optimiseUndoTimer?.cancel()
+            optimiseOverlay.update { it.copy(undo = value) }
+            optimiseUndoTimer =
+                viewModelScope.launch {
+                    delay(UNDO_SECONDS.seconds)
+                    optimiseOverlay.update { it.copy(undo = null) }
+                }
+        }
+
+        /** The toast's Undo: the old sort orders go back for the plans still on that day, then the day is normalised. */
+        public fun undoOptimise() {
+            val value = optimiseOverlay.value.undo ?: return
+            dismissOptimiseUndo()
+            val stop = stop(value.stopId) ?: return
+            val before = state.value.items(stop.id)
+            val restored = OptimiseEdits.undo(value, before).first
+            viewModelScope.launch { write(stop, before, restored) }
+        }
+
+        public fun dismissOptimiseUndo() {
+            optimiseUndoTimer?.cancel()
+            optimiseOverlay.update { it.copy(undo = null) }
         }
 
         public fun deleteStop(stopId: UUID) {
@@ -752,6 +821,41 @@ public class TripViewModel
             }
         }
 
+        // The day a link or reminder named (M9a §2.8)
+
+        private val openTripDayRequest = MutableStateFlow<Pair<UUID, String>?>(null)
+        private var consumingOpenTripDay = false
+
+        /**
+         * The trip day a Now and next tap named (`clearlist.openTripDay`, stored by the link or the reminder's tap before the list itself
+         * opens) when its stop is in this trip: the screen pushes it once and calls [consumeOpenTripDay]. A key that isn't valid is cleared
+         * here; one naming another trip's stop is left for that trip ([TripDayLinkOpener]; iOS `TripDayLinkOpener`).
+         */
+        public val openTripDay: StateFlow<Pair<UUID, String>?> = openTripDayRequest.asStateFlow()
+
+        /** The screen took [openTripDay]: it is cleared, and the stored key with it. */
+        public fun consumeOpenTripDay() {
+            consumingOpenTripDay = true
+            openTripDayRequest.value = null
+            viewModelScope.launch {
+                settings.set(AppSetting.OPEN_TRIP_DAY, "")
+                consumingOpenTripDay = false
+            }
+        }
+
+        init {
+            viewModelScope.launch {
+                combine(settings.flow(AppSetting.OPEN_TRIP_DAY), tree, ::Pair).collect { (stored, lists) ->
+                    when (val resolution = TripDayLinkOpener.resolve(stored, lists.mapTo(HashSet()) { it.id })) {
+                        is TripDayLinkOpener.Resolution.Open ->
+                            if (!consumingOpenTripDay) openTripDayRequest.value = resolution.stop to resolution.day
+                        TripDayLinkOpener.Resolution.Clear -> settings.set(AppSetting.OPEN_TRIP_DAY, "")
+                        TripDayLinkOpener.Resolution.Keep -> if (!consumingOpenTripDay) openTripDayRequest.value = null
+                    }
+                }
+            }
+        }
+
         // Alerts (seams review S2; iOS `TripNodeContent.alertsMuted` and `setAlertsMuted`, ViewsTripRootView.swift)
 
         /**
@@ -826,6 +930,20 @@ public class TripViewModel
             viewModelScope.launch { repository.editItem(stop, itemId) { it.copy(travelModeToNext = mode.raw) } }
         }
 
+        // Calendar export (M9b §2)
+
+        /**
+         * Export to Calendar / Export Day to Calendar: the trip as it is now (the stored plans, read as the screens read them),
+         * written as `<name>.ics`. [TripCalendarShare.Outcome.Nothing] writes no file; a write that fails is
+         * [TripCalendarShare.Outcome.Failed].
+         */
+        internal suspend fun exportCalendar(scope: TripCalendar.Scope): TripCalendarShare.Outcome {
+            val current = state.value
+            val root = current.root ?: return TripCalendarShare.Outcome.Nothing
+            val snapshot = TripCalendarShare.snapshot(root, current.lists, current.items, zone, clock.instant())
+            return TripCalendarShare.export(snapshot, scope, exportFiles)
+        }
+
         // Weather and places
 
         /** The card's or agenda's forecast request, loaded once and again when the place or range changes. */
@@ -880,4 +998,11 @@ private data class Overlay(
     val prompt: FirstStopPrompt?,
     val alert: TripAlert?,
     val readOnly: Boolean,
+    val optimise: OptimiseOverlay,
+)
+
+/** The Optimise Day sheet and the toast that undoes it. */
+private data class OptimiseOverlay(
+    val sheet: OptimiseUi? = null,
+    val undo: OptimiseUndo? = null,
 )

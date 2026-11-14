@@ -338,7 +338,7 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `booking_ref` | text | null; CHECK `char_length BETWEEN 1 AND 200` and no C0/C1 control (U+0001-U+001F, U+007F-U+009F; `list_items_booking_ref_format`, `:70-72`) | W/R |
 | `cost_minor` | bigint | null; CHECK `BETWEEN 0 AND 1000000000` (`list_items_cost_range`); integer minor units, returned as a JSON number | W/R |
 | `currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_currency_format`); CHECK `(cost_minor IS NULL) = (currency IS NULL)` (`list_items_cost_pair`, `:84`) | W/R |
-| `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6), others read as the trip's default | W/R |
+| `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6); `none` (M9b) known too: the departure of a transport leg whose arrival is the next plan, so no gap row and no ETA request for it (`ServerBounds.travelMode` lets it through, `TravelGaps.pairs` skips it; §7.7); others read as the trip's default | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to a body that carries it, and every personal backup and first share from this release carries it (`null` when unset, §5.2), so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`).
 
@@ -1006,6 +1006,75 @@ Only a 200 with `stop_reason` `end_turn` is read, by its first `text` block (wit
 
 - **An older server** (before `e4c18791`) ignores `mode` and answers a grocery `receipt`; when that grocery read succeeds it **uses up one of the month's scans**. A 200 without `bill` therefore means "Bill reading isn't available yet." (the clients fall back to on-device OCR). ROLLOUT deploys `parse-receipt` before the apps ship.
 
+**Booking mode (M9): the clients** (design `docs/plans/designs/M9b-bookings-ics-offline.md` §1.2–§1.8, §1.11). Android: `SupabaseRpc.parseBooking`, `bookingScanBody` and `bookingResponse` (`core/network`; `BookingResponse`, `BookingImportError`, `BookingScanSource` in `ScanAllowance.kt`); `BookingImporter`, `BookingSanitizer` and `BookingTripContext` (`core/data`). iOS: `ServicesSupabaseManager` `parseBooking`, `bookingScanBody` and `bookingResponse`; `ServicesBookingImportService`.
+- **Request:** `POST /functions/v1/parse-receipt`, 90 s (as grocery and bill), body `{"mode":"booking", …}` with exactly one of `"text"`, `"imageBase64"` (a JPEG) or `"pdfBase64"`, plus `"today":"YYYY-MM-DD"` (the device's local date in the device zone), and optionally `"locale"` and `"tripStart"`/`"tripEnd"`.
+  - **Absent, never null.** An absent source or optional key is left out of the JSON. A `null` is refused (`"imageBase64": null` gives 422 `imageBase64 must be a string`). On Android the encoder must drop absent fields (kotlinx `explicitNulls` is the trap).
+  - **`locale`** is language-REGION in today's ISO 639 codes, for example `he-IL`, `id-ID`, `yi-…`, never the older `iw`, `in` or `ji`. It comes from the date-format locale (iOS `language.languageCode` + `region.identifier`; Android `Locale.getDefault(Locale.Category.FORMAT)`, with `bookingLocale` giving today's codes, pinned by `BookingScanTest`). It is **absent** when either part is missing, and never sent as a bare language or as null.
+  - **`tripStart`/`tripEnd`:** the first and last of the trip's days, **both or neither** (not sent for a new trip or a trip with no days).
+  - Nothing else is sent: no `ocrText`, `currencyHint` or `mimeType`.
+- **Text handling on the device.** `BookingText.prepare` (iOS `BookingInbox.prepare`): CRLF and CR become LF; these are removed: C0 controls except TAB and LF, U+007F, C1, U+00AD, U+200B, U+200E, U+200F, U+202A–202E, U+2060–2064, U+2066–206F, U+FEFF and the tag characters U+E0000–E007F (ZWJ and ZWNJ stay); TAB becomes a space; runs of spaces, and runs of empty lines, collapse; the text is trimmed; then it's cut to **20,000 UTF-16 units** at a grapheme boundary. Android trims only U+0020 and LF (NBSP and U+3000 are kept, and a test pins it). Read is enabled at **20 units or more** after that.
+- **Reply handling (untrusted text).** Booking strings are shown as **plain text only**: iOS `Text(verbatim:)` and Android `BasicText(String)`. Nothing is linkified, parsed as Markdown or made an `AnnotatedString`. Android's `BookingSourcesTest` bans `AnnotatedString`, `LinkAnnotation`, `ClickableText`, `Linkify` and `fromHtml` in the booking screens; iOS pins the same with a source test and a rendering test. `BookingSanitizer` runs on each reply entry before bounding, on both platforms. It removes the prepare set above plus **U+034F, U+17B4–17B5, U+180B–180D, U+180F, U+FE00–FE0E, U+1BCA0–1BCA3, U+1D173–1D17A and U+E0100–E01EF** (VS16, U+FE0F, stays for emoji); it turns line breaks into spaces in one-line fields; and it **nulls a field** that holds a link or a `+` international phone number, the title then falling back as the server's does.
+- **Errors and the one retry.** The client's reading of the server's answers (the server table is below):
+  - 422 `Unsupported mode` (a server before M9b): "Booking import isn't available yet.", and no scan is used.
+  - **413 `PDF_TOO_LONG`** ("This PDF is too long to read in one scan."): retried **once**, and only for a PDF sent whole, with page 1 rendered to a JPEG (`imageBase64`). (To confirm: the review doesn't yet say that only page 1 was read, and the retry matches the server's exact text rather than the code. Both are open items: `android/STATUS.md` M9b and `docs/IOS_RECOMMENDED_CHANGES.md`.)
+  - 413, 422, 502 and 504 are shown as refunded. A 200 with no entry the client can use shows "Couldn't find a booking in this." and the scan is kept (`refunded` false).
+  - Android: a transport failure (`IOException`) shows "Couldn't reach ClearList…" and is not marked refunded, because the client can't tell what the server did.
+  - A 200 with no `booking` key is the "unavailable" outcome (the shape an older server answers in). (To confirm: the exact message on each platform.)
+- **Double tap and "Add to" (both apps).** Add sets a synchronous guard before its write (iOS `adding`, Android the plain field `addStarted`), so a second tap in the same frame imports nothing. The guard clears only when the write fails. Add is also disabled while places are being found, and waits while another trip's choice is being prepared. A choice whose rebuild has been overtaken never applies (iOS `choose`; Android `BookingImportViewModel`).
+- **Places.** Android geocodes each booking place with `places` `geocode {q}` (§3.15): at most 8 queries per import, first result only, no autocomplete. iOS resolves with MapKit and sends no `places` call.
+- **Shared input (not on the wire).** Android's share target takes a PDF only from another app's content provider. The authority is read after any `userId@` prefix, so `content://0@<own package>/…` is refused. Size is capped at 10,000,000 bytes, both declared and while read. The manifest takes `text/plain`, `text/uri-list` and `application/pdf`, not images. iOS's share extension activates by the rule in `ios/ClearlistShare/Info.plist` (a PDF, plain text or a web link, but not a photo or a file URL). **Owner device check** (design §8): ClearList appears from Notes text, a Safari page and a PDF in Files, and not from a photo.
+- **An older server.** Before M9b's server, booking mode is 422 `Unsupported mode`, with no reservation. Deploy `parse-receipt` first (`supabase/ROLLOUT.md`).
+
+**Booking mode (M9): the server** (`parse-receipt/booking-validation.ts`, `booking.ts`, `booking-scan.ts`, `mode-scan.ts`; design §1.4–§1.7). Grocery and bill are unchanged (`receipt-snapshots.mjs`).
+- **Validation, before any reservation** (`validateBookingBody`): `mode` is exactly `"booking"`; `text`, `imageBase64` and `pdfBase64`, when present, are strings; exactly one is non-empty after trim; `text` is ≤ 20,000 UTF-16 units before trim and ≥ 20 after the hidden characters below are removed; `imageBase64` is a JPEG (`/9j/`, base64, ≤ 6,900,000 characters); `pdfBase64` starts `JVBERi0`, is base64 and ≤ 6,000,000 characters; `today` is a real date with year 2000–2100; `locale` is kept only when it matches `^[a-z]{2,3}(-[A-Z]{2})?$`; the trip dates are kept only as a pair, both real dates with years 2000–2100, start ≤ end and at most 400 days apart. Other keys are ignored.
+  - **Hidden characters on the server too.** The device's removal set and the sanitizer set above are applied to `text` before the length check, so text padded with invisible characters can't pass the minimum. Photos and PDFs are sent as given.
+- **PDF preflight (S3, BACKEND_REVIEW).** After the reservation and before the real call, `POST /v1/messages/count_tokens` (the same `model`, `system` and `messages`, 5 s timeout) counts the request. Over **100,000 input tokens** gives **413 `PDF_TOO_LONG`** and a refund, with no real call. Any failure of the count (a non-2xx, a timeout, an unreadable reply) carries on to the real call. (To confirm: the owner smoke check that `count_tokens` accepts the PDF `document` block with `title` and `context`, and whether the count is billed.)
+- **Request to the model.** The `text` (or the PDF, or the photo) goes in one `document` block (`title` "Shared booking", a `context` that says it's untrusted, no `citations`), or in an `image` block. Instructions are in `system` and in the trailing text, and only the validated `today`, `locale` and trip dates are interpolated. The request has no `tools`, `tool_choice`, `thinking` or `temperature`, and the schema is closed. The prompt and schema are in design §1.5 and `booking.ts`. The shipped text form is the plain text `document` block. **It isn't yet checked against the live API** (owner smoke check in ROLLOUT; the fallback is `bookingContent()`).
+- **Reply cleaning** (`parseBookingJson`; design §1.6, with the review fixes of `1080062b`):
+  - **Text fields** (`clean`): `cleanText`, the hidden set, a cut at a grapheme boundary, then trim. A value that matches a scrub is `null`. The scrub runs on the cut plus 64 more code points, so a card or an email that straddles the cap is still caught.
+  - **Scrubs:** an email; a **link** (a scheme such as `https://`, a `www.` host, a host with a path, or a `javascript:`, `vbscript:`, `data:`, `tel:`, `sms:` or `mailto:` scheme); an **international phone** (`+` then digits, with spaces, `(`, `)`, `.` or `-`); a **card** (13–19 digits, digit groups joined by a space, `.`, `-` or U+2010–2015, Luhn valid; fullwidth digits and `＠` are folded by NFKC first). Flight numbers, PNRs and references survive. A local number with no `+` is **not** caught (accepted).
+  - **Caps (code points):** `title` 200, `number` 20, `reference` 200, `details` 300, place `name` 200, `address` 500, `city` 100, `country` 100; place `code` is uppercased, `^[A-Z0-9]{2,5}$`, else null.
+  - **`timeZone`** is the **canonical Intl id** (`europe/london` becomes `Europe/London`), and an id that doesn't resolve is `null`. iOS's and Java's zone parsers refuse other spellings, so this keeps the clients and the server in step.
+  - **Title fallback:** `title`, then `number`, then the start place's name, then the end place's. If none is left the entry is dropped. A place with neither a name nor a city is `null`.
+  - **Kind:** lowercased and in `BOOKING_KINDS` (`flight`, `train`, `bus`, `ferry`, `hotel`, `car`, `event`, `restaurant`, `other`), else `other`. The server imports the constant, so the two can't drift.
+  - **Dates** are real `YYYY-MM-DD` values from today − 400 days to today + 1,100 days; **times** are `HH:MM`, and only with a date.
+  - **Price:** kept when the currency is valid and the amount is finite, ≥ 0, with no exponent and ≤ 1,000,000,000 minor units. Otherwise both are `null`. The price is never fatal.
+  - At most **20** entries are kept (`truncated` says if there were more); none left gives `NO_BOOKINGS`.
+- **Reply 200** (`Cache-Control: no-store`):
+```json
+{"booking":{"entries":[{"kind":"flight","title":"British Airways","number":"BA117","reference":"XKCD42",
+   "start":{"date":"2026-06-03","time":"10:30","place":{"name":"London Heathrow Terminal 5","address":null,"city":"London",
+            "country":"United Kingdom","code":"LHR","timeZone":"Europe/London"}},
+   "end":{"date":"2026-06-03","time":"13:05","place":{…}},
+   "costMinor":45200,"currency":"GBP","details":"Seat 32A"}],"truncated":false},
+ "freeScansRemaining":2,"freeScansPerMonth":4,"resetsAt":"…Z"}
+```
+  `start`, `end`, `place` and every optional string may be `null`, and an endpoint is `null` when all three of its parts are. `costMinor` is an integer.
+- **Errors.** Before the reservation: 401, 402 `scan_limit`, 403, 429 and the 500s, as for grocery. A `mode` key whose value is neither `booking` nor `bill` (`"Booking"`, `null`) is 422 `Unsupported mode`. After the reservation, every path gives the scan back exactly once (the `finally`, and the `finish` RPC settles only `PENDING` rows):
+
+| Status | `error` | `errorCode` (recorded) |
+|---|---|---|
+| 422 | `Unsupported mode` | none (no reservation) |
+| 422 | `Send one of text, imageBase64 or pdfBase64.` | none |
+| 422 | `<key> must be a string` | none |
+| 422 | `Booking text is too short.` | none |
+| 413 | `Booking text is too long.` | none |
+| 413 | `Booking photo is too large.` | none |
+| 422 | `Booking photo must be a base64-encoded JPEG.` | none |
+| 413 | `Booking PDF is too large.` | none |
+| 422 | `Booking file must be a base64-encoded PDF.` | none |
+| 422 | `today must be a date (YYYY-MM-DD).` | none |
+| 504 | `Reading the booking timed out. Please try again.` | `NETWORK` (also when reading the reply body times out, N5) |
+| 502 | `Booking reading is temporarily unavailable.` | `HTTP_<status>` |
+| 502 | `Couldn't read the booking's details. Please try again.` | `JSON_PARSE_ERROR` or `UNEXPECTED_STOP` |
+| 422 | `Couldn't read this booking.` | `REFUSAL` |
+| 502 | `This booking is too long to read in one scan.` | `MAX_TOKENS` |
+| 413 | `This PDF is too long to read in one scan.` | `PDF_TOO_LONG` (the count_tokens preflight) |
+| 422 | `Couldn't find a booking in this.` | `NO_BOOKINGS` |
+| 500 | `Internal server error` | `INTERNAL` |
+
+- **Retention.** The request's text, photo, PDF and token are never logged or stored. The only record is the usage row (user, endpoint, outcome, error code, model, token counts, latency), as for grocery. No table is added (D1: no migration).
+
 ### 3.11 Edge function `delete-account`
 
 `verify_jwt = false`; the function validates internally.
@@ -1244,6 +1313,10 @@ Request: `POST {URL}/functions/v1/places`, with `Authorization: Bearer <access_t
 
 **Android client, `eta` (holiday plan M6; iOS uses MKDirections and has no such call).** `core/data/…/TravelEtaStore.kt` sends `PlacesReply.etaBody(from, to[≤10], mode, departAt?)` through `SupabaseRpc.places` and reads `PlacesReply.etas` (one entry per destination, `null` = no route; a reply of the wrong length fails). It is asked only by a gap row on screen: 1 s dwell per gap, requests grouped by (mode, origin at 4 dp, departure hour) into one call of at most 10 destinations, and a row that leaves takes its request back. Client limits, counted when sent: 15 a minute, 100 an hour, 500 a day (the hour and day counts are kept in `cacheDir/travel/travel-eta-quota-v1.json`; the server's are 20/120/600). `departAt` is the first request's departure as whole-second UTC `Z`, only for drive and transit (a walk takes as long at any hour: no `departAt`, cache key `…|hx`) and only when now < departAt <= now + 365 days. Replies: 429 pauses every eta call for `retryAfter` (60 s…24 h) and the last values show greyed, no key is marked failed; 503 `maps_unavailable` pauses for `retryAfter`, and `maps_unconfigured` also hides the times for it, both closing the places gate; 422 means that key isn't asked again this session; anything else is a failure and the key isn't retried for 60 s. Answers are cached on disk (`cacheDir/travel/travel-eta-v1.json`, key `v1|<mode>|<lat4>,<lng4>|<lat4>,<lng4>|h<hour of week in the stop's zone>`): 24 h fresh, "no route" 1 h, kept 7 days, at most 500. The cache and counts are deleted when the account is deleted and are never backed up (cacheDir).
 
+**Optimise Day (holiday plan M9a; both clients, no wire change).** The Day screen's Optimise sheet asks `eta` for the pairs of plans it may reorder, with the same body as above. iOS sends it through `SupabaseManager.places` (`ServicesDayOptimise.swift`: `PlacesMatrixProvider`, `DayOptimiseRunner.run`; `PlacesETAReply.parse`); Android through `TravelEtaStore.fetchMatrix` (`core/data/…/TravelMatrix.kt`, `TravelMatrix.run`). Each call goes from one plan to at most 10 others (`MatrixPlan.maxDestinations`, `TravelBatcher.MAX_DESTINATIONS`), with the origin's mode and its end as `departAt` under the rule above. A run sends at most 12 calls (`MatrixPlan.maxCalls`, `DayOptimise.MAX_CALLS`): 120 pairs at most. It stops 15 s after the sheet opens (`DayOptimiseRunner.deadlineMs`, `TravelMatrix.DEADLINE_MS`). Before each call, in this order: signed in; the gate (a 429 or 503 pause still running stops the run); time left; the client quota; the per-minute budget of 15. A quota or budget wait that fits the time left is waited for, and one that doesn't stops the run. Each call is counted when sent. Answers already cached are used first, and every answer, `null` included, is cached as the gap rows' answers are. Pairs still without an answer are estimated (straight-line, design §4.3) and the sheet says so. A 422 skips that chunk; any other failure, offline, or a reply of the wrong length stops the run.
+- **Budgets.** iOS's gap rows use MapKit on the device, so its `eta` budget (15 a minute, `EtaCallControls`) is Optimise's alone. Android's gap rows and Optimise share one budget of 15 a minute, because they share one upstream service. Both stay under the server's 20 a minute. The quota files are `Caches/travel-eta-quota-v1.json` on iOS and `cacheDir/travel/travel-eta-quota-v1.json` on Android.
+- **Unusable entries.** An `etas` entry that is neither `null` nor a usable object (`seconds` a number, not a boolean, from 0 up to but not including 1e9) fails the whole reply on both clients. Neither caches a "no route" from it.
+
 Errors are `{"error":<message>,"code":<code>}`; 401 has `{"error"}` only.
 
 | Status | code | When |
@@ -1259,6 +1332,8 @@ Errors are `{"error":<message>,"code":<code>}`; 401 has `{"error"}` only.
 | 503 | `maps_unavailable` | Apple answered 429, on a call or on the token exchange (the breaker `places:v1:quota`, shared by every account, `:207-210`): `retryAfter` is Apple's `Retry-After` clamped to 60-900, else 120 (`_shared/apple.ts:206-209`), and misses answer this with the seconds left. Also when the global Maps budget for the UTC day is spent (§2.9): `retryAfter` until UTC midnight. Cache hits are still served in both cases. |
 | 502 | `upstream_failed` | any other Apple failure or a malformed reply |
 | 504 | `timeout` | the 8 s deadline |
+
+**Android client, booking import (M9b, design §1.8).** `PlaceSearch.geocodeQuery(q)` (`core/data`) sends `geocode {q}` (`PlacesReply.geocodeQueryBody`, the query normalised as autocomplete's is, and skipped when `isAvailable` is false or the rate limit is open). It's called once per booking place query, at most **8** per import, in entry order, then trip dates and new stops; each answer is the first geocode result, through `ServerBounds.place`. It takes no `near` and no completion, doesn't use the debounce, and its answers are cached by the server like any geocode (§3.15 Caching, 24 h). Each call counts against the account's places limits above (30 a minute, 240 an hour, 1000 a day), and a cache hit costs nothing. A 503 closes the places gate and a 429 sets the rate-limit window, so later queries are skipped. A place that doesn't resolve keeps its stop's zone, marked as a guess, and its query goes in the plan's notes as `📍 <query>`.
 
 ### 3.16 Edge function `weather`
 
@@ -2050,6 +2125,9 @@ CHECK constraint values (`20261017120000:68-70`): `added`, `checked`, `unchecked
 | push `environment` | `production`, `sandbox` |
 | push `platform` | `apns`, `fcm` |
 | scan refusal `reason` | `scan_limit`, `attempts`, `account_unavailable` (internal); 402 body `code: "scan_limit"` |
+| `list_items.travel_mode_to_next` (M6, M9b) | `walk`, `drive`, `transit`, `none` (M9b: no gap after a transport departure). Any other 1–16 lowercase letters are kept and read as the trip's default |
+| parse-receipt booking `kind` (M9b) | `flight`, `train`, `bus`, `ferry`, `hotel`, `car`, `event`, `restaurant`, `other`. Matched case-insensitively; anything else is read as `other` (§3.10) |
+| parse-receipt booking `errorCode` (M9b) | `NETWORK`, `HTTP_<status>`, `JSON_PARSE_ERROR`, `UNEXPECTED_STOP`, `REFUSAL`, `MAX_TOKENS`, `PDF_TOO_LONG`, `NO_BOOKINGS`, `INTERNAL` (§3.10) |
 
 ### 7.11 Bills (M7)
 

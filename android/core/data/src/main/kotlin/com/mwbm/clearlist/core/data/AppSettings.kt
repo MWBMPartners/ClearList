@@ -231,6 +231,25 @@ public class AppSetting<T> private constructor(
         public val DEFAULT_TRAVEL_MODE: AppSetting<TravelMode> =
             choice("clearlist.trip.defaultTravelMode", TravelMode.WALK, TravelMode::fromRaw) { it.raw }
 
+        /**
+         * Settings ▸ Lists ▸ Leave Reminders: "Leave in 10 min for Tower of London" before a trip's next plan (holiday plan M9a §2.6;
+         * iOS `LeaveReminders.key`, ServicesNowNext.swift:25, ViewsSettingsView.swift:35, :781). On unless turned off.
+         */
+        public val LEAVE_REMINDERS: AppSetting<Boolean> = bool("clearlist.trip.leaveReminders", true)
+
+        /**
+         * "Not Now" on the Day screen's "Know when to leave" card (iOS `LeaveReminders.dismissedKey`, ServicesNowNext.swift:26;
+         * ViewsLeavePromptCard.swift:20). This device only.
+         */
+        public val LEAVE_PROMPT_DISMISSED: AppSetting<Boolean> = bool("clearlist.trip.leavePromptDismissed", false, backedUp = false)
+
+        /**
+         * The trip day a link or a "Leave in 10 min" tap opens, `<stop lowercase>|<yyyy-MM-dd>` ([com.mwbm.clearlist.core.featureslogic
+         * .TripDayLink.stored]); written before [OPEN_LIST_ID], read once by that trip's screen (iOS `LeaveReminders.openTripDayKey`,
+         * ServicesNowNext.swift:28). One-shot, this device only.
+         */
+        public val OPEN_TRIP_DAY: AppSetting<String> = text("clearlist.openTripDay", "", backedUp = false)
+
         /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:29, :49, :76). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
 
@@ -256,10 +275,12 @@ public class AppSetting<T> private constructor(
                 CROSS_OUT_GESTURE,
                 SHIFT_LATER_PLANS,
                 DEFAULT_TRAVEL_MODE,
+                LEAVE_REMINDERS,
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,
                 OPEN_BILL_ID,
+                OPEN_TRIP_DAY,
                 OPEN_SETTLEMENT_ID,
                 DISMISSED_BILL_BANNERS,
                 NATIVE_GROCERY_LIST_ID,
@@ -269,6 +290,7 @@ public class AppSetting<T> private constructor(
                 SHAKE_DISMISS_NO_ADD,
                 AI_HINT_LIST_DETAIL_DISMISSED,
                 AI_HINT_ANALYTICS_DISMISSED,
+                LEAVE_PROMPT_DISMISSED,
                 LOCATION_REQUESTED_ALWAYS,
             )
 

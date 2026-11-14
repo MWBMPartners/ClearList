@@ -98,8 +98,10 @@ public class EventCountdownNotices(
 
     private fun events(lists: List<ClearList>): List<CountdownEvent> =
         lists.mapNotNull { list ->
-            // Everyday lists only (`isEverydayList`; ContentView.swift:350, M5 design §3.3): never a trip's stop.
-            if (!list.isEverydayList || list.isTemplate) return@mapNotNull null
+            // Everyday lists only (`isEverydayList`; ContentView.swift:350, M5 design §3.3): never a trip's stop. Nor a trip's root
+            // (`isTripNode`; EventCountdownEvent.events, ServicesNowNext.swift:55-59): its eventDate is an arbitrary noon on day 1, and
+            // Now and next covers trips from their first timed plan (M9a §2.8).
+            if (!list.isEverydayList || list.isTemplate || list.isTripNode) return@mapNotNull null
             list.eventDate?.let { CountdownEvent(list.id.toString().lowercase(), list.name, list.emoji, list.accentColorHex, it) }
         }
 

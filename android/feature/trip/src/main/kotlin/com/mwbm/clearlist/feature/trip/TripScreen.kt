@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -48,6 +49,7 @@ import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -81,6 +83,11 @@ internal class TripActions(
     val keepPlansInTrip: () -> Unit = {},
     val undoShrink: () -> Unit = {},
     val dismissUndo: () -> Unit = {},
+    /** Optimise Day (M9a): open the sheet on a stop's day, "Use This Order", close it, and the toast's Undo. */
+    val optimise: (stop: UUID, day: String) -> Unit = { _, _ -> },
+    val applyOptimised: () -> Unit = {},
+    val closeOptimise: () -> Unit = {},
+    val undoOptimise: () -> Unit = {},
     val deleteStop: (UUID) -> Unit = {},
     val moveOut: (UUID) -> Unit = {},
     val dismissAlert: () -> Unit = {},
@@ -96,6 +103,8 @@ internal class TripActions(
     val wantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
     val unwantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
     val setTravelMode: (stop: UUID, item: UUID, mode: com.mwbm.clearlist.core.featureslogic.TravelMode) -> Unit = { _, _, _ -> },
+    /** Export to Calendar / Export Day to Calendar (M9b §2): the file written, or nothing to export, or a failure. */
+    val exportCalendar: suspend (TripCalendar.Scope) -> TripCalendarShare.Outcome = { TripCalendarShare.Outcome.Nothing },
     /** A node's screen appeared: its scope's bills are pulled (seams review S1). */
     val billsShown: (node: UUID) -> Unit = {},
     /** A stop's screen appeared: its votes are shown from the cache and pulled (M9c). */
@@ -149,12 +158,17 @@ internal fun TripScreen(
     itemDetail: @Composable (listId: UUID, itemId: UUID, readOnly: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     shareSheet: @Composable (rootId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { _, _, _ -> },
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit = { _, _ -> },
+    bookingImport: @Composable (rootId: UUID, onAdded: (String) -> Unit, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
     initialSheet: TripSheet? = null,
     billsUi: TripBillsUi = TripBillsUi(),
     billSlots: TripBillSlots = TripBillSlots(),
     requestedBills: Flow<RequestedBill> = emptyFlow(),
     /** A capture's: More is open as the screen draws. */
     initialMenuOpen: Boolean = false,
+    /** The day a link or a "Leave in 10 min" tap named, once its stop is known to be in this trip ([TripViewModel.openTripDay]). */
+    openTripDay: Pair<UUID, String>? = null,
+    /** [openTripDay] was pushed. */
+    onOpenTripDayTaken: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(initialRoutes.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }) }
     val routes = saved.split(ROUTE_SEPARATOR).mapNotNull(TripRoute::decode).ifEmpty { listOf(TripRoute.Node(state.rootId)) }
@@ -185,6 +199,14 @@ internal fun TripScreen(
         }
     }
     LaunchedEffect(requestedBills) { requestedBills.collect { takeRequest(it) } }
+    // A Now and next tap's day (iOS `TripDayLinkOpener`'s `navigationDestination(item:)`): pushed once, on top of wherever the trip is.
+    val takeDay by rememberUpdatedState { asked: Pair<UUID, String> ->
+        if ((routes.last() as? TripRoute.Day)?.let { it.stop == asked.first && it.day == asked.second } != true) {
+            push(TripRoute.Day(asked.first, asked.second))
+        }
+        onOpenTripDayTaken()
+    }
+    LaunchedEffect(openTripDay, state.loaded) { if (state.loaded) openTripDay?.let { takeDay(it) } }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -203,6 +225,7 @@ internal fun TripScreen(
                     onLeaveTrip = { leave() },
                     shareSheet = shareSheet,
                     activitySheet = activitySheet,
+                    bookingImport = bookingImport,
                     initialSheet = initialSheet,
                     billsUi = billsUi,
                     billSlots = billSlots,
@@ -239,6 +262,7 @@ private fun TripNodeScreen(
     onLeaveTrip: () -> Unit,
     shareSheet: @Composable (rootId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit,
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit,
+    bookingImport: @Composable (rootId: UUID, onAdded: (String) -> Unit, onDismiss: () -> Unit) -> Unit,
     initialSheet: TripSheet?,
     billsUi: TripBillsUi,
     billSlots: TripBillSlots,
@@ -284,6 +308,9 @@ private fun TripNodeScreen(
     var reordering by rememberSaveable { mutableStateOf(false) }
     var showShare by rememberSaveable { mutableStateOf(false) }
     var showActivity by rememberSaveable { mutableStateOf(false) }
+    var showImportBooking by rememberSaveable { mutableStateOf(false) }
+    var bookingToast by remember { mutableStateOf<String?>(null) }
+    var exportScope by remember { mutableStateOf<TripCalendar.Scope?>(null) }
     var stopToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var stopToMoveOut by rememberSaveable { mutableStateOf<String?>(null) }
     val nodeActions =
@@ -331,6 +358,8 @@ private fun TripNodeScreen(
                             billsUi.alertsMuted,
                             onReorder = { reordering = true },
                             onShowActivity = { showActivity = true },
+                            onImportBooking = { showImportBooking = true },
+                            onExportCalendar = { exportScope = TripCalendar.Scope.Trip },
                             onScanBill = { scanningBill = true },
                             onShowBills = { showBills = true },
                             onAddExpense = billSlots.expense?.let { { addingExpense = true } },
@@ -355,6 +384,11 @@ private fun TripNodeScreen(
                     StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
                 } else {
                     TripOverview(node, state, actions, nodeActions, reordering, onOpenStop, onOpenDetail)
+                }
+                bookingToast?.let { message ->
+                    BookingAddedToast(message, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp)) {
+                        bookingToast = null
+                    }
                 }
                 val toast = billsUi.muteResult
                 if (state.undo != null) {
@@ -409,6 +443,11 @@ private fun TripNodeScreen(
             }
         }
         if (showActivity) activitySheet(state.activity) { showActivity = false }
+        TripCalendarExporter(exportScope, { exportScope = null }, actions)
+        // Import Booking…: always into the whole trip (iOS `showImportBooking`, ViewsTripRootView.swift:353).
+        if (showImportBooking) {
+            bookingImport(root.id, { bookingToast = it }, { showImportBooking = false })
+        }
         // Scan Bill puts the bill on this node; its claim screen opens once the scanner has closed (iOS `BillSheets`).
         val shared = node.isSharedRemotely
         if (scanningBill) {
@@ -545,9 +584,10 @@ internal fun TripTopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsTripRootView.swift:262-306; `trip-more`): Trip Details or Stop Details (`trip-details`), Add Stop, Reorder
- * Stops, Shift Later Plans (a switch), Activity on a shared trip, Turn Back into a List (`trip-turn-back`), Move Out of Trip
- * (`trip-move-out`) and Delete Stop.
+ * More (iOS `moreMenu`, ViewsTripRootView.swift; `trip-more`): Trip Details or Stop Details (`trip-details`), Import Booking…
+ * (`trip-import-booking`), Add Stop, Reorder Stops, Scan Bill, Add Expense (`trip-add-expense`), Bills (n), Balances
+ * (`trip-balances`), Shift Later Plans (a switch), Activity and Mute Alerts (`trip-mute`) on a shared trip, Export to Calendar
+ * (`trip-export-calendar`), Turn Back into a List (`trip-turn-back`), Move Out of Trip (`trip-move-out`) and Delete Stop.
  */
 @Composable
 private fun MoreMenu(
@@ -560,6 +600,8 @@ private fun MoreMenu(
     alertsMuted: Boolean,
     onReorder: () -> Unit,
     onShowActivity: () -> Unit,
+    onImportBooking: () -> Unit,
+    onExportCalendar: () -> Unit,
     onScanBill: () -> Unit,
     onShowBills: () -> Unit,
     onAddExpense: (() -> Unit)?,
@@ -571,10 +613,12 @@ private fun MoreMenu(
     val access = state.access
     val children = state.children(node.id)
     val details = stringResource(if (node.isStop) R.string.stop_details else R.string.trip_details)
+    val importBooking = stringResource(R.string.booking_import_menu)
     val addStop = stringResource(R.string.trip_add_stop)
     val reorder = stringResource(R.string.trip_reorder_stops)
     val shift = stringResource(R.string.settings_shift_later)
     val activity = stringResource(R.string.trip_activity)
+    val exportCalendar = stringResource(R.string.trip_export_calendar)
     val turnBack = stringResource(R.string.trip_turn_back)
     val moveOut = stringResource(R.string.trip_move_out)
     val delete = stringResource(R.string.trip_delete_stop)
@@ -587,6 +631,8 @@ private fun MoreMenu(
         buildList {
             // Editors reach the details too (the server keeps the shape to the owner).
             if (access.canEdit) add(MenuEntry(details, "info.circle", tag = "trip-details") { nodeActions.editStop(node) })
+            // Import Booking… (M9b §1.2): right after the details, on every node, for anyone who can edit.
+            if (access.canEdit) add(MenuEntry(importBooking, "envelope", tag = "trip-import-booking", onClick = onImportBooking))
             if (access.canShape) {
                 if (TripTree.canAddChild(node, state.lists)) add(MenuEntry(addStop, "plus") { nodeActions.addStop(node) })
                 if (children.size > 1) add(MenuEntry(reorder, "arrow.up.arrow.down.circle", onClick = onReorder))
@@ -632,6 +678,8 @@ private fun MoreMenu(
                     MenuEntry(mute, if (alertsMuted) "bell" else "bell.slash", tag = "trip-mute") { actions.setAlertsMuted(!alertsMuted) },
                 )
             }
+            // Export to Calendar (M9b §2.1): after Activity, for every role (the More menu itself is hidden when the trip is read-only).
+            add(MenuEntry(exportCalendar, "calendar.badge.plus", tag = "trip-export-calendar", onClick = onExportCalendar))
             if (access.canShape) {
                 if (!node.isStop &&
                     children.isEmpty()
@@ -701,6 +749,40 @@ internal fun TripUndoToast(
     }
 }
 
+/**
+ * "Added 3 plans to Spring tour" (iOS `BookingAddedToast`, ViewsBookingImportView.swift:302; `booking-added`): over the screen that
+ * presented Import Booking. It goes by itself after five seconds, and has no Undo (deleting the plans is the undo).
+ */
+@Composable
+public fun BookingAddedToast(
+    message: String,
+    modifier: Modifier = Modifier,
+    onDone: () -> Unit = {},
+) {
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(message) {
+        kotlinx.coroutines.delay(BOOKING_TOAST_MILLIS)
+        done()
+    }
+    val colors = ClearlistTheme.tokens.colors
+    Box(
+        modifier
+            .fillMaxWidth()
+            .shadow(8.dp, RoundedCornerShape(10.dp))
+            .background(colors.surface, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                testTag = "booking-added"
+            },
+    ) {
+        // The booking's own words (a trip name) are shown as plain text.
+        BasicText(message, style = appText(14f, colors.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val BOOKING_TOAST_MILLIS = 5_000L
+
 private fun Modifier.wrapCenter(): Modifier = this.padding(vertical = 14.dp)
 
 /**
@@ -733,15 +815,71 @@ private fun TripDayScreen(
     val accent = ClearlistTheme.tokens.listBaseColor(stop.accentColorHex)
     val title = TripText.dayTitle(TripTime.dayNumber(current, tripDays) ?: 1, current)
     val zone = state.zone(stop)
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        TripTopBar(title, onBack, trailing = {
-            StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
-            StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }
-        })
-        TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f))
-        if (state.access.showsAddBar) {
-            DayQuickAddBar(stop, current, zone, accent) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
+    val startsOpen = LocalDayMapOpen.current
+    var showMap by rememberSaveable { mutableStateOf(startsOpen) }
+    val now = LocalTripNow.current()
+    var exportScope by remember { mutableStateOf<TripCalendar.Scope?>(null) }
+    var editingStop by rememberSaveable { mutableStateOf(false) }
+    // Leaving the screen with the Optimise sheet open (Back, a link) stops its fetching.
+    DisposableEffect(stop.id) { onDispose { actions.closeOptimise() } }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+            TripTopBar(title, onBack, trailing = {
+                // The Day map (M9a; iOS ViewsTripDayView.swift `buttons`): only when the day has a placed plan that isn't crossed out.
+                if (showsDayMapButton(state, stop, current)) {
+                    StyleIconButton("map", stringResource(R.string.day_map), { showMap = true }, Modifier.testTag("day-map"))
+                }
+                // Optimise Day (M9a; iOS ViewsTripDayView.swift `buttons`): after Map, before Export Day to Calendar.
+                if (showsOptimiseButton(state, stop, current, now)) {
+                    StyleIconButton(
+                        "wand.and.stars",
+                        stringResource(R.string.optimise_day),
+                        { actions.optimise(stop.id, current) },
+                        Modifier.testTag("day-optimise"),
+                    )
+                }
+                // Export Day to Calendar (M9b; iOS `day-export-calendar`): after Optimise, before Previous and Next, hidden when
+                // read-only.
+                if (!state.readOnly) {
+                    StyleIconButton(
+                        "calendar.badge.plus",
+                        stringResource(R.string.day_export_calendar),
+                        { exportScope = TripCalendar.Scope.Day(stop.id, current) },
+                        Modifier.testTag("day-export-calendar"),
+                    )
+                }
+                StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
+                StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }
+            })
+            TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f), editPlace = { editingStop = true })
+            TripCalendarExporter(exportScope, { exportScope = null }, actions)
+            if (state.access.showsAddBar) {
+                DayQuickAddBar(stop, current, zone, accent) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
+            }
         }
+        if (showMap) DayMapSheet(stop, state, current) { showMap = false }
+        state.optimise?.takeIf { it.stopId == stop.id }?.let { ui ->
+            OptimiseSheet(ui, stop, state, onApply = actions.applyOptimised, onClose = actions.closeOptimise)
+        }
+        // After "Use This Order": what it saves, with Undo, for 5 seconds (iOS `TripUndoToast`; the shrink toast's place and timing).
+        state.optimiseUndo?.takeIf { it.stopId == stop.id }?.let { undo ->
+            TripUndoToast(
+                stringResource(R.string.optimise_undo_message, TripText.duration((undo.saved / SECONDS_PER_MINUTE).toInt())),
+                actions.undoOptimise,
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 72.dp),
+            )
+        }
+    }
+    // The zone-less note's "Add a Place": the stop's details, as iOS opens StopDetailsSheet(.edit) from the Day screen.
+    if (editingStop) {
+        StopDetailsSheet(
+            StopDetailsMode.Edit(stop),
+            state,
+            onSave = { actions.saveStop(stop.id, it) },
+            onDismiss = { editingStop = false },
+            placeQuery = actions.placeQuery,
+            resolvePlace = actions.resolvePlace,
+        )
     }
 }
 
@@ -766,3 +904,4 @@ private fun StepButton(
 }
 
 private const val DISABLED_ALPHA = 0.38f
+private const val SECONDS_PER_MINUTE = 60L

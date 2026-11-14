@@ -59,20 +59,36 @@ class DebugLaunchArguments
             AppColorScheme.fromRaw(extras.getString(COLOR_SCHEME))?.let { settings.set(AppSetting.COLOR_SCHEME, it) }
             val gallery = extras.getString(GALLERY)
             // `-clearlist.uiTestSeedTrip YES` or `-ClearlistGallery trip` (iOS UITestTripSeed, ServicesTripSeed.swift): "Spring tour".
-            if (extras.getString(SEED_TRIP) == "YES" || gallery == "trip") seedTrip()
+            if (extras.getString(SEED_TRIP) == "YES" || gallery == "trip") seedTrip(extras)
             if (gallery == null) return
             seedGallery()
             if (gallery.startsWith(BASKET_GALLERY)) seedBaskets()
         }
 
-        /** Every launch starts from the same trip: the old one, stops and all, goes first (iOS `seedIfRequested`). */
-        private suspend fun seedTrip() {
+        /**
+         * Every launch starts from the same trip: the old one, stops and all, goes first (iOS `seedIfRequested`). `-clearlist.uiTestSeedTripToday
+         * YES` puts the trip's first day today (it is in progress); `-clearlist.uiTestOpenTripDay London:1` stores the key a Now and next tap
+         * writes, then opens the trip, as a tap would (M9a §2.8).
+         */
+        private suspend fun seedTrip(extras: Bundle) {
             val scope = auth.account.value.lease.scope
             val old = store.activeLists(scope).first().filter { it.name == TripSeed.TRIP_NAME && it.parentListId == null }
             for (list in old) trips.deleteTrip(list)
+            // A card dismissed or a day link left by an earlier launch must not leak into this one.
+            settings.set(AppSetting.LEAVE_PROMPT_DISMISSED, false)
+            settings.remove(AppSetting.OPEN_TRIP_DAY)
             val backup = if (auth.isAuthenticated) auth.accountScope else ClearList.UNASSIGNED_SCOPE
-            val seed = TripSeed.build(TripSeedDay.today(clock), clock.instant(), backup)
+            val today = TripSeedDay.today(clock)
+            val firstDay = if (extras.getString(SEED_TRIP_TODAY) == "YES") TripSeed.TODAY_OFFSET else TripSeed.FIRST_DAY_OFFSET
+            val seed = TripSeed.build(today, clock.instant(), backup, firstDayOffset = firstDay)
             for (list in seed.lists) store.insertList(list, seed.items.getValue(list.id))
+            extras.getString(TripSeed.OPEN_DAY_ARG)?.let { spec ->
+                TripSeed.openDay(spec, seed, today, firstDay)?.let { key ->
+                    settings.set(AppSetting.OPEN_TRIP_DAY, key)
+                    // Home opens it once the list is there (ContentView.swift:188-191), as for a tap.
+                    settings.set(AppSetting.OPEN_LIST_ID, seed.root.id.toString())
+                }
+            }
         }
 
         private suspend fun seedBaskets() {
@@ -108,6 +124,7 @@ class DebugLaunchArguments
             const val GALLERY = "ClearlistGallery"
             const val BASKET_GALLERY = "basket"
             const val SEED_TRIP = "clearlist.uiTestSeedTrip"
+            const val SEED_TRIP_TODAY = "clearlist.uiTestSeedTripToday"
         }
     }
 

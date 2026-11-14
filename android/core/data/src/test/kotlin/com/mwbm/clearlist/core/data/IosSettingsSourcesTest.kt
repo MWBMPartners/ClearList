@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
 import com.mwbm.clearlist.core.featureslogic.TravelMode
@@ -44,6 +45,12 @@ class IosSettingsSourcesTest {
             PendingItemDelete.KEY to "PendingItemDelete",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
+            // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
+            // id and the notification tag (LeaveNotices.PREFIX).
+            LeaveNotices.PREFIX to "LeaveNotices.PREFIX (alarm id, notification tag)",
+            // ServicesNowNext.swift (M9a T2b): Android's NowNextNotices keeps the same two ledgers in prefs, with the same keys and JSON.
+            NowNextNotices.SCHEDULED_KEY to "NowNextNotices scheduled ledger (iOS leaveScheduled)",
+            NowNextNotices.FIRED_KEY to "NowNextNotices fired ledger (iOS leaveFired)",
             // Notification request identifiers, not stored values.
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
@@ -82,7 +89,15 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
-            // ServicesTripSeed.swift:25 (M9c §A8.2): the votes seed for XCUITest (a shared "Spring tour", ideas with other people's
+            // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
+            // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
+            // launch flag to port. (The weather seed's "stale" value and the travel seed's "none"/"stale" values are in the same flags.)
+            "clearlist.uiTestSeedTripZone" to "iOS UI-test launch flag",
+            // M9b T6 (UtilitiesBookingUITestSeed.swift): canned booking replies and a queued shared booking for the iOS UI tests.
+            // Android's tests script the backend in-process (BookingImportRoomTest), so there is no launch flag to port.
+            "clearlist.uiTestSeedBooking" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedBookingInbox" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:27 (M9c §A8.2): the votes seed for XCUITest (a shared "Spring tour", ideas with other people's
             // votes, `SharedVotes` seeded in memory). Android has no launch seed for it: its votes screens are driven in Compose tests
             // over a fake source (`TripVotesScreenTest`), and `SharedVotes.seedForUiTests` is for instrumented tests only.
             "clearlist.uiTestSeedVotes" to "iOS UI-test launch flag",
@@ -95,6 +110,8 @@ class IosSettingsSourcesTest {
             "clearlist.widgetData" to "App Group inbox",
             "clearlist.toggleQueue" to "App Group inbox",
             "clearlist.travelImportQueue" to "App Group inbox",
+            // M9b T4b: a shared booking waits here on iOS; Android's share intent opens the import screen directly.
+            "clearlist.bookingImportQueue" to "App Group inbox",
             "clearlist.spendingSummary" to "App Group inbox",
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
@@ -105,7 +122,18 @@ class IosSettingsSourcesTest {
             "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
             "clearlist.lastReceiptDetectionDate" to "Find Receipts in Photos, iPhone-only",
             "clearlist.receiptDismissalCount" to "Find Receipts in Photos, iPhone-only",
+            // UtilitiesAppGroup.swift (M9a): the widget's snapshot of upcoming plans in the App Group; Android's widget reads
+            // NowNextFeed in-process (PLAN §2.3).
+            "clearlist.tripNowNext" to "App Group snapshot, not ported",
+            // ServicesTripSeed.swift, ViewsLeavePromptCard.swift (M9a T2b): iOS UI-test launch flags.
+            "clearlist.uiTestSeedTripToday" to "iOS UI-test launch flag",
+            "clearlist.uiTestLeavePrompt" to "iOS UI-test launch flag",
+            "clearlist.uiTestOpenTripDay" to "iOS UI-test launch flag",
+            // ViewsDayMapSheet.swift (M9a T3): swaps MapKit for a plain surface; Android's tests provide RouteSchematic through
+            // LocalDayMapRenderer instead, so no launch flag.
+            "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
+            "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",
             "clearlist.deviceDidShake" to "notification name",
             "clearlist.companionInboxChanged" to "notification name",
@@ -231,6 +259,23 @@ class IosSettingsSourcesTest {
         assertEquals("walk", AppSetting.DEFAULT_TRAVEL_MODE.default.raw)
         assertEquals(TravelMode.DRIVE, AppSetting.DEFAULT_TRAVEL_MODE.decode("drive"))
         assertEquals(TravelMode.WALK, AppSetting.DEFAULT_TRAVEL_MODE.decode("hover"))
+        // Leave Reminders (M9a, ServicesNowNext.swift:25-31): the keys, on by default; the card's dismissal and the day a tap opens are
+        // not backed up. The settings names its key through `LeaveReminders.key`, so the declaration check above doesn't count it.
+        swift("ServicesNowNext.swift", "static let key = \"clearlist.trip.leaveReminders\"")
+        swift("ServicesNowNext.swift", "static let dismissedKey = \"clearlist.trip.leavePromptDismissed\"")
+        swift("ServicesNowNext.swift", "static let scheduledKey = \"clearlist.trip.leaveScheduled\"")
+        swift("ServicesNowNext.swift", "static let firedKey = \"clearlist.trip.leaveFired\"")
+        swift("ServicesNowNext.swift", "static let openTripDayKey = \"clearlist.openTripDay\"")
+        swift("ServicesNowNext.swift", "defaults.object(forKey: key) as? Bool ?? true")
+        swift("ViewsSettingsView.swift", "@AppStorage(LeaveReminders.key) private var leaveReminders = true")
+        swift("ViewsLeavePromptCard.swift", "@AppStorage(LeaveReminders.dismissedKey) private var dismissed = false")
+        assertEquals(true, AppSetting.LEAVE_REMINDERS.default)
+        assertEquals(false, AppSetting.LEAVE_PROMPT_DISMISSED.default)
+        assertEquals("", AppSetting.OPEN_TRIP_DAY.default)
+        assertEquals(
+            listOf(true, false, false),
+            listOf(AppSetting.LEAVE_REMINDERS, AppSetting.LEAVE_PROMPT_DISMISSED, AppSetting.OPEN_TRIP_DAY).map { it.backedUp },
+        )
     }
 
     /** A Swift default literal as the setting would store it. */

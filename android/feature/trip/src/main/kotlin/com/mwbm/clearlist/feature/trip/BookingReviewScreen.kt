@@ -1,0 +1,486 @@
+package com.mwbm.clearlist.feature.trip
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.formTextStyle
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.BookingDraft
+import com.mwbm.clearlist.core.featureslogic.BookingKind
+import com.mwbm.clearlist.core.featureslogic.BookingReview
+import com.mwbm.clearlist.core.featureslogic.BookingTarget
+import com.mwbm.clearlist.core.featureslogic.TripText
+import com.mwbm.clearlist.feature.listdetail.ContextMenu
+import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
+import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
+import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+// Review Booking (holiday plan M9b, docs/plans/designs/M9b-bookings-ics-offline.md §1.11; iOS ViewsBookingReviewView.swift): the
+// proposals and one row per plan the booking made; nothing is written until Add. Every string from the booking is shown as
+// plain text (BasicText takes a String: no markup, no links).
+
+/** What Review Booking's controls do (the model's edits). */
+internal class BookingReviewActions(
+    val choose: (BookingTripChoice) -> Unit = {},
+    val setTripDates: (Boolean) -> Unit = {},
+    val setStop: (index: Int, on: Boolean) -> Unit = { _, _ -> },
+    val setIncluded: (key: String, included: Boolean) -> Unit = { _, _ -> },
+    val rename: (key: String, name: String) -> Unit = { _, _ -> },
+    val retarget: (key: String, target: BookingTarget) -> Unit = { _, _ -> },
+)
+
+internal fun reviewActions(model: BookingImportViewModel): BookingReviewActions =
+    BookingReviewActions(
+        choose = model::choose,
+        setTripDates = model::setTripDates,
+        setStop = model::setStop,
+        setIncluded = model::setIncluded,
+        rename = model::rename,
+        retarget = model::retarget,
+    )
+
+/** Phase 3 (`booking-review`): the note, "Add to" (a shared booking's), the proposals and the plans. */
+@Composable
+internal fun BookingReviewContent(
+    state: BookingImportState,
+    actions: BookingReviewActions,
+) {
+    val review = state.review ?: return
+    val locale = LocalConfiguration.current.locales[0]
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val newTrip = stringResource(R.string.booking_new_trip)
+    val tripName = review.choices.firstOrNull { it.target == BookingTarget.NotInStop }?.name ?: review.choices.firstOrNull()?.name ?: "Trip"
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("booking-review")) {
+        FormSections(
+            buildList {
+                add(
+                    FormSection(
+                        null,
+                        buildList {
+                            add { position ->
+                                FormRow(position) {
+                                    BasicText(
+                                        stringResource(R.string.booking_review_note),
+                                        Modifier.testTag("booking-note"),
+                                        style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()),
+                                    )
+                                }
+                            }
+                            if (state.read?.truncated == true) {
+                                add { position ->
+                                    FormRow(position) {
+                                        BasicText(
+                                            stringResource(R.string.booking_truncated),
+                                            Modifier.testTag("booking-truncated"),
+                                            style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    ),
+                )
+                if (state.isShared) {
+                    add(
+                        FormSection(
+                            stringResource(R.string.booking_add_to),
+                            listOf { position -> TargetRow(position, state, newTrip, actions.choose) },
+                        ),
+                    )
+                }
+                review.tripDates?.let { dates ->
+                    val range = TripText.dayRange(dates.firstDay, dates.lastDay, locale)
+                    add(
+                        FormSection(
+                            stringResource(R.string.booking_trip_dates_header),
+                            listOf { position ->
+                                FormToggleRow(
+                                    position,
+                                    stringResource(R.string.booking_trip_dates, range),
+                                    review.acceptsTripDates,
+                                    actions.setTripDates,
+                                    Modifier.testTag("booking-trip-dates"),
+                                    caption = dates.city?.let { stringResource(R.string.booking_trip_place, it) },
+                                    // A new trip always takes its dates.
+                                    enabled = state.tripChoice != BookingTripChoice.NewTrip,
+                                )
+                            },
+                        ),
+                    )
+                }
+                if (review.stops.isNotEmpty()) {
+                    add(
+                        FormSection(
+                            stringResource(R.string.booking_new_stops),
+                            review.stops.mapIndexed { index, stop ->
+                                { position: FormRowPosition ->
+                                    FormToggleRow(
+                                        position,
+                                        stringResource(
+                                            R.string.booking_new_stop,
+                                            stop.name,
+                                            TripText.dayRange(stop.firstDay, stop.lastDay, locale),
+                                        ),
+                                        review.acceptsStop(index),
+                                        { on -> actions.setStop(index, on) },
+                                        Modifier.testTag("booking-stop-$index"),
+                                    )
+                                }
+                            },
+                        ),
+                    )
+                }
+                add(
+                    FormSection(
+                        stringResource(R.string.booking_plans),
+                        review.drafts.mapIndexed { index, draft ->
+                            { position: FormRowPosition ->
+                                PlanRow(position, draft, index, review, tripName, locale, actions) { editing = draft.key }
+                            }
+                        },
+                    ),
+                )
+            },
+        )
+        Spacer(Modifier.height(32.dp))
+    }
+    editing?.let { key ->
+        BookingRowEditor(state, key, actions, onDone = { editing = null })
+    }
+}
+
+/** "Add to" (iOS `Picker`, `booking-target`): the chosen trip, and a menu of the person's trips and New Trip. */
+@Composable
+private fun TargetRow(
+    position: FormRowPosition,
+    state: BookingImportState,
+    newTripName: String,
+    choose: (BookingTripChoice) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val current = state.tripChoice
+    val shown =
+        (current as? BookingTripChoice.Existing)?.let { c -> state.tripOptions.firstOrNull { it.id == c.rootId }?.name } ?: newTripName
+    val entries =
+        state.tripOptions.map { trip ->
+            MenuEntry(
+                trip.name,
+                null,
+                checked = current == BookingTripChoice.Existing(trip.id),
+                tag = "booking-target-${trip.id.toString().lowercase()}",
+            ) { choose(BookingTripChoice.Existing(trip.id)) }
+        } +
+            MenuEntry(newTripName, null, checked = current == BookingTripChoice.NewTrip, tag = "booking-target-new") {
+                choose(BookingTripChoice.NewTrip)
+            }
+    Box {
+        FormRow(position, Modifier.clickable(role = Role.Button) { open = true }.testTag("booking-target")) {
+            BasicText(stringResource(R.string.booking_add_to), Modifier.weight(1f), style = formBody(ClearlistTheme.colors.text))
+            Spacer(Modifier.width(8.dp))
+            BasicText(shown, style = formBody(formSecondaryText()), maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            Symbol("chevron.down", 14f, formSecondaryText())
+        }
+        ContextMenu(open, { open = false }, entries)
+    }
+}
+
+/** One plan of the booking (`booking-row-<i>`, with its check `booking-row-toggle-<i>`). */
+@Composable
+private fun PlanRow(
+    position: FormRowPosition,
+    draft: BookingDraft,
+    index: Int,
+    review: BookingReview,
+    tripName: String,
+    locale: Locale,
+    actions: BookingReviewActions,
+    onEdit: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val resources = LocalContext.current.resources
+    val target = BookingRowText.targetLine(resources, draft, review.choices, tripName)
+    val label = BookingRowText.spokenLabel(resources, draft, target, locale)
+    val value = stringResource(if (draft.included) R.string.booking_included else R.string.booking_not_included)
+    val toggleLabel = stringResource(if (draft.included) R.string.booking_exclude_action else R.string.booking_include_action)
+    val editLabel = stringResource(R.string.booking_edit_action)
+    val flip = { actions.setIncluded(draft.key, !draft.included) }
+    FormRow(position, vertical = 8.dp) {
+        Box(
+            Modifier
+                .size(width = 32.dp, height = 44.dp)
+                .testTag("booking-row-toggle-$index")
+                .clickable(role = Role.Checkbox, onClick = flip)
+                .clearAndSetSemantics {
+                    contentDescription = toggleLabel
+                    stateDescription = value
+                    role = Role.Checkbox
+                    onClick {
+                        flip()
+                        true
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Symbol(
+                if (draft.included) "checkmark.circle.fill" else "circle",
+                22f,
+                if (draft.included) colors.accent else formSecondaryText(),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Row(
+            Modifier
+                .weight(1f)
+                .testTag("booking-row-$index")
+                .clickable(role = Role.Button, onClick = onEdit)
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    stateDescription = value
+                    role = Role.Button
+                    onClick {
+                        onEdit()
+                        true
+                    }
+                    customActions =
+                        listOf(
+                            CustomAccessibilityAction(toggleLabel) {
+                                flip()
+                                true
+                            },
+                            CustomAccessibilityAction(editLabel) {
+                                onEdit()
+                                true
+                            },
+                        )
+                },
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.width(24.dp), contentAlignment = Alignment.TopCenter) { Symbol(kindSymbol(draft.kind), 17f, formSecondaryText()) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                BasicText(
+                    draft.name,
+                    style = appText(17f, colors.text),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    BookingRowText.detailLine(resources, draft, locale),
+                    style = formTextStyle(AppTextStyle.SUBHEADLINE, formSecondaryText()),
+                )
+                BasicText(target, style = formTextStyle(AppTextStyle.SUBHEADLINE, formSecondaryText()))
+                if (draft.flags.duplicate) {
+                    BasicText(
+                        stringResource(R.string.booking_duplicate),
+                        Modifier.testTag("booking-duplicate-$index"),
+                        style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
+                    )
+                }
+                if (draft.flags.zoneGuessed) {
+                    BasicText(
+                        stringResource(R.string.booking_zone_guessed),
+                        style = formTextStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.orange),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The kind's symbol (iOS `BookingText.symbol`: airplane, tram.fill, bus.fill, ferry.fill, bed.double.fill, car.fill, ticket.fill,
+ * fork.knife, calendar): the design system's drawables, with the iOS names.
+ */
+internal fun kindSymbol(kind: BookingKind): String =
+    when (kind) {
+        BookingKind.FLIGHT -> "airplane"
+        BookingKind.TRAIN -> "tram.fill"
+        BookingKind.BUS -> "bus.fill"
+        BookingKind.FERRY -> "ferry.fill"
+        BookingKind.HOTEL -> "bed.double.fill"
+        BookingKind.CAR -> "car.fill"
+        BookingKind.EVENT -> "ticket.fill"
+        BookingKind.RESTAURANT -> "fork.knife"
+        BookingKind.OTHER -> "calendar"
+    }
+
+/**
+ * Edit Plan (iOS `BookingRowEditor`, `booking-row-edit-<i>`): the name, the stop it goes to, and Include. Times and days are
+ * changed afterwards, in Item Details.
+ */
+@Composable
+private fun BookingRowEditor(
+    state: BookingImportState,
+    key: String,
+    actions: BookingReviewActions,
+    onDone: () -> Unit,
+) {
+    val review = state.review ?: return
+    val colors = ClearlistTheme.colors
+    val index = review.drafts.indexOfFirst { it.key == key }.coerceAtLeast(0)
+    val draft = review.drafts.firstOrNull { it.key == key } ?: return
+    var name by rememberSaveable(key) { mutableStateOf(draft.name) }
+    var stopOpen by remember { mutableStateOf(false) }
+    val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), SheetDetent.Large)
+    val scope = rememberCoroutineScope()
+    val dismiss by rememberUpdatedState(onDone)
+    val close: () -> Unit = {
+        scope.launch {
+            sheet.hide()
+            dismiss()
+        }
+    }
+    val titles =
+        review.choices.associate { choice ->
+            choice.target to
+                if (choice.target == BookingTarget.NotInStop) stringResource(R.string.booking_target_trip, choice.name) else choice.name
+        }
+    val stopEntries =
+        review.choices.map { choice ->
+            MenuEntry(titles.getValue(choice.target), null, checked = draft.target == choice.target) {
+                actions.retarget(key, choice.target)
+            }
+        }
+    val stopName = titles[draft.target].orEmpty()
+    LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = true, containerColor = colors.canvas) {
+        val inPlace = LocalSheetsInPlace.current
+        Column(Modifier.fillMaxSize().testTag("booking-row-edit-$index").semantics { paneTitle = "" }) {
+            SheetBar(
+                stringResource(R.string.booking_edit_title),
+                height = FORM_BAR_HEIGHT,
+                centre = FORM_BAR_CENTRE,
+                trailing = {
+                    SheetButton(
+                        stringResource(R.string.booking_done),
+                        appText(17f, colors.text, FontWeight.SemiBold),
+                        modifier = Modifier.testTag("booking-edit-done"),
+                    ) { close() }
+                },
+            )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()) {
+                FormSections(
+                    listOf(
+                        FormSection(
+                            stringResource(R.string.booking_name),
+                            listOf { position ->
+                                FormRow(position) {
+                                    BasicTextField(
+                                        name,
+                                        { typed ->
+                                            val cut = ServerBounds.text(typed, ServerBounds.NAME_LENGTH)
+                                            name = cut
+                                            actions.rename(key, cut)
+                                        },
+                                        Modifier.fillMaxWidth().testTag("booking-edit-name"),
+                                        textStyle = formBody(colors.text),
+                                        cursorBrush = SolidColor(colors.accent),
+                                        singleLine = true,
+                                    )
+                                }
+                            },
+                        ),
+                        FormSection(
+                            stringResource(R.string.booking_stop),
+                            listOf { position ->
+                                Box {
+                                    FormRow(
+                                        position,
+                                        Modifier.clickable(role = Role.Button) { stopOpen = true }.testTag("booking-edit-stop"),
+                                    ) {
+                                        BasicText(stringResource(R.string.booking_stop), Modifier.weight(1f), style = formBody(colors.text))
+                                        Spacer(Modifier.width(8.dp))
+                                        BasicText(stopName, style = formBody(formSecondaryText()), maxLines = 1)
+                                        Spacer(Modifier.width(8.dp))
+                                        Symbol("chevron.down", 14f, formSecondaryText())
+                                    }
+                                    ContextMenu(stopOpen, { stopOpen = false }, stopEntries)
+                                }
+                            },
+                        ),
+                        FormSection(
+                            null,
+                            listOf { position ->
+                                FormToggleRow(
+                                    position,
+                                    stringResource(R.string.booking_include),
+                                    draft.included,
+                                    { on -> actions.setIncluded(key, on) },
+                                    Modifier.testTag("booking-edit-include"),
+                                )
+                            },
+                        ),
+                    ),
+                )
+                Spacer(Modifier.height(32.dp))
+                Spacer(
+                    if (inPlace != null) {
+                        Modifier.height(inPlace.bottomInset)
+                    } else {
+                        Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
+                    },
+                )
+            }
+        }
+    }
+}

@@ -13,8 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.OptimiseEdits
+import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.TravelCache
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TravelMatrix
 import com.mwbm.clearlist.core.data.TravelQuota
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -39,6 +42,7 @@ import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -135,7 +139,10 @@ internal object TripGallery {
         )
 
     /** The forecast the iOS capture shows: London 17°, 18°, 14° (cloud, sun with rain, sun), Paris 15° and 16°. */
-    fun weather(lists: List<ClearList>): Map<UUID, WeatherUi> =
+    fun weather(
+        lists: List<ClearList>,
+        updated: Instant? = null,
+    ): Map<UUID, WeatherUi> =
         lists
             .mapNotNull { list ->
                 val place = list.place ?: return@mapNotNull null
@@ -168,6 +175,7 @@ internal object TripGallery {
                         null,
                         null,
                         false,
+                        updated = updated,
                     )
             }.toMap()
 
@@ -194,8 +202,14 @@ internal object TripGallery {
 internal class TripHarness(
     seeded: TripSeed.Seeded = TripGallery.seed,
     private val withWeather: Boolean = true,
+    /** When the forecast the screens show was fetched, if it is no longer fresh ("Updated 14:05"). */
+    private val weatherUpdated: Instant? = null,
     /** The travel seed (places on more plans, a crossed-out picnic, a dinner) with a stub ETA source and its clock at 08:00 on the first day. */
     private val withTravel: Boolean = false,
+    /** Optimise Day with nothing to fetch with (signed out, or Maps not configured): the run is the cache-less estimates-only one. */
+    private val optimiseEstimatesOnly: Boolean = false,
+    /** Optimise Day stays on "Checking travel times…": the run never comes back (the loading state, and Cancel cancelling it). */
+    private val optimiseLoads: Boolean = false,
     /** The ideas board's votes the screens read (M9c); the actions below keep this account's vote in it as the store does. */
     initialVotes: TripVotes = TripVotes(),
 ) {
@@ -204,10 +218,22 @@ internal class TripHarness(
     var lists by mutableStateOf(seeded.lists)
     var items by mutableStateOf(seeded.items)
     var undo by mutableStateOf<TripUndo?>(null)
+    var optimise by mutableStateOf<OptimiseUi?>(null)
+    var optimiseUndo by mutableStateOf<OptimiseUndo?>(null)
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
     var alert by mutableStateOf<TripAlert?>(null)
+
+    /** The phone's zone, as the screens read it (London unless a test moves the phone). */
+    var deviceZone by mutableStateOf(TripGallery.LONDON)
+
+    /** What an export gives, and the scopes it was asked for. */
+    var exportOutcome: TripCalendarShare.Outcome = TripCalendarShare.Outcome.Nothing
+    val exports = mutableListOf<com.mwbm.clearlist.core.featureslogic.TripCalendar.Scope>()
     val calls = mutableListOf<String>()
+
+    /** The travel requests the gap rows made and took back: "want <from>|<to>", "unwant <from>|<to>". */
+    val wants = mutableListOf<String>()
     var defaultTravelMode by mutableStateOf(TravelMode.WALK)
     private var travelRevision by mutableStateOf(0)
     private val travelClock = TravelStub.Clock()
@@ -221,7 +247,7 @@ internal class TripHarness(
                 rootId = root.id,
                 lists = lists,
                 items = items,
-                weatherUis = if (withWeather) TripGallery.weather(lists) else emptyMap(),
+                weatherUis = if (withWeather) TripGallery.weather(lists, weatherUpdated) else emptyMap(),
                 shiftLater = shiftLater,
                 defaultTravelMode = defaultTravelMode,
                 travel = travelStore,
@@ -229,9 +255,11 @@ internal class TripHarness(
                 readOnly = readOnly,
                 votes = votes,
                 undo = undo,
+                optimise = optimise,
+                optimiseUndo = optimiseUndo,
                 alert = alert,
                 now = TripGallery.NOW,
-                deviceZone = TripGallery.LONDON,
+                deviceZone = deviceZone,
             )
 
     private fun zone(stop: UUID) = state.zone(lists.first { it.id == stop })
@@ -355,13 +383,66 @@ internal class TripHarness(
                     undo = null
                 }
             },
+            optimise = { stop, day ->
+                calls += "optimise $day"
+                optimise = OptimiseUi(stop, day)
+                if (!optimiseLoads) {
+                    val plans = OptimiseEdits.plans(items[stop].orEmpty(), day, defaultTravelMode)
+                    val run = runBlocking { TravelMatrix.run(plans, zone(stop), if (optimiseEstimatesOnly) null else travelStore) }
+                    optimise = OptimiseUi(stop, day, run)
+                }
+            },
+            applyOptimised = {
+                val sheet = optimise
+                val run = sheet?.run
+                if (sheet != null && run != null) {
+                    when (
+                        val outcome =
+                            OptimiseEdits.apply(
+                                run,
+                                sheet.stopId,
+                                sheet.day,
+                                items[sheet.stopId].orEmpty(),
+                                defaultTravelMode,
+                            )
+                    ) {
+                        OptimiseEdits.Outcome.DayChanged -> optimise = sheet.copy(changed = true)
+                        is OptimiseEdits.Outcome.Applied -> {
+                            calls += "optimise applied ${outcome.written.size}"
+                            items = items + (sheet.stopId to outcome.items)
+                            optimise = null
+                            optimiseUndo = outcome.undo
+                        }
+                    }
+                }
+            },
+            closeOptimise = {
+                calls += "optimise closed"
+                optimise = null
+            },
+            undoOptimise = {
+                val value = optimiseUndo
+                if (value != null) {
+                    calls += "optimise undone"
+                    items = items + (value.stopId to OptimiseEdits.undo(value, items[value.stopId].orEmpty()).first)
+                    optimiseUndo = null
+                }
+            },
             setShiftLater = { shiftLater = it },
             dismissAlert = { alert = null },
             wantTravel = { slot, request ->
+                wants += "want $slot"
                 travelStore?.want(slot, request)
                 travelRevision = travelStore?.revision?.value ?: 0
             },
-            unwantTravel = { slot, request -> travelStore?.unwant(slot, request) },
+            unwantTravel = { slot, request ->
+                wants += "unwant $slot"
+                travelStore?.unwant(slot, request)
+            },
+            exportCalendar = { scope ->
+                exports += scope
+                exportOutcome
+            },
             setTravelMode = { stop, item, mode ->
                 calls += "travel $item ${mode.raw}"
                 update(stop) { all -> all.map { if (it.id == item) it.copy(travelModeToNext = mode.raw) else it } }
@@ -383,6 +464,8 @@ internal fun TripFrame(
             LocalStopSheetDetent provides com.mwbm.clearlist.core.designsystem.component.SheetDetent.Large,
             LocalSheetWindow provides inPlaceSheetWindow(62.dp),
             LocalPromptWindow provides InPlacePrompts,
+            // The Day map draws its stand-in, so no test or screenshot loads MapLibre, a style or a tile.
+            LocalDayMapRenderer provides RouteSchematic(),
             androidx.compose.ui.platform.LocalLayoutDirection provides
                 if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {

@@ -83,6 +83,19 @@ class CreditsTest {
         compose.onNodeWithText("Weather by Apple Weather.").assertIsDisplayed()
     }
 
+    /** The Day map (M9a): OpenStreetMap's data and OpenFreeMap's tiles are credited, below the licences. */
+    @Test
+    fun `Credits names the map data and tiles the Day map draws`() {
+        show()
+        compose.onNodeWithText("Credits").performScrollTo().performClick()
+        compose.waitForIdle()
+        val credit = "Map data © OpenStreetMap contributors (ODbL); map tiles by OpenFreeMap © OpenMapTiles."
+        compose.onNodeWithTag("credits-map-data").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(credit).assertIsDisplayed()
+        // Not one of the page's first screen, which the screenshots pin: it follows the Licenses section.
+        compose.onNodeWithText("Open-Source Libraries").assertExists()
+    }
+
     @Test
     fun `About's Credits pushes Credits, in Android's words where iOS names Apple's frameworks`() {
         show()

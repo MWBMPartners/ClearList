@@ -111,6 +111,189 @@ nonisolated struct TravelImportItem: Codable {
     var rawText: String
 }
 
+// MARK: - Booking Import Types
+
+/// A booking shared from the Share Extension (M9b §1.12): the prepared text and/or a PDF copied into
+/// `AppGroupService.bookingInboxDirectory`. Nothing is written to a trip until the person reviews and adds it.
+nonisolated struct BookingImportItem: Codable, Equatable {
+    var text: String?        // BookingInbox.prepare'd, ≤ 20,000 UTF-16 units
+    var pdfFile: String?     // "<uuid>.pdf" in AppGroupService.bookingInboxDirectory; read only when it passes `BookingInbox.isValidPDFFileName`
+    var pdfName: String?     // the shared file's name, for display (≤ 200)
+    var sharedAt: Date
+}
+
+/// The pure rules for a shared booking (compiled into the share extension too, so Foundation only).
+/// Android: `core/features-logic` `BookingText.prepare`, on the same `BookingVectors.json` cases.
+nonisolated enum BookingInbox {
+    /// The text the server accepts (`validateBookingBody`): at most 20,000 UTF-16 units, so 60,000 UTF-8 bytes at most,
+    /// which fits the inbox's 64 KiB payload cap.
+    static let maxTextUnits = 20_000
+    /// A shared file over this isn't copied (the share view says so).
+    static let maxPDFBytes = 10_000_000
+    /// `pdfName` is cut to this many characters.
+    static let maxPDFNameLength = 200
+    /// Queued PDFs older than this are swept.
+    static let sweepAge: TimeInterval = 7 * 86_400
+
+    /// Scalars removed before sending: hidden text can't smuggle instructions past the person reading the review.
+    /// ZWJ and ZWNJ (U+200D, U+200C) stay, TAB and LF are handled by the later steps.
+    static func isHidden(_ value: UInt32) -> Bool {
+        switch value {
+        case 0x00...0x08, 0x0B...0x1F, 0x7F, 0x80...0x9F, 0xAD, 0x200B, 0x200E, 0x200F, 0x202A...0x202E,
+             0x2060...0x2064, 0x2066...0x206F, 0xFEFF, 0xE0000...0xE007F:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Steps (M9b §1.3), in order: CRLF and CR become LF; hidden scalars go; TAB becomes a space and runs of
+    /// spaces one; each line is trimmed of U+0020 and runs of two or more empty lines become one; the whole text
+    /// is trimmed of U+0020 and LF; then it is cut to `maxTextUnits` UTF-16 units at a grapheme boundary
+    /// (`wasCut`; nothing is trimmed after the cut).
+    static func prepare(_ raw: String) -> (text: String, wasCut: Bool) {
+        // 1-3 on scalars.
+        var scalars: [Unicode.Scalar] = []
+        scalars.reserveCapacity(raw.unicodeScalars.count)
+        var previousWasCR = false
+        for scalar in raw.unicodeScalars {
+            if scalar == "\r" {
+                scalars.append("\n")
+                previousWasCR = true
+                continue
+            }
+            defer { previousWasCR = false }
+            if scalar == "\n" {
+                if !previousWasCR { scalars.append("\n") }
+                continue
+            }
+            if scalar == "\t" { scalars.append(" "); continue }
+            if isHidden(scalar.value) { continue }
+            scalars.append(scalar)
+        }
+        // Lines: collapse spaces, trim, collapse empty lines.
+        var lines: [[Unicode.Scalar]] = [[]]
+        for scalar in scalars {
+            if scalar == "\n" {
+                lines.append([])
+            } else if scalar == " ", lines[lines.count - 1].last == " " {
+                continue
+            } else {
+                lines[lines.count - 1].append(scalar)
+            }
+        }
+        var kept: [[Unicode.Scalar]] = []
+        for var line in lines {
+            if line.first == " " { line.removeFirst() }
+            if line.last == " " { line.removeLast() }
+            if line.isEmpty, kept.last?.isEmpty == true { continue }
+            kept.append(line)
+        }
+        // Whole text trimmed of LF (empty lines at either end).
+        while kept.first?.isEmpty == true { kept.removeFirst() }
+        while kept.last?.isEmpty == true { kept.removeLast() }
+        var view = String.UnicodeScalarView()
+        for (index, line) in kept.enumerated() {
+            if index > 0 { view.append("\n") }
+            view.append(contentsOf: line)
+        }
+        let text = String(view)
+        guard text.utf16.count > maxTextUnits else { return (text, false) }
+        var units = 0
+        var end = text.startIndex
+        for character in text {
+            units += character.utf16.count
+            guard units <= maxTextUnits else { break }
+            end = text.index(after: end)
+        }
+        return (String(text[..<end]), true)
+    }
+
+    /// `^[0-9a-f-]{36}\.pdf$`, checked by character: the only file names the app reads from the inbox folder, so a
+    /// queued path can never leave it.
+    static func isValidPDFFileName(_ name: String) -> Bool {
+        let scalars = Array(name.unicodeScalars)
+        guard scalars.count == 40, String(String.UnicodeScalarView(scalars[36...])) == ".pdf" else { return false }
+        return scalars[..<36].allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) || $0 == "-" }
+    }
+
+    /// The PDF a queued item points at, inside `directory`, or nil (no file named, or a name outside the folder).
+    static func pdfURL(for item: BookingImportItem, in directory: URL) -> URL? {
+        guard let name = item.pdfFile, isValidPDFFileName(name) else { return nil }
+        return directory.appendingPathComponent(name, isDirectory: false)
+    }
+
+    /// An item bounded for queueing: the text prepared (and cut), the name cut to 200 characters, an invalid file
+    /// name dropped.
+    static func bounded(_ item: BookingImportItem) -> BookingImportItem {
+        var result = item
+        result.text = item.text.map { prepare($0).text }
+        if let name = item.pdfName {
+            result.pdfName = String(name.prefix(maxPDFNameLength))
+        }
+        if let file = item.pdfFile, !isValidPDFFileName(file) { result.pdfFile = nil }
+        return result
+    }
+
+    /// What copying a shared PDF into the inbox folder did.
+    enum PDFCopy: Equatable {
+        /// The copy's file name (`<uuid>.pdf`).
+        case copied(String)
+        /// Over `maxPDFBytes`: nothing was copied (the share view says "This PDF is too large to import (over 10 MB).").
+        case tooLarge
+        case failed
+    }
+
+    /// Copies a shared PDF (a temporary file the share sheet lends the extension) into `directory` as
+    /// `<uuid lowercase>.pdf` with `completeFileProtectionUntilFirstUserAuthentication`. Over `maxBytes` it isn't copied.
+    /// The copy is dated `now`: `copyItem` keeps the source's modification date, and the launch sweep ages files by it,
+    /// so a ticket saved weeks before it was shared would otherwise be swept before the app could read it.
+    static func copyPDF(from source: URL, into directory: URL, id: UUID = UUID(), maxBytes: Int = maxPDFBytes,
+                        now: Date = Date()) -> PDFCopy {
+        let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+            ?? (try? FileManager.default.attributesOfItem(atPath: source.path)[.size] as? Int) ?? nil
+        guard let size else { return .failed }
+        guard size <= maxBytes else { return .tooLarge }
+        let name = id.uuidString.lowercased() + ".pdf"
+        let target = directory.appendingPathComponent(name, isDirectory: false)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            try FileManager.default.copyItem(at: source, to: target)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+                                                   .modificationDate: now],
+                                                  ofItemAtPath: target.path)
+            return .copied(name)
+        } catch {
+            return .failed
+        }
+    }
+
+    /// The queue item for "Import into a Trip" in the share extension: the text prepared (hidden characters out, cut),
+    /// the PDF's inbox file and its display name. Nil when there is neither text nor a PDF.
+    static func shareItem(text: String?, pdfFile: String?, pdfName: String?, now: Date = Date()) -> BookingImportItem? {
+        let prepared = text.map { prepare($0).text }.flatMap { $0.isEmpty ? nil : $0 }
+        guard prepared != nil || pdfFile != nil else { return nil }
+        return bounded(BookingImportItem(text: prepared, pdfFile: pdfFile, pdfName: pdfName, sharedAt: now))
+    }
+
+    /// Deletes files in `directory` last modified more than `age` before `now`. Returns how many went.
+    @discardableResult
+    static func sweep(directory: URL, olderThan age: TimeInterval = sweepAge, now: Date = Date()) -> Int {
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
+        else { return 0 }
+        var removed = 0
+        for url in urls {
+            let modified = (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? now
+            if now.timeIntervalSince(modified) > age, (try? FileManager.default.removeItem(at: url)) != nil {
+                removed += 1
+            }
+        }
+        return removed
+    }
+}
+
 // MARK: - Event Phase
 
 /// Where a list's event stands: still ahead, just reached (the hour after, while
@@ -125,6 +308,115 @@ enum EventPhase: Equatable {
         if now < date { self = .upcoming }
         else if now < date.addingTimeInterval(Self.celebrationWindow) { self = .celebrating }
         else { self = .over }
+    }
+}
+
+// MARK: - Now and next (holiday plan M9a)
+
+/// One upcoming plan for the Now and Next widget, pre-formatted by the app (the extension has no trip code).
+nonisolated struct NowNextEntry: Codable, Equatable {
+    let tripID: String, tripName: String, tripEmoji: String, accentColorHex: String
+    let stopID: String, day: String, planID: String, planName: String
+    let start: Date
+    let leaveBy: Date?
+    /// "Next · Tower of London · 11:00".
+    let caption: String
+    /// "11:00", in the stop's zone.
+    let startText: String
+    /// "14 min walking".
+    let journey: String?
+    let modeSymbol: String?
+
+    /// clearlist://list?id=<tripID>&stop=<stopID>&day=<day>
+    var link: URL? {
+        var components = URLComponents()
+        components.scheme = "clearlist"
+        components.host = "list"
+        components.queryItems = [URLQueryItem(name: "id", value: tripID), URLQueryItem(name: "stop", value: stopID),
+                                 URLQueryItem(name: "day", value: day)]
+        return components.url
+    }
+}
+
+/// Where the next plan stands, read from dates (the rule of `NowNext.phase`, on `Date`s).
+nonisolated enum NowNextPhase: Equatable {
+    case leaveIn(Date), timeToLeave(Date), startsIn(Date), startingNow
+
+    /// With travel: before leaveBy "leave in", before the start "time to leave", then "starting now". Without:
+    /// before the start "starts in", then "starting now".
+    init(start: Date, leaveBy: Date?, now: Date) {
+        if let leaveBy {
+            if now < leaveBy { self = .leaveIn(leaveBy) } else if now < start { self = .timeToLeave(start) } else { self = .startingNow }
+        } else {
+            self = now < start ? .startsIn(start) : .startingNow
+        }
+    }
+
+    /// The entry to show at `date`: the first whose start is after it.
+    static func current(_ entries: [NowNextEntry], at date: Date) -> NowNextEntry? {
+        entries.first { $0.start > date }
+    }
+
+    /// The one after `current` (the medium widget's "Then" line).
+    static func following(_ entries: [NowNextEntry], at date: Date) -> NowNextEntry? {
+        guard let index = entries.firstIndex(where: { $0.start > date }), entries.indices.contains(index + 1) else { return nil }
+        return entries[index + 1]
+    }
+
+    /// Every leaveBy and start after `now`, sorted, without repeats, at most 16.
+    static func boundaries(_ entries: [NowNextEntry], after now: Date) -> [Date] {
+        var seen = Set<Date>()
+        let all = entries.flatMap { [$0.leaveBy, $0.start] }.compactMap { $0 }.filter { $0 > now }.sorted()
+        return Array(all.filter { seen.insert($0).inserted }.prefix(16))
+    }
+}
+
+nonisolated extension NowNextPhase {
+    /// The words before a countdown ("Leave in 12:00") or alone ("Time to leave"); the Live Activity and the widget share them.
+    var words: String {
+        switch self {
+        case .leaveIn: "Leave in "
+        case .timeToLeave: "Time to leave"
+        case .startsIn: "Starts in "
+        case .startingNow: "Starting now"
+        }
+    }
+
+    /// The moment a timer counts down to; nil when the phase has no timer ("Time to leave" and "Starting now").
+    var countdownTo: Date? {
+        switch self {
+        case .leaveIn(let date), .startsIn(let date): date
+        case .timeToLeave, .startingNow: nil
+        }
+    }
+}
+
+/// The Now and Next widget's timeline, decided without WidgetKit: one slot at `now` and one at each leave-by and start
+/// after it, so the phase changes on time even if the app never runs.
+nonisolated enum NowNextTimeline {
+    struct Slot: Equatable {
+        let date: Date
+        let entry: NowNextEntry?
+        let following: NowNextEntry?
+    }
+
+    static let emptyRefresh: TimeInterval = 6 * 3_600
+    static let idleRefresh: TimeInterval = 3_600
+
+    /// - Slots: `now`, then every `NowNextPhase.boundaries`, each showing `current` at its date.
+    /// - Reload: after the last boundary, else an hour on; with no entries at all, 6 hours on.
+    static func slots(_ entries: [NowNextEntry], now: Date) -> (slots: [Slot], reloadAt: Date) {
+        let dates = [now] + NowNextPhase.boundaries(entries, after: now)
+        let slots = dates.map {
+            Slot(date: $0, entry: NowNextPhase.current(entries, at: $0), following: NowNextPhase.following(entries, at: $0))
+        }
+        if entries.isEmpty { return (slots, now.addingTimeInterval(emptyRefresh)) }
+        return (slots, dates.last == now ? now.addingTimeInterval(idleRefresh) : dates.last ?? now)
+    }
+
+    /// A tap on the widget: the entry's day link, else the app.
+    static func link(_ entry: NowNextEntry?) -> URL {
+        entry?.link ?? URL(string: "clearlist://")!
     }
 }
 
@@ -598,10 +890,12 @@ enum AppGroupService {
     private static let widgetDataKey     = "clearlist.widgetData"
     private static let toggleQueueKey    = "clearlist.toggleQueue"
     private static let travelQueueKey    = "clearlist.travelImportQueue"
+    private static let bookingQueueKey   = "clearlist.bookingImportQueue"
     private static let spendingKey       = "clearlist.spendingSummary"
     private static let groceryListIDKey  = "clearlist.groceryListID"
     private static let createListQueueKey = "clearlist.createListQueue"
     private static let aiExportKey       = "clearlist.aiExport"
+    private static let tripNowNextKey    = "clearlist.tripNowNext"
 
     // MARK: List sync (main app → shared store)
 
@@ -672,6 +966,39 @@ enum AppGroupService {
         try inbox.read(TravelImportItem.self, kind: travelQueueKey, scope: accountScope)
     }
 
+    // MARK: Booking import queue (Share Extension → main app, M9b §1.12)
+
+    /// Queues a shared booking (bounded by `BookingInbox.bounded`).
+    static func enqueueBookingImport(_ item: BookingImportItem, accountScope: String) throws {
+        try inbox.enqueue(BookingInbox.bounded(item), kind: bookingQueueKey, scope: accountScope)
+    }
+
+    /// The queued bookings, oldest first.
+    static func readBookingQueue(accountScope: String) throws -> [InboxEntry<BookingImportItem>] {
+        try inbox.read(BookingImportItem.self, kind: bookingQueueKey, scope: accountScope)
+    }
+
+    static func clearBookingQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: bookingQueueKey, scope: accountScope)
+    }
+
+    /// Where shared PDFs wait (`<uuid>.pdf`); nil without the app group container. The folder is created on demand.
+    static var bookingInboxDirectory: URL? {
+        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.identifier)
+        else { return nil }
+        let directory = container.appendingPathComponent("BookingInbox", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        return directory
+    }
+
+    /// Deletes queued PDFs older than 7 days (the app calls it at launch).
+    @discardableResult
+    static func sweepBookingFiles(olderThan age: TimeInterval = BookingInbox.sweepAge) -> Int {
+        guard let directory = bookingInboxDirectory else { return 0 }
+        return BookingInbox.sweep(directory: directory, olderThan: age)
+    }
+
     // MARK: Spending summary (main app → Siri intents)
 
     static func writeSpendingSummary(_ summary: SpendingSummary, accountScope: String? = nil) {
@@ -711,6 +1038,19 @@ enum AppGroupService {
 
     static func readAIExport() -> Data? {
         readSnapshot(Data.self, key: aiExportKey)
+    }
+
+    // MARK: Now and next (main app → widget)
+
+    /// The next plans of the account's trips, pre-formatted. Returns whether anything changed (the caller then
+    /// reloads the widget's timelines).
+    @discardableResult
+    static func writeNowNext(_ entries: [NowNextEntry], accountScope: String? = nil) -> Bool {
+        writeSnapshot(entries, key: tripNowNextKey, accountScope: accountScope)
+    }
+
+    static func readNowNext() -> [NowNextEntry] {
+        readSnapshot([NowNextEntry].self, key: tripNowNextKey) ?? []
     }
 
     // MARK: Queue draining (main app)
@@ -794,7 +1134,7 @@ enum AppGroupService {
         let wasActive = (try? activeAccountScope()) == scope
         try inbox.removeAccountData(scope: scope)
         if wasActive {
-            for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey] {
+            for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey, tripNowNextKey] {
                 sharedDefaults?.removeObject(forKey: key)
             }
         }
@@ -802,7 +1142,7 @@ enum AppGroupService {
 
     static func deactivateAccountScope() throws {
         try inbox.deactivate()
-        for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey] {
+        for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey, tripNowNextKey] {
             sharedDefaults?.removeObject(forKey: key)
         }
     }

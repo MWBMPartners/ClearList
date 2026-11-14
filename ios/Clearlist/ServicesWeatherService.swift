@@ -489,6 +489,9 @@ final class WeatherStore {
     static let failureBackoff: TimeInterval = 5 * 60
     /// A forecast still shows this long after it was fetched (refreshed after its `expiresIn`).
     static let showFor: TimeInterval = 48 * 3600
+    /// A forecast's typical days (30-day averages) still show this long after it was fetched, matching the server's
+    /// typical-value cache; later than that nothing shows.
+    static let typicalFor: TimeInterval = 30 * 86_400
     /// A day's hours are kept this long.
     static let hoursFor: TimeInterval = 3 * 3600
     /// A mark is fetched again after this long (the stored one keeps showing).
@@ -527,6 +530,10 @@ final class WeatherStore {
     private let now: () -> Date
     private let markFetch: (URL) async -> Data?
 
+    #if DEBUG
+    /// UI tests (`-clearlist.uiTestSeedWeather stale`): the reply a request starts with, as if read from the cache.
+    @ObservationIgnored var debugSeed: ((WeatherRequest) -> Reply?)?
+    #endif
     @ObservationIgnored private var diskChecked: Set<String> = []
     @ObservationIgnored private var loads: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var backoffUntil: [String: Date] = [:]
@@ -556,15 +563,28 @@ final class WeatherStore {
     /// False while the weather function's last 503 holds (its `retryAfter`, 60 s...6 h).
     var isAvailable: Bool { !(now().timeIntervalSince1970 < unavailableUntil) }
 
-    /// The last reply for `request`, without days before today (in the place's zone); nil signed
-    /// out, before any reply, or 48 hours after it was fetched.
+    /// The last reply for `request`, without days before today (in the place's zone); nil signed out, before any
+    /// reply, or 30 days after it was fetched. Within 48 hours of the fetch every day shows; after that only its
+    /// typical days do (a forecast that old is no forecast), and nil when none are left.
     func forecast(_ request: WeatherRequest) -> WeatherForecast? {
-        guard isSignedIn(), let reply = replies[request.cacheKey],
-              now().timeIntervalSince(reply.fetchedAt) < Self.showFor else { return nil }
+        guard isSignedIn(), let reply = replies[request.cacheKey] else { return nil }
+        let age = now().timeIntervalSince(reply.fetchedAt)
+        guard age < Self.typicalFor else { return nil }
         var forecast = reply.forecast
         let today = EventRange.localDate(now(), in: forecast.timeZone)
         forecast.days.removeAll { $0.date < today }
+        if age >= Self.showFor {
+            forecast.days.removeAll { !$0.isTypical }
+            if forecast.days.isEmpty { return nil }
+        }
         return forecast
+    }
+
+    /// When the shown reply was fetched, if it is shown and no longer fresh (older than its `expiresIn`): the
+    /// strip's "Updated 14:05". nil while fresh, and when nothing is shown.
+    func updatedAt(_ request: WeatherRequest) -> Date? {
+        guard forecast(request) != nil, let reply = replies[request.cacheKey], !isFresh(request.cacheKey) else { return nil }
+        return reply.fetchedAt
     }
 
     /// The place's local date today, for `WeatherStripContent.days(today:)`.
@@ -626,6 +646,9 @@ final class WeatherStore {
     private func refresh(_ request: WeatherRequest) async {
         let key = request.cacheKey
         if replies[key] == nil { await readFromDisk(key) }
+        #if DEBUG
+        if replies[key] == nil, let seed = debugSeed?(request) { replies[key] = seed }
+        #endif
         if isFresh(key) || !isAvailable || isBackingOff(key) { return }
         let outcome: WeatherOutcome
         do {

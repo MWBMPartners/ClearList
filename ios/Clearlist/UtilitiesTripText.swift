@@ -343,6 +343,6 @@ nonisolated enum PlanDrag {
 
 /// Features that exist in the code but aren't switched on yet.
 nonisolated enum TripFeatures {
-    /// M9's map button on the Day screen.
-    static let dayMap = false
+    /// M9's map button on the Day screen (on since M9a).
+    static let dayMap = true
 }

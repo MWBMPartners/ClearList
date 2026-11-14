@@ -203,7 +203,7 @@ final class BillUITests: XCTestCase {
         let place = restaurant("List")
         let list = "UI Bills \(UUID().uuidString.prefix(6))"
         createList(list, in: app)
-        app.buttons["More options"].firstMatch.tap()
+        openListMenu(in: app)
         XCTAssertFalse(element(app, "list-bills").exists, "No Bills entry while the list has none")
         let scan = element(app, "list-scan-bill")
         XCTAssertTrue(scan.waitForExistence(timeout: 5), "A personal list can always start a bill")
@@ -217,7 +217,7 @@ final class BillUITests: XCTestCase {
         XCTAssertTrue(line("Fries", in: app).waitForExistence(timeout: 10), "The claim screen opens after the scanner closes")
         element(app, "bill-done").tap()
 
-        app.buttons["More options"].firstMatch.tap()
+        openListMenu(in: app)
         let bills = element(app, "list-bills")
         XCTAssertTrue(bills.waitForExistence(timeout: 5))
         XCTAssertEqual(bills.label, "Bills (1)")
@@ -381,10 +381,21 @@ final class BillUITests: XCTestCase {
         XCTAssertTrue(target.exists, "\(target) can be reached")
     }
 
+    /// Opens the list's More menu once its button has stopped moving: after Done the claim screen pops, and under
+    /// machine load the pop is still animating when the next tap would land.
+    @MainActor
+    private func openListMenu(in app: XCUIApplication) {
+        let more = app.buttons["More options"].firstMatch
+        XCTAssertTrue(app.waitUntilSettledInView(more), "The list's More button is on screen")
+        more.tap()
+    }
+
     @MainActor
     private func createList(_ name: String, in app: XCUIApplication) {
         let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        // The first launch after an install can sit on the welcome screen for a minute under load; this only waits
+        // longer, it doesn't check less.
+        XCTAssertTrue(newList.waitForExistence(timeout: 60))
         newList.tap()
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

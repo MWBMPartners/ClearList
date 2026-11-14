@@ -54,6 +54,8 @@ class OpenSourceNoticesTest {
             "org.jetbrains.kotlinx:kotlinx-coroutines-core",
             "org.jetbrains.kotlinx:kotlinx-serialization-json",
             "org.jetbrains.kotlin:kotlin-stdlib",
+            // The Day map's renderer (M9a): MapLibre Native.
+            "org.maplibre.gl:android-sdk-opengl",
             // Secrets, barcodes, charts, photos, push.
             "com.google.crypto.tink:tink-android",
             "com.google.zxing:core",
@@ -91,6 +93,9 @@ class OpenSourceNoticesTest {
                 // Glance's own copy of Protocol Buffers (the widget, M13a), with protobuf's notice as DataStore's.
                 "androidx.glance:glance-appwidget-external-protobuf",
                 "org.checkerframework:checker-qual",
+                // MapLibre Native and its gestures library, BSD 2-Clause (the Day map, M9a).
+                "org.maplibre.gl:android-sdk-opengl",
+                "org.maplibre.gl:maplibre-android-gestures",
                 "org.slf4j:slf4j-api",
             ),
             ownNotices.toSet(),

@@ -183,9 +183,10 @@ final class BalancesUITests: XCTestCase {
     private func scrollMenu(to target: XCUIElement, in app: XCUIApplication) {
         // The menu animates open: wait for its first entry before judging where anything is.
         XCTAssertTrue(app.buttons["Sort By"].firstMatch.waitForExistence(timeout: 10), "The More menu opens")
-        for _ in 0..<24 where !(target.exists && target.isHittable) {
-            _ = target.waitForExistence(timeout: 1)
-            if target.exists && target.isHittable { break }
+        // `isHittable` throws while the popover is still scrolling or a lazy row is mid-layout, so judge by frame
+        // instead: the target is reached once it exists, its frame has stopped moving, and it lies inside the window.
+        for _ in 0..<24 {
+            if target.waitForExistence(timeout: 1), app.isSettledInView(target) { break }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.50))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
             from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)

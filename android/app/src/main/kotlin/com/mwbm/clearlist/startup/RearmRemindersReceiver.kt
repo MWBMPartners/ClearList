@@ -6,6 +6,7 @@ import android.content.Intent
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
+import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,8 @@ class RearmRemindersReceiver : BroadcastReceiver() {
 
     @Inject lateinit var eventCountdown: EventCountdownNotices
 
+    @Inject lateinit var nowNext: NowNextNotices
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -38,6 +41,7 @@ class RearmRemindersReceiver : BroadcastReceiver() {
             reminders.refresh()
             listReminders.refresh()
             eventCountdown.refresh()
+            nowNext.refresh()
         }
     }
 

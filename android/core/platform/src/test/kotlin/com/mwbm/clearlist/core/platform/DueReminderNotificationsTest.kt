@@ -73,12 +73,20 @@ class DueReminderNotificationsTest {
     fun `the channels are iOS's kinds of notice, each shown as a banner with a sound, and the silent shopping one`() {
         ClearlistNotifications.createChannels(context)
         val channels = notifications.notificationChannels.associateBy { it.id }
-        assertEquals(setOf("reminders", "due_items", "shared_lists", "store_arrival", "shopping", "event_countdown"), channels.keys)
+        assertEquals(
+            setOf("reminders", "due_items", "shared_lists", "store_arrival", "shopping", "event_countdown", "trip_now_next", "trip_leave"),
+            channels.keys,
+        )
         assertEquals("Reminders", channels.getValue("reminders").name)
         assertEquals("Due items", channels.getValue("due_items").name)
         assertEquals("Shared lists", channels.getValue("shared_lists").name)
         assertEquals("Store arrival", channels.getValue("store_arrival").name)
-        assertTrue((channels - "shopping" - "event_countdown").values.all { it.importance == NotificationManager.IMPORTANCE_HIGH })
+        assertTrue(
+            (channels - "shopping" - "event_countdown" - "trip_now_next").values.all {
+                it.importance ==
+                    NotificationManager.IMPORTANCE_HIGH
+            },
+        )
         // A Live Activity makes no sound and never drops down as a banner.
         val shopping = channels.getValue("shopping")
         assertEquals("Shopping progress", shopping.name)

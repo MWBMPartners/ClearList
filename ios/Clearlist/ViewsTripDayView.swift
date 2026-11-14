@@ -26,6 +26,7 @@ struct TripDayView: View {
                 Color.clear
             }
         }
+        .modifier(FollowsDeviceZone())
         .countsAsPushedInDetail()
     }
 }
@@ -38,8 +39,15 @@ private struct TripDayContent: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var day = ""
+    @State private var editingStop = false
+    @State private var exportScope: TripCalendar.Scope?
     @State private var detailItem: ListItem?
     @State private var tapGate = RowTapGate()
+    @State private var showMap = false
+    @State private var showOptimise = false
+    /// What Undo needs after "Use This Order" (the toast shows for 5 s).
+    @State private var optimiseUndo: OptimiseUndo?
+    @State private var undoTask: Task<Void, Never>?
 
     private var days: [String] { TripTree.days(of: stop, in: lists) }
     private var tripDays: [String] { TripTree.tripDays(rootID: stop.treeRootID, in: lists) }
@@ -66,6 +74,24 @@ private struct TripDayContent: View {
                 }
             }
             .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
+            .sheet(isPresented: $showMap) { DayMapSheet(stop: stop, lists: lists, day: current) }
+            .sheet(isPresented: $showOptimise) {
+                OptimiseDaySheet(stop: stop, lists: lists, day: current) { showUndo($0) }
+            }
+            .overlay(alignment: .bottom) {
+                if let undo = optimiseUndo {
+                    TripUndoToast(message: undo.message) {
+                        DayOptimiseEdits.undo(undo, stop: stop, context: modelContext)
+                        dismissUndo()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: optimiseUndo?.message)
+            .sheet(isPresented: $editingStop) { StopDetailsSheet(mode: .edit(node: stop), lists: lists) { _ in } }
+            .tripCalendarExport($exportScope, root: root, lists: lists)
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
             .background(Theme.current.canvas.ignoresSafeArea())
@@ -84,7 +110,8 @@ private struct TripDayContent: View {
     }
 
     private func page(_ day: String) -> some View {
-        DayPage(stop: stop, lists: lists, day: day, isCurrent: day == current, access: access, tapGate: tapGate) { detailItem = $0 }
+        DayPage(stop: stop, lists: lists, day: day, isCurrent: day == current, access: access, tapGate: tapGate,
+                editPlace: { editingStop = true }) { detailItem = $0 }
     }
 
     @ToolbarContentBuilder
@@ -98,9 +125,22 @@ private struct TripDayContent: View {
 
     @ViewBuilder
     private var buttons: some View {
-        if TripFeatures.dayMap {
-            Button {} label: { BarIcon("Map", systemImage: "map") }
+        if TripFeatures.dayMap, DayMap.isAvailable(TripPlanEdits.plans(of: stop, on: current).map(DayMapPlan.init)) {
+            Button { showMap = true } label: { BarIcon("Map", systemImage: "map") }
+                .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
+        }
+        if canOptimise {
+            Button { showOptimise = true } label: { BarIcon("Optimise Day", systemImage: "wand.and.stars") }
+                .accessibilityLabel(OptimiseText.title)
+                .accessibilityIdentifier("day-optimise")
+        }
+        if !readOnly {
+            Button { exportScope = .day(node: stop.id, day: current) } label: {
+                BarIcon("Export Day to Calendar", systemImage: "calendar.badge.plus")
+            }
+            .accessibilityLabel("Export Day to Calendar")
+            .accessibilityIdentifier("day-export-calendar")
         }
         Button { step(-1) } label: { BarIcon("Previous Day", systemImage: "chevron.left").flipsForRightToLeftLayoutDirection(true) }
             .disabled((index ?? 0) == 0)
@@ -110,6 +150,27 @@ private struct TripDayContent: View {
             .disabled((index ?? 0) >= days.count - 1)
             .accessibilityLabel("Next Day")
             .accessibilityIdentifier("day-next")
+    }
+
+    /// "Optimise Day" shows when the person can edit, the day has 2 to 20 plans that can move, and it isn't past.
+    private var canOptimise: Bool {
+        access.canEdit && current >= TripTime.localDate(Date(), zone: zone)
+            && DayOptimise.isEligible(DayOptimiseEdits.plans(of: stop, on: current))
+    }
+
+    private func showUndo(_ undo: OptimiseUndo) {
+        undoTask?.cancel()
+        optimiseUndo = undo
+        undoTask = Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            optimiseUndo = nil
+        }
+    }
+
+    private func dismissUndo() {
+        undoTask?.cancel()
+        optimiseUndo = nil
     }
 
     private func step(_ delta: Int) {
@@ -128,10 +189,17 @@ private struct DayPage: View {
     let isCurrent: Bool
     let access: TripAccess
     let tapGate: RowTapGate
+    /// The zone-less note's "Add a Place": opens the stop's details.
+    let editPlace: () -> Void
     let open: (ListItem) -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deviceZone) private var deviceZone
     @ScaledMetric(relativeTo: .caption) private var railWidth: CGFloat = 56
+    @AppStorage(LeaveReminders.key) private var leaveReminders = true
+    @AppStorage(LeaveReminders.dismissedKey) private var leaveDismissed = false
+    /// Notification permission, for the "Know when to leave" card (nil until read).
+    @State private var leaveAuth: LeaveAuthorization?
 
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
     private var accent: Color { Theme.current.listBaseColor(stop.accentColorHex) }
@@ -146,7 +214,19 @@ private struct DayPage: View {
         let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
         let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
         List {
+            if let banner = zoneBanner {
+                TripZoneNoteView(banner: banner, onAddPlace: editPlace)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
             if TripTime.localDate(Date(), zone: zone) == day {
+                if isCurrent, LeavePrompt.shows(enabled: leaveReminders, notAskedYet: LeavePromptCard.notAskedYet(leaveAuth),
+                                                dismissed: leaveDismissed, isToday: true,
+                                                hasUpcomingTimedPlan: LeavePromptCard.hasUpcomingTimedPlan(plans, now: LeavePromptCard.now)) {
+                    LeavePromptCard(status: $leaveAuth)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -200,6 +280,14 @@ private struct DayPage: View {
         .listStyle(.plain)
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("day-page-\(day)")
+        .task(id: isCurrent) { if isCurrent { leaveAuth = await SystemLeaveNotificationCenter().authorization() } }
+    }
+
+    /// The zone note, the first row above "Now and next".
+    private var zoneBanner: TripZoneBanner? {
+        TripZoneText.banner(stopZone: zone, hasZone: TripTree.hasZone(of: stop, in: lists),
+                            timedPlanCount: TripPlanEdits.plans(of: stop).filter { $0.startAt != nil }.count,
+                            deviceZone: deviceZone, days: TripTree.days(of: stop, in: lists), now: Date(), canEdit: access.canEdit)
     }
 
     /// A card dropped on another takes its place: the moved plan ends up at that index (§7.3).
@@ -215,6 +303,7 @@ private struct DayPage: View {
 // MARK: - Rows
 
 struct PlanRailRow: View {
+    @Environment(\.deviceZone) private var deviceZone
     let item: ListItem
     let zone: TimeZone
     let accent: Color
@@ -238,7 +327,7 @@ struct PlanRailRow: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    if let mine = TripText.yourTime(start, stopZone: zone, deviceZone: .current) {
+                    if let mine = TripText.yourTime(start, stopZone: zone, deviceZone: deviceZone) {
                         Text(mine).appFont(size: 11).foregroundStyle(theme.textTertiary)
                     }
                 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    iOS's Now and Next widget has small, medium and accessoryRectangular families (TripNowNextWidget.swift:61); Android's is one
+    widget the launcher resizes, small below 250 dp wide and medium from there (the same break as ClearlistWidget.family). It
+    starts 2 × 2, iOS's small family. It never asks for a timer update: NowNextWidgetUpdates redraws it at each leave-by and start.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/now_next_widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:previewLayout="@layout/glance_default_loading_layout"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

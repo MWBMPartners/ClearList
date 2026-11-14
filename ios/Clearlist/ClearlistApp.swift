@@ -40,7 +40,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key). A bill
     /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded; a
-    /// payment's alert (M8 §9.10) names its payment, whose Balances screen and prompt open.
+    /// payment's alert (M8 §9.10) names its payment, whose Balances screen and prompt open; a "Leave in
+    /// 10 min" reminder (M9a §2.6) names the trip day it opens.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         guard let route = AlertRoute(userInfo: response.notification.request.content.userInfo) else { return }
@@ -50,7 +51,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 #endif
 
 /// What a tapped alert asks to open: its list, and its bill (M7 §4.3) or its payment (M8 §9.10, APNs
-/// `settlementID`), stored lowercase before the list, so the list's screen finds them once it opens.
+/// `settlementID`), stored lowercase before the list, so the list's screen finds them once it opens; a
+/// leave reminder's trip day (M9a §2.6, `tripStopID` and `tripDay`) is stored before the list too.
 nonisolated struct AlertRoute: Equatable, Sendable {
     static let openListKey = "clearlist.openListID"
     static let openBillKey = "clearlist.openBillID"
@@ -59,6 +61,9 @@ nonisolated struct AlertRoute: Equatable, Sendable {
     var listID: String
     var billID: String?
     var settlementID: String?
+    /// A "Leave in 10 min" reminder's stop and day (M9a §2.6), as it sent them: `TripDayLink.record` checks them.
+    var tripStop: String?
+    var tripDay: String?
 
     /// Nil without a list.
     init?(userInfo: [AnyHashable: Any]) {
@@ -67,11 +72,14 @@ nonisolated struct AlertRoute: Equatable, Sendable {
         self.listID = listID
         billID = id("billID")
         settlementID = id("settlementID")
+        tripStop = userInfo["tripStopID"] as? String
+        tripDay = userInfo["tripDay"] as? String
     }
 
     func store(in defaults: UserDefaults) {
         if let billID { defaults.set(billID, forKey: Self.openBillKey) }
         if let settlementID { defaults.set(settlementID, forKey: Self.openSettlementKey) }
+        TripDayLink.record(stop: tripStop, day: tripDay, in: defaults)
         defaults.set(listID, forKey: Self.openListKey)
     }
 }

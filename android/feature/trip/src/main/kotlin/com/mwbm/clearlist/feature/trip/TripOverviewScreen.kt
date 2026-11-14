@@ -225,10 +225,16 @@ private fun TripHeader(
         }
         if (ui != null) {
             Box(Modifier.testTag("trip-weather")) {
-                WeatherStrip(ui, accent, dark, { request, isDark -> actions.loadWeatherFor(request, isDark) }, { context.openLink(it) }) {
-                    weatherDay =
-                        it
-                }
+                WeatherStrip(
+                    ui,
+                    accent,
+                    dark,
+                    { request, isDark -> actions.loadWeatherFor(request, isDark) },
+                    { context.openLink(it) },
+                    onSelect = { weatherDay = it },
+                    deviceZone = state.deviceZone,
+                    now = state.now,
+                )
             }
         }
     }

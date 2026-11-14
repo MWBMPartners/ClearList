@@ -1,9 +1,11 @@
 package com.mwbm.clearlist.feature.trip
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -112,35 +114,58 @@ public fun TripRoot(
     val bills by model.bills.collectAsStateWithLifecycle()
     val alertsMuted by model.alertsMuted.collectAsStateWithLifecycle()
     val muteResult by model.muteResult.collectAsStateWithLifecycle()
-    TripScreen(
-        state,
-        actions,
-        onBack,
-        modifier,
-        billsUi = TripBillsUi(bills, alertsMuted, muteResult),
-        billSlots = TripBillSlots(billScanner, billsSheet, billSheet, balancesSheet, expenseSheet, settlementRoute),
-        requestedBills = model.requestedBill,
-        itemDetail = { listId, itemId, readOnly, onDismiss ->
-            ItemDetailSheet(
-                itemDetailViewModel(listId, itemId),
-                onDismiss,
-                forceReadOnly = readOnly,
-                planPlacePicker = { query, onPicked, onBackFromPicker ->
-                    PlaceSearchPage(
-                        state.placeSearch,
-                        initialQuery = query,
-                        onQuery = actions.placeQuery,
-                        onResolve = actions.resolvePlace,
-                        onPicked = onPicked,
-                        onBack = onBackFromPicker,
-                        backLabel = stringResource(R.string.trip_cancel),
-                    )
-                },
-            )
-        },
-        shareSheet = { root, onDismiss, onLeave -> ShareListSheet(shareListViewModel(root), onDismiss, onLeave) },
-        activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
-    )
+    val openTripDay by model.openTripDay.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) }) {
+        TripScreen(
+            state,
+            actions,
+            onBack,
+            modifier,
+            openTripDay = openTripDay,
+            onOpenTripDayTaken = model::consumeOpenTripDay,
+            billsUi = TripBillsUi(bills, alertsMuted, muteResult),
+            billSlots = TripBillSlots(billScanner, billsSheet, billSheet, balancesSheet, expenseSheet, settlementRoute),
+            requestedBills = model.requestedBill,
+            itemDetail = { listId, itemId, readOnly, onDismiss ->
+                ItemDetailSheet(
+                    itemDetailViewModel(listId, itemId),
+                    onDismiss,
+                    forceReadOnly = readOnly,
+                    planPlacePicker = { query, onPicked, onBackFromPicker ->
+                        PlaceSearchPage(
+                            state.placeSearch,
+                            initialQuery = query,
+                            onQuery = actions.placeQuery,
+                            onResolve = actions.resolvePlace,
+                            onPicked = onPicked,
+                            onBack = onBackFromPicker,
+                            backLabel = stringResource(R.string.trip_cancel),
+                        )
+                    },
+                )
+            },
+            shareSheet = { root, onDismiss, onLeave -> ShareListSheet(shareListViewModel(root), onDismiss, onLeave) },
+            activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
+            bookingImport = { root, onAdded, onDismiss -> BookingImportRoute(BookingImportTarget.Trip(root), onAdded, onDismiss) },
+        )
+    }
+}
+
+/**
+ * Import Booking (iOS `BookingImportView`, M9b design §1.11) for [target]: from a trip's More menu, or the shell's shared
+ * booking. A new model for each showing, so a closed import's text and review never come back; [onAdded] gets "Added 3 plans to
+ * Spring tour" for the screen that presented it to show.
+ */
+@Composable
+public fun BookingImportRoute(
+    target: BookingImportTarget,
+    onAdded: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onKeepForLater: () -> Unit = onDismiss,
+) {
+    val showing = rememberSaveable { UUID.randomUUID().toString() }
+    val model = hiltViewModel<BookingImportViewModel, BookingImportViewModel.Factory>(key = "booking/$showing") { it.create(target) }
+    BookingImportScreen(model, onAdded, onDismiss, onKeepForLater)
 }
 
 /** The view model's operations as the screens' [TripActions]. */
@@ -161,6 +186,10 @@ internal fun TripViewModel.actions(): TripActions =
         keepPlansInTrip = ::keepPlansInTrip,
         undoShrink = ::undoShrink,
         dismissUndo = ::dismissUndo,
+        optimise = ::optimise,
+        applyOptimised = ::applyOptimised,
+        closeOptimise = ::closeOptimise,
+        undoOptimise = ::undoOptimise,
         deleteStop = ::deleteStop,
         moveOut = ::moveOut,
         dismissAlert = ::dismissAlert,
@@ -175,6 +204,7 @@ internal fun TripViewModel.actions(): TripActions =
         wantTravel = ::wantTravel,
         unwantTravel = ::unwantTravel,
         setTravelMode = ::setTravelMode,
+        exportCalendar = ::exportCalendar,
         billsShown = ::billsShown,
         votesShown = ::votesShown,
         setVote = ::setVote,

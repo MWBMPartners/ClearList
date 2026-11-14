@@ -28,6 +28,32 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `a trip day link names its stop and day`() {
+        val list = "11111111-2222-3333-4444-555555555555"
+        val stop = "66666666-7777-8888-9999-AAAAAAAAAAAA"
+        assertEquals(
+            DeepLink.OpenList(list, null, "66666666-7777-8888-9999-aaaaaaaaaaaa|2026-06-02"),
+            DeepLink.parse("clearlist://list?id=$list&stop=$stop&day=2026-06-02"),
+        )
+        // A stop that isn't a UUID, a day that isn't a date or one that doesn't exist, or half of the pair: just the list.
+        for (query in listOf(
+            "stop=nope&day=2026-06-02",
+            "stop=$stop&day=2026-02-30",
+            "stop=$stop&day=26-06-02",
+            "stop=$stop",
+            "day=2026-06-02",
+        )) {
+            assertEquals(DeepLink.OpenList(list), DeepLink.parse("clearlist://list?id=$list&$query"), query)
+        }
+        // A bill alert and a trip day are independent.
+        val bill = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+        assertEquals(
+            DeepLink.OpenList(list, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "66666666-7777-8888-9999-aaaaaaaaaaaa|2026-06-02"),
+            DeepLink.parse("clearlist://list?id=$list&bill=$bill&stop=$stop&day=2026-06-02"),
+        )
+    }
+
+    @Test
     fun `added items are split on commas, trimmed of spaces and tabs, blanks dropped`() {
         assertEquals(
             DeepLink.AddItems("L1", listOf("Milk", "Eggs", "Ice cream"), "Pancakes"),

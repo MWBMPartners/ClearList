@@ -12,11 +12,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.database.dao.DetectedTripDao
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.feature.share.ShareActivity
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -25,12 +27,15 @@ import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 import java.time.Instant
@@ -64,6 +69,10 @@ class ShareFlowTest {
     @Inject lateinit var store: ListStore
 
     @Inject lateinit var trips: DetectedTripDao
+
+    @Inject lateinit var inbox: BookingInboxStore
+
+    @Inject lateinit var auth: AuthClient
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private var scenario: ActivityScenario<ShareActivity>? = null
@@ -152,5 +161,60 @@ class ShareFlowTest {
             MainLooper.idleFor(Duration.ofMillis(100))
             closing()
         }
+    }
+
+    private fun sharePdf(uri: android.net.Uri): Intent =
+        Intent(Intent.ACTION_SEND)
+            .setType("application/pdf")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .setComponent(ComponentName(context, ShareActivity::class.java))
+
+    private val bookingText = "Booking confirmation for The Zetter Townhouse, London. Check-in 15:00, check-out 11:00. Ref ZT4821."
+
+    @Test
+    fun `a pdf is offered to the app's share target`() {
+        val targets = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("application/pdf"), 0)
+        assertEquals(listOf(ShareActivity::class.java.name), targets.map { it.activityInfo.name })
+        // A photo isn't: only text, a link and one PDF.
+        assertTrue(context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg"), 0).isEmpty())
+    }
+
+    @Test
+    fun `Import into a Trip keeps the shared booking and opens the app on it`() {
+        scenario = ActivityScenario.launch(share(bookingText))
+        waitFor { shown("share-import-booking") }
+        assertTrue(shows("Import into a Trip"))
+        compose.onNodeWithTag("share-import-booking").performClick()
+        compose.waitUntil(5_000) {
+            MainLooper.idleFor(Duration.ofMillis(100))
+            shadowOf(context).peekNextStartedActivity() != null
+        }
+        val launched = shadowOf(context).nextStartedActivity
+        val id = launched.getStringExtra(BookingInboxStore.EXTRA_ID)
+        assertNotNull(id)
+        val entry = inbox.entry(checkNotNull(id), auth.accountScope)
+        assertEquals(bookingText, entry?.text)
+        assertEquals(context.packageName, launched.component?.packageName)
+        assertTrue(closing())
+    }
+
+    @Test
+    fun `a pdf of the app's own files is never taken`() {
+        val own = android.net.Uri.parse("content://${context.packageName}.exports/secret.pdf")
+        scenario = ActivityScenario.launch(sharePdf(own))
+        // No name, no import: the share is a form with nothing to read.
+        waitFor { shown("share-add") }
+        assertTrue(compose.onAllNodesWithTag("share-import-booking").fetchSemanticsNodes().isEmpty())
+        assertNull(shadowOf(context).peekNextStartedActivity())
+    }
+
+    /** The resolver drops a user id before it finds the provider (M9b T11): `0@<package>.exports` is still the app's own. */
+    @Test
+    fun `a pdf of the app's own files named with a user id is never taken`() {
+        val own = android.net.Uri.parse("content://0@${context.packageName}.exports/secret.pdf")
+        scenario = ActivityScenario.launch(sharePdf(own))
+        waitFor { shown("share-add") }
+        assertTrue(compose.onAllNodesWithTag("share-import-booking").fetchSemanticsNodes().isEmpty())
+        assertNull(shadowOf(context).peekNextStartedActivity())
     }
 }

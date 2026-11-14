@@ -330,6 +330,8 @@ class SettingsViewModelTest {
                     AppSetting.SMART_SUGGESTIONS to true,
                     // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:768).
                     AppSetting.SHIFT_LATER_PLANS to true,
+                    // Holiday plan M9a: Settings ▸ Lists ▸ Leave Reminders (ViewsSettingsView.swift:781), on by default.
+                    AppSetting.LEAVE_REMINDERS to true,
                 ),
                 state.switches,
             )
@@ -377,6 +379,7 @@ class SettingsViewModelTest {
                     "clearlist.travelDetectionEnabled" to false,
                     "clearlist.smartSuggestions" to false,
                     "clearlist.trip.shiftLaterPlans" to false,
+                    "clearlist.trip.leaveReminders" to false,
                 ),
                 onDisk(),
             )

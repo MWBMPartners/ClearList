@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.FakeBackend
@@ -238,6 +239,7 @@ abstract class ItemDetailTestBase {
                 }, cache = null),
                 LinkImageFetcher(),
                 Clock.fixed(now, ZoneOffset.UTC),
+                DeviceZone { ZoneId.systemDefault() },
             )
         }
         val viewModels = ViewModelStore()

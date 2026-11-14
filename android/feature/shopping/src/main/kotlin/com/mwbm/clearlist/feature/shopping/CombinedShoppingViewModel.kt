@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.shopping
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -120,6 +121,7 @@ public class CombinedShoppingViewModel
         private val recorder: PurchaseHistoryRecorder,
         private val aisleMemory: AisleMemoryStore,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
         activities: ShoppingActivityService,
     ) : ViewModel() {
         @AssistedFactory
@@ -352,7 +354,7 @@ public class CombinedShoppingViewModel
             val lists = shop.sourceLists(read)
             val itemCount = shop.totalCount(read)
             viewModelScope.launch {
-                finisher.finish(lists, sequence, itemCount, zone = clock.zone, locale = locale)
+                finisher.finish(lists, sequence, itemCount, zone = deviceZone.current(), locale = locale)
                 ui.update { it.copy(finished = true) }
             }
         }

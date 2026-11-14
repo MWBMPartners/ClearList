@@ -142,9 +142,153 @@
     <string name="travel_drive">Drive</string>
     <string name="travel_transit">Transit</string>
 
+    <!-- The "Know when to leave" card on today's Day page (ViewsLeavePromptCard.swift:32-33, :56, :64; holiday plan M9a §2.6). -->
+    <string name="leave_prompt_title">Know when to leave</string>
+    <string name="leave_prompt_message">Get a reminder 10 minutes before you need to set off for your next plan.</string>
+    <string name="leave_prompt_on">Turn On</string>
+    <string name="leave_prompt_not_now">Not Now</string>
+
+    <!-- The Day map (holiday plan M9a §3.5): the toolbar's accessibility label (ViewsTripDayView.swift:124), the sheet (ViewsDayMapSheet.swift:83,
+         :195) and its words (UtilitiesDayMap.swift:70-71, :94-101). "Any time" is plan_any_time. -->
+    <string name="day_map">Map</string>
+    <string name="day_map_done">Done</string>
+    <string name="day_map_open">Open in Maps</string>
+    <string name="day_map_next_stop">Next stop</string>
+    <string name="day_map_stop_of" tools:ignore="PluralsCandidate">Stop %1$d of %2$d</string>
+    <string name="day_map_pin_label">Stop %1$d, %2$s</string>
+    <plurals name="day_map_unplaced">
+        <item quantity="one">%1$d plan without a place isn\'t on the map.</item>
+        <item quantity="other">%1$d plans without a place aren\'t on the map.</item>
+    </plurals>
+    <string name="day_map_empty_title">No places on this day</string>
+    <string name="day_map_empty_message">Add a place to a plan to see it on the map.</string>
+
+    <!-- Android only: OpenFreeMap's attribution over the map, the note when the tiles can't load, and the map's description for TalkBack. -->
+    <string name="day_map_attribution">OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
+    <string name="day_map_fallback">The map couldn\'t load. Your stops are listed below.</string>
+    <plurals name="day_map_description">
+        <item quantity="one">Map of %1$d stop</item>
+        <item quantity="other">Map of %1$d stops</item>
+    </plurals>
+
+    <!-- Optimise Day (holiday plan M9a §4.6): the toolbar button's label and the sheet's words (ServicesDayOptimise.swift OptimiseText :341-:360, the sheet's
+         "Cancel" and "OK" ViewsOptimiseDaySheet.swift:56, :69). "Any time" is plan_any_time. -->
+    <string name="optimise_day">Optimise Day</string>
+    <string name="optimise_close">Cancel</string>
+    <string name="optimise_loading">Checking travel times…</string>
+    <string name="optimise_saving">Saves about %1$s of travel</string>
+    <string name="optimise_new_order">New order</string>
+    <string name="optimise_moved">Moved</string>
+    <string name="optimise_apply">Use This Order</string>
+    <string name="optimise_keep">Keep Current Order</string>
+    <string name="optimise_done">Done</string>
+    <string name="optimise_already">Your plans are already in the quickest order.</string>
+    <string name="optimise_rules">Only plans without a time move. Plans with a time, done plans and plans without a place stay where they are.</string>
+    <string name="optimise_some_estimates">Some travel times are estimates.</string>
+    <string name="optimise_all_estimates">Travel times aren\'t available right now, so this order uses straight-line estimates.</string>
+    <string name="optimise_changed_title">The Day Changed</string>
+    <string name="optimise_changed_message">Plans on this day changed while you were looking. Try again.</string>
+    <string name="optimise_changed_ok">OK</string>
+    <string name="optimise_undo_message">New order saves about %1$s</string>
+
+    <!-- Import Booking… (holiday plan M9b, docs/plans/designs/M9b-bookings-ics-offline.md §1.13): the More menu item
+         (ViewsTripRootView.swift:353) and the Import sheet (ViewsBookingImportView.swift:57-292). -->
+    <string name="booking_import_menu">Import Booking…</string>
+    <string name="booking_import_title">Import Booking</string>
+    <string name="booking_intro">Paste a booking email, or scan a ticket or PDF. ClearList reads it with AI and shows you the plans before adding anything.</string>
+    <string name="booking_text_placeholder">Paste the booking here</string>
+    <string name="booking_scan">Scan Ticket</string>
+    <string name="booking_photo">Choose Photo</string>
+    <string name="booking_pdf">Choose PDF</string>
+    <string name="booking_remove">Remove</string>
+    <string name="booking_read">Read Booking</string>
+    <string name="booking_footnote">Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it, and isn\'t kept.</string>
+    <string name="booking_signed_out">Sign in to import bookings. Reading one uses one of your free AI scans.</string>
+    <string name="booking_text_cut">The text is long, so only the start will be read.</string>
+    <string name="booking_pdf_first_page">This PDF is long, so only its first page will be read.</string>
+    <string name="booking_pdf_locked">This PDF is locked or damaged, so it can\'t be read.</string>
+    <string name="booking_hint_text">Paste the whole confirmation email.</string>
+    <string name="booking_hint_sign_in">Sign in first.</string>
+    <string name="booking_reading_title">Reading your booking…</string>
+    <string name="booking_reading_detail">Finding flights, trains, hotels and events</string>
+    <string name="booking_finding_places">Finding places…</string>
+    <string name="booking_reading_announcement">Reading your booking</string>
+    <string name="booking_error_title">Couldn\'t Read the Booking</string>
+    <string name="booking_refunded">This didn\'t use one of your free AI scans.</string>
+    <string name="booking_try_again">Try Again</string>
+    <string name="booking_ok">OK</string>
+    <string name="booking_cancel">Cancel</string>
+    <string name="booking_photo_unreadable">Couldn\'t read that photo.</string>
+    <string name="booking_pdf_too_large">That PDF is too large to read.</string>
+    <!-- The words the service says for a failure (ServicesBookingImportService.swift:25, :160): BookingImporter's constants are
+         the data; these are what the screen shows when it has no server message. -->
+    <string name="booking_unavailable">Booking import isn\'t available yet.</string>
+    <string name="booking_offline">Couldn\'t reach ClearList. Check your connection and try again.</string>
+    <!-- Android only: iOS's system PasteButton labels itself; Android's button reads the clipboard. -->
+    <string name="booking_paste">Paste</string>
+
+    <!-- Review Booking (ViewsBookingImportView.swift:57; ViewsBookingReviewView.swift:28-219). -->
+    <string name="booking_review_title">Review Booking</string>
+    <string name="booking_review_note">Read by AI from what you shared. Check times and places before you travel.</string>
+    <string name="booking_truncated">Only the first 20 bookings were read.</string>
+    <string name="booking_add_to">Add to</string>
+    <string name="booking_new_trip">New Trip</string>
+    <string name="booking_trip_dates_header">Trip Dates</string>
+    <string name="booking_trip_dates">Set the trip\'s dates to %1$s</string>
+    <string name="booking_trip_place">in %1$s</string>
+    <string name="booking_new_stops">New Stops</string>
+    <string name="booking_new_stop">Add a stop for %1$s, %2$s</string>
+    <string name="booking_plans">Plans</string>
+    <string name="booking_duplicate">Already in the trip</string>
+    <string name="booking_zone_guessed">Check the time: the time zone was guessed</string>
+    <string name="booking_included">included</string>
+    <string name="booking_not_included">not included</string>
+    <string name="booking_include_action">Include</string>
+    <string name="booking_exclude_action">Exclude</string>
+    <string name="booking_edit_action">Edit</string>
+    <string name="booking_edit_title">Edit Plan</string>
+    <string name="booking_name">Name</string>
+    <string name="booking_stop">Stop</string>
+    <string name="booking_include">Include</string>
+    <string name="booking_done">Done</string>
+    <!-- The row's lines, and the toast (ServicesBookingImportService.swift:278, :760-817; the range :811). -->
+    <string name="booking_target_day">%1$s · Day %2$d</string>
+    <string name="booking_target_ideas">%1$s · Ideas</string>
+    <string name="booking_target_trip">%1$s · not in a stop</string>
+    <string name="booking_no_date">No date</string>
+    <string name="booking_local_time">%1$s local time</string>
+    <string name="booking_time_range">%1$s to %2$s</string>
+    <string name="booking_goes_to">goes to %1$s</string>
+    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:826-833). -->
+    <string name="booking_duplicate_label">, already in the trip</string>
+    <string name="booking_zone_guessed_label">, check the time: the time zone was guessed</string>
+    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
+    <plurals name="booking_added">
+        <item quantity="one">Added %1$d plan to %2$s</item>
+        <item quantity="other">Added %1$d plans to %2$s</item>
+    </plurals>
+    <!-- A chosen photo's row names it (ServicesBookingImportService.swift:523). -->
+    <string name="booking_photo_row">Photo</string>
+    <!-- The shared booking's discard dialog (ViewsBookingImportView.swift:91-100). -->
+    <string name="booking_discard_title">Discard the shared booking?</string>
+    <string name="booking_discard">Discard</string>
+    <string name="booking_keep_later">Keep for Later</string>
+    <string name="booking_keep_editing">Keep Editing</string>
+    <!-- The zone-less note and its button (UtilitiesTripZone.swift:176-177; ViewsTripZoneNote.swift:32-45). -->
+    <string name="trip_zone_none">Times follow this phone\'s time zone.</string>
+    <string name="trip_zone_add_place">Add a Place</string>
+
+    <!-- Export to Calendar (ViewsTripRootView.swift:375, ViewsTripDayView.swift:112-114; the alerts ServicesTripCalendarExport.swift:121-129). -->
+    <string name="trip_export_calendar">Export to Calendar</string>
+    <string name="day_export_calendar">Export Day to Calendar</string>
+    <string name="trip_export_nothing_title">Nothing to Export</string>
+    <string name="trip_export_nothing_message">Give plans a day first: plans in Ideas aren\'t exported.</string>
+    <string name="trip_export_failed_title">Couldn\'t Export</string>
+    <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
+
     <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
-    <!-- ViewsTripRootView.swift:442 -->
+    <!-- ViewsTripRootView.swift:473 -->
     <string name="trip_add_expense">Add Expense</string>
-    <!-- ViewsTripRootView.swift:452 -->
+    <!-- ViewsTripRootView.swift:483 -->
     <string name="trip_balances">Balances</string>
 </resources>
