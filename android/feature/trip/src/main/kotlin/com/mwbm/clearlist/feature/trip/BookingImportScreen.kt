@@ -244,7 +244,8 @@ internal fun BookingImportSheet(
                     if (reviewing) {
                         {
                             val label = state.review?.addLabel.orEmpty()
-                            val enabled = state.review?.canAdd == true && !state.adding
+                            // While another "Add to" trip is being prepared the review on screen is still the old trip's (iOS `model.findingPlaces`).
+                            val enabled = state.review?.canAdd == true && !state.adding && !state.findingPlaces
                             SheetButton(
                                 label,
                                 appText(17f, if (enabled) colors.text else formSecondaryText(), FontWeight.SemiBold),

@@ -5,6 +5,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.BookingBackend
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.BookingWriter
@@ -32,6 +33,7 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -171,6 +173,8 @@ class BookingImportRoomTest {
             BookingInboxStore(Files.createTempDirectory("booking-inbox").toFile().resolve("inbox")) { TripGallery.NOW },
         lists: List<ClearList> = seed.lists,
         scoped: Boolean = false,
+        /** Called for each place lookup before it answers: a test holds a lookup here. */
+        lookup: suspend (String) -> Unit = {},
         body: suspend Import.() -> Unit,
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -223,6 +227,7 @@ class BookingImportRoomTest {
                         script.replies.removeAt(0)()
                     },
                     resolvePlace = { query ->
+                        lookup(query)
                         asked += query
                         places[query]
                     },
@@ -241,6 +246,7 @@ class BookingImportRoomTest {
                 ScanAllowance(auth, { ScanBalance.of(3) }, backgroundScope),
                 auth,
                 Clock.fixed(now, ZoneOffset.UTC),
+                DeviceZone { zone },
             )
         }
         val vm = model(target(seed.root), replies)
@@ -474,6 +480,77 @@ class BookingImportRoomTest {
                         .single()
                 assertEquals(seed.root.id, created.parentListId)
                 assertEquals(listOf("Check in: Hôtel Lutetia", "Check out: Hôtel Lutetia"), plans(created).map { it.name }.sorted())
+            }
+        }
+
+    /** A place lookup held until the test lets it go. */
+    private class PlaceGate {
+        var closed = false
+        var holding = false
+        private val latch = CompletableDeferred<Unit>()
+
+        suspend fun pass(query: String) {
+            if (!closed) return
+            holding = true
+            latch.await()
+        }
+
+        fun open() {
+            closed = false
+            latch.complete(Unit)
+        }
+    }
+
+    /**
+     * Port of iOS `BookingImportFlowTests.addWaitsWhileAnotherTripIsPreparedAndALateRebuildNeverWins` (M9b T8 finding 2). "Add to" another
+     * trip looks up that trip's places first. Until its review is rebuilt, the one on screen is the old trip's, so Add waits; and a choice
+     * overtaken while its places were looked up never replaces the review of the trip chosen after it (which would write New Trip's
+     * dates into Spring).
+     */
+    @Test
+    fun `Add waits while another trip is prepared and a late rebuild never wins`() =
+        runTest {
+            val inbox = BookingInboxStore(Files.createTempDirectory("booking-inbox").toFile().resolve("inbox")) { TripGallery.NOW }
+            val shared = notNull(inbox.enqueue(pasted, null, null, account))
+            val gate = PlaceGate()
+            importing(target = { BookingImportTarget.Shared(shared.id) }, inbox = inbox, scoped = true, lookup = gate::pass) {
+                vm.startReading()
+                settle()
+                assertEquals(BookingTripChoice.Existing(seed.root.id), state.tripChoice)
+                assertNull(state.review!!.tripDates)
+                val before = store.activeLists(account).first().single { it.id == seed.root.id }
+                val plansBefore = londonPlans().size
+
+                // New Trip asks for the trip-dates city, which nobody has looked up yet: hold that lookup.
+                gate.closed = true
+                vm.choose(BookingTripChoice.NewTrip)
+                settle()
+                assertTrue("the lookup is held", gate.holding)
+                assertTrue(state.findingPlaces)
+                assertEquals(BookingTripChoice.NewTrip, state.tripChoice)
+                var added: com.mwbm.clearlist.core.data.BookingAddResult? = null
+                vm.add { added = it }
+                settle()
+                assertNull("the review on screen is still Spring's: Add waits", added)
+                assertFalse(state.adding)
+                assertEquals(plansBefore, londonPlans().size)
+
+                // Back to Spring before New Trip's lookup returns: Spring's places are known, so it is ready at once.
+                vm.choose(BookingTripChoice.Existing(seed.root.id))
+                settle()
+                assertEquals(BookingTripChoice.Existing(seed.root.id), state.tripChoice)
+                assertFalse(state.findingPlaces)
+                gate.open()
+                settle()
+                assertEquals(BookingTripChoice.Existing(seed.root.id), state.tripChoice)
+                assertFalse(state.findingPlaces)
+                assertNull("New Trip's late rebuild didn't replace Spring's review", state.review!!.tripDates)
+
+                vm.add { added = it }
+                settle()
+                assertEquals(4, added?.added)
+                val after = store.activeLists(account).first().single { it.id == seed.root.id }
+                assertEquals("Spring keeps its dates", before.eventDate to before.eventEndDate, after.eventDate to after.eventEndDate)
             }
         }
 

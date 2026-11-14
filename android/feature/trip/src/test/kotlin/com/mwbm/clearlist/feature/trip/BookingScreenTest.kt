@@ -248,6 +248,16 @@ class BookingScreenTest {
         compose.onNodeWithTag("booking-add").assertIsNotEnabled()
     }
 
+    /** While another "Add to" trip is being prepared the review on screen is the old trip's: Add is off until it lands (M9b T8 finding 2). */
+    @Test
+    fun testAddIsOffWhileAnotherTripIsPrepared() {
+        val harness = BookingHarness(BookingGallery.reviewing().copy(findingPlaces = true))
+        show(harness)
+        compose.onNodeWithTag("booking-add").assertIsNotEnabled()
+        compose.onNodeWithTag("booking-add").performClick()
+        assertEquals(emptyList<String>(), harness.calls)
+    }
+
     @Test
     fun testDuplicateRowsStartExcluded() {
         val review = BookingGallery.review()

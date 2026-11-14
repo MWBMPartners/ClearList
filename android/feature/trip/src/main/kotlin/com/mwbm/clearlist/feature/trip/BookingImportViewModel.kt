@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.BookingAddResult
 import com.mwbm.clearlist.core.data.BookingBackend
 import com.mwbm.clearlist.core.data.BookingImporter
@@ -154,6 +155,8 @@ public class BookingImportViewModel
         private val allowance: ScanAllowance,
         private val auth: AuthClient,
         private val clock: Clock,
+        /** The phone's zone (not the clock's: the app's clock is UTC). */
+        private val deviceZone: DeviceZone,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -185,7 +188,7 @@ public class BookingImportViewModel
         /** The shared entry this screen reads, once loaded. */
         private var entry: SharedBooking? = null
 
-        private val zone: ZoneId get() = ZoneId.systemDefault()
+        private val zone: ZoneId get() = deviceZone.current()
         private val locale: Locale get() = Locale.getDefault(Locale.Category.FORMAT)
 
         init {
@@ -340,16 +343,23 @@ public class BookingImportViewModel
 
         // Review
 
-        /** "Add to" (shared imports): another trip, or a new one. Rebuilds without a new scan. */
+        /**
+         * "Add to" (shared imports): another trip, or a new one. Rebuilds without a new scan. Until the rebuild lands,
+         * [BookingImportState.findingPlaces] holds Add off (the review on screen is still the old trip's); a choice overtaken by a
+         * later one while its places were looked up is dropped, so the review always matches the trip chosen (iOS `choose`,
+         * ServicesBookingImportService.swift:590-608, M9b T8 finding 2).
+         */
         public fun choose(choice: BookingTripChoice) {
             val now = mutable.value
-            if (target !is BookingImportTarget.Shared || choice == now.tripChoice || now.review == null) return
+            if (target !is BookingImportTarget.Shared || choice == now.tripChoice || now.adding || now.review == null) return
             val read = now.read ?: return
             mutable.update { it.copy(tripChoice = choice, findingPlaces = true) }
             viewModelScope.launch {
                 val all = allLists()
                 val context = makeContext(all, choice)
                 importer.resolvePlaces(read.entries, context, resolved, attempted)
+                // Another trip was chosen while these places were looked up, or Add began: this rebuild is stale.
+                if (mutable.value.tripChoice != choice || mutable.value.adding) return@launch
                 var rebuilt = mutable.value.review?.setContext(context.copy(resolved = resolved.toMap())) ?: return@launch
                 if (choice == BookingTripChoice.NewTrip) rebuilt = rebuilt.setTripDates(true)
                 mutable.update { it.copy(review = rebuilt, findingPlaces = false, tripName = tripNameOf(all, choice)) }
@@ -386,13 +396,16 @@ public class BookingImportViewModel
 
         /**
          * Add. It runs once: a second tap (or a double tap) while the first is being written, or after it, does nothing. The
-         * guard is a field set before anything is written, never view state, so two taps in one frame add once.
+         * guard is a field set before anything is written, never view state, so two taps in one frame add once. It also waits
+         * while a trip chosen with "Add to" is being prepared.
          * [onAdded] gets the result when it was written, on the main thread.
          */
         public fun add(onAdded: (BookingAddResult) -> Unit) {
             val now = mutable.value
             val review = now.review ?: return
-            if (addStarted || now.phase != BookingPhase.REVIEW || !review.canAdd) return
+            // It waits while another trip is being prepared: the review then still belongs to the old trip, and writing it into the
+            // new one would put plans in the wrong place or overwrite that trip's dates.
+            if (addStarted || now.findingPlaces || now.phase != BookingPhase.REVIEW || !review.canAdd) return
             addStarted = true
             mutable.update { it.copy(adding = true) }
             val rootId = (now.tripChoice as? BookingTripChoice.Existing)?.rootId

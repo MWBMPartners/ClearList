@@ -120,6 +120,23 @@ internal object BookingRowText {
         return parts.joinToString(", ")
     }
 
+    /**
+     * What TalkBack reads for the row: [label], then the row's badges, which are only drawn (the row replaces its children's
+     * semantics): ", already in the trip" and ", check the time: the time zone was guessed" (iOS `BookingRowText.spokenLabel`,
+     * ServicesBookingImportService.swift:826-833).
+     */
+    fun spokenLabel(
+        resources: Resources,
+        draft: BookingDraft,
+        targetLine: String,
+        locale: Locale,
+    ): String {
+        var text = label(resources, draft, targetLine, locale)
+        if (draft.flags.duplicate) text += resources.getString(R.string.booking_duplicate_label)
+        if (draft.flags.zoneGuessed) text += resources.getString(R.string.booking_zone_guessed_label)
+        return text
+    }
+
     private fun zoneOf(draft: BookingDraft): ZoneId = runCatching { ZoneId.of(draft.zoneId) }.getOrDefault(ZoneId.systemDefault())
 
     private const val SEPARATOR = " · "

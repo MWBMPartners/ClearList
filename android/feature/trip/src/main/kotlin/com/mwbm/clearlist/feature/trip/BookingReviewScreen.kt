@@ -261,9 +261,7 @@ private fun PlanRow(
     val colors = ClearlistTheme.colors
     val resources = LocalContext.current.resources
     val target = BookingRowText.targetLine(resources, draft, review.choices, tripName)
-    val label =
-        BookingRowText.label(resources, draft, target, locale) +
-            (if (draft.flags.duplicate) stringResource(R.string.booking_duplicate_label) else "")
+    val label = BookingRowText.spokenLabel(resources, draft, target, locale)
     val value = stringResource(if (draft.included) R.string.booking_included else R.string.booking_not_included)
     val toggleLabel = stringResource(if (draft.included) R.string.booking_exclude_action else R.string.booking_include_action)
     val editLabel = stringResource(R.string.booking_edit_action)
@@ -352,16 +350,17 @@ private fun PlanRow(
 
 /**
  * The kind's symbol (iOS `BookingText.symbol`: airplane, tram.fill, bus.fill, ferry.fill, bed.double.fill, car.fill, ticket.fill,
- * fork.knife, calendar): the design system's drawables. It has no bus, ferry or filled hotel and ticket, so a bus and a ferry draw
- * the tram (public transport), a hotel its bed and an event its ticket, unfilled.
+ * fork.knife, calendar): the design system's drawables, with the iOS names.
  */
 internal fun kindSymbol(kind: BookingKind): String =
     when (kind) {
         BookingKind.FLIGHT -> "airplane"
-        BookingKind.TRAIN, BookingKind.BUS, BookingKind.FERRY -> "tram.fill"
-        BookingKind.HOTEL -> "bed.double"
+        BookingKind.TRAIN -> "tram.fill"
+        BookingKind.BUS -> "bus.fill"
+        BookingKind.FERRY -> "ferry.fill"
+        BookingKind.HOTEL -> "bed.double.fill"
         BookingKind.CAR -> "car.fill"
-        BookingKind.EVENT -> "ticket"
+        BookingKind.EVENT -> "ticket.fill"
         BookingKind.RESTAURANT -> "fork.knife"
         BookingKind.OTHER -> "calendar"
     }
