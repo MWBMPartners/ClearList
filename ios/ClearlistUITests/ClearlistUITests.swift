@@ -460,6 +460,8 @@ final class ClearlistUITests: XCTestCase {
         addEvent.tap()
         let dateToggle = app.switches["Date & Time"]
         XCTAssertTrue(dateToggle.waitForExistence(timeout: 5))
+        // The sheet slides up (slowly under load): a tap on the toggle while it still moves lands on empty space.
+        XCTAssertTrue(app.waitUntilSettledInView(dateToggle), "The event sheet has settled before its toggle is tapped")
         dateToggle.switches.firstMatch.tap()
     }
 
