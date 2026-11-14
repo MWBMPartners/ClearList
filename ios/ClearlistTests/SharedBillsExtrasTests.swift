@@ -526,6 +526,22 @@ extension SharedBillsTests {
         #expect(throws: BillStoreError.forbidden) { try device.bills.setHadNone(true, line: line, participant: guest, bill: other) }
         try device.bills.setHadNone(true, line: line, participant: myPlace, bill: other)
         #expect(device.bills.bill(id: other)?.hadNone == [BillMath.LinePerson(lineID: line, participantID: myPlace)])
+        await device.bills.settle()
+
+        // Taking a mark back needs the right to claim for the place: Al's (a manager marked him) isn't this editor's to undo.
+        device.server.put("bill_claims", ["line_id": lowered(line), "participant_id": lowered(guest), "bill_id": lowered(other),
+                                          "parts": 0, "had_none": true])
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.bill(id: other)?.hadNone.contains(BillMath.LinePerson(lineID: line, participantID: guest)) == true)
+        #expect(throws: BillStoreError.forbidden) { try device.bills.setHadNone(false, line: line, participant: guest, bill: other) }
+        // A viewer says it of their own place too; someone who has left the list says nothing and takes nothing back.
+        device.role = "viewer"
+        #expect(device.bills.canMarkHadNone(for: myPlace, in: try #require(device.bills.bill(id: other))))
+        device.role = "none"
+        let left = try #require(device.bills.bill(id: other))
+        #expect(!device.bills.canMarkHadNone(for: myPlace, in: left), "Not on the list any more")
+        #expect(throws: BillStoreError.forbidden) { try device.bills.setHadNone(false, line: line, participant: myPlace, bill: other) }
+        #expect(device.bills.outbox.isEmpty, "Nothing was queued")
     }
 
     // MARK: The extras probe (§1.6.3)
@@ -557,11 +573,17 @@ extension SharedBillsTests {
         #expect(throws: BillStoreError.unavailable) { try device.bills.create(draft: draft, listID: list, people: people, payer: .me, mode: .onePaid) }
         #expect(device.bills.outbox.isEmpty && device.server.writes.isEmpty)
 
-        // Asked again (a bill screen opens): now it has them.
+        // Asked again (a bill screen opens): now it has them. Bills and balances had answered already (an M7 server's
+        // balances: no) and the extras bind nothing new (whole rows), so the "bills available" path (rebind every channel
+        // and pull every list) stays quiet.
+        #expect(device.bills.balancesAvailable == false)
+        let rebinds = TestBox(0)
+        device.bills.onAvailable = { rebinds.value += 1 }
         device.server.hasExtras = true
         device.bills.open(listID: list)
         await device.bills.settle()
         #expect(device.bills.extrasAvailable == true)
+        #expect(rebinds.value == 0, "An extras-only answer doesn't rebind or pull everything again")
         #expect(device.bills.canMarkHadNone(for: mine, in: bill) && device.bills.canSplitReceipts(listID: list))
         try device.bills.setHadNone(true, line: bill.lines[0].id, participant: mine, bill: bill.id)
         try device.bills.create(draft: draft, listID: list, people: people, payer: .me, mode: .onePaid)
@@ -572,6 +594,19 @@ extension SharedBillsTests {
         await device.bills.settle()
         #expect(device.server.log.filter { $0.path == "/rest/v1/bills" && $0.query.hasPrefix("select=receipt_id") }.count == asked,
                 "Once a session")
+        // The same where balances said yes (an M8 server).
+        let m8 = BillDevice()
+        defer { m8.remove() }
+        m8.server.hasBalances = true
+        m8.server.hasExtras = nil
+        await m8.start()
+        #expect(m8.bills.balancesAvailable == true && m8.bills.extrasAvailable == nil)
+        let m8Rebinds = TestBox(0)
+        m8.bills.onAvailable = { m8Rebinds.value += 1 }
+        m8.server.hasExtras = true
+        m8.bills.open(listID: list)
+        await m8.bills.settle()
+        #expect(m8.bills.extrasAvailable == true && m8Rebinds.value == 0, "Extras alone rebind and pull nothing")
 
         // A server without 20261107200000: unavailable for the session, never asked again.
         let old = BillDevice()
