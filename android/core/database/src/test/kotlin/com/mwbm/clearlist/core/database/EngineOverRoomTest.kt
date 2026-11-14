@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.RecipeEntity
 import com.mwbm.clearlist.core.datastore.DataStorePreferenceStore
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -314,6 +315,46 @@ class EngineOverRoomTest {
             )
             assertEquals(JsonObject(mapOf("quantity" to JsonPrimitive(6.0))), backend.patches.single().second)
             assertFalse(app.engine.hasUnsentItems(LIST))
+        }
+
+    /**
+     * iOS `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed` (M9e §3.1): a starting price saved on an item a pull wrote (the
+     * Link section's load, or a first check) goes out as one PATCH of the four columns alone. Android's engine diffs the
+     * item's fields against the server's, where iOS hashes them for its echo check.
+     */
+    @Test
+    fun `a baseline saved on a pulled item is pushed`() =
+        runTest {
+            val list = sharedList()
+            val link = "https://www.johnlewis.com/le-creuset-casserole/p123"
+            val casserole = ListItem(id = MILK, name = "Casserole")
+            backend.remoteLists[LIST] = serverList(list)
+            backend.remoteItems[LIST] = listOf(row(casserole).copy(link = link))
+            val app = launch(offline = false) { saveList(list) }
+            app.engine.reconcile(LIST)
+            runCurrent()
+            val pulled = app.store.items(LIST, ACCOUNT_A).single()
+            assertEquals(link, pulled.link)
+            assertNull(pulled.linkPrice)
+            backend.calls.clear()
+
+            val baseline = LinkPriceBaseline(23_900, "GBP", Instant.parse("2026-10-03T09:41:00Z"), "427696a74965f92b")
+            val priced = pulled.copy(linkPrice = baseline)
+            app.store.saveItem(LIST, priced, ACCOUNT_A)
+            app.engine.itemEdited(priced, list)
+            app.engine.flushQueues()
+            runCurrent()
+            val patch = backend.patches.single().second
+            assertEquals(setOf("link_price_minor", "link_price_currency", "link_price_at", "link_price_key"), patch.keys)
+            assertEquals("427696a74965f92b", patch.string("link_price_key"))
+            assertEquals("2026-10-03T09:41:00Z", patch.string("link_price_at"))
+            assertEquals(
+                baseline,
+                app.store
+                    .items(LIST, ACCOUNT_A)
+                    .single()
+                    .linkPrice,
+            )
         }
 
     @Test

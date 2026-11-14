@@ -589,6 +589,17 @@ class SyncedItemFieldsTest {
         // A rename leaves the group alone; a first price saved later sends the four alone.
         assertEquals(setOf("name"), before.copy(name = "Electric kettle").changes(since = before).keys)
         assertEquals(linkPriceColumns.toSet(), before.changes(since = priced(null)).keys)
+        // A link the server would refuse is dropped where items are written, leaving the baseline stale, harmlessly (§2.6);
+        // a baseline out of bounds is dropped whole, and its time cut to whole seconds.
+        val refused = ListItem(name = "Kettle", link = "https://example.com/a b", linkPrice = kettlePrice).fitServerBounds()
+        assertNull(refused.link)
+        assertEquals(kettlePrice, refused.linkPrice)
+        assertFalse(refused.linkPrice!!.appliesTo(refused.link))
+        assertNull(ListItem(name = "Kettle", link = kettle, linkPrice = kettlePrice.copy(key = "x")).fitServerBounds().linkPrice)
+        assertEquals(
+            kettlePrice,
+            ListItem(name = "Kettle", link = kettle, linkPrice = kettlePrice.copy(at = readAt.plusMillis(500))).fitServerBounds().linkPrice,
+        )
     }
 
     private fun SyncedItemFields.linkPriceGroup(): List<Any?> = listOf(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey)

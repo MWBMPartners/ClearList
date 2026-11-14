@@ -350,7 +350,7 @@ class LinkPreviewsTest {
             stub.outcomes += LinkPreviewOutcome.Preview(cheaper)
             assertEquals(LinkPriceFetch.Preview(cheaper, stub.now), previews.check(KETTLE))
             assertEquals(listOf(KETTLE, KETTLE), stub.fetched)
-            // And the link's own backoff: an unavailable answer holds loads for an hour, not a check.
+            // The link's own backoffs hold passive loads, not a check: an hour after an unavailable answer…
             val mug = "https://example.com/mug"
             stub.outcomes += LinkPreviewOutcome.Unavailable
             assertNull(previews.load(mug).await())
@@ -358,23 +358,55 @@ class LinkPreviewsTest {
             assertEquals(3, stub.fetched.size)
             assertEquals(LinkPriceFetch.Preview(kettlePreview, stub.now), previews.check(mug))
             assertEquals(4, stub.fetched.size)
-            // The account's 429: rate limited for at least a minute (here the server's 10 s), every link, with no request.
+            // …and five minutes after an offline one.
+            val toaster = "https://example.com/toaster"
+            stub.outcomes += LinkPreviewOutcome.Offline
+            assertNull(previews.load(toaster).await())
+            assertNull(previews.load(toaster).await())
+            assertEquals(5, stub.fetched.size)
+            assertEquals(LinkPriceFetch.Preview(kettlePreview, stub.now), previews.check(toaster))
+            assertEquals(6, stub.fetched.size)
+
+            // The account's 429 holds every link, checks included, with no request: at least a minute (here the server's 10 s).
             val cup = "https://example.com/cup"
             val plate = "https://example.com/plate"
+            // A load of the plate is already waiting on its page when the 429 comes.
+            val hold = CompletableDeferred<Unit>()
+            stub.hold = hold
+            val waiting = previews.load(plate)
+            runCurrent()
+            stub.hold = null
+            assertEquals(7, stub.fetched.size)
             stub.outcomes += LinkPreviewOutcome.RetryAfter(10.0)
             val until = stub.now.plusSeconds(60)
             assertEquals(LinkPriceFetch.RateLimited(until), previews.check(cup))
-            assertEquals(5, stub.fetched.size)
+            assertEquals(8, stub.fetched.size)
             stub.advance(Duration.ofSeconds(30))
             assertEquals(LinkPriceFetch.RateLimited(until), previews.check(cup))
-            assertEquals(LinkPriceFetch.RateLimited(until), previews.check(plate))
-            assertNull(previews.load(plate).await())
-            assertEquals(5, stub.fetched.size)
+            // Answered at once: no wait for the plate's load in flight.
+            val during = async { previews.check(plate) }
+            runCurrent()
+            assertTrue(during.isCompleted)
+            assertEquals(LinkPriceFetch.RateLimited(until), during.await())
+            assertNull(previews.load("https://example.com/bowl").await())
+            assertEquals(8, stub.fetched.size)
+            hold.complete(Unit)
+            assertEquals(kettlePreview, waiting.await())
             // It starts no cooldown: once it's over, the next tap asks.
             assertEquals(LinkPriceCheckRecord(stub.now, LinkPriceFetch.RateLimited(until), startsCooldown = false), previews.lastCheck(cup))
             stub.advance(Duration.ofSeconds(30))
             assertEquals(LinkPriceFetch.Preview(kettlePreview, stub.now), previews.check(cup))
-            assertEquals(6, stub.fetched.size)
+            assertEquals(9, stub.fetched.size)
+            // …or the server's longer wait, as given.
+            val longer = stub.now
+            stub.outcomes += LinkPreviewOutcome.RetryAfter(600.0)
+            assertEquals(LinkPriceFetch.RateLimited(longer.plusSeconds(600)), previews.check(KETTLE))
+            stub.advance(Duration.ofSeconds(599))
+            assertEquals(LinkPriceFetch.RateLimited(longer.plusSeconds(600)), previews.check(KETTLE))
+            assertEquals(10, stub.fetched.size)
+            stub.advance(Duration.ofSeconds(1))
+            assertEquals(LinkPriceFetch.Preview(kettlePreview, stub.now), previews.check(KETTLE))
+            assertEquals(11, stub.fetched.size)
         }
 
     /** iOS `LinkPriceTests.checksCoolDownPerLinkAfterANetworkAnswer` (§4.1 step 3). */
@@ -418,18 +450,27 @@ class LinkPreviewsTest {
             assertEquals(LinkPriceFetch.Offline, previews.check(KETTLE))
             assertEquals(LinkPriceCheckRecord(stub.now, LinkPriceFetch.Offline, startsCooldown = false), previews.lastCheck(KETTLE))
             assertNull(previews.lastCheck(KETTLE)?.cooldownEnds)
-            // The next tap asks again at once, past the passive five-minute backoff that answer set for loads.
+            // No answer reached the page: the next tap asks again at once, past the passive five-minute backoff it set.
             assertNull(previews.load(KETTLE).await())
             assertEquals(1, stub.fetched.size)
             assertEquals(LinkPriceFetch.Preview(kettlePreview, stub.now), previews.check(KETTLE))
             assertEquals(listOf(KETTLE, KETTLE), stub.fetched)
+            // Passive loads still wait their five minutes after an offline check.
+            val cup = "https://example.com/cup"
+            stub.outcomes += LinkPreviewOutcome.Offline
+            assertEquals(LinkPriceFetch.Offline, previews.check(cup))
+            assertNull(previews.load(cup).await())
+            assertEquals(3, stub.fetched.size)
+            stub.advance(Duration.ofMinutes(5))
+            assertEquals(kettlePreview, previews.load(cup).await())
+            assertEquals(4, stub.fetched.size)
             // A fetch that throws is offline too.
             val mug = "https://example.com/mug"
             stub.throws = true
             assertEquals(LinkPriceFetch.Offline, previews.check(mug))
             stub.throws = false
             assertEquals(LinkPriceFetch.Preview(kettlePreview, stub.now), previews.check(mug))
-            assertEquals(4, stub.fetched.size)
+            assertEquals(6, stub.fetched.size)
         }
 
     /** iOS `LinkPriceTests.aCheckJoinsALoadInFlight` (§4.1 step 4): one request in flight per link. */

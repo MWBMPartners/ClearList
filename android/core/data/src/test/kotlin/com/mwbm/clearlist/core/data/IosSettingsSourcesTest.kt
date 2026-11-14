@@ -101,6 +101,10 @@ class IosSettingsSourcesTest {
             // votes, `SharedVotes` seeded in memory). Android has no launch seed for it: its votes screens are driven in Compose tests
             // over a fake source (`TripVotesScreenTest`), and `SharedVotes.seedForUiTests` is for instrumented tests only.
             "clearlist.uiTestSeedVotes" to "iOS UI-test launch flag",
+            // ServicesLinkPreviewService.swift `UITestLinkPriceReplies` (M9e §11.3): stubbed link-preview replies for the iOS price
+            // check UI tests. Android's tests stub `LinkPreviews`' fetch in-process (LinkPreviewsTest, the item-detail tests), so
+            // there is no launch flag to port.
+            "clearlist.uiTestLinkPriceReplies" to "iOS UI-test launch flag",
             // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",

@@ -97,6 +97,7 @@ class ListItemDaoTest : DatabaseTest() {
             assertNull(items.item(ACCOUNT_A, item.id)?.toDomain()?.linkPrice)
             // Written whole: a sub-second time is cut, and none is four nulls.
             save(item.copy(linkPrice = baseline.copy(at = baseline.at.plusMillis(400))))
+            assertEquals(baseline.at, items.item(ACCOUNT_A, item.id)?.linkPriceAt)
             assertEquals(baseline, items.item(ACCOUNT_A, item.id)?.toDomain()?.linkPrice)
             save(item.copy(linkPrice = null))
             val cleared = items.item(ACCOUNT_A, item.id)!!

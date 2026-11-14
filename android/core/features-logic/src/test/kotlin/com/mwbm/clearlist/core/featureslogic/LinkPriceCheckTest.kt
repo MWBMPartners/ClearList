@@ -2,8 +2,10 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck.Comparison
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.TripLayout
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
@@ -36,6 +38,11 @@ class LinkPriceCheckTest {
             LinkPriceBaseline.key("https://example.com/"),
         )
         assertEquals("b65dae36fa32fd0d", LinkPriceBaseline.key("https://example.com/café"))
+        // The UI tests' stubbed link (iOS `UITestLinkPriceReplies.link`).
+        assertEquals("05922d373dee18c4", LinkPriceBaseline.key("https://www.example.com/kettle"))
+        // The link as stored, never normalised again: another spelling is another key.
+        assertNotEquals(LinkPriceBaseline.key("https://Example.com/"), LinkPriceBaseline.key("https://example.com/"))
+        assertEquals(b, LinkPriceBaseline.from(23_900, "GBP", JOHN_LEWIS, at))
         assertEquals(16, LinkPriceBaseline.KEY_LENGTH)
         assertEquals(LinkPriceBaseline.KEY_LENGTH, ServerBounds.LINK_PRICE_KEY_LENGTH)
         // It applies to its own link only, never to none or to a near miss.
@@ -81,9 +88,16 @@ class LinkPriceCheckTest {
         // A price needs both its parts.
         assertEquals(Comparison.NoPrice(was = b), LinkPriceCheck.compare(b, JOHN_LEWIS, 19_900, null))
         assertEquals(Comparison.NoPrice(was = b), LinkPriceCheck.compare(b, JOHN_LEWIS, null, "GBP"))
-        // By a single penny either way.
+        // By a single penny either way; the extremes don't overflow.
         assertEquals(Comparison.Lower(1, b), LinkPriceCheck.compare(b, JOHN_LEWIS, 23_899, "GBP"))
         assertEquals(Comparison.Higher(1, b), LinkPriceCheck.compare(b, JOHN_LEWIS, 23_901, "GBP"))
+        val top = b.copy(amountMinor = LinkPriceBaseline.MAX_AMOUNT_MINOR)
+        assertEquals(Comparison.Lower(LinkPriceBaseline.MAX_AMOUNT_MINOR - 1, top), LinkPriceCheck.compare(top, JOHN_LEWIS, 1, "GBP"))
+        val bottom = b.copy(amountMinor = 1)
+        assertEquals(
+            Comparison.Higher(LinkPriceBaseline.MAX_AMOUNT_MINOR - 1, bottom),
+            LinkPriceCheck.compare(bottom, JOHN_LEWIS, LinkPriceBaseline.MAX_AMOUNT_MINOR, "GBP"),
+        )
     }
 
     /** iOS `LinkPriceTests.aStaleBaselineForAnotherLinkIsIgnored` (§2.5). */
@@ -130,9 +144,12 @@ class LinkPriceCheckTest {
         assertEquals(1L, bounded(minor = 1)?.amountMinor)
         assertEquals(9_999_999_999L, bounded(minor = 9_999_999_999)?.amountMinor)
         assertNull(bounded(minor = 10_000_000_000))
+        assertNull(bounded(minor = Long.MAX_VALUE))
+        assertNull(bounded(minor = Long.MIN_VALUE))
         // The code: three ASCII capitals, never uppercased.
-        for (code in listOf("gbp", "Gbp", "GB", "GBPX", "", "G1P", "GÉP", "G𝐁P")) assertNull(bounded(currency = code), code)
+        for (code in listOf("gbp", "Gbp", "GB", "GBPX", "", "G1P", "GÉP", "ÄBC", " GB", "G𝐁P")) assertNull(bounded(currency = code), code)
         assertEquals("EUR", bounded(currency = "EUR")?.currency)
+        assertEquals("JPY", bounded(minor = 1_500, currency = "JPY")?.currency)
         // The time: whole seconds, 1970…9999; outside them none, never clamped.
         assertEquals(at, bounded(at = at.plusMillis(999))?.at)
         assertEquals(Instant.EPOCH, bounded(at = Instant.EPOCH)?.at)
@@ -146,6 +163,9 @@ class LinkPriceCheckTest {
         for (key in listOf(b.key.take(15), b.key + "0", b.key.uppercase(), "427696a74965f92g", "427696a74965f92 ", "")) {
             assertNull(bounded(key = key), key)
         }
+        // Idempotent.
+        val cut = bounded(at = at.plusMillis(750))!!
+        assertEquals(cut, LinkPriceBaseline.bounded(cut.amountMinor, cut.currency, cut.at, cut.key))
         // From a preview's price: the link's key, the fetch cut to whole seconds; none without a price.
         assertEquals(b, LinkPriceBaseline.from(23_900, "GBP", JOHN_LEWIS, at.plusMillis(400)))
         assertNull(LinkPriceBaseline.from(null, null, JOHN_LEWIS, at))
@@ -167,6 +187,8 @@ class LinkPriceCheckTest {
             isEditable: Boolean = true,
         ) = LinkPriceRules.toSave(minor, currency, JOHN_LEWIS, fetchedAt, now, existing, itemLink, isEditable)
         assertEquals(b, toSave())
+        // Read at the fetch, in whole seconds.
+        assertEquals(b, toSave(fetchedAt = at.plusMillis(400)))
         assertEquals(Duration.ofDays(7), LinkPriceRules.FRESH_FOR)
         // Fresh for 7 days from the fetch, as the preview cache is; a months-old entry isn't the price "when added".
         assertEquals(
@@ -182,8 +204,12 @@ class LinkPriceCheckTest {
         assertNull(toSave(itemLink = "https://example.com/"))
         assertNull(toSave(itemLink = null))
         assertNull(toSave(existing = b.copy(amountMinor = 19_900)))
-        // A stale one is replaced.
+        // One that applies is kept whatever the page says now, even in another currency; a stale one is replaced.
+        assertNull(toSave(minor = 22_900, currency = "EUR", existing = b.copy(amountMinor = 25_100)))
         assertEquals(b, toSave(existing = b.copy(key = LinkPriceBaseline.key("https://example.com/"))))
+        // Only what the server accepts (a validated preview never has more).
+        assertNull(toSave(minor = 0))
+        assertNull(toSave(currency = "gbp"))
     }
 
     /** iOS `LinkPriceTests.copiesKeepTheBaselineWithTheLink` (§2.3): templates, archives, account copies and moved plans. */
@@ -196,6 +222,20 @@ class LinkPriceCheckTest {
             assertEquals(b, copy.linkPrice)
             assertTrue(copy.linkPrice!!.appliesTo(copy.link))
         }
-        assertNull(PermanentListCycle.copyOf(ListItem(name = "Milk")).linkPrice)
+        val plain = ListItem(name = "Card", link = "https://example.com/mug", sortOrder = 1)
+        assertNull(PermanentListCycle.copyOf(plain).linkPrice)
+        // Templates, lists started from them, archives and a plan moved to another stop: the same link, so the same key.
+        val list = ClearList(name = "Wedding gifts", isPermanent = true)
+        val gift = item.copy(isChecked = true)
+        val (_, templateItems) = ListTemplates.saveAsTemplate(list, listOf(gift, plain), at)
+        assertEquals(listOf(b, null), templateItems.map { it.linkPrice })
+        val (_, startedItems) = ListTemplates.startList(ClearList(name = "Wedding gifts", isTemplate = true), templateItems, now = at)
+        assertEquals(listOf(b, null), startedItems.map { it.linkPrice })
+        val archive = PermanentListCycle.archiveTripAndClear(list, listOf(gift, plain), at, "user-1", now = at)!!
+        assertEquals(listOf(b), archive.archivedItems.map { it.linkPrice })
+        val stop = ClearList(name = "Rome", layout = TripLayout.ITINERARY)
+        assertEquals(b, TripTreeEdits.movePlan(item, null, stop, null, listOf(stop), 0, at).linkPrice)
+        // A stale one is copied as it is: still stale on the copy.
+        assertFalse(PermanentListCycle.copyOf(item.copy(link = "https://example.com/mug")).linkPrice!!.appliesTo("https://example.com/mug"))
     }
 }
