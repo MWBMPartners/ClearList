@@ -15,7 +15,7 @@ import Observation
 import SwiftData
 
 /// Someone to put on a bill.
-enum BillPerson: Hashable, Sendable {
+nonisolated enum BillPerson: Hashable, Sendable {
     /// The device's user: "You" on a personal bill, their membership on a shared one.
     case me
     /// A member of the shared list (shared bills only).

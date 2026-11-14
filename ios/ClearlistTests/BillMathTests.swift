@@ -61,6 +61,19 @@ private struct BillVectors: Decodable {
         let group: [String]?
         let expected: [Claim]
     }
+    /// Split the Rest Evenly with "I didn't have any" marks (M9d §2.3): the claims it gives, and the totals
+    /// after them ("unclaimed" is the unclaimed bucket's).
+    struct SplitRest: Decodable {
+        struct Mark: Decodable { let line: String; let participant: String }
+        struct Expected: Decodable { let claims: [Claim]; let totals: [String: Int64] }
+        let name: String, bill: String
+        let participants: [String]
+        let lines: [Line]
+        let claims: [Claim]
+        let hadNone: [Mark]
+        let extras: [String: Extra]
+        let expected: Expected
+    }
 
     let idPrefix: String
     let partsPerUnit: Int64
@@ -75,6 +88,7 @@ private struct BillVectors: Decodable {
     let generator: Generator
     let claimParts: [ClaimPart]
     let actions: [Action]
+    let splitRest: [SplitRest]
     let vectors: [Vector]
 
     /// The id for a short id in the file: the prefix, then the short id left-padded with 0 to 12 hex digits.
@@ -131,6 +145,14 @@ private func billID(_ short: String, prefix: String = vectorPrefix) -> UUID {
 }
 
 private func hexID(_ value: Int) -> UUID { billID(String(value, radix: 16)) }
+
+private func claim(_ line: UUID, _ participant: UUID, _ parts: Int64) -> BillMath.Claim {
+    BillMath.Claim(lineID: line, participantID: participant, parts: parts)
+}
+
+private func mark(_ line: UUID, _ participant: UUID) -> BillMath.LinePerson {
+    BillMath.LinePerson(lineID: line, participantID: participant)
+}
 
 // MARK: - The generator (§2.8)
 
@@ -587,6 +609,261 @@ private func buckets(_ result: BillMath.Result, _ input: BillMath.Input) -> [Bil
         #expect(BillMath.shareAmong([file.id("a9")], line: file.id("c1"), in: input) == [])
         #expect(BillMath.shareAmong([], line: file.id("c1"), in: input) == [])
         #expect(BillMath.splitTheRestEvenly(BillMath.Input(billID: b1, participants: [], lines: input.lines, claims: [])) == [])
+    }
+
+    // MARK: "I didn't have any" (M9d §2.3)
+
+    @Test func splitTheRestSkipsPeopleWhoHadNone() throws {
+        let (a, b, c, d) = (file.id("a1"), file.id("a2"), file.id("a3"), file.id("a4"))
+        let (first, second) = (file.id("c1"), file.id("c2"))
+
+        // V16: C had none of c1, so B and A share it (rank order D, B, C, A); everyone shares c2.
+        let v16 = BillMath.Input(
+            billID: b1, participants: [a, b, c],
+            lines: [BillMath.Line(id: first, position: 0, quantity: 1, totalMinor: 900),
+                    BillMath.Line(id: second, position: 1, quantity: 2, totalMinor: 1000)],
+            claims: [], hadNone: [mark(first, c)])
+        let changes = BillMath.splitTheRestEvenly(v16)
+        #expect(changes == [claim(first, b, 360_360), claim(first, a, 360_360),
+                            claim(second, b, 480_480), claim(second, c, 480_480), claim(second, a, 480_480)])
+        let result = try #require(BillMath.split(v16.applying(changes)))
+        #expect([a, b, c].map { result.shares[$0]?.total } == [783, 784, 333])
+        #expect(result.unclaimed.total == 0)
+        #expect(result.shares[c]?.lines[first] == nil, "C pays nothing of the line C didn't have")
+        // Without the mark, C shares c1 as in M7.
+        var unmarked = v16
+        unmarked.hadNone = []
+        #expect(BillMath.splitTheRestEvenly(unmarked).filter { $0.lineID == first }.map(\.participantID) == [b, c, a])
+
+        // V19: D had none of the wine; the pro-rata service follows what each person had.
+        let v19 = BillMath.Input(
+            billID: b1, participants: [a, b, c, d],
+            lines: [BillMath.Line(id: first, position: 0, quantity: 1, totalMinor: 3000),
+                    BillMath.Line(id: second, position: 1, quantity: 1, totalMinor: 1200)],
+            claims: [claim(second, d, unit)], service: BillMath.Extra(amountMinor: 525, split: .proRata),
+            hadNone: [mark(first, d)])
+        let wine = BillMath.splitTheRestEvenly(v19)
+        #expect(wine == [claim(first, b, 240_240), claim(first, c, 240_240), claim(first, a, 240_240)])
+        let after = try #require(BillMath.split(v19.applying(wine)))
+        #expect([a, b, c, d].map { after.shares[$0]?.total } == [1125, 1125, 1125, 1350])
+        #expect([a, b, c, d].map { after.shares[$0]?.service } == [125, 125, 125, 150])
+        #expect(after.unclaimed.total == 0)
+        // Marks never move money by themselves: the split is the same with or without them.
+        var plain = v19
+        plain.hadNone = []
+        #expect(BillMath.split(v19) == BillMath.split(plain))
+
+        // The leftover parts go one each to the takers in rank order (D, C, A once B is left out).
+        let leftover = BillMath.Input(
+            billID: b1, participants: [a, b, c, d],
+            lines: [BillMath.Line(id: first, position: 0, quantity: 1, totalMinor: 1000)],
+            claims: [claim(first, d, 1)], hadNone: [mark(first, b)])
+        let shared = BillMath.splitTheRestEvenly(leftover)
+        #expect(shared == [claim(first, d, 240_241), claim(first, c, 240_240), claim(first, a, 240_239)])
+        let evened = try #require(BillMath.split(leftover.applying(shared)))
+        #expect([a, b, c, d].map { evened.shares[$0]?.total ?? 0 } == [333, 0, 333, 334])
+    }
+
+    @Test func splitTheRestLeavesLinesNobodyHad() throws {
+        let (a, b) = (file.id("a1"), file.id("a2"))
+        let (first, second) = (file.id("c1"), file.id("c2"))
+        // V17: A and B both had none of c1, so it stays unclaimed; c2 is shared.
+        let v17 = BillMath.Input(
+            billID: b1, participants: [a, b],
+            lines: [BillMath.Line(id: first, position: 0, quantity: 1, totalMinor: 600),
+                    BillMath.Line(id: second, position: 1, quantity: 1, totalMinor: 300)],
+            claims: [], hadNone: [mark(first, a), mark(first, b)])
+        let changes = BillMath.splitTheRestEvenly(v17)
+        #expect(changes == [claim(second, b, 360_360), claim(second, a, 360_360)])
+        let after = v17.applying(changes)
+        let result = try #require(BillMath.split(after))
+        #expect([a, b].map { result.shares[$0]?.total } == [150, 150])
+        #expect(result.unclaimed.total == 600)
+        #expect(result.unclaimed.lines == [first: 600])
+        // Twice: nothing changes, and the marks still count.
+        #expect(BillMath.splitTheRestEvenly(after) == [])
+        #expect(after.applying(BillMath.splitTheRestEvenly(after)) == after)
+        #expect(BillMath.countedHadNone(after) == [first: [a, b]])
+        // One person who didn't mark it is enough to take the whole line.
+        var one = v17
+        one.hadNone = [mark(first, a)]
+        #expect(BillMath.splitTheRestEvenly(one).filter { $0.lineID == first } == [claim(first, b, unit)])
+    }
+
+    @Test func aClaimVoidsAStaleHadNoneMark() throws {
+        let (a, b, c) = (file.id("a1"), file.id("a2"), file.id("a3"))
+        let line = file.id("c1")
+        // V18: A holds a unit of c1 and a mark on it (an older app's claim); the claim wins, so A still shares the rest.
+        let v18 = BillMath.Input(
+            billID: b1, participants: [a, b, c],
+            lines: [BillMath.Line(id: line, position: 0, quantity: 2, totalMinor: 1000)],
+            claims: [claim(line, a, unit)], hadNone: [mark(line, a)])
+        #expect(BillMath.countedHadNone(v18) == [:])
+        let changes = BillMath.splitTheRestEvenly(v18)
+        #expect(changes == [claim(line, b, 240_240), claim(line, c, 240_240), claim(line, a, 960_960)])
+        let result = try #require(BillMath.split(v18.applying(changes)))
+        #expect([a, b, c].map { result.shares[$0]?.total } == [666, 167, 167])
+
+        // A claim clears the pair's mark, as the server's trigger does; an unclaim, or someone else's claim, doesn't.
+        let marked = BillMath.Input(billID: b1, participants: [a, b, c], lines: v18.lines, claims: [],
+                                    hadNone: [mark(line, b)])
+        #expect(BillMath.countedHadNone(marked) == [line: [b]])
+        #expect(marked.applying([claim(line, b, unit)]).hadNone == [])
+        #expect(marked.applying([claim(line, b, unit), claim(line, b, 0)]).hadNone == [], "Unclaiming later doesn't bring it back")
+        #expect(marked.applying([claim(line, b, 0)]).hadNone == [mark(line, b)])
+        #expect(marked.applying([claim(line, c, unit)]).hadNone == [mark(line, b)])
+
+        // A snapshot's marks reach the maths; a new snapshot has none, and no receipt.
+        var bill = BillSnapshot(id: b1)
+        #expect(bill.hadNone.isEmpty && bill.receiptID == nil && bill.input.hadNone.isEmpty)
+        bill.lines = [BillSnapshot.Line(id: line, name: "Wine", quantity: 2, unitPriceMinor: nil, totalMinor: 1000, position: 0)]
+        bill.participants = [a, b, c].enumerated().map {
+            BillSnapshot.Participant(id: $1, kind: .guest, name: "P\($0)", position: $0)
+        }
+        bill.hadNone = [mark(line, b)]
+        #expect(bill.input.hadNone == [mark(line, b)])
+        #expect(BillMath.splitTheRestEvenly(bill.input) == BillMath.splitTheRestEvenly(marked))
+    }
+
+    @Test func marksCountOnlyForPeopleAndLinesOnTheBill() {
+        let (a, b, stranger) = (file.id("a1"), file.id("a2"), file.id("a9"))
+        let (line, gone) = (file.id("c1"), file.id("c9"))
+        let input = BillMath.Input(
+            billID: b1, participants: [a, b],
+            lines: [BillMath.Line(id: line, position: 0, quantity: 1, totalMinor: 1000)],
+            claims: [], hadNone: [mark(line, stranger), mark(gone, a)])
+        #expect(BillMath.countedHadNone(input) == [:])
+        var plain = input
+        plain.hadNone = []
+        #expect(BillMath.splitTheRestEvenly(input) == BillMath.splitTheRestEvenly(plain))
+        #expect(BillMath.countedHadNone(plain) == [:])
+        // A fully claimed (or over-claimed) line gives nothing, marks or not.
+        var full = input
+        full.claims = [claim(line, a, unit)]
+        full.hadNone = [mark(line, b)]
+        #expect(BillMath.splitTheRestEvenly(full) == [])
+        full.claims = [claim(line, a, unit), claim(line, b, 1)]
+        #expect(BillMath.splitTheRestEvenly(full) == [])
+    }
+
+    @Test func sharedVectorsSplitTheRest() throws {
+        #expect(file.splitRest.map(\.name) == ["V16", "V17", "V18", "V19"])
+        for vector in file.splitRest {
+            var input = file.input(bill: vector.bill, participants: vector.participants, lines: vector.lines,
+                                   claims: vector.claims, extras: vector.extras)
+            input.hadNone = Set(vector.hadNone.map { mark(file.id($0.line), file.id($0.participant)) })
+            let changes = BillMath.splitTheRestEvenly(input)
+            #expect(changes == vector.expected.claims.map {
+                claim(file.id($0.line ?? ""), file.id($0.participant), $0.parts)
+            }, "\(vector.name)")
+            let after = input.applying(changes)
+            #expect(BillMath.splitTheRestEvenly(after) == [], "\(vector.name)")
+            #expect(BillMath.problems(after) == [], "\(vector.name)")
+            let result = try #require(BillMath.split(after), "\(vector.name)")
+            #expect(Set(vector.expected.totals.keys) == Set(vector.participants + ["unclaimed"]), "\(vector.name)")
+            for (bucket, total) in vector.expected.totals {
+                let actual = bucket == "unclaimed" ? result.unclaimed.total : result.shares[file.id(bucket)]?.total
+                #expect(actual == total, "\(vector.name) \(bucket)")
+            }
+            #expect(buckets(result, after).reduce(0) { $0 + $1.total } == BillMath.billTotal(after), "\(vector.name)")
+        }
+    }
+
+    @Test func splitTheRestSkipsOnlyCountedMarksOnGeneratedBills() {
+        for trial in trials {
+            var (input, rng) = generatedBill(trial)
+            // About a third of the pairs marked, claimed or not, and one mark by someone who isn't on the bill.
+            var marks: Set<BillMath.LinePerson> = [mark(input.lines[0].id, hexID(0xFFFFFF))]
+            for line in input.lines {
+                for person in input.participants where rng.r(3) == 0 { marks.insert(mark(line.id, person)) }
+            }
+            input.hadNone = marks
+            let counted = BillMath.countedHadNone(input)
+            func isCounted(_ line: UUID, _ person: UUID) -> Bool { counted[line]?.contains(person) ?? false }
+            for marked in marks {
+                let onBill = input.participants.contains(marked.participantID)
+                let unclaimed = BillMath.parts(of: marked.participantID, line: marked.lineID, in: input) == 0
+                #expect(isCounted(marked.lineID, marked.participantID) == (onBill && unclaimed), "trial \(trial)")
+            }
+            #expect(counted.values.reduce(0) { $0 + $1.count } <= marks.count)
+
+            let changes = BillMath.splitTheRestEvenly(input)
+            for change in changes {
+                #expect(!isCounted(change.lineID, change.participantID), "trial \(trial)")
+                #expect(change.parts > BillMath.parts(of: change.participantID, line: change.lineID, in: input), "trial \(trial)")
+            }
+            let after = input.applying(changes)
+            for line in input.lines {
+                let takers = input.participants.filter { !isCounted(line.id, $0) }
+                let held = input.participants.map { BillMath.parts(of: $0, line: line.id, in: after) }
+                if takers.isEmpty {
+                    #expect(held == input.participants.map { BillMath.parts(of: $0, line: line.id, in: input) }, "trial \(trial)")
+                } else {
+                    #expect(held.reduce(0, +) == line.quantity * unit, "trial \(trial)")
+                }
+            }
+            // Running it twice changes nothing, and the result is a valid, exact split.
+            #expect(BillMath.splitTheRestEvenly(after) == [], "trial \(trial)")
+            #expect(after.applying(BillMath.splitTheRestEvenly(after)) == after, "trial \(trial)")
+            #expect(BillMath.problems(after) == [], "trial \(trial)")
+            let result = split(after)
+            #expect(buckets(result, after).reduce(0) { $0 + $1.total } == BillMath.billTotal(after), "trial \(trial)")
+            for lineID in result.unclaimed.lines.keys {
+                #expect(input.participants.allSatisfy { isCounted(lineID, $0) }, "trial \(trial)")
+            }
+            // Marks never move money; with none counted, it's M7's Split the Rest Evenly.
+            var plain = input
+            plain.hadNone = []
+            #expect(split(input) == split(plain), "trial \(trial)")
+            if counted.isEmpty { #expect(changes == BillMath.splitTheRestEvenly(plain), "trial \(trial)") }
+        }
+    }
+
+    // MARK: Grocery splits (M9d §1.5)
+
+    @Test func prefilledClaimsGoLineByLineInRankOrder() {
+        let (a, b, c, stranger) = (file.id("a1"), file.id("a2"), file.id("a3"), file.id("a9"))
+        let (first, second, third, gone) = (file.id("c1"), file.id("c2"), file.id("c3"), file.id("c9"))
+        let input = BillMath.Input(
+            billID: b1, participants: [a, b, c],
+            lines: [BillMath.Line(id: third, position: 2, quantity: 1, totalMinor: 100),
+                    BillMath.Line(id: second, position: 1, quantity: 3, totalMinor: 300),
+                    BillMath.Line(id: first, position: 0, quantity: 2, totalMinor: 250)],
+            claims: [])
+        let claims = BillMath.prefilledClaims(
+            [third: [a, b, c], first: [b], second: [a, c, a, stranger], gone: [a]], in: input)
+        // Lines in step order (c1, c2, c3); each group shares all of its line evenly, in rank order (B, C, A).
+        #expect(claims == [claim(first, b, 2 * unit),
+                           claim(second, c, 3 * unit / 2), claim(second, a, 3 * unit / 2),
+                           claim(third, b, 240_240), claim(third, c, 240_240), claim(third, a, 240_240)])
+        #expect(BillMath.prefilledClaims([:], in: input) == [])
+        #expect(BillMath.prefilledClaims([first: []], in: input) == [])
+        #expect(BillMath.problems(input.applying(claims)) == [])
+    }
+
+    @Test func draftsKeepTheirReceiptAndClaimantsWhenBounded() {
+        let receipt = UUID()
+        var draft = BillDraft(currency: "gbp", source: .scan)
+        #expect(draft.receiptID == nil && BillDraft.Line().claimants.isEmpty)
+        draft.receiptID = receipt
+        draft.lines = [
+            BillDraft.Line(name: " Milk ", totalMinor: 250, claimants: [.member(userID: "u2"), .me]),
+            BillDraft.Line(name: "   ", totalMinor: 99, claimants: [.guest(name: "Tom")]),
+            BillDraft.Line(name: "Bread", totalMinor: 145),
+        ]
+        let bounded = draft.bounded()
+        #expect(bounded.receiptID == receipt)
+        #expect(bounded.currency == "GBP")
+        #expect(bounded.lines.map(\.id) == [draft.lines[0].id, draft.lines[2].id], "A line without a name goes")
+        #expect(bounded.lines.map(\.claimants) == [[.member(userID: "u2"), .me], []])
+        #expect(bounded.bounded() == bounded)
+        // Past 300 lines, the extra lines go with their claimants.
+        draft.lines = (0...ServerBounds.billMaxLines).map {
+            BillDraft.Line(name: "Line \($0)", totalMinor: 1, claimants: [.guest(name: "G\($0)")])
+        }
+        let capped = draft.bounded()
+        #expect(capped.lines.count == ServerBounds.billMaxLines)
+        #expect(capped.lines.last?.claimants == [.guest(name: "G\(ServerBounds.billMaxLines - 1)")])
     }
 
     // MARK: Derived values (§2.4, §2.6)

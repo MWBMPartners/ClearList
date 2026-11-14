@@ -189,6 +189,92 @@
       ]
     }
   ],
+  "splitRest": [
+    {
+      "name": "V16",
+      "about": "Split the Rest Evenly leaves C out of c1, which C had none of; everyone shares c2",
+      "bill": "b1",
+      "participants": ["a1", "a2", "a3"],
+      "lines": [
+        {"id": "c1", "position": 0, "quantity": 1, "total": 900},
+        {"id": "c2", "position": 1, "quantity": 2, "total": 1000}
+      ],
+      "claims": [],
+      "hadNone": [{"line": "c1", "participant": "a3"}],
+      "extras": {},
+      "expected": {
+        "claims": [
+          {"line": "c1", "participant": "a2", "parts": 360360},
+          {"line": "c1", "participant": "a1", "parts": 360360},
+          {"line": "c2", "participant": "a2", "parts": 480480},
+          {"line": "c2", "participant": "a3", "parts": 480480},
+          {"line": "c2", "participant": "a1", "parts": 480480}
+        ],
+        "totals": {"a1": 783, "a2": 784, "a3": 333, "unclaimed": 0}
+      }
+    },
+    {
+      "name": "V17",
+      "about": "a line everyone had none of stays unclaimed; running it again changes nothing",
+      "bill": "b1",
+      "participants": ["a1", "a2"],
+      "lines": [
+        {"id": "c1", "position": 0, "quantity": 1, "total": 600},
+        {"id": "c2", "position": 1, "quantity": 1, "total": 300}
+      ],
+      "claims": [],
+      "hadNone": [{"line": "c1", "participant": "a1"}, {"line": "c1", "participant": "a2"}],
+      "extras": {},
+      "expected": {
+        "claims": [
+          {"line": "c2", "participant": "a2", "parts": 360360},
+          {"line": "c2", "participant": "a1", "parts": 360360}
+        ],
+        "totals": {"a1": 150, "a2": 150, "unclaimed": 600}
+      }
+    },
+    {
+      "name": "V18",
+      "about": "a claim voids a stale mark: A holds a unit of c1 and a mark on it, and still shares the rest",
+      "bill": "b1",
+      "participants": ["a1", "a2", "a3"],
+      "lines": [
+        {"id": "c1", "position": 0, "quantity": 2, "total": 1000}
+      ],
+      "claims": [{"line": "c1", "participant": "a1", "parts": 720720}],
+      "hadNone": [{"line": "c1", "participant": "a1"}],
+      "extras": {},
+      "expected": {
+        "claims": [
+          {"line": "c1", "participant": "a2", "parts": 240240},
+          {"line": "c1", "participant": "a3", "parts": 240240},
+          {"line": "c1", "participant": "a1", "parts": 960960}
+        ],
+        "totals": {"a1": 666, "a2": 167, "a3": 167, "unclaimed": 0}
+      }
+    },
+    {
+      "name": "V19",
+      "about": "D had none of the wine; the service follows what each person had",
+      "bill": "b1",
+      "participants": ["a1", "a2", "a3", "a4"],
+      "lines": [
+        {"id": "c1", "position": 0, "quantity": 1, "total": 3000},
+        {"id": "c2", "position": 1, "quantity": 1, "total": 1200}
+      ],
+      "claims": [{"line": "c2", "participant": "a4", "parts": 720720}],
+      "hadNone": [{"line": "c1", "participant": "a4"}],
+      "extras": {"service": {"amount": 525, "split": "pro_rata"}},
+      "expected": {
+        "claims": [
+          {"line": "c1", "participant": "a2", "parts": 240240},
+          {"line": "c1", "participant": "a3", "parts": 240240},
+          {"line": "c1", "participant": "a1", "parts": 240240}
+        ],
+        "totals": {"a1": 1125, "a2": 1125, "a3": 1125, "a4": 1350, "unclaimed": 0}
+      }
+    }
+  ],
   "vectors": [
     {
       "name": "V1",

@@ -6,8 +6,10 @@
 //  from the lines, the claims on them and the extras. One pure function on
 //  every tier, `BillMath.split`, the same on iOS and Android (`BillMath.kt`),
 //  so a shared bill adds up to the same pennies on every phone. The rules are
-//  docs/plans/designs/M7-bills.md §2; the shared vectors are
-//  ClearlistTests/BillVectors.json.
+//  docs/plans/designs/M7-bills.md §2, with M9's "I didn't have any" marks and
+//  grocery splits' pre-filled claims
+//  (docs/plans/designs/M9d-grocery-splits-optout-price.md §1.5, §2.3); the
+//  shared vectors are ClearlistTests/BillVectors.json.
 //
 //  Only Foundation and CryptoKit: no SwiftUI, no SwiftData, no network.
 //
@@ -83,6 +85,12 @@ nonisolated enum BillMath {
         var parts: Int64
     }
 
+    /// One person's place on one line: the key of a claim, and of an "I didn't have any" mark (M9.10).
+    nonisolated struct LinePerson: Hashable, Sendable {
+        var lineID: UUID
+        var participantID: UUID
+    }
+
     /// Service, tip, tax added on top, or the discount.
     nonisolated struct Extra: Hashable, Sendable {
         var amountMinor: Int64
@@ -104,9 +112,13 @@ nonisolated enum BillMath {
         var discount: Extra = .zero
         /// The total printed on the receipt, for `.totalMismatch` only.
         var receiptTotalMinor: Int64? = nil
+        /// "I didn't have any" marks (M9.10): Split the Rest Evenly leaves each marked person out of
+        /// that line. Only marks without a claim on the pair count (`countedHadNone`); they never move money.
+        var hadNone: Set<LinePerson> = []
 
         /// These claims written over the input's, as absolute parts per (line, participant);
-        /// parts of 0 or less remove the claim. Claim actions return such claims.
+        /// parts of 0 or less remove the claim. Claim actions return such claims. A claim (parts > 0)
+        /// also clears the pair's mark, as the server does; removing a claim leaves a mark alone.
         func applying(_ changes: [Claim]) -> Input {
             var copy = self
             for change in changes {
@@ -118,6 +130,9 @@ nonisolated enum BillMath {
                 case let (index?, false): copy.claims.remove(at: index)
                 case (nil, true): copy.claims.append(change)
                 case (nil, false): break
+                }
+                if change.parts > 0 {
+                    _ = copy.hadNone.remove(LinePerson(lineID: change.lineID, participantID: change.participantID))
                 }
             }
             return copy
@@ -244,6 +259,22 @@ nonisolated enum BillMath {
         where claim.parts > 0 && lineIDs.contains(claim.lineID) && people.contains(claim.participantID) {
             counted[claim.lineID, default: [:]][claim.participantID] =
                 max(counted[claim.lineID]?[claim.participantID] ?? 0, claim.parts)
+        }
+        return counted
+    }
+
+    /// The "I didn't have any" marks that count (M9.10), as line → people: on a known line, by a known
+    /// participant who holds no counted claim on it. A claim always wins, so a stale mark beside one is void.
+    static func countedHadNone(_ input: Input) -> [UUID: Set<UUID>] {
+        guard !input.hadNone.isEmpty else { return [:] }
+        let lineIDs = Set(input.lines.map(\.id))
+        let people = Set(input.participants)
+        let claims = countedClaims(input)
+        var counted: [UUID: Set<UUID>] = [:]
+        for mark in input.hadNone
+        where lineIDs.contains(mark.lineID) && people.contains(mark.participantID)
+            && claims[mark.lineID]?[mark.participantID] == nil {
+            counted[mark.lineID, default: []].insert(mark.participantID)
         }
         return counted
     }
@@ -445,20 +476,26 @@ nonisolated enum BillMath {
         }
     }
 
-    /// Split the Rest Evenly (managers): on every line with parts left, each participant gets
-    /// an even share of them, the leftover parts one each in rank order. Returns the claims
-    /// that change, lines in step order and people in rank order. Running it again changes nothing.
+    /// Split the Rest Evenly (managers): on every line with parts left, each participant who didn't
+    /// say they had none of it (`countedHadNone`) gets an even share of them, the leftover parts one
+    /// each in rank order. A line every participant had none of is skipped: it stays unclaimed.
+    /// Returns the claims that change, lines in step order and people in rank order. Running it
+    /// again changes nothing.
     static func splitTheRestEvenly(_ input: Input) -> [Claim] {
         let people = rankOrder(input.participants, billID: input.billID)
         guard !people.isEmpty else { return [] }
-        let count = Int64(people.count)
         let claims = countedClaims(input)
+        let marks = countedHadNone(input)
         var changes: [Claim] = []
         for line in stepOrder(input.lines) where hasValidQuantity(line) {
             let held = claims[line.id] ?? [:]
             let rest = capacity(of: line) - claimedParts(held)
             guard rest > 0 else { continue }
-            for (index, person) in people.enumerated() {
+            let skipped = marks[line.id] ?? []
+            let takers = people.filter { !skipped.contains($0) }
+            guard !takers.isEmpty else { continue }
+            let count = Int64(takers.count)
+            for (index, person) in takers.enumerated() {
                 let added = rest / count + (Int64(index) < rest % count ? 1 : 0)
                 if added > 0 {
                     changes.append(Claim(lineID: line.id, participantID: person, parts: (held[person] ?? 0) + added))
@@ -466,6 +503,15 @@ nonisolated enum BillMath {
             }
         }
         return changes
+    }
+
+    /// A grocery split's pre-filled claims (M9.9): each line in `groups` is shared evenly by its group,
+    /// as Share Among shares it. Lines in step order, people in rank order; a line or a person that isn't
+    /// on the bill is left out.
+    static func prefilledClaims(_ groups: [UUID: [UUID]], in input: Input) -> [Claim] {
+        stepOrder(input.lines).flatMap { line in
+            groups[line.id].map { shareAmong($0, line: line.id, in: input) } ?? []
+        }
     }
 
     // MARK: Cash at the table (§2.4)
@@ -567,7 +613,8 @@ extension MinorUnits {
 
 /// One bill as both stores and every screen see it (M7 §1.1): a personal bill's SwiftData records
 /// (`Bill.snapshot()`), or a shared bill's server rows (`SharedBills`). Lines are in step order and
-/// participants in position order; only claims with parts > 0 are kept.
+/// participants in position order; only claims with parts > 0 are kept, and a pair with no parts whose
+/// person said they had none is a mark in `hadNone` (M9.10).
 nonisolated struct BillSnapshot: Hashable, Sendable, Identifiable {
     nonisolated struct Line: Hashable, Sendable, Identifiable {
         var id: UUID
@@ -613,6 +660,8 @@ nonisolated struct BillSnapshot: Hashable, Sendable, Identifiable {
     /// The creating member's lowercase user id (shared bills only).
     var createdBy: String?
     var source: BillSource = .manual
+    /// The grocery receipt this bill splits (M9.9; shared bills only): set on insert, never changed.
+    var receiptID: UUID? = nil
     var mode: BillMode = .onePaid
     var payerParticipantID: UUID?
     var currency: String = "GBP"
@@ -636,13 +685,16 @@ nonisolated struct BillSnapshot: Hashable, Sendable, Identifiable {
     var lines: [Line] = []
     var participants: [Participant] = []
     var claims: [BillMath.Claim] = []
+    /// "I didn't have any" marks (M9.10): (line, participant) pairs with no parts.
+    var hadNone: Set<BillMath.LinePerson> = []
 
     var isOpen: Bool { status == .open }
 
     /// The maths' view of the bill.
     var input: BillMath.Input {
         BillMath.Input(billID: id, participants: participants.map(\.id), lines: lines.map(\.mathLine), claims: claims,
-                       service: service, tip: tip, tax: tax, discount: discount, receiptTotalMinor: receiptTotalMinor)
+                       service: service, tip: tip, tax: tax, discount: discount, receiptTotalMinor: receiptTotalMinor,
+                       hadNone: hadNone)
     }
     var problems: [BillMath.Problem] { BillMath.problems(input) }
     /// The split; nil when the bill is too large.
@@ -700,9 +752,13 @@ nonisolated struct BillDraft: Hashable, Sendable {
         var quantity: Int64 = 1
         var unitPriceMinor: Int64? = nil
         var totalMinor: Int64 = 0
+        /// Who it's pre-claimed for (a grocery split, M9.9), shared evenly; empty: unclaimed.
+        var claimants: [BillPerson] = []
     }
 
     var source: BillSource = .manual
+    /// The grocery receipt this draft splits (M9.9): a list has one live bill per receipt.
+    var receiptID: UUID? = nil
     var currency: String
     /// False when the currency is a guess (the device's setting): the editor asks to check it.
     var currencyFromReceipt: Bool = false
@@ -726,7 +782,8 @@ nonisolated struct BillDraft: Hashable, Sendable {
 
     /// Within the server's bounds (M7 §1.7, `ServerBounds`): text trimmed and cut, empty names and
     /// merchants dropped, quantities 1…999, amounts 0…1,000,000,000, at most 300 lines, a valid
-    /// currency (else GBP) and a real date (else none).
+    /// currency (else GBP) and a real date (else none). The receipt and each kept line's claimants stay;
+    /// a dropped line takes its claimants with it.
     func bounded() -> BillDraft {
         var copy = self
         copy.currency = BillDraft.validCurrency(currency) ?? "GBP"
@@ -736,7 +793,7 @@ nonisolated struct BillDraft: Hashable, Sendable {
             guard let name = ServerBounds.billText(line.name, limit: ServerBounds.billLineNameLength) else { return nil }
             return Line(id: line.id, name: name, quantity: ServerBounds.billQuantity(line.quantity),
                         unitPriceMinor: line.unitPriceMinor.map(ServerBounds.billAmount),
-                        totalMinor: ServerBounds.billAmount(line.totalMinor))
+                        totalMinor: ServerBounds.billAmount(line.totalMinor), claimants: line.claimants)
         }
         if copy.lines.count > ServerBounds.billMaxLines { copy.lines = Array(copy.lines.prefix(ServerBounds.billMaxLines)) }
         for path in [\BillDraft.service, \.tip, \.tax, \.discount] {
