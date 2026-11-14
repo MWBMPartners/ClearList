@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -887,7 +888,15 @@ internal fun PlanAddBar(
         ) {
             Box(Modifier.padding(end = 2.dp), contentAlignment = Alignment.Center) { Symbol("plus", 17f, accent) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (text.isEmpty()) BasicText(placeholder, style = appText(16f, colors.textTertiary), maxLines = 1)
+                // The placeholder's paragraph takes its direction from its words, as iOS's does: in a right-to-left layout an
+                // English "Add a plan to 15 Nov…" laid out right to left broke before "Nov…" and lost it to maxLines.
+                if (text.isEmpty()) {
+                    BasicText(
+                        placeholder,
+                        style = appText(16f, colors.textTertiary).copy(textDirection = TextDirection.Content),
+                        maxLines = 1,
+                    )
+                }
                 androidx.compose.foundation.text.BasicTextField(
                     text,
                     onText,
