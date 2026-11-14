@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -240,6 +241,65 @@ class ListDetailScreenTest {
         compose.onNodeWithText("View Details").performClick()
         assertEquals(listOf("Milk", "Milk"), opened)
         assertTrue(calls.isEmpty())
+    }
+
+    /** F1: the long-press menu's Rename, with the pencil, right after View Details (ViewsListDetailView.swift:985). */
+    @Test
+    fun `a long press offers Rename right after View Details, which opens the item for renaming`() {
+        val renamed = mutableListOf<String>()
+        showWith(state, ListDetailActions(onOpenItem = {}, onRenameItem = { renamed += it.name }))
+        row("Milk").performTouchInput { longClick() }
+        val details =
+            compose
+                .onNodeWithText("View Details")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val rename =
+            compose
+                .onNodeWithText("Rename")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val collected =
+            compose
+                .onNodeWithText("Mark Collected")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        assertTrue("Rename follows View Details: $details, $rename", rename > details)
+        assertTrue("and comes before Mark Collected: $rename, $collected", rename < collected)
+        compose.onNodeWithText("Rename").performClick()
+        assertEquals(listOf("Milk"), renamed)
+    }
+
+    @Test
+    fun `a view-only copy's menu has no Rename`() {
+        showWith(
+            Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers),
+            ListDetailActions(onOpenItem = {}, onRenameItem = { calls += "rename" }),
+        )
+        row(Gallery.viewerItems.first().name).performTouchInput { longClick() }
+        compose.onNodeWithText("View Details").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(calls.isEmpty())
+    }
+
+    /** F1: "Named from the link" with Rename in the undo toast's style (ViewsListDetailView.swift:3256-3280). */
+    @Test
+    fun `the link toast says Named from the link and its Rename names the item`() {
+        val renamed = mutableListOf<String>()
+        val milk = Gallery.groceryItems.first()
+        showWith(state.copy(linkToastItem = milk), ListDetailActions(onRenameItem = { renamed += it.name }))
+        compose.onNodeWithTag("link-toast").assertIsDisplayed()
+        compose.onNodeWithText("Named from the link").assertIsDisplayed()
+        compose
+            .onNodeWithTag("link-toast-rename")
+            .assertIsDisplayed()
+            .assert(hasText("Rename"))
+            .performClick()
+        assertEquals(listOf(milk.name), renamed)
+
+        state = state.copy(linkToastItem = null)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("link-toast").fetchSemanticsNodes().isEmpty())
     }
 
     private fun showWith(
