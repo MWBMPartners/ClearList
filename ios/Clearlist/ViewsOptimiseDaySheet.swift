@@ -63,7 +63,7 @@ struct OptimiseDaySheet: View {
             let found = await runner.run(plans: DayOptimiseEdits.plans(of: stop, on: day), zone: zone)
             if !Task.isCancelled { run = found }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .accessibilityIdentifier("optimise-sheet")
         .alert(OptimiseText.changedTitle, isPresented: $showChanged) {
             Button("OK") { dismiss() }.accessibilityIdentifier("optimise-changed")
@@ -82,6 +82,7 @@ struct OptimiseDaySheet: View {
                 Text(OptimiseText.saving(seconds: run.result.saved))
                     .appFont(size: 20, weight: .semibold)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true) // wraps at large text rather than truncating
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
                     .accessibilityAddTraits(.isHeader)
@@ -188,6 +189,7 @@ struct OptimiseDaySheet: View {
             }
         }
         .controlSize(.large)
+        .fixedSize(horizontal: false, vertical: true) // the labels wrap at large text rather than truncating
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
     }
