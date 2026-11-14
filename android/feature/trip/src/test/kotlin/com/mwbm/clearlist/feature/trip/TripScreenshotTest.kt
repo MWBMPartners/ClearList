@@ -1,9 +1,10 @@
 package com.mwbm.clearlist.feature.trip
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -217,7 +218,8 @@ private fun ComposeContentTestRule.capture(
             else -> null
         }
     if (chip != null) {
-        onNodeWithTag(chip).performClick()
+        // The chip's click action, not a touch: a touch leaves a ripple that differs from run to run.
+        onNodeWithTag(chip).performSemanticsAction(SemanticsActions.OnClick)
         mainClock.advanceTimeBy(CAPTURE_MILLIS)
     }
     captureRoot("src/test/screenshots/${shot.screen}$suffix/${style.raw}-${if (dark) "dark" else "light"}.png")
