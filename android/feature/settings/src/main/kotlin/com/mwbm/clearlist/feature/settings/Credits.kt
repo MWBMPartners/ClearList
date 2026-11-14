@@ -185,6 +185,15 @@ internal fun CreditsPage(
                                 ActionRow(position, stringResource(R.string.credits_libraries), onLibraries, chevron = true)
                             },
                     ),
+                    // The Day map's credit (M9a): below the licences, where the page's first screen is unchanged.
+                    FormSection(
+                        null,
+                        listOf { position ->
+                            FormRow(position, Modifier.testTag("credits-map-data")) {
+                                BasicText(stringResource(R.string.credits_map_data), style = formBody(text))
+                            }
+                        },
+                    ),
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

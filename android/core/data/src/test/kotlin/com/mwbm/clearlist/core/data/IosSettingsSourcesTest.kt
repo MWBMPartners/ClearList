@@ -115,6 +115,9 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTripToday" to "iOS UI-test launch flag",
             "clearlist.uiTestLeavePrompt" to "iOS UI-test launch flag",
             "clearlist.uiTestOpenTripDay" to "iOS UI-test launch flag",
+            // ViewsDayMapSheet.swift (M9a T3): swaps MapKit for a plain surface; Android's tests provide RouteSchematic through
+            // LocalDayMapRenderer instead, so no launch flag.
+            "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",

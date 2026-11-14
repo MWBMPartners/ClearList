@@ -306,6 +306,8 @@ internal fun TripFrame(
             LocalStopSheetDetent provides com.mwbm.clearlist.core.designsystem.component.SheetDetent.Large,
             LocalSheetWindow provides inPlaceSheetWindow(62.dp),
             LocalPromptWindow provides InPlacePrompts,
+            // The Day map draws its stand-in, so no test or screenshot loads MapLibre, a style or a tile.
+            LocalDayMapRenderer provides RouteSchematic(),
             androidx.compose.ui.platform.LocalLayoutDirection provides
                 if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {

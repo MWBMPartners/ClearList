@@ -68,6 +68,7 @@ SYMBOLS = {
     "arrow.triangle.2.circlepath": "sync",
     "arrow.triangle.branch": "call_split",
     "arrow.triangle.turn.up.right.diamond": "directions",
+    "arrow.triangle.turn.up.right.diamond.fill": "directions:fill",
     "arrow.right.circle": "arrow_circle_right",
     "arrow.right.to.line": "keyboard_tab",
     "arrow.up": "arrow_upward",

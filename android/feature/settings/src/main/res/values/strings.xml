@@ -318,6 +318,8 @@
     <string name="credits_libraries">Open-Source Libraries</string>
     <!-- Android only: a library's caption, %1$s its version, %2$s its licences. -->
     <string name="credits_library_caption">%1$s · %2$s</string>
+    <!-- Android only: the Day map's credit (M9a §3.1): OpenStreetMap's data, OpenFreeMap's tiles. -->
+    <string name="credits_map_data">Map data © OpenStreetMap contributors (ODbL); map tiles by OpenFreeMap © OpenMapTiles.</string>
 
     <!-- The Currency picker (ViewsCurrencyPickerView.swift:53-120). -->
     <string name="currency_title">Currency</string>

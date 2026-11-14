@@ -27,6 +27,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    // The Day map's tiles and pins (M9a): MapLibre drawing OpenFreeMap's vector tiles. Tests draw RouteSchematic instead.
+    implementation(libs.maplibre.android)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
@@ -56,6 +58,9 @@ tasks.withType<Test>().configureEach {
                     "ViewsSettingsView.swift",
                     // Now and next (M9a): the "Know when to leave" card, the leave reminders' words and the day link's key.
                     "ViewsLeavePromptCard.swift",
+                    // The Day map (M9a): its sheet's words and identifiers, and the pure rules' words.
+                    "ViewsDayMapSheet.swift",
+                    "UtilitiesDayMap.swift",
                     "ServicesNowNext.swift",
                     "UtilitiesNowNext.swift",
                     // The trips' bill rules and the move-out refusal's words (seams review S1, S3).

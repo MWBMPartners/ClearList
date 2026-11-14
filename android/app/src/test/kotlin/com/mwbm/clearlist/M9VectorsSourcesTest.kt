@@ -49,7 +49,7 @@ class M9VectorsSourcesTest(
         private const val INDENT = "        "
 
         /** The vector files, by name: `<Name>Vectors.json` and `<Name>Vectors.kt`. */
-        private val NAMES = listOf("Optimise", "NowNext")
+        private val NAMES = listOf("Optimise", "NowNext", "DayMap")
 
         @JvmStatic
         @Parameterized.Parameters(name = "the {0}Vectors copy is the iOS json, line for line")

@@ -682,15 +682,24 @@ private fun TripDayScreen(
     val accent = ClearlistTheme.tokens.listBaseColor(stop.accentColorHex)
     val title = TripText.dayTitle(TripTime.dayNumber(current, tripDays) ?: 1, current)
     val zone = state.zone(stop)
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        TripTopBar(title, onBack, trailing = {
-            StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
-            StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }
-        })
-        TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f))
-        if (state.access.showsAddBar) {
-            DayQuickAddBar(stop, current, zone, accent) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
+    val startsOpen = LocalDayMapOpen.current
+    var showMap by rememberSaveable { mutableStateOf(startsOpen) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+            TripTopBar(title, onBack, trailing = {
+                // The Day map (M9a; iOS ViewsTripDayView.swift:123-124): only when the day has a placed plan that isn't crossed out.
+                if (showsDayMapButton(state, stop, current)) {
+                    StyleIconButton("map", stringResource(R.string.day_map), { showMap = true }, Modifier.testTag("day-map"))
+                }
+                StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
+                StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }
+            })
+            TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f))
+            if (state.access.showsAddBar) {
+                DayQuickAddBar(stop, current, zone, accent) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
+            }
         }
+        if (showMap) DayMapSheet(stop, state, current) { showMap = false }
     }
 }
 

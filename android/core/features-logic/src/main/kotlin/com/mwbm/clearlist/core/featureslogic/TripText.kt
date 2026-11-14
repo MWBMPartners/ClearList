@@ -443,8 +443,8 @@ public object PlanDrag {
 
 /** Features that exist in the code but aren't switched on yet. */
 public object TripFeatures {
-    /** M9's map button on the Day screen. */
-    public const val DAY_MAP: Boolean = false
+    /** M9's map button on the Day screen (on since M9a, iOS `TripFeatures.dayMap`). */
+    public const val DAY_MAP: Boolean = true
 }
 
 /** Whole-string money parsing for the plan's cost (iOS `MinorUnits.parseExact` / `plain`, ViewsPlanDetailsSection.swift:14-48). */

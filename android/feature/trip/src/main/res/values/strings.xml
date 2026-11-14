@@ -141,4 +141,27 @@
     <string name="leave_prompt_message">Get a reminder 10 minutes before you need to set off for your next plan.</string>
     <string name="leave_prompt_on">Turn On</string>
     <string name="leave_prompt_not_now">Not Now</string>
+
+    <!-- The Day map (holiday plan M9a §3.5): the toolbar's accessibility label (ViewsTripDayView.swift:124), the sheet (ViewsDayMapSheet.swift:83,
+         :195) and its words (UtilitiesDayMap.swift:70-71, :94-101). "Any time" is plan_any_time. -->
+    <string name="day_map">Map</string>
+    <string name="day_map_done">Done</string>
+    <string name="day_map_open">Open in Maps</string>
+    <string name="day_map_next_stop">Next stop</string>
+    <string name="day_map_stop_of" tools:ignore="PluralsCandidate">Stop %1$d of %2$d</string>
+    <string name="day_map_pin_label">Stop %1$d, %2$s</string>
+    <plurals name="day_map_unplaced">
+        <item quantity="one">%1$d plan without a place isn\'t on the map.</item>
+        <item quantity="other">%1$d plans without a place aren\'t on the map.</item>
+    </plurals>
+    <string name="day_map_empty_title">No places on this day</string>
+    <string name="day_map_empty_message">Add a place to a plan to see it on the map.</string>
+
+    <!-- Android only: OpenFreeMap's attribution over the map, the note when the tiles can't load, and the map's description for TalkBack. -->
+    <string name="day_map_attribution">OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
+    <string name="day_map_fallback">The map couldn\'t load. Your stops are listed below.</string>
+    <plurals name="day_map_description">
+        <item quantity="one">Map of %1$d stop</item>
+        <item quantity="other">Map of %1$d stops</item>
+    </plurals>
 </resources>

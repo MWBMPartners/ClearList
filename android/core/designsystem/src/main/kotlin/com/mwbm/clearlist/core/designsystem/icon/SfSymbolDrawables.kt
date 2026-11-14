@@ -18,6 +18,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "arrow.triangle.2.circlepath" to R.drawable.ic_sym_sync,
         "arrow.triangle.branch" to R.drawable.ic_sym_call_split,
         "arrow.triangle.turn.up.right.diamond" to R.drawable.ic_sym_directions,
+        "arrow.triangle.turn.up.right.diamond.fill" to R.drawable.ic_sym_directions_fill,
         "arrow.up" to R.drawable.ic_sym_arrow_upward,
         "arrow.up.arrow.down" to R.drawable.ic_sym_swap_vert,
         "arrow.up.arrow.down.circle" to R.drawable.ic_sym_swap_vertical_circle,

@@ -492,6 +492,11 @@ class StringResourcesTest {
                 // iOS's `"Leave in "` and `"Starts in "` end in a space (UtilitiesAppGroup.swift:195, :197), which a string can't carry.
                 "now_next_leave_in" to "iOS's \"Leave in \" without its trailing space; WidgetSourcesTest pins both words",
                 "now_next_starts_in" to "iOS's \"Starts in \" without its trailing space; WidgetSourcesTest pins both words",
+                // The Day map's MapLibre map (M9a §3.1): OpenFreeMap's terms ask for its attribution, iOS's MapKit carries Apple's.
+                "day_map_attribution" to "OpenFreeMap's requested attribution over the map; iOS's MapKit shows Apple's own",
+                "day_map_fallback" to "The note when MapLibre's tiles can't load and the schematic stands in; MapKit has no such state",
+                "day_map_description" to "TalkBack's description of the map as a count of stops; iOS's pins carry their own labels",
+                "credits_map_data" to "The credit for OpenStreetMap's data and OpenFreeMap's tiles; MapKit's legal link is built in",
                 // iOS's words for iCloud, Siri and Apple Shortcuts, worded for Android (each an owner decision where made).
                 "settings_sign_out_message" to "Android wording: personal data stays on this device (iOS: \"…and iCloud\")",
                 "settings_account_footer" to "Android wording: iOS says \"belong to your device and iCloud\"",

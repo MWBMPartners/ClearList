@@ -26,6 +26,8 @@ licensee {
     // Protocol Buffers in DataStore and in Glance).
     allow("MIT")
     allow("BSD-3-Clause")
+    // MapLibre Native and its gestures library (the Day map, M9a), each with its own notice in :feature:settings' assets/licenses/notices/.
+    allow("BSD-2-Clause")
     allowUrl("https://developer.android.com/studio/terms.html") {
         because("Google Play services and Google ID: the Android Software Development Kit License, linked from Credits")
     }
