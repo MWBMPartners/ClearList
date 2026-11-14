@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripZoneText
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -245,6 +246,33 @@ class TripViewModelRoomTest {
                 assertNull(state.undo)
                 assertEquals(4, plans(london.id).count { it.dayDate != null })
                 assertEquals(london.eventDate, state.list(london.id)!!.eventDate)
+            }
+        }
+
+    /**
+     * The details save that Import Booking's trip dates share (`TripDetails.save`, M9b T11): a new name and a place in another zone
+     * keep the days and every plan's wall-clock time, so a 10:00 plan is 10:00 in Tokyo; nothing moves to Ideas, so no Undo.
+     */
+    @Test
+    fun `a new name and a place in another zone keep the days and the plans' wall-clock times`() =
+        runTest {
+            trip {
+                settle()
+                val days = state.days(state.list(london.id)!!)
+                val timed = plans(london.id).filter { it.startAt != null }
+                assertTrue(timed.isNotEmpty())
+                val clock = timed.associate { it.id to TripTime.minuteOfDay(it.startAt!!, TripGallery.LONDON) }
+                val tokyo = Place("Tokyo", "Japan", 35.6762, 139.6503, null, "Asia/Tokyo")
+                vm.saveStop(london.id, StopForm("Tokyo", tokyo, days.first(), days.last()))
+                settle()
+                val stop = state.list(london.id)!!
+                assertEquals("Tokyo", stop.name)
+                assertEquals("Asia/Tokyo", state.zone(stop).id)
+                assertEquals(days, state.days(stop))
+                for (plan in plans(london.id).filter { it.id in clock }) {
+                    assertEquals(plan.name, clock[plan.id], TripTime.minuteOfDay(plan.startAt!!, ZoneId.of("Asia/Tokyo")))
+                }
+                assertNull(state.undo)
             }
         }
 

@@ -8,11 +8,8 @@ import com.mwbm.clearlist.core.featureslogic.BookingReview
 import com.mwbm.clearlist.core.featureslogic.BookingTarget
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
-import com.mwbm.clearlist.core.featureslogic.TripTime
-import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
-import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import java.time.Instant
 import java.time.ZoneId
@@ -63,7 +60,10 @@ public class BookingWriter(
         // Trip dates.
         val dates = review.tripDates
         if (dates != null && (!existing || review.acceptsTripDates)) {
-            saveDetails(root, dates.place ?: EventPlace.effective(root), dates.firstDay, dates.lastDay, lists)
+            // The Stop Details save itself (the name kept), so the proposal applies exactly what the sheet does.
+            val items = lists.associate { it.id to store.items(it.key) }
+            val place = dates.place ?: EventPlace.effective(root)
+            TripDetails.save(repository, root, null, place, dates.firstDay, dates.lastDay, lists, items, deviceZone())
             lists = trips.tree(root.id)
             root = lists.firstOrNull { it.id == root.id } ?: root
         }
@@ -160,71 +160,6 @@ public class BookingWriter(
             travelModeToNext = draft.travelModeToNext,
             createdAt = clock(),
         )
-    }
-
-    /**
-     * The Stop Details / Trip Details save (iOS `TripPlanEdits.saveDetails`; the same edit as `TripViewModel.saveStop`, so the
-     * trip-dates proposal applies exactly what the sheet does): the name kept, the place pair, the range at local noon in the
-     * node's (new) zone, `rezone` when the zone changed and `shrink` for days the new range lacks.
-     */
-    private suspend fun saveDetails(
-        node: ClearList,
-        place: Place?,
-        firstDay: String?,
-        lastDay: String?,
-        lists: List<ClearList>,
-    ) {
-        val zone = deviceZone()
-        val items = lists.associate { it.id to store.items(it.key) }
-        val oldDays = TripTree.days(node, lists, zone)
-        val oldZone = TripTree.zone(node, lists, zone)
-        val oldStart = node.eventDate
-        val oldEnd = node.eventEndDate
-        val bounded = ServerBounds.place(place)
-        val withPlace = node.copy(eventPlace = bounded?.name, place = bounded)
-        val newZone = TripTree.zone(withPlace, lists.map { if (it.id == node.id) withPlace else it }, zone)
-        val start = if (firstDay != null) TripTime.noon(firstDay, newZone) else null
-        val end = if (firstDay != null && lastDay != null && lastDay > firstDay) TripTime.noon(lastDay, newZone) else null
-        val updated = withPlace.copy(eventDate = start, eventEndDate = end)
-        repository.editList(node) { it.copy(eventPlace = updated.eventPlace, place = updated.place, eventDate = start, eventEndDate = end) }
-        var latest = lists.map { if (it.id == node.id) updated else it }
-        var current = items
-        if (oldZone.id != newZone.id) {
-            val moved = TripPlanEdits.rezone(updated, latest, items, oldZone, newZone)
-            for (list in moved.lists) {
-                repository.editList(list) { it.copy(eventDate = list.eventDate, eventEndDate = list.eventEndDate) }
-            }
-            latest = latest.map { l -> moved.lists.firstOrNull { it.id == l.id } ?: l }
-            for ((listId, rezoned) in moved.items) {
-                val list = latest.firstOrNull { it.id == listId } ?: continue
-                write(list, items[listId].orEmpty(), rezoned)
-            }
-            current = items + moved.items
-        }
-        val newDays = TripTree.days(updated, latest, zone)
-        val shrunk = TripPlanEdits.shrink(updated, current[node.id].orEmpty(), oldDays, newDays, oldStart, oldEnd)
-        if (shrunk != null) write(updated, current[node.id].orEmpty(), shrunk.items)
-    }
-
-    /** Writes what [changed] differs in from the stored plans of [stop]: only those items, as one edit each. */
-    private suspend fun write(
-        stop: ClearList,
-        before: List<ListItem>,
-        changed: List<ListItem>,
-    ) {
-        val old = before.associateBy { it.id }
-        for (item in changed) {
-            if (old[item.id] == item) continue
-            repository.editItem(stop, item.id) {
-                it.copy(
-                    sortOrder = item.sortOrder,
-                    startAt = item.startAt,
-                    endAt = item.endAt,
-                    durationMinutes = item.durationMinutes,
-                    dayDate = item.dayDate,
-                )
-            }
-        }
     }
 
     /** A new trip, as the New List sheet's Trip kind makes it (M5 §6.2; iOS `TripTreeEdits.newTrip`): the itinerary layout. */

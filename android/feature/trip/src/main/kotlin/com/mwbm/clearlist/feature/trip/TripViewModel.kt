@@ -3,7 +3,6 @@ package com.mwbm.clearlist.feature.trip
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.DeviceZone
-import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
@@ -11,6 +10,7 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.EventPlace
@@ -21,7 +21,6 @@ import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
-import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -415,50 +414,13 @@ public class TripViewModel
         ) {
             val current = state.value
             val node = current.list(nodeId) ?: return
-            val lists = current.lists
-            val oldDays = current.days(node)
-            val oldZone = current.zone(node)
-            val oldStart = node.eventDate
-            val oldEnd = node.eventEndDate
-            val bounded = with(ServerBounds) { place(form.place) }
             val name = form.name.trim().takeIf { it.isNotEmpty() && it != node.name } ?: node.name
-            val withPlace = node.copy(name = name, eventPlace = bounded?.name, place = bounded)
-            val newZone = TripTree.zone(withPlace, lists.map { if (it.id == nodeId) withPlace else it }, zone)
-            val first = form.firstDay
-            val start = if (first != null) TripTime.noon(first, newZone) else null
-            val last = form.lastDay
-            val end = if (first != null && last != null && last > first) TripTime.noon(last, newZone) else null
-            val updated = withPlace.copy(eventDate = start, eventEndDate = end)
             viewModelScope.launch {
-                repository.editList(node) {
-                    it.copy(
-                        name = updated.name,
-                        eventPlace = updated.eventPlace,
-                        place = updated.place,
-                        eventDate = start,
-                        eventEndDate = end,
-                    )
-                }
-                var items = current.items
-                var latest = lists.map { if (it.id == nodeId) updated else it }
-                if (oldZone.id != newZone.id) {
-                    val moved = TripPlanEdits.rezone(updated, latest, items, oldZone, newZone)
-                    for (list in moved.lists) {
-                        repository.editList(list) { it.copy(eventDate = list.eventDate, eventEndDate = list.eventEndDate) }
-                    }
-                    latest = latest.map { l -> moved.lists.firstOrNull { it.id == l.id } ?: l }
-                    for ((listId, rezoned) in moved.items) {
-                        val list = latest.firstOrNull { it.id == listId } ?: continue
-                        write(list, items[listId].orEmpty(), rezoned)
-                    }
-                    items = items + moved.items
-                }
-                val newDays = TripTree.days(updated, latest, zone)
-                val shrunk = TripPlanEdits.shrink(updated, items[nodeId].orEmpty(), oldDays, newDays, oldStart, oldEnd)
-                if (shrunk != null) {
-                    write(updated, items[nodeId].orEmpty(), shrunk.items)
-                    show(shrunk.undo)
-                }
+                // One zone for the old and the new range: the state's (a zone change the state hasn't read yet can't rezone a
+                // trip with no place).
+                TripDetails
+                    .save(repository, node, name, form.place, form.firstDay, form.lastDay, current.lists, current.items, current.deviceZone)
+                    ?.let(::show)
             }
         }
 
