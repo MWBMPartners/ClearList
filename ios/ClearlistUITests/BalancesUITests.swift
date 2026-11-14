@@ -186,23 +186,11 @@ final class BalancesUITests: XCTestCase {
         // `isHittable` throws while the popover is still scrolling or a lazy row is mid-layout, so judge by frame
         // instead: the target is reached once it exists, its frame has stopped moving, and it lies inside the window.
         for _ in 0..<24 {
-            if target.waitForExistence(timeout: 1), menuItemIsInView(target, in: app) { break }
+            if target.waitForExistence(timeout: 1), app.isSettledInView(target) { break }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.50))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
             from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
         }
-    }
-
-    /// True when the element's frame is non-empty, unchanged across a short settle, and inside the app window.
-    @MainActor
-    private func menuItemIsInView(_ target: XCUIElement, in app: XCUIApplication) -> Bool {
-        guard target.exists else { return false }
-        let before = target.frame
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        guard target.exists else { return false }
-        let after = target.frame
-        let window = app.windows.firstMatch.frame
-        return !after.isEmpty && after == before && window.contains(after)
     }
 
     @MainActor

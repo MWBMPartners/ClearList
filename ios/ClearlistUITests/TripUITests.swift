@@ -145,7 +145,18 @@ final class TripUITests: XCTestCase {
         app.buttons["trip-details"].tap()
         let toggle = app.switches["stop-dates-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // The sheet slides in (slowly under load): tap the switch's trailing edge only once it has stopped moving.
+        XCTAssertTrue(app.waitUntilSettledInView(toggle), "The dates toggle has settled in the sheet")
+        let tappedAt = toggle.frame
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        if !waitUntil(timeout: 3, { (toggle.value as? String) == "0" }) {
+            // Still on: retry once, but only if the switch had moved since that tap (so the tap landed on the
+            // old position); a switch that stayed put and ignored the tap is a real failure.
+            _ = app.waitUntilSettledInView(toggle)
+            if toggle.frame != tappedAt, (toggle.value as? String) != "0" {
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            }
+        }
         XCTAssertTrue(waitUntil { (toggle.value as? String) == "0" }, "The dates toggle is off")
         capture("Stop details without dates", app: app)
         app.buttons["stop-save"].tap()
