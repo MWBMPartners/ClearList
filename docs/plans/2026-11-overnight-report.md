@@ -284,79 +284,199 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   restored from a cache entry stored while two Gradle builds overlapped. Re-running that transform
   (`--rerun`) fixed it: 116 tests passed, then the whole check.
 
-### After M7: seams, M8 and M9 in progress (13 November)
-- **Trips × bills seams.** A review of where M5 and M7 meet found that bills were unreachable on trips and stops: "Make This a Trip" hid a list's bills from every member.
-  - Fixed on the backend in `5a1c193b`:
+### Trips × bills seams: done, pushed (ec18f8a4)
+- A review of where M5 and M7 meet found that bills were unreachable on trips and stops: "Make This a Trip" hid a
+  list's bills from every member.
+  - Backend `5a1c193b`:
     - a stop that has bills can't change trips (23514, hint `has_bills`);
     - muting a stop mutes the trip;
     - a sub-stop restored under a deleted stop shows no bills.
-  - Fixed on iOS in `1a1752b1`: bills, the pick banner, mute and alerts on every trip screen; a stop's bills name the trip's people; leftover bills are forgotten.
-  - Fixed on Android's sync side in `5fabb176`.
-  - Android's trip screens are done (`283345b3`). An existing iOS bug, where Back from a stop closed the whole trip, is fixed in `ec18f8a4`; Android didn't have it.
-  - **Gate on `ec18f8a4`, pushed:** backend 300/300 and deno OK; Android 6085 tests, 0 failures; iOS 963 unit tests, 40 UI tests, release and Watch builds.
-- **Designs:** M8 (`ae493047`) and all four M9 designs (`f0f73b78`, `2621b3cd`, `cffa0b39`, `17346465`) are committed.
-- **M8 (ClearList-m8, local/m8), status at 23:00 on 13 November:**
-  - Backend: `fx` (`0dab3398`), the migration (`23ea559c`), then two-sided settlements and the review fixes (`c4099a53`).
-  - iOS:
-    - maths: `bb364d63` and `dcb8b23a`;
-    - data and sync: `fffc283e`, 57/57 mutants;
-    - screens: `f8b33d4a`;
-    - review fixes: `35dccef3` and `d2ac8c6b`. The high one: a recurring bill over 62 days old couldn't be edited.
-    - Tests: 1073 unit tests and BalancesUITests 5/5.
-  - Android:
-    - maths: `d813c626`;
-    - data and sync: `1401e588`, Room v7, 76 mutants. Its mutation pass found and fixed a real bug: recurring-bill realtime changes weren't routed.
-    - screens: in progress.
-  - The feature branch was merged in (`9cd1f812`). Two tests that collided on merge were fixed (`d2972637`). Backend 386/386.
-  - Since then:
-    - Android screens: `ffb3dbfb`.
-    - Milestone review fixes: `9d5b5894`, `4d3080a4` and `a0933dc3`. The high one: Android's personal Balances screen didn't update after Settle Up.
-    - Docs: `ac9dc3fc`. The privacy and Data Safety paragraphs are drafts for the owner.
-    - The feature branch (with M9c) was merged in: `f4c412d4`.
-    - The icon sheet was re-recorded once, owner-approved: `1c66bb3b`, 270 symbols, checked old against new.
-    - A gate failure was fixed in `94f20cc0`. At the largest text size on the 6.3-inch iPhone, the More menu is a scrolling popover and Add Expense sits below the fold. The app is right; the UI test now scrolls, with the same assertion.
-  - **Gated and pushed, `94f20cc0`:**
-    - At `1c66bb3b`:
-      - Android `./gradlew check` passed.
-      - `deno check`: OK.
-      - Backend: 404 of 404 passed.
-      - Website: passed.
-    - iOS `check.sh` at `94f20cc0`:
-      - 1113 unit tests and 51 UI tests passed.
-      - The Release and Watch builds built.
-    - The fix commit touched one UI test only, so the other tiers' results stand.
-- **M9:** parts are built ahead of order, in their own worktrees; this is a deviation, listed below.
-  - **Dropped by the owner on 13 November:** the website trip page (M9.7) and the link price check (M9.11). Link previews no longer show a price.
-  - **M9c, votes (local/m9c):**
-    - backend `434d01cb`;
-    - iOS: logic `8e9e645d`, sync `06303d1b`, screens `a7b73c0a`;
-    - Android: logic `5f2f1470` and `d97ab77a`, sync `5db3229d`, screens `567fac41`;
-    - review fixes `08d47e24` and `1bec2b7e`: four untested iOS rules, and a double tap that sent a vote twice on both platforms.
-    - Docs: `fe3dcef3`. The privacy-policy votes paragraph in `Legal.tsx` is a DRAFT for the owner, and Play Data Safety marks votes "Shared: No"; both need the owner's check.
-    - **Merged (`3aea8779`), gated and pushed:**
-      - Android `./gradlew check` passed.
-      - iOS `check.sh`: 999 unit tests and 46 UI tests passed, and the Release and Watch builds built.
-      - `deno check`: OK.
-      - Backend: 313 of 313 passed.
-      - Website: 13 tests passed, and the build succeeded.
-  - **M9b, bookings, calendar export, zones and offline (local/m9b):**
-    - backend `3eb10f35` and `1080062b`;
-    - pure logic: iOS `65482a33` and `fec9970a`, Android `63b13816`;
-    - iOS: booking import `f3ce6279`, share-sheet PDF `1a14857e`, zones and offline `bc4a74dc`, calendar export `e50988b6`;
-    - Android: booking import `0a92a8d1`;
-    - iOS review in progress. The owner approved its first fix: one wrong-typed field in a booking place dropped that endpoint's date and time.
-    - Left: Android zones and calendar export, the Android review, docs and the gate.
-  - **M9a, now and next, day map, optimise (local/m9a):**
-    - optimise maths, both platforms;
-    - iOS: now-next rules, app side `48f3f01f`, Live Activity and widget `489b18fb`;
-    - Android: now-next rules `b62fe7c1`, platform side `77dca483`, widget `c68ad19a`;
-    - iOS day map in progress.
-    - Left: Android day map, optimise on both platforms, docs, reviews and the gate.
-  - **M9d, grocery splits and "I didn't have any":** backend on the branch (`ef3a6613`). The iOS maths are paused, uncommitted, in ClearList-m9d.
-  - At most 3–4 agents run at once (owner's limit). The usage limit paused all agents three times; each was resumed where it stopped.
-- **Screenshots re-recorded this afternoon:** all inspected by the conductor, old against new, before acceptance:
-  - 35 Android Settings captures (`77dca483`): the only change is the new Leave Reminders row and footer sentence.
-  - The Android icon sheet (`567fac41`): the only change is the two thumbs-up icons.
+  - iOS `1a1752b1`: bills, the pick banner, mute and alerts appear on every trip screen.
+  - Android: the sync side in `5fabb176`, the trip screens in `283345b3`.
+  - An iOS bug where Back from a stop closed the whole trip is fixed in `ec18f8a4`; Android didn't have it.
+- **Gate:**
+  - backend 300/300 and deno OK;
+  - Android 6085 tests;
+  - iOS 963 unit and 40 UI tests, with the Release and Watch builds.
+
+### M8. Balances, settle up, expenses, recurring bills: done, pushed (94f20cc0)
+- **Owner's rule (13 November):** a settlement is two-sided.
+  - One side records "I've sent it", the other confirms or declines, and it counts only when both agree.
+  - Guests, former members and accounts being deleted count at once.
+  - A group is answered whole, enforced by a deferred trigger; a group holds at most 20.
+  - One live pending record per identical payment, with a 5-minute backstop.
+- **Backend:** `0dab3398` (`fx`), `23ea559c` (migration), `c4099a53` (two-sided settlements and review fixes),
+  `9d5b5894` (tests).
+- **iOS:**
+
+  | Part | Commits |
+  |---|---|
+  | Maths | `bb364d63`, `dcb8b23a` |
+  | Data and sync | `fffc283e` |
+  | Screens | `f8b33d4a` |
+  | Review | `35dccef3`, `d2ac8c6b` |
+  | Milestone review | `4d3080a4` |
+
+  - The high review finding: a recurring bill whose first date was more than 62 days old couldn't be edited at all.
+- **Android:**
+
+  | Part | Commits |
+  |---|---|
+  | Maths | `d813c626` |
+  | Data and sync (Room v7) | `1401e588` |
+  | Screens | `ffb3dbfb` |
+  | Milestone review | `a0933dc3` |
+
+  - Android's mutation pass found that recurring-bill realtime changes weren't routed.
+  - The milestone review found that a personal Balances screen didn't refresh after Settle Up in the real app.
+- **Docs:** `ac9dc3fc`. The privacy and Data Safety text is a DRAFT for the owner.
+- **Gate:**
+  - At `1c66bb3b`: Android passed, deno OK, backend 404/404, website passed.
+  - At `94f20cc0`: iOS 1113 unit and 51 UI tests, with the Release and Watch builds.
+- The first gate failed one UI test. At the largest text on the 6.3-inch iPhone, the More menu becomes a scrolling
+  popover with Add Expense below the fold. The app was right, so the test now scrolls (`94f20cc0`, then `8f3bbfd8`).
+
+### M9 extras
+**Dropped by the owner on 13 November:** the website trip page (M9.7) and the link price check (M9.11). Link previews no
+longer show a price (`f94a4a4d`, `04f0bf3c`).
+
+#### M9c. Ideas-board votes: done, pushed (3aea8779)
+- **Backend:** `434d01cb`.
+- **iOS:** `8e9e645d` (logic), `06303d1b` (sync), `a7b73c0a` (screens).
+- **Android:** `5f2f1470` and `d97ab77a` (logic), `5db3229d` (sync), `567fac41` (screens).
+- **Review fixes:** `08d47e24` and `1bec2b7e`.
+  - Four iOS rules had no test.
+  - On both platforms, a double tap sent the vote twice.
+- **Gate:**
+  - Android passed.
+  - iOS 999 unit and 46 UI tests.
+  - Backend 313/313.
+  - Website passed.
+
+#### M9b. Booking import, calendar export, time zones and offline: done, pushed (d4f86a7d)
+- **Backend:** `3eb10f35`, plus the security fixes in `1080062b` (links, phones, the scrub cut, PDF cost, hidden
+  characters).
+- **iOS:**
+
+  | Part | Commits |
+  |---|---|
+  | Logic | `65482a33`, `fec9970a` |
+  | Import screens | `f3ce6279` |
+  | Share-sheet PDF | `1a14857e` |
+  | Zones and offline | `bc4a74dc` |
+  | Calendar export | `e50988b6` |
+
+- **iOS review fixes:** `64b1b39c` (owner-approved), `0f7c7991`, `1bb154a9`, `4aa069f5`, `3462c187`, `cf644575`.
+  - High: a shared PDF last saved more than a week earlier was swept at the next launch.
+  - Medium: a race on "Add to" could write one trip's review into another trip.
+- **Android:**
+
+  | Part | Commits |
+  |---|---|
+  | Logic | `63b13816` |
+  | Booking import | `0a92a8d1` |
+  | Calendar, zones and offline | `feff8c5d`, `38bc563b`, `a6d8f87c`, `311352ad` |
+  | `DeviceZone` beyond trips | `3fd2037d` |
+
+  - Trip screens had read the UTC clock's zone instead of the phone's; `DeviceZone` fixes that.
+- **Android review fixes:** `0f2c97a7`, `bafbb46d`, `c0ac153c`, `2304670e`, `fca2e20d`.
+  - Security: a shared PDF could name the app's own provider by putting a user id in the URI.
+  - Licence: the stop agenda now carries Apple Weather attribution.
+  - `:compat:device` on the API 37 emulator: 1807 of 1808 passed. The one failure is an unrelated load timeout, which
+    passed alone.
+- **Docs:** `e03d6b22`.
+- **Screenshots:** 162 Android baselines were re-recorded (`2f00ae83`). Each was checked old against new with a pixel
+  diff:
+  - Day screens changed only in the toolbar band.
+  - Booking rows changed only in the icon column.
+  - The weather row gained one band for the attribution.
+  - The trip menu changed only in the menu area.
+- **Gate:** green except one UI test, the Trip Details dates toggle. It was tapped while the sheet was still sliding.
+  - Settle-before-tap, `21ecaf07`: 42/42 over three runs on the Pro.
+  - The rest of the gate: Android, iOS 1229 unit tests with the Release and Watch builds, backend 441/441, website.
+
+#### M9a. Now and next, day map, optimise my day: done, pushed (e01f8dd7)
+- **Optimise maths:** both platforms.
+- **iOS:**
+
+  | Part | Commits |
+  |---|---|
+  | Now-and-next app side | `48f3f01f` |
+  | Live Activity and widget | `489b18fb` |
+  | Day map | `b761c1ad` |
+  | Optimise | `5597e528` |
+
+- **Android:**
+
+  | Part | Commits |
+  |---|---|
+  | Now-and-next rules | `b62fe7c1` |
+  | Platform side | `77dca483` |
+  | Widget | `c68ad19a` |
+  | Day map (MapLibre with OpenFreeMap) | `5aeb3a26` |
+  | Optimise | `1e742564` |
+
+- **Review fixes:** `116f5ccc`, `5702df55`.
+  - High, both platforms: a refresh cancelled a leave reminder that was about to fire.
+  - Medium:
+    - Android's inexact alarm window;
+    - a Live Activity that the system ends after 8 h was never replaced;
+    - Optimise could exceed its quota while waiting.
+- **Docs:** `9a06cf22`.
+- **Screenshots:** 189 Android baselines were re-recorded after merging with M9b (`a5dd3678`), checked with a pixel diff.
+  - Every Day screen changed only in the toolbar band, where Map, Optimise and Export Day now sit in iOS's order.
+- **Gate fixes:**
+  - At accessibility text sizes the Optimise sheet showed no rows and truncated its labels, a real bug fixed in
+    `015eced6`.
+  - Test-side fixes in `f9cc52cf`, `ac480da3` and `e01f8dd7`.
+- **Gate:**
+  - Android, backend 441 and website passed at `08afa8f4`.
+  - iOS at `ac480da3`: 1400 unit tests and 77/80 UI tests, with the Release and Watch builds.
+  - The three UI failures came in a load spike (load average about 350). Two passed 3/3 alone; the Bills test was
+    hardened and passed 21/21.
+- **Known gap at the push:** an Android source pin (`OptimiseSourcesTest`) reads iOS's sheet and went stale after
+  `015eced6`.
+  - Because some Android modules didn't declare the iOS files they read as test inputs, it wasn't caught before the
+    push.
+  - Fixed on M9d's branch: `623cb44e` ports the full-height rule, and `c51166d0` declares every module's iOS inputs. It
+    ships with M9d.
+
+#### M9d. Grocery splits and "I didn't have any": GATE RUNNING
+- **Backend:** on the branch since `ef3a6613`.
+- **iOS:**
+
+  | Part | Commits |
+  |---|---|
+  | Maths | `b3ba2df6` |
+  | Stores and sync | `b4d4d18f` |
+  | "I didn't have any" | `9bb2a7b4` |
+  | Grocery split | `bcbcab12` |
+
+- **iOS review fixes:** `5dbb500b`, `7a889a6f`, `965c7fb9`, `2005e66a`, `473400aa`.
+  - High: Receipt details froze at 100% CPU.
+  - High: the split UI test leaked receipts.
+  - Medium: the refused-split dialog; Who Had What rows as buttons.
+- **Android:**
+
+  | Part | Commits |
+  |---|---|
+  | Maths | `61bab241` |
+  | Data (Room v8) | `7101f26d` |
+  | "I didn't have any" | `c9f6cfa7` |
+  | Grocery split | `2b0d82a1` |
+
+- **Android review fixes:** `446c69ee`, `3378528f`. `:compat:device` passed 70/70.
+- **Merged with everything pushed:** `0c9921a0`.
+  - `DeviceZone` routing: `75724076`, `e25e16a5`.
+  - Docs: `907c6f4c`.
+  - Icon sheet: 277 symbols (`bdb1ae42`).
+- **Gate:** (filled in at the push)
+
+### Screenshots re-recorded
+Every re-record was checked by the conductor, old against new, before it was accepted.
+- **35 Android Settings captures** (`77dca483`): the new Leave Reminders row.
+- **The icon sheet**, re-recorded per merge (owner-approved): 268 → 270 → 275 → 276 → 277 symbols.
+- **The M9b and M9a Day-screen sets** above.
 
 ### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
@@ -468,8 +588,20 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   else. Everyone else gets Claim all, Claim part (½ ⅓ ¼) and Unclaim.
 - **M7:** "Split a bill" sits on the Receipts screen (Analytics ▸ Receipts). Neither app has a Receipts tab.
 - **M7:** a summary can be shared only for personal bills.
-- **M9 order:** extras 7, 9 and 10 (website, bill extras; the website trip page and extra 11, the link price check, were later dropped) and parts of 1, 3 and 4 were built before M8 finished, to use parallel capacity the owner asked for on 12 November. All are still built and reviewed milestone by milestone before pushing.
-(filled in as they arise)
+- **M9 order:** extras 7, 9 and 10 (the website and the bill extras; the website trip page and extra 11, the link price
+  check, were later dropped) and parts of 1, 3 and 4 were built before M8 finished. This used the parallel capacity the
+  owner asked for on 12 November. Each milestone was still reviewed and gated on its own before it was pushed.
+- **Merge order:** the milestones were pushed in the order M9c, M8, M9b, M9a, M9d. Each was first merged with everything
+  already pushed, in its own worktree, then gated, then fast-forwarded or merged onto the feature branch.
+- **M8:** "Settle up" became two-sided at the owner's request (design §TWO-SIDED), and the duplicate window is 5 minutes,
+  not 10.
+- **M9d task 14** was split in two: "I didn't have any" first, the grocery split second. This let the Android work start
+  before the iOS grocery-split UI landed.
+- **New icons:** the owner approved six new Android icons. Three more turned out to be required by the designs and went
+  into the same single re-record per merge: `calendar.badge.plus`, the directions diamond and `minus.circle`.
+- **UI-test hardening:** several UI tests tapped sheets and menus while they were still animating. Under load they
+  failed. They now wait for the element to settle first (shared helper `UITestSettle.swift`), and no assertion was
+  changed.
 
 ## Infrastructure notes
 - **Shared simulators:** unit tests on a shared simulator kill a UI test's app mid-run. The gates used
@@ -498,7 +630,23 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - iOS builds run in two lanes, each with its own lock and unit-test simulator.
   - A full Gradle check never overlaps iOS UI tests.
   - Agents never run `./gradlew --stop`, which kills every agent's daemon.
-- **Durable notes:** contracts and porting notes are copied to `~/.claude/projects/-Users-xavim-ClearList/run-notes/`, because the /tmp scratchpad is wiped after 3 days.
+- **Durable notes:** contracts and porting notes are copied to `~/.claude/projects/-Users-xavim-ClearList/run-notes/`,
+  because the /tmp scratchpad is wiped after 3 days.
+- **The gate's smaller iPhone mattered:** agents ran UI tests on the 6.9-inch Pro Max, and the gate on the 6.3-inch Pro.
+  The Pro caught three real layout problems the Pro Max hid:
+  - the scrolling More menu;
+  - the Optimise sheet at accessibility sizes;
+  - fewer rows in a half-height sheet.
+
+  UI work now runs on both devices.
+- **Gate simulator state:** from about 12:20 on 14 November, the old Pro simulator (`373DAC04`) showed the sign-in gate
+  on the first launch of each test run, despite `-clearlist.skippedAuth YES`. The final gate used a fresh simulator
+  ("iPhone 17 Pro gate", `B0ADA6AF`). The old one was left as it was.
+- **Android pins read iOS files:** an iOS-only change can turn an Android test red. Two rules follow:
+  - after any iOS change, the Android check runs again;
+  - since `c51166d0`, every module declares the iOS files its tests read as test inputs, so Gradle can't skip them as
+    up to date.
+- **Usage limits:** the 5-hour limit paused every agent three times. Each was resumed where it stopped, with no lost work.
 
 ## Open questions for the owner
 - **M4:**
@@ -574,3 +722,24 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - The M9b booking fix above is approved.
   - Six new Android icons are approved: bus, ferry, filled hotel and ticket, a two-way arrow and repeat. The icon-sheet screenshot is
     re-recorded once on the feature branch after the merges, and inspected old against new.
+- **CloudKit for M9d:** before the iOS build ships, deploy the new optional field `CD_hadNone` on `CD_BillClaim`.
+- **Rollout order for M8 and M9.** `supabase/ROLLOUT.md` lists every step. In short:
+  1. Apply the migrations in timestamp order:
+     - `20261107170000_balances`;
+     - `20261107190000_plan_votes`;
+     - `20261107200000_bill_extras`.
+  2. Deploy the Edge functions:
+     - `fx`;
+     - `parse-receipt`, now with booking mode;
+     - `list-notify`, now with settlement alerts;
+     - `places`, now with the `eta` op for Optimise.
+  3. Ship the app builds. Older builds keep working: every feature is behind its own probe.
+- **More device checks:**
+  - A settlement alert tap opens Balances on the payment.
+  - A large Receipt details screen scrolls smoothly; the freeze fixed in `2005e66a` showed only on device-sized layouts.
+  - The day map draws its tiles on Android. `MapLibreDayMap` is device-only and has no automated test.
+- **Follow-ups noted, not done:**
+  - Android: on an account switch, the opened trip day (`openTripDay`) isn't cleared.
+  - iOS: `forgetList` doesn't forget payment links; Android does.
+  - Android: exporting a trip whose name is about 60 emoji goes over the 255-byte file-name limit.
+  - Both platforms: after the server's PDF-too-long fallback, the booking review never says that only page 1 was read.
