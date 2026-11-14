@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.sync
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import kotlinx.serialization.Serializable
@@ -41,6 +42,16 @@ public data class SyncedItemFields(
      * Journals written before links decode it as null.
      */
     val link: String? = null,
+    /**
+     * The link's starting price (`list_items.link_price_*`, 20261107200100; M9e §3.2): the amount in minor units (a JSON
+     * integer), its code, when it was read (whole seconds, like [checkedAt]) and the link's key. One merge group, all four or
+     * none, within [ServerBounds.linkPrice]; flat fields, like the cost pair, so journals stay plain optionals (P7). Journals
+     * written before decode all four as null (iOS `SyncedItemFields.linkPriceMinor`…`linkPriceKey`).
+     */
+    val linkPriceMinor: Long? = null,
+    val linkPriceCurrency: String? = null,
+    val linkPriceAt: Long? = null,
+    val linkPriceKey: String? = null,
     /**
      * Crossed out (`list_items.crossed_out_at`, 20261107130000): whole seconds, like [checkedAt]. With [crossedOutBy], one
      * merge group, separate from the check group. The raw values travel even while the item is checked (a tick wins on
@@ -131,8 +142,43 @@ public data class SyncedItemFields(
         if (local.costMinor != base.costMinor || local.currency != base.currency) {
             result = result.copy(costMinor = local.costMinor, currency = local.currency)
         }
+        // The link price as a whole when any of it differs: never one member's amount with another's currency or key (M9e §3.1).
+        if (local.hasLinkPriceEdit(base)) {
+            result =
+                result.copy(
+                    linkPriceMinor = local.linkPriceMinor,
+                    linkPriceCurrency = local.linkPriceCurrency,
+                    linkPriceAt = local.linkPriceAt,
+                    linkPriceKey = local.linkPriceKey,
+                )
+        }
         return result
     }
+
+    /** These fields with the link price group flattened from [price] (already bounded): all four, or four nulls. */
+    private fun withLinkPrice(price: LinkPriceBaseline?): SyncedItemFields =
+        copy(
+            linkPriceMinor = price?.amountMinor,
+            linkPriceCurrency = price?.currency,
+            linkPriceAt = price?.at?.let(ServerBounds::epochSeconds),
+            linkPriceKey = price?.key,
+        )
+
+    /** Any of the link price group differs from [base]. */
+    private fun hasLinkPriceEdit(base: SyncedItemFields): Boolean =
+        linkPriceMinor != base.linkPriceMinor ||
+            linkPriceCurrency != base.linkPriceCurrency ||
+            linkPriceAt != base.linkPriceAt ||
+            linkPriceKey != base.linkPriceKey
+
+    /** The four `link_price_*` columns, values or explicit nulls; the amount a JSON integer, the time a whole-second `Z` string. */
+    private fun linkPriceColumns(): Map<String, JsonElement> =
+        mapOf(
+            "link_price_minor" to (linkPriceMinor?.let(::JsonPrimitive) ?: JsonNull),
+            "link_price_currency" to text(linkPriceCurrency),
+            "link_price_at" to stamp(linkPriceAt),
+            "link_price_key" to text(linkPriceKey),
+        )
 
     /** Any of the times group differs from [base] (iOS `hasTimesEdit`, :528-531). */
     private fun hasTimesEdit(base: SyncedItemFields): Boolean =
@@ -166,7 +212,7 @@ public data class SyncedItemFields(
 
     /**
      * Every replicated column with explicit nulls, for full-row upserts. The
-     * assignee columns, `due_at`, `link` and the cross-out pair only once set:
+     * assignee columns, `due_at`, `link`, the link price and the cross-out pair only once set:
      * older servers lack them, and a shared list's full row (an insert, or the
      * fallback when a PATCH matched no live row) can land on a row other members
      * write, where a merge-duplicates upsert with nulls would erase what they set
@@ -194,6 +240,10 @@ public data class SyncedItemFields(
                 }
                 if (dueAt != null) put("due_at", stamp(dueAt))
                 if (link != null) put("link", JsonPrimitive(link))
+                // The link price only once set (M9e §3.1): a shared list's full row can land on a row another member wrote.
+                if (linkPriceMinor != null || linkPriceCurrency != null || linkPriceAt != null || linkPriceKey != null) {
+                    putAll(linkPriceColumns())
+                }
                 if (crossedOutAt != null || crossedOutBy != null) {
                     put("crossed_out_at", stamp(crossedOutAt))
                     put("crossed_out_by", text(crossedOutBy))
@@ -212,7 +262,7 @@ public data class SyncedItemFields(
         return JsonObject(fields + OPTIONAL_COLUMNS.filterNot(fields::containsKey).associateWith { JsonNull })
     }
 
-    /** The PATCH body: only changed columns, the check, assignee and cross-out groups whole, clears as null. */
+    /** The PATCH body: only changed columns, the check, assignee, link price and cross-out groups whole, clears as null. */
     public fun changes(since: SyncedItemFields): JsonObject {
         val base = since
         return JsonObject(
@@ -238,6 +288,8 @@ public data class SyncedItemFields(
                 if (dueAt != base.dueAt) put("due_at", stamp(dueAt))
                 // On its own, an explicit null when cleared (ServicesSharedListItemMerge.swift:264).
                 if (link != base.link) put("link", text(link))
+                // The link price group whole, four explicit nulls to clear; with a link change it goes in the same PATCH (M9e §3.1).
+                if (hasLinkPriceEdit(base)) putAll(linkPriceColumns())
                 // The cross-out pair always travels together; restoring sends both as null (ServicesSharedListItemMerge.swift:296-300).
                 if (crossedOutAt != base.crossedOutAt || crossedOutBy != base.crossedOutBy) {
                     put("crossed_out_at", stamp(crossedOutAt))
@@ -281,6 +333,8 @@ public data class SyncedItemFields(
             assignedTo = assigneeName,
             dueDate = if (item.dueDate?.let(ServerBounds::epochSeconds) == dueAt) item.dueDate else dueAt?.let(ServerBounds::instant),
             link = link,
+            // All four or none; `at` is whole seconds already (M9e §3.2).
+            linkPrice = ServerBounds.linkPrice(linkPriceMinor, linkPriceCurrency, linkPriceAt?.let(ServerBounds::instant), linkPriceKey),
             // Whole seconds, keeping the local sub-second instant, as checkedAt (ServicesSharedListItemMerge.swift:324-329).
             crossedOutAt =
                 if (item.crossedOutAt?.let(ServerBounds::epochSeconds) == crossedOutAt) {
@@ -334,6 +388,11 @@ public data class SyncedItemFields(
                 "cost_minor",
                 "currency",
                 "travel_mode_to_next",
+                // 20261107200100 (link price): ROLLOUT pushes it before either app ships
+                "link_price_minor",
+                "link_price_currency",
+                "link_price_at",
+                "link_price_key",
             )
 
         /** An item's replicated fields, with numbers and names brought within the server's bounds. */
@@ -370,7 +429,7 @@ public data class SyncedItemFields(
                     crossedOutAt = item.crossedOutAt?.let(ServerBounds::epochSeconds),
                     crossedOutBy = item.crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                 )
-            }
+            }.withLinkPrice(item.linkPrice?.let { ServerBounds.linkPrice(it.amountMinor, it.currency, it.at, it.key) })
 
         /**
          * Remote values, keeping the local emoji and category when the server's are
@@ -414,7 +473,15 @@ public data class SyncedItemFields(
                     crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt)?.let(ServerBounds::epochSeconds),
                     crossedOutBy = remote.crossedOutBy,
                 )
-            }
+            }.withLinkPrice(
+                // Re-bounded, so another writer's value can't look like a local edit (M9e §3.1).
+                ServerBounds.linkPrice(
+                    remote.linkPriceMinor,
+                    remote.linkPriceCurrency,
+                    SupabaseTimestamp.parse(remote.linkPriceAt),
+                    remote.linkPriceKey,
+                ),
+            )
 
         /**
          * [fields] with the plan groups through their `ServerBounds` rules, from the model or a remote row alike: a remote

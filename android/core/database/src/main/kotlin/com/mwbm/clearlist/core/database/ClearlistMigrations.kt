@@ -172,6 +172,27 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 9 (holiday plan M9e, the link price check): an item's starting price, four nullable columns on `list_items`
+     * (iOS `ListItem.linkPriceMinor`, `linkPriceCurrency`, `linkPriceAt`, `linkPriceKey`, optionals with nil defaults;
+     * docs/plans/designs/M9e-link-price-check.md §2.3). Each statement is copied from the exported `schemas/.../9.json`'s
+     * table, so the migration and the entity can't disagree. Every existing item keeps its fields and reads as having no
+     * starting price.
+     */
+    public val MIGRATION_8_9: Migration =
+        object : Migration(8, 9) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `list_items` ADD COLUMN `linkPriceMinor` INTEGER",
+                    "ALTER TABLE `list_items` ADD COLUMN `linkPriceCurrency` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `linkPriceAt` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `linkPriceKey` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
     public val all: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 }

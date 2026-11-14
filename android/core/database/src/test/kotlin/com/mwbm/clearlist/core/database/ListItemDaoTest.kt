@@ -16,6 +16,7 @@ import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -69,6 +70,41 @@ class ListItemDaoTest : DatabaseTest() {
             assertEquals(item, items.item(ACCOUNT_A, item.id)?.toDomain())
             save(item.copy(link = null))
             assertNull(items.item(ACCOUNT_A, item.id)?.link)
+        }
+
+    /**
+     * The link's starting price (M9e §2.3): `list_items.linkPrice*`, version 9, the four columns round-trip as one baseline,
+     * whole seconds; a part of one, or a value out of bounds, reads as none, and none is stored as four nulls.
+     */
+    @Test
+    fun `an item's link price round-trips`() =
+        runTest {
+            val link = "https://www.johnlewis.com/le-creuset-casserole/p123"
+            val baseline = LinkPriceBaseline(23_900, "GBP", Instant.parse("2026-10-03T09:41:00Z"), LinkPriceBaseline.key(link))
+            val item = bareItem().copy(link = link, linkPrice = baseline)
+            save(item)
+
+            assertEquals(item, items.item(ACCOUNT_A, item.id)?.toDomain())
+            val stored = items.item(ACCOUNT_A, item.id)!!
+            assertEquals(23_900L, stored.linkPriceMinor)
+            assertEquals("GBP", stored.linkPriceCurrency)
+            assertEquals(baseline.at, stored.linkPriceAt)
+            assertEquals("427696a74965f92b", stored.linkPriceKey)
+            // A part, or a bad value, is none.
+            items.upsert(stored.copy(linkPriceKey = null))
+            assertNull(items.item(ACCOUNT_A, item.id)?.toDomain()?.linkPrice)
+            items.upsert(stored.copy(linkPriceCurrency = "gbp"))
+            assertNull(items.item(ACCOUNT_A, item.id)?.toDomain()?.linkPrice)
+            // Written whole: a sub-second time is cut, and none is four nulls.
+            save(item.copy(linkPrice = baseline.copy(at = baseline.at.plusMillis(400))))
+            assertEquals(baseline, items.item(ACCOUNT_A, item.id)?.toDomain()?.linkPrice)
+            save(item.copy(linkPrice = null))
+            val cleared = items.item(ACCOUNT_A, item.id)!!
+            assertEquals(
+                listOf<Any?>(null, null, null, null),
+                listOf(cleared.linkPriceMinor, cleared.linkPriceCurrency, cleared.linkPriceAt, cleared.linkPriceKey),
+            )
+            assertEquals(link, cleared.link)
         }
 
     @Test

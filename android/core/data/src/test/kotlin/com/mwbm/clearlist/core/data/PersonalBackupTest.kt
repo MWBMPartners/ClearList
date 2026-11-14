@@ -221,7 +221,7 @@ class PersonalBackupTest {
      * The whole fingerprint pipeline on fixed rows: JSON (numbers by `Double.toString`), UTF-8, SHA-256 and Base64.
      * `:compat:device` runs this on ART, whose number printing, digest and encoder must agree with the JDK's. A
      * deliberate change to the rows changes the value (M4: a sole-writer list row gained `event_end_at` and the six `place_*`;
-     * M5: a sole-writer item row gained the fourteen plan columns, as nulls).
+     * M5: a sole-writer item row gained the fourteen plan columns, as nulls; M9e: the four `link_price_*` columns, as nulls).
      */
     @Test
     fun `a fingerprint is the same on every platform`() {
@@ -242,7 +242,7 @@ class PersonalBackupTest {
                 estimatedPrice = 2.675,
                 createdAt = at,
             )
-        assertEquals("aIafJUinvbo/NKTAepivHGBKx7n1hI/EWVg516e0ykQ=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+        assertEquals("wGGIRzssXIkzRgZ4I7zRt83lVRfZanQ5whh2UsrOWYc=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
     }
 
     /**

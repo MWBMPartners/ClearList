@@ -21,6 +21,8 @@ public fun ListItem.fitServerBounds(): ListItem {
         assignedTo = assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
         // Dropped, never cut (ServicesSharedListItemMerge.swift:100-101).
         link = ServerBounds.link(link),
+        // All four or none (M9e §3.1). A link dropped above leaves it stale, so harmless (§2.6).
+        linkPrice = linkPrice?.let { ServerBounds.linkPrice(it.amountMinor, it.currency, it.at, it.key) },
         // A display name, like the assignee's (ServicesSharedListItemMerge.swift:102-103).
         crossedOutBy = crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
         place = ServerBounds.place(place),

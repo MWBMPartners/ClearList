@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
@@ -517,6 +518,69 @@ class ClearlistMigrationsTest {
                         .single { it.lineId == id(12) }
                         .hadNone,
                 )
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * The link price check (M9e, docs/plans/designs/M9e-link-price-check.md §2.3): version 9 adds `list_items.linkPriceMinor`,
+     * `linkPriceCurrency`, `linkPriceAt` and `linkPriceKey`, null for every item that was there, so none has a starting price;
+     * each item keeps its link, plan cost and cross-out, and the new columns then hold a baseline, read back whole.
+     */
+    @Test
+    fun `a version 8 database migrates to version 9 with no link price on any item`() =
+        runTest {
+            val kettle = "https://www.johnlewis.com/le-creuset-casserole/p123"
+            helper.createDatabase(8).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute) VALUES ('${id(1)}', '', 'Wedding gifts', '🎁', 'general', " +
+                        "'#34C759', 0, 0, 0, 0, '2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, link, estimatedPrice) VALUES ('${id(10)}', '', '${id(1)}', 'Casserole', '', 1.0, 'each', " +
+                        "'other', 0, 0, 0, '2026-10-28T09:15:30.000000000Z', '$kettle', 239.0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, costMinor, currency, crossedOutAt, crossedOutBy) VALUES ('${id(11)}', '', '${id(1)}', " +
+                        "'Dinner', '', 1.0, 'each', 'other', 0, 0, 1, '2026-10-28T09:15:30.000000000Z', 4500, 'EUR', " +
+                        "'2026-11-07T09:00:00.000000000Z', 'Sam')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(9, listOf(ClearlistMigrations.MIGRATION_8_9)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val stored = db.listItemDao().items(PERSONAL_SCOPE, id(1)).sortedBy { it.sortOrder }
+                assertEquals(listOf("Casserole", "Dinner"), stored.map { it.name })
+                for (row in stored) {
+                    assertNull(row.linkPriceMinor)
+                    assertNull(row.linkPriceCurrency)
+                    assertNull(row.linkPriceAt)
+                    assertNull(row.linkPriceKey)
+                }
+                val (casserole, dinner) = stored.map { it.toDomain() }
+                assertNull(casserole.linkPrice)
+                assertNull(dinner.linkPrice)
+                assertEquals(kettle, casserole.link)
+                assertEquals(239.0, casserole.estimatedPrice)
+                assertEquals(4500L, dinner.costMinor)
+                assertEquals("EUR", dinner.currency)
+                assertEquals("Sam", dinner.crossedOutBy)
+                // The new columns hold a starting price, all four read back as one baseline.
+                val baseline = LinkPriceBaseline(23_900, "GBP", Instant.parse("2026-10-03T09:41:00Z"), "427696a74965f92b")
+                db.listItemDao().upsert(casserole.copy(linkPrice = baseline).toEntity(id(1), PERSONAL_SCOPE))
+                val priced = db.listItemDao().item(PERSONAL_SCOPE, id(10))!!
+                assertEquals(23_900L, priced.linkPriceMinor)
+                assertEquals("427696a74965f92b", priced.linkPriceKey)
+                assertEquals(baseline, priced.toDomain().linkPrice)
+                assertTrue(priced.toDomain().linkPrice!!.appliesTo(kettle))
             } finally {
                 db.close()
             }
