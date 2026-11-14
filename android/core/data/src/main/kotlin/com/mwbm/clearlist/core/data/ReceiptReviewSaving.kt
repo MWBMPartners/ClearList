@@ -90,6 +90,15 @@ public class ReceiptListCheckOff(
         return Offer(list.name, count).takeIf { count > 0 }
     }
 
+    /**
+     * The list the grocery split would go on (M9.9): the one check-off targets ([targetList]), whatever is on it to tick; null with no
+     * list. The offer then decides whether it's shared and billable.
+     */
+    public suspend fun splitTarget(
+        targetListId: UUID?,
+        scope: String,
+    ): ClearList? = targetList(targetListId, scope)
+
     /** "Check Off N Items": ticks them; how many were ticked. */
     public suspend fun checkOff(
         targetListId: UUID?,

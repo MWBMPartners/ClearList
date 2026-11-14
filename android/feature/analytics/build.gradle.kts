@@ -34,3 +34,19 @@ dependencies {
     // The view models over the real Room stores.
     testImplementation(project(":core:database"))
 }
+
+// ReceiptSplitSourcesTest and BillReceiptsSourcesTest read the Swift views their words come from (this repository's ios/): a change there reruns them.
+val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            fileTree(iosSources) {
+                include(
+                    "ViewsReceiptDetailView.swift",
+                    "ViewsGrocerySplitSheet.swift",
+                    "ViewsReceiptsHistoryView.swift",
+                )
+            },
+        ).withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

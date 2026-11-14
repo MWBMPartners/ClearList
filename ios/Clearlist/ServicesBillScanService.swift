@@ -78,7 +78,7 @@ enum BillScanService {
 
     /// An amount the OCR read as minor units of `code`: rounded half up at the ISO 4217 exponent; nil when
     /// it isn't a finite number.
-    static func ocrMinor(_ value: Double, code: String) -> Int64? {
+    nonisolated static func ocrMinor(_ value: Double, code: String) -> Int64? {
         guard value.isFinite, abs(value) <= Double(ServerBounds.billMaxMinor) else { return nil }
         let exponent = Int16(MinorUnits.exponent(code))
         let rounding = NSDecimalNumberHandler(roundingMode: .plain, scale: exponent, raiseOnExactness: false,

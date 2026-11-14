@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7): the split sheet and the editor's Who Had What. -->
+    <!-- ViewsGrocerySplitSheet.swift:287 -->
+    <string name="bill_split_receipt_title">Split Receipt</string>
+    <!-- ViewsGrocerySplitSheet.swift:284 -->
+    <string name="bill_split_matching">Matching items to people…</string>
+    <!-- ViewsBillEditorView.swift:293 -->
+    <string name="bill_section_who_had_what">Who Had What</string>
+    <!-- ViewsBillEditorView.swift:297: iOS says "lines" for any n; the count is not pluralised -->
+    <string name="bill_split_matched" tools:ignore="PluralsCandidate">%1$d of %2$d lines matched to the list.</string>
+    <!-- ViewsBillEditorView.swift:300 -->
+    <string name="bill_split_footer">Items go to whoever they\'re assigned to, or whoever added them. The rest stay unclaimed for people to pick.</string>
+    <!-- ViewsBillEditorView.swift:302 -->
+    <string name="bill_split_offline">You\'re offline, so items are matched to who added them by name.</string>
+    <!-- ViewsBillEditorView.swift:326 -->
+    <string name="bill_assign_everyone">Everyone</string>
+    <!-- UtilitiesBillEditorForm.swift:316 -->
+    <string name="bill_assign_two">%1$s &amp; %2$s</string>
+    <!-- UtilitiesBillEditorForm.swift:317: iOS says "Shared by n" for any n of three or more -->
+    <string name="bill_assign_shared" tools:ignore="PluralsCandidate">Shared by %1$d</string>
+    <!-- ViewsBillEditorView.swift:345: TalkBack's "Double-tap to" starts the hint -->
+    <string name="bill_assign_hint">choose who had it</string>
+    <!-- ViewsGrocerySplitSheet.swift:276 -->
+    <string name="bill_split_open">Open Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:275 -->
+    <string name="bill_split_already">This receipt is already split.</string>
+    <!-- ViewsGrocerySplitSheet.swift:278 -->
+    <string name="bill_split_already_ok">OK</string>
+</resources>

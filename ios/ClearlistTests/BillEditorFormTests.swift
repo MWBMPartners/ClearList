@@ -58,6 +58,11 @@ final class FlakyBillStore: BillStore {
     func restore(settlements: [BillSettlementSnapshot]) throws { try inner.restore(settlements: settlements) }
     func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot { try inner.createExpense(expense, listID: listID) }
     func updateExpense(_ expense: QuickExpense, bill: UUID) throws { try inner.updateExpense(expense, bill: bill) }
+    // M9d's ("I didn't have any"), forwarded.
+    func canMarkHadNone(for participant: UUID, in bill: BillSnapshot) -> Bool { inner.canMarkHadNone(for: participant, in: bill) }
+    func setHadNone(_ hadNone: Bool, line: UUID, participant: UUID, bill: UUID) throws {
+        try inner.setHadNone(hadNone, line: line, participant: participant, bill: bill)
+    }
 }
 
 @MainActor
@@ -547,5 +552,111 @@ final class FlakyBillStore: BillStore {
         }
         print("M7 rows at the caps (300 lines x 50 people, 15,000 claims): \(elapsed) (\(sink))")
         #expect(elapsed < .milliseconds(500), "took \(elapsed)")
+    }
+}
+
+// MARK: - Who Had What (grocery splits, M9.9)
+
+/// The grocery split's editor: each line starts with the people the matching gave it to, and what's shown and
+/// saved follows who is on the bill. Android's `BillEditorViewModelTest` ports these names.
+@MainActor
+@Suite struct GroceryAssignmentFormTests {
+    private let gb = Locale(identifier: "en_GB")
+    private let sam = "00000000-0000-4000-8000-00000000005a"
+    private let jo = "00000000-0000-4000-8000-00000000005b"
+
+    /// Milk (Sam's), Bread (shared by You and Jo), Eggs (Pat's, a guest), Rice (nobody's); You, Sam, Jo and Pat on the bill.
+    private func form() -> (BillEditorForm, [BillDraft.Line]) {
+        var draft = BillDraft(currency: "GBP", source: .scan)
+        draft.receiptID = UUID()
+        draft.lines = [
+            BillDraft.Line(name: "Milk", quantity: 1, totalMinor: 175, claimants: [.member(userID: sam)]),
+            BillDraft.Line(name: "Bread", quantity: 2, unitPriceMinor: 140, totalMinor: 280, claimants: [.me, .member(userID: jo)]),
+            BillDraft.Line(name: "Eggs", quantity: 1, totalMinor: 325, claimants: [.guest(name: "Pat")]),
+            BillDraft.Line(name: "Rice", quantity: 1, totalMinor: 99),
+        ]
+        let people: [BillEditorForm.Person] = [
+            .init(key: .me, name: "You"), .init(key: .member(sam), name: "Sam"), .init(key: .member(jo), name: "Jo"),
+            .init(key: .guest("Pat"), name: "Pat"),
+        ]
+        return (BillEditorForm(draft: draft, people: people, grocery: .init(matchedLines: 3, totalLines: 4, offline: false), locale: gb), draft.lines)
+    }
+
+    @Test func groceryAssignmentsFollowWhoIsThere() {
+        var (form, lines) = form()
+        #expect(form.isGrocerySplit)
+        #expect(form.lines.map { form.assignees(of: $0).map(\.name) } == [["Sam"], ["You", "Jo"], ["Pat"], []])
+        // The draft carries them, and the receipt.
+        let draft = form.draft(locale: gb)
+        #expect(draft.receiptID != nil)
+        #expect(draft.lines.map(\.claimants) == [[.member(userID: sam)], [.me, .member(userID: jo)], [.guest(name: "Pat")], []])
+
+        // Sam taken off the bill: his line is unclaimed and goes out so; Bread keeps You and Jo.
+        form.people[1].included = false
+        #expect(form.assignees(of: form.lines[0]).isEmpty)
+        #expect(form.draft(locale: gb).lines.map(\.claimants)[0].isEmpty)
+        #expect(form.assignmentText(for: form.lines[0]) == "Unclaimed")
+        // Put back, he has it again: the choice was kept.
+        form.people[1].included = true
+        #expect(form.assignees(of: form.lines[0]).map(\.name) == ["Sam"])
+
+        // A guest removed from the bill takes her line with her; nobody else's changes.
+        form.people.removeAll { $0.key == .guest("Pat") }
+        #expect(form.draft(locale: gb).lines.map(\.claimants) == [[.member(userID: sam)], [.me, .member(userID: jo)], [], []])
+
+        // Choosing: one person, Everyone (all on the bill), Unclaimed; someone off the bill can't be chosen.
+        let rice = form.lines[3].id
+        form.assign(rice, to: [.member(sam)])
+        #expect(form.assignees(of: form.lines[3]).map(\.name) == ["Sam"] && form.isOnlyAssignee(form.people[1], of: form.lines[3]))
+        form.assignEveryone(rice)
+        #expect(form.assignees(of: form.lines[3]).map(\.name) == ["You", "Sam", "Jo"] && form.isEveryoneAssigned(form.lines[3]))
+        form.assign(rice, to: [.guest("Pat"), .me])
+        #expect(form.assignees(of: form.lines[3]).map(\.name) == ["You"], "Pat isn't on the bill any more")
+        #expect(form.lines[3].assigned == [.me], "a person who isn't on the bill isn't given the line, even for later")
+        // Everyone is everyone on the bill: Jo off it isn't given the line, and isn't when she's back.
+        form.people[2].included = false
+        form.assignEveryone(rice)
+        #expect(form.lines[3].assigned == [.me, .member(sam)])
+        form.people[2].included = true
+        #expect(form.assignees(of: form.lines[3]).map(\.name) == ["You", "Sam"])
+        form.assign(rice, to: [])
+        #expect(form.assignees(of: form.lines[3]).isEmpty && !form.isEveryoneAssigned(form.lines[3]))
+        _ = lines
+        // A bill that isn't a grocery split has no receipt and no assignments.
+        var plain = BillDraft(currency: "GBP")
+        plain.lines = [BillDraft.Line(name: "Milk", quantity: 1, totalMinor: 175, claimants: [.me])]
+        let manual = BillEditorForm(draft: plain, people: [.init(key: .me, name: "You")], grocery: .init(matchedLines: 1, totalLines: 1, offline: false), locale: gb)
+        #expect(!manual.isGrocerySplit && manual.grocery == nil)
+    }
+
+    @Test func assignmentLabelsReadOneTwoOrShared() {
+        var (form, _) = form()
+        func text(_ index: Int) -> String { form.assignmentText(for: form.lines[index]) }
+        #expect(text(3) == "Unclaimed")
+        #expect(text(0) == "Sam")
+        #expect(text(1) == "You & Jo")
+        let rice = form.lines[3].id
+        form.assign(rice, to: [.me, .member(sam), .member(jo)])
+        #expect(text(3) == "Shared by 3")
+        form.assign(rice, to: [.me, .member(sam), .member(jo), .guest("Pat")])
+        #expect(text(3) == "Shared by 4")
+        // Two names are listed in the people's order, whatever order they were chosen in.
+        form.assign(rice, to: [.member(jo), .me])
+        #expect(text(3) == "You & Jo")
+    }
+
+    @Test func editingAQuantityKeepsTheAssignment() {
+        var (form, _) = form()
+        form.lines[1].quantity = 3
+        form.lines[1].totalText = "4.20"
+        form.lines[0].name = "Whole milk"
+        let draft = form.draft(locale: gb)
+        #expect(draft.lines[1].quantity == 3 && draft.lines[1].totalMinor == 420 && draft.lines[1].unitPriceMinor == 140)
+        #expect(draft.lines[1].claimants == [.me, .member(userID: jo)])
+        #expect(draft.lines[0].name == "Whole milk" && draft.lines[0].claimants == [.member(userID: sam)])
+        // A line cleared of its name is left out, with its people.
+        form.lines[2].name = ""
+        #expect(form.draft(locale: gb).lines.map(\.name) == ["Whole milk", "Bread", "Rice"])
+        #expect(form.draft(locale: gb).lines.flatMap(\.claimants) == [.member(userID: sam), .me, .member(userID: jo)])
     }
 }

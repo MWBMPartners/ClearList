@@ -421,6 +421,11 @@ final class SharedListSyncEngine: ObservableObject {
     /// A list's members: a stop's are its trip's (a stop's bill names and picks its trip's people).
     func members(of listID: UUID) -> [ListShareMember] { membersByList[memberListID(of: listID)] ?? [] }
 
+    #if DEBUG
+    /// UI tests only (`-ClearlistGallery receiptsplit`): `members` stand in for `listID`'s members, with no server.
+    func seedMembersForUITests(_ members: [ListShareMember], of listID: UUID) { membersByList[listID] = members }
+    #endif
+
     // MARK: - Alerts (mute)
 
     /// Whether this member muted the alerts of `listID`'s unit: a trip's are read on its root (seams review S2).

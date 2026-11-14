@@ -143,6 +143,52 @@ public class BillRowContext(
 
     public val people: List<Person> = names.ordered(bill).map { Person(it.id, names.name(it), names.isMe(it)) }
 
+    /** The "I didn't have any" marks that count (M9.10), line -> people (iOS `marks`, UtilitiesBillText.swift:323). */
+    public val marks: Map<UUID, Set<UUID>> = BillMath.countedHadNone(bill.input)
+
+    public fun isMarked(
+        participant: UUID,
+        line: UUID,
+    ): Boolean = marks[line]?.contains(participant) ?: false
+
+    /** Who said they had none of the line (counted marks), in [names]' order, "You" for the device's user (iOS :349-353). */
+    public fun hadNoneNames(line: UUID): List<String> {
+        val marked = marks[line] ?: return emptyList()
+        return people.filter { it.id in marked }.map { it.name }
+    }
+
+    /** Every participant said they had none of the line (iOS `allHadNone`, :355-358). */
+    public fun allHadNone(line: UUID): Boolean = people.isNotEmpty() && people.all { isMarked(it.id, line) }
+
+    /**
+     * What the row's caption says under the claimers (iOS `hadNoneCaption`, :360-366): the people who had none, or the warning
+     * "Nobody had this" when everyone did and parts are left; null when nobody said so.
+     */
+    public fun hadNoneCaption(line: UUID): HadNoneCaption? {
+        val who = hadNoneNames(line)
+        if (who.isEmpty()) return null
+        if (allHadNone(line) && index.unclaimedParts(line) > 0) return HadNoneCaption(who, nobodyHadThis = true)
+        return HadNoneCaption(who, nobodyHadThis = false)
+    }
+
+    /**
+     * What a line's None control and menu entry do for [participant] (null: the device's user, not on the bill yet), or null
+     * when they are not offered: the bill is open, [canMark] (the store's rule and the extras gate) and the person holds none of
+     * the line. The capsule also needs parts left, or a mark to undo (iOS `noneState`, :376-384).
+     */
+    public fun noneState(
+        line: BillSnapshot.Line,
+        participant: UUID?,
+        canMark: Boolean,
+    ): NoneState? {
+        if (!canMark || !bill.isOpen) return null
+        val held = participant?.let { index.parts(it, line.id) } ?: 0L
+        if (held != 0L) return null
+        val isOn = participant?.let { isMarked(it, line.id) } ?: false
+        val person = people.firstOrNull { it.id == participant }
+        return NoneState(isOn, showsCapsule = isOn || index.unclaimedParts(line.id) > 0, name = person?.takeIf { !it.isMe }?.name)
+    }
+
     public fun parts(
         participant: UUID,
         line: UUID,
@@ -158,6 +204,23 @@ public class BillRowContext(
                 if (held > 0) "${person.name} ${BillText.units(held, locale)}" else null
             }.joinToString(" · ")
 }
+
+/** The row's caption: "Didn't have any: Jo, You" ([names]) or, with [nobodyHadThis], the warning "Nobody had this". */
+public data class HadNoneCaption(
+    val names: List<String>,
+    val nobodyHadThis: Boolean,
+)
+
+/**
+ * The None control for one person on one line (iOS `NoneState`, UtilitiesBillText.swift:368-374). [name] is the person's name
+ * when the device's user marks someone else's place (a manager marking a guest), null for their own; the label is
+ * `BillSentences.noneLabel`.
+ */
+public data class NoneState(
+    val isOn: Boolean,
+    val showsCapsule: Boolean,
+    val name: String?,
+)
 
 /** A bill's day is a calendar date with no zone, "yyyy-MM-dd" (iOS `BillDates`, UtilitiesBillText.swift:200-230). */
 public object BillDates {
@@ -199,7 +262,10 @@ public object BillDates {
         }
 }
 
-/** The newest open bill the device's user is on and has claimed nothing of, unless dismissed (iOS `BillText.billToPick`, :188-199). */
+/**
+ * The newest open bill the device's user is on and has claimed nothing of and said "I didn't have any" to nothing of, unless
+ * dismissed (iOS `BillText.billToPick`, :251-265; saying so counts as having looked, M9.10).
+ */
 public fun BillText.billToPick(
     bills: List<BillSnapshot>,
     myUserId: String?,
@@ -217,7 +283,38 @@ public fun BillText.billToPick(
                 return@filter false
             }
             val mine = bill.myParticipant(me) ?: return@filter false
-            bill.lines.isNotEmpty() && bill.claims.none { it.participantId == mine.id && it.parts > 0 }
+            val marked = BillMath.countedHadNone(bill.input).values.any { mine.id in it }
+            bill.lines.isNotEmpty() && !marked && bill.claims.none { it.participantId == mine.id && it.parts > 0 }
         }
     return wanted.maxWithOrNull(compareBy { it.createdAt ?: java.time.Instant.MIN })
+}
+
+/** Split the Rest Evenly is offered to managers of an open bill when it would change something (iOS `offersSplitTheRest`, :416-418). */
+public fun BillText.offersSplitTheRest(
+    bill: BillSnapshot,
+    manages: Boolean,
+): Boolean = manages && bill.isOpen && BillMath.splitTheRestEvenly(bill.input).isNotEmpty()
+
+/**
+ * What Split the Rest's alert says (iOS `splitRestMessage`, :421-439): how much is shared, whether people who had none are left out
+ * ([leavesOut]: a counted mark sits on a line with parts left, which the action touches or skips) and what stays unclaimed.
+ */
+public data class SplitRestFacts(
+    val shared: Long,
+    val leavesOut: Boolean,
+    val stillUnclaimed: Long,
+)
+
+public fun BillText.splitRestFacts(
+    bill: BillSnapshot,
+    result: BillMath.Result?,
+): SplitRestFacts {
+    val input = bill.input
+    val before = result ?: BillMath.split(input)
+    val after = BillMath.split(input.applying(BillMath.splitTheRestEvenly(input)))
+    val shared = (before?.unclaimed?.total ?: 0L) - (after?.unclaimed?.total ?: 0L)
+    val marks = BillMath.countedHadNone(input)
+    val index = BillClaimIndex(bill)
+    val leavesOut = bill.lines.any { !marks[it.id].isNullOrEmpty() && index.unclaimedParts(it.id) > 0 }
+    return SplitRestFacts(shared, leavesOut, after?.unclaimed?.total ?: 0L)
 }

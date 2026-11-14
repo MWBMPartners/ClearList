@@ -142,6 +142,11 @@ internal class FakeBillEnvironment(
         if (refused.value == shown) refused.value = null
     }
 
+    /** The server's "I didn't have any" probe answer (null: not asked yet). */
+    val extras = MutableStateFlow<Boolean?>(null)
+
+    override val extrasAvailable: StateFlow<Boolean?> get() = extras
+
     override fun open(listId: UUID) {
         opened += listId
     }

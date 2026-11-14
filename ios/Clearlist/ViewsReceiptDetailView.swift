@@ -22,6 +22,15 @@ struct ReceiptDetailView: View {
     @State private var showDeleteAlert = false
     @State private var showBuyAgain = false
     @State private var receiptNutritionData: [ReceiptItemNutrition] = []
+    // Grocery split (M9.9): Split This Receipt, then `Split With` when several lists could take it.
+    @State private var showSplitWith = false
+    @State private var splitWithPick: ClearList?
+    @State private var splitStage: GrocerySplitStage?
+    @State private var splitRequest: GrocerySplitRequest?
+    @State private var existingSplit: (bill: BillSnapshot, list: ClearList)?
+    /// The shared lists this receipt can be split on, worked out when the screen appears and when the server's extras
+    /// answer changes, never while drawing (see `updateSplitLists`).
+    @State private var splitLists: [ClearList] = []
 
     @Query private var loyaltyCards: [LoyaltyCard]
     @Query private var householdMembers: [HouseholdMember]
@@ -125,7 +134,60 @@ struct ReceiptDetailView: View {
                 NoBuyAgainListView()
             }
         }
-        .task { loadNutritionData() }
+        .sheet(isPresented: $showSplitWith, onDismiss: {
+            if let list = splitWithPick { splitWithPick = nil; Task { await routeSplit(on: list) } }
+        }) {
+            GrocerySplitWithSheet(lists: splitLists) { splitWithPick = $0 }
+        }
+        .grocerySplitPresentation(
+            stage: $splitStage, request: $splitRequest,
+            split: {}, openSplit: { openExistingSplit() }, declined: {}, sheetClosed: {})
+        .task {
+            loadNutritionData()
+            updateSplitLists()
+        }
+        .onChange(of: SharedBills.shared.extrasAvailable) { updateSplitLists() }
+    }
+
+    // MARK: Grocery split (M9.9)
+
+    private var splitReceipt: GrocerySplit.Receipt { GrocerySplitFlow.snapshot(of: receipt) }
+
+    /// The shared lists this receipt can be split on (newest first). Kept in state rather than worked out while drawing:
+    /// reading every list and the receipt's lines in `body` made the screen redraw with any change to them, and on the
+    /// Pro Max the lazy stack then kept re-laying out the bottom of the receipt (a hang at 100% CPU, M9d review).
+    private func updateSplitLists() {
+        splitLists = GrocerySplitFlow.eligibleLists(storedLists, receipt: splitReceipt, bills: .shared)
+    }
+
+    private func startSplit() {
+        updateSplitLists()
+        let lists = splitLists
+        if lists.count == 1 {
+            Task { await routeSplit(on: lists[0]) }
+        } else if lists.count > 1 {
+            showSplitWith = true
+        }
+    }
+
+    /// Pulls the list's bills, then opens the split already there for this receipt, or the split sheet.
+    private func routeSplit(on list: ClearList) async {
+        await SharedBills.shared.refresh(listIDs: [list.id])
+        let snapshot = splitReceipt
+        switch GrocerySplitFlow.offer(receipt: snapshot, target: list, bills: .shared) {
+        case .none:
+            break
+        case .offer:
+            splitRequest = GrocerySplitRequest(target: list, kind: .split(snapshot))
+        case .alreadySplit(let bill):
+            existingSplit = (bill, list)
+            splitStage = .alreadySplit
+        }
+    }
+
+    private func openExistingSplit() {
+        guard let (bill, list) = existingSplit else { return }
+        splitRequest = GrocerySplitRequest(target: list, kind: .open(GrocerySplitFlow.ref(of: bill, in: list)))
     }
 
     // MARK: Header Card
@@ -560,6 +622,19 @@ struct ReceiptDetailView: View {
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.tactile)
+
+            if !splitLists.isEmpty {
+                Button(action: startSplit) {
+                    Label("Split This Receipt", systemImage: "person.2")
+                        .font(.app(size: 15, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Theme.current.field,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.tactile)
+                .accessibilityIdentifier("receipt-detail-split")
+            }
 
             Button(role: .destructive) {
                 showDeleteAlert = true

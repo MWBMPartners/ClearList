@@ -66,8 +66,8 @@ class ClearlistIconsTest {
         assertTrue(ClearlistIcons.notDrawn.getValue("apple.logo").contains("Sign in with Apple"))
         // 266 with M7's, 270 with M8's two (arrow.left.arrow.right, repeat) and M9c's two (hand.thumbsup, hand.thumbsup.fill),
         // 275 with M9b's five (bus.fill, ferry.fill, bed.double.fill, ticket.fill, calendar.badge.plus), 276 with M9a's one
-        // (arrow.triangle.turn.up.right.diamond.fill).
-        assertEquals(276, ClearlistIcons.symbols.size)
+        // (arrow.triangle.turn.up.right.diamond.fill), 277 with M9.10's None capsule and menu entry (minus.circle).
+        assertEquals(277, ClearlistIcons.symbols.size)
     }
 
     @Test

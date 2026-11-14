@@ -51,6 +51,15 @@ class BillRowsTest {
             ),
             BillRows.encode(insert.copy(merchant = "Dishoom", billDate = "2026-11-07", receiptTotalMinor = 11070)),
         )
+        // A grocery split's receipt (M9d) goes out only when set.
+        assertEquals(
+            json(
+                """{"id":"$bill","list_id":"$list","source":"scan","mode":"one_paid","currency":"GBP","service_minor":1230,
+                "service_split":"pro_rata","tip_minor":0,"tip_split":"pro_rata","tax_minor":0,"tax_split":"equal",
+                "discount_minor":0,"discount_split":"pro_rata","status":"open","receipt_id":"0e8d2c4a-0000-4000-8000-0000000000f1"}""",
+            ),
+            BillRows.encode(insert.copy(receiptId = "0e8d2c4a-0000-4000-8000-0000000000f1")),
+        )
 
         // A member names no one (the server stamps the profile's name); a guest has no account.
         val place = "0e8d2c4a-0000-4000-8000-0000000000c1"

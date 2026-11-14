@@ -7,6 +7,10 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.GrocerySplit
+import com.mwbm.clearlist.core.data.GrocerySplitFlow
+import com.mwbm.clearlist.core.data.GrocerySplitRequest
+import com.mwbm.clearlist.core.data.GrocerySplitting
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
@@ -17,6 +21,7 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.featureslogic.ReceiptReviewEditing
 import com.mwbm.clearlist.core.featureslogic.ReceiptReviewForm
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LoyaltyCard
 import com.mwbm.clearlist.core.network.AuthClient
@@ -45,6 +50,17 @@ public data class CheckOffPrompt(
     val listName: String,
 )
 
+/** What the grocery split offer is asking (iOS `GrocerySplitStage`). */
+public sealed interface SplitStage {
+    /** "Split this shop?": Split Receipt or Not Now. */
+    public data object Offer : SplitStage
+
+    /** "This receipt is already split.": Open Split (the bill there) or OK. */
+    public data class AlreadySplit(
+        val billId: UUID,
+    ) : SplitStage
+}
+
 /** What the review screen shows. */
 @Immutable
 public data class ReceiptReviewState(
@@ -61,7 +77,11 @@ public data class ReceiptReviewState(
     /** Save Receipt was tapped: it can't be again, nor the review cancelled (iOS `isSaving`). */
     val isSaving: Boolean = false,
     val checkOff: CheckOffPrompt? = null,
-    /** Saved, and the check-off answered: the scanner closes. */
+    /** The grocery split offer, once the receipt is saved and the check-off answered (M9.9). */
+    val split: SplitStage? = null,
+    /** The split sheet to show over the review; the review closes when it does (iOS `splitRequest`). */
+    val splitRequest: GrocerySplitRequest? = null,
+    /** Saved, and the check-off and the split offer answered: the scanner closes. */
     val isFinished: Boolean = false,
 )
 
@@ -71,6 +91,8 @@ private data class Review(
     val priceDeltas: Map<UUID, Double> = emptyMap(),
     val isSaving: Boolean = false,
     val checkOff: CheckOffPrompt? = null,
+    val split: SplitStage? = null,
+    val splitRequest: GrocerySplitRequest? = null,
     val isFinished: Boolean = false,
 )
 
@@ -96,6 +118,7 @@ public class ReceiptReviewViewModel
         repository: ListRepository,
         engine: SharedListSyncEngine,
         recorder: PurchaseHistoryRecorder,
+        private val splits: GrocerySplitting,
         auth: AuthClient,
         settings: AppSettings,
         private val clock: Clock,
@@ -114,6 +137,10 @@ public class ReceiptReviewViewModel
         private val cards = MutableStateFlow<List<LoyaltyCard>>(emptyList())
         private val members = MutableStateFlow<List<HouseholdMember>>(emptyList())
         private val currency = MutableStateFlow(CurrencyFormat.DEFAULT_CODE)
+
+        /** The saved receipt as values, its lines in the order they were saved (a grocery split reads them as they are), and the list it goes on. */
+        private var savedReceipt: GrocerySplit.Receipt? = null
+        private var splitTarget: ClearList? = null
 
         init {
             viewModelScope.launch {
@@ -143,6 +170,8 @@ public class ReceiptReviewViewModel
                     currencyCode = code,
                     isSaving = current.isSaving,
                     checkOff = current.checkOff,
+                    split = current.split,
+                    splitRequest = current.splitRequest,
                     isFinished = current.isFinished,
                 )
             }.stateIn(
@@ -222,28 +251,88 @@ public class ReceiptReviewViewModel
             viewModelScope.launch {
                 val form = current.form
                 val me = members.value.firstOrNull { it.isCurrentUser }?.id
-                saver.save(form.receipt(currency.value, me, Locale.getDefault(), createdAt = clock.instant()))
+                val receipt = form.receipt(currency.value, me, Locale.getDefault(), createdAt = clock.instant())
+                saver.save(receipt)
+                savedReceipt = GrocerySplitFlow.snapshot(receipt)
                 val offer = checkOffs.offer(scanned.targetListId, scope, form.receiptKeys)
-                review.update {
-                    if (offer == null) it.copy(isFinished = true) else it.copy(checkOff = CheckOffPrompt(offer.count, offer.listName))
+                if (offer == null) {
+                    continueAfterCheckOff()
+                } else {
+                    review.update { it.copy(checkOff = CheckOffPrompt(offer.count, offer.listName)) }
                 }
             }
         }
 
-        /** "Check Off N Items": the alert goes, the matching items are ticked, and the review closes. */
+        /** "Check Off N Items": the alert goes, the matching items are ticked, and the split is offered or the review closes. */
         public fun checkOff() {
             val current = review.value
             if (current.checkOff == null) return
             review.update { it.copy(checkOff = null) }
             viewModelScope.launch {
                 checkOffs.checkOff(scanned.targetListId, scope, current.form.receiptKeys)
-                review.update { it.copy(isFinished = true) }
+                // The items are ticked by now: the split's matching accepts recent ticks.
+                continueAfterCheckOff()
             }
         }
 
-        /** "Skip": the receipt stays saved, nothing is ticked, and the review closes. */
+        /** "Skip": the receipt stays saved, nothing is ticked, and the split is offered or the review closes. */
         public fun skipCheckOff() {
             if (review.value.checkOff == null) return
-            review.update { it.copy(checkOff = null, isFinished = true) }
+            review.update { it.copy(checkOff = null) }
+            viewModelScope.launch { continueAfterCheckOff() }
+        }
+
+        /**
+         * After check-off (its buttons, or no matches): offer to split the shop when the list is a shared one the device's user can bill on
+         * (iOS `continueAfterCheckOff`, ViewsReceiptReviewView.swift); a list that already has the receipt's split says so; else the review
+         * closes. The state-driven alerts need no wait between the two (iOS waits 450 ms for its alert to finish closing).
+         */
+        private suspend fun continueAfterCheckOff() {
+            val receipt = savedReceipt
+            if (receipt == null) {
+                review.update { it.copy(isFinished = true) }
+                return
+            }
+            val target = checkOffs.splitTarget(scanned.targetListId, scope)
+            splitTarget = target
+            when (val offer = splits.offer(receipt, target)) {
+                GrocerySplitFlow.Offer.None -> review.update { it.copy(isFinished = true) }
+                GrocerySplitFlow.Offer.Ask -> review.update { it.copy(split = SplitStage.Offer) }
+                is GrocerySplitFlow.Offer.AlreadySplit -> review.update { it.copy(split = SplitStage.AlreadySplit(offer.bill.id)) }
+            }
+        }
+
+        /** "Split Receipt": the split sheet opens over the review. */
+        public fun beginSplit() {
+            val receipt = savedReceipt
+            val target = splitTarget
+            if (review.value.split !is SplitStage.Offer) return
+            if (receipt == null || target == null) {
+                review.update { it.copy(split = null, isFinished = true) }
+                return
+            }
+            review.update { it.copy(split = null, splitRequest = GrocerySplitRequest(target, GrocerySplitRequest.Kind.Split(receipt))) }
+        }
+
+        /** "Open Split": the bill already there, in the split sheet. */
+        public fun openSplit() {
+            val stage = review.value.split as? SplitStage.AlreadySplit ?: return
+            val target = splitTarget
+            if (target == null) {
+                review.update { it.copy(split = null, isFinished = true) }
+                return
+            }
+            review.update { it.copy(split = null, splitRequest = GrocerySplitRequest(target, GrocerySplitRequest.Kind.Open(stage.billId))) }
+        }
+
+        /** "Not Now", or OK on "already split": the receipt stays saved and the review closes. */
+        public fun declineSplit() {
+            if (review.value.split == null) return
+            review.update { it.copy(split = null, isFinished = true) }
+        }
+
+        /** The split sheet closed, by Done, Cancel or OK: the receipt is saved, so the review closes. */
+        public fun splitClosed() {
+            review.update { it.copy(splitRequest = null, isFinished = true) }
         }
     }

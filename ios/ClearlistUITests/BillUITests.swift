@@ -77,6 +77,46 @@ final class BillUITests: XCTestCase {
         XCTAssertTrue(line("Cake", in: app).waitForExistence(timeout: 5))
     }
 
+    /// "I didn't have any" (M9.10): Sam says he had none of the Wine, so Split the Rest Evenly gives You the Wine
+    /// and shares the Pasta. Claiming For ▸ Sam, the None capsule, then Options ▸ Split the Rest Evenly.
+    @MainActor
+    func testHadNoneLeavesYouOutOfSplitTheRest() {
+        let app = launch()
+        let place = restaurant("None")
+        newBillFromReceipts(in: app)
+        fillBill(place, lines: [("Wine", 1, "30.00"), ("Pasta", 1, "12.00")], guest: "Sam", in: app)
+        save(in: app)
+        XCTAssertTrue(element(app, "bill-compliance").waitForExistence(timeout: 10), "The claim screen opens on the saved bill")
+
+        element(app, "bill-claiming-for-Sam").tap()
+        let none = element(app, "bill-had-none-Wine")
+        XCTAssertTrue(none.waitForExistence(timeout: 5), "A line with parts left offers None for the person claiming")
+        none.tap()
+        XCTAssertTrue(waitUntil { self.line("Wine", in: app).value as? String == "Sam didn't have any, 1 unclaimed" },
+                      line("Wine", in: app).value as? String ?? "")
+        XCTAssertTrue(element(app, "bill-had-none-Wine").isSelected, "The capsule shows the mark")
+        capture("Sam had none of the wine", app: app)
+
+        element(app, "bill-menu").tap()
+        let splitRest = element(app, "bill-split-rest")
+        XCTAssertTrue(splitRest.waitForExistence(timeout: 5), "Split the Rest Evenly is offered")
+        XCTAssertTrue(waitUntil { splitRest.isHittable }, "The menu has settled")
+        splitRest.tap()
+        let alert = app.alerts["Split the rest evenly?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.allElementsBoundByIndex.contains {
+            $0.label.contains("leaving out anyone who didn't have a line.")
+        }, "The message says people who had none are left out")
+        alert.buttons["Split Evenly"].tap()
+
+        element(app, "bill-claiming-for-You").tap()
+        XCTAssertTrue(waitUntil { self.element(app, "bill-your-total").label == "Your total £36.00" ||
+            self.element(app, "bill-your-total").label.contains("36.00") }, element(app, "bill-your-total").label)
+        let progress = element(app, "bill-progress").label
+        XCTAssertTrue(progress.contains("42.00 of") && progress.hasSuffix("42.00 claimed"), progress)
+        XCTAssertEqual(line("Wine", in: app).value as? String, "You have 1 of 1", "You took the wine Sam had none of")
+    }
+
     /// Closing a bill makes it read-only (taps change nothing) until it is reopened; the bills list shows it closed.
     @MainActor
     func testClosedBillIsReadOnlyAndShowsInTheBillsList() {
@@ -201,6 +241,25 @@ final class BillUITests: XCTestCase {
         reveal(line("Pasta", in: app), in: app)
         XCTAssertTrue(line("Pasta", in: app).isHittable, "The first row is hittable once scrolled to")
         capture("Claim screen at the largest text size, before claiming", app: app)
+        // "I didn't have any" (M9.10) at this size: the None capsule sits inside its row (under the total, which the
+        // stacked layout puts under the name), keeps its 44-point target, and marks and unmarks.
+        let row = line("Pasta", in: app)
+        let none = element(app, "bill-had-none-Pasta")
+        XCTAssertTrue(none.waitForExistence(timeout: 5), "None is offered on a line with parts left")
+        reveal(none, in: app)
+        XCTAssertTrue(none.isHittable, "The capsule can be tapped")
+        XCTAssertTrue(row.frame.contains(none.frame), "The capsule sits inside its row: \(none.frame) in \(row.frame)")
+        XCTAssertGreaterThanOrEqual(none.frame.width, 44, "\(none.frame)")
+        XCTAssertGreaterThanOrEqual(none.frame.height, 44, "\(none.frame)")
+        none.tap()
+        XCTAssertTrue(waitUntil { row.value as? String == "You didn't have any, 1 unclaimed" }, row.value as? String ?? "")
+        XCTAssertTrue(none.isSelected, "The capsule shows the mark")
+        XCTAssertTrue(row.frame.contains(none.frame), "Marked, it still sits inside its row: \(none.frame) in \(row.frame)")
+        capture("Claim screen at the largest text size, None marked", app: app)
+        none.tap()
+        XCTAssertTrue(waitUntil { row.value as? String == "You have 0 of 1, 1 unclaimed" }, row.value as? String ?? "")
+        XCTAssertFalse(none.isSelected, "Undone")
+        reveal(row, in: app)
         line("Pasta", in: app).tap()
         let total = element(app, "bill-your-total")
         XCTAssertTrue(waitUntil { total.label.contains("12.00") }, total.label)

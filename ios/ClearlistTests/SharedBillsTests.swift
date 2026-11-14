@@ -62,6 +62,11 @@ final class BillServer {
     var missingRPCs: Set<String> = []
     /// Replies by path (an RPC, a function), in order, before the server's own.
     var scripted: [String: [(status: Int, body: Any)]] = [:]
+    // M9d (`SharedBillsExtrasTests.swift`).
+    /// The extras probe's answer: true has `20261107200000_bill_extras` (`bills.receipt_id` and its one-live-split
+    /// index and pin, `bill_claims.had_none` and its trigger), false is a server without it (M7's and M8's tests run
+    /// on one: 42703 to the probe, PGRST204 to a body naming the columns), nil a 503.
+    var hasExtras: Bool? = false
     /// `clearlist_payment_links`' rows, and the caller's own profile handles.
     var paymentLinkRows: [[String: Any]] = []
     var profile: [String: Any] = ["pay_monzo": NSNull(), "pay_paypal": NSNull(), "pay_revolut": NSNull()]
@@ -148,6 +153,13 @@ final class BillServer {
             case nil: return reply(503, ["message": "unavailable"])
             }
         }
+        if table == "bills", params["id"] == "eq.00000000-0000-0000-0000-000000000000", params["select"] == "receipt_id" {
+            switch hasExtras {
+            case true?: return reply(200, [[String: Any]]())
+            case false?: return reply(400, ["code": "42703", "message": "column bills.receipt_id does not exist"])
+            case nil: return reply(503, ["message": "unavailable"])
+            }
+        }
         if let bill = params["bill_id"]?.dropFirst(3) {
             return reply(200, rows(table).filter { ($0["bill_id"] as? String) == String(bill) })
         }
@@ -176,9 +188,20 @@ final class BillServer {
                 }
             }
         }
+        if table == "bills", hasExtras != true, incoming.contains(where: { $0["receipt_id"] != nil }) {
+            return reply(400, ["code": "PGRST204", "message": "Could not find the 'receipt_id' column of 'bills' in the schema cache"])
+        }
         var inserted: [[String: Any]] = []
         for var row in incoming {
             guard let id = row["id"] as? String, tables[table]?[id] == nil else { continue }   // ignore-duplicates
+            // `bills_one_per_receipt`: one live bill per receipt and list. ignore-duplicates is ON CONFLICT (id), so
+            // another id for a split receipt is a unique violation, not ignored.
+            if table == "bills", let receipt = row["receipt_id"] as? String,
+               rows("bills").contains(where: { $0["receipt_id"] as? String == receipt && $0["list_id"] as? String == row["list_id"] as? String
+                                               && Self.isLive($0) }) {
+                return reply(409, ["code": "23505", "message": "duplicate key value violates unique constraint \"bills_one_per_receipt\"",
+                                   "details": "Key (list_id, receipt_id)=(\(row["list_id"] ?? ""), \(receipt)) already exists."])
+            }
             let now = stamp()
             row["created_at"] = now
             row["updated_at"] = now
@@ -190,6 +213,7 @@ final class BillServer {
                 row["payer_participant_id"] = NSNull()   // set once that participant exists
                 row["notified_at"] = NSNull()
                 row["closed_at"] = NSNull()
+                if hasExtras == true, row["receipt_id"] == nil { row["receipt_id"] = NSNull() }
             case "bill_participants":
                 row["kind"] = row["user_id"] == nil ? "guest" : "member"
                 if let user = row["user_id"] as? String { row["name"] = user == userID ? "Me" : user.capitalized }
@@ -218,8 +242,13 @@ final class BillServer {
 
     /// An upsert on (line_id, participant_id), as `bill_claims_guard` and the claim policies judge it: the
     /// line and the place on one bill, an open live bill and a live place (else RLS), and only a claim that
-    /// grows is checked against a removed line and the line's capacity.
+    /// grows is checked against a removed line and the line's capacity. With the extras (M9d §2.2), then
+    /// `bill_claims_had_none`: any parts clear the mark; setting a mark on another account's place is `42501`
+    /// "Only they can say they had none"; a write that leaves `had_none` out keeps what's stored.
     private func claim(_ body: [String: Any], representation: Bool) -> (Data, URLResponse) {
+        if body["had_none"] != nil, hasExtras != true {
+            return reply(400, ["code": "PGRST204", "message": "Could not find the 'had_none' column of 'bill_claims' in the schema cache"])
+        }
         guard let lineID = body["line_id"] as? String, let person = body["participant_id"] as? String,
               let line = row("bill_lines", lineID), let billID = line["bill_id"] as? String,
               let place = row("bill_participants", person), place["bill_id"] as? String == billID,
@@ -238,6 +267,15 @@ final class BillServer {
             }
         }
         var claim = row("bill_claims", key) ?? ["line_id": lineID, "participant_id": person, "created_at": stamp()]
+        if hasExtras == true {
+            let stored = claim["had_none"] as? Bool ?? false
+            var hadNone = body["had_none"] as? Bool ?? stored
+            if parts > 0 { hadNone = false }   // a claim wins
+            if hadNone, !stored, let owner = place["user_id"] as? String, owner != userID {
+                return reply(403, ["code": "42501", "message": "Only they can say they had none"])
+            }
+            claim["had_none"] = hadNone
+        }
         claim["parts"] = parts
         claim["bill_id"] = billID
         claim["list_id"] = bill["list_id"]
@@ -317,7 +355,8 @@ final class BillServer {
         default:
             break
         }
-        for (key, value) in fields { row[key] = value }
+        // `bills_receipt_fixed`: the insert's receipt_id stays, whoever writes the row.
+        for (key, value) in fields where !(table == "bills" && key == "receipt_id") { row[key] = value }
         row["updated_at"] = now
         row["last_modified_by"] = userID
         tables[table]?[id] = row

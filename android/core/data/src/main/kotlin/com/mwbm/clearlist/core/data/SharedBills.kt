@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
@@ -67,7 +68,6 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.io.IOException
 import java.time.Instant
-import java.time.ZoneId
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
@@ -316,6 +316,9 @@ public object BillWire {
 
     public fun isTombstone(row: JsonObject): Boolean = string(row["deleted_at"]) != null
 
+    /** A JSON `true` (`bill_claims.had_none`, M9.10); absent (an older server's row), `false` or `null` read false (iOS `isTrue`). */
+    public fun isTrue(value: JsonElement?): Boolean = (value as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+
     // The server's stamp and the echo rule (M7 review S2; iOS :157-271)
 
     /**
@@ -482,8 +485,9 @@ public object BillWire {
     // Snapshots from rows
 
     /**
-     * The bills in [tables], newest first: rows without a tombstone, their live lines and people, and claims with parts > 0
-     * on both. An undecodable row is skipped (the next pull heals it). iOS `snapshots`, :275-335.
+     * The bills in [tables], newest first: rows without a tombstone, their live lines and people, and on both the claims (rows with
+     * parts > 0) and the "I didn't have any" marks (M9.10 §2.4: rows with parts 0 and `had_none` true; a row without the column reads
+     * false; a row with parts is always a claim). An undecodable row is skipped (the next pull heals it). iOS `snapshots`, :275-335.
      */
     public fun snapshots(tables: BillTables): List<BillSnapshot> {
         val lines = HashMap<UUID, MutableList<BillSnapshot.Line>>()
@@ -512,12 +516,17 @@ public object BillWire {
                 BillSnapshot.Participant(id, kind(row), string(row["name"]), clampInt(int64(row["position"]) ?: 0))
         }
         val claims = HashMap<UUID, MutableList<BillMath.Claim>>()
+        val marks = HashMap<UUID, MutableList<BillMath.LinePerson>>()
         for (row in tables.rows("bill_claims")) {
             val line = uuid(row["line_id"]) ?: continue
             val person = uuid(row["participant_id"]) ?: continue
             val bill = uuid(row["bill_id"]) ?: continue
-            val parts = int64(row["parts"])?.takeIf { it > 0 } ?: continue
-            claims.getOrPut(bill) { mutableListOf() } += BillMath.Claim(line, person, parts)
+            val parts = int64(row["parts"]) ?: continue
+            if (parts > 0) {
+                claims.getOrPut(bill) { mutableListOf() } += BillMath.Claim(line, person, parts)
+            } else if (parts == 0L && isTrue(row["had_none"])) {
+                marks.getOrPut(bill) { mutableListOf() } += BillMath.LinePerson(line, person)
+            }
         }
         val bills = mutableListOf<BillSnapshot>()
         for (row in tables.rows("bills")) {
@@ -535,6 +544,7 @@ public object BillWire {
                     listId = uuid(row["list_id"]),
                     createdBy = lowerId(row["created_by"]),
                     source = BillSource.fromRaw(string(row["source"])),
+                    receiptId = uuid(row["receipt_id"]),
                     mode = BillMode.fromRaw(string(row["mode"])),
                     payerParticipantId = uuid(row["payer_participant_id"]),
                     currency = string(row["currency"]) ?: "GBP",
@@ -558,6 +568,11 @@ public object BillWire {
                             .orEmpty()
                             .filter { it.lineId in lineIds && it.participantId in personIds }
                             .sortedWith(compareBy<BillMath.Claim> { it.lineId.toString() }.thenBy { it.participantId.toString() }),
+                    hadNone =
+                        marks[id]
+                            .orEmpty()
+                            .filter { it.lineId in lineIds && it.participantId in personIds }
+                            .toSet(),
                 )
         }
         return bills.sortedWith(newestFirst({ it.createdAt }, { it.id }))
@@ -741,6 +756,7 @@ public object BillWire {
                 merchant = bill.merchant,
                 billDate = bill.billDate,
                 receiptTotalMinor = bill.receiptTotalMinor,
+                receiptId = bill.receiptId?.let(Ids::wire),
             ),
         )
 
@@ -778,8 +794,25 @@ public object BillWire {
             ),
         )
 
+    /**
+     * A claim or an unclaim: `{line_id, participant_id, parts}`, never `had_none` (the server clears a mark itself when parts > 0,
+     * and an unclaim must leave a mark alone, M9.10 §2.4; iOS `claimBody`).
+     */
     public fun claimBody(claim: BillMath.Claim): JsonObject =
         BillRows.encode(BillClaimRow(Ids.wire(claim.lineId), Ids.wire(claim.participantId), maxOf(0L, claim.parts)))
+
+    /** "I didn't have any" (M9.10 §2.4): the pair's claim upsert with no parts and the mark, set or cleared (iOS `markBody`). */
+    public fun markBody(
+        line: UUID,
+        participant: UUID,
+        hadNone: Boolean,
+    ): JsonObject =
+        buildJsonObject {
+            put("line_id", Ids.wire(line))
+            put("participant_id", Ids.wire(participant))
+            put("parts", 0)
+            put("had_none", hadNone)
+        }
 
     /**
      * The bill's changed fields (never the payer, which goes alone after its participant), as merge groups: an extra's
@@ -822,6 +855,22 @@ public object BillWire {
 
     /** The balances probe (M8 §8.1; iOS `balancesProbePath`), read by [availability] too. */
     public const val BALANCES_PROBE_PATH: String = SupabaseRest.BALANCES_PROBE_PATH
+
+    /** The extras probe (M9d §1.6.3; iOS `extrasProbePath`), read by [extrasAvailability] too. */
+    public const val EXTRAS_PROBE_PATH: String = SupabaseRest.EXTRAS_PROBE_PATH
+
+    /**
+     * What the extras probe's reply says (iOS `extrasAvailability`): 2xx available; 400 `42703` (no such column: a server without
+     * `20261107200000`) unavailable; anything else unknown (null, asked again).
+     */
+    public fun extrasAvailability(
+        status: Int,
+        body: String,
+    ): Boolean? {
+        if (status in 200..299) return true
+        if (status == 400 && errorCode(body) == "42703") return false
+        return null
+    }
 
     /**
      * What the availability probe's reply says (M7 §7.1; iOS `availability`, :443-451): 2xx available; 404 `PGRST205` or
@@ -1052,12 +1101,13 @@ public class SharedBills(
         true
     },
     private val now: () -> Instant = Instant::now,
-    /** The device's time zone: a template is due on the device's own date (§2.8). */
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    /** The device's time zone, read at each use so a change of zone is followed: a template is due on the device's own date (§2.8). */
+    private val deviceZone: DeviceZone = DeviceZone.system,
 ) : BillStore,
     PaymentAnswering {
     private val available = MutableStateFlow<Boolean?>(null)
     private val balances = MutableStateFlow<Boolean?>(null)
+    private val extras = MutableStateFlow<Boolean?>(null)
     private val billsState = MutableStateFlow<Map<UUID, List<BillSnapshot>>>(emptyMap())
     private val settlementsState = MutableStateFlow<Map<UUID, List<BillSettlementSnapshot>>>(emptyMap())
     private val recurrencesState = MutableStateFlow<Map<UUID, List<RecurrenceSnapshot>>>(emptyMap())
@@ -1086,6 +1136,12 @@ public class SharedBills(
      * false, no shared Mark as Paid either (such a server would count it at once).
      */
     public val balancesAvailable: StateFlow<Boolean?> = balances.asStateFlow()
+
+    /**
+     * Whether the server has M9d's bill extras (`20261107200000_bill_extras`; the third probe, §1.6.3): null until it answers.
+     * Grocery splits and "I didn't have any" wait for it to be true; marks already held still show.
+     */
+    public val extrasAvailable: StateFlow<Boolean?> = extras.asStateFlow()
 
     /** Each list's live recurring templates (M8 §7), by name. */
     public val recurrencesByList: StateFlow<Map<UUID, List<RecurrenceSnapshot>>> = recurrencesState.asStateFlow()
@@ -1213,6 +1269,30 @@ public class SharedBills(
 
     override fun myParticipantId(bill: BillSnapshot): UUID? = bill.myParticipant(me)?.id
 
+    /**
+     * On an extras server (§1.6.3), an open bill of a list the device's user is on: their own place, or as one of its managers a
+     * guest's or a former member's (never another member's, M9d §2.1; iOS `canMarkHadNone`).
+     */
+    override suspend fun canMarkHadNone(
+        participant: UUID,
+        bill: BillSnapshot,
+    ): Boolean {
+        if (extras.value != true || !bill.isOpen || me == null || !isMember(bill.listId)) return false
+        return BillRules.canMarkHadNone(participant, bill, myParticipantId(bill), canManage(bill))
+    }
+
+    /**
+     * Whether a grocery receipt can be split on the list (M9d §1.2 conditions 2-3): an extras server, and the device's user can
+     * start bills there (iOS `canSplitReceipts`).
+     */
+    public suspend fun canSplitReceipts(listId: UUID): Boolean = extras.value == true && canCreate(listId)
+
+    /** The list's live bill splitting [receiptId] (M9d §1.2, "already split"), if it has one (iOS `split(receiptID:listID:)`). */
+    public fun split(
+        receiptId: UUID,
+        listId: UUID,
+    ): BillSnapshot? = billsNow(listId).firstOrNull { it.receiptId == receiptId }
+
     // Changes (BillStore; iOS :575-780)
 
     override suspend fun create(
@@ -1225,6 +1305,10 @@ public class SharedBills(
         val me = me
         if (listId == null || me == null || available.value != true) throw BillStoreError.Unavailable()
         if (!canCreate(listId)) throw BillStoreError.Forbidden()
+        draft.receiptId?.let { receipt ->
+            if (extras.value != true) throw BillStoreError.Unavailable()
+            if (split(receipt, listId) != null) throw BillStoreError.AlreadySplit()
+        }
         val bounded = draft.bounded()
         val participants = mutableListOf<BillSnapshot.Participant>()
         val ids = HashMap<BillPerson, UUID>()
@@ -1263,12 +1347,13 @@ public class SharedBills(
                 is BillPerson.Guest -> BillRules.guestName(payer.name)?.let { ids[BillPerson.Guest(it)] }
                 null -> null
             }
-        val bill =
+        var bill =
             BillSnapshot(
                 id = UUID.randomUUID(),
                 listId = listId,
                 createdBy = me,
                 source = bounded.source,
+                receiptId = bounded.receiptId,
                 mode = mode,
                 payerParticipantId = payerId,
                 currency = bounded.currency,
@@ -1285,6 +1370,15 @@ public class SharedBills(
                     },
                 participants = participants,
             )
+        val prefilled =
+            BillRules.prefilling(bounded, bill) { person ->
+                when (person) {
+                    BillPerson.Me -> ids[BillPerson.Member(me)]
+                    is BillPerson.Member -> ids[BillPerson.Member(person.userId.lowercase())]
+                    is BillPerson.Guest -> BillRules.guestName(person.name)?.let { ids[BillPerson.Guest(it)] }
+                }
+            }
+        bill = prefilled.bill
         BillRules.requireWithinBounds(bill)
 
         val billId = Ids.wire(bill.id)
@@ -1302,6 +1396,10 @@ public class SharedBills(
         bill.payerParticipantId?.let { payerPlace ->
             val body = buildJsonObject { put("payer_participant_id", Ids.wire(payerPlace)) }
             enqueue(BillOp(BillOp.Kind.PATCH, "bills", billId, listId, bill.id, body))
+        }
+        for (claim in prefilled.claims) {
+            val rowId = "${Ids.wire(claim.lineId)}:${Ids.wire(claim.participantId)}"
+            enqueue(BillOp(BillOp.Kind.CLAIM, "bill_claims", rowId, listId, bill.id, BillWire.claimBody(claim)))
         }
         changed(listId)
         announceIfNeeded(bill.id)
@@ -1321,6 +1419,30 @@ public class SharedBills(
             val rowId = "${Ids.wire(claim.lineId)}:${Ids.wire(claim.participantId)}"
             enqueue(BillOp(BillOp.Kind.CLAIM, "bill_claims", rowId, listId, bill, BillWire.claimBody(claim)))
         }
+        changed(listId)
+    }
+
+    /**
+     * The mark op (M9d §2.4): a `claim` op on the pair whose body carries `had_none` ([BillWire.markBody]), so it coalesces with the
+     * pair's claims (the last one wins, in place). Waits for the extras probe. A mark refused for someone else's place (`42501`
+     * "Only they can say they had none") reads "You can't change this bill." (iOS `setHadNone`).
+     */
+    override suspend fun setHadNone(
+        hadNone: Boolean,
+        line: UUID,
+        participant: UUID,
+        bill: UUID,
+    ) {
+        val current = existing(bill)
+        if (extras.value != true) throw BillStoreError.Unavailable()
+        BillRules.requireOpen(current)
+        val listId = current.listId
+        if (current.line(line) == null || current.participant(participant) == null || listId == null) throw BillStoreError.NotFound()
+        val allowed = if (hadNone) canMarkHadNone(participant, current) else canClaim(participant, current)
+        if (!allowed) throw BillStoreError.Forbidden()
+        if (BillRules.hasHadNone(hadNone, line, participant, current)) return
+        val rowId = "${Ids.wire(line)}:${Ids.wire(participant)}"
+        enqueue(BillOp(BillOp.Kind.CLAIM, "bill_claims", rowId, listId, bill, BillWire.markBody(line, participant, hadNone)))
         changed(listId)
     }
 
@@ -1821,7 +1943,7 @@ public class SharedBills(
         editing: RecurrenceSnapshot? = null,
     ): TemplateColumns {
         val me = me ?: throw BillStoreError.Unavailable()
-        val today = RecurrenceDates.today(now(), zone)
+        val today = RecurrenceDates.today(now(), deviceZone.current())
         val name = ServerBounds.billText(draft.name, ServerBounds.BILL_MERCHANT_LENGTH)
         if (draft.validate(today, editing).isNotEmpty() || name == null) throw BillStoreError.RecurrenceForbidden()
         val shares = ArrayList<BillRecurrenceShareRow>()
@@ -2665,7 +2787,10 @@ public class SharedBills(
      *   longer has it; "Someone already claimed the rest of <line>." for the capacity refusal (or a `23514` without a
      *   message); otherwise as below;
      * - a line edit's `23514` "More of this line is claimed than its quantity": "Unclaim some of <line> first.";
-     * - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill.".
+     * - a bill insert's `23505` when it carries a `receipt_id` (`bills_one_per_receipt`, M9d §1.6.2): "This receipt is already
+     *   split." (keyed on the code and the body, never on PostgREST's `details`; the pull shows the split that's there);
+     * - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill." (a mark's `42501` "Only
+     *   they can say they had none" included).
      */
     private suspend fun refuse(
         op: BillOp,
@@ -2747,6 +2872,10 @@ public class SharedBills(
                     refusal?.startsWith(QUANTITY_BELOW_CLAIMS_REFUSAL) == true -> BillStoreError.UnclaimFirst(lineName ?: "this line")
                 (op.table == "bills" || op.table == "bill_lines") && code == "23514" && refusal?.startsWith(TOO_LARGE_REFUSAL) == true ->
                     BillStoreError.TooLarge()
+                // `bills_one_per_receipt` (M9d §1.6.2): keyed on the code and the body, never on PostgREST's `details`; the pull
+                // shows the split that's there.
+                op.kind == BillOp.Kind.INSERT && op.table == "bills" && code == "23505" && op.objectBody["receipt_id"] != null ->
+                    BillStoreError.AlreadySplit()
                 closed -> BillStoreError.Closed()
                 else -> BillStoreError.Forbidden()
             }
@@ -2775,7 +2904,7 @@ public class SharedBills(
      * with the new bindings and pulls ([onAvailable]; iOS `probeIfNeeded`, :1316-1345).
      */
     public suspend fun probeIfNeeded() {
-        val wanted = available.value == null || (available.value == true && balances.value == null)
+        val wanted = available.value == null || (available.value == true && (balances.value == null || extras.value == null))
         if (!wanted || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
         probeJob?.let {
             it.join()
@@ -2791,12 +2920,22 @@ public class SharedBills(
                     if (lease != auth.accountLease) return@launch
                     available.value = BillWire.availability(reply.status, reply.body)
                 }
-                // A server without bills has none of M8 either.
-                if (available.value == false) balances.value = false
-                if (available.value != true || balances.value != null) return@launch
-                val reply = attempt { rest.probeBalances() } ?: return@launch
-                if (lease != auth.accountLease) return@launch
-                balances.value = BillWire.availability(reply.status, reply.body)
+                // A server without bills has none of M8 or M9d either.
+                if (available.value == false) {
+                    balances.value = false
+                    extras.value = false
+                }
+                if (available.value != true) return@launch
+                if (balances.value == null) {
+                    val reply = attempt { rest.probeBalances() } ?: return@launch
+                    if (lease != auth.accountLease) return@launch
+                    balances.value = BillWire.availability(reply.status, reply.body)
+                }
+                if (extras.value == null) {
+                    val reply = attempt { rest.probeExtras() } ?: return@launch
+                    if (lease != auth.accountLease) return@launch
+                    extras.value = BillWire.extrasAvailability(reply.status, reply.body)
+                }
             }
         probeJob = job
         job.join()
@@ -2890,7 +3029,9 @@ public class SharedBills(
                             "bills" to "list_id=$filter&deleted_at=is.null",
                             "bill_lines" to "list_id=$filter&deleted_at=is.null",
                             "bill_participants" to "list_id=$filter&deleted_at=is.null",
-                            "bill_claims" to "list_id=$filter&parts=gt.0",
+                            // Every claim row, unclaims and "I didn't have any" marks included (M9d §2.4, decision H4): a pull replaces
+                            // the held rows, so a `parts` filter would drop the marks. Works with and without the column.
+                            "bill_claims" to "list_id=$filter",
                             "bill_settlements" to settlementFilter,
                         ) + if (withBalances) listOf(BillRows.RECURRENCES to "list_id=$filter&deleted_at=is.null") else emptyList()
                     ).map { (table, where) -> table to async { rest.fetchBillRows(table, where) } }
@@ -2953,7 +3094,7 @@ public class SharedBills(
     public suspend fun materializeDue(listIds: List<UUID>) {
         if (balances.value != true || recurringUnavailable || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
         val lease = auth.accountLease
-        val today = RecurrenceDates.today(now(), zone)
+        val today = RecurrenceDates.today(now(), deviceZone.current())
         val pulls = mutableListOf<UUID>()
         val passed = mutableListOf<UUID>()
         try {
@@ -3121,6 +3262,8 @@ public class SharedBills(
         // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
         promptMemory.reset()
         balances.value = null
+        // M9d's extras probe, with the bills probe (§1.6.3).
+        extras.value = null
         recurrencesState.value = emptyMap()
         declinedState.value = emptyMap()
         promptState.value = null
@@ -3375,7 +3518,13 @@ public class SharedBills(
                     val billId = op.billId
                     if (billId != null) row["bill_id"] = JsonPrimitive(Ids.wire(billId)) else row.remove("bill_id")
                     row["list_id"] = list
-                    if ((BillWire.int64(row["parts"]) ?: 0) > 0) {
+                    // As the server keeps the pair (M9d §2.2): a claim (parts > 0) replaces a mark; a plain unclaim, which never names
+                    // `had_none`, leaves the held row's mark; a mark op sets or clears it. Held while it's a claim or a mark.
+                    val parts = BillWire.int64(row["parts"]) ?: 0
+                    if (parts <= 0 && row["had_none"] == null && BillWire.isTrue(tables.row(op.table, op.rowId)?.get("had_none"))) {
+                        row["had_none"] = JsonPrimitive(true)
+                    }
+                    if (parts > 0 || BillWire.isTrue(row["had_none"])) {
                         tables.upsert(JsonObject(row), op.table)
                     } else {
                         tables.remove(op.rowId, op.table)

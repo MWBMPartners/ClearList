@@ -146,6 +146,10 @@ public fun ReceiptReviewScreen(
                 save = viewModel::save,
                 checkOff = viewModel::checkOff,
                 skipCheckOff = viewModel::skipCheckOff,
+                beginSplit = viewModel::beginSplit,
+                openSplit = viewModel::openSplit,
+                declineSplit = viewModel::declineSplit,
+                splitClosed = viewModel::splitClosed,
             )
         }
     ReceiptReviewScreen(state, actions)
@@ -177,6 +181,10 @@ internal class ReceiptReviewActions(
     val save: () -> Unit = {},
     val checkOff: () -> Unit = {},
     val skipCheckOff: () -> Unit = {},
+    val beginSplit: () -> Unit = {},
+    val openSplit: () -> Unit = {},
+    val declineSplit: () -> Unit = {},
+    val splitClosed: () -> Unit = {},
 )
 
 /**
@@ -256,6 +264,8 @@ internal fun ReceiptReviewScreen(
         )
     }
     state.checkOff?.let { prompt -> CheckOffAlert(prompt, actions) }
+    GrocerySplitAlert(state.split, actions)
+    state.splitRequest?.let { request -> GrocerySplitSheetSlot(request, actions.splitClosed) }
 }
 
 // Store details (iOS `headerSection`, :127-213)

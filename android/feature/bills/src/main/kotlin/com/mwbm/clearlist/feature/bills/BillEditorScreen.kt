@@ -98,6 +98,7 @@ internal class BillEditorActions(
     val save: () -> Unit = {},
     val dismissError: () -> Unit = {},
     val dismissSkippedNote: () -> Unit = {},
+    val alreadySplitHandled: () -> Unit = {},
     val start: () -> Unit = {},
 )
 
@@ -121,13 +122,15 @@ internal fun BillEditorHost(
     onCancel: () -> Unit,
     onSaved: (BillRef) -> Unit,
     onSavedClose: () -> Unit,
+    /** A grocery split the server already has a bill for (iOS `onAlreadySplit`). */
+    onAlreadySplit: () -> Unit = {},
 ) {
     val owner = rememberBillShowing()
     val viewModel = hiltViewModel<BillEditorViewModel, BillEditorViewModel.Factory>(owner, key = "bill-editor") { it.create(request) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sentences = rememberBillSentences()
     val actions = remember(viewModel) { viewModel.actions { viewModel.start(sentences.words) } }
-    BillEditorPage(state, actions, onCancel, onSaved, onSavedClose)
+    BillEditorPage(state, actions, onCancel, onSaved, onSavedClose, onAlreadySplit = onAlreadySplit)
 }
 
 internal fun BillEditorViewModel.actions(start: () -> Unit): BillEditorActions =
@@ -140,6 +143,7 @@ internal fun BillEditorViewModel.actions(start: () -> Unit): BillEditorActions =
         save = ::save,
         dismissError = ::dismissError,
         dismissSkippedNote = ::dismissSkippedNote,
+        alreadySplitHandled = ::alreadySplitHandled,
         start = start,
     )
 
@@ -151,8 +155,16 @@ internal fun BillEditorPage(
     onSaved: (BillRef) -> Unit,
     onSavedClose: () -> Unit,
     initialAddGuest: Boolean = false,
+    onAlreadySplit: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { actions.start() }
+    val alreadySplitHandled by rememberUpdatedState(onAlreadySplit)
+    LaunchedEffect(state.alreadySplit) {
+        if (state.alreadySplit) {
+            actions.alreadySplitHandled()
+            alreadySplitHandled()
+        }
+    }
     val form = state.form
     val saved = state.saved
     val saveHandled by rememberUpdatedState(onSaved)
@@ -172,14 +184,22 @@ internal fun BillEditorPage(
         listOf(
             whereAndWhen(form, actions),
             linesSection(form, actions),
+            // A grocery split's lines are pre-claimed: Who Had What follows them (iOS :104).
+            if (form.isGrocerySplit) whoHadWhatSection(form, actions) else null,
             extrasSection(form, actions),
             totalsSection(form),
             peopleSection(state, actions) { addingGuest = true },
             payingSection(form, actions),
-        )
+        ).filterNotNull()
     Column(Modifier.fillMaxSize()) {
         SheetBar(
-            stringResource(if (state.isNew) R.string.bill_new else R.string.bill_edit),
+            stringResource(
+                when {
+                    !state.isNew -> R.string.bill_edit
+                    form.isGrocerySplit -> R.string.bill_split_receipt_title
+                    else -> R.string.bill_new
+                },
+            ),
             BAR_HEIGHT,
             BAR_CENTRE,
             leading = {

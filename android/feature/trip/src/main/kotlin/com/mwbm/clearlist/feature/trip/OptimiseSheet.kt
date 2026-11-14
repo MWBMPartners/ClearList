@@ -83,6 +83,13 @@ internal fun showsOptimiseButton(
         DayOptimise.isEligible(OptimiseEdits.plans(state.items(stop.id), day, state.defaultTravelMode))
 
 /**
+ * The detents the sheet offers (iOS `presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])`): at accessibility
+ * font scales the medium sheet would show no rows and truncate its labels, so it opens fully expanded and stays there.
+ */
+internal fun optimiseDetents(accessible: Boolean): List<SheetDetent> =
+    if (accessible) listOf(SheetDetent.Large) else listOf(SheetDetent.Medium, SheetDetent.Large)
+
+/**
  * The sheet (`optimise-sheet`), titled "Optimise Day" with Cancel (`optimise-close`): "Checking travel times…" while the run is out, then
  * the saving and the day in its new order with "Use This Order" and "Keep Current Order", or "Your plans are already in the quickest order."
  * with Done. [OptimiseUi.changed] adds the "The Day Changed" alert, whose OK closes the sheet.
@@ -96,7 +103,12 @@ internal fun OptimiseSheet(
     onClose: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), LocalStopSheetDetent.current)
+    val accessible = DayMapLayout.isAccessible(LocalDensity.current.fontScale)
+    val sheet =
+        rememberClearlistSheetState(
+            optimiseDetents(accessible),
+            if (accessible) SheetDetent.Large else LocalStopSheetDetent.current,
+        )
     val scope = rememberCoroutineScope()
     val close by rememberUpdatedState(onClose)
     val dismiss: () -> Unit = {

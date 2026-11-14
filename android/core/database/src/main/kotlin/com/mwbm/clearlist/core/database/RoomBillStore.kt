@@ -67,6 +67,16 @@ public class RoomBillStore(
     override fun myParticipantId(bill: BillSnapshot): UUID? =
         bill.participants.firstOrNull { it.kind == BillSnapshot.Participant.Kind.Me }?.id
 
+    /** "You" and every guest, on an open bill (the device's user manages every personal bill; iOS `LocalBillStore.canMarkHadNone`). */
+    override suspend fun canMarkHadNone(
+        participant: UUID,
+        bill: BillSnapshot,
+    ): Boolean = bill.isOpen && BillRules.canMarkHadNone(participant, bill, myParticipantId(bill), manages = true)
+
+    /**
+     * Personal bills never carry a receipt id (grocery splits are shared-list bills, M9d §1.5); a draft's line claimants ("You" and
+     * guests) are pre-filled all the same.
+     */
     override suspend fun create(
         draft: BillDraft,
         listId: UUID?,
@@ -122,9 +132,18 @@ public class RoomBillStore(
                     },
                 participants = participants,
             )
-        BillRules.requireWithinBounds(bill)
-        write(bill, stored = null, createdAt = created)
-        return dao.bill(bill.id)?.snapshot() ?: bill
+        val prefilled =
+            BillRules
+                .prefilling(bounded, bill) { person ->
+                    when (person) {
+                        BillPerson.Me -> me.id
+                        is BillPerson.Guest -> BillRules.guestName(person.name)?.let(guests::get)
+                        is BillPerson.Member -> null
+                    }
+                }.bill
+        BillRules.requireWithinBounds(prefilled)
+        write(prefilled, stored = null, createdAt = created)
+        return dao.bill(prefilled.id)?.snapshot() ?: prefilled
     }
 
     override suspend fun setClaims(
@@ -135,6 +154,23 @@ public class RoomBillStore(
             BillRules.requireOpen(current)
             BillRules.applyingClaims(claims, current)
         }
+    }
+
+    /** One write: a mark is the pair's claim row with no parts (`BillClaimEntity.hadNone`). */
+    override suspend fun setHadNone(
+        hadNone: Boolean,
+        line: UUID,
+        participant: UUID,
+        bill: UUID,
+    ) {
+        val current = this.bill(bill) ?: throw BillStoreError.NotFound()
+        BillRules.requireOpen(current)
+        if (current.line(line) == null || current.participant(participant) == null) throw BillStoreError.NotFound()
+        if (hadNone && !BillRules.canMarkHadNone(participant, current, myParticipantId(current), manages = true)) {
+            throw BillStoreError.Forbidden()
+        }
+        if (BillRules.hasHadNone(hadNone, line, participant, current)) return
+        edit(bill) { BillRules.settingHadNone(hadNone, line, participant, it) }
     }
 
     override suspend fun update(bill: BillSnapshot) {
@@ -196,6 +232,7 @@ public class RoomBillStore(
             current.copy(
                 participants = current.participants.filter { it.id != participant },
                 claims = current.claims.filter { it.participantId != participant },
+                hadNone = current.hadNone.filterTo(LinkedHashSet()) { it.participantId != participant },
             )
         }
     }
@@ -245,7 +282,11 @@ public class RoomBillStore(
         edit(bill) { current ->
             BillRules.requireOpen(current)
             if (current.line(line) == null) throw BillStoreError.NotFound()
-            current.copy(lines = current.lines.filter { it.id != line }, claims = current.claims.filter { it.lineId != line })
+            current.copy(
+                lines = current.lines.filter { it.id != line },
+                claims = current.claims.filter { it.lineId != line },
+                hadNone = current.hadNone.filterTo(LinkedHashSet()) { it.lineId != line },
+            )
         }
     }
 
@@ -464,7 +505,7 @@ public class RoomBillStore(
 
     /**
      * Writes [bill] over [stored] (iOS `Bill.apply(_:in:now:)`, ModelsBill.swift:139-216): its fields, lines, people and
-     * claims, one row per pair; rows not in the snapshot go, and so do orphaned and empty claims. A claim keeps its
+     * claims and "I didn't have any" marks, one row per pair (a claim with its parts, or a mark with none; a claim beside a mark wins); rows not in the snapshot go, and so do orphaned and empty claims. A claim keeps its
      * `updatedAt` unless its parts changed. A status this build doesn't know stays as it was stored.
      */
     private suspend fun write(
@@ -508,21 +549,35 @@ public class RoomBillStore(
         val lineIds = lines.mapTo(HashSet()) { it.id }
         val personIds = people.mapTo(HashSet()) { it.id }
         val before = stored?.claims.orEmpty().associateBy { it.lineId to it.participantId }
-        val claims =
-            bill.claims
-                .filter { it.parts > 0 && it.lineId in lineIds && it.participantId in personIds }
-                .distinctBy { it.lineId to it.participantId }
-                .map { claim ->
-                    val parts = claim.parts.toInt()
-                    val previous = before[claim.lineId to claim.participantId]
-                    BillClaimEntity(
-                        lineId = claim.lineId,
-                        participantId = claim.participantId,
-                        billId = bill.id,
-                        parts = parts,
-                        updatedAt = if (previous != null && previous.parts == parts) previous.updatedAt else time,
-                    )
-                }
+
+        // What each pair holds: a claim's parts, else a mark (on a line and a person of the bill). A claim beside a mark wins.
+        fun row(
+            line: UUID,
+            person: UUID,
+            parts: Int,
+            hadNone: Boolean,
+        ): BillClaimEntity {
+            val previous = before[line to person]
+            val unchanged = previous != null && previous.parts == parts && previous.hadNone == hadNone
+            return BillClaimEntity(
+                lineId = line,
+                participantId = person,
+                billId = bill.id,
+                parts = parts,
+                updatedAt = if (previous != null && unchanged) previous.updatedAt else time,
+                hadNone = hadNone,
+            )
+        }
+        val held = LinkedHashMap<Pair<UUID, UUID>, BillClaimEntity>()
+        for (claim in bill.claims) {
+            if (claim.parts <= 0 || claim.lineId !in lineIds || claim.participantId !in personIds) continue
+            held.getOrPut(claim.lineId to claim.participantId) { row(claim.lineId, claim.participantId, claim.parts.toInt(), false) }
+        }
+        for (mark in bill.hadNone) {
+            if (mark.lineId !in lineIds || mark.participantId !in personIds) continue
+            held.getOrPut(mark.lineId to mark.participantId) { row(mark.lineId, mark.participantId, 0, true) }
+        }
+        val claims = held.values.toList()
         dao.save(record, lines, people, claims)
     }
 }

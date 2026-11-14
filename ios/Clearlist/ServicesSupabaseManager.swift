@@ -1870,14 +1870,43 @@ final class SupabaseManager: ObservableObject {
         return (reply.http.statusCode, reply.data)
     }
 
+    /// Who added each of a shared list's items (grocery splits, M9d §1.6.4): `list_items.user_id` by item id,
+    /// lowercase. `GET list_items?select=id,user_id&list_id=eq.<L>&id=in.(…)`, at most 50 ids a request, one after
+    /// another, 10 s each. An id missing from the reply has no server row (an item still waiting to upload). Any
+    /// failure throws, and the caller reads no adders for the whole split. Members already read these rows.
+    func itemAdders(listID: UUID, itemIDs: [UUID]) async throws -> [UUID: String] {
+        var seen: Set<UUID> = []
+        let ids = itemIDs.filter { seen.insert($0).inserted }.map { $0.uuidString.lowercased() }
+        var adders: [UUID: String] = [:]
+        for start in stride(from: 0, to: ids.count, by: Self.itemAddersPerRequest) {
+            let batch = ids[start..<min(start + Self.itemAddersPerRequest, ids.count)]
+            let data = try await sharingRequest(
+                path: "/rest/v1/list_items?select=id,user_id&list_id=eq.\(listID.uuidString.lowercased())&id=in.(\(batch.joined(separator: ",")))",
+                method: "GET", timeout: 10)
+            guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                throw SupabaseError.decodingFailed("list_items adders")
+            }
+            for row in rows {
+                guard let id = (row["id"] as? String).flatMap(UUID.init(uuidString:)),
+                      let user = (row["user_id"] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+                adders[id] = user.uuidString.lowercased()
+            }
+        }
+        return adders
+    }
+
+    /// The ids one `itemAdders` request asks about.
+    static let itemAddersPerRequest = 50
+
     /// Shared request runner for the sharing endpoints. Throws on non-2xx.
     private func sharingRequest(
         path: String,
         method: String,
         body: Any? = nil,
-        prefer: String? = nil
+        prefer: String? = nil,
+        timeout: TimeInterval = 30
     ) async throws -> Data {
-        let (data, http) = try await sharingResponse(path: path, method: method, body: body, prefer: prefer)
+        let (data, http) = try await sharingResponse(path: path, method: method, body: body, prefer: prefer, timeout: timeout)
         guard (200..<300).contains(http.statusCode) else {
             let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
             var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
@@ -1901,13 +1930,14 @@ final class SupabaseManager: ObservableObject {
         path: String,
         method: String,
         body: Any?,
-        prefer: String?
+        prefer: String?,
+        timeout: TimeInterval = 30
     ) async throws -> (data: Data, http: HTTPURLResponse) {
         let lease = accountLease
         try validate(lease)
         guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
 
-        var request = URLRequest(url: url, timeoutInterval: 30)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

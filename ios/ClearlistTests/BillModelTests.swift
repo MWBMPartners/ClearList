@@ -136,6 +136,148 @@ import Testing
         #expect(claims.filter { $0.lineID == wine && $0.participantID == you }.map(\.parts) == [Int(2 * unit)])
     }
 
+    // MARK: M9d: "I didn't have any" and pre-filled claims (docs/plans/designs/M9d-grocery-splits-optout-price.md §2.4, §1.5)
+
+    @Test func personalBillsKeepHadNoneMarks() throws {
+        let store = LocalBillStore(context: context)
+        let bill = try makeBill(store)
+        let you = bill.participants[0].id, sam = bill.participants[1].id
+        let pasta = bill.lines[0].id, wine = bill.lines[1].id
+        let mark = BillMath.LinePerson(lineID: wine, participantID: you)
+        #expect(store.canMarkHadNone(for: you, in: bill) && store.canMarkHadNone(for: sam, in: bill), "You and every guest")
+        #expect(!store.canMarkHadNone(for: UUID(), in: bill))
+        func pairRecords(_ line: UUID, _ person: UUID) throws -> [BillClaim] {
+            try context.fetch(FetchDescriptor<BillClaim>()).filter { $0.lineID == line && $0.participantID == person }
+        }
+
+        // A claim, then "I didn't have any": one record for the pair, with no parts and the mark.
+        try store.setClaim(parts: unit, line: wine, participant: you, bill: bill.id)
+        try store.setHadNone(true, line: wine, participant: you, bill: bill.id)
+        var shown = try #require(store.bill(id: bill.id))
+        #expect(shown.hadNone == [mark] && shown.parts(of: you, line: wine) == 0)
+        #expect(try pairRecords(wine, you).map { "\($0.parts) \($0.hadNone)" } == ["0 true"])
+        // The rule both stores check claims with: a claim clears the pair's mark, an unclaim keeps it.
+        #expect(try BillRules.applyingClaims([BillMath.Claim(lineID: wine, participantID: you, parts: unit)], to: shown).hadNone.isEmpty)
+        #expect(try BillRules.applyingClaims([BillMath.Claim(lineID: wine, participantID: you, parts: 0)], to: shown).hadNone == [mark])
+        // Kept through other writes and a read back from SwiftData.
+        try store.setClaim(parts: unit, line: pasta, participant: sam, bill: bill.id)
+        let record = try #require(try fetchBills().first)
+        record.apply(record.snapshot(), in: context)
+        try context.save()
+        #expect(record.snapshot().hadNone == [mark] && store.bill(id: bill.id)?.hadNone == [mark])
+
+        // Split the Rest Evenly leaves you out of the wine.
+        shown = try #require(store.bill(id: bill.id))
+        try store.setClaims(BillMath.splitTheRestEvenly(shown.input), bill: bill.id)
+        shown = try #require(store.bill(id: bill.id))
+        #expect(shown.parts(of: sam, line: wine) == 2 * unit && shown.parts(of: you, line: wine) == 0)
+        #expect(shown.hadNone == [mark], "Split the Rest doesn't touch the mark")
+
+        // A claim wins: claiming some of the wine clears the mark, in the same record.
+        try store.setClaim(parts: unit, line: wine, participant: sam, bill: bill.id)
+        try store.setClaim(parts: unit, line: wine, participant: you, bill: bill.id)
+        shown = try #require(store.bill(id: bill.id))
+        #expect(shown.hadNone.isEmpty && shown.parts(of: you, line: wine) == unit)
+        #expect(try pairRecords(wine, you).map { "\($0.parts) \($0.hadNone)" } == ["\(unit) false"])
+
+        // Marked again (the claim goes) and undone: nothing is left of the pair.
+        try store.setHadNone(true, line: wine, participant: you, bill: bill.id)
+        try store.setHadNone(false, line: wine, participant: you, bill: bill.id)
+        #expect(store.bill(id: bill.id)?.hadNone.isEmpty == true && store.bill(id: bill.id)?.parts(of: you, line: wine) == 0)
+        #expect(try pairRecords(wine, you).isEmpty)
+        // An unclaim leaves a mark alone; a guest's place is marked too.
+        try store.setHadNone(true, line: pasta, participant: you, bill: bill.id)
+        try store.setClaim(parts: 0, line: pasta, participant: you, bill: bill.id)
+        try store.setHadNone(true, line: wine, participant: sam, bill: bill.id)
+        shown = try #require(store.bill(id: bill.id))
+        #expect(shown.hadNone == [BillMath.LinePerson(lineID: pasta, participantID: you), BillMath.LinePerson(lineID: wine, participantID: sam)])
+        #expect(shown.parts(of: sam, line: wine) == 0, "Saying they had none takes their claim off")
+        // Unknown lines and places; a person removed takes their marks; a closed bill takes none.
+        #expect(throws: BillStoreError.notFound) { try store.setHadNone(true, line: UUID(), participant: you, bill: bill.id) }
+        #expect(throws: BillStoreError.notFound) { try store.setHadNone(true, line: wine, participant: UUID(), bill: bill.id) }
+        try store.removeParticipant(sam, bill: bill.id)
+        #expect(store.bill(id: bill.id)?.hadNone == [BillMath.LinePerson(lineID: pasta, participantID: you)])
+        try store.close(bill: bill.id)
+        let closed = try #require(store.bill(id: bill.id))
+        #expect(!store.canMarkHadNone(for: you, in: closed))
+        #expect(throws: BillStoreError.closed) { try store.setHadNone(false, line: pasta, participant: you, bill: bill.id) }
+        #expect(closed.hadNone == [BillMath.LinePerson(lineID: pasta, participantID: you)], "Still shown on a closed bill")
+    }
+
+    @Test func theNewestRecordWinsBetweenAMarkAndAClaim() throws {
+        let store = LocalBillStore(context: context)
+        let bill = try makeBill(store)
+        let record = try #require(try fetchBills().first)
+        let you = bill.participants[0].id, sam = bill.participants[1].id
+        let pasta = bill.lines[0].id, wine = bill.lines[1].id
+        func put(_ line: UUID, parts: Int64, hadNone: Bool, at date: Date) {
+            let claim = BillClaim()
+            claim.lineID = line
+            claim.participantID = you
+            claim.parts = Int(parts)
+            claim.hadNone = hadNone
+            claim.updatedAt = date
+            context.insert(claim)
+            claim.bill = record
+        }
+        // One device claimed the wine; another, later, said "I didn't have any": CloudKit kept both records.
+        put(wine, parts: unit, hadNone: false, at: Date().addingTimeInterval(-60))
+        put(wine, parts: 0, hadNone: true, at: Date().addingTimeInterval(-5))
+        try context.save()
+        var snapshot = record.snapshot()
+        #expect(snapshot.hadNone == [BillMath.LinePerson(lineID: wine, participantID: you)] && snapshot.parts(of: you, line: wine) == 0)
+        // The next write keeps only the mark's record.
+        try store.setClaim(parts: unit, line: pasta, participant: sam, bill: bill.id)
+        let wineRecords = { try self.context.fetch(FetchDescriptor<BillClaim>()).filter { $0.lineID == wine && $0.participantID == you } }
+        #expect(try wineRecords().map { "\($0.parts) \($0.hadNone)" } == ["0 true"])
+        // Then a later claim from the first device: the claim counts.
+        put(wine, parts: 2 * unit, hadNone: false, at: Date().addingTimeInterval(30))
+        try context.save()
+        snapshot = record.snapshot()
+        #expect(snapshot.hadNone.isEmpty && snapshot.parts(of: you, line: wine) == 2 * unit)
+        // At the same instant a claim beats a mark (a claim always wins).
+        let now = Date()
+        put(pasta, parts: 0, hadNone: true, at: now)
+        put(pasta, parts: unit / 2, hadNone: false, at: now)
+        try context.save()
+        snapshot = record.snapshot()
+        #expect(snapshot.parts(of: you, line: pasta) == unit / 2 && !snapshot.hadNone.contains(BillMath.LinePerson(lineID: pasta, participantID: you)))
+        // A record with parts and the flag is a claim (a claim always wins).
+        put(wine, parts: unit, hadNone: true, at: Date().addingTimeInterval(60))
+        try context.save()
+        snapshot = record.snapshot()
+        #expect(snapshot.parts(of: you, line: wine) == unit && !snapshot.hadNone.contains(BillMath.LinePerson(lineID: wine, participantID: you)))
+        // A record an older build left (no parts, no mark) is still nothing.
+        let empty = BillClaim()
+        empty.lineID = wine
+        empty.participantID = sam
+        context.insert(empty)
+        empty.bill = record
+        try context.save()
+        #expect(!record.snapshot().hadNone.contains(BillMath.LinePerson(lineID: wine, participantID: sam)))
+    }
+
+    @Test func personalBillsPrefillEachLinesClaimants() throws {
+        let store = LocalBillStore(context: context)
+        var draft = BillDraft(currency: "GBP")
+        draft.lines = [BillDraft.Line(name: "Pasta", totalMinor: 1200, claimants: [.me]),
+                       BillDraft.Line(name: "Wine", quantity: 2, totalMinor: 3000, claimants: [.me, .guest(name: " Sam "), .me]),
+                       BillDraft.Line(name: "Bread", totalMinor: 300, claimants: [.guest(name: "Tom")]),
+                       BillDraft.Line(name: "Water", totalMinor: 200, claimants: [.member(userID: "x")]),
+                       BillDraft.Line(name: "   ", totalMinor: 900, claimants: [.me])]
+        let bill = try store.create(draft: draft, listID: nil, people: [.me, .guest(name: "Sam")], payer: .me, mode: .onePaid)
+        let you = bill.participants[0].id, sam = bill.participants[1].id
+        #expect(bill.lines.map(\.name) == ["Pasta", "Wine", "Bread", "Water"], "A line with no name goes, with its claimants")
+        let pasta = bill.lines[0].id, wine = bill.lines[1].id
+        var empty = bill
+        empty.claims = []
+        #expect(Set(bill.claims) == Set(BillMath.prefilledClaims([pasta: [you], wine: [you, sam]], in: empty.input)))
+        #expect(bill.parts(of: you, line: pasta) == unit && bill.parts(of: you, line: wine) == unit && bill.parts(of: sam, line: wine) == unit)
+        #expect(bill.claims.count == 3, "Tom isn't on the bill, members aren't on personal bills: those lines stay unclaimed")
+        #expect(bill.result?.unclaimed.items == 500)
+        #expect(try context.fetchCount(FetchDescriptor<BillClaim>()) == 3)
+    }
+
     @Test func orphanedClaimsAreIgnored() throws {
         let store = LocalBillStore(context: context)
         let bill = try makeBill(store)

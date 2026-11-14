@@ -102,6 +102,11 @@ public sealed class BillStoreError(
 
     public class TooManyRecurrences : BillStoreError("A list can have at most ${ServerBounds.RECURRENCE_MAX_PER_LIST} recurring bills.")
 
+    // M9.9 (docs/plans/designs/M9d-grocery-splits-optout-price.md §1.5, §1.6.2; iOS ServicesBillStore.swift `alreadySplit`).
+
+    /** The list already has a live bill for this receipt (on this device, or the server's `23505` `bills_one_per_receipt`). */
+    public class AlreadySplit : BillStoreError("This receipt is already split.")
+
     override fun equals(other: Any?): Boolean = other is BillStoreError && other::class == this::class && other.message == message
 
     override fun hashCode(): Int = message.hashCode()
@@ -141,8 +146,19 @@ public interface BillStore {
     public fun myParticipantId(bill: BillSnapshot): UUID?
 
     /**
+     * Whether the device's user may say now that [participant] had none of a line (M9.10 §2.1): the bill is open and the place is
+     * theirs, or they manage it and the place is a guest's or a former member's. A shared bill also waits for the extras probe
+     * ([SharedBills.extrasAvailable]). iOS `canMarkHadNone(for:in:)`.
+     */
+    public suspend fun canMarkHadNone(
+        participant: UUID,
+        bill: BillSnapshot,
+    ): Boolean
+
+    /**
      * Saves a new bill from [draft] (bounded first) with [people] (the device's user is always on it) and returns it.
-     * [payer] (one of [people]) is who paid in [BillMode.ONE_PAID].
+     * [payer] (one of [people]) is who paid in [BillMode.ONE_PAID]. Each line's `claimants` (a grocery split, M9.9 §1.5) that are on
+     * the bill share it evenly ([BillMath.prefilledClaims]).
      */
     public suspend fun create(
         draft: BillDraft,
@@ -161,6 +177,18 @@ public interface BillStore {
     ) {
         setClaims(listOf(BillMath.Claim(line, participant, parts)), bill)
     }
+
+    /**
+     * "I didn't have any" (M9.10 §2.4): `true` marks the pair (and sets its parts to 0, in one write); `false` clears the mark,
+     * leaving parts at 0. Marking needs [canMarkHadNone]; unmarking, whoever may claim for the place. Nothing changes when the
+     * pair is already so. iOS `setHadNone(_:line:participant:bill:)`.
+     */
+    public suspend fun setHadNone(
+        hadNone: Boolean,
+        line: UUID,
+        participant: UUID,
+        bill: UUID,
+    )
 
     /** Several absolute claims at once (Share Among, Split the Rest Evenly): all or nothing. */
     public suspend fun setClaims(
@@ -318,7 +346,8 @@ public object BillRules {
             touched += claim.lineId
         }
         val input = bill.input.applying(claims.map { it.copy(parts = maxOf(0L, it.parts)) })
-        val updated = bill.copy(claims = input.claims)
+        // A claim clears the pair's "I didn't have any" (M9.10: a claim always wins); an unclaim keeps it.
+        val updated = bill.copy(claims = input.claims, hadNone = input.hadNone)
         for (problem in BillMath.problems(updated.input)) {
             if (problem is BillMath.Problem.Overclaimed && problem.lineId in touched) {
                 throw BillStoreError.Claimed(bill.line(problem.lineId)?.name ?: "this line")
@@ -337,6 +366,94 @@ public object BillRules {
                 .filter { it.lineId == line.id && it.parts > 0 && bill.participant(it.participantId) != null }
                 .sumOf { it.parts }
         if (claimed > line.quantity * BillMath.PARTS_PER_UNIT) throw BillStoreError.UnclaimFirst(line.name)
+    }
+
+    // Grocery splits and "I didn't have any" (M9d §1.5, §2.1, §2.4; iOS ServicesBillStore.swift `BillRules`)
+
+    /**
+     * A new bill's pre-filled claims (a grocery split, §1.5): each draft line's `claimants`, as [place] maps them to the bill's
+     * places (anyone not on the bill is left out; someone named twice counts once), share that line evenly. The bill with them,
+     * and the claims in the order they're sent: lines in step order, people in rank order ([BillMath.prefilledClaims]). A draft
+     * without claimants gives the bill back as it was.
+     */
+    public fun prefilling(
+        draft: BillDraft,
+        into: BillSnapshot,
+        place: (BillPerson) -> UUID?,
+    ): Prefilled {
+        val groups = LinkedHashMap<UUID, List<UUID>>()
+        for (line in draft.lines) {
+            if (line.claimants.isEmpty() || into.line(line.id) == null) continue
+            val ids = mutableListOf<UUID>()
+            for (person in line.claimants) {
+                val id = place(person) ?: continue
+                if (into.participant(id) == null || id in ids) continue
+                ids += id
+            }
+            if (ids.isNotEmpty()) groups[line.id] = ids
+        }
+        if (groups.isEmpty()) return Prefilled(into, emptyList())
+        val claims = BillMath.prefilledClaims(groups, into.input).filter { it.parts > 0 }
+        return Prefilled(applyingClaims(claims, into), claims)
+    }
+
+    /** What [prefilling] makes: the bill with the claims in, and the claims in the order they're sent. */
+    public data class Prefilled(
+        val bill: BillSnapshot,
+        val claims: List<BillMath.Claim>,
+    )
+
+    /**
+     * Whether the device's user may mark [participant]'s place "I didn't have any" (§2.1, decision H2): their own place
+     * ([mine]), or, when they [manages] the bill, a guest's or a former member's. Never another member's, managers included (the
+     * server refuses it: "Only they can say they had none"). On a personal bill that's "You" and every guest. Whether the bill is
+     * open is the caller's to check.
+     */
+    public fun canMarkHadNone(
+        participant: UUID,
+        bill: BillSnapshot,
+        mine: UUID?,
+        manages: Boolean,
+    ): Boolean {
+        val person = bill.participant(participant) ?: return false
+        if (participant == mine) return true
+        if (!manages) return false
+        return when (person.kind) {
+            BillSnapshot.Participant.Kind.Guest, BillSnapshot.Participant.Kind.Former -> true
+            BillSnapshot.Participant.Kind.Me, is BillSnapshot.Participant.Kind.Member -> false
+        }
+    }
+
+    /**
+     * Whether `setHadNone(hadNone, …)` would change nothing: the pair is already marked with no parts, or (unmarking) isn't
+     * marked. A `false` on a claimed pair must not go out: it would send `{parts: 0}` and unclaim it.
+     */
+    public fun hasHadNone(
+        hadNone: Boolean,
+        line: UUID,
+        participant: UUID,
+        bill: BillSnapshot,
+    ): Boolean {
+        val marked = BillMath.LinePerson(line, participant) in bill.hadNone
+        return if (hadNone) marked && bill.parts(participant, line) == 0L else !marked
+    }
+
+    /** The bill with the pair marked (its claim goes: a mark has no parts) or unmarked (parts stay at 0). */
+    public fun settingHadNone(
+        hadNone: Boolean,
+        line: UUID,
+        participant: UUID,
+        bill: BillSnapshot,
+    ): BillSnapshot {
+        val pair = BillMath.LinePerson(line, participant)
+        return if (hadNone) {
+            bill.copy(
+                claims = bill.claims.filterNot { it.lineId == line && it.participantId == participant },
+                hadNone = bill.hadNone + pair,
+            )
+        } else {
+            bill.copy(hadNone = bill.hadNone - pair)
+        }
     }
 
     /** A bounded line (name cut, quantity and amounts clamped), or null when its name is empty. */

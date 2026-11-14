@@ -249,4 +249,15 @@
     <string name="receipts_split_bill">Split a Bill</string>
     <!-- ViewsReceiptsHistoryView.swift:168 -->
     <string name="receipts_bills">Bills</string>
+    <!-- Grocery splits (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md section 1.7). -->
+    <!-- ViewsReceiptDetailView.swift:618 -->
+    <string name="receipt_detail_split">Split This Receipt</string>
+    <!-- ViewsGrocerySplitSheet.swift:355 -->
+    <string name="receipt_split_with">Split With</string>
+    <!-- ViewsGrocerySplitSheet.swift:211 -->
+    <string name="receipt_already_split">This receipt is already split.</string>
+    <!-- ViewsGrocerySplitSheet.swift:213 -->
+    <string name="receipt_open_split">Open Split</string>
+    <!-- ViewsGrocerySplitSheet.swift:215 -->
+    <string name="receipt_already_split_ok">OK</string>
 </resources>

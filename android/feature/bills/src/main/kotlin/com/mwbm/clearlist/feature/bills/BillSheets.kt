@@ -58,6 +58,8 @@ internal data class ShareAmongPerson(
     val id: UUID,
     val name: String,
     val isGuest: Boolean,
+    /** Said they had none of this line (M9.10): a caption under the name; choosing them is still allowed. */
+    val hadNone: Boolean = false,
 )
 
 /**
@@ -113,7 +115,15 @@ internal fun BillShareAmongSheet(
                                             chosen = if (on) chosen - person.id.toString() else chosen + person.id.toString()
                                         },
                                 ) {
-                                    BasicText(person.name, style = formBody(colors.text))
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        BasicText(person.name, style = formBody(colors.text))
+                                        if (person.hadNone) {
+                                            BasicText(
+                                                stringResource(R.string.bill_share_among_had_none),
+                                                style = billText(AppTextStyle.CAPTION, colors.textSecondary),
+                                            )
+                                        }
+                                    }
                                     if (person.isGuest) {
                                         Spacer(Modifier.width(8.dp))
                                         GuestBadge()

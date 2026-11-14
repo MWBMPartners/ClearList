@@ -28,6 +28,8 @@ import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * PostgREST calls for shared lists, exactly as iOS makes them
@@ -48,13 +50,14 @@ public class SupabaseRest(
         method: String,
         body: JsonElement? = null,
         prefer: String? = null,
+        timeout: Duration = HttpTransport.DEFAULT_TIMEOUT,
     ): String {
         val lease = auth.accountLease
         auth.validate(lease)
         body?.let(::requireFinite)
         val token = auth.validToken()
         auth.validate(lease)
-        val response = auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+        val response = auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer), timeout)
         if (response.status !in 200..299) throw SupabaseError.http(response.status, response.body)
         return response.body
     }
@@ -182,6 +185,47 @@ public class SupabaseRest(
      * the table is there.
      */
     public suspend fun probeBills(): HttpResponse = billRequest(BILLS_PROBE_PATH, "GET")
+
+    /**
+     * The extras probe (M9d §1.6.3; iOS `extrasProbePath`): the same primary-key miss on `bills`, asking for the column that stands
+     * for the whole of `20261107200000_bill_extras`. 200 means grocery splits and "I didn't have any" are there; 400 `42703` means
+     * a server without it.
+     */
+    public suspend fun probeExtras(): HttpResponse = billRequest(EXTRAS_PROBE_PATH, "GET")
+
+    /**
+     * Who added each of a shared list's items (grocery splits, M9d §1.6.4; iOS `itemAdders`): `list_items.user_id` by item id,
+     * lowercase. `GET list_items?select=id,user_id&list_id=eq.<L>&id=in.(…)`, at most [ITEM_ADDERS_PER_REQUEST] ids a request, one
+     * after another, [ITEM_ADDERS_TIMEOUT] each. An id missing from the reply has no server row (an item still waiting to upload).
+     * Any failure throws, and the caller reads no adders for the whole split. Members already read these rows.
+     */
+    public suspend fun itemAdders(
+        listId: UUID,
+        itemIds: List<UUID>,
+    ): Map<UUID, String> {
+        val ids = itemIds.distinct().map(Ids::wire)
+        val adders = LinkedHashMap<UUID, String>()
+        for (batch in ids.chunked(ITEM_ADDERS_PER_REQUEST)) {
+            val body =
+                request(
+                    "/rest/v1/list_items?select=id,user_id&list_id=eq.${Ids.wire(listId)}&id=in.(${batch.joinToString(",")})",
+                    "GET",
+                    timeout = ITEM_ADDERS_TIMEOUT,
+                )
+            val rows =
+                try {
+                    (Json.parseToJsonElement(body) as? JsonArray)?.map { it as? JsonObject ?: throw IllegalArgumentException("row") }
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "list_items adders")
+                } ?: throw SupabaseError.DecodingFailed("list_items adders")
+            for (row in rows) {
+                val item = Ids.parse(row.string("id")) ?: continue
+                val user = Ids.parse(row.string("user_id")) ?: continue
+                adders[item] = Ids.wire(user)
+            }
+        }
+        return adders
+    }
 
     /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, ServicesSharedBills.swift:1124-1128). */
     public suspend fun fetchBillParticipants(billId: String): HttpResponse =
@@ -704,6 +748,15 @@ public class SupabaseRest(
         /** The balances availability probe (M8 §8.1): an id no template has. */
         public const val BALANCES_PROBE_PATH: String =
             "/rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000"
+
+        /** The extras probe (M9d §1.6.3): the same primary-key miss, naming the column `20261107200000` adds. */
+        public const val EXTRAS_PROBE_PATH: String = "/rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000"
+
+        /** The ids one [itemAdders] request asks about. */
+        public const val ITEM_ADDERS_PER_REQUEST: Int = 50
+
+        /** iOS `sharingRequest(…, timeout: 10)`. */
+        public val ITEM_ADDERS_TIMEOUT: Duration = 10.seconds
 
         public const val REPRESENTATION: String = "return=representation"
         public const val MINIMAL: String = "return=minimal"

@@ -76,6 +76,9 @@ abstract class ReviewTestBase {
     protected val now: Instant = ReviewSamples.now
     protected val account: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
 
+    /** What the grocery split offer answers, and what it was asked (M9.9). */
+    protected val splits: ScriptedSplitting = ScriptedSplitting()
+
     /** Open Food Facts' kcal per 100 g by search term; every term asked is kept. */
     protected val foods: MutableMap<String, Double> = mutableMapOf()
     protected val asked: MutableList<String> = mutableListOf()
@@ -226,6 +229,7 @@ abstract class ReviewTestBase {
                 repository,
                 engine,
                 PurchaseHistoryRecorder(purchases) { now },
+                splits,
                 auth,
                 settings,
                 Clock.fixed(now, ZoneOffset.UTC),

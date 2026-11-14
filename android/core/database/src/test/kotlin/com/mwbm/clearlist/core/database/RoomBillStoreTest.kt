@@ -2,12 +2,14 @@ package com.mwbm.clearlist.core.database
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.BillRules
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.entity.BillClaimEntity
 import com.mwbm.clearlist.core.database.entity.BillEntity
 import com.mwbm.clearlist.core.database.entity.BillLineEntity
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.currentClaims
 import com.mwbm.clearlist.core.database.entity.snapshot
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.BalanceMath
@@ -193,6 +195,202 @@ class RoomBillStoreTest : DatabaseTest() {
             val claims = present(db.billDao().bill(bill.id)).claims.filter { it.lineId == wine && it.participantId == you }
             assertEquals(listOf(2 * unit.toInt()), claims.map { it.parts })
             assertEquals(T0.plusSeconds(-5), claims.single().updatedAt)
+        }
+
+    // M9d: "I didn't have any" and pre-filled claims (docs/plans/designs/M9d-grocery-splits-optout-price.md §2.4, §1.5)
+
+    @Test
+    fun `personal bills keep had-none marks`() =
+        runTest {
+            val store = store
+            val bill = makeBill(store)
+            val you = bill.participants[0].id
+            val sam = bill.participants[1].id
+            val pasta = bill.lines[0].id
+            val wine = bill.lines[1].id
+            val mark = BillMath.LinePerson(wine, you)
+            assertTrue("You and every guest", store.canMarkHadNone(you, bill) && store.canMarkHadNone(sam, bill))
+            assertFalse(store.canMarkHadNone(UUID.randomUUID(), bill))
+
+            // A claim, then "I didn't have any": one row for the pair, with no parts and the mark.
+            store.setClaim(unit, wine, you, bill.id)
+            store.setHadNone(true, wine, you, bill.id)
+            var shown = present(store.bill(bill.id))
+            assertEquals(setOf(mark), shown.hadNone)
+            assertEquals(0L, shown.parts(you, wine))
+
+            suspend fun pairRows(
+                line: UUID,
+                person: UUID,
+            ) = db
+                .billDao()
+                .bill(bill.id)!!
+                .claims
+                .filter { it.lineId == line && it.participantId == person }
+            assertEquals(listOf("0 true"), pairRows(wine, you).map { "${it.parts} ${it.hadNone}" })
+            // The rule both stores check claims with: a claim clears the pair's mark, an unclaim keeps it.
+            assertTrue(BillRules.applyingClaims(listOf(BillMath.Claim(wine, you, unit)), shown).hadNone.isEmpty())
+            assertEquals(setOf(mark), BillRules.applyingClaims(listOf(BillMath.Claim(wine, you, 0)), shown).hadNone)
+            // Kept through other writes and a read back from Room.
+            store.setClaim(unit, pasta, sam, bill.id)
+            store.update(present(store.bill(bill.id)))
+            assertEquals(setOf(mark), present(store.bill(bill.id)).hadNone)
+
+            // Split the Rest Evenly leaves you out of the wine.
+            shown = present(store.bill(bill.id))
+            store.setClaims(BillMath.splitTheRestEvenly(shown.input), bill.id)
+            shown = present(store.bill(bill.id))
+            assertEquals(2 * unit, shown.parts(sam, wine))
+            assertEquals(0L, shown.parts(you, wine))
+            assertEquals("Split the Rest doesn't touch the mark", setOf(mark), shown.hadNone)
+
+            // A claim wins: claiming some of the wine clears the mark, in the same row.
+            store.setClaim(unit, wine, sam, bill.id)
+            store.setClaim(unit, wine, you, bill.id)
+            shown = present(store.bill(bill.id))
+            assertTrue(shown.hadNone.isEmpty())
+            assertEquals(unit, shown.parts(you, wine))
+            assertEquals(listOf("$unit false"), pairRows(wine, you).map { "${it.parts} ${it.hadNone}" })
+
+            // Marked again (the claim goes) and undone: nothing is left of the pair.
+            store.setHadNone(true, wine, you, bill.id)
+            store.setHadNone(false, wine, you, bill.id)
+            assertTrue(present(store.bill(bill.id)).hadNone.isEmpty())
+            assertEquals(0L, present(store.bill(bill.id)).parts(you, wine))
+            assertTrue(pairRows(wine, you).isEmpty())
+            // Nothing to undo, or already marked: nothing is written (a false on a claimed pair must not unclaim it).
+            store.setClaim(unit, wine, you, bill.id)
+            store.setHadNone(false, wine, you, bill.id)
+            assertEquals(unit, present(store.bill(bill.id)).parts(you, wine))
+            store.setHadNone(true, wine, you, bill.id)
+            val stamped = pairRows(wine, you).single().updatedAt
+            val billStamped = present(db.billDao().bill(bill.id)).bill.updatedAt
+            clock = clock.plusSeconds(60)
+            store.setHadNone(true, wine, you, bill.id)
+            assertEquals("Already so: no write", stamped, pairRows(wine, you).single().updatedAt)
+            assertEquals("Already so: the bill isn't written", billStamped, present(db.billDao().bill(bill.id)).bill.updatedAt)
+            store.setHadNone(false, wine, you, bill.id)
+
+            // An unclaim leaves a mark alone; a guest's place is marked too.
+            store.setHadNone(true, pasta, you, bill.id)
+            store.setClaim(0, pasta, you, bill.id)
+            store.setHadNone(true, wine, sam, bill.id)
+            shown = present(store.bill(bill.id))
+            assertEquals(setOf(BillMath.LinePerson(pasta, you), BillMath.LinePerson(wine, sam)), shown.hadNone)
+            assertEquals("Saying they had none takes their claim off", 0L, shown.parts(sam, wine))
+            // Unknown lines and places; a person removed takes their marks; a closed bill takes none.
+            refuses<BillStoreError.NotFound> { store.setHadNone(true, UUID.randomUUID(), you, bill.id) }
+            refuses<BillStoreError.NotFound> { store.setHadNone(true, wine, UUID.randomUUID(), bill.id) }
+            store.removeParticipant(sam, bill.id)
+            assertEquals(setOf(BillMath.LinePerson(pasta, you)), present(store.bill(bill.id)).hadNone)
+            store.close(bill.id)
+            val closed = present(store.bill(bill.id))
+            assertFalse(store.canMarkHadNone(you, closed))
+            refuses<BillStoreError.Closed> { store.setHadNone(false, pasta, you, bill.id) }
+            assertEquals("Still shown on a closed bill", setOf(BillMath.LinePerson(pasta, you)), closed.hadNone)
+        }
+
+    @Test
+    fun `the newest record wins between a mark and a claim`() =
+        runTest {
+            val store = store
+            val bill = makeBill(store)
+            val you = bill.participants[0].id
+            val sam = bill.participants[1].id
+            val pasta = bill.lines[0].id
+            val wine = bill.lines[1].id
+            val lines = bill.lines.mapTo(HashSet()) { it.id }
+            val people = bill.participants.mapTo(HashSet()) { it.id }
+
+            fun record(
+                line: UUID,
+                parts: Long,
+                hadNone: Boolean,
+                at: Long,
+                person: UUID = you,
+            ) = BillClaimEntity(line, person, bill.id, parts.toInt(), T0.plusSeconds(at), hadNone)
+
+            fun counted(vararg records: BillClaimEntity) =
+                currentClaims(records.toList(), lines, people).map { "${it.parts} ${it.hadNone}" }
+            // One device claimed the wine; another, later, said "I didn't have any": the later one counts.
+            assertEquals(listOf("0 true"), counted(record(wine, unit, false, -60), record(wine, 0, true, -5)))
+            // Then a later claim from the first device: the claim counts.
+            assertEquals(listOf("${2 * unit} false"), counted(record(wine, 0, true, -5), record(wine, 2 * unit, false, 30)))
+            // At the same instant a claim beats a mark (a claim always wins), whichever is listed first.
+            assertEquals(listOf("${unit / 2} false"), counted(record(pasta, 0, true, 0), record(pasta, unit / 2, false, 0)))
+            assertEquals(listOf("${unit / 2} false"), counted(record(pasta, unit / 2, false, 0), record(pasta, 0, true, 0)))
+            // A record with parts and the flag is a claim; a record an older build left (no parts, no mark) is nothing.
+            assertEquals(listOf("$unit true"), counted(record(wine, unit, true, 60)))
+            assertTrue(counted(record(wine, 0, false, 0, person = sam)).isEmpty())
+
+            // Through Room: a mark written later than the claim it replaces reads as a mark, the next write keeps it, and a later
+            // claim over it reads as the claim; a row with parts and the flag is a claim; an empty row is nothing.
+            db.billDao().upsertClaims(listOf(record(wine, unit, false, -60)))
+            db.billDao().upsertClaims(listOf(record(wine, 0, true, -5)))
+            var shown = present(store.bill(bill.id))
+            assertEquals(setOf(BillMath.LinePerson(wine, you)), shown.hadNone)
+            assertEquals(0L, shown.parts(you, wine))
+            store.setClaim(unit, pasta, sam, bill.id)
+            assertEquals(
+                listOf("0 true"),
+                present(
+                    db.billDao().bill(bill.id),
+                ).claims.filter { it.lineId == wine && it.participantId == you }.map { "${it.parts} ${it.hadNone}" },
+            )
+            db.billDao().upsertClaims(listOf(record(wine, 2 * unit, false, 30)))
+            shown = present(store.bill(bill.id))
+            assertTrue(shown.hadNone.isEmpty())
+            assertEquals(2 * unit, shown.parts(you, wine))
+            db.billDao().upsertClaims(listOf(record(wine, unit, true, 60)))
+            shown = present(store.bill(bill.id))
+            assertEquals(unit, shown.parts(you, wine))
+            assertFalse(shown.hadNone.contains(BillMath.LinePerson(wine, you)))
+            db.billDao().upsertClaims(listOf(record(wine, 0, false, 0, person = sam)))
+            assertFalse(present(store.bill(bill.id)).hadNone.contains(BillMath.LinePerson(wine, sam)))
+        }
+
+    @Test
+    fun `personal bills prefill each line's claimants`() =
+        runTest {
+            val store = store
+            val draft =
+                BillDraft(
+                    currency = "GBP",
+                    lines =
+                        listOf(
+                            BillDraft.Line(name = "Pasta", totalMinor = 1200, claimants = listOf(BillPerson.Me)),
+                            BillDraft.Line(
+                                name = "Wine",
+                                quantity = 2,
+                                totalMinor = 3000,
+                                claimants = listOf(BillPerson.Me, BillPerson.Guest(" Sam "), BillPerson.Me),
+                            ),
+                            BillDraft.Line(name = "Bread", totalMinor = 300, claimants = listOf(BillPerson.Guest("Tom"))),
+                            BillDraft.Line(name = "Water", totalMinor = 200, claimants = listOf(BillPerson.Member("x"))),
+                            BillDraft.Line(name = "   ", totalMinor = 900, claimants = listOf(BillPerson.Me)),
+                        ),
+                )
+            val bill = store.create(draft, null, listOf(BillPerson.Me, BillPerson.Guest("Sam")), BillPerson.Me, BillMode.ONE_PAID)
+            val you = bill.participants[0].id
+            val sam = bill.participants[1].id
+            assertEquals(
+                "A line with no name goes, with its claimants",
+                listOf("Pasta", "Wine", "Bread", "Water"),
+                bill.lines.map { it.name },
+            )
+            val pasta = bill.lines[0].id
+            val wine = bill.lines[1].id
+            val empty = bill.copy(claims = emptyList())
+            assertEquals(
+                BillMath.prefilledClaims(mapOf(pasta to listOf(you), wine to listOf(you, sam)), empty.input).toSet(),
+                bill.claims.toSet(),
+            )
+            assertEquals(unit, bill.parts(you, pasta))
+            assertEquals(unit, bill.parts(you, wine))
+            assertEquals(unit, bill.parts(sam, wine))
+            assertEquals("Tom isn't on the bill, members aren't on personal bills: those lines stay unclaimed", 3, bill.claims.size)
+            assertEquals(500L, bill.result?.unclaimed?.items)
+            assertEquals(3, present(db.billDao().bill(bill.id)).claims.size)
         }
 
     @Test

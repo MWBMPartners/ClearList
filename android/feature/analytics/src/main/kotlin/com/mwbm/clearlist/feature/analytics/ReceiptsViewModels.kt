@@ -6,6 +6,9 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.GrocerySplitFlow
+import com.mwbm.clearlist.core.data.GrocerySplitRequest
+import com.mwbm.clearlist.core.data.GrocerySplitting
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
@@ -13,6 +16,7 @@ import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptDetail
 import com.mwbm.clearlist.core.featureslogic.ReceiptSort
 import com.mwbm.clearlist.core.featureslogic.ReceiptsHistory
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LoyaltyCard
 import dagger.Binds
@@ -33,9 +37,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.util.UUID
@@ -143,6 +149,14 @@ public data class ReceiptDetailState(
     /** Its purchase lines' nutrition from the cache, read once as the screen opens (iOS `.task`). */
     val nutrition: List<ReceiptDetail.ItemNutrition> = emptyList(),
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
+    /** The shared lists this receipt can be split on, newest first (Split This Receipt shows when there are any; M9.9). */
+    val splitLists: List<ClearList> = emptyList(),
+    /** `Split With` is open: several lists could take the split. */
+    val choosingList: Boolean = false,
+    /** "This receipt is already split." over the screen: Open Split shows the bill there. */
+    val alreadySplit: GrocerySplitRequest? = null,
+    /** The split sheet to show (the app's): taken once with [ReceiptDetailViewModel.requestHandled]. */
+    val splitRequest: GrocerySplitRequest? = null,
 )
 
 /**
@@ -158,6 +172,7 @@ public class ReceiptDetailViewModel
         private val store: AnalyticsStore,
         private val nutritionRepository: NutritionRepository,
         settings: AppSettings,
+        private val splits: GrocerySplitting,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -179,13 +194,28 @@ public class ReceiptDetailViewModel
                 .distinctUntilChanged()
                 .mapLatest { keys -> if (keys.isNullOrEmpty()) emptyMap() else nutritionRepository.cachedEntries(keys) }
 
+        /** The lists that can take this receipt's split: asked again when the receipt, or the server's extras answer, changes. */
+        private val splitLists: Flow<List<ClearList>> =
+            combine(receipt, splits.availability) { current, _ -> current }
+                .mapLatest { current -> if (current == null) emptyList() else splits.eligibleLists(GrocerySplitFlow.sorted(current)) }
+
+        /** What the split flow is doing: choosing a list, "already split", or the sheet to show. */
+        private val splitting = MutableStateFlow(Splitting())
+
+        private data class Splitting(
+            val choosingList: Boolean = false,
+            val alreadySplit: GrocerySplitRequest? = null,
+            val request: GrocerySplitRequest? = null,
+        )
+
         public val state: StateFlow<ReceiptDetailState> =
             combine(
                 combine(receipt, nutrition, ::Pair),
                 store.loyaltyCards(),
                 store.householdMembers(),
                 settings.flow(AppSetting.CURRENCY_CODE),
-            ) { receiptAndCache, cards, members, currency ->
+                combine(splitLists, splitting, ::Pair),
+            ) { receiptAndCache, cards, members, currency, split ->
                 val current = receiptAndCache.first
                 val cache = receiptAndCache.second
                 ReceiptDetailState(
@@ -196,8 +226,62 @@ public class ReceiptDetailViewModel
                     shopper = current?.let { ReceiptDetail.shopper(it, members) },
                     nutrition = current?.let { ReceiptDetail.nutrition(it, cache) } ?: emptyList(),
                     currencyCode = currency,
+                    splitLists = split.first,
+                    choosingList = split.second.choosingList,
+                    alreadySplit = split.second.alreadySplit,
+                    splitRequest = split.second.request,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ReceiptDetailState())
+
+        /** "Split This Receipt": one list that can take it goes straight to the split, several ask which (`Split With`). */
+        public fun startSplit() {
+            val lists = state.value.splitLists
+            when {
+                lists.size == 1 -> route(lists[0])
+                lists.size > 1 -> splitting.update { it.copy(choosingList = true) }
+            }
+        }
+
+        /** `Split With` closed without a choice. */
+        public fun cancelChoosing() {
+            splitting.update { it.copy(choosingList = false) }
+        }
+
+        /** A list picked in `Split With`: the sheet goes and the split follows. */
+        public fun pick(list: ClearList) {
+            splitting.update { it.copy(choosingList = false) }
+            route(list)
+        }
+
+        /** Pulls the list's bills (another phone may have split it), then opens the split already there or the split sheet (iOS `routeSplit`). */
+        private fun route(list: ClearList) {
+            val current = receipt
+            viewModelScope.launch {
+                val snapshot = GrocerySplitFlow.sorted(current.first() ?: return@launch)
+                when (val offer = splits.route(snapshot, list)) {
+                    GrocerySplitFlow.Offer.None -> Unit
+                    GrocerySplitFlow.Offer.Ask ->
+                        splitting.update { it.copy(request = GrocerySplitRequest(list, GrocerySplitRequest.Kind.Split(snapshot))) }
+                    is GrocerySplitFlow.Offer.AlreadySplit ->
+                        splitting.update { it.copy(alreadySplit = GrocerySplitRequest(list, GrocerySplitRequest.Kind.Open(offer.bill.id))) }
+                }
+            }
+        }
+
+        /** "Open Split": the bill already there, in the split sheet. */
+        public fun openExistingSplit() {
+            splitting.update { it.copy(alreadySplit = null, request = it.alreadySplit) }
+        }
+
+        /** OK on "already split". */
+        public fun dismissAlreadySplit() {
+            splitting.update { it.copy(alreadySplit = null) }
+        }
+
+        /** The caller took the request to show the split sheet. */
+        public fun requestHandled() {
+            splitting.update { it.copy(request = null) }
+        }
 
         /** "Delete Receipt", confirmed: the receipt and its lines go (no Undo, as on iOS); the screen then closes. */
         public fun delete() {

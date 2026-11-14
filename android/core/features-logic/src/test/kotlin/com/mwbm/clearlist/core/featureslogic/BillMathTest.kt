@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.ServerBounds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -113,6 +114,17 @@ internal fun generatedBill(trial: Int): Pair<BillMath.Input, SplitMix64> {
 
 private val trials = 0 until 1000
 
+private fun claimOf(
+    line: UUID,
+    participant: UUID,
+    parts: Long,
+): BillMath.Claim = BillMath.Claim(line, participant, parts)
+
+private fun markOf(
+    line: UUID,
+    participant: UUID,
+): BillMath.LinePerson = BillMath.LinePerson(line, participant)
+
 private fun split(input: BillMath.Input): BillMath.Result = assertNotNull(BillMath.split(input), "too large: $input")
 
 /** Every bucket's share: the participants', then the unclaimed one. */
@@ -195,6 +207,9 @@ private class BillVectorFile(
         )
 
     val vectors: List<JsonObject> get() = root.array("vectors").map { it.jsonObject }
+
+    /** Split the Rest Evenly with "I didn't have any" marks (M9d §2.3): `splitRest`, V16-V19 in the design's names. */
+    val splitRest: List<JsonObject> get() = root.array("splitRest").map { it.jsonObject }
 }
 
 // `JsonObject.string` is TripTimeTest's (the same reading): two declarations of it in one package don't compile.
@@ -692,6 +707,352 @@ class BillMathTest {
         assertEquals(emptyList(), BillMath.shareAmong(listOf(file.id("a9")), file.id("c1"), input))
         assertEquals(emptyList(), BillMath.shareAmong(emptyList(), file.id("c1"), input))
         assertEquals(emptyList(), BillMath.splitTheRestEvenly(input.copy(participants = emptyList())))
+    }
+
+    // "I didn't have any" (M9d §2.3)
+
+    /** iOS BillMathTests.splitTheRestSkipsPeopleWhoHadNone. */
+    @Test
+    fun `split the rest skips people who had none`() {
+        val (a, b, c, d) = listOf("a1", "a2", "a3", "a4").map(file::id)
+        val (first, second) = file.id("c1") to file.id("c2")
+
+        // V16: C had none of c1, so B and A share it (rank order D, B, C, A); everyone shares c2.
+        val v16 =
+            BillMath.Input(
+                b1,
+                listOf(a, b, c),
+                listOf(BillMath.Line(first, 0, 1, 900), BillMath.Line(second, 1, 2, 1000)),
+                emptyList(),
+                hadNone = setOf(markOf(first, c)),
+            )
+        val changes = BillMath.splitTheRestEvenly(v16)
+        assertEquals(
+            listOf(
+                claimOf(first, b, 360_360),
+                claimOf(first, a, 360_360),
+                claimOf(second, b, 480_480),
+                claimOf(second, c, 480_480),
+                claimOf(second, a, 480_480),
+            ),
+            changes,
+        )
+        val result = split(v16.applying(changes))
+        assertEquals(listOf<Long?>(783, 784, 333), listOf(a, b, c).map { result.shares[it]?.total })
+        assertEquals(0L, result.unclaimed.total)
+        assertNull(result.shares[c]?.lines?.get(first), "C pays nothing of the line C didn't have")
+        // Without the mark, C shares c1 as in M7.
+        val unmarked = v16.copy(hadNone = emptySet())
+        assertEquals(listOf(b, c, a), BillMath.splitTheRestEvenly(unmarked).filter { it.lineId == first }.map { it.participantId })
+
+        // V19: D had none of the wine; the pro-rata service follows what each person had.
+        val v19 =
+            BillMath.Input(
+                b1,
+                listOf(a, b, c, d),
+                listOf(BillMath.Line(first, 0, 1, 3000), BillMath.Line(second, 1, 1, 1200)),
+                listOf(claimOf(second, d, U)),
+                service = BillMath.Extra(525, BillSplit.PRO_RATA),
+                hadNone = setOf(markOf(first, d)),
+            )
+        val wine = BillMath.splitTheRestEvenly(v19)
+        assertEquals(listOf(claimOf(first, b, 240_240), claimOf(first, c, 240_240), claimOf(first, a, 240_240)), wine)
+        val after = split(v19.applying(wine))
+        assertEquals(listOf<Long?>(1125, 1125, 1125, 1350), listOf(a, b, c, d).map { after.shares[it]?.total })
+        assertEquals(listOf<Long?>(125, 125, 125, 150), listOf(a, b, c, d).map { after.shares[it]?.service })
+        assertEquals(0L, after.unclaimed.total)
+        // Marks never move money by themselves: the split is the same with or without them.
+        assertEquals(BillMath.split(v19.copy(hadNone = emptySet())), BillMath.split(v19))
+
+        // The leftover parts go one each to the takers in rank order (D, C, A once B is left out).
+        val leftover =
+            BillMath.Input(
+                b1,
+                listOf(a, b, c, d),
+                listOf(BillMath.Line(first, 0, 1, 1000)),
+                listOf(claimOf(first, d, 1)),
+                hadNone = setOf(markOf(first, b)),
+            )
+        val shared = BillMath.splitTheRestEvenly(leftover)
+        assertEquals(listOf(claimOf(first, d, 240_241), claimOf(first, c, 240_240), claimOf(first, a, 240_239)), shared)
+        val evened = split(leftover.applying(shared))
+        assertEquals(listOf(333L, 0L, 333L, 334L), listOf(a, b, c, d).map { evened.shares[it]?.total ?: 0L })
+    }
+
+    /** iOS BillMathTests.splitTheRestLeavesLinesNobodyHad. */
+    @Test
+    fun `split the rest leaves lines nobody had`() {
+        val (a, b) = file.id("a1") to file.id("a2")
+        val (first, second) = file.id("c1") to file.id("c2")
+        // V17: A and B both had none of c1, so it stays unclaimed; c2 is shared.
+        val v17 =
+            BillMath.Input(
+                b1,
+                listOf(a, b),
+                listOf(BillMath.Line(first, 0, 1, 600), BillMath.Line(second, 1, 1, 300)),
+                emptyList(),
+                hadNone = setOf(markOf(first, a), markOf(first, b)),
+            )
+        val changes = BillMath.splitTheRestEvenly(v17)
+        assertEquals(listOf(claimOf(second, b, 360_360), claimOf(second, a, 360_360)), changes)
+        val after = v17.applying(changes)
+        val result = split(after)
+        assertEquals(listOf<Long?>(150, 150), listOf(a, b).map { result.shares[it]?.total })
+        assertEquals(600L, result.unclaimed.total)
+        assertEquals(mapOf(first to 600L), result.unclaimed.lines)
+        // Twice: nothing changes, and the marks still count.
+        assertEquals(emptyList(), BillMath.splitTheRestEvenly(after))
+        assertEquals(after, after.applying(BillMath.splitTheRestEvenly(after)))
+        assertEquals(mapOf(first to setOf(a, b)), BillMath.countedHadNone(after))
+        // One person who didn't mark it is enough to take the whole line.
+        val one = v17.copy(hadNone = setOf(markOf(first, a)))
+        assertEquals(listOf(claimOf(first, b, U)), BillMath.splitTheRestEvenly(one).filter { it.lineId == first })
+    }
+
+    /** iOS BillMathTests.aClaimVoidsAStaleHadNoneMark. */
+    @Test
+    fun `a claim voids a stale had-none mark`() {
+        val (a, b, c) = listOf("a1", "a2", "a3").map(file::id)
+        val line = file.id("c1")
+        // V18: A holds a unit of c1 and a mark on it (an older app's claim); the claim wins, so A still shares the rest.
+        val v18 =
+            BillMath.Input(
+                b1,
+                listOf(a, b, c),
+                listOf(BillMath.Line(line, 0, 2, 1000)),
+                listOf(claimOf(line, a, U)),
+                hadNone = setOf(markOf(line, a)),
+            )
+        assertEquals(emptyMap(), BillMath.countedHadNone(v18))
+        val changes = BillMath.splitTheRestEvenly(v18)
+        assertEquals(listOf(claimOf(line, b, 240_240), claimOf(line, c, 240_240), claimOf(line, a, 960_960)), changes)
+        val result = split(v18.applying(changes))
+        assertEquals(listOf<Long?>(666, 167, 167), listOf(a, b, c).map { result.shares[it]?.total })
+
+        // A claim clears the pair's mark, as the server's trigger does; an unclaim, or someone else's claim, doesn't.
+        val marked = BillMath.Input(b1, listOf(a, b, c), v18.lines, emptyList(), hadNone = setOf(markOf(line, b)))
+        assertEquals(mapOf(line to setOf(b)), BillMath.countedHadNone(marked))
+        assertEquals(emptySet(), marked.applying(listOf(claimOf(line, b, U))).hadNone)
+        assertEquals(
+            emptySet(),
+            marked.applying(listOf(claimOf(line, b, U), claimOf(line, b, 0))).hadNone,
+            "Unclaiming later doesn't bring it back",
+        )
+        assertEquals(setOf(markOf(line, b)), marked.applying(listOf(claimOf(line, b, 0))).hadNone)
+        assertEquals(setOf(markOf(line, b)), marked.applying(listOf(claimOf(line, c, U))).hadNone)
+
+        // A snapshot's marks reach the maths; a new snapshot has none, and no receipt.
+        var bill = BillSnapshot(id = b1)
+        assertTrue(bill.hadNone.isEmpty() && bill.receiptId == null && bill.input.hadNone.isEmpty())
+        bill =
+            bill.copy(
+                lines = listOf(BillSnapshot.Line(line, "Wine", 2, null, 1000, 0)),
+                participants =
+                    listOf(a, b, c).mapIndexed { index, id ->
+                        BillSnapshot.Participant(id, BillSnapshot.Participant.Kind.Guest, "P$index", index)
+                    },
+                hadNone = setOf(markOf(line, b)),
+            )
+        assertEquals(setOf(markOf(line, b)), bill.input.hadNone)
+        assertEquals(BillMath.splitTheRestEvenly(marked), BillMath.splitTheRestEvenly(bill.input))
+    }
+
+    /** iOS BillMathTests.marksCountOnlyForPeopleAndLinesOnTheBill. */
+    @Test
+    fun `marks count only for people and lines on the bill`() {
+        val (a, b, stranger) = listOf("a1", "a2", "a9").map(file::id)
+        val (line, gone) = file.id("c1") to file.id("c9")
+        val input =
+            BillMath.Input(
+                b1,
+                listOf(a, b),
+                listOf(BillMath.Line(line, 0, 1, 1000)),
+                emptyList(),
+                hadNone = setOf(markOf(line, stranger), markOf(gone, a)),
+            )
+        assertEquals(emptyMap(), BillMath.countedHadNone(input))
+        val plain = input.copy(hadNone = emptySet())
+        assertEquals(BillMath.splitTheRestEvenly(plain), BillMath.splitTheRestEvenly(input))
+        assertEquals(emptyMap(), BillMath.countedHadNone(plain))
+        // A fully claimed (or over-claimed) line gives nothing, marks or not.
+        var full = input.copy(claims = listOf(claimOf(line, a, U)), hadNone = setOf(markOf(line, b)))
+        assertEquals(emptyList(), BillMath.splitTheRestEvenly(full))
+        full = full.copy(claims = listOf(claimOf(line, a, U), claimOf(line, b, 1)))
+        assertEquals(emptyList(), BillMath.splitTheRestEvenly(full))
+    }
+
+    /** iOS BillMathTests.sharedVectorsSplitTheRest. */
+    @Test
+    fun `shared vectors split the rest`() {
+        assertEquals(listOf("V16", "V17", "V18", "V19"), file.splitRest.map { it.string("name") })
+        for (vector in file.splitRest) {
+            val name = vector.string("name")
+            val plain =
+                file.input(
+                    vector.string("bill"),
+                    vector.array("participants"),
+                    vector.array("lines"),
+                    vector.array("claims"),
+                    vector.getValue("extras").jsonObject,
+                )
+            val input =
+                plain.copy(
+                    hadNone =
+                        vector
+                            .objects("hadNone")
+                            .map {
+                                markOf(file.id(it.string("line")), file.id(it.string("participant")))
+                            }.toSet(),
+                )
+            val expected = vector.getValue("expected").jsonObject
+            val changes = BillMath.splitTheRestEvenly(input)
+            assertEquals(expected.objects("claims").map { file.claim(it) }, changes, name)
+            val after = input.applying(changes)
+            assertEquals(emptyList(), BillMath.splitTheRestEvenly(after), name)
+            assertEquals(emptyList(), BillMath.problems(after), name)
+            val result = split(after)
+            val totals = expected.getValue("totals").jsonObject
+            assertEquals(vector.array("participants").map { it.jsonPrimitive.content }.toSet() + "unclaimed", totals.keys, name)
+            for ((bucket, total) in totals) {
+                val actual = if (bucket == "unclaimed") result.unclaimed.total else result.shares[file.id(bucket)]?.total
+                assertEquals(total.jsonPrimitive.long, actual, "$name $bucket")
+            }
+            assertEquals(BillMath.billTotal(after), buckets(result, after).sumOf { it.total }, name)
+        }
+    }
+
+    /**
+     * iOS BillMathTests.splitTheRestSkipsOnlyCountedMarksOnGeneratedBills: the 1,000 M7 bills with a third of the pairs marked
+     * (SplitMix64, so the same bills and marks on both platforms and every run).
+     */
+    @Test
+    fun `split the rest skips only counted marks on generated bills`() {
+        for (trial in trials) {
+            val (generated, rng) = generatedBill(trial)
+            // About a third of the pairs marked, claimed or not, and one mark by someone who isn't on the bill.
+            val marks = mutableSetOf(markOf(generated.lines[0].id, hexId(0xFFFFFFL)))
+            for (line in generated.lines) {
+                for (person in generated.participants) if (rng.r(3) == 0L) marks += markOf(line.id, person)
+            }
+            val input = generated.copy(hadNone = marks)
+            val counted = BillMath.countedHadNone(input)
+
+            fun isCounted(
+                line: UUID,
+                person: UUID,
+            ): Boolean = counted[line]?.contains(person) ?: false
+            for (marked in marks) {
+                val onBill = marked.participantId in input.participants
+                val unclaimed = BillMath.parts(marked.participantId, marked.lineId, input) == 0L
+                assertEquals(onBill && unclaimed, isCounted(marked.lineId, marked.participantId), "trial $trial")
+            }
+            assertTrue(counted.values.sumOf { it.size } <= marks.size)
+
+            val changes = BillMath.splitTheRestEvenly(input)
+            for (change in changes) {
+                assertTrue(!isCounted(change.lineId, change.participantId), "trial $trial")
+                assertTrue(change.parts > BillMath.parts(change.participantId, change.lineId, input), "trial $trial")
+            }
+            val after = input.applying(changes)
+            for (line in input.lines) {
+                val takers = input.participants.filter { !isCounted(line.id, it) }
+                val held = input.participants.map { BillMath.parts(it, line.id, after) }
+                if (takers.isEmpty()) {
+                    assertEquals(input.participants.map { BillMath.parts(it, line.id, input) }, held, "trial $trial")
+                } else {
+                    assertEquals(line.quantity * U, held.sum(), "trial $trial")
+                }
+            }
+            // Running it twice changes nothing, and the result is a valid, exact split.
+            assertEquals(emptyList(), BillMath.splitTheRestEvenly(after), "trial $trial")
+            assertEquals(after, after.applying(BillMath.splitTheRestEvenly(after)), "trial $trial")
+            assertEquals(emptyList(), BillMath.problems(after), "trial $trial")
+            val result = split(after)
+            assertEquals(BillMath.billTotal(after), buckets(result, after).sumOf { it.total }, "trial $trial")
+            for (lineId in result.unclaimed.lines.keys) {
+                assertTrue(input.participants.all { isCounted(lineId, it) }, "trial $trial")
+            }
+            // Marks never move money; with none counted, it's M7's Split the Rest Evenly.
+            val plain = input.copy(hadNone = emptySet())
+            assertEquals(split(plain), split(input), "trial $trial")
+            if (counted.isEmpty()) assertEquals(BillMath.splitTheRestEvenly(plain), changes, "trial $trial")
+        }
+    }
+
+    // Grocery splits (M9d §1.5)
+
+    /** iOS BillMathTests.prefilledClaimsGoLineByLineInRankOrder. */
+    @Test
+    fun `prefilled claims go line by line in rank order`() {
+        val (a, b, c, stranger) = listOf("a1", "a2", "a3", "a9").map(file::id)
+        val (first, second, third, gone) = listOf("c1", "c2", "c3", "c9").map(file::id)
+        val input =
+            BillMath.Input(
+                b1,
+                listOf(a, b, c),
+                listOf(BillMath.Line(third, 2, 1, 100), BillMath.Line(second, 1, 3, 300), BillMath.Line(first, 0, 2, 250)),
+                emptyList(),
+            )
+        val claims =
+            BillMath.prefilledClaims(
+                mapOf(
+                    third to listOf(a, b, c),
+                    first to listOf(b),
+                    second to listOf(a, c, a, stranger),
+                    gone to listOf(a),
+                ),
+                input,
+            )
+        // Lines in step order (c1, c2, c3); each group shares all of its line evenly, in rank order (B, C, A).
+        assertEquals(
+            listOf(
+                claimOf(first, b, 2 * U),
+                claimOf(second, c, 3 * U / 2),
+                claimOf(second, a, 3 * U / 2),
+                claimOf(third, b, 240_240),
+                claimOf(third, c, 240_240),
+                claimOf(third, a, 240_240),
+            ),
+            claims,
+        )
+        assertEquals(emptyList(), BillMath.prefilledClaims(emptyMap(), input))
+        assertEquals(emptyList(), BillMath.prefilledClaims(mapOf(first to emptyList()), input))
+        assertEquals(emptyList(), BillMath.problems(input.applying(claims)))
+    }
+
+    /** iOS BillMathTests.draftsKeepTheirReceiptAndClaimantsWhenBounded. */
+    @Test
+    fun `drafts keep their receipt and claimants when bounded`() {
+        val receipt = UUID.randomUUID()
+        var draft = BillDraft(currency = "gbp", source = BillSource.SCAN)
+        assertTrue(draft.receiptId == null && BillDraft.Line().claimants.isEmpty())
+        draft =
+            draft.copy(
+                receiptId = receipt,
+                lines =
+                    listOf(
+                        BillDraft.Line(name = " Milk ", totalMinor = 250, claimants = listOf(BillPerson.Member("u2"), BillPerson.Me)),
+                        BillDraft.Line(name = "   ", totalMinor = 99, claimants = listOf(BillPerson.Guest("Tom"))),
+                        BillDraft.Line(name = "Bread", totalMinor = 145),
+                    ),
+            )
+        val bounded = draft.bounded()
+        assertEquals(receipt, bounded.receiptId)
+        assertEquals("GBP", bounded.currency)
+        assertEquals(listOf(draft.lines[0].id, draft.lines[2].id), bounded.lines.map { it.id }, "A line without a name goes")
+        assertEquals(listOf(listOf(BillPerson.Member("u2"), BillPerson.Me), emptyList()), bounded.lines.map { it.claimants })
+        assertEquals(bounded, bounded.bounded())
+        // Past 300 lines, the extra lines go with their claimants.
+        draft =
+            draft.copy(
+                lines =
+                    (0..ServerBounds.BILL_MAX_LINES).map {
+                        BillDraft.Line(name = "Line $it", totalMinor = 1, claimants = listOf(BillPerson.Guest("G$it")))
+                    },
+            )
+        val capped = draft.bounded()
+        assertEquals(ServerBounds.BILL_MAX_LINES, capped.lines.size)
+        assertEquals(listOf<BillPerson>(BillPerson.Guest("G${ServerBounds.BILL_MAX_LINES - 1}")), capped.lines.last().claimants)
     }
 
     // Derived values (§2.4, §2.6)

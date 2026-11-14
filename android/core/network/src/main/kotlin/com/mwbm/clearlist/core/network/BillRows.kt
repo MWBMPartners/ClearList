@@ -89,7 +89,7 @@ public object BillRows {
 
 /**
  * A new bill (`POST /rest/v1/bills`, [BillRows.INSERT_PREFER]): the required columns, plus [merchant], [billDate]
- * (`"yyyy-MM-dd"`) and [receiptTotalMinor] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift:366-381).
+ * (`"yyyy-MM-dd"`), [receiptTotalMinor] and a grocery split's [receiptId] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift:366-381).
  */
 @Serializable
 public data class BillInsertRow(
@@ -110,6 +110,8 @@ public data class BillInsertRow(
     val merchant: String? = null,
     @SerialName("bill_date") val billDate: String? = null,
     @SerialName("receipt_total_minor") val receiptTotalMinor: Long? = null,
+    /** A grocery split's receipt (M9.9 §1.5): fixed by the insert, so no PATCH or later row carries it (iOS `billInsert`). */
+    @SerialName("receipt_id") val receiptId: String? = null,
 )
 
 /**

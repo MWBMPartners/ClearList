@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.database.entity
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -127,6 +128,11 @@ public data class BillClaimEntity(
     /** Units × 720,720 ([BillMath.PARTS_PER_UNIT]). */
     val parts: Int = 0,
     val updatedAt: Instant = Instant.now(),
+    /**
+     * "I didn't have any" (M9.10, docs/plans/designs/M9d-grocery-splits-optout-price.md §2.4; iOS `BillClaim.hadNone`): with no parts,
+     * the row is a mark. Defaulted (version 8's column), so rows an older build wrote read as claims.
+     */
+    @ColumnInfo(defaultValue = "0") val hadNone: Boolean = false,
 )
 
 /** Who paid whom on a personal bill or list (iOS `BillSettlement`, :82-96; M8 builds the UI, M7 only stores them). */
@@ -188,6 +194,7 @@ public fun BillWithRows.snapshot(): BillSnapshot {
         )
     val lineIds = lineValues.mapTo(HashSet()) { it.id }
     val personIds = people.mapTo(HashSet()) { it.id }
+    val current = currentClaims(claims, lineIds, personIds)
     return BillSnapshot(
         id = bill.id,
         listId = bill.listId,
@@ -209,23 +216,41 @@ public fun BillWithRows.snapshot(): BillSnapshot {
         lines = lineValues,
         participants = people,
         claims =
-            currentClaims(claims, lineIds, personIds)
+            current
+                .filter { it.parts > 0 }
                 .map { BillMath.Claim(it.lineId, it.participantId, it.parts.toLong()) },
+        hadNone =
+            current
+                .filter { it.parts == 0 && it.hadNone }
+                .mapTo(LinkedHashSet()) { BillMath.LinePerson(it.lineId, it.participantId) },
     )
 }
 
 /**
- * The claims that count: parts > 0, on a known line and participant, by line then participant (iOS `currentClaims`,
- * ModelsBill.swift:228-244; Room's key leaves one per pair).
+ * The record that counts for each pair (iOS `currentClaims`, ModelsBill.swift): parts > 0 or a mark (no parts, `hadNone`), on a
+ * known line and participant, by line then participant. Room keys the pair, so one row is all there is; if several are given, the
+ * newest `updatedAt` wins, then the larger parts (so a claim beats a mark at the same instant). A row with parts is always a claim,
+ * whatever its flag says.
  */
 internal fun currentClaims(
     claims: List<BillClaimEntity>,
     lines: Set<UUID>,
     people: Set<UUID>,
-): List<BillClaimEntity> =
-    claims
-        .filter { it.parts > 0 && it.lineId in lines && it.participantId in people }
-        .sortedWith(compareBy<BillClaimEntity> { it.lineId.toString() }.thenBy { it.participantId.toString() })
+): List<BillClaimEntity> {
+    val best = HashMap<Pair<UUID, UUID>, BillClaimEntity>()
+    for (record in claims) {
+        if (!(record.parts > 0 || (record.parts == 0 && record.hadNone))) continue
+        if (record.lineId !in lines || record.participantId !in people) continue
+        val key = record.lineId to record.participantId
+        val held = best[key]
+        val newer =
+            held == null ||
+                record.updatedAt > held.updatedAt ||
+                (record.updatedAt == held.updatedAt && record.parts > held.parts)
+        if (newer) best[key] = record
+    }
+    return best.values.sortedWith(compareBy<BillClaimEntity> { it.lineId.toString() }.thenBy { it.participantId.toString() })
+}
 
 /** The settlement as a value (iOS `BillSettlement.snapshot()`, ModelsBill.swift:247-257): a party without a name is a former member. */
 public fun BillSettlementEntity.snapshot(): BillSettlementSnapshot {

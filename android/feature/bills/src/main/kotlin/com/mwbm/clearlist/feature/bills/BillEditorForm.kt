@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.bills
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.data.GrocerySplitPrepared
 import com.mwbm.clearlist.core.featureslogic.BillDates
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
@@ -61,6 +62,10 @@ public object BillAmountText {
 
 public data class BillEditorForm(
     val source: BillSource = BillSource.MANUAL,
+    /** The grocery receipt this bill splits (M9.9): the editor then has Who Had What. */
+    val receiptId: UUID? = null,
+    /** What the grocery split matched to the list (Who Had What's footer); null on any other bill. */
+    val grocery: GrocerySplitPrepared.GroceryNote? = null,
     val merchant: String = "",
     val date: LocalDate? = null,
     val currency: String = "GBP",
@@ -89,7 +94,31 @@ public data class BillEditorForm(
         val totalText: String = "",
         /** The price of one from the scan, kept while it still agrees with the total. */
         val unitPriceMinor: Long? = null,
+        /**
+         * Who had it, on a grocery split (Who Had What): kept as chosen, so taking someone off the bill and putting them back brings
+         * their lines back; [assignees] is who still counts.
+         */
+        val assigned: List<Person.Key> = emptyList(),
     )
+
+    /** What a Who Had What row says (iOS `assignmentText`, UtilitiesBillEditorForm.swift:311-319); the screen puts it in words. */
+    public sealed interface Assignment {
+        public data object Unclaimed : Assignment
+
+        public data class One(
+            val name: String,
+        ) : Assignment
+
+        public data class Two(
+            val first: String,
+            val second: String,
+        ) : Assignment
+
+        /** Three or more people. */
+        public data class Shared(
+            val count: Int,
+        ) : Assignment
+    }
 
     public data class Person(
         val key: Key,
@@ -116,6 +145,16 @@ public data class BillEditorForm(
             public data class Place(
                 val id: UUID,
             ) : Key
+
+            public companion object {
+                /** The key of a store's person (a grocery draft's claimant; iOS `Key.init(_ person: BillPerson)`, :61-67). */
+                public fun of(person: BillPerson): Key =
+                    when (person) {
+                        BillPerson.Me -> Me
+                        is BillPerson.Member -> Member(person.userId.lowercase())
+                        is BillPerson.Guest -> Guest(person.name)
+                    }
+            }
         }
 
         val isGuest: Boolean get() = key is Key.Guest || isSavedGuest
@@ -216,13 +255,14 @@ public data class BillEditorForm(
             currencyFromReceipt = currencyFromReceipt,
             merchant = merchant,
             billDate = date?.let(BillDates::string),
+            receiptId = receiptId,
             lines =
                 namedLines.map { line ->
                     val total = minor(line.totalText, locale) ?: 0L
                     val quantity = line.quantity.toLong()
                     // The scan's price of one stays only while it still adds up to the total.
                     val unit = line.unitPriceMinor?.takeIf { it * quantity == total }
-                    BillDraft.Line(line.id, line.name, quantity, unit, total)
+                    BillDraft.Line(line.id, line.name, quantity, unit, total, claimants = assignees(line).mapNotNull { it.person })
                 },
             service = BillMath.Extra(minor(serviceText, locale) ?: 0L, serviceSplit),
             tip = BillMath.Extra(minor(tipText, locale) ?: 0L, tipSplit),
@@ -231,6 +271,49 @@ public data class BillEditorForm(
             taxIncludedMinor = taxIncludedMinor,
             receiptTotalMinor = receiptTotalMinor,
         )
+
+    // Who had what (a grocery split, M9.9; iOS :299-341)
+
+    /** Whether this is a grocery split: its lines were pre-claimed from the list's items, and Who Had What shows. */
+    val isGrocerySplit: Boolean get() = receiptId != null
+
+    /**
+     * Who has [line] now: the people it was given to who are still on the bill, in the people's order. A person taken off the bill (or a
+     * guest removed) leaves their lines unclaimed.
+     */
+    public fun assignees(line: Line): List<Person> = included.filter { it.key in line.assigned }
+
+    /** What [line]'s row says: nobody, one person, two, or three or more. */
+    public fun assignment(line: Line): Assignment {
+        val people = assignees(line)
+        return when (people.size) {
+            0 -> Assignment.Unclaimed
+            1 -> Assignment.One(people[0].name)
+            2 -> Assignment.Two(people[0].name, people[1].name)
+            else -> Assignment.Shared(people.size)
+        }
+    }
+
+    /** Gives [lineId] to [keys] alone (empty: unclaimed). Keys of people not on the bill are ignored. */
+    public fun assigning(
+        lineId: UUID,
+        keys: List<Person.Key>,
+    ): BillEditorForm {
+        val onBill = included.mapTo(HashSet()) { it.key }
+        return copy(lines = lines.map { if (it.id == lineId) it.copy(assigned = keys.filter { key -> key in onBill }) else it })
+    }
+
+    /** Gives [lineId] to everyone on the bill. */
+    public fun assigningEveryone(lineId: UUID): BillEditorForm = assigning(lineId, included.map { it.key })
+
+    /** Whether the menu's checkmark sits on [person]: they alone have the line. */
+    public fun isOnlyAssignee(
+        person: Person,
+        line: Line,
+    ): Boolean = assignees(line).let { it.size == 1 && it[0].key == person.key }
+
+    /** Whether the menu's checkmark sits on Everyone: all of the bill's people have the line. */
+    public fun isEveryoneAssigned(line: Line): Boolean = assignees(line).let { it.isNotEmpty() && it.size == included.size }
 
     // People
 
@@ -262,9 +345,12 @@ public data class BillEditorForm(
             draft: BillDraft,
             people: List<Person> = emptyList(),
             locale: Locale = Locale.getDefault(),
+            grocery: GrocerySplitPrepared.GroceryNote? = null,
         ): BillEditorForm =
             BillEditorForm(
                 source = draft.source,
+                receiptId = draft.receiptId,
+                grocery = if (draft.receiptId == null) null else grocery,
                 merchant = draft.merchant.orEmpty(),
                 date = BillDates.date(draft.billDate),
                 currency = draft.currency,
@@ -277,6 +363,7 @@ public data class BillEditorForm(
                             it.quantity.toInt(),
                             BillAmountText.plain(it.totalMinor, draft.currency, locale),
                             it.unitPriceMinor,
+                            it.claimants.map(Person.Key::of),
                         )
                     },
                 serviceText = BillAmountText.plain(draft.service.amountMinor, draft.currency, locale, blankZero = true),

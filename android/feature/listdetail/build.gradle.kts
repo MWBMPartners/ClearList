@@ -44,7 +44,7 @@ dependencies {
     testImplementation(testFixtures(project(":core:data")))
 }
 
-// EventSourcesTest, RecipeSourcesTest and ListLookSourcesTest read the Swift views their words come from: a change there
+// EventSourcesTest, RecipeSourcesTest, ListLookSourcesTest, CrossOutSourcesTest, BillMenuSourcesTest and TripMenuSourcesTest read the Swift views their words come from: a change there
 // reruns the tests.
 val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
 tasks.withType<Test>().configureEach {
@@ -59,6 +59,13 @@ tasks.withType<Test>().configureEach {
                     "ViewsBillsListView.swift",
                     "ViewsRecipeImportSheet.swift",
                     "ViewsComponentsListKinds.swift",
+                    // CrossOutSourcesTest, BillMenuSourcesTest and TripMenuSourcesTest.
+                    "ViewsComponentsItemRow.swift",
+                    "ViewsArchivedListDetailView.swift",
+                    "ViewsSettingsView.swift",
+                    "UtilitiesCrossOut.swift",
+                    "UtilitiesBillText.swift",
+                    "ServicesSharedListItemMerge.swift",
                 )
             },
         ).withPropertyName("iosSources")

@@ -127,6 +127,139 @@ class BillPresentationTest {
         assertNull(BillText.billToPick(listOf(new.copy(lines = emptyList())), null, emptySet()), "a bill with no lines has nothing to pick")
     }
 
+    // M9.10: "I didn't have any" (docs/plans/designs/M9d-grocery-splits-optout-price.md §2.5). iOS: BillPresentationTests.swift:196-325 (hadNoneShowsOnTheRowAndInVoiceOver,
+    // nobodyHadThisWhenEveryoneSaysSo, theNoneControlShowsOnlyForPlacesYouMayMark, pickBannerHidesOnceYouSayYouHadNone,
+    // splitRestMessageSaysWhoIsLeftOutAndWhatStays, splitTheRestHidesWhenItWouldChangeNothing); the words are BillSentencesTest's.
+
+    private fun BillSnapshot.marking(
+        line: UUID,
+        vararg people: UUID,
+    ): BillSnapshot = copy(hadNone = hadNone + people.map { BillMath.LinePerson(line, it) })
+
+    @Test
+    fun `had none shows on the row and in TalkBack`() {
+        // Cake: Jo and You said so. Wine: a stale mark of yours beside your share, which a claim voids.
+        val bill = bill().marking(cake, jo, me).marking(wine, me)
+        val context = BillRowContext(bill, names, gb)
+        assertEquals(listOf("You", "Jo"), context.hadNoneNames(cake), "names.ordered order: you first, then by position")
+        assertEquals(HadNoneCaption(listOf("You", "Jo"), nobodyHadThis = false), context.hadNoneCaption(cake))
+        assertTrue(context.hadNoneNames(wine).isEmpty(), "a claim voids the mark")
+        assertNull(context.hadNoneCaption(wine))
+        assertNull(context.hadNoneCaption(pasta))
+        assertTrue(context.isMarked(me, cake))
+        assertTrue(!context.isMarked(sam, cake))
+        val gone = bill.copy(participants = bill.participants.filter { it.id != jo })
+        assertEquals(listOf("You"), BillRowContext(gone, names, gb).hadNoneNames(cake), "a mark by someone who left is ignored")
+    }
+
+    @Test
+    fun `nobody had this when everyone says so`() {
+        var bill = bill().marking(cake, sam, me)
+        val some = BillRowContext(bill, names, gb)
+        assertTrue(!some.allHadNone(cake))
+        assertEquals(HadNoneCaption(listOf("You", "Sam"), nobodyHadThis = false), some.hadNoneCaption(cake))
+        bill = bill.marking(cake, jo)
+        val all = BillRowContext(bill, names, gb)
+        assertTrue(all.allHadNone(cake))
+        assertEquals(HadNoneCaption(listOf("You", "Sam", "Jo"), nobodyHadThis = true), all.hadNoneCaption(cake))
+        assertTrue(!all.allHadNone(wine), "no marks on the wine")
+        // A line with nothing to take (no valid quantity) has no parts left, so there is no "nobody had this" to warn about.
+        val blank = UUID.randomUUID()
+        bill = bill.copy(lines = bill.lines + BillSnapshot.Line(blank, "Blank", 0, null, 0, 3)).marking(blank, sam, me, jo)
+        assertEquals(
+            HadNoneCaption(listOf("You", "Sam", "Jo"), nobodyHadThis = false),
+            BillRowContext(bill, names, gb).hadNoneCaption(blank),
+        )
+        assertTrue(
+            !BillRowContext(bill.copy(participants = emptyList()), names, gb).allHadNone(cake),
+            "nobody on the bill is not everybody",
+        )
+    }
+
+    @Test
+    fun `the None control shows only for places you may mark`() {
+        var bill = bill()
+        val context = BillRowContext(bill, names, gb)
+        val pastaLine = bill.lines[0]
+        val wineLine = bill.lines[1]
+        val cakeLine = bill.lines[2]
+        // Parts left: the capsule and the menu.
+        assertEquals(NoneState(isOn = false, showsCapsule = true, name = null), context.noneState(cakeLine, me, canMark = true))
+        assertEquals("Jo", context.noneState(cakeLine, jo, canMark = true)?.name, "a manager marking a guest")
+        assertNull(context.noneState(cakeLine, null, canMark = true)?.name, "not on the bill yet: their own")
+        assertNotNull(context.noneState(cakeLine, null, canMark = true))
+        // Not markable by me (a member, the extras probe, a closed bill's store): nothing.
+        assertNull(context.noneState(cakeLine, sam, canMark = false))
+        // Fully claimed by someone else: the menu entry only.
+        assertEquals(NoneState(isOn = false, showsCapsule = false, name = null), context.noneState(pastaLine, me, canMark = true))
+        // Holding parts of the line: nothing (the tap already says what you had).
+        assertNull(context.noneState(wineLine, me, canMark = true))
+        assertNull(context.noneState(pastaLine, sam, canMark = true))
+        // Marked: on, and the capsule stays even with nothing left to take.
+        bill = bill.marking(pastaLine.id, me)
+        val marked = BillRowContext(bill, names, gb)
+        assertEquals(NoneState(isOn = true, showsCapsule = true, name = null), marked.noneState(pastaLine, me, canMark = true))
+        assertEquals(false, marked.noneState(pastaLine, jo, canMark = true)?.isOn)
+        // A closed bill is read-only; captions still show.
+        val closed = BillRowContext(bill.copy(status = BillStatus.CLOSED), names, gb)
+        assertNull(closed.noneState(cakeLine, me, canMark = true))
+        assertEquals(listOf("You"), closed.hadNoneCaption(pastaLine.id)?.names, "captions still show")
+    }
+
+    @Test
+    fun `the pick banner hides once you say you had none`() {
+        val bill = bill().copy(claims = emptyList())
+        assertEquals(bill.id, BillText.billToPick(listOf(bill), null, emptySet())?.id)
+        assertEquals(
+            bill.id,
+            BillText.billToPick(listOf(bill.marking(cake, jo)), null, emptySet())?.id,
+            "someone else's mark doesn't count",
+        )
+        val mine = bill.marking(cake, me)
+        assertNull(BillText.billToPick(listOf(mine), null, emptySet()), "saying you had none counts as having looked")
+        val gone = mine.copy(lines = mine.lines.filter { it.id != cake })
+        assertEquals(bill.id, BillText.billToPick(listOf(gone), null, emptySet())?.id, "a mark on a removed line counts for nothing")
+        val voided = bill.copy(claims = listOf(BillMath.Claim(cake, me, U))).marking(cake, me)
+        assertNull(BillText.billToPick(listOf(voided), null, emptySet()), "a claim beats the mark, and is itself a pick")
+    }
+
+    @Test
+    fun `the split the rest message says who is left out and what stays`() {
+        // £10.00 of wine and £10.00 of cake unclaimed.
+        fun facts(bill: BillSnapshot) = BillText.splitRestFacts(bill, bill.result)
+        var bill = bill()
+        assertEquals(SplitRestFacts(shared = 2000, leavesOut = false, stillUnclaimed = 0), facts(bill))
+        bill = bill.marking(pasta, me) // the pasta is fully claimed: this mark leaves nobody out of anything
+        assertEquals(SplitRestFacts(2000, leavesOut = false, stillUnclaimed = 0), facts(bill), "a mark on a taken line says nothing")
+        bill = bill.marking(cake, me)
+        assertEquals(SplitRestFacts(2000, leavesOut = true, stillUnclaimed = 0), facts(bill))
+        bill = bill.marking(cake, sam, jo)
+        assertEquals(
+            SplitRestFacts(1000, leavesOut = true, stillUnclaimed = 1000),
+            facts(bill),
+            "the cake nobody had stays, the wine is shared",
+        )
+        val stale = bill().marking(wine, me) // you hold a share of the wine: the mark is void
+        assertEquals(SplitRestFacts(2000, leavesOut = false, stillUnclaimed = 0), facts(stale), "only counted marks change the words")
+    }
+
+    @Test
+    fun `split the rest hides when it would change nothing`() {
+        var bill = bill()
+        assertTrue(BillText.offersSplitTheRest(bill, manages = true))
+        assertTrue(!BillText.offersSplitTheRest(bill, manages = false), "managers only")
+        assertTrue(!BillText.offersSplitTheRest(bill.copy(status = BillStatus.CLOSED), manages = true))
+        val settled = bill.copy(claims = bill.claims + BillMath.Claim(wine, sam, U) + BillMath.Claim(cake, sam, U))
+        assertTrue(!BillText.offersSplitTheRest(settled, manages = true), "nothing unclaimed")
+        // You hold a share of the wine, so your own mark is void: you can still take the rest.
+        bill = bill.marking(wine, me, sam, jo).marking(cake, me, sam, jo)
+        assertTrue(BillText.offersSplitTheRest(bill, manages = true), "the rest of the wine is still yours to take")
+        bill = bill.copy(claims = bill.claims.filter { it.lineId != wine })
+        assertTrue(!BillText.offersSplitTheRest(bill, manages = true), "parts are left but everyone had none: nothing would change")
+        bill = bill.marking(wine, jo).copy(hadNone = bill.hadNone - BillMath.LinePerson(cake, jo))
+        assertTrue(BillText.offersSplitTheRest(bill, manages = true), "one person didn't say so: the cake is shared again")
+    }
+
     // S5: the rows, from one pass
 
     /** The per-row computation the screen used before the index, kept as the reference. */

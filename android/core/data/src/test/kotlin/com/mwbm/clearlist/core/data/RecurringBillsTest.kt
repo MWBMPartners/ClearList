@@ -125,6 +125,26 @@ class RecurringBillsTest {
             }
         }
 
+    /** A template is due on the phone's date now, not the zone it was in when the store was made (DeviceZone is read at each use). */
+    @Test
+    fun `a change of the phone's zone between calls is honoured`() =
+        runTest {
+            templateDevice(ShareRole.OWNER) { device ->
+                val list = UUID.randomUUID()
+                // 12:00 UTC on 12 November is already 13 November in Auckland (UTC+13).
+                device.clock.now = java.time.Instant.parse("2026-11-12T12:00:00Z")
+                val due = device.server.putTemplate(list, name = "Rent", anchor = "2026-11-13")
+                device.bills.refresh(listOf(list))
+                device.bills.settle()
+                assertTrue(asks(device.server).isEmpty(), "Not due on the 12th in UTC")
+                device.server.clearLog()
+                device.zone = java.time.ZoneId.of("Pacific/Auckland")
+                device.bills.materializeDue(listOf(list))
+                device.bills.settle()
+                assertEquals(listOf(lower(due)), asks(device.server).map { body(it).str("p_recurrence") }.distinct())
+            }
+        }
+
     /** iOS RecurrenceTests.materializeStopsAtTwelvePerPull. */
     @Test
     fun `materialize stops at twelve per pull`() =
