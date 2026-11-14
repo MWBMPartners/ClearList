@@ -79,6 +79,10 @@ enum FoldGallery {
     @MainActor static func splitShop(in context: ModelContext) -> ClearList {
         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         for old in existing where old.name == splitShopName { context.delete(old) }
+        // The receipts earlier launches saved go too: dated today, they'd pile up at the top of Receipts and push the
+        // receipt-history test's seeded receipts out of its reach (the app's store outlives a test).
+        let receipts = (try? context.fetch(FetchDescriptor<Receipt>())) ?? []
+        for old in receipts where old.storeName == splitReceiptStore { context.delete(old) }
         let list = ClearList(name: splitShopName, emoji: "🛍️", listType: .grocery, accentColorHex: "#34C759")
         list.isSharedRemotely = true
         list.sharedAccountScope = UITestTripSeed.votesAccountScope
@@ -97,7 +101,7 @@ enum FoldGallery {
         add("Eggs", order: 1, addedBy: "Jo")
         add("Rice", order: 2)
         try? context.save()
-        SharedBills.shared.seedForUITests(me: splitMe, role: "editor")
+        SharedBills.shared.seedForUITests(me: splitMe, role: "editor", listID: list.id)
         SharedListSyncEngine.shared.seedMembersForUITests([
             ListShareMember(id: "m1", listId: list.id.uuidString, userId: splitMe, role: "editor", displayName: "Alex"),
             ListShareMember(id: "m2", listId: list.id.uuidString, userId: splitSam, role: "editor", displayName: "Sam"),
@@ -106,13 +110,15 @@ enum FoldGallery {
         return list
     }
 
+    static let splitReceiptStore = "Split Shop Tesco"
+
     /// What the review shows for `receiptsplit`: milk, eggs and bread, £7.80.
     static var splitReceipt: ParsedReceipt {
         func item(_ name: String, _ price: Double) -> ParsedReceiptItem {
             ParsedReceiptItem(name: name, normalizedName: ProductName.canonical(name), emoji: "", category: .other, quantity: 1,
                               unitPrice: price, totalPrice: price, confidence: 0.95, needsReview: false)
         }
-        return ParsedReceipt(storeName: "Split Shop Tesco", receiptDate: Date(), items: [item("Milk", 1.75), item("Eggs", 3.25), item("Bread", 2.80)],
+        return ParsedReceipt(storeName: splitReceiptStore, receiptDate: Date(), items: [item("Milk", 1.75), item("Eggs", 3.25), item("Bread", 2.80)],
                              subtotal: 7.80, tax: nil, total: 7.80, paymentMethod: "Card")
     }
 

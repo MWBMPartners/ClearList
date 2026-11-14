@@ -712,12 +712,14 @@ final class SharedBills: BillStore {
 
     #if DEBUG
     /// UI tests only (`-ClearlistGallery receiptsplit`, M9d §1.7): the bills, balances and extras servers are taken as there,
-    /// `me` stands in for the signed-in account and `role` for its role on every list. Nothing is probed, pulled or sent
-    /// (signed out, the outbox stays in memory), so a bill made on a shared list shows from this phone's own changes.
-    func seedForUITests(me: String, role: String = "editor") {
+    /// `me` stands in for the signed-in account and `role` for its role on `listID` (and on no other list: another UI test's
+    /// seeded shared list on the same simulator, such as the votes seed's trip, must not become splittable). Nothing is
+    /// probed, pulled or sent (signed out, the outbox stays in memory), so a bill made on the list shows from this phone's
+    /// own changes.
+    func seedForUITests(me: String, role: String = "editor", listID: UUID) {
         suspend()
         uiTestMe = me.lowercased()
-        listRole = { _ in role }
+        listRole = { $0 == listID ? role : nil }
         isAvailable = true
         balancesAvailable = true
         extrasAvailable = true
