@@ -411,7 +411,9 @@ class StringResourcesTest {
                 "booking_time_range" to "\"\\(from) to \\(TripText.time(",
                 // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
                 "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
-                "day_chip_hint" to ".accessibilityHint(\"Scrolls to the day\")",
+                "day_chip_hint" to ".accessibilityHint(\"Shows the day\")",
+                "stop_chip_ideas_hint" to "hint: \"Shows the ideas\"",
+                "stop_chip_all_hint" to "hint: \"Shows the full itinerary\"",
                 // The percentage is its own string (weather_rain_percent), as "%% " would read as a format flag.
                 "weather_rain_chance" to "\"\\(day.precipChance)% chance of rain\"",
                 "weather_temperatures" to

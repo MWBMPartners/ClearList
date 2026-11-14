@@ -127,7 +127,7 @@ class TripZoneSourcesTest {
         val iosAgenda = swift("ViewsStopAgendaView.swift")
         assertTrue(
             iosAgenda.indexOf("TripZoneNoteView(banner: banner)") in
-                iosAgenda.indexOf("DayStrip(days: days") + 1 until iosAgenda.indexOf("agenda(weather, proxy)"),
+                iosAgenda.indexOf("DayStrip(days: days") + 1 until iosAgenda.indexOf("agenda(weather)"),
         )
         val agenda = kotlin("$trip/StopAgendaScreen.kt")
         assertTrue(agenda.indexOf("TripZoneNote(banner") in agenda.indexOf("DayStrip(") + 1 until agenda.indexOf("LazyColumn("))

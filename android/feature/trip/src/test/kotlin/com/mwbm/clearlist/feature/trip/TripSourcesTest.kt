@@ -155,7 +155,7 @@ class TripSourcesTest {
                 "Remove Vote",
             ),
             listOf("day_empty", agenda, "Text(\"Nothing planned\")", "Nothing planned"),
-            listOf("day_chip_hint", agenda, ".accessibilityHint(\"Scrolls to the day\")", "scroll to the day"),
+            listOf("day_chip_hint", agenda, ".accessibilityHint(\"Shows the day\")", "show the day"),
             listOf("day_open", agenda, ".accessibilityLabel(\"Open Day \\(number)\")", "Open Day %1\$d"),
             listOf("day_open_action", agenda, ".accessibilityAction(named: \"Open Day\", onOpen)", "Open Day"),
             listOf("stop_no_dates", agenda, "Text(\"Add dates to plan by day\")", "Add dates to plan by day"),
@@ -211,6 +211,49 @@ class TripSourcesTest {
         }
     }
 
+    /**
+     * The strip's Ideas and All chips (F1 §1.1), scoped to `DayStrip` and `StripChip`: captions, labels, hints, symbols and
+     * identifiers, in the order iOS lays them out (Ideas, the days, All), and the hint the day chip now reads.
+     */
+    @Test
+    fun `the strip's Ideas and All chips are iOS's`() {
+        val source = swift(agenda)
+        val strip = source.substringAfter("struct DayStrip: View").substringBefore("struct StripChip: View")
+        val chip = source.substringAfter("struct StripChip: View").substringBefore("struct DayChip: View")
+        val dayChip = source.substringAfter("struct DayChip: View").substringBefore("struct DayHeader")
+        for (piece in listOf(
+            "StripChip(caption: \"Ideas\", big: .text(\"\\(ideaCount)\"), symbol: \"lightbulb\"",
+            "label: \"Ideas, \\(ideaCount)\"",
+            "hint: \"Shows the ideas\", identifier: \"day-chip-ideas\"",
+            "StripChip(caption: \"All\", big: .symbol(\"list.bullet\"), symbol: nil",
+            "label: \"All Days\", hint: \"Shows the full itinerary\", identifier: \"day-chip-all\"",
+        )) {
+            assertTrue("`$piece` isn't in DayStrip", piece in strip)
+        }
+        assertTrue(
+            "Ideas, the days, All",
+            strip.indexOf(
+                "day-chip-ideas",
+            ) < strip.indexOf("ForEach(days") &&
+                strip.indexOf("ForEach(days") < strip.indexOf("day-chip-all"),
+        )
+        assertTrue("All isn't a drop target", "canDrop: false, label: \"All Days\"" in strip)
+        assertTrue(
+            "the chip's selected and button traits",
+            ".accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)" in chip,
+        )
+        assertTrue(".accessibilityHint(\"Shows the day\")" in dayChip)
+        assertEquals("Ideas", strings["stop_ideas"])
+        assertEquals("Ideas, %1\$d", strings["stop_ideas_label"])
+        assertEquals("All", strings["stop_chip_all"])
+        assertEquals("All Days", strings["stop_chip_all_label"])
+        assertEquals("show the ideas", strings["stop_chip_ideas_hint"])
+        assertEquals("show the full itinerary", strings["stop_chip_all_hint"])
+        for (tag in listOf("day-chip-ideas", "day-chip-all")) assertTrue("$tag isn't a testTag", "\"$tag\"" in kotlin)
+        // The symbols the chips draw are in the sheet's drawable map.
+        for (symbol in listOf("lightbulb", "list.bullet")) assertTrue("$symbol isn't drawn", "\"$symbol\"" in kotlin)
+    }
+
     /** Every identifier of design §6.4, in the Swift views and as a testTag here. */
     @Test
     fun `every accessibility identifier is iOS's and a testTag here`() {
@@ -241,6 +284,8 @@ class TripSourcesTest {
                 "stop-agenda",
                 "stop-ideas",
                 "stop-ideas-sorted",
+                "day-chip-ideas",
+                "day-chip-all",
                 "stop-add-dates",
                 "day-strip",
                 "add-plan",

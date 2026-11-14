@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -92,22 +93,154 @@ class TripScreenTest {
             .getOrNull(SemanticsProperties.ContentDescription)
             ?.firstOrNull()
 
-    /** Ideas first, then a sticky header per day; a chip scrolls to its day and points the add bar at it. */
+    private fun planTag(name: String) = "plan-${harness.items.getValue(london.id).first { it.name == name }.id.toString().lowercase()}"
+
+    private fun selected(id: String): Boolean? =
+        compose
+            .onNodeWithTag(id)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Selected)
+
+    private fun placeholder(): String = "Add a plan to ${com.mwbm.clearlist.core.featureslogic.TripText.shortDate(day(0))}…"
+
+    private fun showAll() {
+        compose.onNodeWithTag("day-chip-all").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-ideas").assertExists()
+    }
+
+    private fun showIdeas() {
+        compose.onNodeWithTag("day-chip-ideas").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-ideas").assertExists()
+    }
+
+    /**
+     * The stop opens day by day, on its first day (the seed's days are in the future): that day's plans only, no Ideas and no other
+     * day, with the strip's Ideas, day and All chips; a day chip shows its day and points the add bar at it.
+     */
     @Test
-    fun testStopAgendaShowsIdeasThenDays() {
+    fun testStopOpensOnItsFirstDayShowingOnlyThatDay() {
         show()
         openLondon()
-        assertEquals("Ideas, 2", label("stop-ideas"))
-        for (offset in 0..2) compose.onNodeWithTag("day-chip-${day(offset)}").assertExists()
         compose.onNodeWithTag("day-header-${day(0)}").assertExists()
         assertTrue(label("day-header-${day(0)}")!!.startsWith("Day 1, "))
+        for (offset in 0..2) compose.onNodeWithTag("day-chip-${day(offset)}").assertExists()
+        assertEquals(true, selected("day-chip-${day(0)}"))
+        assertEquals(false, selected("day-chip-ideas"))
+        assertEquals(false, selected("day-chip-all"))
+        assertEquals("Ideas, 2", label("day-chip-ideas"))
+        assertEquals("All Days", label("day-chip-all"))
+        compose.onNodeWithTag(planTag("British Museum")).assertExists()
+        compose.onAllNodesWithTag("day-header-${day(1)}").assertCountEquals(0)
+        compose.onAllNodesWithTag(planTag("West End show")).assertCountEquals(0)
+        compose.onAllNodesWithTag("stop-ideas").assertCountEquals(0)
+        compose.onAllNodesWithTag(planTag("Borough Market")).assertCountEquals(0)
         compose.onNodeWithTag("add-plan").assertExists()
-        compose.onNodeWithText("Add an idea…").assertExists()
+        compose.onNodeWithText(placeholder()).assertExists()
+
         compose.onNodeWithTag("day-chip-${day(2)}").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("day-header-${day(2)}").assertExists()
+        compose.onAllNodesWithTag("day-header-${day(0)}").assertCountEquals(0)
         compose.onNodeWithText("Add a plan to ${com.mwbm.clearlist.core.featureslogic.TripText.shortDate(day(2))}…").assertExists()
         compose.onNodeWithTag("day-empty-${day(2)}").assertExists()
+    }
+
+    /** The Ideas chip shows only the ideas, and the add bar adds an idea. */
+    @Test
+    fun testIdeasChipShowsOnlyTheIdeas() {
+        show()
+        openLondon()
+        showIdeas()
+        assertEquals(true, selected("day-chip-ideas"))
+        assertEquals("Ideas, 2", label("stop-ideas"))
+        compose.onNodeWithTag(planTag("Borough Market")).assertExists()
+        compose.onAllNodesWithTag("day-header-${day(0)}").assertCountEquals(0)
+        compose.onAllNodesWithTag(planTag("British Museum")).assertCountEquals(0)
+        compose.onNodeWithText("Add an idea…").assertExists()
+    }
+
+    /** All is the continuous agenda: Ideas first, then every day, and the add bar follows the scrolling. */
+    @Test
+    fun testAllChipShowsTheContinuousAgenda() {
+        show()
+        openLondon()
+        showAll()
+        assertEquals(true, selected("day-chip-all"))
+        assertEquals("Ideas, 2", label("stop-ideas"))
+        compose.onNodeWithTag("day-header-${day(0)}").assertExists()
+        assertTrue(label("day-header-${day(0)}")!!.startsWith("Day 1, "))
+        compose.onNodeWithText("Add an idea…").assertExists()
+        compose.onNodeWithTag("day-chip-${day(2)}").performClick()
+        compose.waitForIdle()
+        // A day chip leaves All for that one day.
+        compose.onNodeWithTag("day-header-${day(2)}").assertExists()
+        compose.onNodeWithTag("day-empty-${day(2)}").assertExists()
+    }
+
+    /**
+     * In All, scrolling by hand moves the add bar to the day under the header, and All stays selected. The text is large so the
+     * agenda is longer than the screen.
+     */
+    @Test
+    @Config(qualifiers = "en-rGB-w402dp-h874dp", fontScale = 2.0f)
+    fun testScrollingAllMovesTheAddBarButNotTheChip() {
+        show()
+        openLondon()
+        showAll()
+        compose.onNodeWithText("Add an idea…").assertExists()
+        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        list.performScrollToNode(hasTestTag("day-header-${day(2)}"))
+        compose.waitForIdle()
+        assertTrue(
+            compose
+                .onAllNodes(hasText("Add a plan to ", substring = true))
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        assertEquals(true, selected("day-chip-all"))
+        list.performScrollToNode(hasTestTag("stop-ideas"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Add an idea…").assertExists()
+        assertEquals(true, selected("day-chip-all"))
+    }
+
+    /**
+     * An idea lifted from the Ideas view and dropped on a day's chip lands on that day, and the screen stays on Ideas. The platform
+     * drag can't be driven in Robolectric: the drop is the chip's `actions.drop` with the plan's payload, as the header test does.
+     */
+    @Test
+    fun testDraggingAnIdeaOntoADayChip() {
+        show()
+        openLondon()
+        showIdeas()
+        val idea = harness.items.getValue(london.id).first { it.name == "Borough Market" }
+        assertTrue(harness.actions.drop(london.id, listOf(PlanDrag.payload(idea.id)), day(1)))
+        compose.waitForIdle()
+        assertEquals("Ideas, 1", label("stop-ideas"))
+        assertEquals(true, selected("day-chip-ideas"))
+        assertEquals("Ideas, 1", label("day-chip-ideas"))
+        compose.onNodeWithTag("day-chip-${day(1)}").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("plan-${idea.id.toString().lowercase()}").assertExists()
+    }
+
+    /** A plan lifted from a day and dropped on the Ideas chip becomes an idea, and the day stays on screen (drop as above). */
+    @Test
+    fun testDraggingAPlanOntoTheIdeasChip() {
+        show()
+        openLondon()
+        val museum = harness.items.getValue(london.id).first { it.name == "British Museum" }
+        assertTrue(harness.actions.drop(london.id, listOf(PlanDrag.payload(museum.id)), null))
+        compose.waitForIdle()
+        assertEquals("Ideas, 3", label("day-chip-ideas"))
+        assertEquals(true, selected("day-chip-${day(0)}"))
+        compose.onNodeWithTag("day-header-${day(0)}").assertExists()
+        compose.onAllNodesWithTag("plan-${museum.id.toString().lowercase()}").assertCountEquals(0)
+        showIdeas()
+        compose.onNodeWithTag("plan-${museum.id.toString().lowercase()}").assertExists()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onNodeWithText(text: String) = onNode(hasText(text))
@@ -147,6 +280,7 @@ class TripScreenTest {
     fun testDraggingAnIdeaOntoADayHeader() {
         show()
         openLondon()
+        showAll()
         assertEquals("Ideas, 2", label("stop-ideas"))
         val idea = harness.items.getValue(london.id).first { it.name == "Borough Market" }
         // The card offers the drag's equivalents to TalkBack: Move to each day but its own, and Move to Ideas only off Ideas.
@@ -199,7 +333,7 @@ class TripScreenTest {
         compose.onNodeWithTag("trip-undo").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("day-header-${day(0)}").assertExists()
-        assertEquals("Ideas, 2", label("stop-ideas"))
+        assertEquals("Ideas, 2", label("day-chip-ideas"))
     }
 
     private fun label2(node: androidx.compose.ui.semantics.SemanticsNode): String =

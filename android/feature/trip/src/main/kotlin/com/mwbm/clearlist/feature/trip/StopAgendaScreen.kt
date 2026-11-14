@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.feature.trip
 
 import android.content.ClipData
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,8 +12,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -30,12 +36,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -43,8 +49,6 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -66,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
+import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripAddBar
@@ -77,7 +82,6 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** What a node's cards and menus ask its screen to do (iOS `TripNodeActions`, ViewsTripRootView.swift:136-141). */
@@ -129,11 +133,61 @@ private sealed interface AgendaRow {
     }
 }
 
+/** What the screen shows, kept as a string so it survives a recreated screen (and a pushed Day screen). */
+private fun encode(selection: StopAgendaSelection?): String =
+    when (selection) {
+        null -> ""
+        StopAgendaSelection.Ideas -> "ideas"
+        StopAgendaSelection.All -> "all"
+        is StopAgendaSelection.Day -> "day:${selection.day}"
+    }
+
+private fun decode(text: String): StopAgendaSelection? =
+    when {
+        text == "ideas" -> StopAgendaSelection.Ideas
+        text == "all" -> StopAgendaSelection.All
+        text.startsWith("day:") -> StopAgendaSelection.Day(text.removePrefix("day:"))
+        else -> null
+    }
+
+/** The rows [view] shows: the Ideas (also on a stop without days), one day, or the Ideas then every day (All). */
+private fun agendaRows(
+    view: StopAgendaSelection?,
+    ideas: List<ListItem>,
+    items: List<ListItem>,
+    days: List<String>,
+    tripDays: List<String>,
+): List<AgendaRow> =
+    buildList {
+        if (view == null || view == StopAgendaSelection.Ideas || view == StopAgendaSelection.All) {
+            add(AgendaRow.IdeasHeader)
+            if (ideas.isEmpty()) add(AgendaRow.IdeasEmpty)
+            ideas.forEach { add(AgendaRow.Plan(it, true)) }
+        }
+        val shown =
+            when (view) {
+                is StopAgendaSelection.Day -> listOf(view.day)
+                StopAgendaSelection.All -> days
+                else -> emptyList()
+            }
+        shown.forEach { day ->
+            add(AgendaRow.DayHeader(day, TripTime.dayNumber(day, tripDays) ?: 1))
+            val plans = TripPlanEdits.plans(items, day)
+            if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
+            val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
+            val byId = plans.associateBy { it.id.toString() }
+            plans.forEach { plan ->
+                add(AgendaRow.Plan(plan, false))
+                gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
+            }
+        }
+    }
+
 /**
- * A stop's screen (iOS `StopAgendaView`, ViewsStopAgendaView.swift:95-340; `stop-agenda`): a day strip pinned above one
- * continuous agenda, Ideas first, then a sticky header per day. Plans drag onto a day header, a chip or the Ideas header
- * (every drag has the card's menu and TalkBack actions), and the add bar adds to the day in view (or to Ideas). The selected chip
- * follows the topmost visible day header, but a chip tap wins until the person scrolls.
+ * A stop's screen (iOS `StopAgendaView`, ViewsStopAgendaView.swift:95-340; `stop-agenda`; F1 §1): a strip of Ideas, day and All chips
+ * pinned above the agenda. It opens on one day; Ideas shows the ideas, All the continuous agenda (Ideas first, then a sticky header
+ * per day), where the day in view only steers the add bar. Plans drag onto a day header, a day chip, the Ideas chip or the Ideas header
+ * (every drag has the card's menu and TalkBack actions), and the add bar adds to what the selection shows.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -145,7 +199,6 @@ internal fun StopAgenda(
     onOpenDay: (String) -> Unit,
     onOpenDetail: (stop: UUID, item: UUID) -> Unit,
     modifier: Modifier = Modifier,
-    initialSelectedDay: String? = null,
 ) {
     val access = state.access
     val days = state.days(node)
@@ -154,58 +207,35 @@ internal fun StopAgenda(
     val zone = state.zone(node)
     val accent = ClearlistTheme.tokens.listBaseColor(node.accentColorHex)
     val weather = state.weather(node)
-    val context = LocalContext.current
     // The ideas board's votes (M9c §A6; iOS `StopAgendaView.showsVotes`, `agenda`): a shared trip's Idea cards, by votes first.
     val showsVotes = state.showsVotes(node)
     val tallies = if (showsVotes) state.votes.tallies(node.id) else null
     val ideas = TripPlanEdits.ideas(items, days, tallies)
     val byVotes = showsVotes && ideas.any { !it.isCrossedOut && state.votes.tally(node.id, it.id).count > 0 }
-    val rows =
-        remember(items, days, tripDays, tallies) {
-            buildList {
-                add(AgendaRow.IdeasHeader)
-                if (ideas.isEmpty()) add(AgendaRow.IdeasEmpty)
-                ideas.forEach { add(AgendaRow.Plan(it, true)) }
-                days.forEach { day ->
-                    add(AgendaRow.DayHeader(day, TripTime.dayNumber(day, tripDays) ?: 1))
-                    val plans = TripPlanEdits.plans(items, day)
-                    if (plans.isEmpty()) add(AgendaRow.DayEmpty(day))
-                    val gapTo = TravelGaps.pairs(plans.map(TripPlanEdits::travelPlan)).associate { it.from to it.to }
-                    val byId = plans.associateBy { it.id.toString() }
-                    plans.forEach { plan ->
-                        add(AgendaRow.Plan(plan, false))
-                        gapTo[plan.id.toString()]?.let(byId::get)?.let { next -> add(AgendaRow.Gap(plan, next)) }
-                    }
-                }
-            }
-        }
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
-    // A chip tap's selection stands until the person scrolls the agenda themselves.
-    var pinned by remember { mutableStateOf(initialSelectedDay) }
-    val firstDayIndex = rows.indexOfFirst { it is AgendaRow.DayHeader }
-    val topDay by remember(rows) {
-        derivedStateOf {
-            rows
-                .take(listState.firstVisibleItemIndex + 1)
-                .filterIsInstance<AgendaRow.DayHeader>()
-                .lastOrNull()
-                ?.day
-        }
-    }
-    val ideasAtTop by remember(rows) { derivedStateOf { firstDayIndex < 0 || listState.firstVisibleItemIndex < firstDayIndex } }
-    val selectedDay = pinned ?: topDay ?: days.firstOrNull()
-    val ideasAtTopNow = ideasAtTop && pinned == null
+    // Today in the stop's zone (F1 §1.3; iOS `today`), never the phone's.
+    val today = TripTime.localDate(state.now, zone)
+    // What the screen shows: opened on a day each time the screen is created, kept across a pushed Day screen, and reconciled with
+    // the days that exist (iOS `selection`, `current`).
+    var stored by rememberSaveable(node.id) { mutableStateOf(encode(StopAgendaSelection.opening(days, today))) }
+    val current = StopAgendaSelection.reconciled(decode(stored), days, today)
+    LaunchedEffect(days) { stored = encode(current) }
+    // The day in view while All scrolls steers only the add bar (iOS `dayInView`, `firstHeaderBelowTop`).
+    var dayInView by remember { mutableStateOf<String?>(null) }
+    var ideasAtTop by remember { mutableStateOf(true) }
     var text by remember { mutableStateOf("") }
+    val context = LocalContext.current
     LaunchedEffect(node.id, state.wantsWeather(node), state.days(node)) { actions.loadWeather(node.id) }
     // Votes (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`): the cached ones show, then they're pulled.
     LaunchedEffect(node.id, state.readOnly) { if (!state.readOnly) actions.votesShown(node.id) }
-    val select: (String) -> Unit = { day ->
-        pinned = day
-        val index = rows.indexOfFirst { it is AgendaRow.DayHeader && it.day == day }
-        if (index >= 0) {
-            scope.launch { if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index) }
+    // A chip tap; a drop onto a chip never comes here, so it leaves the selection alone (iOS `select`).
+    val select: (StopAgendaSelection) -> Unit = { new ->
+        if (new != current) {
+            if (new == StopAgendaSelection.All) {
+                ideasAtTop = true
+                dayInView = null
+            }
+            stored = encode(new)
         }
     }
     val planActions: (
@@ -213,99 +243,180 @@ internal fun StopAgenda(
         Boolean,
     ) -> PlanActions = { item, _ -> planActions(node, item, state, actions) { onOpenDetail(node.id, item.id) } }
     Column(modifier.fillMaxSize().testTag("stop-agenda")) {
-        if (days.isNotEmpty()) {
+        if (current != null) {
             DayStrip(
                 days,
-                selectedDay,
+                current,
+                ideas.size,
                 weather,
                 access.allowsDrag,
                 select,
                 onOpenDay,
-            ) { payloads, day -> actions.drop(node.id, payloads, day) }
+                { payloads, day -> actions.drop(node.id, payloads, day) },
+            )
         }
         // The zone note (or the zone-less note) under the day strip; also on a stop without days (M9b §3.4).
         state.zoneBanner(node, LocalTripNow.current())?.let { banner ->
             TripZoneNote(banner, { nodeActions.editStop(node) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        LazyColumn(
-            Modifier
-                .weight(1f)
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.pressed }) pinned = null
-                        }
-                    }
-                },
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (days.isEmpty()) item(key = "no-dates") { NoDatesCard(access, onAddDates = { nodeActions.editStop(node) }) }
-            if (isEmptyTrip(node, state, days)) item(key = "empty") { EmptyTripCard(access, nodeActions, node) }
-            rows.forEach { row ->
-                when (row) {
-                    AgendaRow.IdeasHeader ->
-                        stickyHeader(key = row.key) {
-                            IdeasHeader(
-                                ideas.size,
-                                byVotes,
-                                accent,
-                                access.allowsDrag,
-                            ) { payloads -> actions.drop(node.id, payloads, null) }
-                        }
-                    AgendaRow.IdeasEmpty ->
-                        item(key = row.key) {
-                            BasicText(
-                                stringResource(R.string.stop_ideas_empty),
-                                Modifier.padding(horizontal = 16.dp),
-                                style = appText(13f, ClearlistTheme.colors.textSecondary),
-                            )
-                        }
-                    is AgendaRow.Plan ->
-                        item(key = row.key) {
-                            // An Idea card shows a vote while votes are shown and it isn't crossed out (iOS `card(_:idea:showsVotes:)`).
-                            val vote =
-                                if (row.idea && showsVotes && !row.item.isCrossedOut) {
-                                    val tally = state.votes.tally(node.id, row.item.id)
-                                    PlanVoteUi(tally.count, tally.mine) { actions.setVote(node.id, row.item.id, !tally.mine) }
-                                } else {
-                                    null
-                                }
-                            PlanCard(
-                                row.item,
-                                zone,
-                                state.deviceZone,
-                                accent,
-                                access,
-                                planActions(row.item, row.idea),
-                                state.crossOutGesture,
-                                // A re-sort moves the cards (iOS `.animation(.snappy)`, none with Reduce Motion).
-                                Modifier.padding(horizontal = 16.dp).then(if (reduceMotion) Modifier else Modifier.animateItem()),
-                                isIdea = row.idea,
-                                vote = vote,
-                            )
-                        }
-                    is AgendaRow.Gap -> item(key = row.key) { TravelGapRow(row.from, row.to, node, zone, state, actions) }
-                    is AgendaRow.DayHeader ->
-                        stickyHeader(key = row.key) {
-                            DayHeader(row.number, row.day, weather[row.day], access.allowsDrag, { onOpenDay(row.day) }) { payloads ->
-                                actions.drop(node.id, payloads, row.day)
-                            }
-                        }
-                    is AgendaRow.DayEmpty ->
-                        item(key = row.key) {
-                            BasicText(
-                                stringResource(R.string.day_empty),
-                                Modifier.padding(horizontal = 16.dp).testTag("day-empty-${row.day}"),
-                                style = appText(13f, ClearlistTheme.colors.textSecondary),
-                            )
-                        }
+        Box(Modifier.weight(1f)) {
+            // A short cross-fade between views, none with Reduce Motion (iOS `.transition(.opacity)`, `select`).
+            val showView: @Composable (StopAgendaSelection?) -> Unit = { view ->
+                AgendaList(
+                    node,
+                    state,
+                    actions,
+                    nodeActions,
+                    view,
+                    agendaRows(view, ideas, items, days, tripDays),
+                    ideas.size,
+                    byVotes,
+                    showsVotes,
+                    accent,
+                    weather,
+                    zone,
+                    onOpenDay,
+                    planActions,
+                    reduceMotion,
+                    context,
+                ) { day, atTop ->
+                    dayInView = day
+                    ideasAtTop = atTop
                 }
             }
-            // Apple's mark and "Other data sources" under the days whose weather the chips and headers show: WeatherKit's attribution
-            // rule is wherever its data is shown (iOS `WeatherAttributionRow(attribution:).padding(.top, 8)`,
-            // ViewsStopAgendaView.swift:264-265; M9b T11).
+            if (reduceMotion) {
+                showView(current)
+            } else {
+                Crossfade(current, animationSpec = tween(CROSSFADE_MILLIS), label = "stop-view") { showView(it) }
+            }
+        }
+        if (access.showsAddBar) {
+            PlanAddBar(
+                text,
+                { text = it },
+                TripAddBar.placeholder(current, days, dayInView, ideasAtTop),
+                "add-plan",
+                accent,
+            ) {
+                val target = TripAddBar.targetDay(current, days, dayInView, ideasAtTop)
+                if (actions.addPlan(node.id, text, target, null)) text = ""
+            }
+        }
+    }
+}
+
+private const val CROSSFADE_MILLIS = 150
+
+/** One view's rows in a list of its own, so each view starts at the top (iOS `.id(view)`). In All it reports the day in view. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AgendaList(
+    node: ClearList,
+    state: TripState,
+    actions: TripActions,
+    nodeActions: TripNodeActions,
+    view: StopAgendaSelection?,
+    rows: List<AgendaRow>,
+    ideaCount: Int,
+    byVotes: Boolean,
+    showsVotes: Boolean,
+    accent: Color,
+    weather: Map<String, TripText.DayWeather>,
+    zone: java.time.ZoneId,
+    onOpenDay: (String) -> Unit,
+    planActions: (ListItem, Boolean) -> PlanActions,
+    reduceMotion: Boolean,
+    context: android.content.Context,
+    onTop: (day: String?, ideasAtTop: Boolean) -> Unit,
+) {
+    val access = state.access
+    val days = state.days(node)
+    val listState = rememberLazyListState()
+    if (view == StopAgendaSelection.All) {
+        val firstDayIndex = rows.indexOfFirst { it is AgendaRow.DayHeader }
+        LaunchedEffect(rows) {
+            snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+                val day =
+                    rows
+                        .take(index + 1)
+                        .filterIsInstance<AgendaRow.DayHeader>()
+                        .lastOrNull()
+                        ?.day
+                onTop(day, firstDayIndex < 0 || index < firstDayIndex)
+            }
+        }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (days.isEmpty()) item(key = "no-dates") { NoDatesCard(access, onAddDates = { nodeActions.editStop(node) }) }
+        if (isEmptyTrip(node, state, days)) item(key = "empty") { EmptyTripCard(access, nodeActions, node) }
+        rows.forEach { row ->
+            when (row) {
+                AgendaRow.IdeasHeader ->
+                    stickyHeader(key = row.key) {
+                        IdeasHeader(
+                            ideaCount,
+                            byVotes,
+                            accent,
+                            access.allowsDrag,
+                        ) { payloads -> actions.drop(node.id, payloads, null) }
+                    }
+                AgendaRow.IdeasEmpty ->
+                    item(key = row.key) {
+                        BasicText(
+                            stringResource(R.string.stop_ideas_empty),
+                            Modifier.padding(horizontal = 16.dp),
+                            style = appText(13f, ClearlistTheme.colors.textSecondary),
+                        )
+                    }
+                is AgendaRow.Plan ->
+                    item(key = row.key) {
+                        // An Idea card shows a vote while votes are shown and it isn't crossed out (iOS `card(_:idea:showsVotes:)`).
+                        val vote =
+                            if (row.idea && showsVotes && !row.item.isCrossedOut) {
+                                val tally = state.votes.tally(node.id, row.item.id)
+                                PlanVoteUi(tally.count, tally.mine) { actions.setVote(node.id, row.item.id, !tally.mine) }
+                            } else {
+                                null
+                            }
+                        PlanCard(
+                            row.item,
+                            zone,
+                            state.deviceZone,
+                            accent,
+                            access,
+                            planActions(row.item, row.idea),
+                            state.crossOutGesture,
+                            // A re-sort moves the cards (iOS `.animation(.snappy)`, none with Reduce Motion).
+                            Modifier.padding(horizontal = 16.dp).then(if (reduceMotion) Modifier else Modifier.animateItem()),
+                            isIdea = row.idea,
+                            vote = vote,
+                        )
+                    }
+                is AgendaRow.Gap -> item(key = row.key) { TravelGapRow(row.from, row.to, node, zone, state, actions) }
+                is AgendaRow.DayHeader ->
+                    stickyHeader(key = row.key) {
+                        DayHeader(row.number, row.day, weather[row.day], access.allowsDrag, { onOpenDay(row.day) }) { payloads ->
+                            actions.drop(node.id, payloads, row.day)
+                        }
+                    }
+                is AgendaRow.DayEmpty ->
+                    item(key = row.key) {
+                        BasicText(
+                            stringResource(R.string.day_empty),
+                            Modifier.padding(horizontal = 16.dp).testTag("day-empty-${row.day}"),
+                            style = appText(13f, ClearlistTheme.colors.textSecondary),
+                        )
+                    }
+            }
+        }
+        // Apple's mark and "Other data sources" under the days whose weather the chips and headers show: WeatherKit's attribution
+        // rule is wherever its data is shown (iOS `WeatherAttributionRow(attribution:).padding(.top, 8)`,
+        // ViewsStopAgendaView.swift:264-265; M9b T11). The Ideas view doesn't show it.
+        if (view is StopAgendaSelection.Day || view == StopAgendaSelection.All) {
             val weatherUi = state.weatherUi(node)
             weatherUi?.forecast?.attribution?.takeIf { weather.isNotEmpty() }?.let { attribution ->
                 item(key = "weather-attribution") {
@@ -324,20 +435,8 @@ internal fun StopAgenda(
                     )
                 }
             }
-            item(key = "end") { Spacer(Modifier.height(8.dp)) }
         }
-        if (access.showsAddBar) {
-            PlanAddBar(
-                text,
-                { text = it },
-                TripAddBar.placeholder(selectedDay, days, ideasAtTopNow),
-                "add-plan",
-                accent,
-            ) {
-                val target = TripAddBar.targetDay(selectedDay, days, ideasAtTopNow)
-                if (actions.addPlan(node.id, text, target, null)) text = ""
-            }
-        }
+        item(key = "end") { Spacer(Modifier.height(8.dp)) }
     }
 }
 
@@ -379,14 +478,19 @@ private fun isEmptyTrip(
 
 // Day strip
 
-/** The day chips, pinned above the agenda (iOS `DayStrip`, :355-384; `day-strip`). */
+/**
+ * The strip of chips, pinned above the agenda (iOS `DayStrip`, :437-486; `day-strip`): Ideas, one chip per day, then All. Exactly one is
+ * selected. Every chip takes the tallest chip's height with its content centred (the iOS strip's chips differ by a few points;
+ * F1 conductor note).
+ */
 @Composable
 private fun DayStrip(
     days: List<String>,
-    selected: String?,
+    selection: StopAgendaSelection,
+    ideaCount: Int,
     weather: Map<String, TripText.DayWeather>,
     canDrop: Boolean,
-    onSelect: (String) -> Unit,
+    onSelect: (StopAgendaSelection) -> Unit,
     onOpen: (String) -> Unit,
     onDrop: (List<String>, String?) -> Boolean,
 ) {
@@ -398,16 +502,127 @@ private fun DayStrip(
             .background(colors.canvas)
             .testTag("day-strip")
             .horizontalScroll(scroll)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        days.forEach { day -> DayChip(day, day == selected, weather[day], canDrop, { onSelect(day) }, { onOpen(day) }) { onDrop(it, day) } }
+        StripChip(
+            caption = stringResource(R.string.stop_ideas),
+            big = StripBig.Text("$ideaCount"),
+            symbol = "lightbulb",
+            isSelected = selection == StopAgendaSelection.Ideas,
+            canDrop = canDrop,
+            label = stringResource(R.string.stop_ideas_label, ideaCount),
+            hint = stringResource(R.string.stop_chip_ideas_hint),
+            tag = "day-chip-ideas",
+            onSelect = { onSelect(StopAgendaSelection.Ideas) },
+            onDrop = { onDrop(it, null) },
+        )
+        days.forEach { day ->
+            DayChip(day, selection == StopAgendaSelection.Day(day), weather[day], canDrop, { onSelect(StopAgendaSelection.Day(day)) }, {
+                onOpen(day)
+            }) { onDrop(it, day) }
+        }
+        StripChip(
+            caption = stringResource(R.string.stop_chip_all),
+            big = StripBig.Symbol("list.bullet"),
+            symbol = null,
+            isSelected = selection == StopAgendaSelection.All,
+            canDrop = false,
+            label = stringResource(R.string.stop_chip_all_label),
+            hint = stringResource(R.string.stop_chip_all_hint),
+            tag = "day-chip-all",
+            onSelect = { onSelect(StopAgendaSelection.All) },
+            onDrop = { false },
+        )
+    }
+}
+
+private sealed interface StripBig {
+    data class Text(
+        val text: String,
+    ) : StripBig
+
+    data class Symbol(
+        val name: String,
+    ) : StripBig
+}
+
+/** Scrolls the strip to a chip once it is the selected one (iOS `DayStrip`'s `scrollTo(anchor: .center)`). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.bringIntoViewWhenSelected(isSelected: Boolean): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(isSelected) { if (isSelected) requester.bringIntoView() }
+    return bringIntoViewRequester(requester)
+}
+
+/** The Ideas and All chips: the day chip's three slots (caption, big line, small symbol); Ideas is a drop target (iOS `StripChip`, :489-548). */
+@Composable
+private fun StripChip(
+    caption: String,
+    big: StripBig,
+    symbol: String?,
+    isSelected: Boolean,
+    canDrop: Boolean,
+    label: String,
+    hint: String,
+    tag: String,
+    onSelect: () -> Unit,
+    onDrop: (List<String>) -> Boolean,
+) {
+    val colors = ClearlistTheme.colors
+    val accent = colors.accent
+    var targeted by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val symbolBox = with(density) { 16.sp.toDp() * SYMBOL_BOX }
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .background(
+                if (isSelected) {
+                    accent
+                } else if (targeted) {
+                    accent.copy(alpha = 0.3f)
+                } else {
+                    accent.copy(alpha = 0.1f)
+                },
+                RoundedCornerShape(12.dp),
+            ).planDropTarget(canDrop, { targeted = it }, onDrop)
+            .clickable(onClickLabel = hint, onClick = onSelect)
+            .bringIntoViewWhenSelected(isSelected)
+            .clearAndSetSemantics {
+                testTag = tag
+                contentDescription = label
+                role = Role.Button
+                selected = isSelected
+                onClick(hint) {
+                    onSelect()
+                    true
+                }
+            }.padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        BasicText(caption, style = appText(12f, if (isSelected) Color.White else colors.textSecondary, FontWeight.SemiBold), maxLines = 1)
+        val bigColor = if (isSelected) Color.White else colors.text
+        when (big) {
+            is StripBig.Text -> BasicText(big.text, style = appNumber(20f, bigColor, FontWeight.SemiBold), maxLines = 1)
+            is StripBig.Symbol -> Symbol(big.name, 20f, bigColor)
+        }
+        if (symbol != null) {
+            Symbol(symbol, 16f, if (isSelected) Color.White else colors.textSecondary)
+        } else {
+            Spacer(Modifier.requiredSize(symbolBox))
+        }
     }
 }
 
 /**
- * One day (iOS `DayChip`, :386-449; `day-chip-<date>`): the weekday, the day number and the day's weather symbol, the selected one
- * on the accent. A tap scrolls to the day; a long press opens it. One element for TalkBack: "Sunday 2 June, Clear, high 22°",
+ * One day (iOS `DayChip`, :552-607; `day-chip-<date>`): the weekday, the day number and the day's weather symbol, the selected one
+ * on the accent. A tap shows the day; a long press opens it. One element for TalkBack: "Sunday 2 June, Clear, high 22°",
  * with Open Day as its other action.
  */
 @Composable
@@ -430,6 +645,7 @@ private fun DayChip(
     val symbolBox = with(density) { 16.sp.toDp() * SYMBOL_BOX }
     Column(
         Modifier
+            .fillMaxHeight()
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .background(
@@ -443,6 +659,7 @@ private fun DayChip(
                 RoundedCornerShape(12.dp),
             ).planDropTarget(canDrop, { targeted = it }, onDrop)
             .combinedClickable(onClickLabel = hint, onClick = onSelect, onLongClickLabel = openAction, onLongClick = onOpen)
+            .bringIntoViewWhenSelected(isSelected)
             .clearAndSetSemantics {
                 testTag = "day-chip-$day"
                 contentDescription = label
@@ -455,7 +672,7 @@ private fun DayChip(
                 customActions = listOf(CustomAccessibilityAction(openAction) { true.also { onOpen() } })
             }.padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         BasicText(
             TripText.weekday(day),
