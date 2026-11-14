@@ -177,6 +177,11 @@ enum BillWire {
     }
     static func date(_ value: Any?) -> Date? { SupabaseTimestamp.parse(value as? String) }
     nonisolated static func isTombstone(_ row: [String: Any]) -> Bool { row["deleted_at"] is String }
+    /// A JSON `true` (`bill_claims.had_none`, M9.10); absent (an older server's row), `false` or `null` read false.
+    nonisolated static func isTrue(_ value: Any?) -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return value as? Bool == true }
+        return number.boolValue
+    }
 
     nonisolated static func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 
@@ -298,8 +303,10 @@ enum BillWire {
 
     // MARK: Snapshots from rows
 
-    /// The bills in `tables`, newest first: rows without a tombstone, their live lines and people, and
-    /// claims with parts > 0 on both. An undecodable row is skipped (the next pull heals it).
+    /// The bills in `tables`, newest first: rows without a tombstone, their live lines and people, and on
+    /// both the claims (rows with parts > 0) and the "I didn't have any" marks (M9.10 §2.4: rows with parts 0
+    /// and `had_none` true; a row without the column reads false). An undecodable row is skipped (the next
+    /// pull heals it).
     static func snapshots(_ tables: BillTables) -> [BillSnapshot] {
         var lines: [UUID: [BillSnapshot.Line]] = [:]
         for row in tables.rows("bill_lines") where !isTombstone(row) {
@@ -316,10 +323,15 @@ enum BillWire {
                 id: id, kind: kind(row), name: string(row["name"]), position: Int(clamping: int64(row["position"]) ?? 0)))
         }
         var claims: [UUID: [BillMath.Claim]] = [:]
+        var marks: [UUID: [BillMath.LinePerson]] = [:]
         for row in tables.rows("bill_claims") {
             guard let line = uuid(row["line_id"]), let person = uuid(row["participant_id"]), let bill = uuid(row["bill_id"]),
-                  let parts = int64(row["parts"]), parts > 0 else { continue }
-            claims[bill, default: []].append(BillMath.Claim(lineID: line, participantID: person, parts: parts))
+                  let parts = int64(row["parts"]) else { continue }
+            if parts > 0 {
+                claims[bill, default: []].append(BillMath.Claim(lineID: line, participantID: person, parts: parts))
+            } else if parts == 0, isTrue(row["had_none"]) {
+                marks[bill, default: []].append(BillMath.LinePerson(lineID: line, participantID: person))
+            }
         }
         var bills: [BillSnapshot] = []
         for row in tables.rows("bills") where !isTombstone(row) {
@@ -328,6 +340,7 @@ enum BillWire {
             bill.listID = uuid(row["list_id"])
             bill.createdBy = lowerID(row["created_by"])
             bill.source = BillSource(stored: string(row["source"]))
+            bill.receiptID = uuid(row["receipt_id"])
             bill.mode = BillMode(stored: string(row["mode"]))
             bill.payerParticipantID = uuid(row["payer_participant_id"])
             bill.currency = string(row["currency"]) ?? "GBP"
@@ -354,6 +367,7 @@ enum BillWire {
             let lineIDs = Set(bill.lines.map(\.id)), personIDs = Set(bill.participants.map(\.id))
             bill.claims = (claims[id] ?? []).filter { lineIDs.contains($0.lineID) && personIDs.contains($0.participantID) }
                 .sorted { ($0.lineID.uuidString, $0.participantID.uuidString) < ($1.lineID.uuidString, $1.participantID.uuidString) }
+            bill.hadNone = Set((marks[id] ?? []).filter { lineIDs.contains($0.lineID) && personIDs.contains($0.participantID) })
             bills.append(bill)
         }
         return bills.sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
@@ -452,9 +466,10 @@ enum BillWire {
 
     // MARK: Rows sent
 
-    /// A new bill's insert: the required columns, plus merchant, bill_date and receipt_total_minor only when set.
-    /// Never the payer (the server refuses one at insert; it's PATCHed after the people), nor any server column,
-    /// nor a `source` of `recurring` (only the server makes those, M8 §8.4: such a draft goes as `manual`).
+    /// A new bill's insert: the required columns, plus merchant, bill_date, receipt_total_minor and a grocery
+    /// split's receipt_id (M9.9 §1.5; it's fixed after the insert, so no PATCH or later row ever carries it) only
+    /// when set. Never the payer (the server refuses one at insert; it's PATCHed after the people), nor any server
+    /// column, nor a `source` of `recurring` (only the server makes those, M8 §8.4: such a draft goes as `manual`).
     static func billInsert(_ bill: BillSnapshot, listID: UUID) -> [String: Any] {
         let source = bill.source == .recurring ? BillSource.manual : bill.source
         var row: [String: Any] = ["id": lower(bill.id), "list_id": lower(listID), "source": source.rawValue,
@@ -466,6 +481,7 @@ enum BillWire {
         if let merchant = bill.merchant { row["merchant"] = merchant }
         if let date = bill.billDate { row["bill_date"] = date }
         if let printed = bill.receiptTotalMinor { row["receipt_total_minor"] = printed }
+        if let receipt = bill.receiptID { row["receipt_id"] = lower(receipt) }
         return row
     }
 
@@ -485,8 +501,15 @@ enum BillWire {
         return row
     }
 
+    /// A claim or an unclaim: `{line_id, participant_id, parts}`, never `had_none` (the server clears a mark itself
+    /// when parts > 0, and an unclaim must leave a mark alone, M9.10 §2.4).
     static func claimBody(_ claim: BillMath.Claim) -> [String: Any] {
         ["line_id": lower(claim.lineID), "participant_id": lower(claim.participantID), "parts": max(0, claim.parts)]
+    }
+
+    /// "I didn't have any" (M9.10 §2.4): the pair's claim upsert with no parts and the mark, set or cleared.
+    static func markBody(line: UUID, participant: UUID, hadNone: Bool) -> [String: Any] {
+        ["line_id": lower(line), "participant_id": lower(participant), "parts": 0, "had_none": hadNone]
     }
 
     /// The bill's changed fields (never the payer, which goes alone after its participant), as merge
@@ -537,6 +560,18 @@ enum BillWire {
     /// whole of `20261107170000` (read by `availability` too).
     nonisolated static let balancesProbePath = "/rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000"
 
+    /// The extras probe (M9d §1.6.3): the same primary-key miss on `bills`, asking for the column that stands for
+    /// the whole of `20261107200000_bill_extras` (grocery splits and "I didn't have any").
+    nonisolated static let extrasProbePath = "/rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000"
+
+    /// What the extras probe's reply says: 2xx available; 400 `42703` (no such column: a server without
+    /// `20261107200000`) unavailable; anything else unknown (nil, asked again).
+    nonisolated static func extrasAvailability(status: Int, data: Data) -> Bool? {
+        if (200..<300).contains(status) { return true }
+        if status == 400, errorCode(data) == "42703" { return false }
+        return nil
+    }
+
     /// What the availability probe's reply says (M7 §7.1): 2xx available; 404 `PGRST205` or 400 `42P01`
     /// (no such table: a server without the migration) unavailable; anything else unknown (nil).
     nonisolated static func availability(status: Int, data: Data) -> Bool? {
@@ -585,6 +620,9 @@ final class SharedBills: BillStore {
     /// While it isn't true there are no templates, groups, converted plans, payment links or quick expenses
     /// on shared lists; once it's false, no shared Mark as Paid either (such a server would count it at once).
     private(set) var balancesAvailable: Bool?
+    /// Whether the server has M9d's bill extras (`20261107200000_bill_extras`; the third probe, §1.6.3): nil until
+    /// it answers. Grocery splits and "I didn't have any" wait for it to be true; marks already held still show.
+    private(set) var extrasAvailable: Bool?
     /// Each list's live recurring templates (M8 §7), by name.
     private(set) var recurrencesByList: [UUID: [RecurrenceSnapshot]] = [:]
     /// Each list's payments declined in the last 30 days (§8.2), newest first.
@@ -740,6 +778,20 @@ final class SharedBills: BillStore {
 
     func myParticipantID(in bill: BillSnapshot) -> UUID? { bill.myParticipant(userID: me)?.id }
 
+    /// On an extras server (§1.6.3), an open bill of a list the device's user is on: their own place, or as one
+    /// of its managers a guest's or a former member's (never another member's, M9d §2.1).
+    func canMarkHadNone(for participant: UUID, in bill: BillSnapshot) -> Bool {
+        guard extrasAvailable == true, bill.isOpen, me != nil, isMember(bill.listID) else { return false }
+        return BillRules.canMarkHadNone(participant, in: bill, mine: myParticipantID(in: bill), manages: canManage(bill))
+    }
+
+    /// Whether a grocery receipt can be split on the list (M9d §1.2 conditions 2–3): an extras server, and the
+    /// device's user can start bills there.
+    func canSplitReceipts(listID: UUID) -> Bool { extrasAvailable == true && canCreate(listID: listID) }
+
+    /// The list's live bill splitting `receiptID` (M9d §1.2, "already split"), if it has one.
+    func split(receiptID: UUID, listID: UUID) -> BillSnapshot? { bills(listID: listID).first { $0.receiptID == receiptID } }
+
     // MARK: Who may do what (M8 §3.4, §3.5)
 
     /// Quick expenses on a shared list wait for the M8 server (an M7 server's CHECK refuses `expense`).
@@ -801,15 +853,24 @@ final class SharedBills: BillStore {
 
     // MARK: Changes (BillStore)
 
+    /// In outbox order: the bill (a grocery split's with its `receipt_id`), its people, its lines, the payer, one
+    /// claim per pre-filled claim (lines in step order, people in rank order: M9d §1.5; the creator manages the
+    /// bill, so claims for others pass), then the announcement. A grocery split waits for the extras probe, and
+    /// a receipt the list already has a live bill for is `.alreadySplit` (the server's index says so too, §1.6.2).
     @discardableResult
     func create(draft: BillDraft, listID: UUID?, people: [BillPerson], payer: BillPerson?, mode: BillMode) throws -> BillSnapshot {
         guard let listID, let me, isAvailable == true else { throw BillStoreError.unavailable }
         guard canCreate(listID: listID) else { throw BillStoreError.forbidden }
+        if let receipt = draft.receiptID {
+            guard extrasAvailable == true else { throw BillStoreError.unavailable }
+            guard split(receiptID: receipt, listID: listID) == nil else { throw BillStoreError.alreadySplit }
+        }
         let draft = draft.bounded()
         var bill = BillSnapshot(id: UUID())
         bill.listID = listID
         bill.createdBy = me
         bill.source = draft.source
+        bill.receiptID = draft.receiptID
         bill.mode = mode
         bill.currency = draft.currency
         bill.merchant = draft.merchant
@@ -848,6 +909,14 @@ final class SharedBills: BillStore {
         case .guest(let name)?: bill.payerParticipantID = BillRules.guestName(name).flatMap { ids[.guest(name: $0)] }
         case nil: break
         }
+        let prefilled = try BillRules.prefilling(draft, into: bill) { person in
+            switch person {
+            case .me: return ids[.member(userID: me)]
+            case .member(let user): return ids[.member(userID: user.lowercased())]
+            case .guest(let name): return BillRules.guestName(name).flatMap { ids[.guest(name: $0)] }
+            }
+        }
+        bill = prefilled.bill
         try BillRules.requireWithinBounds(bill)
 
         let billID = lowerID(bill.id)
@@ -866,6 +935,10 @@ final class SharedBills: BillStore {
         if let payer = bill.payerParticipantID {
             enqueue(BillOp(kind: .patch, table: "bills", rowID: billID, listID: listID, billID: bill.id,
                            body: ["payer_participant_id": lowerID(payer)]))
+        }
+        for claim in prefilled.claims {
+            enqueue(BillOp(kind: .claim, table: "bill_claims", rowID: "\(lowerID(claim.lineID)):\(lowerID(claim.participantID))",
+                           listID: listID, billID: bill.id, body: BillWire.claimBody(claim)))
         }
         changed(listID)
         announceIfNeeded(bill.id)
@@ -886,6 +959,22 @@ final class SharedBills: BillStore {
             enqueue(BillOp(kind: .claim, table: "bill_claims", rowID: "\(lowerID(claim.lineID)):\(lowerID(claim.participantID))",
                            listID: listID, billID: id, body: BillWire.claimBody(claim)))
         }
+        changed(listID)
+    }
+
+    /// The mark op (M9d §2.4): a `claim` op on the pair whose body carries `had_none` (`BillWire.markBody`), so it
+    /// coalesces with the pair's claims (the last one wins, in place). Waits for the extras probe. A mark refused
+    /// for someone else's place (`42501` "Only they can say they had none") reads "You can't change this bill.".
+    func setHadNone(_ hadNone: Bool, line: UUID, participant: UUID, bill id: UUID) throws {
+        let bill = try existing(id)
+        guard extrasAvailable == true else { throw BillStoreError.unavailable }
+        try BillRules.requireOpen(bill)
+        guard bill.line(line) != nil, bill.participant(participant) != nil, let listID = bill.listID else { throw BillStoreError.notFound }
+        let allowed = hadNone ? canMarkHadNone(for: participant, in: bill) : canClaim(for: participant, in: bill)
+        guard allowed else { throw BillStoreError.forbidden }
+        guard !BillRules.hasHadNone(hadNone, line: line, participant: participant, in: bill) else { return }
+        enqueue(BillOp(kind: .claim, table: "bill_claims", rowID: "\(lowerID(line)):\(lowerID(participant))", listID: listID,
+                       billID: id, body: BillWire.markBody(line: line, participant: participant, hadNone: hadNone)))
         changed(listID)
     }
 
@@ -1885,7 +1974,11 @@ final class SharedBills: BillStore {
     ///   the pull no longer has it; "Someone already claimed the rest of <line>." for the capacity refusal
     ///   (or a `23514` without a message); otherwise as below;
     /// - a line edit's `23514` "More of this line is claimed than its quantity": "Unclaim some of <line> first.";
-    /// - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill.".
+    /// - a bill insert's `23505` when it carries a `receipt_id` (`bills_one_per_receipt`, M9d §1.6.2): "This receipt
+    ///   is already split." (keyed on the code and the body, never on PostgREST's `details`; the pull shows the
+    ///   split that's there);
+    /// - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill." (a
+    ///   mark's `42501` "Only they can say they had none" included).
     private func refuse(_ op: BillOp, code: String?, message refusal: String?, hint: String? = nil) async {
         guard outbox.contains(where: { $0.id == op.id }) else { return }   // its list was forgotten meanwhile
         let lease = supabase.accountLease
@@ -1940,6 +2033,8 @@ final class SharedBills: BillStore {
             error = .unclaimFirst(line: lineName ?? "this line")
         } else if op.table == "bills" || op.table == "bill_lines", code == "23514", refusal?.hasPrefix(Self.tooLargeRefusal) == true {
             error = .tooLarge
+        } else if op.kind == .insert, op.table == "bills", code == "23505", (op.body as? [String: Any])?["receipt_id"] != nil {
+            error = .alreadySplit
         } else if closed {
             error = .closed
         } else {
@@ -1996,10 +2091,17 @@ final class SharedBills: BillStore {
                 }
             }
         case .claim:
+            // As the server keeps the pair (M9d §2.2): a claim (parts > 0) replaces a mark; a plain unclaim, which
+            // never names `had_none`, leaves the held row's mark; a mark op sets or clears it. Held while it's a
+            // claim or a mark.
             guard var row = op.body as? [String: Any] else { return }
             row["bill_id"] = op.billID?.uuidString.lowercased()
             row["list_id"] = list
-            if (BillWire.int64(row["parts"]) ?? 0) > 0 { tables.upsert(row, table: op.table) } else { tables.remove(op.rowID, table: op.table) }
+            let parts = BillWire.int64(row["parts"]) ?? 0
+            if parts <= 0, row["had_none"] == nil, BillWire.isTrue(tables.row(op.table, key: op.rowID)?["had_none"]) {
+                row["had_none"] = true
+            }
+            if parts > 0 || BillWire.isTrue(row["had_none"]) { tables.upsert(row, table: op.table) } else { tables.remove(op.rowID, table: op.table) }
         case .notify:
             break
         case .answer:
@@ -2046,10 +2148,11 @@ final class SharedBills: BillStore {
     // MARK: Availability (M7 §7.1)
 
     /// Asks the server once per signed-in session whether it has bills, then whether it has M8's balances
-    /// (the `bill_recurrences` probe, §8.1), each again after an inconclusive answer. When either turns
-    /// available, the engine joins its channels again with the new bindings and pulls (`onAvailable`).
+    /// (the `bill_recurrences` probe, §8.1) and M9d's bill extras (the `bills.receipt_id` probe, M9d §1.6.3), each
+    /// again after an inconclusive answer. When bills or balances turn available, the engine joins its channels
+    /// again with the new bindings and pulls (`onAvailable`); the extras bind nothing new (whole rows).
     func probeIfNeeded() async {
-        guard isAvailable == nil || (isAvailable == true && balancesAvailable == nil), supabase.isAuthenticated,
+        guard isAvailable == nil || (isAvailable == true && (balancesAvailable == nil || extrasAvailable == nil)), supabase.isAuthenticated,
               !supabase.hasPendingAccountDeletion else { return }
         if let probeTask { return await probeTask.value }
         let lease = supabase.accountLease
@@ -2061,12 +2164,19 @@ final class SharedBills: BillStore {
                       lease == self.supabase.accountLease else { return }
                 self.isAvailable = BillWire.availability(status: reply.status, data: reply.data)
             }
-            // A server without bills has none of M8 either.
-            if self.isAvailable == false { self.balancesAvailable = false }
-            guard self.isAvailable == true, self.balancesAvailable == nil,
-                  let reply = try? await self.supabase.billRequest(path: BillWire.balancesProbePath, method: "GET"),
-                  lease == self.supabase.accountLease else { return }
-            self.balancesAvailable = BillWire.availability(status: reply.status, data: reply.data)
+            // A server without bills has none of M8 or M9d either.
+            if self.isAvailable == false { self.balancesAvailable = false; self.extrasAvailable = false }
+            guard self.isAvailable == true else { return }
+            if self.balancesAvailable == nil {
+                guard let reply = try? await self.supabase.billRequest(path: BillWire.balancesProbePath, method: "GET"),
+                      lease == self.supabase.accountLease else { return }
+                self.balancesAvailable = BillWire.availability(status: reply.status, data: reply.data)
+            }
+            if self.extrasAvailable == nil {
+                guard let reply = try? await self.supabase.billRequest(path: BillWire.extrasProbePath, method: "GET"),
+                      lease == self.supabase.accountLease else { return }
+                self.extrasAvailable = BillWire.extrasAvailability(status: reply.status, data: reply.data)
+            }
         }
         probeTask = task
         await task.value
@@ -2147,7 +2257,9 @@ final class SharedBills: BillStore {
             async let bills = fetchAll("bills", where: "list_id=\(filter)&deleted_at=is.null")
             async let lines = fetchAll("bill_lines", where: "list_id=\(filter)&deleted_at=is.null")
             async let people = fetchAll("bill_participants", where: "list_id=\(filter)&deleted_at=is.null")
-            async let claims = fetchAll("bill_claims", where: "list_id=\(filter)&parts=gt.0")
+            // Every claim row, unclaims and "I didn't have any" marks included (M9d §2.4, decision H4): a pull
+            // replaces the held rows, so a `parts` filter would drop the marks. Works with and without the column.
+            async let claims = fetchAll("bill_claims", where: "list_id=\(filter)")
             async let settlements = fetchAll("bill_settlements", where: settlementFilter)
             async let recurrences = fetchAll(BillTables.recurrences, where: "list_id=\(filter)&deleted_at=is.null", when: balances)
             let fetched = try await [("bills", bills), ("bill_lines", lines), ("bill_participants", people),
@@ -2423,6 +2535,8 @@ final class SharedBills: BillStore {
         pullsRequested = []; pullStarts = [:]; announced = []
         // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
         balancesAvailable = nil; recurrencesByList = [:]; declinedByList = [:]; confirmRequest = nil
+        // M9d's extras probe, with the bills probe (§1.6.3).
+        extrasAvailable = nil
         dismissedDeclined = []; lastPulled = [:]; shown = [:]
         recurringAsks = [:]; recurringUnavailable = false; materializing = []; materializeOwed = []
         // The prompt's "asked this session" is the old account's session too (T8 review).
@@ -2480,5 +2594,35 @@ final class SharedBills: BillStore {
                 return
             }
         }
+    }
+}
+
+// MARK: - Grocery splits: the offer (M9d §1.2)
+
+extension GrocerySplit {
+    /// Whether to offer splitting a grocery receipt on `target` (the receipt's list as check-off finds it,
+    /// `ReceiptCheckOff.targetList`): a shared list that isn't a template, on a server with the bill extras, where
+    /// the device's user can start bills (owners and editors), and the draft has a line with something to owe.
+    /// Personal lists, viewers, signed-out users and older servers get no offer.
+    @MainActor static func canOffer(target: ClearList?, draft: Draft) -> Bool {
+        canOffer(target: target, draft: draft, bills: SharedBills.shared)
+    }
+
+    /// `canOffer(target:draft:)` against `bills` (tests).
+    @MainActor static func canOffer(target: ClearList?, draft: Draft, bills: SharedBills) -> Bool {
+        guard let target, target.isSharedRemotely, !target.isTemplate else { return false }
+        return bills.canSplitReceipts(listID: target.id) && draft.bill.lines.contains { $0.totalMinor > 0 }
+    }
+
+    /// The live bill already splitting `receiptID` on `list` (after `open(listID:)`'s pull), which the offer then
+    /// opens instead of a second split ("This receipt is already split.").
+    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?) -> BillSnapshot? {
+        existingSplit(receiptID: receiptID, in: list, bills: SharedBills.shared)
+    }
+
+    /// `existingSplit(receiptID:in:)` against `bills` (tests).
+    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?, bills: SharedBills) -> BillSnapshot? {
+        guard let list, list.isSharedRemotely else { return nil }
+        return bills.split(receiptID: receiptID, listID: list.id)
     }
 }

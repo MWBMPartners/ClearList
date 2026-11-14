@@ -4,11 +4,13 @@
 //
 //  Grocery splits' pure values (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md
 //  §1.3–1.4): a saved receipt becomes a bill draft in minor units (vectors R1–R6), each line goes to whoever
-//  its matched list items are for, and the pre-filled claims add up exactly (the money vector of §1.4).
+//  its matched list items are for, and the pre-filled claims add up exactly (the money vector of §1.4). The
+//  offer and "already split" (§1.2) run over the shared store's stub server (`BillDevice`).
 //  Android's GrocerySplitTest ports these names.
 //
 
 import Foundation
+import SwiftData
 import Testing
 @testable import Clearlist
 
@@ -413,5 +415,96 @@ private func claimants(_ lines: [GrocerySplit.LineNames], _ candidates: [Candida
         #expect(ids.map { result.shares[$0]?.discount } == [9, 26, 10])
         #expect(result.unclaimed.discount == 5 && result.unclaimed.items == 82)
         #expect(result.total == 727 && ids.reduce(result.unclaimed.total) { $0 + (result.shares[$1]?.total ?? 0) } == 727)
+    }
+}
+
+// MARK: - The offer and "already split" (§1.2), over the shared store
+
+/// A list on this device, in a fresh store (the caller keeps the context).
+@MainActor private func groceryList(shared: Bool = true, template: Bool = false) throws -> (ModelContext, ClearList) {
+    let container = try ModelContainer(for: ClearList.self, ListItem.self,
+                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let context = ModelContext(container)
+    let list = ClearList(name: "Groceries")
+    list.isSharedRemotely = shared
+    list.isTemplate = template
+    context.insert(list)
+    try context.save()
+    return (context, list)
+}
+
+extension GrocerySplitTests {
+    @Test func theOfferNeedsASharedListYouCanBillAndTheExtras() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasExtras = true
+        await device.start()
+        let draft = GrocerySplit.draft(receipt: receipt([item("Milk", total: 1.75)], total: 1.75), deviceCurrency: "GBP")
+        let (context, shared) = try groceryList()
+        #expect(GrocerySplit.canOffer(target: shared, draft: draft, bills: device.bills))
+        // A personal list, a template, no list: no offer.
+        let (personalContext, personal) = try groceryList(shared: false)
+        let (templateContext, template) = try groceryList(template: true)
+        #expect(!GrocerySplit.canOffer(target: personal, draft: draft, bills: device.bills))
+        #expect(!GrocerySplit.canOffer(target: template, draft: draft, bills: device.bills))
+        #expect(!GrocerySplit.canOffer(target: nil, draft: draft, bills: device.bills))
+        // Only savings (R5): nothing to split.
+        let savings = GrocerySplit.draft(receipt: receipt([item("Saving", total: -0.50)], total: 0), deviceCurrency: "GBP")
+        #expect(savings.bill.lines.isEmpty && !GrocerySplit.canOffer(target: shared, draft: savings, bills: device.bills))
+        // Viewers can't start bills; editors can.
+        device.role = "viewer"
+        #expect(!GrocerySplit.canOffer(target: shared, draft: draft, bills: device.bills))
+        device.role = "editor"
+        #expect(GrocerySplit.canOffer(target: shared, draft: draft, bills: device.bills))
+        // A server without the extras, or one that hasn't said yet; signed out (the probe forgotten).
+        let old = BillDevice()
+        defer { old.remove() }
+        await old.start()
+        #expect(old.bills.extrasAvailable == false && !GrocerySplit.canOffer(target: shared, draft: draft, bills: old.bills))
+        let unknown = BillDevice()
+        defer { unknown.remove() }
+        unknown.server.hasExtras = nil
+        await unknown.start()
+        #expect(unknown.bills.canCreate(listID: shared.id) && !GrocerySplit.canOffer(target: shared, draft: draft, bills: unknown.bills))
+        device.bills.resetForAccountTransition()
+        #expect(!GrocerySplit.canOffer(target: shared, draft: draft, bills: device.bills))
+        _ = (context, personalContext, templateContext)
+    }
+
+    @Test func aSplitReceiptOpensItsBillInsteadOfASecond() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasExtras = true
+        await device.start()
+        let (context, list) = try groceryList()
+        let shop = receipt([item("Milk", total: 1.75), item("Bread", total: 1.40)], total: 3.15)
+        let draft = GrocerySplit.draft(receipt: shop, deviceCurrency: "GBP")
+        #expect(draft.bill.receiptID == shop.id)
+        #expect(GrocerySplit.existingSplit(receiptID: shop.id, in: list, bills: device.bills) == nil)
+        let split = try device.bills.create(draft: draft.prefilled([:]), listID: list.id, people: [.me], payer: .me, mode: .onePaid)
+        await device.bills.settle()
+        // The offer becomes "already split", whose Open Split opens this bill; a second split is refused.
+        #expect(GrocerySplit.existingSplit(receiptID: shop.id, in: list, bills: device.bills)?.id == split.id)
+        #expect(throws: BillStoreError.alreadySplit) {
+            try device.bills.create(draft: draft.prefilled([:]), listID: list.id, people: [.me], payer: .me, mode: .onePaid)
+        }
+        // Another phone that hasn't pulled the list yet: the server refuses its split, and its pull shows the one there.
+        let phone = BillDevice(server: device.server)
+        defer { phone.remove() }
+        await phone.start()
+        let again = GrocerySplit.draft(receipt: shop, deviceCurrency: "GBP")
+        _ = try phone.bills.create(draft: again.prefilled([:]), listID: list.id, people: [.me], payer: .me, mode: .onePaid)
+        await phone.bills.settle()
+        #expect(phone.bills.lastError?.message == "This receipt is already split.")
+        #expect(GrocerySplit.existingSplit(receiptID: shop.id, in: list, bills: phone.bills)?.id == split.id)
+        // Not on another list, nor on a personal one; a deleted split frees the receipt.
+        let (otherContext, other) = try groceryList()
+        #expect(GrocerySplit.existingSplit(receiptID: shop.id, in: other, bills: device.bills) == nil)
+        let (personalContext, personal) = try groceryList(shared: false)
+        #expect(GrocerySplit.existingSplit(receiptID: shop.id, in: personal, bills: device.bills) == nil)
+        try device.bills.delete(bill: split.id)
+        await device.bills.settle()
+        #expect(GrocerySplit.existingSplit(receiptID: shop.id, in: list, bills: device.bills) == nil)
+        _ = (context, otherContext, personalContext)
     }
 }

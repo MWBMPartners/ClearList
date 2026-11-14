@@ -58,6 +58,11 @@ final class FlakyBillStore: BillStore {
     func restore(settlements: [BillSettlementSnapshot]) throws { try inner.restore(settlements: settlements) }
     func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot { try inner.createExpense(expense, listID: listID) }
     func updateExpense(_ expense: QuickExpense, bill: UUID) throws { try inner.updateExpense(expense, bill: bill) }
+    // M9d's ("I didn't have any"), forwarded.
+    func canMarkHadNone(for participant: UUID, in bill: BillSnapshot) -> Bool { inner.canMarkHadNone(for: participant, in: bill) }
+    func setHadNone(_ hadNone: Bool, line: UUID, participant: UUID, bill: UUID) throws {
+        try inner.setHadNone(hadNone, line: line, participant: participant, bill: bill)
+    }
 }
 
 @MainActor

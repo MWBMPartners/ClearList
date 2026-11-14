@@ -74,6 +74,11 @@ import SwiftData
     var participantID: UUID? = nil
     /// Units × 720,720 (`BillMath.partsPerUnit`).
     var parts: Int = 0
+    /// "I didn't have any" (M9.10, docs/plans/designs/M9d-grocery-splits-optout-price.md §2.4): with no parts,
+    /// the record is a mark. Defaulted, so older builds keep decoding (CloudKit field `CD_hadNone` on
+    /// `CD_BillClaim`, deployed by the owner); an older build that edits the bill drops its marks, as it drops
+    /// every record with no parts.
+    var hadNone: Bool = false
     var updatedAt: Date = Date()
     var bill: Bill? = nil
     init() {}
@@ -108,8 +113,10 @@ import SwiftData
 extension Bill {
     /// The bill as a value. Lines in step order, people in position order. Two devices can each create a
     /// claim record for one (line, participant) pair and CloudKit keeps both: the one with the latest
-    /// `updatedAt` counts (the next `apply` deletes the others). Claims whose line or participant is gone,
-    /// or with no parts, are ignored. The stored enums read safely: an unknown status is closed.
+    /// `updatedAt` counts (the next `apply` deletes the others), so a mark made on one device and a claim on
+    /// another resolve to the later. The record that counts is a claim when it has parts, a mark in
+    /// `hadNone` when it has none and `hadNone` (M9.10). Records whose line or participant is gone, or with
+    /// neither, are ignored. The stored enums read safely: an unknown status is closed.
     func snapshot() -> BillSnapshot {
         var bill = BillSnapshot(id: id)
         bill.listID = listID
@@ -137,15 +144,20 @@ extension Bill {
             .sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
             .map { BillSnapshot.Participant(id: $0.id, kind: $0.isMe ? .me : .guest, name: $0.isMe ? nil : $0.guestName,
                                             position: $0.position) }
-        bill.claims = Self.currentClaims(storedClaims ?? [], lines: Set(bill.lines.map(\.id)),
-                                         people: Set(bill.participants.map(\.id))).map {
+        let current = Self.currentClaims(storedClaims ?? [], lines: Set(bill.lines.map(\.id)), people: Set(bill.participants.map(\.id)))
+        bill.claims = current.filter { $0.parts > 0 }.map {
             BillMath.Claim(lineID: $0.lineID ?? UUID(), participantID: $0.participantID ?? UUID(), parts: Int64($0.parts))
         }
+        bill.hadNone = Set(current.compactMap { record in
+            guard record.parts == 0, record.hadNone, let line = record.lineID, let person = record.participantID else { return nil }
+            return BillMath.LinePerson(lineID: line, participantID: person)
+        })
         return bill
     }
 
-    /// Writes `snapshot` over this bill: its fields, lines, people and claims (one record per pair).
-    /// Records not in the snapshot are deleted, and so are duplicate, orphaned and empty claims.
+    /// Writes `snapshot` over this bill: its fields, lines, people, claims and "I didn't have any" marks (one
+    /// record per pair: a claim with its parts, or a mark with none; a claim beside a mark wins). Records not
+    /// in the snapshot are deleted, and so are duplicate, orphaned and empty ones.
     func apply(_ snapshot: BillSnapshot, in context: ModelContext, now: Date = Date()) {
         listID = snapshot.listID
         source = snapshot.source.rawValue
@@ -204,23 +216,42 @@ extension Bill {
         for record in keep { if let pair = ClaimPair(record) { byPair[pair] = record } }
         let kept = Set(keep.map(ObjectIdentifier.init))
         for record in stored where !kept.contains(ObjectIdentifier(record)) { context.delete(record) }
-        var wanted: Set<ClaimPair> = []
+        // What each pair holds: a claim's parts, else a mark (on a line and a person of the bill).
+        var wanted: [ClaimPair: (parts: Int, hadNone: Bool)] = [:]
+        var order: [ClaimPair] = []
         for claim in snapshot.claims where claim.parts > 0 {
             let pair = ClaimPair(lineID: claim.lineID, participantID: claim.participantID)
-            guard wanted.insert(pair).inserted else { continue }
+            guard wanted[pair] == nil else { continue }
+            wanted[pair] = (Int(claim.parts), false)
+            order.append(pair)
+        }
+        let lineIDs = Set(snapshot.lines.map(\.id)), personIDs = Set(snapshot.participants.map(\.id))
+        for mark in snapshot.hadNone where lineIDs.contains(mark.lineID) && personIDs.contains(mark.participantID) {
+            let pair = ClaimPair(lineID: mark.lineID, participantID: mark.participantID)
+            guard wanted[pair] == nil else { continue }   // a claim wins
+            wanted[pair] = (0, true)
+            order.append(pair)
+        }
+        for pair in order {
+            guard let value = wanted[pair] else { continue }
             if let record = byPair[pair] {
-                if record.parts != Int(claim.parts) { record.parts = Int(claim.parts); record.updatedAt = now }
+                if record.parts != value.parts || record.hadNone != value.hadNone {
+                    record.parts = value.parts
+                    record.hadNone = value.hadNone
+                    record.updatedAt = now
+                }
             } else {
                 let record = BillClaim()
-                record.lineID = claim.lineID
-                record.participantID = claim.participantID
-                record.parts = Int(claim.parts)
+                record.lineID = pair.lineID
+                record.participantID = pair.participantID
+                record.parts = value.parts
+                record.hadNone = value.hadNone
                 record.updatedAt = now
                 context.insert(record)
                 record.bill = self
             }
         }
-        for (pair, record) in byPair where !wanted.contains(pair) { context.delete(record) }
+        for (pair, record) in byPair where wanted[pair] == nil { context.delete(record) }
     }
 
     private struct ClaimPair: Hashable {
@@ -233,12 +264,12 @@ extension Bill {
         }
     }
 
-    /// The claim record that counts for each pair: parts > 0, a known line and participant, and of
-    /// several records for one pair the latest `updatedAt` (then the larger parts, then the id, so every
-    /// device picks the same one).
+    /// The claim record that counts for each pair: parts > 0 or a mark (no parts, `hadNone`), a known line
+    /// and participant, and of several records for one pair the latest `updatedAt` (then the larger parts,
+    /// so a claim beats a mark at the same time, then the id, so every device picks the same one).
     private static func currentClaims(_ records: [BillClaim], lines: Set<UUID>, people: Set<UUID>) -> [BillClaim] {
         var best: [ClaimPair: BillClaim] = [:]
-        for record in records where record.parts > 0 {
+        for record in records where record.parts > 0 || (record.parts == 0 && record.hadNone) {
             guard let pair = ClaimPair(record), lines.contains(pair.lineID), people.contains(pair.participantID) else { continue }
             if let current = best[pair] {
                 let newer = (record.updatedAt, record.parts, record.id.uuidString) > (current.updatedAt, current.parts, current.id.uuidString)

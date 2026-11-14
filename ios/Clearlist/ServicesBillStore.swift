@@ -66,6 +66,10 @@ enum BillStoreError: LocalizedError, Equatable {
     case paymentConfirmed
     case recurrenceForbidden
     case tooManyRecurrences
+    // M9.9 (docs/plans/designs/M9d-grocery-splits-optout-price.md §1.5, §1.6.2).
+    /// The list already has a live bill for this receipt (on this device, or the server's `23505`
+    /// `bills_one_per_receipt`).
+    case alreadySplit
 
     var errorDescription: String? {
         switch self {
@@ -90,6 +94,7 @@ enum BillStoreError: LocalizedError, Equatable {
         case .paymentConfirmed: return "This payment was already confirmed."
         case .recurrenceForbidden: return "You can't change this recurring bill."
         case .tooManyRecurrences: return "A list can have at most \(ServerBounds.recurrenceMaxPerList) recurring bills."
+        case .alreadySplit: return "This receipt is already split."
         }
     }
 }
@@ -110,12 +115,22 @@ enum BillStoreError: LocalizedError, Equatable {
     /// The device user's place on the bill, if they have one.
     func myParticipantID(in bill: BillSnapshot) -> UUID?
 
+    /// Whether the device's user may say now that `participant` had none of a line (M9.10 §2.1): the bill is
+    /// open and the place is theirs, or they manage it and the place is a guest's or a former member's. A
+    /// shared bill also waits for the extras probe (`SharedBills.extrasAvailable`).
+    func canMarkHadNone(for participant: UUID, in bill: BillSnapshot) -> Bool
+
     /// Saves a new bill from `draft` (bounded first) with `people` (the device's user is always on it)
-    /// and returns it. `payer` (one of `people`) is who paid in `.onePaid`.
+    /// and returns it. `payer` (one of `people`) is who paid in `.onePaid`. Each line's `claimants` (a
+    /// grocery split, M9.9 §1.5) that are on the bill share it evenly (`BillMath.prefilledClaims`).
     @discardableResult
     func create(draft: BillDraft, listID: UUID?, people: [BillPerson], payer: BillPerson?, mode: BillMode) throws -> BillSnapshot
     /// One claim: `parts` of `line` (absolute; 0 unclaims) for `participant`.
     func setClaim(parts: Int64, line: UUID, participant: UUID, bill: UUID) throws
+    /// "I didn't have any" (M9.10 §2.4): `true` marks the pair (and sets its parts to 0, in one write);
+    /// `false` clears the mark, leaving parts at 0. Marking needs `canMarkHadNone`; unmarking, whoever may
+    /// claim for the place. Nothing changes when the pair is already so.
+    func setHadNone(_ hadNone: Bool, line: UUID, participant: UUID, bill: UUID) throws
     /// Several absolute claims at once (Share Among, Split the Rest Evenly): all or nothing.
     func setClaims(_ claims: [BillMath.Claim], bill: UUID) throws
     /// The bill's own fields from `bill` (merchant, date, currency, mode, payer, extras, printed total);
@@ -190,6 +205,8 @@ nonisolated enum BillRules {
             BillMath.Claim(lineID: $0.lineID, participantID: $0.participantID, parts: max(0, $0.parts))
         })
         updated.claims = input.claims
+        // A claim clears the pair's "I didn't have any" (M9.10: a claim always wins); an unclaim keeps it.
+        updated.hadNone = input.hadNone
         for case let .overclaimed(lineID) in BillMath.problems(updated.input) where touched.contains(lineID) {
             throw BillStoreError.claimed(line: bill.line(lineID)?.name ?? "this line")
         }
@@ -235,6 +252,62 @@ nonisolated enum BillRules {
 
     /// The next position after the last one (a new line or person goes last).
     static func nextPosition(_ positions: [Int]) -> Int { min((positions.max() ?? -1) + 1, 10_000) }
+
+    // MARK: Grocery splits and "I didn't have any" (M9d §1.5, §2.1, §2.4)
+
+    /// A new bill's pre-filled claims (a grocery split, §1.5): each draft line's `claimants`, as `place` maps
+    /// them to the bill's places (anyone not on the bill is left out; someone named twice counts once), share
+    /// that line evenly. The bill with them, and the claims in the order they're sent: lines in step order,
+    /// people in rank order (`BillMath.prefilledClaims`). A draft without claimants gives the bill back as it was.
+    static func prefilling(_ draft: BillDraft, into bill: BillSnapshot,
+                           place: (BillPerson) -> UUID?) throws -> (bill: BillSnapshot, claims: [BillMath.Claim]) {
+        var groups: [UUID: [UUID]] = [:]
+        for line in draft.lines where !line.claimants.isEmpty && bill.line(line.id) != nil {
+            var ids: [UUID] = []
+            for person in line.claimants {
+                guard let id = place(person), bill.participant(id) != nil, !ids.contains(id) else { continue }
+                ids.append(id)
+            }
+            if !ids.isEmpty { groups[line.id] = ids }
+        }
+        guard !groups.isEmpty else { return (bill, []) }
+        let claims = BillMath.prefilledClaims(groups, in: bill.input).filter { $0.parts > 0 }
+        return (try applyingClaims(claims, to: bill), claims)
+    }
+
+    /// Whether the device's user may mark `participant`'s place "I didn't have any" (§2.1, decision H2): their
+    /// own place (`mine`), or, when they manage the bill, a guest's or a former member's. Never another
+    /// member's, managers included (the server refuses it: "Only they can say they had none"). On a personal
+    /// bill that's "You" and every guest. Whether the bill is open is the caller's to check.
+    static func canMarkHadNone(_ participant: UUID, in bill: BillSnapshot, mine: UUID?, manages: Bool) -> Bool {
+        guard let person = bill.participant(participant) else { return false }
+        if participant == mine { return true }
+        guard manages else { return false }
+        switch person.kind {
+        case .guest, .former: return true
+        case .me, .member: return false
+        }
+    }
+
+    /// Whether `setHadNone(hadNone, …)` would change nothing: the pair is already marked with no parts, or
+    /// (unmarking) isn't marked.
+    static func hasHadNone(_ hadNone: Bool, line: UUID, participant: UUID, in bill: BillSnapshot) -> Bool {
+        let marked = bill.hadNone.contains(BillMath.LinePerson(lineID: line, participantID: participant))
+        return hadNone ? marked && bill.parts(of: participant, line: line) == 0 : !marked
+    }
+
+    /// The bill with the pair marked (its claim goes: a mark has no parts) or unmarked (parts stay at 0).
+    static func settingHadNone(_ hadNone: Bool, line: UUID, participant: UUID, in bill: BillSnapshot) -> BillSnapshot {
+        var updated = bill
+        let pair = BillMath.LinePerson(lineID: line, participantID: participant)
+        if hadNone {
+            updated.claims.removeAll { $0.lineID == line && $0.participantID == participant }
+            updated.hadNone.insert(pair)
+        } else {
+            updated.hadNone.remove(pair)
+        }
+        return updated
+    }
 
     // MARK: Quick expenses (M8 §6)
 
@@ -385,6 +458,13 @@ final class LocalBillStore: BillStore {
 
     func myParticipantID(in bill: BillSnapshot) -> UUID? { bill.participants.first { $0.kind == .me }?.id }
 
+    /// "You" and every guest, on an open bill (the device's user manages every personal bill).
+    func canMarkHadNone(for participant: UUID, in bill: BillSnapshot) -> Bool {
+        bill.isOpen && BillRules.canMarkHadNone(participant, in: bill, mine: myParticipantID(in: bill), manages: true)
+    }
+
+    /// Personal bills never carry a receipt id (grocery splits are shared-list bills, M9d §1.5); a draft's
+    /// line claimants ("You" and guests) are pre-filled all the same.
     @discardableResult
     func create(draft: BillDraft, listID: UUID?, people: [BillPerson], payer: BillPerson?, mode: BillMode) throws -> BillSnapshot {
         let draft = draft.bounded()
@@ -422,6 +502,13 @@ final class LocalBillStore: BillStore {
         }
         if case let .guest(name)? = payer { bill.payerParticipantID = BillRules.guestName(name).flatMap { ids[.guest(name: $0)] } }
         else if payer != nil { bill.payerParticipantID = me.id }
+        bill = try BillRules.prefilling(draft, into: bill) { person in
+            switch person {
+            case .me: return me.id
+            case .guest(let name): return BillRules.guestName(name).flatMap { ids[.guest(name: $0)] }
+            case .member: return nil
+            }
+        }.bill
         try BillRules.requireWithinBounds(bill)
 
         let record = Bill()
@@ -441,6 +528,20 @@ final class LocalBillStore: BillStore {
         try edit(id) { bill in
             try BillRules.requireOpen(bill)
             bill = try BillRules.applyingClaims(claims, to: bill)
+        }
+    }
+
+    /// One write: a mark is the pair's claim record with no parts (`BillClaim.hadNone`).
+    func setHadNone(_ hadNone: Bool, line: UUID, participant: UUID, bill id: UUID) throws {
+        guard let current = bill(id: id) else { throw BillStoreError.notFound }
+        try BillRules.requireOpen(current)
+        guard current.line(line) != nil, current.participant(participant) != nil else { throw BillStoreError.notFound }
+        guard !hadNone || BillRules.canMarkHadNone(participant, in: current, mine: myParticipantID(in: current), manages: true) else {
+            throw BillStoreError.forbidden
+        }
+        guard !BillRules.hasHadNone(hadNone, line: line, participant: participant, in: current) else { return }
+        try edit(id) { bill in
+            bill = BillRules.settingHadNone(hadNone, line: line, participant: participant, in: bill)
         }
     }
 
@@ -483,6 +584,7 @@ final class LocalBillStore: BillStore {
             guard bill.payerParticipantID != participant else { throw BillStoreError.choosePayerFirst }
             bill.participants.removeAll { $0.id == participant }
             bill.claims.removeAll { $0.participantID == participant }
+            bill.hadNone = bill.hadNone.filter { $0.participantID != participant }
         }
     }
 
@@ -517,6 +619,7 @@ final class LocalBillStore: BillStore {
             guard bill.line(line) != nil else { throw BillStoreError.notFound }
             bill.lines.removeAll { $0.id == line }
             bill.claims.removeAll { $0.lineID == line }
+            bill.hadNone = bill.hadNone.filter { $0.lineID != line }
         }
     }
 
