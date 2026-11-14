@@ -7,18 +7,24 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
+import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -29,8 +35,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 import java.time.Instant
 import java.util.UUID
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -58,7 +66,11 @@ class SharedListSyncEngineTreeTest {
             backgroundScope,
         )
 
-    private suspend fun TestScope.started(): SharedListSyncEngine {
+    private suspend fun TestScope.started(
+        auth: AuthClient = auth(),
+        bills: SharedBills? = null,
+        votes: SharedVotes? = null,
+    ): SharedListSyncEngine {
         val sockets =
             RealtimeSocketFactory { _, _, _ ->
                 object : RealtimeSocket {
@@ -72,7 +84,18 @@ class SharedListSyncEngineTreeTest {
                 }
             }
         val realtime = RealtimeClient(backgroundScope, sockets, "https://example.invalid", "anon") { "jwt" }
-        val engine = SharedListSyncEngine(auth(), backend, store, prefs, backgroundScope, realtime = realtime, clock = { at })
+        val engine =
+            SharedListSyncEngine(
+                auth,
+                backend,
+                store,
+                prefs,
+                backgroundScope,
+                realtime = realtime,
+                clock = { at },
+                bills = bills,
+                votes = votes,
+            )
         backend.offline = true
         engine.configure()
         runCurrent()
@@ -279,6 +302,87 @@ class SharedListSyncEngineTreeTest {
             assertEquals(2, joins.size)
         }
 
+    /**
+     * M9c §A4.4 (iOS `TripSyncTests.treeChannelsBindVotesWhenAvailable`): once the probes say the server has bills and votes, a
+     * trip's channel joins the tree's 5 bindings, the bills' 5 (6 with M8's `bill_recurrences` once the balances probe says yes),
+     * then one `plan_votes` binding over the trip's lists (smoke check V3: 11 in all on an M7 server, 12 with balances).
+     */
+    @Test
+    fun `tree channels bind votes when available`() =
+        runTest {
+            for (balances in listOf(false, true)) {
+                val config = SupabaseConfig("https://example.invalid", "anon")
+                // The probes and pulls answer 200 `[]`: the server has bills and votes, and nothing on them yet; without M8's
+                // balances, `bill_recurrences` is a table the server doesn't have (404 PGRST205).
+                val auth =
+                    AuthClient(
+                        config,
+                        HttpTransport { request, _ ->
+                            if (!balances && request.url.encodedPath == "/rest/v1/bill_recurrences") {
+                                HttpResponse(404, """{"code":"PGRST205","message":"Could not find the table"}""")
+                            } else {
+                                HttpResponse(200, "[]")
+                            }
+                        },
+                        InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+                        backgroundScope,
+                    )
+                val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
+                val directory = createTempDirectory("tree-votes").toFile()
+                try {
+                    val bills =
+                        SharedBills(
+                            auth,
+                            rest,
+                            SupabaseRpc(config, auth, rest),
+                            backgroundScope,
+                            BillOutbox(File(directory, BillOutbox.FILE_NAME)),
+                            BillCache(File(directory, BillCache.DIRECTORY_NAME)),
+                        )
+                    val votes =
+                        SharedVotes(
+                            auth,
+                            rest,
+                            backgroundScope,
+                            VoteOutbox(File(directory, VoteOutbox.FILE_NAME)),
+                            VoteCache(File(directory, VoteCache.DIRECTORY_NAME)),
+                        )
+                    bills.probeIfNeeded()
+                    votes.probeIfNeeded()
+                    assertTrue(bills.isAvailable.value == true && votes.isAvailable.value == true)
+                    assertEquals(balances, bills.balancesAvailable.value)
+                    val root = trip(ShareRole.OWNER)
+                    val rome = stop("Rome", root)
+                    store.put(root)
+                    store.put(rome)
+                    backend.remoteLists[root.id] = treeRow(root.id, null, null, name = "Italy")
+                    backend.remoteLists[rome.id] = treeRow(rome.id, root.id, root.id, name = "Rome")
+                    val engine = started(auth, bills, votes)
+                    joins.clear()
+
+                    engine.subscribe(store.lists.getValue(root.id))
+                    runCurrent()
+                    val bound = assertNotNull(engine.boundBindings(root.id))
+                    val lists = listOf(root.id, rome.id)
+                    val billBindings = CoopChannel.billBindings(lists, balances = balances)
+                    assertEquals(if (balances) 6 else 5, billBindings.size)
+                    val count = if (balances) 12 else 11
+                    assertEquals(count, bound.size)
+                    assertEquals(TripTreeSync.bindings(root.id, lists, true) + billBindings, bound.dropLast(1))
+                    val ids = lists.map { it.toString() }.sorted().joinToString(",")
+                    assertEquals(RealtimePostgresBinding("*", "plan_votes", "list_id=in.($ids)"), bound.last())
+                    // As joined: the vote binding last, after the bills'.
+                    val joined = bindingFilters(joins.last())
+                    assertEquals(count, joined.size)
+                    assertEquals("list_id=in.($ids)", joined.last())
+                    engine.unsubscribe(root.id)
+                    runCurrent()
+                } finally {
+                    directory.deleteRecursively()
+                }
+            }
+        }
+
     /** Design §4.7: losing access to a trip's root revokes every stop; the trip is archived, its stops stay filed. */
     @Test
     fun `revocation of a trip's root revokes every stop`() =
@@ -297,6 +401,61 @@ class SharedListSyncEngineTreeTest {
             assertTrue(revokedRoot.isArchived)
             assertEquals(TripLayout.FILED_REASON, revokedStop.archiveReason)
             assertTrue(revokedStop.isArchived)
+        }
+
+    /**
+     * Seams review S2: the server reads a trip's mutes on its root only (a stop's id matches no membership), so muting from a
+     * stop mutes the trip: the root's id is sent and the root's members read again, where the member's own row says so.
+     */
+    @Test
+    fun `muting a trip's stop mutes the trip on its root`() =
+        runTest {
+            val root = trip(ShareRole.VIEWER)
+            val rome = stop("Rome", root)
+            store.put(root)
+            store.put(rome)
+            val engine = started()
+            assertEquals(root.id, engine.memberListId(rome.id))
+            assertEquals(root.id, engine.memberListId(root.id))
+            backend.members = listOf(ListShareMember("row-a", root.id.toString(), "USER-A", "viewer", alertsMuted = true))
+
+            engine.setAlertsMuted(rome.id, muted = true)
+
+            assertEquals(listOf(root.id to true), backend.mutes)
+            val members = engine.members.value[engine.memberListId(rome.id)].orEmpty()
+            assertTrue(SharedListSyncEngine.isMuted(members, "user-a"))
+            assertTrue(engine.members.value[rome.id] == null, "A stop's own members are never read")
+        }
+
+    /**
+     * Seams review S1: a stop's bill names and offers its trip's people, whose memberships are the root's: a stop's members are
+     * read on its trip ([SharedListSyncEngine.membersOf], what the bill screens read), never on the stop.
+     */
+    @Test
+    fun `a stop's bills name its trip's people`() =
+        runTest {
+            val root = trip(ShareRole.EDITOR)
+            val rome = stop("Rome", root)
+            store.put(root)
+            store.put(rome)
+            val engine = started()
+            backend.members =
+                listOf(
+                    ListShareMember("m1", root.id.toString(), "user-a", "editor"),
+                    ListShareMember("m2", root.id.toString(), "sam", "editor", displayName = "Sam"),
+                )
+            engine.refreshMembers(rome.id)
+            assertEquals(root.id, engine.memberListId(rome.id))
+            assertEquals(listOf("user-a", "sam"), engine.membersOf(rome.id).first().map { it.userId })
+            assertEquals(
+                "Sam",
+                engine
+                    .membersOf(rome.id)
+                    .first()
+                    .first { it.userId == "sam" }
+                    .displayName,
+            )
+            assertEquals(engine.membersOf(root.id).first(), engine.membersOf(rome.id).first())
         }
 
     /** Design §4.6: a stop made offline is uploaded, with its items, once the trip's owner is back online. */

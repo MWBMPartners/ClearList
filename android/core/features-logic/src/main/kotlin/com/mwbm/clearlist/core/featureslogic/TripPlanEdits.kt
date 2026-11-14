@@ -31,15 +31,27 @@ public object TripPlanEdits {
         return DayOrder.normalize(onDay.map(::slot)).mapNotNull { byId[it.id] }
     }
 
-    /** Ideas: plans without a day, or on a day the stop no longer has; by sort order. */
+    /**
+     * Ideas: plans without a day, or on a day the stop no longer has. Without [tallies] (a personal trip, or votes unavailable)
+     * by sort order; with them, by votes first ([IdeaOrder]). Tallies are keyed by lowercase id (iOS `TripPlanEdits.ideas`,
+     * ServicesTripPlanEdits.swift:35-44).
+     */
     public fun ideas(
         items: List<ListItem>,
         days: List<String>,
+        tallies: Map<UUID, VoteTally>? = null,
     ): List<ListItem> {
         val known = days.toSet()
-        return plans(items)
-            .filter { it.dayDate?.let { day -> day !in known } ?: true }
-            .sortedWith(compareBy<ListItem>({ it.sortOrder }, { it.id.toString() }))
+        val candidates = plans(items).filter { it.dayDate?.let { day -> day !in known } ?: true }
+        val byId = HashMap<String, ListItem>()
+        for (item in candidates) byId.getOrPut(item.id.toString().lowercase()) { item }
+        val keyed = tallies?.entries?.associate { it.key.toString().lowercase() to it.value }
+        val order =
+            IdeaOrder.sorted(
+                candidates.map { IdeaSlot(it.id.toString().lowercase(), it.sortOrder, it.isCrossedOut) },
+                keyed,
+            )
+        return order.mapNotNull { byId[it] }
     }
 
     public fun slot(item: ListItem): PlanSlot =

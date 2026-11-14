@@ -335,8 +335,14 @@
     <string name="bill_pick_banner_at">Pick what you had at %1$s</string>
     <!-- UtilitiesBillText.swift:263 -->
     <string name="bill_pick_banner">Pick what you had</string>
-    <!-- ViewsListDetailView.swift:1333 -->
+    <!-- BillPickBanner, shared with the trip screens (seams review S1): ViewsBillsListView.swift:295 -->
     <string name="bill_pick">Pick</string>
-    <!-- ViewsListDetailView.swift:1351 -->
+    <!-- ViewsBillsListView.swift:306 -->
     <string name="bill_pick_dismiss">Dismiss</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsListDetailView.swift:1219 -->
+    <string name="menu_add_expense">Add Expense</string>
+    <!-- ViewsListDetailView.swift:1229 -->
+    <string name="menu_balances">Balances</string>
 </resources>

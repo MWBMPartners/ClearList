@@ -20,7 +20,10 @@ public object BillMath {
      */
     public const val PARTS_PER_UNIT: Long = 720_720L
 
-    /** The largest amount, and the largest sum of the lines (`ServerBounds.billMaxMinor`). */
+    /**
+     * The largest amount, and the largest gross total, Σ lines + service + tip + tax (`ServerBounds.billMaxMinor`; M8 §2.9,
+     * UtilitiesBillMath.swift:70-72).
+     */
     public const val MAX_MINOR: Long = 1_000_000_000L
 
     /** The largest quantity on a line (`ServerBounds.billMaxQuantity`). */
@@ -86,8 +89,8 @@ public object BillMath {
     /** What's wrong with an input, in the order [problems] reports them (UtilitiesBillMath.swift:127-141). */
     public sealed interface Problem {
         /**
-         * An amount outside 0…[MAX_MINOR], lines adding up to more than [MAX_MINOR], or a quantity outside
-         * 1…[MAX_QUANTITY]. [split] returns null; the editor won't save.
+         * An amount outside 0…[MAX_MINOR], a gross total (Σ lines + service + tip + tax) above [MAX_MINOR], or a quantity
+         * outside 1…[MAX_QUANTITY]. [split] returns null; the editor won't save.
          */
         public data object TooLarge : Problem
 
@@ -179,7 +182,9 @@ public object BillMath {
             sum += line.totalMinor
             if (sum > MAX_MINOR) return true
         }
-        return false
+        // The gross total (M8 §2.9, UtilitiesBillMath.swift:217-219): every share, and every one-bill debt, then fits a
+        // settlement row. The discount doesn't count; each term is at most MAX_MINOR here, so the sum can't overflow.
+        return sum + input.service.amountMinor + input.tip.amountMinor + input.tax.amountMinor > MAX_MINOR
     }
 
     private fun hasValidQuantity(line: Line): Boolean = line.quantity in 1..MAX_QUANTITY

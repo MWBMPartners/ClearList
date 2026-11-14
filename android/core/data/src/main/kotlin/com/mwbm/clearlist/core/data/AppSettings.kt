@@ -179,6 +179,14 @@ public class AppSetting<T> private constructor(
         public val OPEN_BILL_ID: AppSetting<String> = text("clearlist.openBillID", "", backedUp = false)
 
         /**
+         * The payment a settlement alert's tap opens (holiday plan M8 §9.10; iOS `AlertRoute.openSettlementKey`,
+         * ClearlistApp.swift): its lowercase id, written before [OPEN_LIST_ID]; the list's Balances screen opens its prompt when
+         * the user is to answer it, then clears it. Cleared with the other open requests on an account change. One-shot, this
+         * device only.
+         */
+        public val OPEN_SETTLEMENT_ID: AppSetting<String> = text("clearlist.openSettlementID", "", backedUp = false)
+
+        /**
          * The bill pick banners dismissed on this device (holiday plan M7 §5.2; iOS `BillBannerStore`,
          * ViewsBillsListView.swift:218-230): read and written through [BillBannerStore]. iOS keeps a string array in
          * `UserDefaults` (restored with the device); here one text of comma-separated lowercase ids, backed up likewise.
@@ -252,6 +260,7 @@ public class AppSetting<T> private constructor(
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,
                 OPEN_BILL_ID,
+                OPEN_SETTLEMENT_ID,
                 DISMISSED_BILL_BANNERS,
                 NATIVE_GROCERY_LIST_ID,
                 BUY_AGAIN_DISMISSED_RECEIPT_ID,

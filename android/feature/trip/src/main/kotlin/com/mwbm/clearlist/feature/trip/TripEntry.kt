@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
+import com.mwbm.clearlist.feature.listdetail.BillListName
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
@@ -87,6 +88,20 @@ public fun TripRoot(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    /** More ▸ Scan Bill (iOS `ReceiptScannerView(targetList:, purpose: .bill)`): the scanner onto a list; [onBillSaved] gets the bill. */
+    billScanner: @Composable (listId: UUID, shared: Boolean, onBillSaved: (UUID) -> Unit, onDismiss: () -> Unit) -> Unit =
+        { _, _, _, _ -> },
+    /** More ▸ Bills (n) (iOS `BillsListView(scope: .trip(node:, scope:))`): the bills of [lists], new ones onto [listId]. */
+    billsSheet: @Composable (listId: UUID, shared: Boolean, lists: List<BillListName>, onDismiss: () -> Unit) -> Unit =
+        { _, _, _, _ -> },
+    /** A bill's claim screen (iOS `BillClaimView(ref:)`). */
+    billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Balances (iOS `BalancesView(scope: .trip(rootID:), focus:)`): the whole trip; [focus] is a tapped alert's payment. */
+    balancesSheet: (@Composable (rootId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit)? = null,
+    /** More ▸ Add Expense (iOS `QuickExpenseSheet(list: node)`): the expense goes on the trip's root. */
+    expenseSheet: (@Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    /** The route a tapped payment alert takes over the trip's lists (iOS `routeListIDs`). */
+    settlementRoute: @Composable (listIds: List<UUID>, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
 ) {
     val model = hiltViewModel<TripViewModel, TripViewModel.Factory>(key = "trip/$rootId") { it.create(rootId) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -95,11 +110,17 @@ public fun TripRoot(
         onDispose { model.hidden() }
     }
     val actions = remember(model) { model.actions() }
+    val bills by model.bills.collectAsStateWithLifecycle()
+    val alertsMuted by model.alertsMuted.collectAsStateWithLifecycle()
+    val muteResult by model.muteResult.collectAsStateWithLifecycle()
     TripScreen(
         state,
         actions,
         onBack,
         modifier,
+        billsUi = TripBillsUi(bills, alertsMuted, muteResult),
+        billSlots = TripBillSlots(billScanner, billsSheet, billSheet, balancesSheet, expenseSheet, settlementRoute),
+        requestedBills = model.requestedBill,
         itemDetail = { listId, itemId, readOnly, onDismiss ->
             ItemDetailSheet(
                 itemDetailViewModel(listId, itemId),
@@ -174,4 +195,10 @@ internal fun TripViewModel.actions(): TripActions =
         unwantTravel = ::unwantTravel,
         setTravelMode = ::setTravelMode,
         exportCalendar = ::exportCalendar,
+        billsShown = ::billsShown,
+        votesShown = ::votesShown,
+        setVote = ::setVote,
+        dismissBillPick = ::dismissBillPick,
+        setAlertsMuted = ::setAlertsMuted,
+        dismissMuteResult = ::dismissMuteResult,
     )

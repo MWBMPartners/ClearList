@@ -49,6 +49,15 @@ final class FlakyBillStore: BillStore {
     func close(bill: UUID) throws { try inner.close(bill: bill) }
     func reopen(bill: UUID) throws { try inner.reopen(bill: bill) }
     func delete(bill: UUID) throws { try inner.delete(bill: bill) }
+    // M8's (`BillStore` gained them), forwarded.
+    func settlements(listID: UUID?) -> [BillSettlementSnapshot] { inner.settlements(listID: listID) }
+    func record(_ plan: SettlementPlan, listID: UUID?) throws -> [UUID] { try inner.record(plan, listID: listID) }
+    func canRemove(_ settlements: [BillSettlementSnapshot]) -> Bool { inner.canRemove(settlements) }
+    func canRestore(_ settlements: [BillSettlementSnapshot]) -> Bool { inner.canRestore(settlements) }
+    func remove(settlements: [BillSettlementSnapshot]) throws { try inner.remove(settlements: settlements) }
+    func restore(settlements: [BillSettlementSnapshot]) throws { try inner.restore(settlements: settlements) }
+    func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot { try inner.createExpense(expense, listID: listID) }
+    func updateExpense(_ expense: QuickExpense, bill: UUID) throws { try inner.updateExpense(expense, bill: bill) }
 }
 
 @MainActor
@@ -349,6 +358,13 @@ final class FlakyBillStore: BillStore {
         form.lines = (0..<301).map { .init(name: "L\($0)", quantity: 1, totalText: "1.00") }
         #expect(form.hasTooManyLines && !form.canSave(locale: gb))
         form.lines.removeLast()
+        // M8 §2.9: the tip left at the bound and £300.00 of lines pass the gross cap (Σ lines + service +
+        // tip + tax ≤ 1,000,000,000), so that bill can't be saved; with the gross total at the bound, or
+        // no tip, 300 lines can.
+        #expect(!form.hasTooManyLines && form.problems(locale: gb).contains(.tooLarge) && !form.canSave(locale: gb))
+        form.tipText = "9999700"
+        #expect(form.billTotal(locale: gb) == 1_000_000_000 && form.canSave(locale: gb), "the gross total is exactly the bound")
+        form.tipText = "0"
         #expect(!form.hasTooManyLines && form.canSave(locale: gb))
     }
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.MessageToast
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
@@ -54,8 +56,13 @@ import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.WeatherHour
+import com.mwbm.clearlist.feature.listdetail.BillListName
+import com.mwbm.clearlist.feature.listdetail.BillPickBanner
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
+import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import java.util.UUID
 
 /** Everything the trip's screens ask of their view model (iOS `TripPlanOps` and the sheets' saves). Defaults do nothing. */
@@ -92,6 +99,39 @@ internal class TripActions(
     val setTravelMode: (stop: UUID, item: UUID, mode: com.mwbm.clearlist.core.featureslogic.TravelMode) -> Unit = { _, _, _ -> },
     /** Export to Calendar / Export Day to Calendar (M9b §2): the file written, or nothing to export, or a failure. */
     val exportCalendar: suspend (TripCalendar.Scope) -> TripCalendarShare.Outcome = { TripCalendarShare.Outcome.Nothing },
+    /** A node's screen appeared: its scope's bills are pulled (seams review S1). */
+    val billsShown: (node: UUID) -> Unit = {},
+    /** A stop's screen appeared: its votes are shown from the cache and pulled (M9c). */
+    val votesShown: (stop: UUID) -> Unit = {},
+    /** An Idea card's vote button: this account's vote on the plan, true to vote and false to take it back (M9c). */
+    val setVote: (stop: UUID, item: UUID, voted: Boolean) -> Unit = { _, _, _ -> },
+    /** The pick banner's close button. */
+    val dismissBillPick: (bill: UUID) -> Unit = {},
+    /** More ▸ Mute Alerts (true) or Unmute Alerts (false), whichever node it's asked on (seams review S2). */
+    val setAlertsMuted: (Boolean) -> Unit = {},
+    /** The mute toast went. */
+    val dismissMuteResult: () -> Unit = {},
+)
+
+/** What the trip's screens read of its bills and alerts beyond [TripState] (seams review S1, S2). */
+internal data class TripBillsUi(
+    val bills: TripBillsState = TripBillsState(),
+    val alertsMuted: Boolean = false,
+    val muteResult: TripMuteResult? = null,
+)
+
+/** The bill screens, as the app supplies them (iOS `BillSheets`): the scanner onto a list, the bills over a trip's scope, a bill's claim. */
+internal class TripBillSlots(
+    val scanner: @Composable (listId: UUID, shared: Boolean, onBillSaved: (UUID) -> Unit, onDismiss: () -> Unit) -> Unit =
+        { _, _, _, _ -> },
+    val bills: @Composable (listId: UUID, shared: Boolean, lists: List<BillListName>, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    val bill: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Balances: always the whole trip, from its root (iOS `BalancesView(scope: .trip(rootID:), focus:)`). */
+    val balances: (@Composable (rootId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit)? = null,
+    /** More ▸ Add Expense: the expense goes on the trip's root (iOS `QuickExpenseSheet(list: node)`). */
+    val expense: (@Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    /** The route a tapped payment alert takes, over the whole tree (iOS `BalanceSheets.routeListIDs`). */
+    val route: @Composable (listIds: List<UUID>, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
 )
 
 /**
@@ -114,6 +154,11 @@ internal fun TripScreen(
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit = { _, _ -> },
     bookingImport: @Composable (rootId: UUID, onAdded: (String) -> Unit, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
     initialSheet: TripSheet? = null,
+    billsUi: TripBillsUi = TripBillsUi(),
+    billSlots: TripBillSlots = TripBillSlots(),
+    requestedBills: Flow<RequestedBill> = emptyFlow(),
+    /** A capture's: More is open as the screen draws. */
+    initialMenuOpen: Boolean = false,
 ) {
     var saved by rememberSaveable { mutableStateOf(initialRoutes.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }) }
     val routes = saved.split(ROUTE_SEPARATOR).mapNotNull(TripRoute::decode).ifEmpty { listOf(TripRoute.Node(state.rootId)) }
@@ -121,6 +166,29 @@ internal fun TripScreen(
     val pop = { saved = routes.dropLast(1).joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) } }
     val push: (TripRoute) -> Unit = { saved = (routes + it).joinToString(ROUTE_SEPARATOR) { r -> TripRoute.encode(r) } }
     BackHandler(enabled = routes.size > 1) { pop() }
+    // A notification's bill (iOS `TripNodeBills.openRequestedBill`): the screen on top opens it, or the trip's list that has it is
+    // pushed first and opens it itself (`TripBills.alertRoute`). "node|bill" until that screen has taken it.
+    var requested by rememberSaveable { mutableStateOf<String?>(null) }
+    val takeRequest by rememberUpdatedState { asked: RequestedBill ->
+        val top = routes.last()
+        val shown = state.list(if (top is TripRoute.Day) top.stop else (top as TripRoute.Node).id) // a day's screen is its stop's
+        val target = state.list(asked.nodeId)
+        if (shown != null && target != null) {
+            val below = routes.takeWhile { it !is TripRoute.Day }
+            when (TripBills.alertRoute(asked.nodeId, shown, state.lists)) {
+                TripBills.AlertRoute.Ignore -> Unit
+                TripBills.AlertRoute.Open -> {
+                    requested = "${asked.nodeId}|${asked.billId}"
+                    saved = below.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }
+                }
+                is TripBills.AlertRoute.Push -> {
+                    requested = "${asked.nodeId}|${asked.billId}"
+                    saved = (below + TripRoute.Node(asked.nodeId)).joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }
+                }
+            }
+        }
+    }
+    LaunchedEffect(requestedBills) { requestedBills.collect { takeRequest(it) } }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -141,6 +209,11 @@ internal fun TripScreen(
                     activitySheet = activitySheet,
                     bookingImport = bookingImport,
                     initialSheet = initialSheet,
+                    billsUi = billsUi,
+                    billSlots = billSlots,
+                    requested = requested,
+                    onRequestTaken = { requested = null },
+                    initialMenuOpen = initialMenuOpen,
                 )
             is TripRoute.Day ->
                 TripDayScreen(route.stop, route.day, state, actions, onBack = pop, onOpenDetail = { stop, item -> detail = "$stop|$item" })
@@ -154,9 +227,6 @@ internal fun TripScreen(
 }
 
 private const val ROUTE_SEPARATOR = ";"
-
-/** True: the More menu starts open, so a screenshot shows it without a tap (as [LocalTravelMenuOpen] does for a gap's). */
-internal val LocalTripMoreMenuOpen = androidx.compose.runtime.compositionLocalOf { false }
 
 /** The sheets and dialogs over a node that a test can open directly. */
 internal enum class TripSheet { ADD_STOP, EDIT_STOP }
@@ -176,11 +246,41 @@ private fun TripNodeScreen(
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit,
     bookingImport: @Composable (rootId: UUID, onAdded: (String) -> Unit, onDismiss: () -> Unit) -> Unit,
     initialSheet: TripSheet?,
+    billsUi: TripBillsUi,
+    billSlots: TripBillSlots,
+    requested: String?,
+    onRequestTaken: () -> Unit,
+    initialMenuOpen: Boolean,
 ) {
     val node = state.list(nodeId)
     if (node == null) {
         Box(Modifier.fillMaxSize())
         return
+    }
+    val billsOfNode = billsUi.bills.of(node.id)
+    // Bills (seams review S1): its scope's bills are pulled when the screen appears (iOS `.task(id: node.id)`).
+    LaunchedEffect(node.id) { actions.billsShown(node.id) }
+    var scanningBill by rememberSaveable { mutableStateOf(false) }
+    var showBills by rememberSaveable { mutableStateOf(false) }
+    var addingExpense by rememberSaveable { mutableStateOf(false) }
+    var showBalances by rememberSaveable { mutableStateOf(false) }
+    var balancesFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var openBill by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBill by rememberSaveable { mutableStateOf<String?>(null) }
+    // A notification's bill on this node (or the one pushed for it) opens its claim screen.
+    LaunchedEffect(requested) {
+        val parts = requested?.split("|")?.takeIf { it.size == 2 } ?: return@LaunchedEffect
+        if (parts[0] == node.id.toString()) {
+            openBill = parts[1]
+            onRequestTaken()
+        }
+    }
+    // The mute's toast goes after 2.5 s (iOS `show(toast:)`).
+    LaunchedEffect(billsUi.muteResult) {
+        if (billsUi.muteResult != null) {
+            kotlinx.coroutines.delay(TOAST_MILLIS)
+            actions.dismissMuteResult()
+        }
     }
     val root = state.root ?: node
     val access = state.access
@@ -236,14 +336,31 @@ private fun TripNodeScreen(
                             state,
                             actions,
                             nodeActions,
+                            billsOfNode,
+                            billsUi.alertsMuted,
                             onReorder = { reordering = true },
                             onShowActivity = { showActivity = true },
                             onImportBooking = { showImportBooking = true },
                             onExportCalendar = { exportScope = TripCalendar.Scope.Trip },
+                            onScanBill = { scanningBill = true },
+                            onShowBills = { showBills = true },
+                            onAddExpense = billSlots.expense?.let { { addingExpense = true } },
+                            onShowBalances = billSlots.balances?.let { { showBalances = true } },
+                            readOnly = state.readOnly,
+                            initialOpen = initialMenuOpen,
                         )
                     }
                 },
             )
+            // Over the node's scope, above its agenda or overview (iOS `safeAreaInset(edge: .top)`).
+            billsOfNode.pick?.let { pick ->
+                BillPickBanner(
+                    pick,
+                    ClearlistTheme.tokens.listBaseColor(node.accentColorHex),
+                    onPick = { openBill = pick.id.toString() },
+                    onDismiss = { actions.dismissBillPick(pick.id) },
+                )
+            }
             Box(Modifier.weight(1f)) {
                 if (children.isEmpty()) {
                     StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
@@ -255,10 +372,22 @@ private fun TripNodeScreen(
                         bookingToast = null
                     }
                 }
-                state.undo?.let { undo ->
+                val toast = billsUi.muteResult
+                if (state.undo != null) {
                     TripUndoToast(
-                        undo.message,
+                        state.undo.message,
                         actions.undoShrink,
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 72.dp),
+                    )
+                } else if (toast != null) {
+                    TripToast(
+                        stringResource(
+                            when (toast) {
+                                TripMuteResult.MUTED -> R.string.trip_alerts_muted
+                                TripMuteResult.ALERTS_ON -> R.string.trip_alerts_on
+                                TripMuteResult.FAILED -> R.string.trip_alerts_failed
+                            },
+                        ),
                         Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 72.dp),
                     )
                 }
@@ -301,6 +430,49 @@ private fun TripNodeScreen(
         if (showImportBooking) {
             bookingImport(root.id, { bookingToast = it }, { showImportBooking = false })
         }
+        // Scan Bill puts the bill on this node; its claim screen opens once the scanner has closed (iOS `BillSheets`).
+        val shared = node.isSharedRemotely
+        if (scanningBill) {
+            key(node.id) {
+                billSlots.scanner(node.id, shared, { pendingBill = it.toString() }) {
+                    scanningBill = false
+                    pendingBill?.let { openBill = it }
+                    pendingBill = null
+                }
+            }
+        }
+        if (showBills) {
+            // The sheet lists the scope's bills by list: a section headed by its name per list that has bills when the node has
+            // sub-stops ([TripBills.sections]; the sheet's view model builds them from the scope's lists).
+            val scope = TripBills.scope(node, state.lists).map { BillListName(it.id, it.name) }.distinctBy { it.id }
+            key(node.id) { billSlots.bills(node.id, shared, scope) { showBills = false } }
+        }
+        // Add Expense puts the expense on the trip's root; Balances is always the whole trip (iOS `BalanceSheets(scope: .trip(rootID:))`).
+        val rootId = node.treeRootId
+        if (addingExpense) billSlots.expense?.let { expense -> key(rootId) { expense(rootId, shared) { addingExpense = false } } }
+        if (showBalances) {
+            billSlots.balances?.let { balances ->
+                key(rootId) {
+                    balances(rootId, shared, balancesFocus?.let(UUID::fromString)) {
+                        showBalances = false
+                        balancesFocus = null
+                    }
+                }
+            }
+        }
+        if (shared && !state.readOnly) {
+            billSlots.route(state.lists.let { TripTree.tree(rootId, it) }.map { it.id }) { focus ->
+                balancesFocus = focus.toString()
+                showBalances = true
+            }
+        }
+        openBill?.let(UUID::fromString)?.let { billId ->
+            val listId =
+                billsUi.bills.byList.entries
+                    .firstOrNull { (_, held) -> held.any { it.id == billId } }
+                    ?.key ?: node.id
+            key(billId) { billSlots.bill(billId, listId, shared) { openBill = null } }
+        }
         stopToDelete?.let { UUID.fromString(it) }?.let(state::list)?.let { stop ->
             Prompt(
                 stringResource(R.string.trip_delete_stop_title, stop.name),
@@ -338,12 +510,21 @@ private fun TripNodeScreen(
                 },
             ) { PromptMessage(stringResource(R.string.trip_move_out_message, stop.name)) }
         }
-        if (state.alert != null) {
+        state.alert?.let { alert ->
             Prompt(
                 stringResource(R.string.trip_move_out_failed_title),
                 onDismiss = actions.dismissAlert,
                 buttons = { PromptButton(stringResource(R.string.trip_ok), actions.dismissAlert, bold = true) },
-            ) { PromptMessage(stringResource(R.string.trip_move_out_offline)) }
+            ) {
+                PromptMessage(
+                    stringResource(
+                        when (alert) {
+                            TripAlert.MOVE_OUT_OFFLINE -> R.string.trip_move_out_offline
+                            TripAlert.MOVE_OUT_HAS_BILLS -> R.string.trip_move_out_has_bills
+                        },
+                    ),
+                )
+            }
         }
         state.firstStopPrompt?.let { asked ->
             Prompt(
@@ -385,11 +566,10 @@ internal fun TripTopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsTripRootView.swift:262-306; `trip-more`): Trip Details or Stop Details (`trip-details`), Import Booking…
- * (`trip-import-booking`), Add Stop, Reorder
- * Stops, Shift Later Plans (a switch), Activity on a shared trip, Export to Calendar (`trip-export-calendar`, ViewsTripRootView.swift:375),
- * Turn Back into a List (`trip-turn-back`), Move Out of Trip
- * (`trip-move-out`) and Delete Stop.
+ * More (iOS `moreMenu`, ViewsTripRootView.swift; `trip-more`): Trip Details or Stop Details (`trip-details`), Import Booking…
+ * (`trip-import-booking`), Add Stop, Reorder Stops, Scan Bill, Add Expense (`trip-add-expense`), Bills (n), Balances
+ * (`trip-balances`), Shift Later Plans (a switch), Activity and Mute Alerts (`trip-mute`) on a shared trip, Export to Calendar
+ * (`trip-export-calendar`), Turn Back into a List (`trip-turn-back`), Move Out of Trip (`trip-move-out`) and Delete Stop.
  */
 @Composable
 private fun MoreMenu(
@@ -398,13 +578,20 @@ private fun MoreMenu(
     state: TripState,
     actions: TripActions,
     nodeActions: TripNodeActions,
+    bills: ListBills,
+    alertsMuted: Boolean,
     onReorder: () -> Unit,
     onShowActivity: () -> Unit,
     onImportBooking: () -> Unit,
     onExportCalendar: () -> Unit,
+    onScanBill: () -> Unit,
+    onShowBills: () -> Unit,
+    onAddExpense: (() -> Unit)?,
+    onShowBalances: (() -> Unit)?,
+    readOnly: Boolean,
+    initialOpen: Boolean,
 ) {
-    val startsOpen = LocalTripMoreMenuOpen.current
-    var open by remember { mutableStateOf(startsOpen) }
+    var open by remember { mutableStateOf(initialOpen) }
     val access = state.access
     val children = state.children(node.id)
     val details = stringResource(if (node.isStop) R.string.stop_details else R.string.trip_details)
@@ -417,6 +604,11 @@ private fun MoreMenu(
     val turnBack = stringResource(R.string.trip_turn_back)
     val moveOut = stringResource(R.string.trip_move_out)
     val delete = stringResource(R.string.trip_delete_stop)
+    val scanBill = stringResource(R.string.trip_scan_bill)
+    val billsTitle = stringResource(R.string.trip_bills, bills.count)
+    val addExpenseTitle = stringResource(R.string.trip_add_expense)
+    val balancesTitle = stringResource(R.string.trip_balances)
+    val mute = stringResource(if (alertsMuted) R.string.trip_unmute_alerts else R.string.trip_mute_alerts)
     val entries =
         buildList {
             // Editors reach the details too (the server keeps the shape to the owner).
@@ -427,12 +619,47 @@ private fun MoreMenu(
                 if (TripTree.canAddChild(node, state.lists)) add(MenuEntry(addStop, "plus") { nodeActions.addStop(node) })
                 if (children.size > 1) add(MenuEntry(reorder, "arrow.up.arrow.down.circle", onClick = onReorder))
             }
+            // Scan Bill (onto this node) and Bills (n) (its and its stops'), one section (iOS `billItems`, :403-424).
+            val scan = bills.offersScan
+            val expense = bills.offersExpense && onAddExpense != null
+            val listed = bills.count > 0
+            val balances = onShowBalances != null && !readOnly && (listed || bills.hasSettlements)
+            if (scan) add(MenuEntry(scanBill, "person.2.crop.square.stack", divided = true, tag = "list-scan-bill", onClick = onScanBill))
+            if (expense) {
+                add(
+                    MenuEntry(addExpenseTitle, "plus.circle", divided = !scan, tag = "trip-add-expense") { onAddExpense() },
+                )
+            }
+            if (listed) {
+                add(MenuEntry(billsTitle, "list.bullet.rectangle", divided = !scan && !expense, tag = "list-bills", onClick = onShowBills))
+            }
+            if (balances) {
+                add(
+                    MenuEntry(
+                        balancesTitle,
+                        "arrow.left.arrow.right",
+                        divided = !scan && !expense && !listed,
+                        tag = "trip-balances",
+                    ) { onShowBalances() },
+                )
+            }
             add(
-                MenuEntry(shift, "arrow.right.to.line", checked = state.shiftLater, tag = "trip-shift-later") {
+                MenuEntry(
+                    shift,
+                    "arrow.right.to.line",
+                    checked = state.shiftLater,
+                    divided = scan || expense || listed || balances,
+                    tag = "trip-shift-later",
+                ) {
                     actions.setShiftLater(!state.shiftLater)
                 },
             )
-            if (root.isSharedRemotely) add(MenuEntry(activity, "clock.arrow.circlepath", onClick = onShowActivity))
+            if (root.isSharedRemotely) {
+                add(MenuEntry(activity, "clock.arrow.circlepath", divided = true, onClick = onShowActivity))
+                add(
+                    MenuEntry(mute, if (alertsMuted) "bell" else "bell.slash", tag = "trip-mute") { actions.setAlertsMuted(!alertsMuted) },
+                )
+            }
             // Export to Calendar (M9b §2.1): after Activity, for every role (the More menu itself is hidden when the trip is read-only).
             add(MenuEntry(exportCalendar, "calendar.badge.plus", tag = "trip-export-calendar", onClick = onExportCalendar))
             if (access.canShape) {
@@ -452,6 +679,18 @@ private fun MoreMenu(
         ContextMenu(open, { open = false }, entries)
     }
 }
+
+/** "Alerts muted for this trip" (iOS `TripToast`, ViewsTripRootView.swift:592-606; `trip-toast`): the list screens' toast style. */
+@Composable
+internal fun TripToast(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    MessageToast(message, modifier.testTag("trip-toast"))
+}
+
+/** How long the trip's toast shows (iOS `show(toast:)`). */
+private const val TOAST_MILLIS = 2500L
 
 /** "Moved 3 plans to Ideas" with Undo (iOS `TripUndoToast`, :330-355; `trip-undo-message`, `trip-undo`). */
 @Composable

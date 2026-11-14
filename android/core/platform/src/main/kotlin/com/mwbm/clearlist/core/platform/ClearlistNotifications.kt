@@ -241,7 +241,7 @@ public object ClearlistNotifications {
         createChannels(context)
         if (!canPost(context)) return
         // A bill's alert opens its bill on the list (holiday plan M7 §4.3).
-        val tap = push.listId?.let { openList(context, it, push.billId) } ?: openApp(context)
+        val tap = push.listId?.let { openList(context, it, push.billId, push.settlementId) } ?: openApp(context)
         val notification =
             NotificationCompat
                 .Builder(context, SHARED_LISTS)
@@ -269,8 +269,9 @@ public object ClearlistNotifications {
         context: Context,
         listId: UUID,
         billId: UUID? = null,
+        settlementId: UUID? = null,
     ): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(SharedListPush.link(listId, billId)))
+        Intent(Intent.ACTION_VIEW, Uri.parse(SharedListPush.link(listId, billId, settlementId)))
             .setPackage(context.packageName)
             .apply { AppEntry.launchIntent(context)?.component?.let(::setComponent) }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -294,11 +295,12 @@ public object ClearlistNotifications {
         context: Context,
         listId: UUID,
         billId: UUID? = null,
+        settlementId: UUID? = null,
     ): PendingIntent =
         PendingIntent.getActivity(
             context,
             0,
-            openListIntent(context, listId, billId),
+            openListIntent(context, listId, billId, settlementId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 }

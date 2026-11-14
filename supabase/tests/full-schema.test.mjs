@@ -443,6 +443,13 @@ test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe o
       }
       assert.equal((await db.query("UPDATE list_items SET name='Pending write' WHERE id=$1 RETURNING id", [item])).rows.length, 0);
       await assert.rejects(db.query("INSERT INTO list_items(list_id,user_id,name) VALUES($1,$2,'Pending insert')", [list, editor]));
+      // Nor vote on a trip's plan (20261107190000), nor read the votes there.
+      await admin(); await db.query("UPDATE grocery_lists SET layout='itinerary' WHERE id=$1", [list]);
+      await asUser(owner);
+      assert.equal((await db.query("SELECT clearlist_set_plan_vote($1,$2,true) AS r", [list, item])).rows[0].r.voted, true);
+      await asUser(editor);
+      await assert.rejects(db.query("SELECT clearlist_set_plan_vote($1,$2,true)", [list, item]), e => e.code === "42501" && e.message === "Not a member of this list");
+      assert.equal((await db.query("SELECT * FROM plan_votes")).rows.length, 0);
       await admin(); await db.query("DELETE FROM auth.users WHERE id=$1", [stranger]);
       await asUser(stranger);
       assert.equal((await db.query("SELECT accept_invite('rpc-guard-invite') AS r")).rows[0].r.error, "Account unavailable");
@@ -681,6 +688,10 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$2,$3,0) ON CONFLICT (id) DO NOTHING", [editorPlace, bill, editor]);
     await db.query("INSERT INTO bill_lines(id,bill_id,name,quantity,unit_price_minor,total_minor,position) VALUES ($1,$2,'Peroni',3,550,1650,0) ON CONFLICT (id) DO NOTHING", [peroni, bill]);
     assert.deepEqual((await db.query("UPDATE bills SET payer_participant_id=$1 WHERE id=$2 RETURNING id", [editorPlace, bill])).rows, [{ id: bill }]);
+    // Bill extras (20261107200000): the extras probe, and a grocery split's insert with its receipt.
+    assert.deepEqual((await db.query("SELECT receipt_id FROM bills WHERE id='00000000-0000-0000-0000-000000000000'")).rows, []);
+    assert.deepEqual((await db.query("INSERT INTO bills(id,list_id,source,mode,currency,receipt_id) VALUES ($1,$2,'scan','one_paid','GBP',$3) ON CONFLICT (id) DO NOTHING RETURNING receipt_id",
+      [id(56), list, id(57)])).rows, [{ receipt_id: id(57) }]);
     await asUser(viewer);
     await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$2,$3,1) ON CONFLICT (id) DO NOTHING", [viewerPlace, bill, viewer]);
     await db.query(claim, [peroni, viewerPlace, 2 * 720720]);
@@ -689,17 +700,78 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     await db.query("INSERT INTO bill_settlements(id,list_id,bill_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,$5,1100,'GBP')",
       [id(55), list, bill, viewer, editor]);
     assert.deepEqual((await db.query("UPDATE bill_settlements SET settled_at='2026-11-07T21:00:00Z' WHERE id=$1 RETURNING amount_minor", [id(55)])).rows, [{ amount_minor: 1100 }]);
+    // "I didn't have any" (20261107200000): the mark op, then the unfiltered claims pull.
+    assert.deepEqual((await db.query(`INSERT INTO bill_claims(line_id,participant_id,parts,had_none) VALUES ($1,$2,0,true) ON CONFLICT (line_id,participant_id)
+      DO UPDATE SET line_id=EXCLUDED.line_id, participant_id=EXCLUDED.participant_id, parts=EXCLUDED.parts, had_none=EXCLUDED.had_none RETURNING parts, had_none`,
+    [peroni, viewerPlace])).rows, [{ parts: 0, had_none: true }]);
+    assert.deepEqual((await db.query("SELECT participant_id, parts, had_none FROM bill_claims WHERE list_id=$1 ORDER BY line_id, participant_id", [list])).rows,
+      [{ participant_id: viewerPlace, parts: 0, had_none: true }]);
     await asUser(owner);
     await db.query(claim, [peroni, editorPlace, 720720]);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM bill_participants WHERE list_id=$1 AND deleted_at IS NULL", [list])).rows[0].n, 2);
     await assert.rejects(db.query(claim, [peroni, viewerPlace, 2 * 720720 + 1]), e => e.code === "23514");
     assert.deepEqual((await db.query("SELECT from_user_id, settled_at IS NOT NULL AS settled FROM bill_settlements WHERE list_id=$1", [list])).rows,
       [{ from_user_id: viewer, settled: true }]);
+    // Balances (20261107170000), as the apps write them: a quick expense (one line, closed), a converted settle-up (one
+    // row per currency, one group) undone and restored by its recipient, a recurring template and the bill an editor's
+    // app asks the server for, payment handles and the RPC that reads them, and fx's limit.
+    const expense = id(66), taxi = id(67), editorShare = id(68), viewerShare = id(69), template = id(64);
+    await asUser(editor);
+    await db.query("INSERT INTO bills(id,list_id,source,mode,currency,status,merchant) VALUES ($1,$2,'expense','one_paid','GBP','open','Taxi') ON CONFLICT (id) DO NOTHING", [expense, list]);
+    await db.query("INSERT INTO bill_participants(id,bill_id,user_id,position) VALUES ($1,$3,$4,0),($2,$3,$5,1) ON CONFLICT (id) DO NOTHING", [editorShare, viewerShare, expense, editor, viewer]);
+    await db.query("INSERT INTO bill_lines(id,bill_id,name,quantity,total_minor,position) VALUES ($1,$2,'Taxi',1,4000,0) ON CONFLICT (id) DO NOTHING", [taxi, expense]);
+    for (const place of [editorShare, viewerShare]) await db.query(claim, [taxi, place, 360360]);
+    await db.query("UPDATE bills SET payer_participant_id=$1 WHERE id=$2", [editorShare, expense]);
+    assert.deepEqual((await db.query("UPDATE bills SET status='closed' WHERE id=$1 RETURNING source, status", [expense])).rows, [{ source: "expense", status: "closed" }]);
+    await asUser(viewer);
+    await db.query(`INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency,settled_at,group_id,paid_minor,paid_currency,fx_date)
+      VALUES ($1,$3,$4,$5,2000,'GBP','2026-11-12T20:00:00Z',$6,2860,'GBP','2026-11-12'),($2,$3,$4,$5,1000,'EUR','2026-11-12T20:00:00Z',$6,2860,'GBP','2026-11-12')
+      ON CONFLICT (id) DO NOTHING`, [id(60), id(61), list, viewer, editor, id(62)]);
+    await assert.rejects(db.query("INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES ($1,$2,$3,$4,2000,'GBP')",
+      [id(63), list, viewer, editor]), e => e.code === "23505" && e.message === "This payment is waiting to be confirmed");
+    // Both sides agree (20261107170000, 13 November): it waits for Eddie, who confirms the whole group with one row's id,
+    // then undoes and restores it.
+    assert.deepEqual((await db.query("SELECT DISTINCT status FROM bill_settlements WHERE group_id=$1", [id(62)])).rows, [{ status: "pending" }]);
+    await asUser(null, "service_role");
+    assert.equal((await db.query("SELECT clearlist_prepare_settlement_notification($1,$2,$3) AS r", [list, id(60), viewer])).rows[0].r.status, "send");
+    await asUser(editor);
+    assert.deepEqual((await db.query("SELECT clearlist_confirm_settlement($1) AS r", [id(61)])).rows[0].r.rows.map(r => r.status), ["confirmed", "confirmed"]);
+    assert.equal((await db.query("UPDATE bill_settlements SET deleted_at='2026-11-12T20:05:00Z' WHERE group_id=$1 RETURNING id", [id(62)])).rows.length, 2);
+    assert.equal((await db.query("UPDATE bill_settlements SET deleted_at=NULL WHERE group_id=$1 RETURNING id", [id(62)])).rows.length, 2);
+    await db.query(`INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares,paused)
+      VALUES ($1,$2,'Cleaner','GBP',6000,'weekly',(now() AT TIME ZONE 'UTC')::date,$3,$4,false) ON CONFLICT (id) DO NOTHING`,
+    [template, list, editor, JSON.stringify([{ user_id: editor, weight: 1, parts: 360360 }, { user_id: viewer, weight: 1, parts: 360360 }])]);
+    assert.equal((await db.query("SELECT clearlist_add_recurring_bill($1, 0) AS r", [template])).rows[0].r.status, "created");
+    assert.equal((await db.query("SELECT clearlist_add_recurring_bill($1, 0) AS r", [template])).rows[0].r.status, "exists");
+    await asUser(viewer);
+    assert.deepEqual((await db.query("SELECT clearlist_add_recurring_bill($1, 1) AS r", [template])).rows[0].r, { status: "forbidden" });
+    assert.deepEqual((await db.query("SELECT source, status FROM bills WHERE recurrence_id=$1", [template])).rows, [{ source: "recurring", status: "closed" }]);
+    assert.equal((await db.query("SELECT id FROM bill_recurrences WHERE list_id=$1", [list])).rows.length, 1);
+    assert.deepEqual((await db.query("UPDATE clearlist_profiles SET pay_monzo='vera' WHERE id=$1 RETURNING pay_monzo", [viewer])).rows, [{ pay_monzo: "vera" }]);
+    await asUser(owner);
+    assert.deepEqual((await db.query("SELECT clearlist_payment_links($1) AS r", [list])).rows[0].r, [{ user_id: viewer, monzo: "vera", paypal: null, revolut: null }]);
+    await asUser(stranger);
+    await assert.rejects(db.query("SELECT clearlist_payment_links($1) AS r", [list]), e => e.code === "42501");
+    await asUser(null, "service_role");
+    assert.deepEqual((await db.query("SELECT clearlist_reserve_fx_call($1) AS r", [viewer])).rows[0].r, { allowed: true, reason: null, retry_after: null });
     // list-notify and delete-account's service-role RPCs.
     await asUser(null, "service_role");
     const announced = (await db.query("SELECT clearlist_prepare_bill_notification($1,$2,$3) AS r", [list, bill, editor])).rows[0].r;
     assert.deepEqual([announced.status, announced.bill], ["send", { id: bill, merchant: "Dishoom", source: "scan" }]);
     await assert.rejects(db.query("SELECT clearlist_release_bills($1)", [viewer]), /No authorized pending deletion/);
+    // Ideas board votes (20261107190000) on a shared trip: the owner makes the list a trip; the probe, then owner,
+    // editor and viewer vote, take it back and vote again through the RPC, and read each other's votes.
+    await asUser(owner);
+    assert.deepEqual((await db.query("UPDATE grocery_lists SET layout='itinerary' WHERE id=$1 RETURNING layout", [list])).rows, [{ layout: "itinerary" }]);
+    assert.deepEqual((await db.query("SELECT id FROM plan_votes WHERE id='00000000-0000-0000-0000-000000000000'")).rows, []);
+    const vote = async voted => (await db.query("SELECT clearlist_set_plan_vote($1,$2,$3) AS r", [list, item, voted])).rows[0].r;
+    for (const uid of [owner, editor, viewer]) {
+      await asUser(uid);
+      const cast = await vote(true);
+      assert.deepEqual([cast.user_id, cast.list_id, cast.item_id, cast.voted], [uid, list, item, true], uid);
+      assert.deepEqual([(await vote(false)).id, (await vote(true)).voted], [cast.id, true], uid);
+    }
+    assert.deepEqual((await db.query("SELECT count(*)::int AS n FROM plan_votes WHERE list_id=$1 AND voted", [list])).rows, [{ n: 3 }]);
     await admin();
   } finally { await db.close(); }
 });
@@ -745,6 +817,13 @@ test("deleting an account leaves former places on others' bills, keeps every spl
       await db.query("INSERT INTO list_shares(list_id,user_id,role) VALUES ($1,$2,'editor')", [editorList, viewer]);
       await run(viewer, "INSERT INTO bills(id,list_id,currency) VALUES ($1,$2,'GBP')", [editorBill, editorList]);
       await run(viewer, "INSERT INTO bill_participants(id,bill_id,user_id) VALUES ($1,$2,$3),($4,$2,$5)", [id(63), editorBill, viewer, onEditorsBill, editor]);
+      // M8 (20261107170000): his payment handles, a template on Olive's list he pays and shares, and one he made.
+      await run(editor, "UPDATE clearlist_profiles SET pay_monzo='eddie', pay_revolut='eddie' WHERE id=$1", [editor]);
+      const shares = JSON.stringify([{ user_id: owner, weight: 1, parts: 360360 }, { user_id: editor, weight: 1, parts: 360360 }]);
+      await run(owner, `INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares)
+        VALUES ($1,$2,'Rent','GBP',100000,'monthly',(now() AT TIME ZONE 'UTC')::date,$3,$4)`, [id(64), list, editor, shares]);
+      await run(editor, `INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares)
+        VALUES ($1,$2,'Wifi','GBP',3000,'monthly',(now() AT TIME ZONE 'UTC')::date,$3,$4)`, [id(65), list, owner, shares]);
       const before = await split(db);
       const others = (await db.query(placesSql, [[places.owner, places.viewer, places.guest]])).rows;
 
@@ -763,11 +842,18 @@ test("deleting an account leaves former places on others' bills, keeps every spl
         // Nothing in any bill table names him any more, before the Auth delete.
         for (const [table, columns] of [["bills", ["created_by", "closed_by", "last_modified_by"]], ["bill_lines", ["last_modified_by"]],
           ["bill_participants", ["user_id", "last_modified_by"]], ["bill_claims", ["last_modified_by"]],
-          ["bill_settlements", ["from_user_id", "to_user_id", "created_by", "last_modified_by"]]]) {
+          ["bill_settlements", ["from_user_id", "to_user_id", "created_by", "last_modified_by"]],
+          ["bill_recurrences", ["payer_user_id", "created_by", "last_modified_by"]]]) {
           for (const column of columns) {
             assert.equal((await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE ${column} = $1`, [editor])).rows[0].n, 0, `${table}.${column}`);
           }
         }
+        // His handles are gone, and the templates he paid or shared in lost him and paused.
+        assert.deepEqual((await db.query("SELECT pay_monzo, pay_paypal, pay_revolut FROM clearlist_profiles WHERE id=$1", [editor])).rows,
+          [{ pay_monzo: null, pay_paypal: null, pay_revolut: null }]);
+        assert.deepEqual((await db.query("SELECT id, payer_user_id, paused, shares FROM bill_recurrences ORDER BY id")).rows, [
+          { id: id(64), payer_user_id: null, paused: true, shares: [{ user_id: owner, weight: 1, parts: 360360 }] },
+          { id: id(65), payer_user_id: owner, paused: true, shares: [{ user_id: owner, weight: 1, parts: 360360 }] }]);
       }
       await db.query("DELETE FROM auth.users WHERE id=$1", [editor]);
 
@@ -778,6 +864,11 @@ test("deleting an account leaves former places on others' bills, keeps every spl
       assert.deepEqual((await db.query(placesSql, [[places.owner, places.viewer, places.guest]])).rows, others);
       assert.deepEqual((await db.query("SELECT status, created_by, closed_by, payer_participant_id FROM bills WHERE id=$1", [bill])).rows,
         [{ status: "closed", created_by: null, closed_by: null, payer_participant_id: places.editor }]);
+      // His profile, handles and all, went with the Auth delete; a template he paid lost its payer and paused either way.
+      assert.deepEqual((await db.query("SELECT id FROM clearlist_profiles WHERE id=$1", [editor])).rows, []);
+      assert.deepEqual((await db.query("SELECT payer_user_id, paused, created_by FROM bill_recurrences WHERE id=$1", [id(64)])).rows,
+        [{ payer_user_id: null, paused: true, created_by: owner }]);
+      assert.deepEqual((await db.query("SELECT created_by FROM bill_recurrences WHERE id=$1", [id(65)])).rows, [{ created_by: null }]);
       // His settlements keep the amount without naming him.
       assert.deepEqual((await db.query("SELECT id, from_user_id, from_guest, to_user_id, amount_minor, created_by FROM bill_settlements ORDER BY id")).rows, [
         { id: id(57), from_user_id: viewer, from_guest: null, to_user_id: null, amount_minor: 550, created_by: viewer },

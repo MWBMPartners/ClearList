@@ -177,6 +177,15 @@ class SupabaseRestTreeTest {
                 }
             assertEquals("has_children", refused.hint)
             assertTrue(refused.isTreeRefusal)
+            assertTrue(!refused.isHasBillsRefusal)
+            take()
+            // A stop with bills stays in its trip (20261107160100, seams review S3): the one refusal people are told about.
+            reply("""{"code":"23514","message":"clearlist_tree: a list with bills can't change trips","hint":"has_bills"}""", 400)
+            val withBills =
+                assertFailsWith<SupabaseError.TreeRefused> {
+                    rest.patchListMetadataRow(stop, JsonObject(mapOf("parent_list_id" to JsonNull, "root_list_id" to JsonNull)))
+                }
+            assertTrue(withBills.isTreeRefusal && withBills.isHasBillsRefusal)
             take()
             // A 400 whose message only looks like one isn't one.
             reply("""{"code":"P0001","message":"clearlist_tree: no"}""", 400)
@@ -184,4 +193,23 @@ class SupabaseRestTreeTest {
             assertTrue(!other.isTreeRefusal)
             assertEquals("HTTP 400: clearlist_tree: no", other.serverMessage)
         }
+
+    /**
+     * Seams review S3 (iOS `aStopWithBillsRefusalKeepsItsHint`): the guard's refusal of a stop that holds bills (migration
+     * 20261107160100) is still a tree refusal, so a structure edit snaps back, and its hint tells it from the others.
+     */
+    @Test
+    fun `a stop with bills refusal keeps its hint`() {
+        val refused =
+            SupabaseError.http(
+                400,
+                """{"code":"23514","message":"clearlist_tree: a list with bills can't change trips","hint":"has_bills","details":null}""",
+            )
+        assertTrue(refused.isTreeRefusal, "Still a tree refusal: the shape snaps back")
+        assertTrue(refused is SupabaseError.TreeRefused && refused.hint == SupabaseError.TREE_HINT_HAS_BILLS && refused.isHasBillsRefusal)
+        val deep = SupabaseError.http(400, """{"code":"23514","message":"clearlist_tree: trips go three levels deep","hint":"too_deep"}""")
+        assertTrue(deep.isTreeRefusal && !deep.isHasBillsRefusal)
+        assertTrue(!SupabaseError.http(400, """{"code":"23514","message":"clearlist_tree: refused"}""").isHasBillsRefusal)
+        assertTrue(!SupabaseError.http(403, """{"message":"Forbidden","hint":"has_bills"}""").isHasBillsRefusal)
+    }
 }

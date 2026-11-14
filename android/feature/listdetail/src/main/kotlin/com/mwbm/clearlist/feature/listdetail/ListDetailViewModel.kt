@@ -1468,10 +1468,15 @@ public class ListDetailViewModel
                             billsSource.bills(id, shared),
                             billsSource.canCreate(id, shared),
                             billsSource.dismissed,
-                        ) { bills, canCreate, dismissed ->
+                            billsSource.offersExpense(id, shared),
+                            billsSource.settlementCount(id, shared),
+                        ) { bills, canCreate, dismissed, expenseGate, settlements ->
+                            val scan = canCreate && !current.isSharedViewer && !current.isTemplate
                             ListBills(
                                 count = bills.size,
-                                offersScan = canCreate && !current.isSharedViewer && !current.isTemplate,
+                                offersScan = scan,
+                                offersExpense = scan && expenseGate,
+                                hasSettlements = settlements > 0,
                                 pick =
                                     if (shared) {
                                         BillText.billToPick(bills, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }

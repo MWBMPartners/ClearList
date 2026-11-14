@@ -208,7 +208,14 @@ public fun BillText.billToPick(
     val me = myUserId?.lowercase()
     val wanted =
         bills.filter { bill ->
-            if (!bill.isOpen || bill.id in dismissed) return@filter false
+            // Never a quick expense or a recurring bill (M8 §6): their shares are set, so nobody picks, even when a manager reopens one.
+            if (!bill.isOpen ||
+                bill.source == BillSource.EXPENSE ||
+                bill.source == BillSource.RECURRING ||
+                bill.id in dismissed
+            ) {
+                return@filter false
+            }
             val mine = bill.myParticipant(me) ?: return@filter false
             bill.lines.isNotEmpty() && bill.claims.none { it.participantId == mine.id && it.parts > 0 }
         }

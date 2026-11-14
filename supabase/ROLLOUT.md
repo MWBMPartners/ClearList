@@ -62,13 +62,14 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty-three files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-seven files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Fourteen step A files sort after the drop
+file, waits for the legacy-table export. Eighteen step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
-`20261107150000`, `20261107160000`), so production applies
+`20261107150000`, `20261107160000`, `20261107160100`, `20261107170000`,
+`20261107190000`, `20261107200000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -99,7 +100,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last eight (20261027120000 onwards):
+# lists only the last twelve (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -123,6 +124,10 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107140100_apple_call_budget
 #   20261107150000_trips
 #   20261107160000_bills
+#   20261107160100_trip_bill_seams
+#   20261107170000_balances
+#   20261107190000_plan_votes
+#   20261107200000_bill_extras
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -320,6 +325,168 @@ every account deletion stops before the Auth delete with a retryable 500
 (nothing is removed); an older `delete-account` deployed after it still
 anonymises through the foreign keys. It changes no existing rows, policies
 or grants.
+`20261107160100` (straight after `20261107160000`, in the same push) fixes
+three seams between trips and bills by replacing three function bodies
+(signatures, SECURITY DEFINER, `search_path` and grants unchanged; no table,
+policy, trigger or row changes). (1) `grocery_lists_tree_guard` refuses the
+owner's move of a list to another tree (another trip, a stop of one, or out to
+the top level) while any `bills` or `bill_settlements` row names the list,
+live or soft-deleted: SQLSTATE 23514, message
+`clearlist_tree: a list with bills can't change trips`, hint `has_bills`.
+Moves within the trip stay allowed. Without it, such a move takes the bills,
+with their people, guest names, claims and debts, to the other tree's members
+and cuts the trip's own members off. (2) `clearlist_set_list_muted` accepts a
+stop's id and mutes the trip, since memberships, and so mutes, exist only on
+the root. A list outside a tree gets the same answer as before, and a
+non-member still gets `false`. (3) `clearlist_bill_list_role` also needs the
+list's parent to be live, so a sub-stop restored under a stop that is still
+deleted no longer shows its bills. Push it **before any build that relies on
+it**: trip bill UI (bills on stops), the trip's Mute Alerts, and any build that
+maps `has_bills`. The builds that know trees (M5 onwards) already treat any
+`clearlist_tree:` 23514 as a tree refusal, whatever its hint. On a structure
+PATCH, the shape is dropped, the stop snaps back into its trip and a tree pull
+follows. On Move Out of Trip nothing changes, and the build shows its generic
+"Connect to the internet to move a stop out of a shared trip." On a tree
+upload ("live elsewhere → upload (it moves)"), the refused row is detached on
+that device as a personal top-level list with new ids and never retried, and
+the server row stays in its trip with its bills. In the personal backup, the
+refused list is skipped while the rest of the backup lands; it is re-sent,
+and refused again, on each backup run until that device's copy matches the
+server. Before this file, each of these moves went through. Pre-M5 builds
+never send the tree columns, and no build sends a stop's id to
+`clearlist_set_list_muted` or restores a deleted list. No Edge function needs
+redeploying (list-notify's RPCs read mutes on the root as before).
+
+`20261107170000` (after `20261107160100`, in the same push) is the server
+side of balances, settle up, payment links, quick expenses and recurring
+bills (holiday plan M8). Balances themselves are never stored: each app
+derives them from the bills and settlements it already syncs. The file adds
+one table, `bill_recurrences` (recurring templates, with a guard, four
+policies and the realtime publication where `supabase_realtime` exists), and
+nullable columns with CHECKs: `bills.recurrence_id` / `recurrence_index`
+(one bill per occurrence, a unique index), `bill_settlements.group_id`,
+`paid_minor`, `paid_currency`, `fx_date` (all or none, and only with a
+group), and `clearlist_profiles.pay_monzo`, `pay_paypal`, `pay_revolut`
+(lowercase handles in each provider's format, written by the owner's own-row
+PATCH; profiles stay owner-only for SELECT). `bills_source_check` (dropped
+and re-added by Postgres's own name for 20261107160000's inline CHECK;
+`balances-schema.test.mjs` pins it) also allows `expense` and `recurring`.
+Two triggers cap a bill's gross total (live lines + service + tip + tax) at
+1,000,000,000 minor units ("The bill is too large to split", 23514); they
+fire after the M7 guards, so someone off the list still gets "Not a member of
+this list" first. `bill_settlements_guard` is replaced: a bill's settlement
+is in the bill's currency, a guest party must be a guest on a live bill of
+the list's tree (NFC, any case), someone who left can still be named while
+they hold a place on one of its bills, `settled_at` is stamped now when
+missing or more than a day ahead, and after insert only `deleted_at`
+changes. **Both sides agree** (the owner's rule, 13 November; design §3.5):
+new server-owned columns `status` (`pending` / `confirmed`, NOT NULL with
+the default `confirmed`, a catalog-only change: existing rows read as
+confirmed), `confirmed_at`, `confirmed_by` (FK SET NULL, indexed),
+`declined_at`, `notified_at`, `answer_notified_at`; the guard records a
+payer's payment to someone who can confirm it as pending and a recipient's
+own (or one to a guest, someone who left, an account being deleted) as
+confirmed; a converted settle-up always waits for the other person; a
+group's rows are one request; another record of a pending payment is
+`23505` ("This payment is waiting to be confirmed", or "… waiting for you
+to confirm it" with the pending row's id in HINT), and a confirmed one
+recorded or confirmed within five minutes is `23505` "This payment was
+already recorded", both under one advisory lock per tree and pair of
+people. The UPDATE policy is replaced ("cancel, undo or restore"): a
+pending settlement only by its recorder, a confirmed one by its recipient or
+its confirmer (the list's owner may undo a live one but never restore one),
+a declined one by nobody. After the M8 backend review (13 November, in the
+same unreleased file): a deferred constraint trigger,
+`bill_settlements_group_whole`, refuses at commit any write leaving a
+group's rows part deleted (`23514`; the apps cancel, undo and restore a
+group with one PATCH by `group_id`); the answer RPCs act only while all of
+a payment waits; a payment to someone who left but holds a place on one of
+the list's bills waits for them, and they may answer it; a restore is
+checked for its two people; a deleted stop's rows and places count for
+nothing; a group holds at most 20 rows; the 20-template cap is per tree
+under a lock; and a list back from the bin (trigger
+`grocery_lists_restore_recurrences` on `grocery_lists`) makes at most each
+template's latest due bill and the three before it. New RPCs:
+`clearlist_confirm_settlement` / `clearlist_decline_settlement` (the one
+who confirms it, for the whole group, under the rows' locks),
+`clearlist_prepare_settlement_notification` (service only: list-notify's
+new kind `settlement`), `clearlist_add_recurring_bill` (owners and editors; makes a template's
+next bill once, under its row lock), `clearlist_payment_links` (a list's
+members' handles, for a caller on that list; others get 42501 "Not a member
+of this list") and the service-only `clearlist_reserve_fx_call` (the `fx`
+function's 10 / 60 / 300 requests a minute / hour / day per account, in
+`clearlist_api_usage` under endpoint `fx`; the rates live in
+`clearlist_apple_cache` under `fx:v1:*`, whose put already allows 30 days).
+`clearlist_release_bills` is replaced too: an account deletion also
+withdraws the pending settlements that name the person, clears
+`confirmed_by`, clears the person's handles and pauses the templates they
+paid or shared in (no delete-account redeploy: it already calls it).
+**list-notify must be redeployed** after this file for the `settlement` kind
+(its handler and `_shared/money.ts`); before that the old function answers
+400 to that kind, which the apps drop silently. It changes no rows, and no
+other policy, grant or function. Older apps never send the new columns, read
+`expense` and `recurring` as `manual`, and had no settlement UI, so the
+stricter settlement rules change nothing they do; their bills past the new
+cap can't exist yet (M7 ships in this same push). Deploy it, then `fx`
+("Configure Apple and deploy"), **before either app ships M8**. Until then the
+M8 apps' second probe, `GET /rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000`,
+gets `404 PGRST205`, and they hide recurring bills, converted and chunked
+settle-ups, payment links, shared quick expenses (an `expense` source
+fails M7's CHECK) and shared Mark as Paid (an M7 server has no `status`, so
+it would count a payer's word at once), keeping balances; without `fx` they
+show amounts unconverted.
+
+`20261107190000` adds Ideas board voting (holiday plan M9.4): the
+`plan_votes` table (one row per plan and member, `voted` true or false, a
+random `id` and a `clock_timestamp()` stamp), readable by every member of the
+trip (viewers included, through `clearlist_bill_role`, so a stop's votes
+follow the trip's root and a deleted list's go dark) and written only through
+`clearlist_set_plan_vote(p_list, p_item, p_voted)` (authenticated only; no
+table write grant), which refuses a non-member before it reads the plan.
+Two `SECURITY DEFINER` triggers delete votes: `list_shares_release_votes`
+(a member leaving or removed takes their votes in every list of the tree;
+Stop Sharing takes everyone's) and `grocery_lists_release_votes` (a list that
+leaves its trip drops its votes; `AFTER UPDATE OF parent_list_id,
+root_list_id` with a `WHEN` on the stored roots, because a column trigger
+ignores the `root_list_id` that M5's guard sets). The foreign keys cascade
+for a plan or list deleted for good and an account deletion. If
+`supabase_realtime` exists, `plan_votes` is added to it with no column list
+(eleven published tables with `20261107170000`'s `bill_recurrences`). It
+changes no existing rows, policies or grants, and every app version's leave,
+removal and Stop Sharing clean up votes. Apps probe
+`GET /rest/v1/plan_votes?select=id&id=eq.<zero uuid>` and show no voting
+until it answers 200, so it can go out before or after the builds.
+`20261107200000` (holiday plan M9.9 and M9.10) adds two things to bills.
+Grocery splits: `bills.receipt_id` (nullable uuid, the scanning device's own
+receipt record id; no foreign key, receipts stay on the devices) with the
+partial unique index `bills_one_per_receipt` on (`list_id`, `receipt_id`)
+over live bills, so a receipt is split at most once per list: a closed split
+still counts, a deleted one frees the receipt, and a second insert with
+another id is `23505` (HTTP 409), also under `resolution=ignore-duplicates`,
+whose conflict target is the primary key (a retried insert of the same id is
+still ignored). The `bills_receipt_fixed` trigger keeps the inserted value
+for every writer, the service role included. "I didn't have any":
+`bill_claims.had_none` (boolean, NOT NULL, default false; CHECK
+`bill_claims_had_none_no_parts`: a mark has no parts) and the
+`bill_claims_had_none` trigger (SECURITY DEFINER; it fires after
+`bill_claims_guard`, in name order, so the guard's refusals stay first):
+any parts clear the mark (a claim wins), and an end user setting a mark on
+another member's place is refused `42501` "Only they can say they had
+none" (managers mark guests and former members only). It changes no rows
+(the default fills existing claims with `false` without firing a trigger);
+RLS, grants, the realtime publication (no column list) and every existing
+function are unchanged. Older apps never read the columns: their bill
+inserts and PATCHes leave `receipt_id` alone, their claim upserts
+(`{line_id, participant_id, parts}`) clear a mark when they claim and keep
+it when they unclaim, and they pull claims with `parts=gt.0`, so a marked
+person looks to them like someone who hasn't picked (an older manager's
+Split the Rest Evenly gives marked people a share, which clears their marks;
+accepted, BACKEND_REVIEW 12 November). New apps hide grocery splits and "I
+didn't have any" until the probe finds the column:
+`GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`
+answers `200 []` with it and `400 42703` without. Their claims pull has no
+`parts` filter, which works with and without the file. No Edge function
+needs redeploying.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -536,6 +703,10 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # (20261107120000); before that file is applied it fails closed with 500
 # "Could not check rate limit", before any fetch. places and weather are
 # deployed with their own secrets ("Apple Maps and WeatherKit" below).
+# fx reserves each request through clearlist_reserve_fx_call
+# (20261107170000); before that file it fails closed with 500 "Could not
+# check rate limit", before any upstream call. It has no secrets (the ECB's
+# rates through Frankfurter are keyless).
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
 supabase functions deploy list-notify --project-ref awflqeelefizohkgcopn
@@ -544,10 +715,11 @@ supabase functions deploy join --project-ref awflqeelefizohkgcopn
 supabase functions deploy delete-account --project-ref awflqeelefizohkgcopn
 supabase functions deploy parse-natural-language --project-ref awflqeelefizohkgcopn
 supabase functions deploy collab-notify --project-ref awflqeelefizohkgcopn
+supabase functions deploy fx --project-ref awflqeelefizohkgcopn
 ```
 
 Use the checked-in gateway configuration: receipt, push, link-preview, places,
-weather and retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
+weather, fx and retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
 Deletion internally authorizes all new requests with server getUser and Apple
 proof. Confirm deployed configuration matches; do not enable gateway checking
 on deletion because expired original-bearer retries must reach the handler.
@@ -931,6 +1103,123 @@ drafts are in `android/docs/PLAY_DATA_SAFETY.md` and `web/src/pages/Legal.tsx`.
   7. Deleting a disposable member account leaves their place on the bill as a
      former member (`kind` `former`, no name) with its claims, and the other
      members' totals don't change.
+- Trips × bills seams (`20261107160100`), with the trips check's accounts and
+  shared trip, a bill on the sub-stop with the viewer on it, and a second trip
+  of the owner's:
+  1. **The move refusal over PostgREST.** The owner's
+     `PATCH grocery_lists?id=eq.<sub-stop>` with
+     `{"layout":"itinerary","parent_list_id":"<the other trip>","root_list_id":"<the other trip>","sort_order_in_parent":0}`,
+     and Move Out of Trip's
+     `{"layout":"itinerary","parent_list_id":null,"root_list_id":null,"sort_order_in_parent":null}`,
+     each answer **HTTP 400** with `code` `23514`, `message`
+     `clearlist_tree: a list with bills can't change trips` and `hint`
+     `has_bills`; both apps detect it as a tree refusal. A `GET` of the
+     sub-stop then shows its old shape, and the viewer still reads the bill.
+     Within the trip it still moves: the owner's `PATCH` of its
+     `parent_list_id` to the trip's root answers 200, and so does the `PATCH`
+     back under the stop.
+  2. The viewer's `POST /rest/v1/rpc/clearlist_set_list_muted`
+     `{"p_list":"<sub-stop>","p_muted":true}` answers `true`, and
+     `GET list_shares?list_id=eq.<root>&user_id=eq.<viewer>` shows
+     `alerts_muted` true. The stranger's call with the same body answers
+     `false`. Unmute again.
+- Balances (`20261107170000`, `fx`), with the bills check's accounts and list:
+  1. **Two real connections** marking one payment paid (PGlite serialises
+     them, so the local tests read the guard's body for the lock): `psql`
+     sessions A and B as the payer and the recipient (`SET ROLE
+     authenticated` and each JWT's claims). A runs `BEGIN;` and
+     `INSERT INTO bill_settlements(id,list_id,from_user_id,to_user_id,amount_minor,currency) VALUES (…, 550, 'GBP') RETURNING status`
+     (`pending`); B's insert of the same payment with another id **waits**;
+     A commits; B is refused with **`23505`** "This payment is waiting for
+     you to confirm it" (HTTP 409) and `hint` = A's id. B then runs
+     `SELECT clearlist_confirm_settlement('<A's id>')`: `confirmed`, and the
+     row's `status` is `confirmed`. The other way round (B, the recipient,
+     first: `confirmed` at once), A's insert waits, then is refused with
+     `23505` "This payment was already recorded". With the first rolling
+     back instead, the second lands.
+  1a. **Both sides agree, end to end** (both apps on staging, two accounts on
+     one shared list): the payer's Mark as Sent shows "£… sent, waiting for
+     … to confirm" and the recipient gets one alert ("… says they paid you
+     £…"); their Confirm moves both balances and the payer gets "… confirmed
+     your £…"; another payment's "I haven't received it" leaves the debt and
+     the payer gets "… hasn't received your £… yet". Over PostgREST: the
+     payer's `PATCH bill_settlements?id=eq.<a confirmed one>` with
+     `{"deleted_at":"…"}` answers `[]`; a recipient's `POST
+     /rest/v1/rpc/clearlist_confirm_settlement` for a converted group's one
+     row confirms every row; A in `BEGIN;` confirming while B (the payer)
+     cancels the same row: B's PATCH waits, then matches nothing.
+  1b. **Groups whole, at commit** (PostgREST's reply to a commit-time error;
+     PGlite shows the commit, not the HTTP mapping): with a converted
+     settle-up just recorded by the payer (two rows, one `group_id`), the
+     payer's `PATCH bill_settlements?id=eq.<one row>` `{"deleted_at":"…"}`
+     answers **400** `23514` "A group is one payment between two people,
+     recorded at once", and `GET` shows both rows still live; the same PATCH
+     by `group_id=eq.<G>` answers 200 with both rows, and the restore by
+     `group_id` brings both back. Once the other person has confirmed it, the
+     owner's `PATCH ?group_id=eq.<G>` `{"deleted_at":null}` after the other
+     person removed it answers `[]`.
+  2. **Two real connections** asking for one recurring bill: A (the owner)
+     `BEGIN;` and `SELECT clearlist_add_recurring_bill('<due template>', 0);`
+     (`created`); B (an editor) asking the same then **waits**; A commits; B
+     gets `{"status":"exists","bill_id":<A's bill>,…}` and exactly one bill
+     carries that `recurrence_id`.
+  3. `POST /functions/v1/fx` `{}` with a member's JWT answers 200 with
+     `"source":"ECB"`, a `date`, at least ten `rates` besides `EUR` and
+     `"stale":false`; a second call within the
+     slot answers the same `fetchedAt` (the function logs no upstream call).
+     The 11th call within a minute answers 429 `rate_limited`.
+  4. The stranger's `POST /rest/v1/rpc/clearlist_payment_links`
+     `{"p_list":"<list>"}` answers **403** (`42501`, "Not a member of this
+     list"), as does any member's call with a random UUID; the viewer's answers
+     200 with the members who set a handle. The editor's
+     `PATCH clearlist_profiles?id=eq.<viewer>` with `{"pay_monzo":"mallory"}`
+     answers 200 `[]` (with `Prefer: return=representation`), and the
+     viewer's own PATCH with `{"pay_monzo":"Not Valid"}` answers 400 `23514`.
+  5. `GET /rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000`
+     answers `200 []` for the stranger and a member; a member's channel with
+     the `bill_recurrences` binding `list_id=eq.<list>` is acknowledged and
+     receives a template insert; `pg_publication_tables` lists it.
+
+- Plan votes (`20261107190000`), with two disposable staging devices on one
+  shared trip, one of them a viewer:
+  1. V1: a vote appears on the other device within a few seconds and the
+     Ideas board re-sorts on both.
+  2. V2: removing a member deletes their votes live; in the Realtime inspector
+     a subscriber of **another** trip receives at most a DELETE carrying only
+     `id`.
+  3. V3: a trip channel with its 12 bindings (5 tree, 6 bills with
+     `20261107170000`'s `bill_recurrences`, 1 votes) is acknowledged (no
+     `CHANNEL_ERROR`); the probe
+     `GET /rest/v1/plan_votes?select=id&id=eq.00000000-0000-0000-0000-000000000000`
+     answers `200 []`.
+  4. V4: a stranger's `POST /rest/v1/rpc/clearlist_set_plan_vote` answers
+     **403** `42501` "Not a member of this list", whether or not the plan
+     exists.
+  5. V5: a vote made offline lands on reconnect; a vote on a plan added
+     offline lands after the plan.
+- Bill extras (`20261107200000`), with the bills check's accounts and an open
+  bill with the viewer on it:
+  1. The extras probe, `GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`,
+     answers `200 []` for a member and for the stranger.
+  2. **A second split of one receipt gives 409.** The editor's
+     `POST /rest/v1/bills` (`Prefer: resolution=ignore-duplicates,return=representation`)
+     `{"id":"<new>","list_id":"<list>","source":"scan","mode":"one_paid","currency":"GBP","status":"open","receipt_id":"<r>"}`
+     answers 201 with that `receipt_id`; the same body with another `id`
+     answers **HTTP 409**, `code` `23505`, `message` `duplicate key value
+     violates unique constraint "bills_one_per_receipt"`; the first body again
+     answers `201 []`. The viewer's POST with another id answers 403 `42501`
+     (RLS), not 409. `PATCH bills?id=eq.<first>` `{"receipt_id":"<other uuid>"}`
+     by the editor answers 200 with the original `receipt_id`. After
+     `PATCH … {"deleted_at":"<now>"}` the second body answers 201.
+  3. The viewer's mark, `POST /rest/v1/bill_claims?on_conflict=line_id,participant_id`
+     (`Prefer: resolution=merge-duplicates,return=representation`)
+     `{"line_id":"<line>","participant_id":"<her place>","parts":0,"had_none":true}`,
+     answers 201 with `had_none` `true`, and a member's channel receives it
+     as one `bill_claims` change carrying `had_none`. The bill's creator's
+     same body for the viewer's place answers **403** `42501` `Only they can
+     say they had none`; the stranger's answers 403 `Not a member of this list`.
+     The viewer's plain claim `{"line_id","participant_id","parts":720720}`
+     answers with `had_none` `false`.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

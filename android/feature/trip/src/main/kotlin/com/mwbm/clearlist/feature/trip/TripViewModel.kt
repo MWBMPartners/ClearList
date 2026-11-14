@@ -3,22 +3,26 @@ package com.mwbm.clearlist.feature.trip
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.DeviceZone
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
+import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -26,23 +30,40 @@ import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import com.mwbm.clearlist.feature.analytics.ExportFiles
+import com.mwbm.clearlist.feature.listdetail.BillPick
+import com.mwbm.clearlist.feature.listdetail.ListBills
+import com.mwbm.clearlist.feature.listdetail.ListBillsSource
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,6 +71,7 @@ import java.time.Clock
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -57,8 +79,10 @@ import kotlin.time.Duration.Companion.seconds
  * ViewsStopDetailsSheet.swift; holiday plan M5 design §6.3): the tree's lists and plans followed from the store, the
  * forecasts and settings the cards read, and every edit the cards, menus and sheets ask for, computed by the pure
  * [TripPlanEdits] and stored through [ListRepository] and [TripRepository] (which tell the sync engine). While it shows,
- * the trip's channel is subscribed to (iOS `subscribe(to:)` on appear).
+ * the trip's channel is subscribed to (iOS `subscribe(to:)` on appear). It also holds what the trip's bill and alert menus read
+ * ([bills], [requestedBill], [alertsMuted]; seams review S1-S2), for every node of the tree.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = TripViewModel.Factory::class)
 public class TripViewModel
     @AssistedInject
@@ -81,6 +105,8 @@ public class TripViewModel
         private val zoneChanges: DeviceZoneChanges,
         /** Where the calendar file is written (M9b §2.5). */
         private val exportFiles: ExportFiles,
+        private val billsSource: ListBillsSource,
+        private val votesSource: TripVotesSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -88,6 +114,10 @@ public class TripViewModel
         }
 
         private val scope: String = auth.account.value.lease.scope
+        private val myUserId: String? = auth.currentUserId?.lowercase()
+
+        /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view (ListDetailViewModel's `work`). */
+        private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val zone: ZoneId get() = deviceZone.current()
         private val undo = MutableStateFlow<TripUndo?>(null)
         private val prompt = MutableStateFlow<FirstStopPrompt?>(null)
@@ -102,6 +132,36 @@ public class TripViewModel
 
         private val tree = store.observeTree(rootId, scope)
         private val plans = store.observeTreeItems(rootId, scope)
+
+        /**
+         * Each shared list's votes (M9c §A4/§A6): whether its Idea cards show them (the store's `showsVotes`) and its tallies. Read again
+         * when a list's sharing or role changes (the store re-reads availability and the cache on its own).
+         */
+        private val votes: Flow<TripVotes> =
+            tree
+                .distinctUntilChanged { old, new -> voteShape(old) == voteShape(new) }
+                .flatMapLatest { lists ->
+                    val shared = lists.filter { it.isSharedRemotely }.map { it.id }.distinct()
+                    if (shared.isEmpty()) {
+                        flowOf(TripVotes())
+                    } else {
+                        combine(
+                            shared.map { id ->
+                                combine(
+                                    votesSource.showsVotes(id),
+                                    votesSource.tallies(id),
+                                ) { shows, tallies -> Triple(id, shows, tallies) }
+                            },
+                        ) { rows ->
+                            TripVotes(
+                                shown = rows.filter { it.second }.mapTo(HashSet()) { it.first },
+                                tallies = rows.associate { it.first to it.third },
+                            )
+                        }
+                    }
+                }
+
+        private fun voteShape(lists: List<ClearList>): List<Any?> = lists.map { listOf(it.id, it.isSharedRemotely, it.shareRole) }
 
         public val state: StateFlow<TripState> =
             combine(
@@ -118,9 +178,9 @@ public class TripViewModel
                     settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
                     travel.revision,
                     zoneChanges.changes().onStart { emit(Unit) },
-                    ::Triple,
-                ),
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, _) ->
+                    votes,
+                ) { travelMode, travelRevision, _, votes -> Triple(travelMode, travelRevision, votes) },
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -159,6 +219,7 @@ public class TripViewModel
                     firstStopPrompt = overlay.prompt,
                     alert = overlay.alert,
                     activity = activity[byId[rootId]?.id ?: rootId].orEmpty(),
+                    votes = votes,
                     isGone = lists.none { it.id == rootId },
                     now = clock.instant(),
                     deviceZone = zone,
@@ -456,12 +517,14 @@ public class TripViewModel
             viewModelScope.launch { trips.deleteStop(stop) }
         }
 
-        /** "Move Out" on a stop; a shared trip's needs the network. */
+        /** "Move Out" on a stop; a shared trip's needs the network, and one holding bills stays (seams review S3). */
         public fun moveOut(stopId: UUID) {
             val stop = stop(stopId) ?: return
             viewModelScope.launch {
                 try {
                     trips.moveOutOfTrip(stop)
+                } catch (_: SharedListError.StopHasBills) {
+                    alert.value = TripAlert.MOVE_OUT_HAS_BILLS
                 } catch (_: Exception) {
                     alert.value = TripAlert.MOVE_OUT_OFFLINE
                 }
@@ -487,6 +550,229 @@ public class TripViewModel
 
         public fun setShiftLaterPlans(on: Boolean) {
             viewModelScope.launch { settings.set(AppSetting.SHIFT_LATER_PLANS, on) }
+        }
+
+        // Bills on any node of the trip (seams review S1; iOS `TripNodeContent.billItems` and `TripNodeBills`, ViewsTripRootView.swift)
+
+        /**
+         * Each node's More ▸ Scan Bill and Bills (n) and its pick banner ([TripBills]' rules over the node's scope: the node and
+         * everything below it), and each list's own bills, again after every change: a shared trip's bills are the server's
+         * ([com.mwbm.clearlist.core.data.SharedBills], riding on the trip's channel), a personal one's this device's
+         * ([com.mwbm.clearlist.core.data.PersonalBillStore]). An archived (read-only) trip offers no Scan Bill and no banner.
+         */
+        public val bills: StateFlow<TripBillsState> =
+            combine(tree, readOnlyFlow, ::Pair)
+                .distinctUntilChanged { old, new -> billShape(old) == billShape(new) }
+                .flatMapLatest { (lists, readOnly) ->
+                    if (lists.isEmpty()) {
+                        flowOf(TripBillsState())
+                    } else {
+                        val perList =
+                            lists.map { list ->
+                                combine(
+                                    billsSource.bills(list.id, list.isSharedRemotely),
+                                    billsSource.canCreate(list.id, list.isSharedRemotely),
+                                    billsSource.offersExpense(list.id, list.isSharedRemotely),
+                                    billsSource.settlementCount(list.id, list.isSharedRemotely),
+                                ) { held, canCreate, expenseGate, settlements ->
+                                    ListBillsRow(
+                                        list.id,
+                                        held,
+                                        canCreate,
+                                        expenseGate,
+                                        settlements,
+                                    )
+                                }
+                            }
+                        combine(combine(perList) { it.toList() }, billsSource.dismissed) { rows, dismissed ->
+                            billsState(lists, readOnly, rows, dismissed)
+                        }
+                    }
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, TripBillsState())
+
+        /** What the bills depend on of the tree: its lists' places in it and their sharing, and whether the trip is archived. */
+        private fun billShape(value: Pair<List<ClearList>, Boolean>): List<Any?> =
+            value.first.map { listOf(it.id, it.parentListId, it.sortOrderInParent, it.isSharedRemotely, it.shareRole, it.isTemplate) } +
+                value.second
+
+        /** One list's bills and what More's entries read of it. */
+        private data class ListBillsRow(
+            val id: UUID,
+            val held: List<BillSnapshot>,
+            val canCreate: Boolean,
+            val expenseGate: Boolean,
+            val settlements: Int,
+        )
+
+        private fun billsState(
+            lists: List<ClearList>,
+            readOnly: Boolean,
+            rows: List<ListBillsRow>,
+            dismissed: Set<UUID>,
+        ): TripBillsState {
+            val byList = rows.associate { it.id to it.held }
+            val creatable = rows.filter { it.canCreate }.mapTo(HashSet()) { it.id }
+            val expenseGate = rows.filter { it.expenseGate }.mapTo(HashSet()) { it.id }
+            val settled = rows.filter { it.settlements > 0 }.mapTo(HashSet()) { it.id }
+            val held = { id: UUID -> byList[id].orEmpty() }
+            val root = lists.firstOrNull { it.id == rootId }
+            val access =
+                if (readOnly) {
+                    TripAccess(
+                        canShape = false,
+                        canEdit = false,
+                    )
+                } else {
+                    TripAccess(root?.isSharedRemotely == true, root?.shareRole?.raw)
+                }
+            val byNode =
+                lists.associate { node ->
+                    val scope = TripBills.scope(node, lists)
+                    node.id to
+                        ListBills(
+                            count = TripBills.count(scope, held),
+                            offersScan = TripBills.showsScan(node, access, readOnly, sharedCanCreate = node.id in creatable),
+                            // Add Expense where Scan Bill is, once the server has balances on a shared trip (iOS `expense`, :425-428).
+                            offersExpense =
+                                TripBills.showsScan(node, access, readOnly, sharedCanCreate = node.id in creatable) &&
+                                    node.id in expenseGate,
+                            // The trip has payments, so Balances is worth opening even with no bill left (iOS `hasSettlements`).
+                            hasSettlements = settled.isNotEmpty(),
+                            pick =
+                                if (node.isSharedRemotely && !readOnly) {
+                                    TripBills.billToPick(scope, held, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }
+                                } else {
+                                    null
+                                },
+                        )
+                }
+            return TripBillsState(byNode, byList)
+        }
+
+        /**
+         * A node's screen (the overview or a stop's agenda) appeared: on a shared trip, the cached bills of its scope (the node and
+         * everything below it) show at once, then they're pulled in one go, unless the trip's channel pull has started since (iOS
+         * `.task(id: node.id) { SharedBills.shared.open(listIDs: scope.map(\.id)) }`). Without it, offline or before the server
+         * answers, the node has no "Bills (n)" and no pick banner. The trip's channel pulls every live list's bills as it opens.
+         */
+        public fun billsShown(nodeId: UUID) {
+            if (readOnly) return
+            viewModelScope.launch {
+                val lists = tree.first()
+                val node = lists.firstOrNull { it.id == nodeId }?.takeIf { it.isSharedRemotely } ?: return@launch
+                billsSource.open(TripBills.scope(node, lists).map { it.id })
+            }
+        }
+
+        /**
+         * A stop's screen appeared: its cached votes show at once, then they're pulled (once, if the trip's channel hasn't) and what
+         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:185, :552-554). Only a
+         * shared list has votes, so a personal one isn't asked (iOS checks its trip's root, which a stop's sharing follows).
+         */
+        public fun votesShown(nodeId: UUID) {
+            if (readOnly) return
+            viewModelScope.launch {
+                tree
+                    .first()
+                    .firstOrNull { it.id == nodeId }
+                    ?.takeIf { it.isSharedRemotely }
+                    ?.let { votesSource.open(listOf(it.id)) }
+            }
+        }
+
+        /**
+         * A vote button's tap (iOS `StopAgendaView.vote(for:)`, :290-294): [voted] is the opposite of what the button showed. Only where the
+         * card shows votes ([TripState.showsVotes]); the store sends it once the plan is on the server.
+         */
+        public fun setVote(
+            stopId: UUID,
+            itemId: UUID,
+            voted: Boolean,
+        ) {
+            val current = state.value
+            val stop = current.list(stopId) ?: return
+            if (!current.showsVotes(stop)) return
+            viewModelScope.launch { votesSource.setVote(voted, itemId, stopId) }
+        }
+
+        /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */
+        public fun dismissBillPick(bill: UUID) {
+            viewModelScope.launch { billsSource.dismiss(bill) }
+        }
+
+        private val requestedBills = Channel<RequestedBill>(Channel.BUFFERED)
+
+        /**
+         * A notification tap's bill (`clearlist.openBillID`, stored by the alert's link) on any list of this trip, once it has
+         * loaded: the screen opens its claim screen on that node, going there first when another is shown
+         * ([TripBills.alertRoute]: open or push). Each arrives once. A bill of a list outside the trip is left for that list's
+         * screen; one that never arrives in [REQUESTED_BILL_POLLS] looks is forgotten (iOS `TripNodeBills.openRequestedBill`,
+         * ViewsTripRootView.swift; ListDetailViewModel's for a plain list).
+         */
+        public val requestedBill: Flow<RequestedBill> = requestedBills.receiveAsFlow()
+
+        init {
+            viewModelScope.launch {
+                billsSource.openBillId.collectLatest { text ->
+                    val id = Ids.parse(text) ?: return@collectLatest
+                    // Only a shared trip's bills send alerts.
+                    if (tree.first().none { it.isSharedRemotely }) return@collectLatest
+                    repeat(REQUESTED_BILL_POLLS) {
+                        billsSource.sharedBill(id)?.let { bill ->
+                            val nodeId = bill.listId ?: return@collectLatest
+                            if (tree.first().none { it.id == nodeId }) return@collectLatest
+                            billsSource.clearOpenBill()
+                            requestedBills.send(RequestedBill(nodeId, id))
+                            return@collectLatest
+                        }
+                        delay(REQUESTED_BILL_POLL_MILLIS)
+                    }
+                    if (billsSource.sharedBill(id) == null) billsSource.clearOpenBill()
+                }
+            }
+        }
+
+        // Alerts (seams review S2; iOS `TripNodeContent.alertsMuted` and `setAlertsMuted`, ViewsTripRootView.swift)
+
+        /**
+         * Whether this account muted the trip's alerts: its own row among the members of the tree's root, where mutes are kept
+         * and read for every node (the server reads a trip's mutes on its root only). The trip's channel reads the root's
+         * members as it opens.
+         */
+        public val alertsMuted: StateFlow<Boolean> =
+            engine.members
+                .map { members -> SharedListSyncEngine.isMuted(members[engine.memberListId(rootId)].orEmpty(), myUserId) }
+                .distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        private val muteResultFlow = MutableStateFlow<TripMuteResult?>(null)
+
+        /** What the last Mute or Unmute answered, for the screen's toast; [dismissMuteResult] once shown. */
+        public val muteResult: StateFlow<TripMuteResult?> = muteResultFlow.asStateFlow()
+
+        /**
+         * More ▸ "Mute Alerts" / "Unmute Alerts" on a shared trip (any member, a viewer too), always through the tree's root, from
+         * whichever node it's asked on: asks the server, reads the root's members again ([alertsMuted]), then says how it went.
+         * The request finishes even if the screen goes.
+         */
+        public fun setAlertsMuted(muted: Boolean) {
+            if (readOnly) return
+            val root = state.value.root?.takeIf { it.isSharedRemotely && it.shareRole != ShareRole.REVOKED } ?: return
+            work.launch {
+                muteResultFlow.value =
+                    try {
+                        engine.setAlertsMuted(root.id, muted) // the engine sends the root's id for any list of the tree
+                        if (muted) TripMuteResult.MUTED else TripMuteResult.ALERTS_ON
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        TripMuteResult.FAILED
+                    }
+            }
+        }
+
+        public fun dismissMuteResult() {
+            muteResultFlow.value = null
         }
 
         // Travel time between plans (M6)
@@ -565,6 +851,10 @@ public class TripViewModel
             const val UNDO_SECONDS = 5
             const val LOOKUP_SECONDS = 8
             const val POLL_MILLIS = 200L
+
+            /** A notification's bill is waited for 20 s: 40 looks, half a second apart (iOS `openRequestedBill`). */
+            const val REQUESTED_BILL_POLLS = 40
+            const val REQUESTED_BILL_POLL_MILLIS = 500L
         }
     }
 

@@ -7,39 +7,62 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.DeviceZone
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.BillBannerStore
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomBillStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripZoneText
+import com.mwbm.clearlist.core.featureslogic.VoteTally
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.feature.analytics.ExportFiles
 import com.mwbm.clearlist.feature.analytics.ExportedFile
+import com.mwbm.clearlist.feature.listdetail.BillPick
+import com.mwbm.clearlist.feature.listdetail.ListBillsSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -100,6 +123,10 @@ class TripViewModelRoomTest {
         val vm: TripViewModel,
         val store: RoomListStore,
         val files: FakeExportFiles,
+        val bills: FakeTripBills,
+        val votes: FakeTripVotes,
+        val personal: RoomBillStore,
+        val backend: FakeBackend,
     ) {
         val state get() = vm.state.value
 
@@ -111,11 +138,13 @@ class TripViewModelRoomTest {
         ): ListItem = plans(stop).first { it.name == name }
     }
 
+    /** The seeded trip on Room; [shared] makes it a shared trip this account has that role on. */
     private suspend fun TestScope.trip(
         settings: InMemoryAppSettings = InMemoryAppSettings(),
         deviceZone: DeviceZone = DeviceZone { TripGallery.LONDON },
         zoneChanges: DeviceZoneChanges = DeviceZoneChanges { emptyFlow() },
         files: FakeExportFiles = FakeExportFiles(),
+        shared: ShareRole? = null,
         body: suspend Trip.() -> Unit,
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -127,7 +156,7 @@ class TripViewModelRoomTest {
                 .build()
                 .also { opened += it }
         val store = RoomListStore(db)
-        for (list in seed.lists) store.insertList(list, seed.items.getValue(list.id))
+        for (list in seed.lists) store.insertList(sharing(list, shared), seed.items.getValue(list.id))
         val auth =
             AuthClient(
                 SupabaseConfig("https://example.invalid", "anon"),
@@ -168,6 +197,9 @@ class TripViewModelRoomTest {
                 com.mwbm.clearlist.core.data
                     .TravelQuota(null),
             )
+        val personal = RoomBillStore(db) { now }
+        val bills = FakeTripBills(personal, settings, account)
+        val votes = FakeTripVotes()
         val vm =
             TripViewModel(
                 seed.root.id,
@@ -184,10 +216,27 @@ class TripViewModelRoomTest {
                 deviceZone,
                 zoneChanges,
                 files,
+                bills,
+                votes,
             )
         runCurrent()
-        Trip(vm, store, files).body()
+        Trip(vm, store, files, bills, votes, personal, backend).body()
     }
+
+    private fun sharing(
+        list: ClearList,
+        role: ShareRole?,
+    ): ClearList =
+        if (role == null) {
+            list
+        } else {
+            list.copy(
+                isSharedRemotely = true,
+                sharedAccountScope = account,
+                shareRole = role,
+                shareOwnerId = if (role == ShareRole.OWNER) account else OWNER,
+            )
+        }
 
     private fun TestScope.settle() = repeat(SETTLE_PASSES) { runCurrent() }
 
@@ -370,6 +419,74 @@ class TripViewModelRoomTest {
             }
         }
 
+    // Bills and alerts on the trip's nodes (seams review S1-S3)
+
+    /** A personal bill on [listId], this device's (Room). */
+    private suspend fun Trip.personalBill(listId: UUID): BillSnapshot =
+        personal.create(
+            BillDraft(currency = "GBP", lines = listOf(BillDraft.Line(name = "Pasta", quantity = 1, totalMinor = 1200))),
+            listId,
+            listOf(BillPerson.Me, BillPerson.Guest("Sam")),
+            BillPerson.Me,
+            BillMode.ONE_PAID,
+        )
+
+    /** A shared bill on [listId] the user is on and has picked nothing of (the server's, as SharedBills holds it). */
+    private fun sharedBill(
+        listId: UUID,
+        merchant: String?,
+    ) = BillSnapshot(
+        id = UUID.randomUUID(),
+        listId = listId,
+        createdBy = OWNER,
+        merchant = merchant,
+        createdAt = TripGallery.NOW,
+        lines = listOf(BillSnapshot.Line(UUID.randomUUID(), "Dinner", 1, totalMinor = 4200, position = 0)),
+        participants = listOf(BillSnapshot.Participant(UUID.randomUUID(), BillSnapshot.Participant.Kind.Member(account), position = 0)),
+    )
+
+    /**
+     * Seams review S1 (iOS `TripBills`): each node's "Bills (n)" counts its own bills and every stop's below it (the trip's
+     * root, the whole trip's), and the Bills list groups them by list in the tree's order; Scan Bill puts one on the node. A
+     * personal trip's are this device's and have no pick banner; an archived trip offers no Scan Bill.
+     */
+    @Test
+    fun `each node's bills cover it and every stop below it`() =
+        runTest {
+            trip {
+                settle()
+                val root = state.root!!
+                personalBill(london.id)
+                personalBill(london.id)
+                personalBill(paris.id)
+                personalBill(root.id)
+                settle()
+                val bills = vm.bills.value
+                assertEquals(listOf(4, 2, 1), listOf(root, london, paris).map { bills.of(it.id).count })
+                assertTrue(listOf(root, london, paris).all { bills.of(it.id).offersScan && bills.of(it.id).pick == null })
+                val sections = TripBills.sections(TripBills.scope(root, state.lists), bills::bills)
+                assertEquals(listOf(TripSeed.TRIP_NAME, TripSeed.LONDON_NAME, TripSeed.PARIS_NAME), sections.map { it.list.name })
+                assertEquals(listOf(1, 2, 1), sections.map { it.bills.size })
+                assertEquals(listOf(paris.id), TripBills.scope(state.list(paris.id)!!, state.lists).map { it.id })
+
+                vm.shown(readOnly = true)
+                settle()
+                assertTrue(
+                    listOf(root, london, paris).none {
+                        vm.bills.value
+                            .of(it.id)
+                            .offersScan
+                    },
+                )
+                assertEquals(
+                    4,
+                    vm.bills.value
+                        .of(root.id)
+                        .count,
+                )
+            }
+        }
+
     // Calendar export (M9b §2)
 
     @Test
@@ -424,7 +541,347 @@ class TripViewModelRoomTest {
             }
         }
 
+    /**
+     * Seams review S1: a shared trip's bills are the server's. Scan Bill shows once the user may start one there, the pick
+     * banner covers the node's scope (the root's, the whole trip's) until dismissed, and a node's screen pulls its scope's
+     * bills in one go.
+     */
+    @Test
+    fun `a shared trip's bills are the server's, with Scan Bill and the pick banner`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                settle()
+                val root = state.root!!
+                val dinner = sharedBill(paris.id, "Le Train Bleu")
+                bills.shared.value = mapOf(paris.id to listOf(dinner))
+                bills.creatable.value = setOf(root.id, london.id, paris.id)
+                settle()
+                val now = vm.bills.value
+                assertEquals(listOf(1, 0, 1), listOf(root, london, paris).map { now.of(it.id).count })
+                val pick = BillPick(dinner.id, "Le Train Bleu")
+                assertEquals(listOf(pick, null, pick), listOf(root, london, paris).map { now.of(it.id).pick })
+                assertTrue(listOf(root, london, paris).all { now.of(it.id).offersScan })
+
+                vm.dismissBillPick(dinner.id)
+                settle()
+                assertTrue(
+                    listOf(root, london, paris).all {
+                        vm.bills.value
+                            .of(it.id)
+                            .pick == null
+                    },
+                )
+                // Before the server has bills, no Scan Bill.
+                bills.creatable.value = emptySet()
+                settle()
+                assertTrue(
+                    listOf(root, london, paris).none {
+                        vm.bills.value
+                            .of(it.id)
+                            .offersScan
+                    },
+                )
+
+                vm.billsShown(london.id)
+                vm.billsShown(root.id)
+                settle()
+                assertEquals(listOf(listOf(london.id), listOf(root.id, london.id, paris.id)), bills.opened)
+            }
+        }
+
+    /**
+     * Seams review S1: a bill alert (`clearlist.openBillID`) for a bill on any list of the trip opens there once the bill has
+     * loaded, and only once ([TripBills.alertRoute]: open on its own node, else push it first). Another list's bill is left for
+     * that list's screen; one that never arrives is forgotten after 20 seconds.
+     */
+    @Test
+    fun `a bill alert opens on the stop it's on`() =
+        runTest {
+            val settings = InMemoryAppSettings()
+            trip(settings, shared = ShareRole.EDITOR) {
+                settle()
+                val opened = mutableListOf<RequestedBill>()
+                backgroundScope.launch { vm.requestedBill.collect { opened += it } }
+                val dinner = sharedBill(paris.id, "Le Train Bleu")
+                settings.set(AppSetting.OPEN_BILL_ID, dinner.id.toString())
+                settle()
+                assertTrue("Not before it has loaded", opened.isEmpty())
+                bills.shared.value = mapOf(paris.id to listOf(dinner))
+                advanceTimeBy(600)
+                settle()
+                assertEquals(listOf(RequestedBill(paris.id, dinner.id)), opened)
+                assertEquals("", settings[AppSetting.OPEN_BILL_ID])
+                assertEquals(TripBills.AlertRoute.Push(paris.id), TripBills.alertRoute(dinner.listId, state.root!!, state.lists))
+                assertEquals(TripBills.AlertRoute.Open, TripBills.alertRoute(dinner.listId, state.list(paris.id)!!, state.lists))
+
+                val elsewhere = sharedBill(UUID.randomUUID(), null)
+                bills.shared.value = bills.shared.value + (elsewhere.listId!! to listOf(elsewhere))
+                settings.set(AppSetting.OPEN_BILL_ID, elsewhere.id.toString())
+                advanceTimeBy(600)
+                settle()
+                assertEquals(1, opened.size)
+                assertEquals("Left for its own list's screen", elsewhere.id.toString(), settings[AppSetting.OPEN_BILL_ID])
+                assertEquals(TripBills.AlertRoute.Ignore, TripBills.alertRoute(elsewhere.listId, state.root!!, state.lists))
+
+                settings.set(AppSetting.OPEN_BILL_ID, UUID.randomUUID().toString())
+                advanceTimeBy(21_000)
+                settle()
+                assertEquals("", settings[AppSetting.OPEN_BILL_ID])
+                assertEquals(1, opened.size)
+            }
+        }
+
+    /**
+     * Seams review S2: any member, a viewer too, mutes a trip's alerts from its screens, always on the tree's root (the server
+     * reads a trip's mutes there only), and the root's members say so; a failure says so too. A viewer is offered no Scan Bill.
+     */
+    @Test
+    fun `mute alerts goes through the trip's root`() =
+        runTest {
+            trip(shared = ShareRole.VIEWER) {
+                settle()
+                val root = state.root!!
+                assertFalse(vm.alertsMuted.value)
+                backend.members = listOf(ListShareMember("row-1", root.id.toString(), account, "viewer", alertsMuted = true))
+                vm.setAlertsMuted(true)
+                settle()
+                assertEquals(listOf(root.id to true), backend.mutes)
+                assertTrue(vm.alertsMuted.value)
+                assertEquals(TripMuteResult.MUTED, vm.muteResult.value)
+                vm.dismissMuteResult()
+                assertNull(vm.muteResult.value)
+
+                backend.offline = true
+                vm.setAlertsMuted(false)
+                settle()
+                assertEquals(TripMuteResult.FAILED, vm.muteResult.value)
+                assertTrue(vm.alertsMuted.value)
+
+                bills.creatable.value = setOf(root.id, london.id, paris.id)
+                settle()
+                assertTrue(
+                    listOf(root, london, paris).none {
+                        vm.bills.value
+                            .of(it.id)
+                            .offersScan
+                    },
+                )
+            }
+        }
+
+    /**
+     * The ideas board (M9c §A6): a shared trip's stops read the store's tallies, and the order follows them (the cards sort by
+     * `TripPlanEdits.ideas` over [TripVotes]); a personal list has no entry, and a store that says no shows nothing.
+     */
+    @Test
+    fun `a shared stop reads its votes and the ideas follow them`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                val thames = named(london.id, "Thames walk")
+                votes.held.value = mapOf(london.id to mapOf(thames.id to VoteTally(2, false)))
+                settle()
+                // The store doesn't show votes yet (the server hasn't said it has them): nothing is shown, sort order.
+                assertTrue(state.votes.shown.isEmpty())
+                assertFalse(state.showsVotes(london))
+                votes.shows.value = setOf(london.id)
+                settle()
+                assertTrue(state.showsVotes(london))
+                assertEquals(VoteTally(2, false), state.votes.tally(london.id, thames.id))
+                val ideas = { tallies: Map<UUID, VoteTally>? ->
+                    TripPlanEdits.ideas(state.items(london.id), state.days(london), tallies).map { it.name }
+                }
+                assertEquals(listOf("Thames walk", "Borough Market"), ideas(state.votes.tallies(london.id)))
+                assertEquals(listOf("Borough Market", "Thames walk"), ideas(null))
+                // The other stop isn't shown unless the store says so.
+                assertFalse(state.showsVotes(paris))
+                votes.shows.value = emptySet()
+                settle()
+                assertFalse(state.showsVotes(london))
+            }
+        }
+
+    /** The vote button's tap goes to the store as the opposite of what it showed, and a second tap takes it back. */
+    @Test
+    fun `a vote toggles through the store`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                val thames = named(london.id, "Thames walk")
+                votes.shows.value = setOf(london.id)
+                settle()
+                vm.setVote(london.id, thames.id, true)
+                settle()
+                assertEquals(VoteTally(1, true), state.votes.tally(london.id, thames.id))
+                vm.setVote(london.id, thames.id, false)
+                settle()
+                assertEquals(VoteTally(0, false), state.votes.tally(london.id, thames.id))
+                assertEquals(listOf(Triple(true, thames.id, london.id), Triple(false, thames.id, london.id)), votes.sent)
+            }
+        }
+
+    /** Viewers vote too; an archived (read-only) trip and a store that doesn't show votes send nothing. */
+    @Test
+    fun `viewers vote but a stale tap or an archived trip sends nothing`() =
+        runTest {
+            trip(shared = ShareRole.VIEWER) {
+                val thames = named(london.id, "Thames walk")
+                votes.shows.value = setOf(london.id)
+                settle()
+                vm.setVote(london.id, thames.id, true)
+                settle()
+                assertEquals("A viewer votes", 1, votes.sent.size)
+                // The store stops showing votes (the server lost them): a stale tap sends nothing.
+                votes.shows.value = emptySet()
+                settle()
+                vm.setVote(london.id, thames.id, false)
+                settle()
+                assertEquals(1, votes.sent.size)
+                votes.shows.value = setOf(london.id)
+                settle()
+                vm.shown(readOnly = true)
+                settle()
+                vm.setVote(london.id, thames.id, false)
+                settle()
+                assertEquals("An archived trip sends nothing", 1, votes.sent.size)
+            }
+        }
+
+    /** A personal trip has no votes, whatever the store holds. */
+    @Test
+    fun `a personal trip sends and shows no votes`() =
+        runTest {
+            trip {
+                val thames = named(london.id, "Thames walk")
+                votes.shows.value = setOf(london.id)
+                votes.held.value = mapOf(london.id to mapOf(thames.id to VoteTally(2, false)))
+                settle()
+                assertFalse(state.showsVotes(london))
+                assertTrue(state.votes.shown.isEmpty())
+                vm.setVote(london.id, thames.id, true)
+                vm.votesShown(london.id)
+                settle()
+                assertTrue(votes.sent.isEmpty())
+                assertTrue(votes.opened.isEmpty())
+            }
+        }
+
+    /** A shared stop's screen opens its votes when it appears, as it does its bills; not on an archived trip. */
+    @Test
+    fun `a stop opens its votes when it appears`() =
+        runTest {
+            trip(shared = ShareRole.EDITOR) {
+                vm.votesShown(london.id)
+                settle()
+                assertEquals(listOf(listOf(london.id)), votes.opened)
+                vm.shown(readOnly = true)
+                vm.votesShown(paris.id)
+                settle()
+                assertEquals("An archived trip opens nothing", 1, votes.opened.size)
+            }
+        }
+
+    /** Seams review S3: Move Out of Trip on a stop the server keeps in its trip (it has bills) says why, and changes nothing. */
+    @Test
+    fun `moving out a stop with bills says it stays in the trip`() =
+        runTest {
+            trip(shared = ShareRole.OWNER) {
+                settle()
+                backend.metadataFailure =
+                    SupabaseError.http(
+                        400,
+                        """{"code":"23514","message":"clearlist_tree: a list with bills can't change trips","hint":"has_bills"}""",
+                    )
+                vm.moveOut(paris.id)
+                settle()
+                assertEquals(TripAlert.MOVE_OUT_HAS_BILLS, state.alert)
+                assertEquals(state.root!!.id, state.list(paris.id)?.parentListId)
+                vm.dismissAlert()
+                backend.offline = true
+                vm.moveOut(paris.id)
+                settle()
+                assertEquals(TripAlert.MOVE_OUT_OFFLINE, state.alert)
+            }
+        }
+
+    /** The ideas board's store, scripted: which lists show votes, each list's tallies, what the screens asked of it and sent. */
+    class FakeTripVotes : TripVotesSource {
+        val shows = MutableStateFlow<Set<UUID>>(emptySet())
+        val held = MutableStateFlow<Map<UUID, Map<UUID, VoteTally>>>(emptyMap())
+        val opened = mutableListOf<List<UUID>>()
+        val sent = mutableListOf<Triple<Boolean, UUID, UUID>>()
+
+        override fun showsVotes(listId: UUID): Flow<Boolean> = shows.map { listId in it }
+
+        override fun tallies(listId: UUID): Flow<Map<UUID, VoteTally>> = held.map { it[listId].orEmpty() }
+
+        override fun open(listIds: List<UUID>) {
+            opened += listIds
+        }
+
+        /** The store's rule: this account's vote counts at once. */
+        override suspend fun setVote(
+            voted: Boolean,
+            itemId: UUID,
+            listId: UUID,
+        ) {
+            sent += Triple(voted, itemId, listId)
+            val list = held.value[listId].orEmpty()
+            val tally = list[itemId] ?: VoteTally(0, false)
+            val next =
+                when {
+                    voted && !tally.mine -> VoteTally(tally.count + 1, true)
+                    !voted && tally.mine -> VoteTally(tally.count - 1, false)
+                    else -> tally
+                }
+            held.value = held.value + (listId to (list + (itemId to next)))
+        }
+    }
+
+    /** The trip's bill stores, scripted where they're the server's: personal bills on Room, shared ones held here. */
+    private class FakeTripBills(
+        private val personal: PersonalBillStore,
+        private val settings: AppSettings,
+        override val myUserId: String,
+    ) : ListBillsSource {
+        val shared = MutableStateFlow<Map<UUID, List<BillSnapshot>>>(emptyMap())
+        val creatable = MutableStateFlow<Set<UUID>>(emptySet())
+        val opened = mutableListOf<List<UUID>>()
+
+        override fun bills(
+            listId: UUID,
+            shared: Boolean,
+        ): Flow<List<BillSnapshot>> = if (shared) this.shared.map { it[listId].orEmpty() } else personal.observeBills(listId)
+
+        override fun canCreate(
+            listId: UUID,
+            shared: Boolean,
+        ): Flow<Boolean> = if (shared) creatable.map { listId in it } else flowOf(true)
+
+        override fun open(listId: UUID) {
+            opened += listOf(listId)
+        }
+
+        override fun open(listIds: List<UUID>) {
+            opened += listIds
+        }
+
+        override val dismissed: Flow<Set<UUID>> = settings.flow(AppSetting.DISMISSED_BILL_BANNERS).map(BillBannerStore::decode)
+
+        override suspend fun dismiss(bill: UUID): Unit = BillBannerStore.dismiss(settings, bill)
+
+        override val openBillId: Flow<String> = settings.flow(AppSetting.OPEN_BILL_ID)
+
+        override suspend fun clearOpenBill(): Unit = settings.set(AppSetting.OPEN_BILL_ID, "")
+
+        override fun sharedBill(id: UUID): BillSnapshot? =
+            shared.value.values
+                .flatten()
+                .firstOrNull { it.id == id }
+    }
+
     private companion object {
         const val SETTLE_PASSES = 6
+
+        /** The trip's owner when this account isn't. */
+        const val OWNER = "00000000-0000-4000-8000-0000000000aa"
     }
 }

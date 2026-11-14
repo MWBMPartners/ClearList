@@ -32,11 +32,15 @@ enum TripPlanEdits {
         return slots.compactMap { byID[$0.id] }
     }
 
-    /// Ideas: plans without a day, or on a day the stop no longer has; by sort order.
-    static func ideas(of stop: ClearList, days: [String]) -> [ListItem] {
+    /// Ideas: plans without a day, or on a day the stop no longer has. Without `tallies` (a personal trip, or votes
+    /// unavailable) by sort order; with them, by votes first (`IdeaOrder`). Tallies are keyed by lowercase id.
+    static func ideas(of stop: ClearList, days: [String], tallies: [UUID: VoteTally]? = nil) -> [ListItem] {
         let known = Set(days)
-        return plans(of: stop).filter { $0.dayDate.map { !known.contains($0) } ?? true }
-            .sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        let candidates = plans(of: stop).filter { $0.dayDate.map { !known.contains($0) } ?? true }
+        let byID = Dictionary(candidates.map { ($0.id.uuidString.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let order = IdeaOrder.sorted(candidates.map { IdeaSlot(id: $0.id.uuidString.lowercased(), sortOrder: $0.sortOrder, crossedOut: $0.isCrossedOut) },
+                                     tallies: tallies.map { Dictionary($0.map { ($0.key.uuidString.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first }) })
+        return order.compactMap { byID[$0] }
     }
 
     static func slot(_ item: ListItem) -> PlanSlot {

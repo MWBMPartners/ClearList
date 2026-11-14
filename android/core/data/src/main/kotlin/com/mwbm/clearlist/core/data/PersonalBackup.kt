@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.isTreeRefusal
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
@@ -98,6 +99,14 @@ public object PersonalBackup {
                     else -> element
                 }
         }
+
+        /**
+         * This snapshot with no structure columns in its list row (the four of [SyncedListMetadata.STRUCTURE_COLUMN_NAMES]):
+         * the upsert then keeps the shape the server holds (merge-duplicates writes only the columns sent). Same
+         * [fingerprint], so the shape the guard refused isn't sent again until the list changes.
+         */
+        public fun droppingStructure(): Snapshot =
+            copy(list = JsonObject(list.filterKeys { it !in SyncedListMetadata.STRUCTURE_COLUMN_NAMES }))
     }
 
     /** The two table writers, injectable so tests can count requests. */
@@ -205,8 +214,8 @@ public object PersonalBackup {
      * Sends every snapshot whose fingerprint differs from [uploaded] in one
      * bulk upsert per table and records what landed. A bulk statement is all or
      * nothing, so when the server rejects it (4xx: one bad row) each list is
-     * retried on its own; offline or a server error stops the run until the
-     * next foreground. Lists that no longer exist leave the ledger.
+     * retried on its own ([sendAlone]); offline or a server error stops the run
+     * until the next foreground. Lists that no longer exist leave the ledger.
      */
     public suspend fun upload(
         snapshots: List<Snapshot>,
@@ -226,7 +235,7 @@ public object PersonalBackup {
             if (!isRejection(e)) return
             for (snapshot in changed) {
                 try {
-                    send(listOf(snapshot), uploader)
+                    sendAlone(snapshot, uploader)
                     uploaded[snapshot.listId] = snapshot.fingerprint
                 } catch (inner: CancellationException) {
                     throw inner
@@ -234,6 +243,26 @@ public object PersonalBackup {
                     if (!isRejection(inner)) return
                 }
             }
+        }
+    }
+
+    /**
+     * One list on its own. A shape the tree guard refuses (HTTP 400, `23514 clearlist_tree:`) is a stale one: this device
+     * hasn't yet received the list's move into a shared trip, or a stop with bills would leave its trip (`has_bills`,
+     * migration 20261107160100; seams review S3). The list then goes again without its shape, which the server keeps,
+     * instead of being refused at every foreground and its items never backed up.
+     */
+    private suspend fun sendAlone(
+        snapshot: Snapshot,
+        uploader: Uploader,
+    ) {
+        try {
+            send(listOf(snapshot), uploader)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!e.isTreeRefusal) throw e
+            send(listOf(snapshot.droppingStructure()), uploader)
         }
     }
 

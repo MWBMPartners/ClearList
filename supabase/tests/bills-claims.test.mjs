@@ -416,8 +416,9 @@ test("settlements: parties or the owner record them; parties must be on the list
   const f = await billFixture();
   try {
     let n = 640;
+    // Each its own amount: 20261107170000 refuses the same payment (people, currency, amount) twice within five minutes.
     const record = (uid, fields) => {
-      const row = { id: id(n++), list_id: L, amount_minor: 550, currency: "GBP", ...fields };
+      const row = { id: id(n), list_id: L, amount_minor: 550 + n++ - 640, currency: "GBP", ...fields };
       const keys = Object.keys(row);
       return f.as(uid, `INSERT INTO bill_settlements(${keys.join(",")}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(",")})`, keys.map(k => row[k]))
         .then(() => row.id);
@@ -443,8 +444,9 @@ test("settlements: parties or the owner record them; parties must be on the list
     await assert.rejects(record(viewer, { from_user_id: other, to_user_id: viewer }), between);
     await assert.rejects(record(owner, { from_user_id: viewer, to_user_id: payer, bill_id: XB }), between);
     await assert.rejects(record(viewer, { from_user_id: viewer, to_user_id: payer, from_guest: "Vera" }), f.refusal("23514"));
-    // Amounts are 1..10^9 minor units of an ISO code; settled_at is a real instant.
-    for (const fields of [{ amount_minor: 0 }, { amount_minor: 1000000001 }, { currency: "gbp" }, { settled_at: "infinity" }, { from_guest: "g".repeat(61), from_user_id: null }]) {
+    // Amounts are 1..10^9 minor units of an ISO code; settled_at is a real instant. ('infinity', more than a day ahead,
+    // is stamped now since 20261107170000: settlements-rules.test.mjs.)
+    for (const fields of [{ amount_minor: 0 }, { amount_minor: 1000000001 }, { currency: "gbp" }, { settled_at: "-infinity" }, { from_guest: "g".repeat(61), from_user_id: null }]) {
       await assert.rejects(record(owner, { from_user_id: viewer, to_user_id: payer, ...fields }), f.refusal("23514"), JSON.stringify(fields));
     }
     await record(viewer, { from_user_id: viewer, to_user_id: payer, amount_minor: 1000000000, settled_at: "2026-11-07T20:00:00Z" });
@@ -453,7 +455,9 @@ test("settlements: parties or the owner record them; parties must be on the list
       [editor, owner, XL, B, veraPays]);
     assert.deepEqual(await f.row("bill_settlements", veraPays, "list_id, bill_id, from_user_id, to_user_id, amount_minor, currency, created_by, settled_at IS NOT NULL AS settled"),
       { list_id: L, bill_id: null, from_user_id: viewer, to_user_id: payer, amount_minor: 550, currency: "GBP", created_by: viewer, settled: true });
-    for (const uid of [payer, owner]) assert.deepEqual(await f.as(uid, "UPDATE bill_settlements SET settled_at=NULL WHERE id=$1 RETURNING id", [veraPays]), [{ id: veraPays }], uid);
+    // Since 20261107170000 Vera's record waits for Paula to confirm it, and until then only Vera writes it (design §3.5).
+    for (const uid of [payer, owner]) assert.deepEqual(await f.as(uid, "UPDATE bill_settlements SET settled_at=NULL WHERE id=$1 RETURNING id", [veraPays]), [], uid);
+    assert.deepEqual(await f.as(viewer, "UPDATE bill_settlements SET settled_at=NULL WHERE id=$1 RETURNING id", [veraPays]), [{ id: veraPays }]);
     for (const uid of [editor, editor2, stranger, other]) {
       assert.deepEqual(await f.as(uid, "UPDATE bill_settlements SET deleted_at=now() WHERE id=$1 RETURNING id", [veraPays]), [], uid);
     }
@@ -479,9 +483,13 @@ test("bills are too large past 1,000,000,000 or 300 lines or 50 people", async (
     await big(id(704), 1000);
     await assert.rejects(f.as(editor, "UPDATE bill_lines SET deleted_at=NULL WHERE id=$1", [id(701)]), tooLarge);
     for (const total of [-1, 1000000001]) await assert.rejects(big(id(705), total, B), f.refusal("23514"), String(total));
+    // Each amount alone may be 10^9. Since 20261107170000 the lines and the extras added on top count together
+    // (bills-cap.test.mjs), so each is tried on a bill with no lines, and set back.
+    await f.as(editor, "INSERT INTO bills(id,list_id,currency) VALUES ($1,$2,'GBP')", [id(729), L]);
     for (const column of ["service_minor", "tip_minor", "tax_minor", "discount_minor", "receipt_total_minor"]) {
-      await assert.rejects(f.as(editor, `UPDATE bills SET ${column}=1000000001 WHERE id=$1`, [B]), f.refusal("23514"), column);
-      assert.deepEqual(await f.as(editor, `UPDATE bills SET ${column}=1000000000 WHERE id=$1 RETURNING id`, [B]), [{ id: B }], column);
+      await assert.rejects(f.as(editor, `UPDATE bills SET ${column}=1000000001 WHERE id=$1`, [id(729)]), f.refusal("23514"), column);
+      assert.deepEqual(await f.as(editor, `UPDATE bills SET ${column}=1000000000 WHERE id=$1 RETURNING id`, [id(729)]), [{ id: id(729) }], column);
+      await f.as(editor, `UPDATE bills SET ${column}=${column === "receipt_total_minor" ? "NULL" : 0} WHERE id=$1`, [id(729)]);
     }
     // 300 lines: a bill with 299 takes one more, then no more, and a removed one can't come back.
     await f.db.query(`INSERT INTO bill_lines(id,bill_id,name,total_minor,position)

@@ -4,13 +4,16 @@ import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.BillStatus
+import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -22,6 +25,7 @@ import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -48,6 +52,7 @@ import okio.Buffer
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 import kotlin.io.path.createTempDirectory
@@ -2300,7 +2305,240 @@ class SharedBillsTest {
             }
         }
 
+    /**
+     * Seams review S4: a stop the owner moved out of the trip, or deleted, goes at a member's next tree pull, and its bills go with
+     * it, from memory, the cache file and the outbox (other people's names, claims and guests for a list the member is no longer
+     * on). A pull of its bills under way as it goes brings nothing back. The trip's own bills stay.
+     */
+    @Test
+    fun `a stop removed from the tree forgets its bills`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val store = InMemoryStore()
+                val (root, stop) = sharedTrip(device, ShareRole.EDITOR)
+                store.saveList(root)
+                store.saveList(stop)
+                device.role = ShareRole.EDITOR
+                val kept = device.createBill(root.id)
+                val bill = device.createBill(stop.id)
+                device.bills.refresh(listOf(root.id, stop.id))
+                device.server.failsWrites = true
+                for (each in listOf(bill, kept)) {
+                    device.bills.setClaim(UNIT, each.lines[0].id, assertNotNull(device.bills.myParticipantId(each)), each.id)
+                }
+                device.bills.settle()
+                val cache = File(device.cacheDirectory, "${lower(stop.id)}.json")
+                assertTrue(cache.isFile)
+                assertEquals(
+                    setOf(stop.id, root.id),
+                    device.bills.outbox
+                        .map { it.listId }
+                        .toSet(),
+                )
+
+                // The owner moved the stop out: the server's tree no longer has it.
+                val backend = FakeBackend()
+                backend.remoteLists[root.id] = treeRow(root.id, null, null, name = "Italy")
+                val engine =
+                    SharedListSyncEngine(device.auth, backend, store, InMemoryPreferenceStore(), backgroundScope, bills = device.bills)
+                backend.offline = true
+                engine.configure()
+                runCurrent()
+                backend.offline = false
+                device.server.failsWrites = false
+                // The tree pull lands while a pull of the stop's bills is under way.
+                device.server.intercept = { sent ->
+                    if (sent.method == "GET" && sent.path == "/rest/v1/bills" && lower(stop.id) in sent.query) {
+                        device.server.intercept = null
+                        engine.reconcileUnit(root.id)
+                    }
+                    null
+                }
+                device.bills.refresh(listOf(stop.id))
+                device.bills.settle()
+
+                assertNull(store.lists[stop.id], "The tree pull removed the stop")
+                assertTrue(device.bills.billsNow(stop.id).isEmpty())
+                assertFalse(cache.exists())
+                assertEquals(listOf(root.id), device.bills.outbox.map { it.listId }, "The stop's queued claim went with it")
+                assertEquals(listOf(kept.id), device.bills.billsNow(root.id).map { it.id }, "The trip's stay")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * Seams review S4: the owner's Stop Sharing gives every list of the trip new ids, so the old ids' bills go from memory, the
+     * cache and the outbox: a queued claim no longer lands on the unshared rows.
+     */
+    @Test
+    fun `stop sharing a trip forgets its bills`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val store = InMemoryStore()
+                val (root, rome) = sharedTrip(device, ShareRole.OWNER)
+                listOf(root, rome).forEach { store.saveList(it) }
+                device.role = ShareRole.OWNER
+                val rootBill = device.createBill(root.id)
+                device.createBill(rome.id)
+                device.bills.refresh(listOf(root.id, rome.id))
+                device.server.failsWrites = true
+                device.bills.setClaim(UNIT, rootBill.lines[0].id, assertNotNull(device.bills.myParticipantId(rootBill)), rootBill.id)
+                device.bills.settle()
+
+                fun cache(id: UUID) = File(device.cacheDirectory, "${lower(id)}.json")
+                assertTrue(listOf(root, rome).all { cache(it.id).isFile } && device.bills.outbox.size == 1)
+                val backend = FakeBackend()
+                val engine =
+                    SharedListSyncEngine(device.auth, backend, store, InMemoryPreferenceStore(), backgroundScope, bills = device.bills)
+                backend.offline = true
+                engine.configure()
+                runCurrent()
+                backend.offline = false
+
+                val renamed = engine.stopSharing(root.id)
+                runCurrent()
+                assertTrue(renamed != root.id && store.lists[renamed]?.isSharedRemotely == false, "A personal copy under a new id")
+                for (list in listOf(root, rome)) {
+                    assertTrue(device.bills.billsNow(list.id).isEmpty() && !cache(list.id).exists(), list.name)
+                }
+                assertTrue(device.bills.outbox.isEmpty(), "A queued claim no longer lands on the unshared rows")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * Seams review S4: the owner's other ways of abandoning a stop's id forget its bills too: deleting it, and moving it out of
+     * the trip (a stop without bills: one with bills stays in its trip).
+     */
+    @Test
+    fun `a stop deleted or moved out forgets its bills`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val store = InMemoryStore()
+                val (root, rome) = sharedTrip(device, ShareRole.OWNER)
+                val naples = sharedStop("Naples", root, order = 1)
+                listOf(root, rome, naples).forEach { store.saveList(it) }
+                device.role = ShareRole.OWNER
+                val kept = device.createBill(root.id)
+                device.createBill(rome.id)
+                device.bills.refresh(listOf(root.id, rome.id, naples.id))
+
+                fun cache(id: UUID) = File(device.cacheDirectory, "${lower(id)}.json")
+                assertTrue(listOf(root, rome, naples).all { cache(it.id).isFile })
+                val backend = FakeBackend()
+                val engine =
+                    SharedListSyncEngine(device.auth, backend, store, InMemoryPreferenceStore(), backgroundScope, bills = device.bills)
+                backend.offline = true
+                engine.configure()
+                runCurrent()
+                backend.offline = false
+
+                engine.deleteStop(rome.id)
+                runCurrent()
+                assertTrue(device.bills.billsNow(rome.id).isEmpty())
+                assertFalse(cache(rome.id).exists())
+
+                engine.moveStopOutOfSharedTrip(naples.id)
+                runCurrent()
+                assertNull(store.lists[naples.id])
+                assertFalse(cache(naples.id).exists())
+                assertEquals(listOf(kept.id), device.bills.billsNow(root.id).map { it.id }, "The trip's stay")
+                assertTrue(cache(root.id).isFile)
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * Seams review S3: a stop that holds bills stays in its trip, so its bills never reach another trip's people or leave its
+     * own trip's. Move Out of Trip says so at once when this device holds some of its bills, and when the server refuses it
+     * (`23514 clearlist_tree:`, hint `has_bills`, migration 20261107160100); either way nothing changes here.
+     */
+    @Test
+    fun `a stop with bills can't move out of its trip`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val store = InMemoryStore()
+                val (root, rome) = sharedTrip(device, ShareRole.OWNER)
+                val naples = sharedStop("Naples", root, order = 1)
+                listOf(root, rome, naples).forEach { store.saveList(it) }
+                device.role = ShareRole.OWNER
+                device.createBill(rome.id)
+                device.bills.refresh(listOf(root.id, rome.id, naples.id))
+                val backend = FakeBackend()
+                val engine =
+                    SharedListSyncEngine(device.auth, backend, store, InMemoryPreferenceStore(), backgroundScope, bills = device.bills)
+                backend.offline = true
+                engine.configure()
+                runCurrent()
+                backend.offline = false
+
+                val held = assertFailsWith<SharedListError.StopHasBills> { engine.moveStopOutOfSharedTrip(rome.id) }
+                assertEquals("This stop has bills, so it can't move out of the trip.", held.message)
+                assertTrue(backend.metadataPatches.isEmpty(), "Refused before asking the server")
+
+                // The server knows of bills this device hasn't seen.
+                backend.metadataFailure =
+                    SupabaseError.http(
+                        400,
+                        """{"code":"23514","message":"clearlist_tree: a list with bills can't change trips","hint":"has_bills"}""",
+                    )
+                assertFailsWith<SharedListError.StopHasBills> { engine.moveStopOutOfSharedTrip(naples.id) }
+                runCurrent()
+                for (stop in listOf(rome, naples)) {
+                    val kept = assertNotNull(store.lists[stop.id], "${stop.name} keeps its id")
+                    assertEquals(listOf(root.id, root.id, true), listOf(kept.parentListId, kept.rootListId, kept.isSharedRemotely))
+                }
+                assertEquals(1, device.bills.billsNow(rome.id).size)
+                assertTrue(File(device.cacheDirectory, "${lower(naples.id)}.json").isFile)
+                // Any other tree refusal stays itself.
+                backend.metadataFailure =
+                    SupabaseError.http(
+                        400,
+                        """{"code":"23514","message":"clearlist_tree: a stop can't have children moved","hint":"has_children"}""",
+                    )
+                assertFailsWith<SupabaseError.TreeRefused> { engine.moveStopOutOfSharedTrip(naples.id) }
+            } finally {
+                device.remove()
+            }
+        }
+
     // Harness
+
+    /** A shared trip with one stop, Rome, as the engine's store holds them (filed under the trip, its sharing). */
+    private fun sharedTrip(
+        device: BillDevice,
+        role: ShareRole,
+    ): Pair<ClearList, ClearList> {
+        val root = sharedList(device, role).copy(name = "Italy", layout = TripLayout.ITINERARY)
+        return root to sharedStop("Rome", root)
+    }
+
+    private fun sharedStop(
+        name: String,
+        root: ClearList,
+        order: Int = 0,
+    ): ClearList =
+        TripTreeEdits.inheritSharing(
+            ClearList(
+                name = name,
+                layout = TripLayout.ITINERARY,
+                parentListId = root.id,
+                rootListId = root.id,
+                sortOrderInParent = order,
+            ).filedUnderTrip(),
+            root,
+        )
 
     /** A shared list on the device for an engine test: its copy, as the engine's store holds it (iOS `sharedList`, :415-428). */
     private fun sharedList(
@@ -2322,14 +2560,14 @@ class SharedBillsTest {
     }
 
     /** The test's clock and sleep: a sleep records its seconds and moves the clock; it says go on only while [retries]. */
-    private class BillClock {
+    internal class BillClock {
         var now: Instant = Instant.ofEpochSecond(1_794_480_000) // 2026-11-12
         val delays = mutableListOf<Double>()
         var retries = false
     }
 
     /** One device: a signed-in [AuthClient] over the server, and a [SharedBills] on temporary files. */
-    private class BillDevice(
+    internal class BillDevice(
         private val test: TestScope,
         val server: BillServer = BillServer(UUID.randomUUID().toString()),
         val directory: File = createTempDirectory("bills").toFile(),
@@ -2343,9 +2581,15 @@ class SharedBillsTest {
                 test.backgroundScope,
             )
         val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
-        private val rpc = SupabaseRpc(config, auth, rest)
+        val rpc = SupabaseRpc(config, auth, rest)
         val clock = BillClock()
+
+        /** The device's role on every list, as its copies say and as the server's M8 policies read it. */
         var role: ShareRole? = ShareRole.OWNER
+            set(value) {
+                field = value
+                server.role = value?.name?.lowercase() ?: "revoked"
+            }
         val outboxFile = File(directory, BillOutbox.FILE_NAME)
         val cacheDirectory = File(directory, "cache")
         var bills: SharedBills = makeBills()
@@ -2368,9 +2612,12 @@ class SharedBillsTest {
                     clock.retries
                 },
                 now = { clock.now },
+                zone = ZoneOffset.UTC,
             ).also { it.listRole = { role } }
 
         fun restart() {
+            // The app was killed: nothing of the old store goes on running (its queued flushes would send the outbox twice).
+            bills.suspend()
             bills = makeBills()
         }
 
@@ -2420,7 +2667,7 @@ class SharedBillsTest {
      * quantity below its claims; one place per member; a payer on the bill; a returning place's claims trimmed to what's
      * left), `return=representation`, and scripted list-notify replies.
      */
-    private class BillServer(
+    internal class BillServer(
         val userId: String,
     ) : HttpTransport {
         data class Sent(
@@ -2448,8 +2695,36 @@ class SharedBillsTest {
          */
         var intercept: (suspend (Sent) -> HttpResponse?)? = null
 
+        // M8 (SharedBillsBalancesTest answers for 20261107170000; iOS BillServer's M8 fields).
+
+        /**
+         * The balances probe's answer: true has `20261107170000` (its settlement guard and update policy, the templates, the RPCs,
+         * the payment handles), false is a server without it (M7's tests run on one), null a 503.
+         */
+        var hasBalances: Boolean? = false
+
+        /** The caller's role on every list (the M8 update policies read it): owner, editor, viewer or revoked. */
+        var role: String = "owner"
+
+        /** The guards' clock: `settled_at`, `created_at` and `confirmed_at` of payments, the 5-minute window, due dates. */
+        var clock: Instant = Instant.ofEpochSecond(1_794_480_000)
+
+        /** Accounts that can't confirm (being deleted): a payment to them counts at once. */
+        var inactiveUsers: Set<String> = emptySet()
+
+        /** M8 RPCs this server doesn't have (404 PGRST202). */
+        var missingRPCs: Set<String> = emptySet()
+
+        /** Replies by path (an RPC, a function), in order, before the server's own. */
+        val scripted = HashMap<String, ArrayDeque<Pair<Int, JsonElement>>>()
+
+        /** `clearlist_payment_links`' rows, and the caller's own profile handles. */
+        var paymentLinkRows: List<JsonObject> = emptyList()
+        var profile: Map<String, JsonElement> =
+            mapOf("pay_monzo" to JsonNull, "pay_paypal" to JsonNull, "pay_revolut" to JsonNull)
+
         /** Rows by table, then key (`id`, or "<line>:<participant>"). */
-        private val tables = HashMap<String, LinkedHashMap<String, JsonObject>>()
+        val tables = HashMap<String, LinkedHashMap<String, JsonObject>>()
         val log = mutableListOf<Sent>()
         private var tick = 0
 
@@ -2470,7 +2745,7 @@ class SharedBillsTest {
             return String.format(Locale.ROOT, "2026-11-12T%02d:%02d:%02d.123456+00:00", 10 + tick / 3600, tick / 60 % 60, tick % 60)
         }
 
-        private fun store(
+        fun store(
             table: String,
             key: String,
             row: Map<String, JsonElement>,
@@ -2517,6 +2792,7 @@ class SharedBillsTest {
                 val next = notifyReplies.removeFirstOrNull() ?: return reply(200, obj("sent" to 1))
                 return reply(next.first, next.second)
             }
+            respondBalances(sent)?.let { return it }
             val table = sent.path.removePrefix("/rest/v1/")
             val params = LinkedHashMap<String, String>()
             for (part in sent.query.split('&').filter { it.isNotEmpty() }) {
@@ -2781,7 +3057,7 @@ class SharedBillsTest {
             return reply(200, JsonArray(if (representation) listOf(JsonObject(current)) else emptyList()))
         }
 
-        private fun reply(
+        fun reply(
             status: Int,
             json: JsonElement,
         ) = HttpResponse(status, json.toString())
@@ -2809,7 +3085,7 @@ class SharedBillsTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         val UNIT = BillMath.PARTS_PER_UNIT
 
         /** The id the availability probe looks up: none has it (M7 §7.1, backend review S2). */

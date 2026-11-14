@@ -27,6 +27,7 @@ struct TripDayView: View {
             }
         }
         .modifier(FollowsDeviceZone())
+        .countsAsPushedInDetail()
     }
 }
 

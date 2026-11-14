@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -264,6 +265,26 @@ class HomeContentTest {
         // The id must be a whole UUID (UUID.fromString would take "1-2-3-4-5").
         assertNull(OpenListRequest.resolve("1-2-3-4-5", lists, "a"))
         assertEquals(30, OpenListRequest.EXPIRY.inWholeSeconds)
+    }
+
+    /** Seams review S1 (iOS `aStopsAlertOpensItsTrip`): a stop's request opens its trip, unless that is archived or isn't one. */
+    @Test
+    fun `a stop's open request opens its trip`() {
+        val trip = ClearList(name = "Italy", layout = TripLayout.ITINERARY)
+        val rome = ClearList(name = "Rome", layout = TripLayout.ITINERARY, parentListId = trip.id, rootListId = trip.id)
+        val id = rome.id.toString().uppercase()
+        assertSame(trip, OpenListRequest.resolve(id, listOf(trip), "a", rome))
+        // Without the stop to look up, or with a stop the request doesn't name, nothing opens.
+        assertNull(OpenListRequest.resolve(id, listOf(trip), "a"))
+        assertNull(OpenListRequest.resolve(UUID.randomUUID().toString(), listOf(trip), "a", rome))
+        // Home's lists are the active ones: an archived trip isn't among them.
+        assertNull(OpenListRequest.resolve(id, emptyList(), "a", rome))
+        // A trip that isn't one (a plain list under a plain list) opens nothing.
+        val plain = ClearList(name = "Plain")
+        val under = ClearList(name = "Under", parentListId = plain.id, rootListId = plain.id)
+        assertNull(OpenListRequest.resolve(under.id.toString(), listOf(plain), "a", under))
+        // The list itself still opens as before.
+        assertSame(trip, OpenListRequest.resolve(trip.id.toString(), listOf(trip), "a", rome))
     }
 
     @Test

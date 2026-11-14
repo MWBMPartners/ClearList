@@ -9,6 +9,10 @@ import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.RecipeEntity
+import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
+import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
@@ -314,5 +318,42 @@ class RoomSharedListStoreTest : DatabaseTest() {
             store.deleteSubtree(listOf(id(22), id(21)), ACCOUNT_A)
             assertEquals(listOf(id(20)), store.listsInTree(id(20), ACCOUNT_A).map { it.id })
             assertNull(db.listItemDao().item(PERSONAL_SCOPE, id(120)))
+        }
+
+    /**
+     * Seams review S5: a list given new ids (Stop Sharing, a stop moved out or detached, a re-adoption) keeps its personal
+     * bills and settlements, re-pointed in the same transaction (`bills.listId` has no foreign key), so its "Bills (n)" still
+     * finds them; another list's are untouched.
+     */
+    @Test
+    fun `personal bills follow a list that takes new ids`() =
+        runTest {
+            val bills = RoomBillStore(db) { T0 }
+            val draft = BillDraft(currency = "GBP", lines = listOf(BillDraft.Line(name = "Pasta", quantity = 1, totalMinor = 1200)))
+
+            suspend fun bill(list: UUID) =
+                bills.create(draft, list, listOf(BillPerson.Me, BillPerson.Guest("Sam")), BillPerson.Me, BillMode.ONE_PAID)
+            put(shared(ACCOUNT_A, role = ShareRole.OWNER), item(1, "Milk"))
+            put(personal)
+            val mine = bill(listId)
+            val others = bill(personal.id)
+            val settlement =
+                bills.addSettlement(BillSettlementSnapshot.Party.Guest("Sam"), BillSettlementSnapshot.Party.Me, 600, "GBP", listId, mine.id)
+
+            fun detached(id: UUID) =
+                shared(ACCOUNT_A).copy(id = id, isSharedRemotely = false, sharedAccountScope = null, shareRole = null, shareOwnerId = null)
+            store.rekeyTree(ACCOUNT_A, listOf(listId to detached(id(9))), emptyMap())
+
+            assertEquals(listOf(mine.id), bills.bills(id(9)).map { it.id })
+            assertTrue(bills.bills(listId).isEmpty())
+            assertEquals(listOf(settlement), bills.settlements(id(9)).map { it.id })
+            assertTrue(bills.settlements(listId).isEmpty())
+            assertEquals(listOf(others.id), bills.bills(personal.id).map { it.id })
+
+            // A single list's re-key does the same.
+            store.rekeyList(id(9), PERSONAL_SCOPE, store.list(id(9), PERSONAL_SCOPE)!!.copy(id = id(8)))
+            assertEquals(listOf(mine.id), bills.bills(id(8)).map { it.id })
+            assertEquals(listOf(settlement), bills.settlements(id(8)).map { it.id })
+            assertTrue(bills.bills(id(9)).isEmpty())
         }
 }

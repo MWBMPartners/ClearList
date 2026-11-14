@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.trip
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -147,8 +146,8 @@ private fun ComposeContentTestRule.captureZone(
     // The flip clock counts on for ever, so the capture stops the clock once the screen has drawn.
     mainClock.autoAdvance = false
     setContentForCapture {
-        CompositionLocalProvider(LocalTripMoreMenuOpen provides (shot == ZoneShot.EXPORT_MENU)) {
-            TripFrame(style, dark) { TripScreen(harness.state, harness.actions, onBack = {}, initialRoutes = routes) }
+        TripFrame(style, dark) {
+            TripScreen(harness.state, harness.actions, onBack = {}, initialRoutes = routes, initialMenuOpen = shot == ZoneShot.EXPORT_MENU)
         }
     }
     mainClock.advanceTimeBy(ZONE_CAPTURE_MILLIS)

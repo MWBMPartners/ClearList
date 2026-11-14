@@ -87,7 +87,11 @@ final class ClearList {
     var legacyRecoveryCompleted: Bool = false
 
     func isVisible(in scope: String) -> Bool {
-        !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
+        #if DEBUG
+        // `-clearlist.uiTestSeedVotes` (ServicesTripSeed.swift): a seeded shared trip shows while signed out.
+        if isSharedRemotely, sharedAccountScope == "uitest-votes" { return true }
+        #endif
+        return !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
     }
 
     func isEligibleForBackup(in scope: String) -> Bool {

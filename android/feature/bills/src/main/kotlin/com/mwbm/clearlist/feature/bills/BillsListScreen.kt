@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.bills
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -38,6 +42,9 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.feature.listdetail.BillListName
+import com.mwbm.clearlist.feature.listdetail.ContextMenu
+import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import com.mwbm.clearlist.feature.receipts.BillReview
 import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.receipts.ScanPurpose
@@ -81,20 +88,31 @@ public fun BillScanner(
 public fun BillsSheet(
     scope: BillScope,
     onDismiss: () -> Unit,
+    /** A trip screen's scope (seams review S1; iOS `BillsListView.Scope.trip`): its bills are listed by list, new ones go on [scope]'s. */
+    tripLists: List<BillListName> = emptyList(),
+    /** The trip's root, whose whole tree Balances adds up (iOS `.trip(rootID: node.treeRootID)`); null on a plain list. */
+    tripRoot: UUID? = null,
 ) {
     val owner = rememberBillShowing()
     val viewModel =
-        hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(owner, key = "bills") { it.create(BillsScope.OfList(scope)) }
+        hiltViewModel<BillsListViewModel, BillsListViewModel.Factory>(owner, key = "bills") {
+            it.create(if (tripLists.isEmpty()) BillsScope.OfList(scope) else BillsScope.OfTrip(scope, tripLists))
+        }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var showScanner by rememberSaveable { mutableStateOf(false) }
     var showManual by rememberSaveable { mutableStateOf(false) }
+    var showExpense by rememberSaveable { mutableStateOf(false) }
+    var showBalances by rememberSaveable { mutableStateOf(false) }
+    var showRecurring by rememberSaveable { mutableStateOf(false) }
+    val gate = hiltViewModel<BalancesGateViewModel>(owner, key = "balances-gate")
+    val balancesAvailable by gate.available.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.shown() }
-    LaunchedEffect(pushed, opened, showScanner, showManual) {
+    LaunchedEffect(pushed, opened, showScanner, showManual, showExpense, showBalances, showRecurring) {
         viewModel.setScreenOver(
-            pushed != null || opened != null || showScanner || showManual,
+            pushed != null || opened != null || showScanner || showManual || showExpense || showBalances || showRecurring,
         )
     }
     // A screen that is gone leaves refusals for the next one (iOS keeps `lastError` until a bill screen appears).
@@ -107,9 +125,25 @@ public fun BillsSheet(
         pending = null
     }
     val pushedRef = pushed?.let(BillRef::decode)
-    BackHandler(enabled = pushedRef != null) { pushed = null }
+    BackHandler(enabled = pushedRef != null || showRecurring) {
+        if (showRecurring) showRecurring = false else pushed = null
+    }
+    val shared = scope.shared
+    val listId = scope.listId
+    // More (iOS `moreMenu`, ViewsBillsListView.swift:219-243): Add Expense where bills can be started (a shared list once the server has
+    // balances), Balances, and Recurring Bills on a shared list that isn't in a trip.
+    val more =
+        BillsMore(
+            addExpense = state.canCreate && (!shared || balancesAvailable == true),
+            recurring = shared && tripLists.isEmpty() && listId != null && balancesAvailable == true,
+            onAddExpense = { showExpense = true },
+            onBalances = { showBalances = true },
+            onRecurring = { showRecurring = true },
+        )
     BillSheet(onDismiss) { close ->
-        if (pushedRef != null) {
+        if (showRecurring && listId != null) {
+            RecurringBillsPage(listId) { showRecurring = false }
+        } else if (pushedRef != null) {
             BillClaimEmbedded(pushedRef) { pushed = null }
         } else {
             BillsPage(
@@ -128,6 +162,7 @@ public fun BillsSheet(
                 onAdd = { showManual = true },
                 onDelete = viewModel::delete,
                 onDismissError = viewModel::dismissError,
+                more = more,
             )
         }
     }
@@ -146,6 +181,14 @@ public fun BillsSheet(
             },
             onSaved = { pending = it.encode() },
         )
+    }
+    if (showExpense) QuickExpenseSheet(QuickExpenseRequest(listId, shared), onDismiss = { showExpense = false })
+    if (showBalances) {
+        when {
+            tripRoot != null -> TripBalancesSheet(tripRoot, shared, onDismiss = { showBalances = false })
+            listId != null -> BalancesSheet(BalanceScope.list(listId, shared), onDismiss = { showBalances = false })
+            else -> BalancesSheet(BalanceScope.Unlisted, onDismiss = { showBalances = false })
+        }
     }
     opened?.let(BillRef::decode)?.let { ref -> BillClaimSheet(ref) { opened = null } }
 }
@@ -165,9 +208,13 @@ public fun PersonalBillsScreen(onBack: () -> Unit) {
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var showScanner by rememberSaveable { mutableStateOf(false) }
     var showManual by rememberSaveable { mutableStateOf(false) }
+    var showExpense by rememberSaveable { mutableStateOf(false) }
+    var showBalances by rememberSaveable { mutableStateOf(false) }
     val scope = BillScope(null, false)
     val pushedRef = pushed?.let(BillRef::decode)
     BackHandler { if (pushedRef != null) pushed = null else onBack() }
+    // The personal scope's More menu holds Add Expense (an unlisted personal expense) and Balances (iOS `.unlisted`).
+    val more = BillsMore(true, false, { showExpense = true }, { showBalances = true }, {})
     Column(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
         if (pushedRef != null) {
             BillClaimEmbedded(pushedRef) { pushed = null }
@@ -181,6 +228,7 @@ public fun PersonalBillsScreen(onBack: () -> Unit) {
                 onAdd = { showManual = true },
                 onDelete = viewModel::delete,
                 onDismissError = viewModel::dismissError,
+                more = more,
             )
         }
     }
@@ -204,6 +252,8 @@ public fun PersonalBillsScreen(onBack: () -> Unit) {
             onSaved = { pending = it.encode() },
         )
     }
+    if (showExpense) QuickExpenseSheet(QuickExpenseRequest(null, false), onDismiss = { showExpense = false })
+    if (showBalances) BalancesSheet(BalanceScope.Unlisted, onDismiss = { showBalances = false })
     opened?.let(BillRef::decode)?.let { ref -> BillClaimSheet(ref) { opened = null } }
 }
 
@@ -219,6 +269,8 @@ internal fun BillsPage(
     onDelete: (UUID) -> Unit,
     onDismissError: () -> Unit,
     initialDeleting: String? = null,
+    more: BillsMore? = null,
+    initialMoreOpen: Boolean = false,
 ) {
     val colors = ClearlistTheme.colors
     val sentences = rememberBillSentences()
@@ -231,10 +283,13 @@ internal fun BillsPage(
             BAR_CENTRE,
             leading = leading,
             trailing = {
-                if (state.canCreate) {
+                if (state.canCreate || more != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BarIconButton("camera.fill", stringResource(R.string.bills_scan), onScan, Modifier.testTag(BillTags.BILLS_SCAN))
-                        BarIconButton("plus", stringResource(R.string.bills_add), onAdd, Modifier.testTag(BillTags.BILLS_ADD))
+                        if (state.canCreate) {
+                            BarIconButton("camera.fill", stringResource(R.string.bills_scan), onScan, Modifier.testTag(BillTags.BILLS_SCAN))
+                            BarIconButton("plus", stringResource(R.string.bills_add), onAdd, Modifier.testTag(BillTags.BILLS_ADD))
+                        }
+                        if (more != null) BillsMoreMenu(more, initialMoreOpen)
                     }
                 }
             },
@@ -273,11 +328,24 @@ internal fun BillsPage(
                     androidx.compose.foundation.layout
                         .PaddingValues(16.dp),
             ) {
-                items(state.rows, key = { it.bill.id }) { row ->
-                    BillRowItem(row, names, sentences, onOpen, askDelete = {
-                        deleting =
-                            it.toString()
-                    })
+                if (state.sections.isEmpty()) {
+                    items(state.rows, key = { it.bill.id }) { row ->
+                        BillRowItem(row, names, sentences, onOpen, askDelete = { deleting = it.toString() })
+                    }
+                } else {
+                    // A trip screen's: a section per list, headed by its name (iOS `Section { … } header: { Text(section.list.name) }`).
+                    for (section in state.sections) {
+                        item(key = "section-${section.listId}") {
+                            BasicText(
+                                section.title,
+                                Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() },
+                                style = billText(AppTextStyle.BODY, colors.text),
+                            )
+                        }
+                        items(section.rows, key = { it.bill.id }) { row ->
+                            BillRowItem(row, names, sentences, onOpen, askDelete = { deleting = it.toString() })
+                        }
+                    }
                 }
             }
         }
@@ -359,5 +427,56 @@ private fun BillRowItem(
             }
             BillSymbol("chevron.forward", 13f, colors.textTertiary)
         }
+    }
+}
+
+/** What the bills screen's More menu offers (iOS `moreMenu`, ViewsBillsListView.swift:219-243). */
+internal class BillsMore(
+    val addExpense: Boolean,
+    val recurring: Boolean,
+    val onAddExpense: () -> Unit,
+    val onBalances: () -> Unit,
+    val onRecurring: () -> Unit,
+)
+
+/** More: Add Expense, Balances and Recurring Bills (`bills-more`, `bills-add-expense`, `bills-balances`, `bills-recurring`). */
+@Composable
+private fun BillsMoreMenu(
+    more: BillsMore,
+    initialOpen: Boolean,
+) {
+    var open by remember { mutableStateOf(initialOpen) }
+    Box {
+        BarIconButton("ellipsis.circle", stringResource(R.string.bills_more), { open = true }, Modifier.testTag(BalanceTags.BILLS_MORE))
+        ContextMenu(
+            expanded = open,
+            onDismiss = { open = false },
+            entries =
+                buildList {
+                    if (more.addExpense) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.expense_new),
+                                "plus.circle",
+                                tag = BalanceTags.BILLS_ADD_EXPENSE,
+                            ) { more.onAddExpense() },
+                        )
+                    }
+                    add(
+                        MenuEntry(stringResource(R.string.balances_title), "arrow.left.arrow.right", tag = BalanceTags.BILLS_BALANCES) {
+                            more.onBalances()
+                        },
+                    )
+                    if (more.recurring) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.recurring_title),
+                                "repeat",
+                                tag = BalanceTags.BILLS_RECURRING,
+                            ) { more.onRecurring() },
+                        )
+                    }
+                },
+        )
     }
 }

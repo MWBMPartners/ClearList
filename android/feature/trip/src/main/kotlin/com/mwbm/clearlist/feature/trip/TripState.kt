@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.TimedPlan
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripAccess
@@ -16,7 +17,9 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherDay
+import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import java.time.Instant
 import java.time.ZoneId
@@ -57,8 +60,46 @@ public sealed interface TripRoute {
 /** What Undo restores, and what it says (iOS `TripPlanEdits.Undo`, shown by `TripUndoToast`). */
 public typealias TripUndo = TripPlanEdits.Undo
 
-/** A message the trip's screen shows in an alert. */
-public enum class TripAlert { MOVE_OUT_OFFLINE, }
+/** A message the trip's screen shows in an alert ("Couldn't Move the Stop"). */
+public enum class TripAlert {
+    /** A shared trip's stop moves out online only. */
+    MOVE_OUT_OFFLINE,
+
+    /** The server keeps a stop that holds bills in its trip (seams review S3). */
+    MOVE_OUT_HAS_BILLS,
+}
+
+/**
+ * The trip's bills as its screens offer them (seams review S1; iOS `TripNodeContent.billItems` and `TripNodeBills`,
+ * ViewsTripRootView.swift): each node's More ▸ Scan Bill and Bills (n) and its pick banner ([TripBills]' rules over the node's
+ * scope), and each list's own bills for the Bills list's sections. A shared trip's are the server's, a personal one's this
+ * device's.
+ */
+@Immutable
+public data class TripBillsState(
+    /** Each node's menu items and banner, by node id. */
+    val byNode: Map<UUID, ListBills> = emptyMap(),
+    /** Each list's own bills, newest first, by list id. */
+    val byList: Map<UUID, List<BillSnapshot>> = emptyMap(),
+) {
+    /** [nodeId]'s More ▸ Scan Bill and Bills (n) (its own and its stops'), and its pick banner. */
+    public fun of(nodeId: UUID): ListBills = byNode[nodeId] ?: ListBills()
+
+    /** One list's own bills. */
+    public fun bills(listId: UUID): List<BillSnapshot> = byList[listId].orEmpty()
+}
+
+/** A notification's bill to open: on [nodeId], a list of this trip (iOS `TripNodeBills.openRequestedBill`, ViewsTripRootView.swift). */
+public data class RequestedBill(
+    val nodeId: UUID,
+    val billId: UUID,
+)
+
+/**
+ * What More ▸ Mute Alerts / Unmute Alerts answered on a trip (iOS `TripNodeContent.setAlertsMuted`'s toasts, ViewsTripRootView.swift):
+ * "Alerts muted for this trip", "Alerts back on for this trip", or "Couldn't change alerts. Check your connection."
+ */
+public enum class TripMuteResult { MUTED, ALERTS_ON, FAILED }
 
 /** What an added stop asks the screen to follow up with (iOS `StopSaveResult`, ViewsStopDetailsSheet.swift:20-25). */
 public data class FirstStopPrompt(
@@ -106,6 +147,8 @@ public data class TripState(
     val firstStopPrompt: FirstStopPrompt? = null,
     val alert: TripAlert? = null,
     val activity: List<ActivityEntry> = emptyList(),
+    /** The ideas board's votes (M9c): which stops show them and each stop's tallies. */
+    val votes: TripVotes = TripVotes(),
     /** The trip was deleted, left or moved out: the screen closes. */
     val isGone: Boolean = false,
     /** The device's clock and zone, as the screens read "today", "now" and "your time". */
@@ -134,6 +177,17 @@ public data class TripState(
             } else {
                 root.let { TripAccess(it?.isSharedRemotely == true, it?.shareRole?.raw) }
             }
+
+    /**
+     * Whether [node]'s Idea cards carry votes (iOS `StopAgendaVotes.shows`, ViewsStopAgendaView.swift:539-542; M9c §A6): the trip
+     * is shared and neither archived nor read-only, this account isn't revoked, and the store says to show them (a member, the
+     * server has votes).
+     */
+    public fun showsVotes(node: ClearList): Boolean {
+        if (readOnly) return false
+        val root = root ?: return false
+        return root.isSharedRemotely && !root.isArchived && root.shareRole != ShareRole.REVOKED && node.id in votes.shown
+    }
 
     /** The stops a plan can move to: every other stop of the trip (iOS `TripPlanOps.actions`, :119-131). */
     public fun otherStops(stop: ClearList): List<ClearList> = TripTree.tree(rootId, lists).filter { it.id != stop.id && it.isStop }

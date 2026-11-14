@@ -117,7 +117,7 @@ struct ListDetailView: View {
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showLookSheet,
-            showBillScanner, showBills, openBill != nil,
+            showBillScanner, showBills, openBill != nil, showExpense, showBalances,
         ].contains(true)
     }
 
@@ -172,6 +172,9 @@ struct ListDetailView: View {
     @State private var openBill: BillRef?
     @State private var pendingBill: BillRef?
     @State private var personalBillCount = 0
+    @State private var personalSettlementCount = 0
+    @State private var showExpense = false
+    @State private var showBalances = false
     @AppStorage("clearlist.openBillID") private var openBillID: String = ""
     @State private var dismissedBillBanners = BillBannerStore.dismissed()
 
@@ -328,6 +331,9 @@ struct ListDetailView: View {
         }
         .modifier(BillSheets(list: list, showScanner: $showBillScanner, showBills: $showBills, openBill: $openBill,
                              pendingBill: $pendingBill, onDismiss: refreshPersonalBillCount))
+        .modifier(BalanceSheets(scope: .list(list), expenseList: list, routeListIDs: list.isSharedRemotely ? [list.id] : [],
+                                showBalances: $showBalances, showExpense: $showExpense,
+                                onDismiss: refreshPersonalBillCount))
         .task(id: list.id) {
             refreshPersonalBillCount()
             if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
@@ -1201,7 +1207,7 @@ struct ListDetailView: View {
                 }
             }
 
-            if (billScanShown || billCount > 0) && !list.isTemplate {
+            if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate {
                 Section {
                     if billScanShown {
                         Button { showBillScanner = true } label: {
@@ -1209,11 +1215,19 @@ struct ListDetailView: View {
                         }
                         .accessibilityIdentifier("list-scan-bill")
                     }
+                    if expenseShown {
+                        Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                            .accessibilityIdentifier("list-add-expense")
+                    }
                     if billCount > 0 {
                         Button { showBills = true } label: {
                             Label("Bills (\(billCount))", systemImage: "list.bullet.rectangle")
                         }
                         .accessibilityIdentifier("list-bills")
+                    }
+                    if billCount > 0 || hasSettlements {
+                        Button { showBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
+                            .accessibilityIdentifier("list-balances")
                     }
                 }
             }
@@ -1308,9 +1322,21 @@ struct ListDetailView: View {
         list.isSharedRemotely ? SharedBills.shared.bills(listID: list.id).count : personalBillCount
     }
 
+    /// "Add Expense" (M8 §9.2): wherever bills can be started, and on a shared list once the server has balances.
+    private var expenseShown: Bool {
+        guard billScanShown else { return false }
+        return list.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true
+    }
+
+    /// The list has payments, so Balances is worth opening even with no bill left.
+    private var hasSettlements: Bool {
+        list.isSharedRemotely ? !SharedBills.shared.settlements(listID: list.id).isEmpty : personalSettlementCount > 0
+    }
+
     private func refreshPersonalBillCount() {
         let id = list.id
         personalBillCount = (try? modelContext.fetchCount(FetchDescriptor<Bill>(predicate: #Predicate { $0.listID == id }))) ?? 0
+        personalSettlementCount = LocalBillStore(context: modelContext).settlements(listID: id).count
     }
 
     /// The newest open bill of this shared list that the device's user is on and has picked nothing of.
@@ -1321,40 +1347,14 @@ struct ListDetailView: View {
     }
 
     private func billPickBanner(_ bill: BillSnapshot) -> some View {
-        let theme = Theme.current
-        return HStack(spacing: 10) {
-            Image(systemName: "person.2.crop.square.stack")
-                .foregroundStyle(accentColor)
-            Text(BillText.pickText(merchant: bill.merchant))
-                .font(.app(.subheadline, weight: .semibold))
-                .foregroundStyle(theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Pick") {
-                openBill = BillRef(id: bill.id, listID: list.id, isShared: true)
+        BillPickBanner(bill: bill, accent: accentColor) {
+            openBill = BillRef(id: bill.id, listID: list.id, isShared: true)
+        } onDismiss: {
+            withAnimation {
+                dismissedBillBanners.insert(bill.id)
+                BillBannerStore.dismiss(bill.id)
             }
-            .font(.app(.subheadline, weight: .semibold))
-            .buttonStyle(.borderedProminent)
-            .tint(accentColor)
-            Button {
-                withAnimation {
-                    dismissedBillBanners.insert(bill.id)
-                    BillBannerStore.dismiss(bill.id)
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.app(.footnote, weight: .semibold))
-                    .frame(minWidth: 32, minHeight: 32)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.textSecondary)
-            .accessibilityLabel("Dismiss")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(theme.surface)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bill-pick-banner")
     }
 
     /// A notification tap stored the bill to open (`clearlist.openBillID`): open it once this list's bills have
@@ -1838,17 +1838,13 @@ struct ListDetailView: View {
     // MARK: Alerts
 
     /// This member muted the shared list's alerts.
-    private var alertsMuted: Bool {
-        let me = SupabaseManager.shared.currentUserId?.lowercased()
-        return (syncEngine.membersByList[list.id] ?? []).first { $0.userId.lowercased() == me }?.alertsMuted == true
-    }
+    private var alertsMuted: Bool { syncEngine.alertsMuted(listID: list.id) }
 
     private func setAlertsMuted(_ muted: Bool) {
         let listID = list.id
         Task {
             do {
-                try await SupabaseManager.shared.setListMuted(listID: listID, muted: muted)
-                try? await syncEngine.refreshMembers(listID: listID)
+                try await syncEngine.setAlertsMuted(muted, listID: listID)
                 showTemplateToast(muted ? "Alerts muted for this list" : "Alerts back on for this list")
             } catch {
                 showTemplateToast("Couldn't change alerts. Check your connection.")

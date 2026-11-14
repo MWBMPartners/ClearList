@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
-import com.mwbm.clearlist.core.data.BillPerson
 import com.mwbm.clearlist.core.data.BillStore
 import com.mwbm.clearlist.core.data.BillSyncError
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -12,6 +11,7 @@ import com.mwbm.clearlist.core.database.RoomBillStore
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.network.ListShareMember
 import kotlinx.coroutines.Dispatchers

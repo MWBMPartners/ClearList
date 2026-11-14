@@ -54,6 +54,11 @@ describe("release configuration", () => {
     expect(invite).toContain('data-page="invite"');
     expect(get).toContain('href="clearlist://"');
   });
+  it("serves .mjs as JavaScript on Apache, since both pages load /site.mjs as a module", () => {
+    expect(invite).toContain('<script type="module" src="/site.mjs">');
+    expect(get).toContain('<script type="module" src="/site.mjs">');
+    expect(apache).toMatch(/<IfModule mod_mime.c>\s*AddType text\/javascript .mjs\s*<\/IfModule>/);
+  });
 });
 describe("actual public-page controller", () => {
   it("only hands a bounded valid token to the fixed native scheme", () => {

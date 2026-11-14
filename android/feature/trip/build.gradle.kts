@@ -42,7 +42,7 @@ dependencies {
     testImplementation(testFixtures(project(":core:data")))
 }
 
-// TripSourcesTest reads the Swift views the trip screens' words and identifiers come from: a change there reruns it.
+// TripSourcesTest reads the Swift the trip screens' words and identifiers come from: a change there reruns it.
 val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
 tasks.withType<Test>().configureEach {
     inputs
@@ -68,6 +68,12 @@ tasks.withType<Test>().configureEach {
                     "ViewsPlanDetailsSection.swift",
                     "ViewsWeatherStrip.swift",
                     "ServicesTripCalendarExport.swift",
+                    // The trips' bill rules and the move-out refusal's words (seams review S1, S3).
+                    "UtilitiesTripBills.swift",
+                    "ServicesSharedListSyncEngine.swift",
+                    // The ideas board's votes (M9c §A6): the order's call and the vote button's words.
+                    "ServicesTripPlanEdits.swift",
+                    "UtilitiesPlanVotes.swift",
                 )
             },
         ).withPropertyName("iosSources")

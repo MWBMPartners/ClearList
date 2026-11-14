@@ -9,6 +9,11 @@
 //  `-clearlist.uiTestSeedTripZone <zone id>` puts the London stop in that zone (a far-away stop for the zone note);
 //  `-clearlist.uiTestSeedTripZone none` gives its place no zone at all (the zone-less note).
 //
+//  `-clearlist.uiTestSeedVotes YES` (with the trip seed; M9c §A8.2) makes the trip a shared one for the account "uitest-me"
+//  (role editor; `viewer` gives a viewer), adds a third idea to the London stop and seeds `SharedVotes` in memory (no
+//  server): two votes of other people on that third idea and three on a crossed-out fourth. `personal` does the same but leaves the trip personal (the
+//  store holds votes for a list that isn't shared: none may show).
+//
 
 #if DEBUG
 import Foundation
@@ -19,6 +24,9 @@ enum UITestTripSeed {
     static let tripName = "Spring tour"
     static let londonName = "London"
     static let parisName = "Paris"
+    static let votesKey = "clearlist.uiTestSeedVotes"
+    static let votesMe = "00000000-0000-4000-8000-0000000000a1"
+    static let votesAccountScope = "uitest-votes"
 
     static var isOn: Bool {
         UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip"
@@ -40,6 +48,12 @@ enum UITestTripSeed {
     static let londonDays = 3
     static let parisDays = 2
     static let firstDayOffset = 3
+
+    /// The votes seed's value: "viewer" or "editor"; nil when the seed is off.
+    static var votesRole: String? {
+        guard let value = UserDefaults.standard.string(forKey: votesKey) else { return nil }
+        return ["viewer", "owner", "personal"].contains(value.lowercased()) ? value.lowercased() : "editor"
+    }
 
     @MainActor
     static func seedIfRequested(in context: ModelContext) {
@@ -124,8 +138,29 @@ enum UITestTripSeed {
         }
         plan("Borough Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 0)
         plan("Thames walk", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 1)
+        if votesRole != nil {
+            plan("Camden Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 2)
+            // Crossed out with three votes: no button, and it counts as no votes in the order.
+            plan("Old idea", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 3, crossedOut: true)
+        }
         plan("Eiffel Tower", in: stopParis, day: dayAt(londonDays), minute: 660, duration: 120, zone: paZone, order: 0)
         for list in lists { list.markAsUpdated() }
+        if let role = votesRole, let stopLondon {
+            if role != "personal" {
+                for list in lists {
+                    list.isSharedRemotely = true
+                    list.sharedAccountScope = votesAccountScope
+                    list.shareRole = role
+                }
+            }
+            let third = stopLondon.items.first { $0.name == "Camden Market" }
+            let old = stopLondon.items.first { $0.name == "Old idea" }
+            func vote(_ item: ListItem?, _ user: Int) -> [(itemID: UUID, listID: UUID, userID: String, voted: Bool)] {
+                item.map { [(itemID: $0.id, listID: stopLondon.id, userID: "00000000-0000-4000-8000-0000000000b\(user)", voted: true)] } ?? []
+            }
+            let rows = vote(third, 1) + vote(third, 2) + vote(old, 1) + vote(old, 2) + vote(old, 3)
+            SharedVotes.shared.seedForUITests(me: votesMe, role: role == "personal" ? "editor" : role, rows: rows)
+        }
         try? context.save()
     }
 }

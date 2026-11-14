@@ -28,12 +28,32 @@
     <string name="trip_move_out_confirm">Move Out</string>
     <string name="trip_move_out_message">%1$s becomes a list of its own.</string>
     <string name="trip_move_out_failed_title">Couldn\'t Move the Stop</string>
-    <string name="trip_move_out_offline">Connect to the internet to move a stop out of a shared trip.</string>
     <string name="trip_ok">OK</string>
     <string name="trip_first_stop_title">Move the trip\'s plans into %1$s?</string>
     <string name="trip_first_stop_move">Move Plans</string>
     <string name="trip_first_stop_keep">Keep Them in the Trip</string>
     <string name="trip_undo">Undo</string>
+
+    <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
+         (ServicesSharedListSyncEngine.swift:66), a stop that holds bills staying in its trip. -->
+    <string name="trip_move_out_offline">Connect to the internet to move a stop out of a shared trip.</string>
+    <string name="trip_move_out_has_bills">This stop has bills, so it can\'t move out of the trip.</string>
+
+    <!-- Bills on trips and stops (seams review S1) and the trip's alerts (S2), as a list's More menu has them. -->
+    <!-- ViewsTripRootView.swift:412 -->
+    <string name="trip_scan_bill">Scan Bill</string>
+    <!-- ViewsTripRootView.swift:418 -->
+    <string name="trip_bills">Bills (%1$d)</string>
+    <!-- ViewsTripRootView.swift:364 -->
+    <string name="trip_mute_alerts">Mute Alerts</string>
+    <!-- ViewsTripRootView.swift:364 -->
+    <string name="trip_unmute_alerts">Unmute Alerts</string>
+    <!-- ViewsTripRootView.swift:434 -->
+    <string name="trip_alerts_muted">Alerts muted for this trip</string>
+    <!-- ViewsTripRootView.swift:434 -->
+    <string name="trip_alerts_on">Alerts back on for this trip</string>
+    <!-- ViewsTripRootView.swift:436 -->
+    <string name="trip_alerts_failed">Couldn\'t change alerts. Check your connection.</string>
 
     <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
     <string name="trip_countdown_label">until the trip</string>
@@ -52,6 +72,9 @@
     <string name="stop_ideas">Ideas</string>
     <string name="stop_ideas_empty">Ideas without a day go here. Drag one onto a day to plan it.</string>
     <string name="stop_ideas_label">Ideas, %1$d</string>
+    <!-- The ideas board's votes (M9c §A6): ViewsStopAgendaView.swift:299, :312. -->
+    <string name="stop_ideas_by_votes">Most votes first</string>
+    <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>
     <string name="day_chip_hint">scroll to the day</string>
     <string name="day_open">Open Day %1$d</string>
@@ -79,6 +102,9 @@
     <string name="plan_done">Done</string>
     <string name="plan_not_done">Not done</string>
     <string name="menu_view_details">View Details</string>
+    <!-- The vote button's label and the card menu's entries (ViewsPlanCard.swift:166, :216). -->
+    <string name="plan_vote">Vote</string>
+    <string name="plan_vote_remove">Remove Vote</string>
     <string name="menu_cross_out">Cross Out</string>
     <string name="menu_restore_crossed_out">Restore</string>
     <string name="plan_move_earlier">Move Earlier</string>
@@ -210,4 +236,10 @@
     <string name="trip_export_nothing_message">Give plans a day first: plans in Ideas aren\'t exported.</string>
     <string name="trip_export_failed_title">Couldn\'t Export</string>
     <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsTripRootView.swift:473 -->
+    <string name="trip_add_expense">Add Expense</string>
+    <!-- ViewsTripRootView.swift:483 -->
+    <string name="trip_balances">Balances</string>
 </resources>

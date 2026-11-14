@@ -3,9 +3,9 @@ package com.mwbm.clearlist.feature.bills
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.data.BillPerson
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.featureslogic.BillMath
+import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory

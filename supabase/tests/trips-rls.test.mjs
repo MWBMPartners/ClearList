@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseDb, patch } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import { editor, id, other, owner, p1, p2, pending, PLANS, pR, pT, px, R, S1, S2, stranger, T1, token, TREE, TRIPS, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
+
+// Later files whose triggers or policies need the tree columns (plan votes) are left out with it.
+const WITHOUT_TRIPS = [TRIPS, "20261107190000"];
 
 // Trips (20261107150000) against the recovered live schema and every pending
 // migration: access to a stop or sub-stop and their plans comes from the
@@ -227,8 +230,10 @@ test("list-notify resolves stops through the trip: roles, audience and mutes", a
     assert.equal(given.status, "send");
     assert.deepEqual([given.actor, given.list.name], ["Eddie", "Trastevere"]);
     assert.deepEqual(given.batches.map(b => [b.count, b.names, b.devices.map(d => d.token)]), [[1, ["Dinner at Da Enzo"], [token("c")]]]);
-    // Muting the trip (her membership is on the root) silences its stops.
-    assert.deepEqual(await f.as(viewer, "SELECT clearlist_set_list_muted($1, true) AS r", [T1]), [{ r: false }]);   // no row on a stop
+    // Muting the trip (her membership is on the root) silences its stops. A stop's id mutes the trip too
+    // (20261107160100 resolves it to the root; trip-bill-seams.test.mjs).
+    assert.deepEqual(await f.as(viewer, "SELECT clearlist_set_list_muted($1, true) AS r", [T1]), [{ r: true }]);
+    assert.equal((await f.db.query("SELECT alerts_muted FROM list_shares WHERE list_id=$1 AND user_id=$2", [R, viewer])).rows[0].alerts_muted, true);
     assert.deepEqual(await f.as(viewer, "SELECT clearlist_set_list_muted($1, true) AS r", [R]), [{ r: true }]);
     await later();
     assert.deepEqual(await prepare(T1, editor, "given", [pT]), { status: "nothing" });
@@ -261,7 +266,8 @@ test("list-notify resolves stops through the trip: roles, audience and mutes", a
 });
 
 test("realtime publishes the new columns with no publication change", async () => {
-  const { db } = await baseDb({ skip: [TRIPS] });
+  // The schema just before this file (later files replace its functions), then this file.
+  const { db } = await baseDb({ skip: pendingPatches.filter(p => p.version >= TRIPS).map(p => p.version) });
   try {
     // As production has it (20260611111837_cooperative_lists_hardening.sql:437-451): the four tables, no column list.
     await db.exec("CREATE PUBLICATION supabase_realtime FOR TABLE public.list_items, public.grocery_lists, public.list_activity, public.list_shares");
@@ -353,7 +359,7 @@ async function observe(f) {
 }
 
 test("existing lists: owners, members, viewers, strangers, anon and accounts being deleted reach exactly what they did before", async () => {
-  const before = await existingLists({ skip: [TRIPS] });
+  const before = await existingLists({ skip: WITHOUT_TRIPS });
   let old;
   try { old = await observe(before); } finally { await before.db.close(); }
   const after = await existingLists();
@@ -382,7 +388,7 @@ const policies = async db => Object.fromEntries((await db.query(`SELECT policyna
 
 test("existing lists: the new policy expressions give the old ones' answer row by row, and differ only inside trees", async () => {
   // The expressions as they stood before this migration (the live snapshot's).
-  const before = await baseDb({ skip: [TRIPS] });
+  const before = await baseDb({ skip: WITHOUT_TRIPS });
   let old;
   try { old = await policies(before.db); } finally { await before.db.close(); }
   const f = await existingLists();

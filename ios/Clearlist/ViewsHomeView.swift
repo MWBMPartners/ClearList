@@ -51,6 +51,8 @@ struct HomeView: View {
     @State private var selectedList: ClearList?
     /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// Screens pushed inside the open list's column (a trip's stops and days), reported by those screens.
+    @State private var detailPushDepth = 0
     /// Both columns, always: the styles' own Lists/Analytics bar lives in the Lists column.
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     #if canImport(UIKit)
@@ -204,6 +206,9 @@ struct HomeView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.listsBesideList, isSideBySide)
+        // On the split view itself: a collapsed split view builds the detail stack's pushed screens from its own
+        // environment, not the detail column's.
+        .environment(\.detailPushReport) { detailPushDepth = max(0, detailPushDepth + $0) }
         // Opening a list (a tap, New List, a template, a widget or link) shows it
         // on a narrow screen too; closing one returns to Lists.
         .onChange(of: selectedList?.id) { _, id in
@@ -212,7 +217,13 @@ struct HomeView: View {
         // Back to Lists on a narrow screen closes the list, as it always has, so
         // widening afterwards shows no list rather than one the person left.
         .onChange(of: compactColumn) { _, column in
-            if column == .sidebar && !isSideBySide { selectedList = nil }
+            switch CompactColumnChange.reaching(sidebar: column == .sidebar, sideBySide: isSideBySide,
+                                                pushedDepth: detailPushDepth) {
+            case .closeList: selectedList = nil
+            // Back from a pushed screen: the open list stays, so the column goes back to it.
+            case .keepDetail: if selectedList != nil { compactColumn = .detail }
+            case .ignore: break
+            }
         }
         .onChange(of: columnVisibility) { _, visibility in
             if visibility != .all { columnVisibility = .all }
@@ -1422,8 +1433,17 @@ struct HomeView: View {
 
     /// The active list an open request names, if it is on this device yet
     /// (including one inserted but not yet saved, like a just-started list).
+    /// A stop's request (a shared trip's alert names the stop its plan or bill is
+    /// on) opens its trip, whose screen then goes to the stop (seams review S1).
     static func requestedList(_ id: String, in context: ModelContext) -> ClearList? {
         guard let id = UUID(uuidString: id) else { return nil }
+        if let list = topLevelList(id, in: context) { return list }
+        let stops = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.parentListID != nil })
+        guard let stop = (try? context.fetch(stops))?.first(where: { $0.isVisibleToCurrentAccount }) else { return nil }
+        return topLevelList(stop.treeRootID, in: context).flatMap { $0.isTripNode ? $0 : nil }
+    }
+
+    private static func topLevelList(_ id: UUID, in context: ModelContext) -> ClearList? {
         let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false && $0.parentListID == nil })
         return (try? context.fetch(descriptor))?.first { $0.isVisibleToCurrentAccount }
     }

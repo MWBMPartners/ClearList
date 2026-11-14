@@ -140,5 +140,26 @@ public object ClearlistMigrations {
             }
         }
 
-    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    /**
+     * Version 7 (holiday plan M8, settle up): four optional columns on `bill_settlements`, the group of a converted settle-up or
+     * of a payment past 10^9 and what was paid at which day's rates (iOS `BillSettlement`'s four optional fields,
+     * docs/plans/designs/M8-balances.md §2.6, §10). Each statement is copied from the exported `schemas/.../7.json`'s table, so
+     * the migration and the entity can't disagree. Existing settlements keep every value (none is in a group).
+     */
+    public val MIGRATION_6_7: Migration =
+        object : Migration(6, 7) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `bill_settlements` ADD COLUMN `groupId` TEXT",
+                    "ALTER TABLE `bill_settlements` ADD COLUMN `paidAmountMinor` INTEGER",
+                    "ALTER TABLE `bill_settlements` ADD COLUMN `paidCurrency` TEXT",
+                    "ALTER TABLE `bill_settlements` ADD COLUMN `fxDate` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
+    public val all: List<Migration> =
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 }

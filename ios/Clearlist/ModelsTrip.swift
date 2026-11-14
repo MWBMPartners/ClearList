@@ -345,15 +345,19 @@ enum TripTreeEdits {
 
     /// New ids for a whole tree and its items, with parent and root rewritten through the same map (Stop
     /// Sharing, §4.7: the detached copies must not collide with the server's rows). Returns old → new, lists
-    /// and items.
+    /// and items. The lists' personal bills (`Bill.listID`) follow them to their new ids in the same save
+    /// (seams review S5), so a stop's "Bills (n)" still finds them.
     /// `using` makes each new id from the old (random by default; `TripTreeSync.readoptedID` where every device
     /// must reach the same ids).
     @discardableResult
     static func reidentify(_ tree: [ClearList], using newID: (UUID) -> UUID = { _ in UUID() }) -> [UUID: UUID] {
         var map: [UUID: UUID] = [:]
+        var listMap: [UUID: UUID] = [:]
+        let context = tree.lazy.compactMap(\.modelContext).first
         for list in tree {
             let new = newID(list.id)
             map[list.id] = new
+            listMap[list.id] = new
             list.id = new
             for item in list.items {
                 let newItem = newID(item.id)
@@ -365,7 +369,20 @@ enum TripTreeEdits {
             if let parent = list.parentListID, let new = map[parent] { list.parentListID = new }
             if let root = list.rootListID, let new = map[root] { list.rootListID = new }
         }
+        repointBills(listMap, in: context)
         return map
+    }
+
+    /// Re-points the personal bills of lists that took new ids (`old → new`). A store without bills (an older
+    /// schema, a test's) is left alone.
+    static func repointBills(_ listMap: [UUID: UUID], in context: ModelContext?) {
+        guard let context, !listMap.isEmpty,
+              context.container.schema.entities.contains(where: { $0.name == String(describing: Bill.self) }) else { return }
+        for (old, new) in listMap where old != new {
+            let id: UUID? = old
+            let descriptor = FetchDescriptor<Bill>(predicate: #Predicate<Bill> { $0.listID == id })
+            for bill in (try? context.fetch(descriptor)) ?? [] where bill.listID == old { bill.listID = new }
+        }
     }
 
     /// Moves a plan to another stop as a copy plus a delete (`list_id` never changes on the wire, §4.8):

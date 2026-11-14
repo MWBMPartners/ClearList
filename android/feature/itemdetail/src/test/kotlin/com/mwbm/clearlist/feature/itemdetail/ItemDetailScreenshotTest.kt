@@ -127,7 +127,7 @@ class ItemDetailStatesScreenshotTest(
             ItemDetailSheet(cheese.copy(photo = ItemGallery.photo()), ItemDetailActions(), {})
         }
 
-    /** The Link section with a preview card (picture, title, price), at the large detent (holiday plan M1; no iOS capture). */
+    /** The Link section with a preview card (picture and title; the page's price is deliberately not shown), at the large detent (holiday plan M1; no iOS capture). */
     @Test
     fun link() =
         compose.captureItem("link", style, dark = false) {

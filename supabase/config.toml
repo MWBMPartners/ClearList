@@ -51,6 +51,11 @@ verify_jwt = true
 [functions.weather]
 verify_jwt = true
 
+# ECB exchange rates (Frankfurter, keyless): gateway JWT check plus internal
+# getUser, before the per-account rate limit and any upstream fetch.
+[functions.fx]
+verify_jwt = true
+
 # Legacy invite links: a pure redirect to the website's /join page. Browsers
 # open it with no Authorization header.
 [functions.join]

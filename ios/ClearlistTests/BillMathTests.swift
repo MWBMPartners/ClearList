@@ -134,8 +134,8 @@ private func hexID(_ value: Int) -> UUID { billID(String(value, radix: 16)) }
 
 // MARK: - The generator (§2.8)
 
-/// SplitMix64, written identically in Android's BillMathTest.
-private struct SplitMix64 {
+/// SplitMix64, written identically in Android's BillMathTest. BalanceMathTests (M8) uses it too.
+struct SplitMix64 {
     var state: UInt64
 
     mutating func next() -> UInt64 {
@@ -166,7 +166,8 @@ private let unit = BillMath.partsPerUnit
 /// Trial `trial`'s bill and the generator after it. Seed 0x5EED + trial; the bill id is the trial in
 /// 12 hex digits; people, then lines, take ids from 0x100000. Each choice reads r once, in the
 /// order written, and a value r(n) inside a choice is read only when that choice is taken.
-private func generatedBill(_ trial: Int) -> (input: BillMath.Input, rng: SplitMix64) {
+/// BalanceMathTests' `ledgersSumToZeroPerCurrency` (M8 §2.13) reads the same 1,000 bills.
+func generatedBill(_ trial: Int) -> (input: BillMath.Input, rng: SplitMix64) {
     var rng = SplitMix64(state: 0x5EED + UInt64(trial))
     var counter = 0x100000
     func nextID() -> UUID {
@@ -242,6 +243,10 @@ private func buckets(_ result: BillMath.Result, _ input: BillMath.Input) -> [Bil
                 }, "\(vector.name)")
                 input = input.applying(changes)
             }
+            if pastTheGrossCap.contains(vector.name) {
+                try expectPastTheGrossCap(input, vector.name)
+                continue
+            }
             #expect(BillMath.problems(input) == [], "\(vector.name)")
             let result = try #require(BillMath.split(input), "\(vector.name)")
             #expect(result == file.result(vector.expected), "\(vector.name)")
@@ -255,6 +260,37 @@ private func buckets(_ result: BillMath.Result, _ input: BillMath.Input) -> [Bil
                 #expect(BillMath.cash(result.shares[file.id(person)]?.total ?? 0, step: step) == cash, "\(vector.name) \(person)")
             }
         }
+    }
+
+    /// M7's two "largest amounts" vectors: lines of 1,000,000,000 and every extra at 1,000,000,000, a gross
+    /// total of 4 × 10⁹. M8 §2.9 caps a bill's gross total (Σ lines + service + tip + tax) at 10⁹, so they're
+    /// now too large to split, and their expected splits can't be reached; the vectors stay in the shared
+    /// file unchanged.
+    private let pastTheGrossCap: Set<String> = ["V16", "V17"]
+
+    /// The vector is refused as too large, and the same bill with its extras cut to fit the cap (the lines
+    /// already reach it; the discount stays at 10⁹) still splits at the largest amounts, every bucket adding up.
+    private func expectPastTheGrossCap(_ input: BillMath.Input, _ name: String) throws {
+        let gross = input.lines.reduce(Int64(0)) { $0 + $1.totalMinor }
+            + input.service.amountMinor + input.tip.amountMinor + input.tax.amountMinor
+        #expect(gross > BillMath.maxMinor, "\(name)")
+        #expect(BillMath.problems(input) == [.tooLarge], "\(name)")
+        #expect(BillMath.split(input) == nil, "\(name)")
+        #expect(BillMath.billTotal(input) == nil, "\(name)")
+        var capped = input
+        capped.service = .zero
+        capped.tip = .zero
+        capped.tax = .zero
+        let itemsSum = capped.lines.reduce(Int64(0)) { $0 + $1.totalMinor }
+        #expect(itemsSum == BillMath.maxMinor, "\(name)")
+        #expect(BillMath.problems(capped) == [], "\(name)")
+        let result = try #require(BillMath.split(capped), "\(name)")
+        let all = buckets(result, capped)
+        #expect(all.reduce(0) { $0 + $1.total } == BillMath.billTotal(capped), "\(name)")
+        for line in capped.lines {
+            #expect(all.reduce(0) { $0 + ($1.lines[line.id] ?? 0) } == line.totalMinor, "\(name)")
+        }
+        #expect(all.reduce(0) { $0 + $1.discount } == min(capped.discount.amountMinor, itemsSum), "\(name)")
     }
 
     @Test func tieRanksMatchSHA256() {
@@ -505,16 +541,32 @@ private func buckets(_ result: BillMath.Result, _ input: BillMath.Input) -> [Bil
         bigNobody.lines[0].quantity = 1000
         #expect(BillMath.problems(bigNobody) == [.tooLarge, .noParticipants])
 
-        // The bounds themselves are fine: the lines at 1,000,000,000 and 999, every amount at 1,000,000,000.
+        // The bounds themselves are fine: the lines at 1,000,000,000 and 999, the discount and the printed
+        // total at 1,000,000,000.
         var largest = one
         largest.lines = [BillMath.Line(id: c1, position: 0, quantity: BillMath.maxQuantity, totalMinor: limit)]
         largest.claims = [BillMath.Claim(lineID: c1, participantID: a, parts: BillMath.maxQuantity * unit)]
-        for field in [\BillMath.Input.service, \.tip, \.tax, \.discount] {
-            largest[keyPath: field] = BillMath.Extra(amountMinor: limit, split: .proRata)
-        }
+        largest.discount = BillMath.Extra(amountMinor: limit, split: .proRata)
         largest.receiptTotalMinor = limit
-        #expect(BillMath.problems(largest) == [.totalMismatch(printed: limit, computed: 3 * limit)])
-        #expect(BillMath.split(largest)?.shares[a]?.total == 3 * limit)
+        #expect(BillMath.problems(largest) == [.totalMismatch(printed: limit, computed: 0)])
+        #expect(BillMath.split(largest)?.shares[a]?.total == 0)
+        // M8 §2.9: the gross total, Σ lines + service + tip + tax, may be exactly 1,000,000,000 (the
+        // discount doesn't count), and one minor unit more of any extra is too large.
+        var gross = largest
+        gross.lines[0].totalMinor = 400_000_000
+        for field in [\BillMath.Input.service, \.tip, \.tax] {
+            gross[keyPath: field] = BillMath.Extra(amountMinor: 200_000_000, split: .proRata)
+        }
+        gross.discount = BillMath.Extra(amountMinor: 400_000_000, split: .proRata)
+        gross.receiptTotalMinor = limit - 400_000_000
+        #expect(BillMath.problems(gross) == [])
+        #expect(BillMath.split(gross)?.shares[a]?.total == limit - 400_000_000)
+        for field in [\BillMath.Input.service, \.tip, \.tax] {
+            var over = gross
+            over[keyPath: field].amountMinor += 1
+            #expect(BillMath.problems(over) == [.tooLarge])
+            #expect(BillMath.split(over) == nil)
+        }
     }
 
     @Test func storedValuesDecodeSafely() {

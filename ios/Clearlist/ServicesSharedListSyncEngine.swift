@@ -48,6 +48,9 @@ enum SharedListError: LocalizedError {
     case joinFailed(String)
     /// Stop Sharing failed before anything changed locally.
     case stopSharingFailed
+    /// A stop with bills stays in its trip (the server's `has_bills`, seams review S3): its bills, claims and
+    /// settlements belong to the trip's people. Nothing changed.
+    case stopHasBills
 
     var errorDescription: String? {
         switch self {
@@ -59,6 +62,8 @@ enum SharedListError: LocalizedError {
             return message
         case .stopSharingFailed:
             return "Couldn't stop sharing, so the list is still shared. Check your connection and try again."
+        case .stopHasBills:
+            return "This stop has bills, so it can't move out of the trip."
         }
     }
 }
@@ -89,6 +94,13 @@ final class SharedListSyncEngine: ObservableObject {
     /// Shared-list bills (M7 §7): their bindings ride on each list's channel once the server has bills.
     /// Nil for a test engine that doesn't exercise them.
     private let bills: SharedBills?
+    /// Co-members' payment links (M8 §5.2, memory only) and the exchange rates' back-off (§4.4): forgotten
+    /// with the account (and a list's links with the list). Nil for a test engine.
+    private let paymentLinks: PaymentLinksService?
+    private let fxRates: FxRates?
+    /// Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes.
+    /// Nil for a test engine that doesn't exercise them.
+    private let votes: SharedVotes?
 
     private var storedContext: ModelContext?
     private var configuredLease: AccountLease?
@@ -114,6 +126,13 @@ final class SharedListSyncEngine: ObservableObject {
         pushFlushTask?.cancel()
         pushFlushTask = nil
         bills?.suspend()
+        votes?.suspend()
+    }
+
+    /// The bills and the payment links of lists the user is no longer on (removed from, or left).
+    private func forgetMoney(_ listIDs: [UUID]) {
+        bills?.forget(listIDs: listIDs)
+        paymentLinks?.forget(listIDs: listIDs)
     }
 
     func saveBeforeAccountTransition() throws {
@@ -148,8 +167,14 @@ final class SharedListSyncEngine: ObservableObject {
         treeOf = [:]; sharedRootIDs = []; presenterRoots = [:]; boundTreeBindings = [:]; treeCatchUps = TreeCatchUps()
         listDeleteQueue = ListDeleteQueue(); listDeletesInFlight = []
         pendingTreeUploads = []; treeEvents = [:]; treePullsRunning = []; treePullsOwed = []
-        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1).
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1), and so do
+        // co-members' payment links and the account's exchange-rate back-off (M8; the rates themselves are
+        // public and stay).
         bills?.resetForAccountTransition()
+        paymentLinks?.resetForAccountTransition()
+        fxRates?.resetForAccountTransition()
+        // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
+        votes?.resetForAccountTransition()
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -169,6 +194,9 @@ final class SharedListSyncEngine: ObservableObject {
         pendingTreeUploads = []; treeEvents = [:]
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope: scope)
+        paymentLinks?.resetForAccountTransition()
+        // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
+        votes?.removeDeletedAccountData(scope: scope)
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where
             key.hasPrefix("clearlist.coopQueue.\(scope).") || key.hasPrefix("clearlist.sharedSync.\(scope).")
@@ -267,18 +295,23 @@ final class SharedListSyncEngine: ObservableObject {
     private var myUserID: String? { supabase.currentUserId }
 
     private convenience init() {
-        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared)
+        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
+                  paymentLinks: .shared, fxRates: .shared, votes: .shared)
     }
 
     /// For tests (`TripTreeEngineTests`): an engine whose requests go through `supabase` (a manager with a
     /// scripted transport) and whose channels join on `realtime` without a socket, so a test delivers their
     /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`). `bills` (`SharedBillsTests`) joins
-    /// shared bills to its channels.
-    init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil) {
+    /// shared bills to its channels, and `votes` (`SharedVotesTests`) the Ideas board's votes to its trips' channels.
+    init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil,
+         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil) {
         self.supabase = supabase
         self.realtime = realtime
         self.connectsRealtime = connectsRealtime
         self.bills = bills
+        self.paymentLinks = paymentLinks
+        self.fxRates = fxRates
+        self.votes = votes
     }
 
     // MARK: - Configuration
@@ -304,10 +337,15 @@ final class SharedListSyncEngine: ObservableObject {
                 await self.reconcileAllShared()
                 await self.flushQueues()
                 await self.catchUpBills()
+                await self.catchUpVotes()
             }
         }
         bills?.listRole = { [weak self] listID in self?.fetchList(listID)?.shareRole }
         bills?.onAvailable = { [weak self] in self?.billsBecameAvailable() }
+        votes?.listRole = { [weak self] listID in self?.fetchList(listID)?.shareRole }
+        votes?.onAvailable = { [weak self] in self?.votesBecameAvailable() }
+        // A vote waits until its plan is on the server: this device holds the plan's server baseline (M9c §A4.5).
+        votes?.isItemOnServer = { [weak self] itemID in self?.serverFields[itemID] != nil }
         refreshObserver = NotificationCenter.default.addObserver(
             forName: .supabaseSessionRefreshed, object: nil, queue: .main
         ) { [weak self] _ in
@@ -324,6 +362,7 @@ final class SharedListSyncEngine: ObservableObject {
             await reconcileAllShared()
             await flushQueues()
             await bills?.probeIfNeeded()
+            await votes?.probeIfNeeded()
         }
     }
 
@@ -336,6 +375,9 @@ final class SharedListSyncEngine: ObservableObject {
             await reconcileAllShared()
             await flushQueues()
             await bills?.flush()
+            // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
+            await bills?.materializeDue(listIDs: subscribedLists.flatMap { liveTreeIDs($0) })
+            await votes?.flush()
         }
     }
 
@@ -371,6 +413,29 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// `channelRoot(of:)`'s id: read `membersByList`, `onlineUserIDs` and `activityByList` with it.
     func channelRootID(of list: ClearList) -> UUID { channelRoot(of: list).id }
+
+    /// The list whose memberships `listID`'s are: a synced stop's are its trip's root's (memberships exist only on
+    /// the root), anything else's its own. For screens that hold only a list id (a bill's).
+    func memberListID(of listID: UUID) -> UUID { treeOf[listID] ?? listID }
+
+    /// A list's members: a stop's are its trip's (a stop's bill names and picks its trip's people).
+    func members(of listID: UUID) -> [ListShareMember] { membersByList[memberListID(of: listID)] ?? [] }
+
+    // MARK: - Alerts (mute)
+
+    /// Whether this member muted the alerts of `listID`'s unit: a trip's are read on its root (seams review S2).
+    func alertsMuted(listID: UUID) -> Bool {
+        let me = myUserID?.lowercased()
+        return members(of: listID).first { $0.userId.lowercased() == me }?.alertsMuted == true
+    }
+
+    /// Mutes or unmutes this member's alerts for `listID`'s unit, then re-reads its members. The server reads a
+    /// trip's mutes on its root only, so a stop sends its trip's root id (seams review S2).
+    func setAlertsMuted(_ muted: Bool, listID: UUID) async throws {
+        let rootID = memberListID(of: listID)
+        try await supabase.setListMuted(listID: rootID, muted: muted)
+        try? await refreshMembers(listID: rootID)
+    }
 
     private func openChannel(for list: ClearList) {
         guard supabase.isAuthenticated, !supabase.hasPendingAccountDeletion, list.isSharedRemotely,
@@ -413,6 +478,7 @@ final class SharedListSyncEngine: ObservableObject {
             self.launch { [self] in
                 await self.reconcileUnit(listID)
                 await self.refreshBills(of: listID)
+                await self.refreshVotes(of: listID)
             }
         }
 
@@ -422,6 +488,7 @@ final class SharedListSyncEngine: ObservableObject {
         boundTreeBindings[listID] = bindings
         // A bill pull that starts from here on (the list's screen asks for one too) is the channel's catch-up.
         let billsMark = bills?.pullMark()
+        let votesMark = votes?.pullMark()
         realtime.join(
             channel,
             postgresChanges: bindings,
@@ -432,6 +499,7 @@ final class SharedListSyncEngine: ObservableObject {
         launch { [self] in
             await reconcileUnit(listID)
             await refreshBills(of: listID, unlessPulledAfter: billsMark)
+            await refreshVotes(of: listID, unlessPulledAfter: votesMark)
             try? await refreshMembers(listID: listID)
             await refreshActivity(listID: listID)
             await flushQueues()
@@ -447,13 +515,18 @@ final class SharedListSyncEngine: ObservableObject {
         treeCatchUps.forget(listID)
     }
 
-    /// A unit's channel bindings: its live lists, as a tree when the root is one (`isTreeRoot`), and their
-    /// bills once the server is known to have them (M7 §7.4: a server without the tables could refuse the join).
+    /// A unit's channel bindings: its live lists, as a tree when the root is one (`isTreeRoot`), their bills once
+    /// the server is known to have them (M7 §7.4: a server without the tables could refuse the join), and, on a
+    /// trip only, its votes once the server is known to have them (M9c §A4.4; plain lists never bind them).
     private func treeBindings(_ rootID: UUID) -> [RealtimePostgresBinding] {
         let ids = liveTreeIDs(rootID)
-        let bindings = TripTreeSync.bindings(rootID: rootID, listIDs: ids, isTree: fetchList(rootID).map(isTreeRoot) ?? false)
-        guard bills?.isAvailable == true else { return bindings }
-        return bindings + BillWire.bindings(listIDs: ids + [rootID])
+        let isTree = fetchList(rootID).map(isTreeRoot) ?? false
+        var bindings = TripTreeSync.bindings(rootID: rootID, listIDs: ids, isTree: isTree)
+        if let bills, bills.isAvailable == true {
+            bindings += BillWire.bindings(listIDs: ids + [rootID], balances: bills.balancesAvailable == true)
+        }
+        if isTree, votes?.isAvailable == true { bindings += VoteWire.bindings(listIDs: ids + [rootID]) }
+        return bindings
     }
 
     // MARK: Bills (M7 §7)
@@ -479,6 +552,33 @@ final class SharedListSyncEngine: ObservableObject {
         for rootID in subscribedLists {
             rebindTreeChannelIfNeeded(rootID)
             launch { [self] in await refreshBills(of: rootID) }
+        }
+    }
+
+    // MARK: Votes (M9c §A4)
+
+    /// Pulls the votes of a trip channel's lists (its stops ride on its root's channel); with `mark`, not a list
+    /// whose pull started after it (`SharedVotes.pullMark`). Plain lists have no votes.
+    private func refreshVotes(of rootID: UUID, unlessPulledAfter mark: Int? = nil) async {
+        guard let votes, votes.isAvailable == true, isCurrentOperation, subscribedLists.contains(rootID),
+              let root = fetchList(rootID), isTreeRoot(root) else { return }
+        await votes.refresh(listIDs: liveTreeIDs(rootID), unlessPulledAfter: mark)
+    }
+
+    /// Reconnect: ask again whether the server has votes if that's unknown, pull every open trip channel's votes,
+    /// and send the outbox.
+    private func catchUpVotes() async {
+        guard let votes else { return }
+        await votes.probeIfNeeded()
+        for rootID in subscribedLists { await refreshVotes(of: rootID) }
+        await votes.flush()
+    }
+
+    /// The probe found votes: open trip channels join again with the vote binding, then pull their votes.
+    private func votesBecameAvailable() {
+        for rootID in subscribedLists {
+            rebindTreeChannelIfNeeded(rootID)
+            launch { [self] in await refreshVotes(of: rootID) }
         }
     }
 
@@ -704,7 +804,8 @@ final class SharedListSyncEngine: ObservableObject {
             try await supabase.leaveSharedList(listId: listID.uuidString)
             try requireAvailableList(root, id: listID)
             // Their bills are other people's financial details: off the list, they go (M7 review N8).
-            bills?.forget(listIDs: tree.map(\.id) + [listID])
+            forgetMoney(tree.map(\.id) + [listID])
+            votes?.forget(listIDs: tree.map(\.id) + [listID])
             for member in tree.reversed() where !member.isDeleted {
                 forgetList(member.id)
                 treeOf.removeValue(forKey: member.id)
@@ -1001,7 +1102,9 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Moves a leaf stop out of a shared trip (owner, online only: §4.7). The server's row goes to the top
     /// level (members lose the stop at their next pull), then this copy becomes a personal top-level list with
-    /// new ids. Throws, changing nothing, when offline, refused or not allowed.
+    /// new ids. Throws, changing nothing, when offline, refused or not allowed; a stop with bills throws
+    /// `SharedListError.stopHasBills` (the server keeps it in its trip, seams review S3), at once when this device
+    /// already holds some of them.
     func moveStopOutOfSharedTrip(_ stop: ClearList) async throws {
         return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
@@ -1012,10 +1115,15 @@ final class SharedListSyncEngine: ObservableObject {
                 throw SharedListError.notConfigured
             }
             let stopID = stop.id
+            if bills?.bills(listID: stopID).isEmpty == false { throw SharedListError.stopHasBills }
             let layout = ServerBounds.layout(stop.layout)
-            try await supabase.patchListMetadataRow(id: stopID.uuidString, fields: [
-                "layout": layout.map { $0 as Any } ?? NSNull(), "parent_list_id": NSNull(), "root_list_id": NSNull(),
-                "sort_order_in_parent": NSNull()])
+            do {
+                try await supabase.patchListMetadataRow(id: stopID.uuidString, fields: [
+                    "layout": layout.map { $0 as Any } ?? NSNull(), "parent_list_id": NSNull(), "root_list_id": NSNull(),
+                    "sort_order_in_parent": NSNull()])
+            } catch let error as SupabaseError where error.isStopWithBillsRefusal {
+                throw SharedListError.stopHasBills
+            }
             try requireAvailableList(stop, id: stopID)
             forgetList(stopID)
             treeOf.removeValue(forKey: stopID)
@@ -1152,6 +1260,7 @@ final class SharedListSyncEngine: ObservableObject {
             itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
         }
         persistQueues()
+        votes?.plansReachedServer(items.map(\.item.itemID))
     }
 
     /// The server now holds `sent`: it's the baseline, and anything edited since is pending.
@@ -1221,6 +1330,8 @@ final class SharedListSyncEngine: ObservableObject {
                 }
                 self.schedulePersist()
             })
+            // A vote cast on the plan while it was uploading goes right after it (M9c §A4.5).
+            if isCurrentOperation, serverFields[itemID] != nil { votes?.plansReachedServer([itemID]) }
 
         }
     }
@@ -1388,6 +1499,10 @@ final class SharedListSyncEngine: ObservableObject {
     private func handleRemoteChange(_ change: RealtimePostgresChange, listID: UUID) {
         if SharedBills.tableNames.contains(change.table) {
             bills?.apply(change)   // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
+            return
+        }
+        if change.table == VoteWire.table {
+            votes?.apply(change)   // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
         }
         switch TripTreeSync.route(table: change.table, record: change.record, rootID: listID, treeRootOf: { self.treeOf[$0] }) {
@@ -1570,13 +1685,15 @@ final class SharedListSyncEngine: ObservableObject {
     private func handleRevocation(listID: UUID) {
         guard let root = fetchList(listID) else {
             forgetList(listID)
-            bills?.forget(listIDs: [listID])
+            forgetMoney([listID])
+            votes?.forget(listIDs: [listID])
             return
         }
         let tree = unitLists(root)
         for list in tree { forgetList(list.id) }
-        // Their bills are other people's financial details: off the list, they go (M7 review N8).
-        bills?.forget(listIDs: tree.map(\.id) + [listID])
+        // Their bills are other people's financial details: off the list, they go (M7 review N8). So do the votes.
+        forgetMoney(tree.map(\.id) + [listID])
+        votes?.forget(listIDs: tree.map(\.id) + [listID])
         TripTreeSync.revoke(tree)
     }
 
@@ -2156,6 +2273,9 @@ final class SharedListSyncEngine: ObservableObject {
 
             schedulePersist()
 
+            // Votes go after the plans they're for (M9c §A4.5): one cast on a plan that was still uploading goes now.
+            guard isCurrentOperation else { return }
+            await votes?.flush()
         }
     }
 
@@ -2375,8 +2495,12 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     /// Stops syncing a list entirely: closes its channel regardless of
-    /// presenters and drops every piece of sync state.
+    /// presenters and drops every piece of sync state. Its bills go too (memory, cache file and outbox; seams
+    /// review S4): every caller abandons the id (leave, Stop Sharing, delete, a stop removed, moved out or
+    /// detached, a re-id for upload, revocation), so they're other people's details it no longer shows.
     private func forgetList(_ listID: UUID) {
+        bills?.forget(listIDs: [listID])
+        votes?.forget(listIDs: [listID])
         subscriberCounts.forget(listID)
         closeChannel(listID)
         sharedListIDs.remove(listID)

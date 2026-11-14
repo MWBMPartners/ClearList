@@ -116,13 +116,14 @@ enum CurrencyFormat {
 /// iOS, Android and the server, not CLDR's (`CurrencyFormat.fractionDigits`):
 /// ISO gives IQD 3 where CLDR gives 0, for example.
 enum MinorUnits {
-    private static let none: Set<String> = ["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG",
-                                            "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF"]
-    private static let three: Set<String> = ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]
-    private static let four: Set<String> = ["CLF", "UYW"]
+    nonisolated private static let none: Set<String> = ["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG",
+                                                        "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF"]
+    nonisolated private static let three: Set<String> = ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]
+    nonisolated private static let four: Set<String> = ["CLF", "UYW"]
 
     /// The ISO 4217 exponent: the number of minor-unit digits (GBP 2, JPY 0, KWD 3, CLF 4).
-    static func exponent(_ code: String) -> Int {
+    /// Pure, so the nonisolated maths (`FxMath`, `PaymentLinks`) can call it from any context.
+    nonisolated static func exponent(_ code: String) -> Int {
         let code = code.uppercased()
         if none.contains(code) { return 0 }
         if three.contains(code) { return 3 }

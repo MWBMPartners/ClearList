@@ -50,6 +50,20 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(waitUntil { field.placeholderValue == self.addPlaceholder(1) }, field.placeholderValue ?? "")
     }
 
+    /// Back from a stop returns to the trip's overview (it used to close the whole trip and land on Lists); Back from
+    /// the trip then returns to Lists.
+    @MainActor
+    func testBackFromAStopReturnsToTheTrip() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "Back from a stop shows the trip")
+        XCTAssertTrue(waitUntil { self.element(app, "stop-agenda").exists == false }, "The stop is gone")
+        XCTAssertFalse(app.buttons["list-Spring tour"].exists, "Still on the trip, not Lists")
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["list-Spring tour"].waitForExistence(timeout: 10), "Back from the trip returns to Lists")
+    }
+
     /// A header's open button pushes the Day screen; Next Day and a swipe move between days.
     @MainActor
     func testOpeningADayFromItsHeaderAndSwipingToTheNext() {

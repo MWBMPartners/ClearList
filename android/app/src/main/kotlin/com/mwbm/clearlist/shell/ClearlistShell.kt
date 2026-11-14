@@ -64,12 +64,18 @@ import com.mwbm.clearlist.feature.analytics.ReceiptDetailViewModel
 import com.mwbm.clearlist.feature.analytics.ReceiptsScreen
 import com.mwbm.clearlist.feature.analytics.ReceiptsViewModel
 import com.mwbm.clearlist.feature.auth.SignInScreen
+import com.mwbm.clearlist.feature.bills.BalanceScope
+import com.mwbm.clearlist.feature.bills.BalancesSheet
 import com.mwbm.clearlist.feature.bills.BillClaimSheet
 import com.mwbm.clearlist.feature.bills.BillRef
 import com.mwbm.clearlist.feature.bills.BillScanner
 import com.mwbm.clearlist.feature.bills.BillScope
 import com.mwbm.clearlist.feature.bills.BillsSheet
 import com.mwbm.clearlist.feature.bills.PersonalBillsScreen
+import com.mwbm.clearlist.feature.bills.QuickExpenseRequest
+import com.mwbm.clearlist.feature.bills.QuickExpenseSheet
+import com.mwbm.clearlist.feature.bills.SettlementAlertEffect
+import com.mwbm.clearlist.feature.bills.TripBalancesSheet
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
@@ -181,7 +187,30 @@ fun ClearlistAppShell(
                                 // ViewsHomeView.swift:226-235); any other list its own.
                                 ListOrTrip(
                                     listId,
-                                    trip = { rootId -> TripRoot(rootId, onBack = onBack) },
+                                    trip = { rootId ->
+                                        TripRoot(
+                                            rootId,
+                                            onBack = onBack,
+                                            // The bill screens of a trip's nodes (seams review S1); a stop's bills are its own list's.
+                                            billScanner = { id, shared, onSaved, onDismiss ->
+                                                BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                            },
+                                            billsSheet = { id, shared, lists, onDismiss ->
+                                                BillsSheet(BillScope(id, shared), onDismiss, lists, tripRoot = rootId)
+                                            },
+                                            billSheet = { billId, id, shared, onDismiss ->
+                                                BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                            },
+                                            // Balances over the whole trip, Add Expense on its root, and a tapped payment's route (M8 §9.2, §9.10).
+                                            balancesSheet = { root, shared, focus, onDismiss ->
+                                                TripBalancesSheet(root, shared, onDismiss, focus)
+                                            },
+                                            expenseSheet = { id, shared, onDismiss ->
+                                                QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
+                                            },
+                                            settlementRoute = { ids, onOpen -> SettlementAlertEffect(ids, true, onOpen) },
+                                        )
+                                    },
                                     list = {
                                         ListDetailScreen(
                                             hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
@@ -194,6 +223,13 @@ fun ClearlistAppShell(
                                                 BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
                                             },
                                             billsSheet = { id, shared, onDismiss -> BillsSheet(BillScope(id, shared), onDismiss) },
+                                            balancesSheet = { id, shared, focus, onDismiss ->
+                                                BalancesSheet(BalanceScope.list(id, shared), onDismiss, focus)
+                                            },
+                                            expenseSheet = { id, shared, onDismiss ->
+                                                QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
+                                            },
+                                            settlementRoute = { id, onOpen -> SettlementAlertEffect(listOf(id), true, onOpen) },
                                             billSheet = {
                                                 billId,
                                                 id,

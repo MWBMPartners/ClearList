@@ -610,6 +610,35 @@ private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list
         #expect(TripTreeSync.bindings(rootID: root, listIDs: []) == TripTreeSync.bindings(rootID: root, listIDs: [root]))
     }
 
+    /// M9c §A4.4: once the probes say the server has bills and votes, a trip's channel joins the tree's 5 bindings,
+    /// the bills' 5 (6 with M8's `bill_recurrences` once the balances probe says yes), then one `plan_votes` binding
+    /// over the trip's lists (smoke check V3: 11 in all on an M7 server, 12 with balances).
+    @Test func treeChannelsBindVotesWhenAvailable() async throws {
+        for balances in [false, true] {
+            let device = try TripVotesDevice(withBills: true)
+            defer { device.remove() }
+            device.router.bills?.hasBalances = balances
+            let root = device.trip(role: "owner")
+            let rome = device.stop("Rome", under: root)
+            device.tree.put(root.id, name: "Italy", parent: nil, root: nil)
+            device.tree.put(rome.id, name: "Rome", parent: root.id, root: root.id)
+            try await device.start()
+            #expect(device.votes.isAvailable == true && device.bills?.isAvailable == true)
+            #expect(device.bills?.balancesAvailable == balances)
+            device.engine.subscribe(to: root)
+            await device.engine.settle()
+            let bound = try #require(device.engine.boundBindings(root.id))
+            let lists = [root.id, rome.id]
+            let bills = BillWire.bindings(listIDs: lists, balances: balances)
+            #expect(bills.count == (balances ? 6 : 5))
+            #expect(bound.count == (balances ? 12 : 11))
+            #expect(Array(bound.dropLast()) == TripTreeSync.bindings(rootID: root.id, listIDs: lists, isTree: true) + bills)
+            let ids = lists.map(lower).sorted().joined(separator: ",")
+            #expect(bound.last.map { $0.payload as NSDictionary } == ["event": "*", "schema": "public", "table": "plan_votes", "filter": "list_id=in.(\(ids))"])
+            device.engine.unsubscribe(from: root.id)
+        }
+    }
+
     @Test func treeChannelEventsRouteToTheirList() throws {
         let root = trip(shared: true), s1 = stop(under: root)
         let otherRoot = UUID(), otherStop = UUID()
