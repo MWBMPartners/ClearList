@@ -41,10 +41,10 @@ final class OptimiseUITests: XCTestCase {
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
+        app.showStopDay("\(day(2))")
         let open = app.buttons["day-open-\(day(2))"]
-        // At accessibility text sizes the third day's row is below the fold of the stop's agenda: scroll to it.
-        if !open.waitForExistence(timeout: 10) { for _ in 0..<8 where !open.exists { app.swipeUp() } }
-        XCTAssertTrue(open.exists)
+        // At accessibility text sizes the third day's chip is off screen: showStopDay slides the strip to it.
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
         XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
     }

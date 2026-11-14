@@ -18,36 +18,82 @@ final class TripUITests: XCTestCase {
         return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
     }
 
-    /// Ideas first, then a sticky header per day; a chip scrolls to its day and points the add bar at it.
+    /// The stop opens day by day, on its first day (the seed's days are in the future): that day's plans only, no
+    /// Ideas and no other day, with the strip's Ideas, day and All chips.
     @MainActor
-    func testStopAgendaShowsIdeasThenDays() {
+    func testStopOpensOnItsFirstDayShowingOnlyThatDay() {
         let app = launch(seed: true)
         openLondon(in: app)
-        XCTAssertTrue(element(app, "stop-ideas").waitForExistence(timeout: 10), "Ideas come first")
-        XCTAssertEqual(element(app, "stop-ideas").label, "Ideas, 2")
+        XCTAssertTrue(element(app, "day-header-\(day(0))").waitForExistence(timeout: 10), "Day 1's header")
+        XCTAssertTrue(element(app, "day-header-\(day(0))").label.hasPrefix("Day 1, "), element(app, "day-header-\(day(0))").label)
         for offset in 0..<3 {
             XCTAssertTrue(element(app, "day-chip-\(day(offset))").exists, "A chip for day \(offset + 1)")
         }
-        XCTAssertTrue(element(app, "day-header-\(day(0))").exists)
-        XCTAssertTrue(element(app, "day-header-\(day(0))").label.hasPrefix("Day 1, "), element(app, "day-header-\(day(0))").label)
-        XCTAssertEqual(app.textFields["add-plan"].placeholderValue, "Add an idea…", "Ideas are at the top")
-        capture("Stop agenda, Ideas at the top", app: app)
+        XCTAssertTrue(element(app, "day-chip-\(day(0))").isSelected, "Day 1's chip is the selected one")
+        XCTAssertFalse(element(app, "day-chip-ideas").isSelected)
+        XCTAssertFalse(element(app, "day-chip-all").isSelected)
+        XCTAssertEqual(element(app, "day-chip-ideas").label, "Ideas, 2")
+        XCTAssertEqual(element(app, "day-chip-all").label, "All Days")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "British Museum")).firstMatch.exists, "Day 1's plans")
+        XCTAssertFalse(element(app, "day-header-\(day(1))").exists, "Day 2 is not shown")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "West End show")).firstMatch.exists, "Day 2's plans are not shown")
+        XCTAssertFalse(element(app, "stop-ideas").exists, "The Ideas are not shown")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Borough Market")).firstMatch.exists, "No idea cards")
+        XCTAssertEqual(app.textFields["add-plan"].placeholderValue, addPlaceholder(0), "The add bar targets the day on screen")
+        capture("stop-day", app: app)
 
         element(app, "day-chip-\(day(2))").tap()
-        XCTAssertTrue(waitUntil { self.element(app, "day-header-\(self.day(2))").isHittable }, "The chip scrolls to its day")
+        XCTAssertTrue(waitUntil { self.element(app, "day-header-\(self.day(2))").isHittable }, "The chip shows its day")
+        XCTAssertFalse(element(app, "day-header-\(day(0))").exists, "and only that day")
         XCTAssertTrue(waitUntil { app.textFields["add-plan"].placeholderValue == self.addPlaceholder(2) },
                       "The add bar targets the tapped day: \(app.textFields["add-plan"].placeholderValue ?? "")")
         XCTAssertTrue(element(app, "day-empty-\(day(2))").exists, "An empty day says so")
         capture("Stop agenda, third day", app: app)
+    }
 
-        // Scrolling the agenda by hand moves the selection and the add bar with it, exactly: back to the top, Ideas.
-        let agenda = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "13:00, 1 h, Lunch at Dishoom")).firstMatch
-        XCTAssertTrue(agenda.waitForExistence(timeout: 5))
+    /// The Ideas chip shows only the ideas, and the add bar adds an idea.
+    @MainActor
+    func testIdeasChipShowsOnlyTheIdeas() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        app.showStopIdeas()
+        XCTAssertTrue(element(app, "day-chip-ideas").isSelected)
+        XCTAssertEqual(element(app, "stop-ideas").label, "Ideas, 2")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Borough Market")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "day-header-\(day(0))").exists, "No day is shown")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "British Museum")).firstMatch.exists, "No day's plans")
+        XCTAssertEqual(app.textFields["add-plan"].placeholderValue, "Add an idea…")
+        capture("stop-ideas", app: app)
+    }
+
+    /// All is the continuous agenda: Ideas first, then every day, and the add bar follows the scrolling.
+    @MainActor
+    func testAllChipShowsTheContinuousAgenda() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        app.showStopAll()
+        XCTAssertTrue(element(app, "day-chip-all").isSelected)
+        XCTAssertEqual(element(app, "stop-ideas").label, "Ideas, 2", "Ideas come first")
+        XCTAssertTrue(element(app, "day-header-\(day(0))").exists)
+        XCTAssertEqual(app.textFields["add-plan"].placeholderValue, "Add an idea…", "Ideas are at the top")
+        capture("stop-all", app: app)
+    }
+
+    /// In All, scrolling by hand moves the add bar to the day under the header, exactly, and All stays selected. The text
+    /// is large so the agenda is longer than the screen on every phone.
+    @MainActor
+    func testScrollingAllMovesTheAddBarButNotTheChip() {
+        let app = launch(arguments: ["-clearlist.uiTestSeedWeather", "forecast", "-UIPreferredContentSizeCategoryName",
+                                     "UICTContentSizeCategoryAccessibilityL"])
+        openLondon(in: app)
+        app.showStopAll()
         let field = app.textFields["add-plan"]
-        for _ in 0..<6 where field.placeholderValue != "Add an idea…" { agenda.swipeDown() }
-        XCTAssertTrue(waitUntil { field.placeholderValue == "Add an idea…" }, "Scrolled to the top: \(field.placeholderValue ?? "")")
-        element(app, "day-chip-\(day(1))").tap()
-        XCTAssertTrue(waitUntil { field.placeholderValue == self.addPlaceholder(1) }, field.placeholderValue ?? "")
+        XCTAssertEqual(field.placeholderValue, "Add an idea…", "Ideas are at the top")
+        for _ in 0..<10 where field.placeholderValue == "Add an idea…" { app.swipeUp() }
+        XCTAssertTrue(field.placeholderValue?.hasPrefix("Add a plan to ") == true, "Scrolled into a day: \(field.placeholderValue ?? "")")
+        XCTAssertTrue(element(app, "day-chip-all").isSelected, "Scrolling leaves All selected")
+        for _ in 0..<12 where field.placeholderValue != "Add an idea…" { app.swipeDown() }
+        XCTAssertTrue(waitUntil { field.placeholderValue == "Add an idea…" }, "Back at the top: \(field.placeholderValue ?? "")")
     }
 
     /// Back from a stop returns to the trip's overview (it used to close the whole trip and land on Lists); Back from
@@ -69,6 +115,7 @@ final class TripUITests: XCTestCase {
     func testOpeningADayFromItsHeaderAndSwipingToTheNext() {
         let app = launch(seed: true)
         openLondon(in: app)
+        app.showStopDay(day(0))
         let open = app.buttons["day-open-\(day(0))"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         XCTAssertEqual(open.label, "Open Day 1")
@@ -101,6 +148,7 @@ final class TripUITests: XCTestCase {
     func testDraggingAnIdeaOntoADayHeader() {
         let app = launch(seed: true)
         openLondon(in: app)
+        app.showStopAll()
         XCTAssertEqual(element(app, "stop-ideas").waitForExistence(timeout: 10) ? element(app, "stop-ideas").label : "", "Ideas, 2")
         let idea = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Borough Market")).firstMatch
         XCTAssertTrue(idea.waitForExistence(timeout: 5))
@@ -133,6 +181,55 @@ final class TripUITests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(tapStart), 15, "The app went idle after the drag")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Borough Market")).firstMatch
             .waitForExistence(timeout: 5), "The idea is on day \(target + 1)")
+    }
+
+    /// An idea lifted from the Ideas view and dropped on a day's chip lands on that day, and the screen stays on Ideas.
+    @MainActor
+    func testDraggingAnIdeaOntoADayChip() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        app.showStopIdeas()
+        let idea = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Borough Market")).firstMatch
+        XCTAssertTrue(idea.waitForExistence(timeout: 5))
+        let chip = element(app, "day-chip-\(day(1))")
+        let from = idea.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.45, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        if !waitUntil(timeout: 3, { self.element(app, "stop-ideas").label == "Ideas, 1" }) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            from.press(forDuration: 0.45, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { self.element(app, "stop-ideas").label == "Ideas, 1" }, "The card left Ideas")
+        XCTAssertTrue(element(app, "day-chip-ideas").isSelected, "A drop never changes the selection")
+        XCTAssertEqual(element(app, "day-chip-ideas").label, "Ideas, 1")
+        element(app, "day-chip-\(day(1))").tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Borough Market")).firstMatch
+            .waitForExistence(timeout: 5), "The idea is on day 2")
+    }
+
+    /// A plan lifted from a day and dropped on the Ideas chip becomes an idea, and the day stays on screen.
+    @MainActor
+    func testDraggingAPlanOntoTheIdeasChip() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        let museum = NSPredicate(format: "label BEGINSWITH %@", "10:30, 1 h 30 min, British Museum")
+        let plan = app.buttons.matching(museum).firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        let chip = element(app, "day-chip-ideas")
+        let from = plan.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.45, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        if !waitUntil(timeout: 3, { self.element(app, "day-chip-ideas").label == "Ideas, 3" }) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            from.press(forDuration: 0.45, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { self.element(app, "day-chip-ideas").label == "Ideas, 3" }, "The plan became an idea")
+        XCTAssertTrue(element(app, "day-chip-\(day(0))").isSelected, "A drop never changes the selection")
+        XCTAssertTrue(element(app, "day-header-\(day(0))").exists, "The day stays on screen")
+        XCTAssertTrue(waitUntil { !app.buttons.matching(museum).firstMatch.exists }, "The plan left the day")
+        app.showStopIdeas()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "British Museum")).firstMatch
+            .waitForExistence(timeout: 5), "The plan is in Ideas")
     }
 
     /// Taking the dates off moves every dated plan to Ideas with an Undo toast; Undo puts them back.
@@ -168,7 +265,7 @@ final class TripUITests: XCTestCase {
         capture("Moved to Ideas toast", app: app)
         app.buttons["trip-undo"].tap()
         XCTAssertTrue(element(app, "day-header-\(day(0))").waitForExistence(timeout: 5), "Undo restores the days")
-        XCTAssertEqual(element(app, "stop-ideas").label, "Ideas, 2")
+        XCTAssertEqual(element(app, "day-chip-ideas").label, "Ideas, 2")
     }
 
     /// New List ▸ Trip makes an itinerary (the empty-trip card, not an item list); Make This a Trip does the same.
@@ -289,6 +386,7 @@ final class TripUITests: XCTestCase {
         XCTAssertEqual(note.label, tokyoNote())
         XCTAssertFalse(element(app, "trip-zone-none").exists)
 
+        app.showStopDay(day(0))
         let open = app.buttons["day-open-\(day(0))"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
@@ -372,6 +470,7 @@ final class TripUITests: XCTestCase {
     func testExportDayOpensTheShareSheet() {
         let app = launch(seed: true)
         openLondon(in: app)
+        app.showStopDay(day(0))
         let open = app.buttons["day-open-\(day(0))"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
