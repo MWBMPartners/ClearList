@@ -439,9 +439,9 @@ longer show a price (`f94a4a4d`, `04f0bf3c`).
   - Because some Android modules didn't declare the iOS files they read as test inputs, it wasn't caught before the
     push.
   - Fixed on M9d's branch: `623cb44e` ports the full-height rule, and `c51166d0` declares every module's iOS inputs. It
-    ships with M9d.
+    shipped with M9d (`25f74b23`).
 
-#### M9d. Grocery splits and "I didn't have any": GATE RUNNING
+#### M9d. Grocery splits and "I didn't have any": done, pushed (25f74b23)
 - **Backend:** on the branch since `ef3a6613`.
 - **iOS:**
 
@@ -470,7 +470,16 @@ longer show a price (`f94a4a4d`, `04f0bf3c`).
   - `DeviceZone` routing: `75724076`, `e25e16a5`.
   - Docs: `907c6f4c`.
   - Icon sheet: 277 symbols (`bdb1ae42`).
-- **Gate:** (filled in at the push)
+- **Gate** at `bdb1ae42`, on the fresh gate simulator with no agents running:
+  - Android passed, deno OK, backend 441/441, website 13/13 and the build.
+  - iOS: 1454 unit tests, with the Release and Watch builds. UI tests: 83/84.
+  - The red UI test was `testEventDetailsAndDueDates`. Its recording shows the tap on Due came while the half-height
+    item sheet was still rising, and the scroll XCUITest makes to reach Due closed the sheet. The sheet's code is
+    unchanged since the gates where this test passed.
+  - Test fix `5c6b7153`: the test waits for the sheet to settle before tapping. The whole `ClearlistUITests` class then
+    ran three times (the due-date test 3/3, 38/39 in all), and the Android check passed again.
+  - The one failure in that rerun was the first launch of the run. It's explained under "First launch of a test run"
+    in the infrastructure notes; the same test passed on the next two launches.
 
 ### Screenshots re-recorded
 Every re-record was checked by the conductor, old against new, before it was accepted.
@@ -639,9 +648,17 @@ Every re-record was checked by the conductor, old against new, before it was acc
   - fewer rows in a half-height sheet.
 
   UI work now runs on both devices.
-- **Gate simulator state:** from about 12:20 on 14 November, the old Pro simulator (`373DAC04`) showed the sign-in gate
-  on the first launch of each test run, despite `-clearlist.skippedAuth YES`. The final gate used a fresh simulator
-  ("iPhone 17 Pro gate", `B0ADA6AF`). The old one was left as it was.
+- **First launch of a test run:** from about 12:20 on 14 November, the first app launch of a UI-only test run showed
+  the sign-in screen despite `-clearlist.skippedAuth YES`.
+  - It happened on the old Pro simulator (`373DAC04`) and then on a fresh one ("iPhone 17 Pro gate", `B0ADA6AF`), so
+    the simulator wasn't the cause.
+  - The cause is a race with the install. The recording of a failed run shows the Home screen still labelling ClearList
+    "Installing…" after the test had asked to launch it. That launch opens without the test's launch arguments, and
+    every later launch in the run has them.
+  - Real users never pass these arguments, so the app's behaviour isn't affected.
+  - The full gate runs the unit tests first, and their launch takes the hit, so the gate never sees it. UI-only reruns
+    need one launch before the tests that matter.
+  - A durable fix would be a one-time warm-up launch in the UI-test bundle. It wasn't done in this run.
 - **Android pins read iOS files:** an iOS-only change can turn an Android test red. Two rules follow:
   - after any iOS change, the Android check runs again;
   - since `c51166d0`, every module declares the iOS files its tests read as test inputs, so Gradle can't skip them as
