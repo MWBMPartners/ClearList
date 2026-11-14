@@ -50,6 +50,33 @@ class BookingScanTest {
         }
     }
 
+    /**
+     * The locale is language-REGION in today's ISO codes, as iOS sends it (`locale.language.languageCode`): ART's `Locale.language`
+     * keeps the old ones (`iw`, `in`, `ji`) where the JDK these tests usually run on doesn't, so this is pinned on a device too
+     * (`:compat:device`). A script stays out (`zh-Hans-CN` is `zh-CN`), and a region that isn't two letters reaches the server,
+     * which drops it, as iOS's does.
+     */
+    @Test
+    fun `the booking locale is language-REGION in today's ISO codes`() {
+        fun locale(of: Locale) = SupabaseRpc.bookingScanBody(BookingScanSource.Image("/9j/AAAA"), "2026-05-20", of, null, null)["locale"]
+
+        @Suppress("DEPRECATION")
+        val cases =
+            listOf(
+                Locale("iw", "IL") to "he-IL",
+                Locale.forLanguageTag("he-IL") to "he-IL",
+                Locale("in", "ID") to "id-ID",
+                Locale("ji", "US") to "yi-US",
+                Locale.forLanguageTag("zh-Hans-CN") to "zh-CN",
+                Locale.forLanguageTag("en-GB-u-ca-gregory") to "en-GB",
+                Locale.forLanguageTag("es-419") to "es-419",
+                Locale.UK to "en-GB",
+            )
+        for ((given, sent) in cases) assertEquals(sent, locale(given)?.jsonPrimitive?.content, given.toString())
+        assertNull(locale(Locale.ENGLISH))
+        assertNull(locale(Locale.ROOT))
+    }
+
     @Test
     fun `a booking reply maps the statuses the server answers`() {
         val limit =

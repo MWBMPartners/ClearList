@@ -377,12 +377,23 @@ public class SupabaseRpc(
                     is BookingScanSource.Pdf -> put("pdfBase64", source.base64)
                 }
                 put("today", today)
-                if (locale.language.isNotEmpty() && locale.country.isNotEmpty()) put("locale", "${locale.language}-${locale.country}")
+                bookingLocale(locale)?.let { put("locale", it) }
                 if (tripStart != null && tripEnd != null) {
                     put("tripStart", tripStart)
                     put("tripEnd", tripEnd)
                 }
             }
+
+        /**
+         * The request's `locale`: language-REGION, null without both (iOS `locale.language.languageCode` and `locale.region`). The
+         * language comes from the language tag, not `Locale.language`: on ART that keeps the old ISO codes (`iw`, `in`, `ji`), where
+         * iOS and the JDK say `he`, `id` and `yi`, so a phone in Hebrew would send `iw-IL` (M9b T11; pinned on a device by
+         * `:compat:device`).
+         */
+        internal fun bookingLocale(locale: Locale): String? {
+            if (locale.language.isEmpty() || locale.country.isEmpty()) return null
+            return locale.toLanguageTag().substringBefore('-') + "-" + locale.country
+        }
 
         /**
          * [billResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a booking (iOS `bookingResponse`); a 422
