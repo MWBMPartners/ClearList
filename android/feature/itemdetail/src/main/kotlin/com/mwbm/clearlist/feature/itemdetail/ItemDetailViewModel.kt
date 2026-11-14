@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -192,6 +193,8 @@ public class ItemDetailViewModel
         private val linkPreviews: LinkPreviews,
         private val linkImages: LinkImageFetcher,
         private val clock: Clock,
+        /** The phone's zone: due dates and a plan's days are read in it (the app's clock is UTC, so its zone is never this). */
+        private val deviceZone: DeviceZone,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -438,12 +441,12 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return
             if ((item.dueDate != null) == on) return
             val now = clock.instant()
-            edit { it.copy(dueDate = ItemDetail.dueToggled(on, it.dueDate, now, ZoneId.systemDefault())) }
+            edit { it.copy(dueDate = ItemDetail.dueToggled(on, it.dueDate, now, deviceZone.current())) }
         }
 
         /** "Due by"'s date picked: that day, the time kept. */
         public fun setDueDate(date: LocalDate) {
-            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueOn(it, date, ZoneId.systemDefault())) } ?: item }
+            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueOn(it, date, deviceZone.current())) } ?: item }
         }
 
         /** "Due by"'s time picked: that hour and minute, the day kept. */
@@ -451,7 +454,7 @@ public class ItemDetailViewModel
             hour: Int,
             minute: Int,
         ) {
-            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueAt(it, hour, minute, ZoneId.systemDefault())) } ?: item }
+            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueAt(it, hour, minute, deviceZone.current())) } ?: item }
         }
 
         /** "Who's getting it": the item goes to [person], or to nobody with null (iOS `onAssign`). */
@@ -467,7 +470,7 @@ public class ItemDetailViewModel
         private fun planZone(
             list: ClearList,
             trip: PlanTrip,
-        ): ZoneId = TripTree.zone(list, trip.lists, ZoneId.systemDefault())
+        ): ZoneId = TripTree.zone(list, trip.lists, deviceZone.current())
 
         /** Runs [change] on the stop's plans as the screen has them, writing only the items it changed. */
         private fun planEdit(change: (PlanEditing, ListItem) -> List<ListItem>) {
@@ -480,7 +483,7 @@ public class ItemDetailViewModel
                     stopItems,
                     itemId,
                     zone,
-                    TripTree.days(list, trip.lists, ZoneId.systemDefault()),
+                    TripTree.days(list, trip.lists, deviceZone.current()),
                     trip.shiftLaterPlans,
                 ) { TripTime.localDate(clock.instant(), zone) }
             val changed = change(editing, item)

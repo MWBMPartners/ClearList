@@ -295,6 +295,8 @@ public class WeatherUi(
     public val lightMark: ByteArray?,
     public val darkMark: ByteArray?,
     public val fahrenheit: Boolean,
+    /** When the shown forecast was fetched, if it is no longer fresh: the strip's "Updated 14:05" (M9b §3.5). */
+    public val updated: Instant? = null,
 ) {
     /** The mark for this appearance. */
     public fun mark(dark: Boolean): ByteArray? = if (dark) darkMark else lightMark
@@ -307,7 +309,8 @@ public class WeatherUi(
             today == other.today &&
             lightMark.contentEquals(other.lightMark) &&
             darkMark.contentEquals(other.darkMark) &&
-            fahrenheit == other.fahrenheit
+            fahrenheit == other.fahrenheit &&
+            updated == other.updated
 
     override fun hashCode(): Int = request.hashCode() * 31 + (forecast?.hashCode() ?: 0)
 }
@@ -448,6 +451,7 @@ public class ListDetailViewModel
                     attribution?.let { weather.mark(it, dark = false) },
                     attribution?.let { weather.mark(it, dark = true) },
                     unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                    updated = weather.updatedAt(request),
                 )
             }.distinctUntilChanged()
 

@@ -166,7 +166,6 @@
     <string name="booking_plans">Plans</string>
     <string name="booking_duplicate">Already in the trip</string>
     <string name="booking_zone_guessed">Check the time: the time zone was guessed</string>
-    <string name="booking_duplicate_label">, already in the trip</string>
     <string name="booking_included">included</string>
     <string name="booking_not_included">not included</string>
     <string name="booking_include_action">Include</string>
@@ -185,6 +184,10 @@
     <string name="booking_local_time">%1$s local time</string>
     <string name="booking_time_range">%1$s to %2$s</string>
     <string name="booking_goes_to">goes to %1$s</string>
+    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:826-833). -->
+    <string name="booking_duplicate_label">, already in the trip</string>
+    <string name="booking_zone_guessed_label">, check the time: the time zone was guessed</string>
+    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
     <plurals name="booking_added">
         <item quantity="one">Added %1$d plan to %2$s</item>
         <item quantity="other">Added %1$d plans to %2$s</item>
@@ -196,4 +199,15 @@
     <string name="booking_discard">Discard</string>
     <string name="booking_keep_later">Keep for Later</string>
     <string name="booking_keep_editing">Keep Editing</string>
+    <!-- The zone-less note and its button (UtilitiesTripZone.swift:176-177; ViewsTripZoneNote.swift:32-45). -->
+    <string name="trip_zone_none">Times follow this phone\'s time zone.</string>
+    <string name="trip_zone_add_place">Add a Place</string>
+
+    <!-- Export to Calendar (ViewsTripRootView.swift:375, ViewsTripDayView.swift:112-114; the alerts ServicesTripCalendarExport.swift:121-129). -->
+    <string name="trip_export_calendar">Export to Calendar</string>
+    <string name="day_export_calendar">Export Day to Calendar</string>
+    <string name="trip_export_nothing_title">Nothing to Export</string>
+    <string name="trip_export_nothing_message">Give plans a day first: plans in Ideas aren\'t exported.</string>
+    <string name="trip_export_failed_title">Couldn\'t Export</string>
+    <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
 </resources>

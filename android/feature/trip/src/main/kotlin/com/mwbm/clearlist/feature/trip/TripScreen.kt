@@ -46,6 +46,7 @@ import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -89,6 +90,8 @@ internal class TripActions(
     val wantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
     val unwantTravel: (slot: String, request: com.mwbm.clearlist.core.featureslogic.TravelRequest) -> Unit = { _, _ -> },
     val setTravelMode: (stop: UUID, item: UUID, mode: com.mwbm.clearlist.core.featureslogic.TravelMode) -> Unit = { _, _, _ -> },
+    /** Export to Calendar / Export Day to Calendar (M9b §2): the file written, or nothing to export, or a failure. */
+    val exportCalendar: suspend (TripCalendar.Scope) -> TripCalendarShare.Outcome = { TripCalendarShare.Outcome.Nothing },
 )
 
 /**
@@ -152,6 +155,9 @@ internal fun TripScreen(
 
 private const val ROUTE_SEPARATOR = ";"
 
+/** True: the More menu starts open, so a screenshot shows it without a tap (as [LocalTravelMenuOpen] does for a gap's). */
+internal val LocalTripMoreMenuOpen = androidx.compose.runtime.compositionLocalOf { false }
+
 /** The sheets and dialogs over a node that a test can open directly. */
 internal enum class TripSheet { ADD_STOP, EDIT_STOP }
 
@@ -186,6 +192,7 @@ private fun TripNodeScreen(
     var showActivity by rememberSaveable { mutableStateOf(false) }
     var showImportBooking by rememberSaveable { mutableStateOf(false) }
     var bookingToast by remember { mutableStateOf<String?>(null) }
+    var exportScope by remember { mutableStateOf<TripCalendar.Scope?>(null) }
     var stopToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var stopToMoveOut by rememberSaveable { mutableStateOf<String?>(null) }
     val nodeActions =
@@ -232,6 +239,7 @@ private fun TripNodeScreen(
                             onReorder = { reordering = true },
                             onShowActivity = { showActivity = true },
                             onImportBooking = { showImportBooking = true },
+                            onExportCalendar = { exportScope = TripCalendar.Scope.Trip },
                         )
                     }
                 },
@@ -288,6 +296,7 @@ private fun TripNodeScreen(
             }
         }
         if (showActivity) activitySheet(state.activity) { showActivity = false }
+        TripCalendarExporter(exportScope, { exportScope = null }, actions)
         // Import Booking…: always into the whole trip (iOS `showImportBooking`, ViewsTripRootView.swift:353).
         if (showImportBooking) {
             bookingImport(root.id, { bookingToast = it }, { showImportBooking = false })
@@ -378,7 +387,8 @@ internal fun TripTopBar(
 /**
  * More (iOS `moreMenu`, ViewsTripRootView.swift:262-306; `trip-more`): Trip Details or Stop Details (`trip-details`), Import Booking…
  * (`trip-import-booking`), Add Stop, Reorder
- * Stops, Shift Later Plans (a switch), Activity on a shared trip, Turn Back into a List (`trip-turn-back`), Move Out of Trip
+ * Stops, Shift Later Plans (a switch), Activity on a shared trip, Export to Calendar (`trip-export-calendar`, ViewsTripRootView.swift:375),
+ * Turn Back into a List (`trip-turn-back`), Move Out of Trip
  * (`trip-move-out`) and Delete Stop.
  */
 @Composable
@@ -391,8 +401,10 @@ private fun MoreMenu(
     onReorder: () -> Unit,
     onShowActivity: () -> Unit,
     onImportBooking: () -> Unit,
+    onExportCalendar: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    val startsOpen = LocalTripMoreMenuOpen.current
+    var open by remember { mutableStateOf(startsOpen) }
     val access = state.access
     val children = state.children(node.id)
     val details = stringResource(if (node.isStop) R.string.stop_details else R.string.trip_details)
@@ -401,6 +413,7 @@ private fun MoreMenu(
     val reorder = stringResource(R.string.trip_reorder_stops)
     val shift = stringResource(R.string.settings_shift_later)
     val activity = stringResource(R.string.trip_activity)
+    val exportCalendar = stringResource(R.string.trip_export_calendar)
     val turnBack = stringResource(R.string.trip_turn_back)
     val moveOut = stringResource(R.string.trip_move_out)
     val delete = stringResource(R.string.trip_delete_stop)
@@ -420,6 +433,8 @@ private fun MoreMenu(
                 },
             )
             if (root.isSharedRemotely) add(MenuEntry(activity, "clock.arrow.circlepath", onClick = onShowActivity))
+            // Export to Calendar (M9b §2.1): after Activity, for every role (the More menu itself is hidden when the trip is read-only).
+            add(MenuEntry(exportCalendar, "calendar.badge.plus", tag = "trip-export-calendar", onClick = onExportCalendar))
             if (access.canShape) {
                 if (!node.isStop &&
                     children.isEmpty()
@@ -543,15 +558,38 @@ private fun TripDayScreen(
     val accent = ClearlistTheme.tokens.listBaseColor(stop.accentColorHex)
     val title = TripText.dayTitle(TripTime.dayNumber(current, tripDays) ?: 1, current)
     val zone = state.zone(stop)
+    var exportScope by remember { mutableStateOf<TripCalendar.Scope?>(null) }
+    var editingStop by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         TripTopBar(title, onBack, trailing = {
+            // Export Day to Calendar (iOS `day-export-calendar`, ViewsTripDayView.swift:112): before Previous and Next, hidden when read-only.
+            if (!state.readOnly) {
+                StyleIconButton(
+                    "calendar.badge.plus",
+                    stringResource(R.string.day_export_calendar),
+                    { exportScope = TripCalendar.Scope.Day(stop.id, current) },
+                    Modifier.testTag("day-export-calendar"),
+                )
+            }
             StepButton("chevron.left", stringResource(R.string.day_previous), "day-previous", pager.currentPage > 0) { step(-1) }
             StepButton("chevron.right", stringResource(R.string.day_next), "day-next", pager.currentPage < days.size - 1) { step(1) }
         })
-        TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f))
+        TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f), editPlace = { editingStop = true })
+        TripCalendarExporter(exportScope, { exportScope = null }, actions)
         if (state.access.showsAddBar) {
             DayQuickAddBar(stop, current, zone, accent) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
         }
+    }
+    // The zone-less note's "Add a Place": the stop's details, as iOS opens StopDetailsSheet(.edit) from the Day screen.
+    if (editingStop) {
+        StopDetailsSheet(
+            StopDetailsMode.Edit(stop),
+            state,
+            onSave = { actions.saveStop(stop.id, it) },
+            onDismiss = { editingStop = false },
+            placeQuery = actions.placeQuery,
+            resolvePlace = actions.resolvePlace,
+        )
     }
 }
 

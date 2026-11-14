@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -18,6 +19,7 @@ import com.mwbm.clearlist.core.featureslogic.PlanTextParser
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -27,6 +29,8 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
+import com.mwbm.clearlist.feature.analytics.ExportFiles
 import com.mwbm.clearlist.feature.listdetail.WeatherUi
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -39,6 +43,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -69,7 +74,14 @@ public class TripViewModel
         private val travel: TravelEtaStore,
         private val settings: AppSettings,
         auth: AuthClient,
+        /** Instants only: the app's clock is UTC, so its zone is never the phone's. */
         private val clock: Clock,
+        /** The phone's zone, for "today", "your time" and the zone note (M9b §3.3). */
+        private val deviceZone: DeviceZone,
+        /** When the phone's zone changes, the state reads it again. */
+        private val zoneChanges: DeviceZoneChanges,
+        /** Where the calendar file is written (M9b §2.5). */
+        private val exportFiles: ExportFiles,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -77,7 +89,7 @@ public class TripViewModel
         }
 
         private val scope: String = auth.account.value.lease.scope
-        private val zone: ZoneId get() = clock.zone
+        private val zone: ZoneId get() = deviceZone.current()
         private val undo = MutableStateFlow<TripUndo?>(null)
         private val prompt = MutableStateFlow<FirstStopPrompt?>(null)
         private val alert = MutableStateFlow<TripAlert?>(null)
@@ -103,8 +115,13 @@ public class TripViewModel
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
                 combine(undo, prompt, alert, readOnlyFlow, ::Overlay),
-                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, ::Pair),
-            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision) ->
+                combine(
+                    settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
+                    travel.revision,
+                    zoneChanges.changes().onStart { emit(Unit) },
+                    ::Triple,
+                ),
+            ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, _) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
                     lists
@@ -121,6 +138,7 @@ public class TripViewModel
                                     attribution?.let { weather.mark(it, dark = false) },
                                     attribution?.let { weather.mark(it, dark = true) },
                                     unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                                    updated = weather.updatedAt(request),
                                 )
                         }.toMap()
                 TripState(
@@ -538,6 +556,20 @@ public class TripViewModel
             val current = state.value.items(stopId).firstOrNull { it.id == itemId } ?: return
             if (current.travelModeToNext == mode.raw) return
             viewModelScope.launch { repository.editItem(stop, itemId) { it.copy(travelModeToNext = mode.raw) } }
+        }
+
+        // Calendar export (M9b §2)
+
+        /**
+         * Export to Calendar / Export Day to Calendar: the trip as it is now (the stored plans, read as the screens read them),
+         * written as `<name>.ics`. [TripCalendarShare.Outcome.Nothing] writes no file; a write that fails is
+         * [TripCalendarShare.Outcome.Failed].
+         */
+        internal suspend fun exportCalendar(scope: TripCalendar.Scope): TripCalendarShare.Outcome {
+            val current = state.value
+            val root = current.root ?: return TripCalendarShare.Outcome.Nothing
+            val snapshot = TripCalendarShare.snapshot(root, current.lists, current.items, zone, clock.instant())
+            return TripCalendarShare.export(snapshot, scope, exportFiles)
         }
 
         // Weather and places

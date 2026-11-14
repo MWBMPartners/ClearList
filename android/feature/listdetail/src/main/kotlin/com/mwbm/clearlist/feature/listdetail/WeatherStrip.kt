@@ -90,6 +90,8 @@ import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherHour
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 
 /*
@@ -112,6 +114,9 @@ public fun WeatherStrip(
     dark: Boolean,
     load: suspend (com.mwbm.clearlist.core.featureslogic.WeatherRequest, Boolean) -> Unit,
     openLink: (String) -> Unit,
+    /** The phone's zone and the moment, for "Updated 14:05" (the day it was fetched is the phone's). */
+    deviceZone: ZoneId = ZoneId.systemDefault(),
+    now: Instant = Instant.now(),
     onSelect: (WeatherDay) -> Unit,
 ) {
     val forecast = ui.forecast
@@ -128,7 +133,11 @@ public fun WeatherStrip(
         ) {
             // Kept while it fades out.
             val shown = remember(days) { days.orEmpty() }
-            val label = stringResource(R.string.weather_strip_label, ui.placeName)
+            val locale = LocalConfiguration.current.locales[0]
+            // ", updated 14:05" when the forecast is no longer fresh (iOS `WeatherText.updatedSpoken`, M9b T7a).
+            val label =
+                stringResource(R.string.weather_strip_label, ui.placeName) +
+                    (ui.updated?.let { WeatherText.updatedSpoken(it, now, deviceZone, locale) } ?: "")
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier
@@ -142,6 +151,13 @@ public fun WeatherStrip(
                     shown.forEach { day -> WeatherChip(day, ui.fahrenheit, accent) { onSelect(day) } }
                 }
                 forecast?.let { WeatherAttributionRow(it.attribution, ui.mark(dark), openLink) }
+                ui.updated?.let { updated ->
+                    BasicText(
+                        WeatherText.updated(updated, now, deviceZone, locale),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("weather-updated"),
+                        style = AppFont.app(UPDATED_SIZE).copy(color = ClearlistTheme.colors.textTertiary),
+                    )
+                }
             }
         }
     }
@@ -483,4 +499,7 @@ private fun HourRow(
 }
 
 private const val STRIP_FADE_MILLIS = 250
+
+/** "Updated 14:05" is 13 pt, scaled with the font like the rest (iOS `.font(.app(size: 13))`, scaled since 4aa069f5). */
+private const val UPDATED_SIZE = 13f
 private const val DEFAULT_SAMPLES = 3

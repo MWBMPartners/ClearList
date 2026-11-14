@@ -76,7 +76,10 @@ internal object TripGallery {
         )
 
     /** The forecast the iOS capture shows: London 17°, 18°, 14° (cloud, sun with rain, sun), Paris 15° and 16°. */
-    fun weather(lists: List<ClearList>): Map<UUID, WeatherUi> =
+    fun weather(
+        lists: List<ClearList>,
+        updated: Instant? = null,
+    ): Map<UUID, WeatherUi> =
         lists
             .mapNotNull { list ->
                 val place = list.place ?: return@mapNotNull null
@@ -109,6 +112,7 @@ internal object TripGallery {
                         null,
                         null,
                         false,
+                        updated = updated,
                     )
             }.toMap()
 
@@ -135,6 +139,8 @@ internal object TripGallery {
 internal class TripHarness(
     seeded: TripSeed.Seeded = TripGallery.seed,
     private val withWeather: Boolean = true,
+    /** When the forecast the screens show was fetched, if it is no longer fresh ("Updated 14:05"). */
+    private val weatherUpdated: Instant? = null,
     /** The travel seed (places on more plans, a crossed-out picnic, a dinner) with a stub ETA source and its clock at 08:00 on the first day. */
     private val withTravel: Boolean = false,
 ) {
@@ -143,7 +149,17 @@ internal class TripHarness(
     var undo by mutableStateOf<TripUndo?>(null)
     var shiftLater by mutableStateOf(true)
     var readOnly by mutableStateOf(false)
+
+    /** The phone's zone, as the screens read it (London unless a test moves the phone). */
+    var deviceZone by mutableStateOf(TripGallery.LONDON)
+
+    /** What an export gives, and the scopes it was asked for. */
+    var exportOutcome: TripCalendarShare.Outcome = TripCalendarShare.Outcome.Nothing
+    val exports = mutableListOf<com.mwbm.clearlist.core.featureslogic.TripCalendar.Scope>()
     val calls = mutableListOf<String>()
+
+    /** The travel requests the gap rows made and took back: "want <from>|<to>", "unwant <from>|<to>". */
+    val wants = mutableListOf<String>()
     var defaultTravelMode by mutableStateOf(TravelMode.WALK)
     private var travelRevision by mutableStateOf(0)
     private val travelClock = TravelStub.Clock()
@@ -157,7 +173,7 @@ internal class TripHarness(
                 rootId = root.id,
                 lists = lists,
                 items = items,
-                weatherUis = if (withWeather) TripGallery.weather(lists) else emptyMap(),
+                weatherUis = if (withWeather) TripGallery.weather(lists, weatherUpdated) else emptyMap(),
                 shiftLater = shiftLater,
                 defaultTravelMode = defaultTravelMode,
                 travel = travelStore,
@@ -165,7 +181,7 @@ internal class TripHarness(
                 readOnly = readOnly,
                 undo = undo,
                 now = TripGallery.NOW,
-                deviceZone = TripGallery.LONDON,
+                deviceZone = deviceZone,
             )
 
     private fun zone(stop: UUID) = state.zone(lists.first { it.id == stop })
@@ -278,10 +294,18 @@ internal class TripHarness(
             },
             setShiftLater = { shiftLater = it },
             wantTravel = { slot, request ->
+                wants += "want $slot"
                 travelStore?.want(slot, request)
                 travelRevision = travelStore?.revision?.value ?: 0
             },
-            unwantTravel = { slot, request -> travelStore?.unwant(slot, request) },
+            unwantTravel = { slot, request ->
+                wants += "unwant $slot"
+                travelStore?.unwant(slot, request)
+            },
+            exportCalendar = { scope ->
+                exports += scope
+                exportOutcome
+            },
             setTravelMode = { stop, item, mode ->
                 calls += "travel $item ${mode.raw}"
                 update(stop) { all -> all.map { if (it.id == item) it.copy(travelModeToNext = mode.raw) else it } }

@@ -71,6 +71,7 @@ import com.mwbm.clearlist.core.featureslogic.TripAddBar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
@@ -212,6 +213,10 @@ internal fun StopAgenda(
                 onOpenDay,
             ) { payloads, day -> actions.drop(node.id, payloads, day) }
         }
+        // The zone note (or the zone-less note) under the day strip; also on a stop without days (M9b §3.4).
+        state.zoneBanner(node, LocalTripNow.current())?.let { banner ->
+            TripZoneNote(banner, { nodeActions.editStop(node) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
         LazyColumn(
             Modifier
                 .weight(1f)
@@ -271,6 +276,16 @@ internal fun StopAgenda(
                                 style = appText(13f, ClearlistTheme.colors.textSecondary),
                             )
                         }
+                }
+            }
+            // "Updated 14:05" when the forecast the day chips show is no longer fresh (iOS `StopWeather.updated`, M9b T7a).
+            state.weatherUi(node)?.updated?.takeIf { weather.isNotEmpty() }?.let { updated ->
+                item(key = "weather-updated") {
+                    BasicText(
+                        WeatherText.updated(updated, state.now, state.deviceZone),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("weather-updated"),
+                        style = appText(13f, ClearlistTheme.colors.textTertiary),
+                    )
                 }
             }
             item(key = "end") { Spacer(Modifier.height(8.dp)) }

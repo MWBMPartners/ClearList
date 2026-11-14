@@ -375,8 +375,10 @@ class StringResourcesTest {
                 "item_note_beside_due",
                 // Bills: VoiceOver's value for a line adds what is unclaimed after who has what (UtilitiesBillText.swift:339).
                 "bill_line_value_unclaimed",
-                // Import Booking: the row's label adds ", already in the trip" after the rest (ViewsBookingReviewView.swift:154).
+                // Import Booking: the row's spoken label adds ", already in the trip" after the rest (ServicesBookingImportService.swift:830).
                 "booking_duplicate_label",
+                // The same, for the badge only drawn (ServicesBookingImportService.swift:831, M9b T8).
+                "booking_zone_guessed_label",
             )
 
         /**

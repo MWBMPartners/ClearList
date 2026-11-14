@@ -173,4 +173,5 @@ internal fun TripViewModel.actions(): TripActions =
         wantTravel = ::wantTravel,
         unwantTravel = ::unwantTravel,
         setTravelMode = ::setTravelMode,
+        exportCalendar = ::exportCalendar,
     )

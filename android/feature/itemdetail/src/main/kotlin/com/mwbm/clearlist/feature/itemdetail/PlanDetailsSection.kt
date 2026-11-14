@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
@@ -43,12 +44,15 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
+import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTree
+import com.mwbm.clearlist.core.featureslogic.TripZoneText
 import com.mwbm.clearlist.core.model.ListItem
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
@@ -80,6 +84,7 @@ internal object PlanTags {
     const val BOOKING_REF = "plan-booking-ref"
     const val COST = "plan-cost"
     const val CURRENCY = "plan-currency"
+    const val ZONE_FOOTER = "plan-zone-footer"
 }
 
 /**
@@ -96,12 +101,15 @@ internal fun PlanDetailsSection(
     readOnly: Boolean,
     actions: PlanActions,
     onFindPlace: (initialQuery: String) -> Unit,
+    /** The phone's zone, read at each composition (it follows the system), for the footer and as the fallback of a trip with no place. */
+    deviceZone: ZoneId = ZoneId.systemDefault(),
+    now: Instant = Instant.now(),
 ) {
     val list = checkNotNull(state.list)
     val trip = checkNotNull(state.trip)
     val locale = LocalConfiguration.current.locales[0]
-    val zone = remember(list, trip.lists) { TripTree.zone(list, trip.lists, ZoneId.systemDefault()) }
-    val days = remember(list, trip.lists) { TripTree.days(list, trip.lists, ZoneId.systemDefault()) }
+    val zone = remember(list, trip.lists, deviceZone) { TripTree.zone(list, trip.lists, deviceZone) }
+    val days = remember(list, trip.lists, deviceZone) { TripTree.days(list, trip.lists, deviceZone) }
     Section(stringResource(R.string.plan_section)) {
         Card(Arrangement.spacedBy(12.dp)) {
             DayRow(item, days, readOnly, locale, actions)
@@ -113,6 +121,15 @@ internal fun PlanDetailsSection(
             BookingRow(item, readOnly, actions)
             Divider()
             CostRows(item, state, readOnly, locale, actions)
+        }
+        // "Times are Tokyo time (GMT+9). Starts at 02:00 your time.", only where the stop's zone differs from the phone's
+        // (iOS `zoneFooter`, ViewsPlanDetailsSection.swift:85-88, :125-133; `plan-zone-footer`).
+        TripZoneText.planFooter(zone, deviceZone, item.startAt, days, now, locale)?.let { footer ->
+            BasicText(
+                footer,
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp).testTag(PlanTags.ZONE_FOOTER),
+                style = AppFont.app(13f).copy(color = ClearlistTheme.colors.textSecondary),
+            )
         }
     }
 }
