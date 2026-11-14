@@ -23,7 +23,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -173,7 +175,14 @@ internal fun TripScreen(
     var saved by rememberSaveable { mutableStateOf(initialRoutes.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }) }
     val routes = saved.split(ROUTE_SEPARATOR).mapNotNull(TripRoute::decode).ifEmpty { listOf(TripRoute.Node(state.rootId)) }
     val route = routes.last()
-    val pop = { saved = routes.dropLast(1).joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) } }
+    // A stop's agenda keeps its saved state (what it shows, where its lists are scrolled) under a pushed Day screen, as iOS's
+    // navigation stack keeps `StopAgendaView`'s state, and drops it once the stop itself is closed: each visit opens day by day
+    // (F1 §1.3). Only the top route is composed, so without this the agenda would open afresh after every Day screen.
+    val stopStates = rememberSaveableStateHolder()
+    val pop = {
+        (routes.last() as? TripRoute.Node)?.let { stopStates.removeState(it.id.toString()) }
+        saved = routes.dropLast(1).joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }
+    }
     val push: (TripRoute) -> Unit = { saved = (routes + it).joinToString(ROUTE_SEPARATOR) { r -> TripRoute.encode(r) } }
     BackHandler(enabled = routes.size > 1) { pop() }
     // A notification's bill (iOS `TripNodeBills.openRequestedBill`): the screen on top opens it, or the trip's list that has it is
@@ -232,6 +241,7 @@ internal fun TripScreen(
                     requested = requested,
                     onRequestTaken = { requested = null },
                     initialMenuOpen = initialMenuOpen,
+                    stopStates = stopStates,
                 )
             is TripRoute.Day ->
                 TripDayScreen(route.stop, route.day, state, actions, onBack = pop, onOpenDetail = { stop, item -> detail = "$stop|$item" })
@@ -269,6 +279,7 @@ private fun TripNodeScreen(
     requested: String?,
     onRequestTaken: () -> Unit,
     initialMenuOpen: Boolean,
+    stopStates: SaveableStateHolder,
 ) {
     val node = state.list(nodeId)
     if (node == null) {
@@ -381,7 +392,10 @@ private fun TripNodeScreen(
             }
             Box(Modifier.weight(1f)) {
                 if (children.isEmpty()) {
-                    StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
+                    // Kept under a pushed Day screen, dropped when the stop is closed ([TripScreen]'s `stopStates`).
+                    stopStates.SaveableStateProvider(node.id.toString()) {
+                        StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
+                    }
                 } else {
                     TripOverview(node, state, actions, nodeActions, reordering, onOpenStop, onOpenDetail)
                 }

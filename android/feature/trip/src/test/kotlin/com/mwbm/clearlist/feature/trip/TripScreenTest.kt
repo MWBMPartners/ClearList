@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -241,6 +242,82 @@ class TripScreenTest {
         compose.onAllNodesWithTag("plan-${museum.id.toString().lowercase()}").assertCountEquals(0)
         showIdeas()
         compose.onNodeWithTag("plan-${museum.id.toString().lowercase()}").assertExists()
+    }
+
+    /**
+     * TalkBack's double tap is each chip's click action, not a touch (F1 §1.6): Ideas, a day and All each show their view and take
+     * the selected state.
+     */
+    @Test
+    fun testEachChipsClickActionShowsItsView() {
+        show()
+        openLondon()
+        compose.onNodeWithTag("day-chip-ideas").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(true, selected("day-chip-ideas"))
+        assertEquals(false, selected("day-chip-${day(0)}"))
+        compose.onNodeWithTag("stop-ideas").assertExists()
+        compose.onNodeWithTag(planTag("Borough Market")).assertExists()
+        compose.onAllNodesWithTag("day-header-${day(0)}").assertCountEquals(0)
+        compose.onNodeWithText("Add an idea…").assertExists()
+
+        compose.onNodeWithTag("day-chip-all").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(true, selected("day-chip-all"))
+        assertEquals(false, selected("day-chip-ideas"))
+        compose.onNodeWithTag("stop-ideas").assertExists()
+        compose.onNodeWithTag("day-header-${day(0)}").assertExists()
+
+        compose.onNodeWithTag("day-chip-${day(1)}").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(true, selected("day-chip-${day(1)}"))
+        assertEquals(false, selected("day-chip-all"))
+        compose.onNodeWithTag("day-header-${day(1)}").assertExists()
+        compose.onNodeWithTag(planTag("West End show")).assertExists()
+        compose.onAllNodesWithTag("stop-ideas").assertCountEquals(0)
+        compose.onAllNodesWithTag("day-header-${day(0)}").assertCountEquals(0)
+        compose.onNodeWithText("Add a plan to ${com.mwbm.clearlist.core.featureslogic.TripText.shortDate(day(1))}…").assertExists()
+    }
+
+    /** Pushing a day's timeline and coming back keeps the view (F1 §1.3): All, and then a day other than the opening one. */
+    @Test
+    fun testTheViewIsKeptAcrossAPushedDay() {
+        show()
+        openLondon()
+        showAll()
+        compose.onNodeWithTag("day-open-${day(0)}").performClick()
+        compose.onNodeWithTag("trip-day").assertExists()
+        compose.onNodeWithTag("trip-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stop-agenda").assertExists()
+        assertEquals(true, selected("day-chip-all"))
+        compose.onNodeWithTag("stop-ideas").assertExists()
+
+        compose.onNodeWithTag("day-chip-${day(2)}").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("day-open-${day(2)}").performClick()
+        compose.onNodeWithTag("trip-day").assertExists()
+        compose.onNodeWithTag("trip-back").performClick()
+        compose.waitForIdle()
+        assertEquals(true, selected("day-chip-${day(2)}"))
+        compose.onNodeWithTag("day-header-${day(2)}").assertExists()
+        compose.onAllNodesWithTag("day-header-${day(0)}").assertCountEquals(0)
+    }
+
+    /** Each visit to a stop opens day by day (F1 §1.3): leaving the stop on All and coming back opens on its first day. */
+    @Test
+    fun testTheViewIsNotKeptBetweenVisits() {
+        show()
+        openLondon()
+        showAll()
+        compose.onNodeWithTag("trip-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("trip-overview").assertExists()
+        openLondon()
+        compose.waitForIdle()
+        assertEquals(true, selected("day-chip-${day(0)}"))
+        assertEquals(false, selected("day-chip-all"))
+        compose.onAllNodesWithTag("stop-ideas").assertCountEquals(0)
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onNodeWithText(text: String) = onNode(hasText(text))
