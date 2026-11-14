@@ -469,7 +469,7 @@ M7 builds had no settlement UI, so the stricter settlement rules change nothing 
 
 ### 3.2 The SQL as designed
 
-The migration is the authority once written; deviations go in BACKEND_REVIEW, as M7's did. **The settlement parts of
+The migration is the authority once written; deviations go in BACKEND_REVIEW, as M7's did. **Stale in this listing (14 November):** the duplicate window is five minutes as built (`a52e5795`, owner's decision of 13 November), and only a backstop since the two-sided flow (§3.5.3); the SQL below keeps the first listing's ten-minute text. **The settlement parts of
 the SQL below (`bill_settlements_guard`, the UPDATE policy, `clearlist_release_bills`) are as first designed on 12
 November; §3.5 (13 November) supersedes them, and the migration has the two-sided version, with the M8 backend
 review's fixes of the same day (§3.5, D34, BACKEND_REVIEW "13 November: the M8 backend review's fixes").** House style as
@@ -1875,8 +1875,12 @@ A `Form`:
   (`expense-add-guest`) alert and suggestions.
 - `Split` (`expense-split`): segmented `Equally` / `By Shares`. By Shares adds a Stepper per included person
   (`expense-shares-<name>`, 1–99, label `Shares`, value `1 share` / `%d shares`).
-- Each included person's row shows their amount, computed live by `BillMath.split` of `draft()` with the bill id the
-  sheet will save (so the preview is the pennies that will be stored).
+- Each included person's row shows their amount, computed live by `BillMath.split` of `draft()` with the sheet's bill
+  id, which is the id the saved bill gets (so the preview is the pennies that will be stored). A new expense's place
+  ids are `ExpenseForm.placeID`: the first 16 bytes of SHA-256 of `expense-place|<bill id lowercase>|<me | m:<user> |
+  g:<name>>`, as a UUIDv4 (the same vectors on both platforms). An edit previews with the places it keeps; a person
+  an edit adds gets a random place, so a tied penny with them can still differ (14 November milestone review,
+  finding 5, accepted residual).
 - Footer: `Everyone in the split owes you their share.` / `Everyone in the split owes %@ their share.`; with nobody
   included: `Choose who it's split between.`
 
@@ -1966,12 +1970,24 @@ edit; others see it read-only). Editor: `Name` (placeholder `Rent`), `Amount`, `
 §9.5, guests allowed), `Pause` (edit only), `Delete Recurring Bill` (destructive, managers; the alert of §9.6),
 footer `Each bill is added on its date, the next time someone on the list opens it.`, `Save` (`recurring-save`).
 
+Validation (T8 review, 35dccef3): the first date's window (today − 62 … today + 366) is checked only when the schedule
+changes, that is when `repeats` or the anchor date differs from the template's (`RecurrenceDraft.validate(today,
+editing:)` on Android; iOS `keepsSchedule(of:)`). An edit that keeps the schedule skips it, so an older template's
+amount, people or pause can still be changed; a schedule change replaces the template and is checked as a new one. The
+server checks the window only at insert or when `anchor_date` moves (`20261107170000_balances.sql:609-611`).
+
+Loaded weights: the editor clamps a template's weights to 99 on load, while the server and the data layer allow 1000.
+Saving a template another writer made above 99 rewrites its shares. Accepted (14 November milestone review, finding 13):
+both apps write at most 99, and only another writer could exceed it.
+
 ### 9.8 Settings ▸ Payments
 
 `Section("Payments")`, signed in only: one row per provider, a `Text` label (`Monzo`), then an `HStack` with the
 prefix `monzo.me/` (not localised) and a `TextField("username", …)` (`payments-monzo`, `.textInputAutocapitalization(.never)`,
 `.autocorrectionDisabled()`, `.keyboardType(.asciiCapable)` under `#if canImport(UIKit)`), the rule text under it in
-orange when `.invalid` (`payments-error-monzo`). Saved on submit and focus loss; a clear button sends `null`. Footer
+orange when `.invalid` (`payments-error-monzo`). Saved on submit and focus loss. Emptying the field and leaving it (or
+submitting) sends `null`, which clears the handle; there is no clear button on either platform (14 November milestone
+review, finding 12: accepted, parity holds). Footer
 `Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can
 see them. ClearList never handles the money.`
 
@@ -1986,7 +2002,9 @@ see them. ClearList never handles the money.`
   `I haven't received it` (or `Not Yet`), `Cancel Payment` or `Dismiss`, as the row shows them; the visible buttons stay
   separate elements too. A pending payment never reads as paid: the words say "waiting".
 - The summary rows are headers (`.accessibilityAddTraits(.isHeader)`).
-- Pay buttons' labels `Pay with Monzo, opens monzo.me`; the convert toggle's value reads the total.
+- Pay buttons' labels `Pay with Monzo, opens monzo.me`; the Settle Everything switch's value reads its state, then the
+  total: `On, Total £27.99` / `Off, Total £27.99` (`BalanceText.convertValue`; the first iOS build replaced the switch's
+  own on/off word with the total, and both platforms now keep it: 14 November milestone review, finding 4).
 - Amount fields have labels (`Amount`); validation text is attached as the field's hint.
 - Dynamic Type: `.font(.app(...))` everywhere, rows wrap; UI tests run the Balances screen at the largest
   accessibility size once. Colour is never the only cue (owe and owed rows say so in words).
@@ -2037,6 +2055,22 @@ Add Expense (equally and by shares), Recurring Bills list and editor, Settings �
 Payments (valid and invalid), Balances at font scale 2.0, Balances in RTL. The new RTL screenshot must pass (the 5
 known baseline failures are the existing ones only).
 
+**Android as built (14 November milestone review, `a0933dc3`; T9/T10 notes):**
+- Personal payments are read from Room (`BillDao` / `PersonalBillStore.observeSettlements`), a flow every screen
+  shares. An earlier `ChangeSignalingStore` signalled only the view model that wrapped it, so Balances missed a payment
+  recorded on Settle Up in the app (the UI test passed only because it shared one fake). A personal list's and a trip's
+  "Balances" in More read `hasSettlements` from the same flow, so the entry appears after the last payment goes and
+  disappears when the last one is deleted (`personalSettlementCount`).
+- Settle Up records once per sheet (`recordOnce`, the record held at a gate in the test); Add Expense saves once per sheet
+  (the view model's `saving` flag). A double tap is one payment, as iOS's is (iOS records synchronously, then dismisses).
+- Add Expense's preview uses the sheet's bill id and `ExpenseForm.placeID` (§9.5), as iOS does.
+- Icons added to `android/tools/generate_icons.py`: `arrow.left.arrow.right` (Balances, `swap_horiz`) and `repeat`
+  (Recurring Bills). Roborazzi's `IconSheetScreenshotTest` (`all-symbols.png`) fails until the image is re-recorded; it
+  was left for the owner (STATUS log).
+- Logic-built sentences (`BalanceText`, `BalancePending`, `PaymentRows`) stay English literals in `core/features-logic`,
+  pinned against the Swift by `BalanceTextSourcesTest` (app) and `BalanceSourcesTest` (`feature/bills`);
+  `docs/LOCALISATION.md` §7 lists them.
+
 ---
 
 ## 11. Tests
@@ -2051,7 +2085,8 @@ the widened `bills_source_check`, the settlement status columns and CHECKs, and 
 `bill_recurrences`.
 
 **`settlements-rules.test.mjs`** (every cell of §3.4's settlement matrices, each test in a rolled-back transaction but
-one that commits; as built, 16, and 24 after the 13 November review):
+one that commits; as built, 16, 24 after the 13 November review, and 26 after the 14 November milestone review, which
+added the viewer's matrix and the group check against partial writes):
 1. `parties, the owner and a bill's managers record; strangers learn nothing`
 2. `a bill's settlement is in the bill's currency and on its own list; a trip's settlement sits on the root`
 3. `a guest party must be on a bill of the list or the trip; names match after NFC and case`
@@ -2280,20 +2315,29 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
 
 ### 12.2 Privacy-policy draft (`web/src/pages/Legal.tsx`, for the owner; haiku polishes)
 
+**DRAFT, not yet approved by the owner.** Written from the built code and the notes of 13–14 November; the points
+marked (to confirm) are not settled by the code.
+
 > **Balances and payment links.** ClearList works out who owes whom from the bills and payments on a list; it doesn't
 > store a balance. When you mark a payment as made on a shared list, who paid whom, how much and when are stored on
-> our servers and visible to the list's members; on your own lists they stay on your device and in your iCloud. You
-> can add your own Monzo, PayPal or Revolut username in Settings so people you share a list with can open your
-> payment page; only they can see it, and you can remove it at any time. ClearList never sees, holds or moves money:
-> a payment link opens the provider's own app or website, and whether you pay is between you and them. To show
-> amounts in your currency, ClearList fetches the European Central Bank's daily reference rates; that request carries
-> no information about you or your bills. If you delete your account, your payment usernames are deleted; payments
-> others recorded with you stay without your name, so their balances still add up.
+> our servers and visible to the list's members, and, unless the person who received the money recorded it, it counts only once they confirm it.
+> On your own lists they stay on your device and in your iCloud. Recurring bills on a shared list (rent, for example)
+> are made by our server on their dates for the list's members, and are stored like other shared bills. You can add
+> your own Monzo, PayPal or Revolut username in Settings so people you share a list with can open your payment page;
+> only they can see it, and you can remove it at any time. ClearList never sees, holds or moves money: a payment link
+> opens the provider's own app or website, and whether you pay is between you and them. To show amounts in your
+> currency, our server fetches the European Central Bank's daily reference rates through Frankfurter and keeps the
+> latest ones for everyone, so the stored rates hold no information about you or your bills. Your requests to our
+> server for rates are counted against your account to keep the service within its limits (to confirm: the retention
+> of that count). If you delete your account, your payment usernames are deleted; payments others recorded with you
+> stay without your name, so their balances still add up.
 
-**`android/docs/PLAY_DATA_SAFETY.md`:** Financial info → "Other financial info": payment usernames (collected,
-optional, shared with co-members, deletable) and settlements on shared lists. **App Store privacy:** "Other Financial
-Info", linked to the user, app functionality (`PrivacyInfo.xcprivacy`'s `NSPrivacyCollectedDataTypeOtherFinancialInfo`,
-an owner decision).
+**`android/docs/PLAY_DATA_SAFETY.md`** (DRAFT): a row under Financial info → "Other financial info", collected,
+optional, not shared with third parties, deletable: payment usernames (shared with co-members only, through the
+payment-links RPC), settlements on shared lists (who paid whom, how much, when), and recurring bills' amounts and
+schedules on shared lists. Personal payments stay on the phone. The rates request is not a data type (to confirm).
+**App Store privacy label** (DRAFT): "Other Financial Info", linked to the user, app functionality, the same data as
+above (`PrivacyInfo.xcprivacy`'s `NSPrivacyCollectedDataTypeOtherFinancialInfo`, an owner decision).
 
 ### 12.3 Owner steps (for the final report)
 
@@ -2314,6 +2358,11 @@ an owner decision).
    balances; "I haven't received it" alerts the payer and leaves the debt (ROLLOUT "Balances").
 7. **Open:** whether a recipient's own record should also alert the payer ("Sam recorded your £23.40"); built without
    it, as asked.
+8. **Open (14 November, milestone review finding 14):** a recipient who has left the list but still holds a place on one
+   of its bills can confirm or decline a payment through the server (the owner's rule), but the apps forget a list you
+   leave and list-notify doesn't alert people who left. Such a payment waits until they rejoin, or until its recorder
+   cancels it. Keep that, or show a leaver their waiting payments and alert them? (The apps' behaviour is the owner's
+   decision; the server matches the rule.)
 
 ---
 

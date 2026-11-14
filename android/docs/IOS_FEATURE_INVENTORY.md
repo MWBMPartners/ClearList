@@ -1082,6 +1082,8 @@ Labels to preserve (contentDescription / semantics): "Settings", "Archived lists
 
 UI-test launch arguments (useful to mirror as debug intents): `-clearlist.skippedAuth YES|NO`, `-clearlist.defaultListType grocery`, `-clearlist.colorScheme dark`, `-ClearlistStyle <style>`, `-clearlist.tipShownCount 9`, `-clearlist.uiTestSeedReceipts YES`, `-ClearlistGallery <screen>` (debug gallery seeding lists "Groceries", "Generic packing", "Things to do with the LOML", "Example", archived "Weekend away").
 
+**M8 (balances, settle up, Add Expense, recurring bills, payment links; holiday plan).** The identifiers are design `docs/plans/designs/M8-balances.md` §9.6, which Android copies, plus these built beyond it (T7 and T8 notes): `balances-toast`, `balances-undo`, `settle-cancel`, `expense-cancel`, `recurring-add-guest`, `recurring-split`, `recurring-empty`, `payments-unavailable`, `payments-save-failed`. The header texts carry `balances-former`, `balances-history` and `balances-pending` (not a Section: a Section's identifier overrides its rows'). Alert titles built beyond §9.6, each copied by Android: "Couldn't Save This Expense", "Couldn't Change This Recurring Bill", "Couldn't Save This Recurring Bill" and "Bills Aren't Available" (the title over `BillStoreError.unavailable`). Two SF Symbols are new to the icon set: `arrow.left.arrow.right` (Balances; `swap_horiz` in `android/tools/generate_icons.py`) and `repeat` (the Bills More menu's Recurring Bills entry and the screen's empty state). The Balances summary rows are headers on iOS; Android merges its summary into one heading node (same words; accepted, 14 November review).
+
 ---
 
 ## 7. Android architecture notes and parity risks

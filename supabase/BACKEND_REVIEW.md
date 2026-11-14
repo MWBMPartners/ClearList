@@ -1899,3 +1899,23 @@ conductor's, applying the owner's "both sides agree" rule (design D34).
   removed; the cap only above 10⁹) and 1 of `_shared/money.ts` (the generic
   sign kept). None survived.
 
+## 14 November: the M8 milestone review (local only, not deployed)
+
+The client-side review of M8 (iOS, Android, the balances maths and the server contract) read the backend against the
+design once more. No SQL, function or wire change came out of it, so `API_CONTRACT.md` and `ROLLOUT.md` are unchanged.
+
+- **Tests added (commit `9d5b5894`).** `settlements-rules.test.mjs` 24 → 26:
+  - a viewer's answering and undo matrix: a viewer confirms and declines what was paid to them, undoes and restores what
+    they received, cancels and restores what they recorded, and nothing else (the owner's rules of §3.5 hold);
+  - the group check against the writes PostgREST actually makes: an upsert of one row with `merge-duplicates` is refused
+    at commit, a write of other columns on a group's row is pinned and commits with nothing changed, and a CASE
+    statement that would leave a group part-deleted is refused.
+  All pass on the current SQL. The mutant that makes the group trigger fire on INSERT only (MB2) is killed by the
+  existing group test and by the new partial-write test.
+- **Totals.** Backend `tests 386 · pass 386 → tests 388 · pass 388 · fail 0`; `deno check */index.ts` exit 0.
+- **Residual risks, unchanged.** The 13 November list stands, with the duplicate window at five minutes (the owner's
+  decision, a backstop since both sides agree). Added to the owner's list, not a server risk: a recipient who has left
+  the list but still holds a place can confirm through the RPC, while the apps forget the list and list-notify doesn't
+  alert them, so the payment waits until they rejoin or its recorder cancels it (`clearlist_answer_settlement`;
+  design §12.3 item 8). Guest-name lowercasing (N6) remains as written above.
+
