@@ -138,6 +138,11 @@ public data class ListDetailState(
     val pendingDelete: ListItem? = null,
     /** The message above the add bar for 2.5 s ("Saved {name} as a template", Mute Alerts' answers), or none. */
     val toast: ListToast? = null,
+    /**
+     * The link item "Named from the link" offers to rename (the last one added), while the toast shows: none once it was
+     * deleted or while a delete waits out its Undo (iOS `linkToastItem` with `!showUndoToast`, ViewsListDetailView.swift:1578).
+     */
+    val linkToastItem: ListItem? = null,
     /** This member muted the shared list's alerts (their own `list_shares` row says so): More offers Unmute Alerts. */
     val alertsMuted: Boolean = false,
     /** Who's coming to a shared list's event, by lowercase user id (iOS `eventReplies`): the card's count, the sheet's rows. */
@@ -283,6 +288,7 @@ private data class Live(
     val weather: WeatherUi? = null,
     val placeSearch: PlaceSearch.State = PlaceSearch.State(),
     val canFindPlace: Boolean = false,
+    val linkToast: UUID? = null,
 )
 
 /**
@@ -408,6 +414,11 @@ public class ListDetailViewModel
         private val added = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
         private val toast = MutableStateFlow<ListToast?>(null)
         private var toastTimer: Job? = null
+        private val linkToast = MutableStateFlow<UUID?>(null)
+        private var linkToastTimer: Job? = null
+
+        /** A screen reader is on: the link toast stays longer (iOS `voiceOverEnabled`), set by the screen. */
+        private var screenReaderOn = false
         private val eventReplies = MutableStateFlow(EventReplyState())
 
         /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view. */
@@ -612,9 +623,10 @@ public class ListDetailViewModel
                     settings.flow(AppSetting.CROSS_OUT_GESTURE),
                     weatherUi,
                     // Find on Map follows sign-in and the gate's expiry, not just the next time something else changes.
-                    combine(places.state, places.availability, ::Pair),
-                ) { live, previews, gesture, forecast, (place, available) ->
+                    combine(places.state, places.availability, linkToast, ::Triple),
+                ) { live, previews, gesture, forecast, (place, available, linked) ->
                     live.copy(
+                        linkToast = linked,
                         linkPreviews = previews,
                         crossOutGesture = gesture,
                         weather = forecast,
@@ -654,6 +666,8 @@ public class ListDetailViewModel
                     rememberedEmoji = live.rememberedEmoji,
                     pendingDelete = pending,
                     toast = live.toast,
+                    linkToastItem =
+                        live.linkToast?.takeIf { pending == null }?.let { id -> read.items.firstOrNull { it.id == id } },
                     alertsMuted = everyone.alertsMuted,
                     eventReplies = live.event.replies,
                     eventReplyFailed = live.event.failed,
@@ -786,6 +800,7 @@ public class ListDetailViewModel
          */
         public fun hidden() {
             isShown = false
+            hideLinkToast()
             undo.commit()
             dictation.stop()
             lookup?.cancel()
@@ -805,6 +820,7 @@ public class ListDetailViewModel
 
         /** Shows [message] for 2.5 s; a newer one replaces it and restarts the wait (iOS `showTemplateToast`). */
         private fun showToast(message: ListToast) {
+            hideLinkToast()
             toast.value = message
             toastTimer?.cancel()
             toastTimer =
@@ -1247,6 +1263,7 @@ public class ListDetailViewModel
             val host = LinkUrl.displayHost(link) ?: link
             val preview = linkPreviews.within(link, LINK_TITLE_WAIT)
             val item = insert(content, LinkItemNaming.name(preview?.title, host), learns = false, link = link) ?: return false
+            showLinkToast(item)
             if (preview == null) {
                 work.launch {
                     val late = linkPreviews.load(link).await()
@@ -1259,6 +1276,47 @@ public class ListDetailViewModel
                     }
                 }
             }
+            return true
+        }
+
+        /**
+         * Offers to rename the item just named from its link; a newer toast replaces it, so a delete waiting out its Undo
+         * goes ahead and the template toast clears first (iOS `showLinkToast`, ViewsListDetailView.swift:1788-1801). The
+         * last of several links added at once is the one named.
+         */
+        private fun showLinkToast(item: ListItem) {
+            undo.commit()
+            toastTimer?.cancel()
+            toast.value = null
+            linkToast.value = item.id
+            linkToastTimer?.cancel()
+            val millis = (LinkItemNaming.toastSeconds(voiceOver = screenReaderOn) * MILLIS_PER_SECOND).toLong()
+            linkToastTimer =
+                viewModelScope.launch {
+                    delay(millis)
+                    hideLinkToast()
+                }
+        }
+
+        private fun hideLinkToast() {
+            linkToastTimer?.cancel()
+            linkToastTimer = null
+            linkToast.value = null
+        }
+
+        /** The screen reader (TalkBack and other touch-exploration services) is on or off: the link toast's time on screen. */
+        public fun setScreenReaderOn(on: Boolean) {
+            screenReaderOn = on
+        }
+
+        /**
+         * The toast's Rename or the menu's: hides the toast; true when Item Details should open for [item] with its name
+         * selected. False on a view-only list or once the item has gone (iOS `rename`, ViewsListDetailView.swift:1810-1815).
+         */
+        public fun rename(item: ListItem): Boolean {
+            val content = state.value.content ?: return false
+            if (content.isReadOnly || content.items.none { it.id == item.id }) return false
+            hideLinkToast()
             return true
         }
 
@@ -1609,7 +1667,7 @@ public class ListDetailViewModel
          */
         public fun deleteItem(item: ListItem): Boolean {
             val content = state.value.content ?: return false
-            return undo.delete(item, listIsReadOnly = content.isReadOnly)
+            return undo.delete(item, listIsReadOnly = content.isReadOnly).also { deleted -> if (deleted) hideLinkToast() }
         }
 
         /** Undo: the item shows again, unless it or its list went meanwhile. */
@@ -1625,6 +1683,8 @@ public class ListDetailViewModel
         private companion object {
             /** The list opens the tip shows for (iOS `tipShownCount <= 5`). */
             const val MIC_TIP_OPENS = 5
+
+            const val MILLIS_PER_SECOND = 1_000
 
             /** How long a pasted link waits for its page's title (iOS `limit: .seconds(3)`, ViewsListDetailView.swift:1514). */
             val LINK_TITLE_WAIT = 3.seconds

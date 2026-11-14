@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Names for items added from a link: ports of iOS `ItemLinkTests` (ItemLinkTests.swift:291-319). */
 class LinkItemNamingTest {
@@ -40,5 +41,14 @@ class LinkItemNamingTest {
         assertNull(LinkItemNaming.lateName(host, host, kettle, kettle, null))
         assertNull(LinkItemNaming.lateName(host, host, kettle, kettle, "  "))
         assertNull(LinkItemNaming.lateName(host, host, kettle, kettle, host))
+    }
+
+    /** iOS `LinkPreviewTests.theRenameToastSaysWhereTheNameCameFromAndStaysSixSecondsLongerWithVoiceOver`. */
+    @Test
+    fun `the rename toast says where the name came from and stays longer with a screen reader`() {
+        assertEquals("Named from the link", LinkItemNaming.TOAST_TEXT)
+        assertEquals(6.0, LinkItemNaming.toastSeconds(voiceOver = false))
+        assertEquals(15.0, LinkItemNaming.toastSeconds(voiceOver = true))
+        assertTrue(LinkItemNaming.toastSeconds(voiceOver = true) > 6.0)
     }
 }

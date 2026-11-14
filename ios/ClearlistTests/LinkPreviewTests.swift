@@ -393,6 +393,12 @@ private func json(_ object: Any) -> Data {
         #expect(!LinkItemNaming.mayApplyLateName(listAvailable: true, isViewer: true))
     }
 
+    @Test func theRenameToastSaysWhereTheNameCameFromAndStaysSixSecondsLongerWithVoiceOver() {
+        #expect(LinkItemNaming.toastText == "Named from the link")
+        #expect(LinkItemNaming.toastSeconds(voiceOver: false) == 6)
+        #expect(LinkItemNaming.toastSeconds(voiceOver: true) > 6)
+    }
+
     @Test func onlyAValidHttpsLinkOpens() {
         #expect(LinkURL.openURL("https://www.example.com/kettle")?.absoluteString == "https://www.example.com/kettle")
         #expect(LinkURL.openURL("http://example.com/") == nil)

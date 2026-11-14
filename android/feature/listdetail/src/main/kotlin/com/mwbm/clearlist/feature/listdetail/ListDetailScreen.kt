@@ -168,6 +168,8 @@ public class ListDetailActions(
     public val onShare: (() -> Unit)? = null,
     public val onStartShopping: (() -> Unit)? = null,
     public val onOpenItem: ((ListItem) -> Unit)? = null,
+    /** The row menu's Rename and the link toast's Rename button: Item Details with the name selected (null: none offered). */
+    public val onRenameItem: ((ListItem) -> Unit)? = null,
     public val onStartFromTemplate: (() -> Unit)? = null,
     /** More's "Save Copy as Template", with its toast. */
     public val onSaveCopyAsTemplate: (() -> Unit)? = null,
@@ -260,9 +262,10 @@ public fun ListDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onStartFromTemplate: (() -> Unit)? = null,
-    itemDetail: @Composable (listId: UUID, itemId: UUID, onDismiss: () -> Unit) -> Unit = { listId, itemId, onDismiss ->
-        ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss)
-    },
+    itemDetail: @Composable (listId: UUID, itemId: UUID, renaming: Boolean, onDismiss: () -> Unit) -> Unit =
+        { listId, itemId, renaming, onDismiss ->
+            ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss, startsRenaming = renaming)
+        },
     shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
         ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
     },
@@ -336,6 +339,10 @@ public fun ListDetailScreen(
     AskForNotifications(state.content?.list?.isSharedRemotely == true)
     // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
     var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The item Item Details opens for renaming, name focused and selected (iOS `renameItemID`); cleared when it closes.
+    var renameItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val screenReaderOn = rememberScreenReaderOn()
+    LaunchedEffect(screenReaderOn) { viewModel.setScreenReaderOn(screenReaderOn) }
     // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a
     // new id, which the sheet follows itself.
     var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -400,6 +407,12 @@ public fun ListDetailScreen(
                 onDeleteItem = viewModel::deleteItem,
                 undoDelete = viewModel::undoDelete,
                 onOpenItem = { detailItemId = it.id.toString() },
+                onRenameItem = { item ->
+                    if (viewModel.rename(item)) {
+                        renameItemId = item.id.toString()
+                        detailItemId = item.id.toString()
+                    }
+                },
                 onShare = { currentListId?.let { sharingListId = it.toString() } },
                 onStartShopping = { currentListId?.let { shoppingListId = it.toString() } },
                 onStartFromTemplate = onStartFromTemplate,
@@ -473,7 +486,12 @@ public fun ListDetailScreen(
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
-        key(itemId) { itemDetail(listId, itemId) { detailItemId = null } }
+        key(itemId) {
+            itemDetail(listId, itemId, renameItemId == itemId.toString()) {
+                detailItemId = null
+                renameItemId = null
+            }
+        }
     }
     // Leaving the list (or it going) closes its screen too (iOS `ShareListSheet(list:onLeave: { dismiss() })`).
     sharingListId?.let(UUID::fromString)?.let { sharing ->
@@ -759,7 +777,17 @@ internal fun ListDetailScreen(
                     )
                 }
             }
-            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.toast, panel, input, actions) }
+            val bottom: @Composable () -> Unit = {
+                BottomBar(
+                    content,
+                    state.pendingDelete,
+                    state.toast,
+                    state.linkToastItem,
+                    panel,
+                    input,
+                    actions,
+                )
+            }
             if (tint) {
                 // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
                 // the add bar (iOS `TintSheet`).
