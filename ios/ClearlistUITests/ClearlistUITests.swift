@@ -435,6 +435,10 @@ final class ClearlistUITests: XCTestCase {
         app.staticTexts["Cake"].firstMatch.tap()
         let due = app.switches["item-due-toggle"]
         XCTAssertTrue(due.waitForExistence(timeout: 5))
+        // The sheet opens at half height with Due at its lower edge, so the tap first scrolls the sheet; while the
+        // sheet is still rising that scroll reads as a swipe down and dismisses it. Wait for the bar to stop moving.
+        XCTAssertTrue(app.waitUntilSettledInView(app.navigationBars["Item Details"]),
+                      "The item sheet has settled before its Due switch is tapped")
         due.switches.firstMatch.tap()
         capture("Item due date", app: app)
         app.navigationBars["Item Details"].swipeDown(velocity: .fast)
