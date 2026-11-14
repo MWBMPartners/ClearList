@@ -18,7 +18,7 @@ public class SharedListAccountTransitions(
     private val scope: CoroutineScope,
     /** The shopping notification, which goes with the account (iOS `ShoppingActivityService.shared.endAll()`). */
     private val shoppingActivities: () -> ShoppingActivityService? = { null },
-    /** Where `clearlist.openListID` and `clearlist.openBillID` are kept, which the change clears. */
+    /** Where `clearlist.openListID`, `clearlist.openBillID` and `clearlist.openSettlementID` are kept, which the change clears. */
     private val settings: AppSettings? = null,
     /** The stored travel times and call counts (their coordinates are the account's trips'), which go when the account is deleted. */
     private val travelEtas: () -> TravelEtaStore? = { null },
@@ -68,7 +68,7 @@ public class SharedListAccountTransitions(
          * ServicesSupabaseManager.swift:750-755).
          */
         public suspend fun forgetOpenRequests(stored: AppSettings) {
-            for (setting in listOf(AppSetting.OPEN_LIST_ID, AppSetting.OPEN_BILL_ID)) {
+            for (setting in listOf(AppSetting.OPEN_LIST_ID, AppSetting.OPEN_BILL_ID, AppSetting.OPEN_SETTLEMENT_ID)) {
                 try {
                     stored.remove(setting)
                 } catch (_: IOException) {

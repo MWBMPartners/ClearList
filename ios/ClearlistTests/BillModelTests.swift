@@ -229,4 +229,74 @@ import Testing
         try store.deleteSettlement(id)
         #expect(store.settlements(listID: nil).isEmpty)
     }
+
+    @Test func aPersonalPaymentIsDeletedWhole() throws {
+        // The M8 milestone review: M7's one-row delete takes back the whole payment its row is part of, as
+        // `remove(settlements:)` does; a single payment beside it stays.
+        let store = LocalBillStore(context: context)
+        let list = UUID()
+        let converted = SettlementPlan(rows: [SettlementPlan.Row(from: .me, to: .guest(name: "Sam"), amountMinor: 2340, currency: "GBP"),
+                                              SettlementPlan.Row(from: .guest(name: "Sam"), to: .me, amountMinor: 1000, currency: "EUR")],
+                                       groupID: UUID(), paid: SettlementPlan.Paid(minor: 1504, currency: "GBP", fxDate: "2026-11-12"))
+        let ids = try store.record(converted, listID: list)
+        let single = try store.addSettlement(from: .guest(name: "Jo"), to: .me, amountMinor: 500, currency: "GBP", listID: list, billID: nil)
+        try store.deleteSettlement(ids[1])
+        #expect(store.settlements(listID: list).map(\.id) == [single])
+    }
+
+    @Test func settlementGroupFieldsRoundTripThroughSwiftData() throws {
+        // M8 §2.6: four optional fields on BillSettlement (CloudKit-safe), mapped by `snapshot()`; personal
+        // settlements are always confirmed (nobody else is asked).
+        let store = LocalBillStore(context: context)
+        let list = UUID(), group = UUID()
+        let converted = SettlementPlan(rows: [SettlementPlan.Row(from: .me, to: .guest(name: " Sam "), amountMinor: 2340, currency: "GBP"),
+                                              SettlementPlan.Row(from: .guest(name: "Sam"), to: .me, amountMinor: 1000, currency: "EUR")],
+                                       groupID: group, paid: SettlementPlan.Paid(minor: 1504, currency: "GBP", fxDate: "2026-11-12"))
+        let ids = try store.record(converted, listID: list)
+        let records = try context.fetch(FetchDescriptor<BillSettlement>())
+        #expect(records.count == 2 && records.allSatisfy { $0.groupID == group && $0.paidAmountMinor == 1504 && $0.paidCurrency == "GBP"
+            && $0.fxDate == "2026-11-12" && $0.settledAt != nil })
+        let shown = store.settlements(listID: list)
+        #expect(Set(shown.map(\.id)) == Set(ids) && shown.allSatisfy { $0.status == .confirmed && $0.groupID == group && $0.paidMinor == 1504 })
+        #expect(shown.contains { $0.from == .me && $0.to == .guest(name: "Sam") && $0.amountMinor == 2340 })
+        // Counted at once, each currency clears.
+        #expect(BalanceMath.ledger(bills: [], settlements: shown).pending.isEmpty)
+        // Paid fields without a group don't read (the server's shape rule, kept on the device too).
+        records[0].groupID = nil
+        #expect(records[0].snapshot().paidMinor == nil)
+        records[0].groupID = group
+        // Chunks past 10⁹: one group, no paid fields; one row: no group.
+        let chunks = try #require(SettleUp.plan(BalanceRow(currency: "GBP", from: PartyKey.guest("Jo"), to: PartyKey.me, amount: 1_500_000_000),
+                                                amount: 1_500_000_000,
+                                                parties: [PartyKey.guest("Jo"): BalanceParty(key: PartyKey.guest("Jo"), kind: .guest, name: "Jo")]))
+        let chunkIDs = try store.record(chunks, listID: nil)
+        let unlisted = store.settlements(listID: nil)
+        #expect(unlisted.count == 2 && Set(unlisted.compactMap(\.groupID)).count == 1 && unlisted.allSatisfy { $0.paidMinor == nil })
+        try store.record(SettlementPlan(rows: [SettlementPlan.Row(from: .me, to: .guest(name: "Jo"), amountMinor: 5, currency: "GBP")],
+                                        groupID: UUID(), paid: nil), listID: nil)
+        #expect(store.settlements(listID: nil).contains { $0.amountMinor == 5 && $0.groupID == nil })
+        // Remove takes the whole payment; restore brings it back under its own ids and fields.
+        #expect(store.canRemove(shown) && store.canRestore(shown))
+        try store.remove(settlements: [shown[0]])
+        #expect(store.settlements(listID: list).isEmpty)
+        try store.restore(settlements: shown)
+        let back = store.settlements(listID: list)
+        #expect(Set(back.map(\.id)) == Set(ids) && back.allSatisfy { $0.groupID == group && $0.fxDate == "2026-11-12" })
+        _ = chunkIDs
+        // Rows the server would refuse are refused here: a former member, more than 20 rows, members.
+        #expect(throws: BillStoreError.paymentRefused) {
+            try store.record(SettlementPlan(rows: [SettlementPlan.Row(from: .former, to: .me, amountMinor: 1, currency: "GBP")], groupID: nil,
+                                            paid: nil), listID: nil)
+        }
+        #expect(throws: BillStoreError.paymentTooLarge) {
+            try store.record(SettlementPlan(rows: Array(repeating: SettlementPlan.Row(from: .me, to: .guest(name: "Jo"), amountMinor: 1,
+                                                                                       currency: "GBP"), count: 21), groupID: nil, paid: nil),
+                             listID: nil)
+        }
+        #expect(throws: BillStoreError.forbidden) {
+            try store.record(SettlementPlan(rows: [SettlementPlan.Row(from: .member(userID: "x"), to: .me, amountMinor: 1, currency: "GBP")],
+                                            groupID: nil, paid: nil), listID: nil)
+        }
+        #expect(store.settlements(listID: nil).count == 3, "Nothing written for a refused plan")
+    }
 }

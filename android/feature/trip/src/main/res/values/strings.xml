@@ -141,4 +141,10 @@
     <string name="travel_walk">Walk</string>
     <string name="travel_drive">Drive</string>
     <string name="travel_transit">Transit</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsTripRootView.swift:442 -->
+    <string name="trip_add_expense">Add Expense</string>
+    <!-- ViewsTripRootView.swift:452 -->
+    <string name="trip_balances">Balances</string>
 </resources>

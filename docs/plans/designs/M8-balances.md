@@ -26,7 +26,8 @@ none: `ViewsTripRootView.swift:325-365` has no bill entries). M8 adds "Add Expen
 
 **Scope:**
 - balances of a shared list, of a whole trip tree, and of personal bills; debt simplification; per-currency netting;
-- "Settle Up" / "Mark as Paid" (settlements both sides see), undo, per-currency or converted on request;
+- "Settle Up" / "Mark as Paid" (settlements both sides see and **both sides agree to**: one side says it's sent, the
+  other confirms it, §3.5, the owner's rule of 13 November), undo, per-currency or converted on request;
 - payment links (Settings ▸ Payments; Monzo, PayPal, Revolut) and opening them;
 - the `fx` Edge function (ECB daily rates) and converted display;
 - quick expenses (one line, equal or by shares);
@@ -34,7 +35,8 @@ none: `ViewsTripRootView.swift:325-365` has no bill entries). M8 adds "Add Expen
 - the M7 → M8 inputs (BACKEND_REVIEW M7 residual risks 9–11, `supabase/BACKEND_REVIEW.md:1062-1074`) and the
   conductor's trip-settlement question.
 
-**Not in scope:** in-app payments, payment requests or reminders, push alerts for expenses or recurring bills,
+**Not in scope:** in-app payments, payment requests or reminders, push alerts for expenses or recurring bills (a
+payment's three steps do alert, §3.5.6),
 historical exchange rates per bill date, natural-language expense entry, recurring bills on personal lists or trips,
 Splitwise-style "show the original debts" toggle.
 
@@ -49,7 +51,10 @@ account, a guest by name, "You" on personal bills) and per **currency** gives ea
 to them. **Simplification** turns the nets of one currency into the fewest payments that clear them (exactly the
 fewest for up to 15 people with a non-zero net; a greedy match above that). The phone shows its user's position, the
 payments, and, where the European Central Bank publishes both rates, an approximate total in the user's own currency.
-"Mark as Paid" records settlements; a **payment link** (the payee's own Monzo, PayPal or Revolut handle) opens the
+"Mark as Paid" records settlements. **Both sides agree** (§3.5): a payer's record of a payment to someone who can
+confirm it is **pending** until that person confirms it or declines it ("I haven't received it"); a recipient's own
+record, or one to a guest, counts at once; **balances count confirmed settlements only**. A **payment link** (the
+payee's own Monzo, PayPal or Revolut handle) opens the
 provider's app with the amount where it can carry one. A **quick expense** is a bill with one line split equally or
 by shares; a **recurring bill** is a server template that makes such a bill each week, fortnight or month, once,
 whichever phone of the list's owners and editors asks first.
@@ -119,8 +124,20 @@ Two participants of one bill with the same key (two guests both called "Sam") pr
 
 ### 1.4 What a settlement contributes
 
-A live settlement "F paid T amount a in currency c" reduces F's debt to T: it is booked exactly as **T owes F a**.
-`settled_at` doesn't affect counting (null counts as paid; M8 always sends it).
+A live **confirmed** settlement "F paid T amount a in currency c" reduces F's debt to T: it is booked exactly as **T
+owes F a**. `settled_at` doesn't affect counting (null counts as paid; M8 always sends it).
+
+A live **pending** settlement (§3.5) counts for nothing: the debt stays, and the ledger reports it in `pending`, added
+up per (from, to, currency) with its ids, so the screen can say "£23.40 sent, waiting for Sam to confirm" (§9.3).
+Status as the apps read it (iOS `BillSettlementSnapshot.status`, `UtilitiesBillMath.swift:720`; Android the same):
+- no `status` (a row from a server without `20261107170000`, or a personal settlement) → **confirmed**;
+- `"confirmed"` → confirmed; `"pending"` → pending; **any other value → pending** (never counted, so a status an
+  older build doesn't know can't move a balance);
+- a pending settlement whose recipient isn't a member account (a guest, a former member, `me`) counts as **confirmed**
+  (`BalanceMath.isPending`, `UtilitiesBalances.swift:282`). The server never stores one (§3.5.1); it can appear only
+  after an Auth delete without the release step (§3.5.8).
+
+Personal (local) settlements are always confirmed: nobody else is asked. Vectors B11–B13 (Appendix A).
 
 ### 1.5 Nets, former members
 
@@ -176,8 +193,10 @@ BalanceMath.ledger(bills: [BillSnapshot], settlements: [BillSettlementSnapshot])
     noPayer:   Int
     tooLarge:  Int
     parties:   [key: BalanceParty]             // kind (member userID / me / guest name / former) + display spelling
+    pending:   [PendingPayment]                // §1.4; by currency, then from, then to; not in the nets
   }
   Transfer { from: key, to: key, amount: Int64 > 0 }
+  PendingPayment { currency, from: key, to: key, amount: Int64 (Σ), settlementIDs (by id string) }
 ```
 
 §1.3–1.5 define the entries exactly. The result never depends on the order of `bills`, of `settlements`, or of the
@@ -298,6 +317,15 @@ remainder ([2,500,000,000] → [10⁹, 10⁹, 5×10⁸]); at most 20 rows (2×10
 is too large to record." Chunked rows share one `group_id` without the paid fields. Chunking and converted plans
 need the M8 server (§8.1); against an M7 server, amounts above 10⁹ are refused on the device.
 
+**Status (§3.5).** Every row of a plan carries the status the app expects the server to store, for the optimistic
+copy (`SettleUp.status(recipient:recorder:)`, `UtilitiesBalances.swift:566`): **pending** when the recipient is a
+member other than the recorder (the device user's key; nil on a personal scope, where everything is confirmed),
+else confirmed (since 13 November the server agrees for a member who left the list but holds a place on one of its
+bills: D34). Chunked rows share their one row's status. **A converted plan takes one status for all its rows:
+pending when the other person (not the recorder) is a member**, whichever way the money went, because the server
+decides it that way (§3.5.1: it can't check the rates, so it never takes the recorder's word that they're the net
+recipient). The row the server returns (`return=representation`) replaces the optimistic one, so its status wins.
+
 ### 2.7 Shares as parts (quick expenses, recurring bills)
 
 `QuickSplit.parts(weights: [Int64]) -> [Int64]`: 720,720 (`BillMath.partsPerUnit`) shared by the weights with
@@ -327,7 +355,11 @@ Vectors: 31 Jan → 28 Feb → 31 Mar → 30 Apr → (index 12) 31 Jan 2027 → 
 - `BillMath.problems` reports `.tooLarge` when it's passed: `isTooLarge` (`UtilitiesBillMath.swift:202-213`; Android
   `BillMath.kt`) adds the check Σ lines + service + tip + tax > `maxMinor`. `split` then returns nil, the editor
   won't save, and the stores throw `.tooLarge` (`BillRules.requireWithinBounds`, `ServicesBillStore.swift:122-127`).
-  M7's vectors and property generator stay valid (their bills are far smaller).
+  M7's property generator stays valid (its bills are far smaller), but **M7's vectors V16 and V17 now pass the gross
+  cap** (their bills sit at M7's per-line 10⁹ bound with extras on top): the iOS tests pin them as too large
+  (`ClearlistTests/BillMathTests.swift:269-299`, `:553`; `BillEditorFormTests.swift:352`) and `BillVectors.json` is
+  unchanged; Android's `BillMathTest` and editor test must make the same change. (Corrected 13 November; this line
+  first said every M7 vector stayed valid.)
 - The server refuses it in two new triggers (§3.2).
 
 So every share is within ±10⁹ (a pro-rata share ≤ the gross total; an equal discount's credit ≤ the discount ≤
@@ -389,9 +421,13 @@ V3 and V10). Highlights:
 | B8 | a former member owes Me £7.00, Sam £3.00 | Sam → Me 3.00; former members owe Me 7.00 |
 | B9 | M7 V10 with Sam (e2) paying | Sam → Me 1.00 (Me's credit) |
 | B10 | guest "Émile" paid €25.00 for Me; Me paid "émile" €10.00 | Me → Émile 15.00 |
+| B11 | B1 + "Sam paid Me £13.34", pending | the debt stays (Sam → Me 13.34, Alex → Me 13.33); `pending` Sam → Me 13.34 |
+| B12 | the same, confirmed | Alex → Me 13.33 only (as B6); `pending` empty |
+| B13 | two pending GBP rows Sam → Me (4.00 + 6.00), a pending EUR row Me → Sam, a "pending" row to the guest Émile | `pending` adds up per pair and currency (Me → Sam EUR 10.00, Sam → Me GBP 10.00); the guest's counts as confirmed |
 | S2 | nets +30, +40, −30, −20, −20 (×100) | exact: 3 transfers (e3→e1, e4→e2, e5→e2); greedy alone: 4 |
 | S5 | 17 non-zero parties | the greedy path: 12 transfers |
 | S6 | +2.5×10⁹, −1.5×10⁹, −10⁹ | two transfers; settling the first chunks it |
+| S7 | +100, +100, +100, −100, −200 | the DP's walk back keeps the smallest index: e4 → e3, e5 → e1, e5 → e2 |
 
 ### 2.13 Property tests (identical on both platforms)
 
@@ -421,10 +457,10 @@ then the last value = −(their sum) (a 0 takes no part).
 |---|---|
 | `bills` | `bills_source_check` widened to `scan`, `manual`, `expense`, `recurring`; new nullable `recurrence_id` (FK `bill_recurrences`, `ON DELETE SET NULL`), `recurrence_index`; unique `(recurrence_id, recurrence_index)`; trigger `bills_limits` (gross cap, recurrence columns server-owned) |
 | `bill_lines` | trigger `bill_lines_limits` (gross cap) |
-| `bill_settlements` | new nullable `group_id`, `paid_minor`, `paid_currency`, `fx_date` with a shape CHECK; **`bill_settlements_guard` replaced** (party rules, currency tied to the bill, duplicates, fixed columns); UPDATE policy replaced (who may undo) |
+| `bill_settlements` | new nullable `group_id`, `paid_minor`, `paid_currency`, `fx_date` with a shape CHECK; **both sides agree (§3.5)**: `status` (`pending`/`confirmed`, NOT NULL default `confirmed`), `confirmed_at`, `confirmed_by` (FK SET NULL, indexed), `declined_at`, `notified_at`, `answer_notified_at`, all server-owned, with `bill_settlements_status_values` and `bill_settlements_status_shape`; **`bill_settlements_guard` replaced** (party rules, currency tied to the bill, the status, one-request groups, duplicates, fixed columns); UPDATE policy replaced ("cancel, undo or restore") |
 | `bill_recurrences` | new table, guard, 4 policies, realtime |
 | `clearlist_profiles` | new nullable `pay_monzo`, `pay_paypal`, `pay_revolut` with format CHECKs (written by the owner's own-row PATCH, read by co-members only through the RPC) |
-| Functions | new: `clearlist_settlement_member`, `clearlist_settlement_guest`, `clearlist_recurrence_date` (internal); `clearlist_manages_recurrence` (caller-only, like M7's); `clearlist_add_recurring_bill`, `clearlist_payment_links` (authenticated RPCs); `clearlist_reserve_fx_call` (service role). Replaced: `clearlist_release_bills` |
+| Functions | new: `clearlist_settlement_member`, `clearlist_settlement_guest`, `clearlist_recurrence_date`, `clearlist_settlement_party`, `clearlist_settlement_authority`, `clearlist_settlement_counterpart`, `clearlist_answer_settlement` (internal); `clearlist_manages_recurrence` (caller-only, like M7's); `clearlist_add_recurring_bill`, `clearlist_payment_links`, `clearlist_confirm_settlement`, `clearlist_decline_settlement` (authenticated RPCs); `clearlist_prepare_settlement_notification`, `clearlist_reserve_fx_call` (service role). Replaced: `clearlist_release_bills` |
 | Realtime | `bill_recurrences` added to `supabase_realtime` |
 
 Old apps: M7 builds never send the new columns, read `expense` and `recurring` as `manual` (`BillSource(stored:)`,
@@ -433,7 +469,10 @@ M7 builds had no settlement UI, so the stricter settlement rules change nothing 
 
 ### 3.2 The SQL as designed
 
-The migration is the authority once written; deviations go in BACKEND_REVIEW, as M7's did. House style as
+The migration is the authority once written; deviations go in BACKEND_REVIEW, as M7's did. **Stale in this listing (14 November):** the duplicate window is five minutes as built (`a52e5795`, owner's decision of 13 November), and only a backstop since the two-sided flow (§3.5.3); the SQL below keeps the first listing's ten-minute text. **The settlement parts of
+the SQL below (`bill_settlements_guard`, the UPDATE policy, `clearlist_release_bills`) are as first designed on 12
+November; §3.5 (13 November) supersedes them, and the migration has the two-sided version, with the M8 backend
+review's fixes of the same day (§3.5, D34, BACKEND_REVIEW "13 November: the M8 backend review's fixes").** House style as
 `20261107160000_bills.sql`: comments that say why, `SET search_path = ''`, fully-qualified names, `clock_timestamp()`
 stamps (`:243-248`), the off-list refusal before any read (BACKEND_REVIEW `:878-890`), grants like `:602-611`.
 
@@ -1130,7 +1169,7 @@ $$;
 ```
 
 **Checked while designing** (a throwaway PGlite probe over `billFixture`, not committed): the file applies after
-every migration through `20261107160100`, and `20261107200000` / `20261107200100` apply after it. On that database:
+every migration through `20261107160100`, and `20261107200000` applies after it (`20261107200100`, the M9.11 price check, was dropped by the owner on 13 November). On that database:
 the trigger order is `bills_guard`, `bills_limits`, `bills_receipt_fixed`; `normalize(…, NFC)` works; a template
 normalises its shares (" Gus " → "Gus") and refuses a bad sum, a share without parts and a viewer; a forged
 `next_index` stays 0; the RPC answers a viewer `forbidden`, makes one closed `recurring` bill for an editor (3
@@ -1165,32 +1204,55 @@ Notes for the SQL builder (prove each on PGlite while writing the tests; stop an
 |---|---|
 | N4: a bill can total 4×10⁹ but a settlement ≤ 10⁹ | Cap the bill's gross total at 10⁹ on every tier (§2.9); settlements stay ≤ 10⁹; larger nets chunk into rows of one group (§2.6). |
 | N15: currency not tied to the bill | A settlement naming a bill must be in the bill's currency (`23514` "A bill is settled in its own currency"). A list-level settlement may be in any currency (it nets in that currency). |
-| N15: a party may delete the other's record | Only its **recorder**, its **recipient** (`to_user_id`) or the **list's owner** may undo (soft-delete) or restore a settlement. The payer can't erase a record someone else made of their payment; the recipient can dispute one ("I never got it"). After insert, an end user changes only `deleted_at` (`settled_at` is now fixed too). |
+| N15: a party may delete the other's record | **Superseded 13 November (§3.5.4):** a pending settlement is cancelled (and its cancel undone) only by its **recorder**; a confirmed one is undone or restored only by its **recipient** (`to_user_id`) or **whoever confirmed it** (`confirmed_by`), and undone (never restored) by the **list's owner** (D34); a declined one by nobody. The payer still can't erase a record someone else made of their payment; the recipient declines a pending one ("I haven't received it") through an RPC. After insert, an end user changes only `deleted_at` (`settled_at` and the status columns are fixed too). |
 | N15: the owner can record any amount between made-up guests | A guest party must be a guest on a live bill of the list's tree (NFC, case-insensitive). The owner (or a bill's manager for that bill) can still record between two real guests; nobody can invent one. |
 | C1: a trip-level settlement can't name a stop's bill | Kept unlinked: trip settlements have `bill_id` null and sit on the root; a settlement for one bill sits on that bill's own list (the stop's). Trip balances count settlements on every list of the tree, so either nets the same. The guard keeps `bills.list_id = list_id` (`20261107160000_bills.sql:582-583`); M8's screens never set `bill_id`. |
-| Two phones mark the same debt paid | The second is refused (`23505` "This payment was already recorded") within 10 minutes; the apps drop it, pull, and say "Someone already recorded this payment." |
-| Someone who left the list still owes | A member who holds a place on a live bill of the tree can still be a party (§3.2 `clearlist_settlement_member`). Their payment link isn't shown (they no longer share a list). |
+| Two phones mark the same debt paid | **Superseded 13 November (§3.5.3):** while one record of a payment is pending, another is refused whatever its age (`23505` "This payment is waiting to be confirmed"; the person who confirms it gets "This payment is waiting for you to confirm it" with the pending row's id in `hint`, and confirms that one); a confirmed one recorded or confirmed in the last 5 minutes is refused again (`23505` "This payment was already recorded"), a backstop. |
+| Who is believed (the owner, 13 November) | "One side says I've sent it, the other confirms it, and when both sides agree it's done": the recipient is the authority (§3.5). |
+| Someone who left the list still owes | A member who holds a place on a live bill of the tree can still be a party (§3.2 `clearlist_settlement_member`), and (D34) confirms or declines a payment to them while they hold it. Their payment link isn't shown (they no longer share a list). |
 
 ### 3.4 Access matrices (what the RLS tests prove)
 
-**Settlements** (`bill_settlements`; the INSERT policy is M7's, `20261107160000_bills.sql:639-643`, with the new guard):
+**Settlements: recording** (`bill_settlements`; the INSERT policy is M7's, `20261107160000_bills.sql:639-643`, with
+the new guard; the stored status is §3.5.1's):
 
-| Actor | Read | Record a payment they're a party to | Record between two others | Record with a guest on a bill of the tree | Record with an invented guest | Undo or restore: their own record | …a record naming them as recipient | …a record naming them as payer, made by someone else |
-|---|---|---|---|---|---|---|---|---|
-| List (trip root) owner | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ (owner) |
-| Editor or viewer | ✓ | ✓ | ✗ | ✓ (when they're the other party) | ✗ | ✓ | ✓ | ✗ |
-| Manager of a bill, for a settlement naming that bill | ✓ | ✓ | ✓ (people on the list or the tree's bills) | ✓ | ✗ | ✓ | ✓ | ✗ |
-| Member of a stop's trip (any role), on a stop's list | as on the root | | | | | | | |
-| Member who left the list | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| …named by someone still on the list, holding a place on a live bill of the tree | (row is recordable) | | | | | | | |
-| Stranger (any list id, real or not) | ✗ | ✗ `42501` "Not a member of this list", before any read | | | | ✗ | ✗ | ✗ |
-| Account pending deletion | ✗ (restrictive policy) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| Actor | Read | Record a payment they're a party to | Record between two others | Record with a guest on a bill of the tree | Record with an invented guest |
+|---|---|---|---|---|---|
+| List (trip root) owner | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Editor or viewer | ✓ | ✓ | ✗ | ✓ (when they're the other party) | ✗ |
+| Manager of a bill, for a settlement naming that bill | ✓ | ✓ | ✓ (people on the list or the tree's bills) | ✓ | ✗ |
+| Member of a stop's trip (any role), on a stop's list | as on the root | | | | |
+| Member who left the list | ✗ | ✗ | ✗ | ✗ | ✗ |
+| …named by someone still on the list, holding a place on a live bill of the tree | (row is recordable) | | | | |
+| Stranger (any list id, real or not) | ✗ | ✗ `42501` "Not a member of this list", before any read | | | |
+| Account pending deletion | ✗ (restrictive policy) | ✗ | ✗ | ✗ | ✗ |
+| anon | ✗ | ✗ | ✗ | ✗ | ✗ |
 
-Plus the guard's cells: a bill's settlement in another currency `23514`; a bill on another list `23514`; the same
-payment within 10 minutes `23505` (after 10 minutes, or deleted, or in the same group: accepted); `settled_at` in
-the far future becomes now; every column but `deleted_at` fixed on update; the paid fields all or none and only with
-a group.
+**Settlements: answering and taking back** (§3.5.2, §3.5.4; "who confirms it" is the recipient, or for a converted
+settle-up the person who didn't record it; every actor must be on the list, on an active account):
+
+| Actor | Confirm / decline a pending one (RPC) | Cancel a pending one, or undo that (PATCH `deleted_at`) | Undo / restore a confirmed one (PATCH `deleted_at`) | Touch a declined one |
+|---|---|---|---|---|
+| Who confirms it | ✓ (the whole group at once, only while all of it waits) | ✗ (they decline instead) | ✓ (as its recipient or its confirmer) | ✗ |
+| …after leaving the list, while holding a place on a live bill of the tree (D34) | ✓ | ✗ | ✗ (off the list) | ✗ |
+| Its recorder (the payer, or an owner or bill manager who recorded for others) | ✗ `forbidden` | ✓ | only if they confirmed it themselves (they stood in for a recipient without an account) | ✗ |
+| The payer named by someone else's record | ✗ `forbidden` | ✗ | ✗ | ✗ |
+| List (trip root) owner, not a party | ✗ `forbidden` | ✗ (unless they recorded it) | undo ✓; restore ✗ (`[]`) unless they're its recipient or confirmer (D34) | ✗ |
+| Any other member, a stranger, someone who left | ✗ `forbidden` (the same for an id that doesn't exist) | ✗ | ✗ | ✗ |
+| Account pending deletion, a null id, no user | ✗ `42501` "Not allowed" | ✗ | ✗ | ✗ |
+| anon | ✗ (no EXECUTE) | ✗ | ✗ | ✗ |
+
+Plus the guard's cells: a bill's settlement in another currency `23514`; a bill on another list `23514`; another
+record of a payment while one is pending `23505` (whatever its age; not within one group); a confirmed one again
+within 5 minutes of its recording or confirmation `23505` (after 5 minutes, or deleted, or in the same group:
+accepted); a group's rows from more than one request, recorder, pair of people or set of paid fields, chunks in two
+directions or currencies, a converted group recorded by someone who isn't one of its two people, or a 21st row
+`23514`; a write leaving part of a group deleted (one row's PATCH, a group PATCH the policy applies to only some rows,
+a row POSTed deleted) `23514` at commit; a restore whose people are no longer parties `23514` "A settlement is between
+two people on the list", or of a group with a declined row `23514`; a deleted stop's rows and places counting for
+nothing;
+`settled_at` in the far future becomes now; every column but `deleted_at` fixed on update (status, `confirmed_*`,
+`declined_at` and the notify marks included); the paid fields all or none and only with a group.
 
 **Recurring templates** (`bill_recurrences`):
 
@@ -1204,7 +1266,8 @@ a group.
 | anon | ✗ | ✗ | ✗ | ✗ (no EXECUTE) |
 
 Server-owned columns (`created_by`, `next_index`, `next_due`, `last_bill_id`; on bills `recurrence_id`,
-`recurrence_index`, `source = 'recurring'`) can't be forged by an insert or an update.
+`recurrence_index`, `source = 'recurring'`) can't be forged by an insert or an update. At most 20 live templates per
+**tree** (a trip's root and stops together), counted under a per-tree lock (BACKEND_REVIEW, 13 November, N7).
 
 **Payment links:**
 
@@ -1215,6 +1278,121 @@ Server-owned columns (`created_by`, `next_index`, `next_due`, `last_bill_id`; on
 | Someone who left the list | | | | ✗ `42501`; and they're no longer returned to others | |
 | Account pending deletion | ✗ | ✗ | ✗ | ✗; and their handles are no longer returned to others | ✗ |
 | anon | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+### 3.5 Both sides agree (the owner's request, 13 November)
+
+The owner: "one side says I've sent it, the other confirms it, and when both sides agree it's done." Built in
+`20261107170000` (unreleased, edited in place). The **recipient is the authority**: what they say about money they
+received is believed; what a payer says waits for them.
+
+**3.5.1 Status.** `bill_settlements.status` ∈ `pending`, `confirmed` (NOT NULL, default `confirmed`, so a row from
+before reads as confirmed), with server-stamped `confirmed_at`, `confirmed_by`. `bill_settlements_guard` sets them at
+insert from the row alone, whatever the client sent:
+- **Who confirms it** (`clearlist_settlement_authority`): its recipient (`to_user_id`); for a **converted settle-up**
+  (paid fields set) the person who didn't record it, whichever way its rows go. A converted plan nets debts in several
+  currencies at one phone's rates; the server can't check them and stores no direction, so it never takes the
+  recorder's word that they're the net recipient (that would let anyone clear their own debts in other currencies
+  without the other side). A converted group must be recorded by one of its two people (`23514`).
+- **Confirmed at once** (`confirmed_at` now, `confirmed_by` the recorder) when the recorder *is* the one who confirms
+  it (the recipient recording money they got), or when that person **can't confirm**: a guest, a former member (a
+  deleted account), an account being deleted. The recorder stands in for them, as today's rules let them record.
+- **Pending** otherwise: a payer's record of a payment to a member; an owner's or a bill manager's record between two
+  members, or of a guest's payment to a member; every converted settle-up with another member; and (D34, 13
+  November) a payment to someone who **left the list but holds a place on one of its bills**, whoever records it,
+  the list's owner or a manager standing in included: that place is what lets them be paid, so it lets them confirm
+  it (the design doesn't need the stand-in there, so it's gone).
+- The status columns are stamped before the retried-id shortcut (§3.5.3), so a raced insert is never stored with
+  what the client sent.
+- The rows of a group take one status (they share their people and recorder, §3.5.5).
+
+**3.5.2 Answering.** Only the one who confirms it, on an active account, on the list or (D34) having left it while
+holding a live place on a live bill of the tree, through two RPCs that act on the **whole group** (any row's id)
+atomically, under the rows' locks (id order), after authorising the caller (before any lock; a missing id answers as
+someone else's), and **only while every row of it is live and pending**: a group part cancelled, undone or declined is
+`gone`, never half answered (BACKEND_REVIEW 13 November, B1):
+
+```
+POST /rest/v1/rpc/clearlist_confirm_settlement  {"p_settlement":"<id>"}   "Confirm"
+POST /rest/v1/rpc/clearlist_decline_settlement  {"p_settlement":"<id>"}   "I haven't received it"
+→ {"status": …, "rows": [<the payment's rows as stored, by id>]}     ("rows" absent for forbidden)
+```
+
+| Reply | confirm | decline |
+|---|---|---|
+| `confirmed` | all its rows are now confirmed (`confirmed_at` now, `confirmed_by` the caller) | all of it was confirmed already: nothing changed (undo it instead) |
+| `declined` | – | all its rows are tombstoned with `declined_at` = `deleted_at` = now; still `pending`; final |
+| `already` | all of it was confirmed already (a retry, or the other phone) | all of it was declined already |
+| `gone` | anything else: cancelled, declined or undone meanwhile, even in part | the same |
+| `forbidden` | not the one who confirms it, not on the list, or no such row | the same |
+
+An account being deleted, a null id or no user: `42501` "Not allowed". Anon: no EXECUTE. The status columns change
+only inside these RPCs (their transaction-local marker names the payment, `clearlist.settlement`); an end user's
+PATCH keeps them.
+
+**3.5.3 No double counting.** Under one advisory lock per tree and **pair of people** (either direction), at insert
+and when a cancelled pending record is brought back:
+1. while a record of the same payment (payer, recipient, currency, amount, anywhere on the tree's **live** lists: a row
+   on a deleted stop, which nobody can answer or cancel, blocks nothing) is **live and pending**, another is refused whatever its age, except rows of the same group: `23505` **"This payment is waiting
+   for you to confirm it"** with `hint` = the pending row's id when the caller is the one who confirms it (the app
+   confirms that row instead, §9.10), else `23505` **"This payment is waiting to be confirmed"**;
+2. a **confirmed** record of it recorded *or confirmed* in the last **5 minutes** (`COALESCE(confirmed_at,
+   created_at)`) refuses another: `23505` "This payment was already recorded" (the backstop for a recipient recording
+   the same payment twice, or a payer saying "sent" just after the recipient recorded it).
+A retried insert of an id that's already there passes both and is ignored (`resolution=ignore-duplicates`), its status
+columns stamped first (§3.5.1).
+
+**3.5.4 Taking back** (PATCH `deleted_at`, the RLS UPDATE policy "cancel, undo or restore"): a **pending** record,
+only its recorder ("Cancel Payment", and the toast's Undo, which is checked as a new record by §3.5.3); a
+**confirmed** one, its recipient or whoever confirmed it ("Remove Payment" and its Undo, unchecked for doubles), and
+the list's owner may remove a live one but **never bring one back** unless they're its recipient or confirmer (D34);
+a **declined** one, nobody. Anything brought back is checked again for its two people (§3.3: a former member, someone
+who left with no place left, or a guest whose place went can't be settled with: `23514`), and never when a row of its
+group is declined. **A group is taken back whole** (one PATCH `?group_id=eq.<G>`): a deferred constraint trigger refuses,
+at commit, any write that leaves a group's rows part deleted (`23514`), so a single row's PATCH, or a group PATCH the
+policy applies to only some rows (the recorder of a converted settle-up who received one of its rows), changes
+nothing. The payer named by someone else's record can do none of it. (The brief said "only the
+recipient or the owner" undoes a confirmed one; "whoever confirmed it" adds only the recorder who stood in for a
+recipient without an account — a payment to a guest — who otherwise couldn't take back their own mistake.)
+
+**3.5.5 Groups are one payment.** A group's rows (a converted settle-up, or chunks past 10⁹) go in **one request** (one
+POST with a JSON array, one transaction), recorded by one person, in one tree, between the same two people, with the
+same paid fields; chunks also in one direction and currency; **at most 20 rows**. A row joining a group written by an
+earlier request, or breaking any of these, is `23514` "A group is one payment between two people, recorded at once".
+So a group is never seen half-written, it's deleted and brought back whole (§3.5.4), and one answer covers all of it.
+
+**3.5.6 Alerts** (list-notify kind `settlement`, §3.5.7's prepare RPC; one per step, all a group's rows together):
+
+| Step | Who calls list-notify | Who hears it | Body |
+|---|---|---|---|
+| recorded, pending | its recorder, once the insert is accepted | the one who confirms it | `Alex says they paid you £23.40` (someone else recorded it: `Olive says Vera paid you £23.40`; converted: `Alex says you're settled up: £27.99 in total`) |
+| confirmed (through the RPC) | whoever confirmed it, once the RPC answered `confirmed` | the payer (converted: its recorder) | `Sam confirmed your £23.40` (converted: `Sam confirmed your settle-up of £27.99`) |
+| declined | whoever declined it, once the RPC answered `declined` | the same | `Sam hasn't received your £23.40 yet` (converted: `Sam hasn't agreed to your settle-up of £27.99 yet`) |
+
+A record that counted at once announces nothing. The title is the list's (a stop's own). The amount is the group's
+(chunks added up; a converted one's paid total), written with ISO 4217's exponent in British English (`moneyText`,
+`_shared/money.ts`: "£23.40", "JP¥4,953", "KWD 1.234"); names are cleaned as every kind's (`cleanText`, `"Someone"`
+when nothing is left). APNs `{"aps":…,"listID","settlementID"}`; FCM `data: {"listID","settlementID"}`.
+
+**3.5.7 `clearlist_prepare_settlement_notification(p_list, p_settlement, p_actor)`** (service role): authorises the
+actor (active; the row's recorder, on the list, or the one who confirms it, on the list or holding a place as §3.5.2
+lets them answer; else `forbidden`, as for a missing row or another list's) before locking the group's rows, then reads them again and picks the actor's step: `pending` (live,
+pending, they recorded it), `confirmed` (live, confirmed by them through the RPC), `declined` (declined, theirs to
+answer); none → `nothing`. The audience must be on the list (a stop's members are the trip's), active, and not muting
+it (read on the root): otherwise `nothing`, unmarked. Once per step: `notified_at` (pending) or
+`answer_notified_at` (answers) on every row of the payment, set even when no device is reached. **At most one alert of
+each kind a minute from one person to another** in the tree (`wait` with `retry_after`), read from those marks under
+an advisory lock, so settling with three people in a row reaches all three (not `clearlist_list_notifications`'s
+per-actor minute, whose kind CHECK is unchanged).
+
+**3.5.8 Account deletion** (`clearlist_release_bills`): pending records that name the person (payer, recipient or
+recorder) are withdrawn (tombstoned, not declined: they never counted, and a former member can't be settled with);
+`confirmed_by` naming them is cleared. Without the release (an Auth delete alone) the foreign keys null the person's
+columns and a pending row can be left with no recipient account; the apps count such a row as confirmed (§1.4).
+
+**3.5.9 Old servers and old rows.** A row from before `20261107170000` has `status` `confirmed` (the default). A server
+without the file has no `status` column: the apps read its rows as confirmed (§1.4), and **shared-scope Mark as Paid
+is withheld once the balances probe says the server lacks the file** (§8.1), since such a server would count a
+payer's word at once.
 
 ---
 
@@ -1247,9 +1425,11 @@ export interface FxStore {
   URL; v1 serves the ECB's daily reference rates against the euro, "updated daily around 16:00 CET" (frankfurter.dev,
   checked 12 Nov 2026). Its reply: `{"amount":1.0,"base":"EUR","date":"2026-11-12","rates":{"AUD":1.6246,…}}`.
 - **Parse (`parseLatest`)**: an object; `base === "EUR"`; `date` a real `YYYY-MM-DD` from 1999-01-04 to today (UTC)
-  + 1; `rates` an object with ≥ 10 entries; each key `^[A-Z]{3}$` and not `EUR`, each value a finite number with
-  1×10⁻⁶ ≤ v < 10⁹, written as `v.toFixed(6)` with trailing zeros (and a trailing `.`) removed; entries failing are
-  dropped. `EUR: "1"` is added. Anything else is a failure.
+  + 1; `rates` an object; each key `^[A-Z]{3}$` and not `EUR`, each value a finite number with 1×10⁻⁶ ≤ v < 10⁹,
+  written as `v.toFixed(6)` with trailing zeros (and a trailing `.`) removed, and a value that rounds up to 10⁹ as
+  `999999999.999999` (the apps' nine whole digits); entries failing are dropped, and **at least 10 must be left**
+  (counted after dropping, `EUR` not counted: BACKEND_REVIEW 13 November, S3). `EUR: "1"` is added. Anything else is a
+  failure (the pause, and the last good rates served as stale).
 - **Cache** (the shared, user-free `clearlist_apple_cache`, `20261107140000_list_places_and_weather.sql:140-150`):
   `fx:v1:latest` → `{date, rates, fetchedAt: <epoch ms>}`, ttl 30 days (the table's maximum), so the last rates
   outlive an outage; `fx:v1:pause` → `{until}` (the breaker). No user id, query or IP is stored.
@@ -1404,6 +1584,11 @@ the Auth delete (`clearlist_profiles_id_fkey … ON DELETE CASCADE`, `bootstrap/
   No alert. Managers can reopen and edit it like any bill; edits never change the template.
 - **Pause, resume, delete:** pausing stops new bills; resuming skips the dates that passed while paused (the guard
   moves `next_index` past them); deleting (a tombstone) stops new bills and keeps the ones made.
+- **A list back from the bin** (13 November, BACKEND_REVIEW N4): its live, unpaused templates keep at most their
+  latest due date and the three before it (trigger `grocery_lists_restore_recurrences`, on the list, its trip or the
+  stop above it); the older dates that passed while it was deleted are skipped, as a resume skips a pause's. So a
+  restore makes at most four bills a template, not one per missed week. A template nobody asked for while its list
+  was live still catches up in full (twelve a pull, above): that's money owed while the list was in use.
 
 ---
 
@@ -1417,9 +1602,14 @@ A second probe, once per signed-in session after the bills probe: `GET
 Bool?`**. It stands for the whole `20261107170000` file. While it isn't `true`:
 - no `bill_recurrences` binding or pull (a binding to an unpublished table could break the channel's join, M7 D13);
 - no Recurring Bills, no converted settle-up, no chunked rows, no payment links;
-- balances, per-currency Mark as Paid (≤ 10⁹) and quick expenses still work: they need only M7's tables (a quick
-  expense's `source: "expense"` fails M7's CHECK, so **quick expenses on shared lists also wait for the probe**; on
-  personal lists they always work).
+- **no Mark as Paid on shared scopes once the probe has answered `false`** (changed 13 November, §3.5.9; while it's
+  still unknown, offline, the row is queued as usual, since ROLLOUT deploys the server first): such a server has no
+  `status`, so it would count a payer's word at once; the Settle Up sheet shows `Payments on shared lists aren't
+  available yet.` (`settle-unavailable`) instead of its button. Its settlement rows (none exist in practice: M7 had
+  no settlement UI) read as confirmed;
+- balances and quick expenses still work: they need only M7's tables (a quick expense's `source: "expense"` fails
+  M7's CHECK, so **quick expenses on shared lists also wait for the probe**; on personal lists they always work, as
+  does Mark as Paid).
 
 ### 8.2 Reads
 
@@ -1430,7 +1620,13 @@ Bool?`**. It stands for the whole `20261107170000` file. While it isn't `true`:
 - `BillTables.names` (`:95`) gains `bill_recurrences`; the pull (`:1393`) adds a sixth paged GET
   `bill_recurrences?list_id=…&deleted_at=is.null` when `balancesAvailable == true`; the cache file keeps `v: 1` (a
   missing key reads as none).
-- `settlementsByList` decode the new fields (`BillWire.settlements`, `:349-362`). `recurrencesByList` is new.
+- `settlementsByList` decode the new fields (`BillWire.settlements`, `:349-362`): the group fields and, from §3.5,
+  `status` (missing → confirmed, unknown → pending), `confirmed_at`, `confirmed_by`, `declined_at`, `notified_at`,
+  `answer_notified_at`. `recurrencesByList` is new.
+- **Declined payments are pulled for 30 days** so the payer's phone can say so after being offline: when
+  `balancesAvailable == true` the settlement GET is `bill_settlements?list_id=…&or=(deleted_at.is.null,declined_at.gte.<now
+  − 30 days, whole-second Z>)&order=id.asc…` (an M7 server has no `declined_at`, so it keeps M7's
+  `deleted_at=is.null`). A declined row never counts; it's shown to its payer and recorder until dismissed (§9.3).
 
 ### 8.3 Realtime
 
@@ -1438,17 +1634,21 @@ Bool?`**. It stands for the whole `20261107170000` file. While it isn't `true`:
   `{"event":"*","schema":"public","table":"bill_recurrences","filter":"list_id=eq.<id>"}` per list when
   `balancesAvailable == true`. Rows apply by key `id` under the echo rule (SYNC_SPEC §12.6): the guard stamps
   `updated_at` with `clock_timestamp()`.
-- A settlement from another phone arrives as an INSERT on `bill_settlements` and the balance moves at once; an undo
-  as an UPDATE with `deleted_at` (a tombstone that hides the row and keeps its stamp).
+- A settlement from another phone arrives as an INSERT on `bill_settlements`; a confirmed one moves the balance at
+  once, a pending one shows under Waiting to Be Confirmed (§9.3). A confirmation arrives as an UPDATE (`status`
+  `confirmed`, `confirmed_*`): the balance moves then. A decline is an UPDATE with `deleted_at` and `declined_at`; a
+  cancel or undo an UPDATE with `deleted_at` (a tombstone that hides the row and keeps its stamp). list-notify's marks
+  (`notified_at`, `answer_notified_at`) arrive as UPDATEs too and change nothing on screen.
 
 ### 8.4 Outbox
 
 | Change | Ops (M7 kinds) |
 |---|---|
-| Mark as Paid, one row | `insert` `bill_settlements` `{id, list_id, amount_minor, currency, from_user_id \| from_guest, to_user_id \| to_guest, settled_at}` (`Prefer: resolution=ignore-duplicates,return=representation`) |
-| Converted or chunked | one `insert` per row, each also with `group_id` (and `paid_minor, paid_currency, fx_date` together for a converted plan) |
-| Undo | one `patch` `{deleted_at: "<now, whole-second UTC Z>"}` per row of the group (each a barrier) |
-| Restore (the toast's Undo) | one `patch` `{deleted_at: null}` per row (barriers) |
+| Mark as Paid / Mark as Sent, one row | `insert` `bill_settlements` `{id, list_id, amount_minor, currency, from_user_id \| from_guest, to_user_id \| to_guest, settled_at}` (`Prefer: resolution=ignore-duplicates,return=representation`); never `status` or the other §3.5 columns. When the stored row comes back `pending` with `notified_at` null: a `notify` op `{"listId":<its list_id>,"kind":"settlement","settlementId":<its id>}` after it |
+| Converted or chunked | **one `insertMany` of all its rows in one POST** (a JSON array: one request, as §3.5.5 requires), each also with `group_id` (and `paid_minor, paid_currency, fx_date` together for a converted plan), every row with the same keys: all four party columns, `null` where unset (PostgREST refuses mixed keys, API_CONTRACT §10.15). Then one `notify` op (any row's id) when they come back pending |
+| Confirm / I haven't received it | an `answer` op (new kind) `{settlementID, confirm: true \| false}` → `POST rpc/clearlist_confirm_settlement` / `clearlist_decline_settlement` `{"p_settlement":…}`; the reply's `rows` go in by the echo rule; on `confirmed` / `declined` a `notify` op with the same id |
+| Cancel (pending, recorder) / Undo (confirmed) | one `patch` `{deleted_at: "<now, whole-second UTC Z>"}` filtered `id=eq.<id>`, or for a group **`group_id=eq.<group>`** (one request, every row; a barrier) |
+| Restore (the toast's Undo) | the same filter with `{deleted_at: null}` (a barrier) |
 | New template | `insert` `bill_recurrences` `{id, list_id, name, currency, amount_minor, repeats, anchor_date, shares, paused: false}` + `payer_user_id` or `payer_guest` |
 | Edit template | `patch` with the changed fields only (explicit `null` when clearing the payer side being replaced: send both payer columns together) |
 | Delete template | `patch` `{deleted_at}` (barrier) |
@@ -1461,10 +1661,21 @@ for a new template (index 0) until the server's row arrives.
 
 **Refusals** (`refuse`, `:1231-1267`; Android `SharedBills.refuse`, `SharedBills.kt:1703`), dropped, pulled and
 explained as M7:
-- `bill_settlements` insert, `23505` → "Someone already recorded this payment." (`BillStoreError.alreadyRecorded`).
-  The participants' `23505` remap (M7 §7.3) stays only for `bill_participants`.
+- `bill_settlements` insert, `23505` "This payment was already recorded" → "Someone already recorded this payment."
+  (`BillStoreError.alreadyRecorded`).
+- `bill_settlements` insert, `23505` "This payment is waiting to be confirmed" → "This payment is already waiting to
+  be confirmed." (`.alreadyPending`).
+- `bill_settlements` insert, `23505` "This payment is waiting for you to confirm it" → not an error: the op is dropped
+  and the recipient's prompt (§9.10) opens for the row named in `hint` (`.confirmInstead(settlementID:)`), after the
+  pull. The participants' `23505` remap (M7 §7.3) stays only for `bill_participants`.
 - `bill_settlements`, `42501` or an empty PATCH → "You can't change this payment." (`.paymentForbidden`).
 - `bill_settlements`, `23514` → "This payment couldn't be recorded." (`.paymentRefused`).
+- `answer` replies: `confirmed`, `declined`, `already` → done (apply `rows`); `gone` → "This payment was cancelled."
+  (`.paymentGone`) and pull; decline's `confirmed` → "This payment was already confirmed." (`.paymentConfirmed`) and
+  apply `rows`; `forbidden`, `42501`, 4xx → "You can't change this payment."; `404 PGRST202` (an older server) → the
+  same, and pull; network, 5xx → retry as any op.
+- `notify` (kind `settlement`) replies as kind `bill`'s (API_CONTRACT §3.12): 429 waits `retryAfter` once, every
+  other refusal is dropped silently.
 - `bill_recurrences`, any → "You can't change this recurring bill." (`.recurrenceForbidden`), except `23514` "A list
   can have at most 20 recurring bills" → "A list can have at most 20 recurring bills." (`.tooManyRecurrences`).
 - a bill write refused with `23514` "The bill is too large to split" → `.tooLarge` "This bill is too large to split."
@@ -1474,6 +1685,9 @@ explained as M7:
 | Conflict | Rule |
 |---|---|
 | Two phones mark one debt paid | the server's lock queues them; the second is refused `23505`, dropped, pulled, explained |
+| The payer says "sent" as the recipient records "received" | the lock queues them: payer first → the recipient's insert is "waiting for you to confirm it" and the app confirms that row; recipient first → the payer's is "already recorded". Either way one confirmed row |
+| The recipient confirms as the payer cancels | the rows' locks queue them: confirm first → the cancel's PATCH matches nothing (it's the recipient's now: "You can't change this payment."); cancel first → the confirm answers `gone` |
+| The recipient's two phones answer at once | the second answer finds the first's (`already`, or decline's `confirmed`) |
 | Mark as Paid while the debt changed (a new claim arrived) | the settlement records what the user confirmed; the balance shows what's left, possibly reversed |
 | Undo by one phone, restore by another | per-row last writer wins (field-level `deleted_at`, ordered by the server's stamp) |
 | Two phones ask for the same recurring bill | one bill (row lock, `next_index`, the unique index) |
@@ -1562,17 +1776,49 @@ Navigation title `Balances`. A `List` of sections, top to bottom:
 4. **Notes** (`balances-notes`, no header), when any: `%@ still unclaimed isn't counted.` per currency; `One bill has
    no payer, so it isn't counted.` / `%d bills have no payer, so they aren't counted.`; a `Show Bills` button
    (`balances-show-bills`) opening the scope's bills.
-5. **Payments** (`balances-history`): the history (§2.4), each row `You paid %1$@ %2$@` / `%1$@ paid you %2$@` /
-   `%1$@ paid %2$@ %3$@`, second line the settled date (`BillText.dateText` of `settledAt`), joined by ` · ` to
-   `Settled together as %@` for a converted group. Swipe action `Remove Payment` (destructive) when `canRemove`
-   for every row of its group: an alert `Remove this payment?` (`Remove these payments?` for a group of more than
-   one) / `Balances go back to what they were before.` / `Remove`; then a toast `Payment removed.` with `Undo`
-   (restore), as the trip's undo toast (`ViewsTripRootView.swift:430-445`). Rows are ids `balances-payment-<index>`.
+5. **Payments** (`balances-history`): the history (§2.4) of **confirmed** payments, each row `You paid %1$@ %2$@` /
+   `%1$@ paid you %2$@` / `%1$@ paid %2$@ %3$@`, second line the settled date (`BillText.dateText` of `settledAt`),
+   joined by ` · ` to `Settled together as %@` for a converted group. Swipe action `Remove Payment` (destructive) when
+   `canRemove` for every row of its group (§3.5.4: its recipient, whoever confirmed it, or the list's owner): an alert
+   `Remove this payment?` (`Remove these payments?` for a group of more than one) / `Balances go back to what they were
+   before.` / `Remove`; then a toast `Payment removed.` with `Undo` (restore), as the trip's undo toast
+   (`ViewsTripRootView.swift:430-445`). Rows are ids `balances-payment-<index>`.
+
 6. **Footer** of the last section: `Calculated from the receipts; check before paying.` (`balances-compliance`,
    13 pt, `theme.textSecondary`, `info.circle`, as M7's `bill-compliance`); `Rates from the ECB, %@`
    (`balances-rates`) when a converted figure shows; `No exchange rate for %@.` (codes joined by ", ") when one
    couldn't be converted; `Showing what this phone last saw.` (`balances-offline`) when the scope's bills came from
    the cache and no pull of them has succeeded this session (`SharedBills` records each list's last successful pull).
+
+**Waiting to Be Confirmed** (§3.5; section header `Waiting to Be Confirmed`, id `balances-pending`), a section
+shown between Settle Up (2) and Former Members (3), only when there are rows. One row per **payment** (a group's rows together, by `group_id`; else one per
+settlement), from the scope's live pending settlements and, for its payer and recorder, its declined ones of the last
+30 days not dismissed on this device; order: mine to answer first, then mine waiting, then declined, then others',
+each by `settledAt` descending, then id. Ids `balances-pending-<index>`. Amounts: a single row's, chunks added up, a
+converted group's paid total. Texts and actions:
+
+| I am | Row text | Actions (ids with the row's index) |
+|---|---|---|
+| the one who confirms it, its payer recorded it | `%1$@ says they paid you %2$@` ("Alex says they paid you £23.40") | `Confirm` (`balances-pending-confirm-<i>`), `I haven't received it` (`balances-pending-decline-<i>`) |
+| the one who confirms it, someone else recorded it | `%1$@ says %2$@ paid you %3$@` ("Olive says Vera paid you £23.40") | the same |
+| the one who confirms a converted settle-up | `%1$@ says you're settled up: %2$@ in total` | `Confirm`, `Not Yet` (`balances-pending-decline-<i>`) |
+| its recorder and payer | `%1$@ sent, waiting for %2$@ to confirm` ("£23.40 sent, waiting for Sam to confirm") | `Cancel Payment` (`balances-pending-cancel-<i>`) |
+| its recorder, for others | `%1$@ paid %2$@ %3$@, waiting for %2$@ to confirm` ("Vera paid Paula £23.40, waiting for Paula to confirm") | `Cancel Payment` |
+| its recorder, a converted settle-up | `Settled up as %1$@, waiting for %2$@ to confirm` | `Cancel Payment` |
+| anyone else on the list | `%1$@ paid %2$@ %3$@, waiting to be confirmed` | none |
+| its payer or recorder, declined | `%1$@ hasn't received your %2$@ yet` (converted: `%1$@ hasn't agreed to your settle-up of %2$@ yet`) | `Dismiss` (`balances-declined-dismiss-<i>`; a local set of dismissed ids, per account; the debt is still in Settle Up, so they can settle it again there) |
+
+Second line: the recorded date (`BillText.dateText` of `settledAt`). `I haven't received it` / `Not Yet` asks first
+(declining is final): alert `Tell %@ you haven't received it?` (converted: `Tell %@ you're not settled up?`) /
+`It won't count, and they can send it again.` / `I Haven't Received It` (converted: `Not Settled`) / `Cancel`.
+`Cancel Payment` asks: `Cancel this payment?` / `%@ won't be asked to confirm it.` / `Cancel Payment` / `Keep`; then
+a toast `Payment cancelled.` with `Undo` (restore, §3.5.4). `Confirm` needs no alert; it shows the toast `Payment
+confirmed.` and the balance moves.
+
+A Settle Up row (section 2) whose (from, to, currency) has a live pending payment shows a second line `%@ waiting to
+be confirmed` (the pending amount, `pendingAmount(from:to:currency:)`). When that covers the whole transfer the row
+has no `Settle Up` button (the payment is on its way); otherwise its sheet is prefilled with what's left. (The server
+refuses the same pending payment twice, §3.5.3.)
 
 Toolbar: `Add Expense` (`balances-add-expense`, plus icon) when allowed; `Done` (`balances-done`) when presented as a
 sheet. Empty scope (no bills and no settlements): `ContentUnavailableView("No Balances Yet", systemImage:
@@ -1597,17 +1843,26 @@ Title `Settle Up`, `Cancel`. For a row d → c, amount t, currency C:
   `Copy Amount` (`settle-copy-amount`, copies `amountText`; toast `Copied %@`). A payee without links:
   `%@ hasn't added a payment link.` (`settle-no-links`).
 - `Mark as Paid` (`settle-mark-paid`, the primary button): records the per-currency row, the chunks, or the
-  converted plan; dismisses; the balance updates at once (optimistic).
+  converted plan; dismisses. When the plan's status (§2.6) is **pending**, the button reads **`Mark as Sent`** (same
+  id) with the line `%@ will be asked to confirm it.` under it (`settle-confirm-note`; the person who confirms it),
+  and the payment appears under Waiting to Be Confirmed, the balance unchanged until they confirm. When it counts at
+  once (I'm receiving it, the other person is a guest or has left, or a personal scope) the button stays `Mark as
+  Paid` and the balance updates at once (optimistic). The stored row's status replaces the guess.
+- On a shared scope when `balancesAvailable == false` (§8.1): no button; `Payments on shared lists aren't available
+  yet.` (`settle-unavailable`).
 - Footer: `Calculated from the receipts; check before paying.` and `ClearList doesn't handle payments. Links open the
   provider's own app or website.` (`settle-disclaimer`).
 - Link confirmation (`confirmationDialog`): title `Open %@?` (domain); message `You're paying %1$@ %2$@ with %3$@.
   ClearList doesn't see or handle the payment.` (Revolut: `You're paying %1$@ %2$@ with Revolut. Enter the amount
   there: Revolut links don't include it. ClearList doesn't see or handle the payment.`); buttons `Open %@` and
   `Cancel`.
-- Return prompt (alert): `Did you pay %1$@ %2$@?`, buttons `Mark as Paid` / `Not Yet`.
+- Return prompt (alert): `Did you pay %1$@ %2$@?`, buttons `Mark as Paid` (`Mark as Sent` when it will wait) /
+  `Not Yet`.
 - Too large: `This amount is too large to record.`
 
 ### 9.5 Add Expense sheet
+
+An expense is a bill, not a settlement: it needs nobody's confirmation (its people pick nothing; it's closed).
 
 Titles `Add Expense` / `Edit Expense`; `Cancel`; `Save` (`expense-save`, disabled while `validate()` has problems).
 A `Form`:
@@ -1620,8 +1875,12 @@ A `Form`:
   (`expense-add-guest`) alert and suggestions.
 - `Split` (`expense-split`): segmented `Equally` / `By Shares`. By Shares adds a Stepper per included person
   (`expense-shares-<name>`, 1–99, label `Shares`, value `1 share` / `%d shares`).
-- Each included person's row shows their amount, computed live by `BillMath.split` of `draft()` with the bill id the
-  sheet will save (so the preview is the pennies that will be stored).
+- Each included person's row shows their amount, computed live by `BillMath.split` of `draft()` with the sheet's bill
+  id, which is the id the saved bill gets (so the preview is the pennies that will be stored). A new expense's place
+  ids are `ExpenseForm.placeID`: the first 16 bytes of SHA-256 of `expense-place|<bill id lowercase>|<me | m:<user> |
+  g:<name>>`, as a UUIDv4 (the same vectors on both platforms). An edit previews with the places it keeps; a person
+  an edit adds gets a random place, so a tied penny with them can still differ (14 November milestone review,
+  finding 5, accepted residual).
 - Footer: `Everyone in the split owes you their share.` / `Everyone in the split owes %@ their share.`; with nobody
   included: `Choose who it's split between.`
 
@@ -1667,6 +1926,18 @@ Android modules: **b** `feature/bills`, **ld** `feature/listdetail`, **t** `feat
 | `Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.` | `settings_payments_footer` (s) |
 | `Couldn't save your payment link. Try again.`, `Payment links aren't available yet.` | `settings_payments_save_failed`, `settings_payments_unavailable` (s) |
 | `Someone already recorded this payment.`, `You can't change this payment.`, `This payment couldn't be recorded.`, `This amount is too large to record.`, `You can't change this recurring bill.`, `A list can have at most 20 recurring bills.` | `BillStoreError.AlreadyRecorded`, `PaymentForbidden`, `PaymentRefused`, `PaymentTooLarge`, `RecurrenceForbidden`, `TooManyRecurrences` (d) |
+| **Both sides agree (§3.5, 13 November):** | |
+| `Waiting to Be Confirmed` | `balances_pending_title` (b) |
+| `%1$@ says they paid you %2$@`, `%1$@ says %2$@ paid you %3$@`, `%1$@ says you're settled up: %2$@ in total` | `balances_pending_paid_you`, `balances_pending_paid_you_by`, `balances_pending_settled_you` (b) |
+| `%1$@ sent, waiting for %2$@ to confirm`, `%1$@ paid %2$@ %3$@, waiting for %2$@ to confirm`, `Settled up as %1$@, waiting for %2$@ to confirm`, `%1$@ paid %2$@ %3$@, waiting to be confirmed` | `balances_pending_sent`, `balances_pending_sent_for`, `balances_pending_settled_sent`, `balances_pending_others` (b) |
+| `%1$@ hasn't received your %2$@ yet`, `%1$@ hasn't agreed to your settle-up of %2$@ yet`, `Dismiss` | `balances_declined`, `balances_declined_settled`, `balances_declined_dismiss` (b) |
+| `%@ waiting to be confirmed` (a Settle Up row's second line) | `balances_row_pending` (b) |
+| `Confirm`, `I haven't received it`, `Not Yet` (the converted decline), `Cancel Payment`, `Keep` | `balances_confirm`, `balances_decline`, `settle_not_yet` (M8's, reused), `balances_cancel_payment`, `balances_keep` (b) |
+| `Tell %@ you haven't received it?`, `Tell %@ you're not settled up?`, `It won't count, and they can send it again.`, `I Haven't Received It`, `Not Settled` | `balances_decline_title`, `balances_decline_title_settled`, `balances_decline_message`, `balances_decline_button`, `balances_decline_button_settled` (b) |
+| `Cancel this payment?`, `%@ won't be asked to confirm it.`, `Payment cancelled.`, `Payment confirmed.` | `balances_cancel_title`, `balances_cancel_message`, `balances_cancelled`, `balances_confirmed` (b); the toast's `Undo` is `balances_undo` |
+| `Mark as Sent`, `%@ will be asked to confirm it.`, `Payments on shared lists aren't available yet.` | `settle_mark_sent`, `settle_confirm_note`, `settle_unavailable` (b) |
+| The recipient's prompt (§9.10; its titles are the row texts above): `Confirm it once the money has arrived.`, `Confirm it if that's right.`, `Later` | `prompt_message`, `prompt_message_settled`, `prompt_later` (b) |
+| `This payment is already waiting to be confirmed.`, `This payment was cancelled.`, `This payment was already confirmed.` | `BillStoreError.AlreadyPending`, `PaymentGone`, `PaymentConfirmed` (d) |
 
 **Identifiers** (Android testTags identical):
 - entry points: `list-add-expense`, `list-balances`, `trip-add-expense`, `trip-balances`, `bills-more`,
@@ -1675,6 +1946,9 @@ Android modules: **b** `feature/bills`, **ld** `feature/listdetail`, **t** `feat
   `balances-settle-<from>-<to>-<CODE>`, `balances-settled`, `balances-former`, `balances-notes`, `balances-show-bills`,
   `balances-history`, `balances-payment-<index>`, `balances-compliance`, `balances-rates`, `balances-offline`,
   `balances-empty`, `balances-empty-add`, `balances-add-expense`, `balances-done`;
+- both sides agree: `balances-pending`, `balances-pending-<index>`, `balances-pending-confirm-<index>`,
+  `balances-pending-decline-<index>`, `balances-pending-cancel-<index>`, `balances-declined-dismiss-<index>`,
+  `settle-confirm-note`, `settle-unavailable`, `prompt-confirm`, `prompt-decline`, `prompt-later`;
 - settle up: `settle-title`, `settle-amount`, `settle-convert`, `settle-part-<CODE>`, `settle-total`,
   `settle-pay-monzo`, `settle-pay-paypal`, `settle-pay-revolut`, `settle-copy-amount`, `settle-no-links`,
   `settle-mark-paid`, `settle-disclaimer`;
@@ -1696,12 +1970,24 @@ edit; others see it read-only). Editor: `Name` (placeholder `Rent`), `Amount`, `
 §9.5, guests allowed), `Pause` (edit only), `Delete Recurring Bill` (destructive, managers; the alert of §9.6),
 footer `Each bill is added on its date, the next time someone on the list opens it.`, `Save` (`recurring-save`).
 
+Validation (T8 review, 35dccef3): the first date's window (today − 62 … today + 366) is checked only when the schedule
+changes, that is when `repeats` or the anchor date differs from the template's (`RecurrenceDraft.validate(today,
+editing:)` on Android; iOS `keepsSchedule(of:)`). An edit that keeps the schedule skips it, so an older template's
+amount, people or pause can still be changed; a schedule change replaces the template and is checked as a new one. The
+server checks the window only at insert or when `anchor_date` moves (`20261107170000_balances.sql:609-611`).
+
+Loaded weights: the editor clamps a template's weights to 99 on load, while the server and the data layer allow 1000.
+Saving a template another writer made above 99 rewrites its shares. Accepted (14 November milestone review, finding 13):
+both apps write at most 99, and only another writer could exceed it.
+
 ### 9.8 Settings ▸ Payments
 
 `Section("Payments")`, signed in only: one row per provider, a `Text` label (`Monzo`), then an `HStack` with the
 prefix `monzo.me/` (not localised) and a `TextField("username", …)` (`payments-monzo`, `.textInputAutocapitalization(.never)`,
 `.autocorrectionDisabled()`, `.keyboardType(.asciiCapable)` under `#if canImport(UIKit)`), the rule text under it in
-orange when `.invalid` (`payments-error-monzo`). Saved on submit and focus loss; a clear button sends `null`. Footer
+orange when `.invalid` (`payments-error-monzo`). Saved on submit and focus loss. Emptying the field and leaving it (or
+submitting) sends `null`, which clears the handle; there is no clear button on either platform (14 November milestone
+review, finding 12: accepted, parity holds). Footer
 `Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can
 see them. ClearList never handles the money.`
 
@@ -1712,11 +1998,32 @@ see them. ClearList never handles the money.`
   `, Left the list` when it applies; hint `Double-tap to settle up.`; a named action `Settle Up`. A row I can't
   record has no hint or action.
 - History rows: label `You paid Sam £23.40, 12 Nov 2026`; named action `Remove Payment` when allowed.
+- Waiting to Be Confirmed rows are one element each: the row's text, `, ` and its date; named actions `Confirm` and
+  `I haven't received it` (or `Not Yet`), `Cancel Payment` or `Dismiss`, as the row shows them; the visible buttons stay
+  separate elements too. A pending payment never reads as paid: the words say "waiting".
 - The summary rows are headers (`.accessibilityAddTraits(.isHeader)`).
-- Pay buttons' labels `Pay with Monzo, opens monzo.me`; the convert toggle's value reads the total.
+- Pay buttons' labels `Pay with Monzo, opens monzo.me`; the Settle Everything switch's value reads its state, then the
+  total: `On, Total £27.99` / `Off, Total £27.99` (`BalanceText.convertValue`; the first iOS build replaced the switch's
+  own on/off word with the total, and both platforms now keep it: 14 November milestone review, finding 4).
 - Amount fields have labels (`Amount`); validation text is attached as the field's hint.
 - Dynamic Type: `.font(.app(...))` everywhere, rows wrap; UI tests run the Balances screen at the largest
   accessibility size once. Colour is never the only cue (owe and owed rows say so in words).
+
+### 9.10 The recipient's prompt, and opening a payment's alert
+
+When the device user is the one who confirms a live pending payment (§3.5.1), the app asks once per payment per
+session: on opening the scope's Balances screen or the list, after the pull, and when a `settlement` alert is tapped
+(APNs `userInfo["settlementID"]`, FCM `data.settlementID`, stored lowercase under `clearlist.openSettlementID` before
+`clearlist.openListID`; the list opens, then its Balances screen, then the prompt for that payment). An alert:
+- title: the row's text (`Alex says they paid you £23.40` / `Olive says Vera paid you £23.40` / `Alex says you're
+  settled up: £27.99 in total`);
+- message: `Confirm it once the money has arrived.` (converted: `Confirm it if that's right.`);
+- buttons: `Confirm` (`prompt-confirm`; the `answer` op), `I haven't received it` (`prompt-decline`; converted `Not
+  Yet`; opens the decline alert of §9.3), `Later` (`prompt-later`; it stays under Waiting to Be Confirmed).
+
+The same prompt opens when the user records a payment that's already waiting for them ("This payment is waiting for
+you to confirm it", the `hint` row, §8.4), instead of an error. A `confirmed` or `declined` alert opens the list's
+Balances screen with that payment's row (`balances-payment-<i>` or `balances-pending-<i>`) scrolled to.
 
 ---
 
@@ -1728,8 +2035,10 @@ see them. ClearList never handles the money.`
 | `ServerBounds` | `core/common/…/ServerBounds.kt` |
 | `BillSettlement` fields | `core/database` `BillSettlementEntity` (`BillEntities.kt:131-146`) gains `groupId: UUID?`, `paidAmountMinor: Long?`, `paidCurrency: String?`, `fxDate: String?`; `snapshot()` (`:220-240`); `ClearlistDatabase.VERSION = 7` (`ClearlistDatabase.kt:133`); `MIGRATION_6_7` (four `ALTER TABLE bill_settlements ADD COLUMN`, copied from the exported `7.json`; add it to `all`, `ClearlistMigrations.kt:143`); commit `schemas/…/7.json` |
 | `BillStore` additions | `core/data` `BillStore.kt` (`:201-217`), `RoomBillStore` |
-| `SharedBills` additions | `core/data` `SharedBills.kt` (settlements `:537-560`, `:1230-1295`; refuse `:1703`; probe `:1766`; pull `:1828-1860`), `BillOp` unchanged kinds |
-| REST/RPC | `core/network` `BillRows.kt` (`BillSettlementInsertRow` gains the four fields, encoded only when set; `BillRecurrenceRow`), `SupabaseRest` (`patchOwnProfile`, `ownPaymentHandles`, `paymentLinks(listId)`, `addRecurringBill(id, index)`, the recurrence probe and pull), `SupabaseRpc.fx()` |
+| `SharedBills` additions | `core/data` `SharedBills.kt` (settlements `:537-560`, `:1230-1295`; refuse `:1703`; probe `:1766`; pull `:1828-1860`); `BillOp` gains the kind `answer` (§8.4), the settlement `notify`, the group's one-POST `insertMany` and the group-filtered PATCH |
+| REST/RPC | `core/network` `BillRows.kt` (`BillSettlementInsertRow` gains the four fields, encoded only when set — a group's rows encode all four party columns, `null` where unset, §8.4; `BillSettlementRow` decodes the §3.5 columns, `status` missing → confirmed, unknown → pending; `BillRecurrenceRow`), `SupabaseRest` (`patchOwnProfile`, `ownPaymentHandles`, `paymentLinks(listId)`, `addRecurringBill(id, index)`, `confirmSettlement(id)`, `declineSettlement(id)`, the recurrence probe and pull, the declined-rows pull), `SupabaseRpc.fx()`, `SupabaseRpc.notifySettlement(listId, settlementId)` |
+| Personal settlements | Room's `bill_settlements` gets no status: personal settlements are always confirmed (§1.4) |
+| Push | `SharedListPush.of` reads `data.settlementID`; a tap opens `clearlist://list?id=<LIST>&settlement=<id lowercase>`, stored as `AppSetting.OPEN_SETTLEMENT_ID` (`clearlist.openSettlementID`) before `OPEN_LIST_ID` (§9.10) |
 | Bindings | `CoopChannel.billBindings` (`RealtimeClient.kt:501`) gains the recurrence binding when `balancesAvailable` |
 | `FxRates`, `PaymentLinksService` | `core/data` `FxRates.kt`, `PaymentLinks.kt` (repository; memory cache; `forget` on account transitions in `SharedListAccountTransitions`) |
 | Screens | `feature/bills`: `BalancesScreen.kt` + `BalancesViewModel.kt`, `SettleUpSheet.kt`, `QuickExpenseSheet.kt` + `QuickExpenseViewModel.kt`, `RecurringBillsScreen.kt` + `RecurringBillEditor.kt`; `BillsScope` (`BillsListViewModel.kt:25-32`) gains the trip scope if the seams work hasn't added it; `feature/settings` `PaymentLinksSection.kt` added to `settingsSections` after `alertsSection` (`SettingsSections.kt:63-118`, `:257`) |
@@ -1740,10 +2049,27 @@ see them. ClearList never handles the money.`
 Rules: comments cite the iOS `file:line` they port; `strings.xml` comments cite the Swift lines (StringResourcesTest);
 the Settle Up row's semantics: `mergeDescendants`, `contentDescription` = the iOS label, `onClick(label = "settle
 up")`, `customActions` = Settle Up; history rows' custom action Remove Payment. **Screenshots** (Roborazzi, new and
-deliberate): Balances (with transfers, former members and notes), Balances empty, Settle Up (per currency and
-converted, with pay buttons), Add Expense (equally and by shares), Recurring Bills list and editor, Settings ▸
+deliberate): Balances (with transfers, former members and notes), Balances with Waiting to Be Confirmed (one to answer,
+one waiting, one declined), Balances empty, Settle Up (per currency and converted, with pay buttons; Mark as Sent),
+Add Expense (equally and by shares), Recurring Bills list and editor, Settings ▸
 Payments (valid and invalid), Balances at font scale 2.0, Balances in RTL. The new RTL screenshot must pass (the 5
 known baseline failures are the existing ones only).
+
+**Android as built (14 November milestone review, `a0933dc3`; T9/T10 notes):**
+- Personal payments are read from Room (`BillDao` / `PersonalBillStore.observeSettlements`), a flow every screen
+  shares. An earlier `ChangeSignalingStore` signalled only the view model that wrapped it, so Balances missed a payment
+  recorded on Settle Up in the app (the UI test passed only because it shared one fake). A personal list's and a trip's
+  "Balances" in More read `hasSettlements` from the same flow, so the entry appears after the last payment goes and
+  disappears when the last one is deleted (`personalSettlementCount`).
+- Settle Up records once per sheet (`recordOnce`, the record held at a gate in the test); Add Expense saves once per sheet
+  (the view model's `saving` flag). A double tap is one payment, as iOS's is (iOS records synchronously, then dismisses).
+- Add Expense's preview uses the sheet's bill id and `ExpenseForm.placeID` (§9.5), as iOS does.
+- Icons added to `android/tools/generate_icons.py`: `arrow.left.arrow.right` (Balances, `swap_horiz`) and `repeat`
+  (Recurring Bills). Roborazzi's `IconSheetScreenshotTest` (`all-symbols.png`) fails until the image is re-recorded; it
+  was left for the owner (STATUS log).
+- Logic-built sentences (`BalanceText`, `BalancePending`, `PaymentRows`) stay English literals in `core/features-logic`,
+  pinned against the Swift by `BalanceTextSourcesTest` (app) and `BalanceSourcesTest` (`feature/bills`);
+  `docs/LOCALISATION.md` §7 lists them.
 
 ---
 
@@ -1754,22 +2080,66 @@ known baseline failures are the existing ones only).
 **`balances-schema.test.mjs`** (a catalog diff across `20261107170000` alone, as `bills-schema.test.mjs` does for
 M7): exactly the objects of §3.1, the policies' exact expressions, the trigger order (`bills_guard` before
 `bills_limits`, `bill_lines_guard` before `bill_lines_limits`), every new function `SECURITY DEFINER` (except
-`clearlist_recurrence_date`) with `search_path = ''` and its EXECUTE grants, the widened `bills_source_check`, and
-the publication gaining `bill_recurrences`.
+`clearlist_recurrence_date` and the three settlement-party helpers) with `search_path = ''` and its EXECUTE grants,
+the widened `bills_source_check`, the settlement status columns and CHECKs, and the publication gaining
+`bill_recurrences`.
 
-**`settlements-rules.test.mjs`** (every cell of §3.4's settlement matrix, each attempt rolled back):
+**`settlements-rules.test.mjs`** (every cell of §3.4's settlement matrices, each test in a rolled-back transaction but
+one that commits; as built, 16, 24 after the 13 November review, and 26 after the 14 November milestone review, which
+added the viewer's matrix and the group check against partial writes):
 1. `parties, the owner and a bill's managers record; strangers learn nothing`
 2. `a bill's settlement is in the bill's currency and on its own list; a trip's settlement sits on the root`
 3. `a guest party must be on a bill of the list or the trip; names match after NFC and case`
 4. `someone who left can still be settled with while they hold a place on one of its bills`
-5. `only the recorder, the recipient or the owner undoes or restores a settlement; the payer can't erase another's record`
-6. `after it's recorded only deleted_at changes; settled_at is stamped when missing or far ahead`
-7. `the same payment within ten minutes is refused; after ten minutes, deleted, or in one group it's accepted`
-   (age a row with the service role); the guard's body takes the advisory lock before the check
-   (`pg_get_functiondef`)
-8. `a retried insert of the same id passes the duplicate check and is ignored`
-9. `converted fields come all together and only with a group`
-10. `a bill's hard delete and an account deletion still reach settlements` (N3 unchanged)
+5. `who confirms it: a payer's record waits for a recipient who can confirm it; the recipient's own, or one to someone
+   without an account here, counts at once` (owner and manager records, guests, someone who left, an account being
+   deleted, a stop, forged status columns, chunk and converted groups, the service role, a row from before the file)
+6. `only the one who confirms it answers, for the whole payment at once; a second answer says what happened` (the RPC
+   matrix, `already` / `gone` / `confirmed`, groups by any row's id, a converted settle-up answered by the other
+   person, a recipient who left)
+7. `cancel, undo and restore: the recorder cancels a pending payment; the recipient or whoever confirmed it undoes and
+   restores a confirmed one, the owner only undoes it; a declined one stays declined` (and the status columns pinned,
+   the marker scoped)
+8. `after it's recorded only deleted_at changes; settled_at is stamped when missing or far ahead`
+9. `one live pending record of a payment: another is refused, and the one who confirms it is told to confirm it
+   instead` (any age, spellings, the tree, cancel and decline, a restore checked, groups, a converted row)
+10. `the five-minute check is a backstop: a payment just recorded or confirmed isn't recorded again` (aged rows; the
+    window from `confirmed_at`; the lock before both checks, by body)
+11. `a retried insert of the same id passes the duplicate checks and is ignored`
+12. `a group is one payment between two people, recorded at once by one of them`
+13. `two phones at once: the guard takes the pair's lock before it looks, the answer locks the payment's rows before it
+    reads them, and either order ends with one record` (bodies, both orders, two answers, cancel against confirm)
+14. `an account deletion withdraws the pending payments that name them and forgets who confirmed`
+15. `converted fields come all together and only with a group`
+16. `a bill's hard delete and an account deletion still reach settlements` (N3 unchanged)
+17. (13 November review) `a group is answered whole or not at all: with part of it cancelled, undone or declined,
+    either answer is gone and changes nothing (review B1)`
+18. `a group is cancelled, undone and restored whole: at commit, a write leaving part of a group deleted is refused and
+    nothing of it is kept (review B1)` (real commits)
+19. `a retried id is stamped before its shortcut: a row raced away by another commit is stored as the guard decides,
+    never as sent (review S1)` (a test-only trigger stands in for the other commit)
+20. `the list's owner who owes money can't make their own payment count without its recipient (review S2, probe
+    C1-C5)`
+21. `a payment brought back is checked as a new one: both its people must still be parties (review N1, probe D)`
+22. `a deleted stop's settlements and places don't count: a payment waiting there no longer blocks the trip (review N2,
+    probe E)`
+23. `someone who left answers from a place on a live list, for a payment on a live list: not a deleted stop's, nor a
+    deleted trip's (review N2, S2)`
+24. `a group holds at most 20 rows (review N5)`
+
+**`settlement-notify.test.mjs`** (the prepare RPC): `a pending payment is announced once, by its recorder, to the one
+who confirms it`; `the answer is announced once, by whoever answered it, to the payer (a converted settle-up's to its
+recorder)`; `the caller is authorised before the rows are locked: only the recorder's or the answerer's call locks
+them` (xmax, as M7's bill test); `muted lists are kept, people who left or whose accounts go hear nothing; one alert a
+minute from one person to another`; `a stop's payment: who hears it and the mutes are the trip's, and the alert names
+the stop`.
+
+**`settlement-notify-handler.test.mjs`** (list-notify through the real handler, stubbed store, APNs and FCM): `money
+is written with the currency's ISO exponent, in British English`; `wording: a payment sent, confirmed or declined;
+someone else's record names the payer; a converted settle-up doesn't say who paid`; `settlementId is required, ids are
+lowercased, and APNs and FCM payloads carry settlementID`; `forbidden, wait and nothing are the usual answers; a send
+without its payment is a 500`; `the store adapter insists on the payment it asked about`; `other kinds' payloads are
+unchanged`.
 
 **`bills-cap.test.mjs`**: `lines plus service, tip and tax can't pass 1,000,000,000` (line insert, line total
 raise, restoring a line, raising each extra, an insert with extras past it); `deleted lines don't count`; `the cap
@@ -1821,7 +2191,17 @@ lines, or off by one; `bills_limits` named so it fires before `bills_guard`; cli
 `next_index`, not closing the bill, not setting the payer, or keeping members who left; the guard re-checking
 unchanged shares; the payment RPC returning another list's members, inactive accounts, or not resolving a stop to its
 root; a handle CHECK loosened; the release leaving a handle; fx's slot offset wrong, stale rates not served, the pause
-not stored, the reservation skipped on a cache hit.
+not stored, the reservation skipped on a cache hit. **Both sides agree (§3.5):** a payer's record confirmed at once, or
+a recipient's left pending; someone who left (or an inactive account) treated as able to confirm; status columns
+forgeable at insert or by PATCH; the marker unscoped; the UPDATE policy letting the recipient tombstone a pending one,
+the payer undo a confirmed one, or anyone touch a declined one; the answer letting the payer (or anyone) answer, not
+covering the whole group, without its row lock, or deciding before re-reading; decline not marking `declined_at`; the
+pending-duplicate check removed, windowed, or ignoring groups; "confirm it instead" for someone who isn't the one to
+confirm it; the five-minute window from `created_at`; the lock per currency instead of per pair, or after the checks;
+a restored pending one unchecked; groups across requests, recorders, pairs or paid fields; a converted group by a
+non-party; the prepare RPC announcing to the wrong side, twice, without the per-pair minute, before authorising, to
+someone who left or muted; the release leaving pending rows or `confirmed_by`; the handler's money digits from CLDR,
+the wrong body per step, or a payload without `settlementID`.
 
 ### 11.2 iOS (Swift Testing, `@MainActor @Suite`)
 
@@ -1851,9 +2231,21 @@ not stored, the reservation skipped on a cache hit.
 
 `ClearlistTests/SharedBillsTests.swift` (added): `settlementsSendGroupFieldsTogether`,
 `aDuplicateSettlementIsDroppedPulledAndExplained`, `undoTombstonesEveryRowOfAGroupAndRestoreBringsThemBack`,
-`onlyTheRecorderRecipientOrOwnerMayRemove`, `recurrenceBindingsWaitForTheBalancesProbe`,
-`recurrenceRowsApplyByTheEchoRule`, `aServerWithoutM8KeepsBalancesButHidesItsFeatures`.
+`onlyTheRecorderRecipientOrOwnerMayRemove` (now: `aPendingPaymentIsCancelledOnlyByItsRecorder`,
+`aConfirmedPaymentIsUndoneByItsRecipientConfirmerOrOwner`, `aDeclinedPaymentCantBeRestored`),
+`recurrenceBindingsWaitForTheBalancesProbe`, `recurrenceRowsApplyByTheEchoRule`,
+`aServerWithoutM8KeepsBalancesButHidesItsFeatures` (and shared Mark as Paid). Both sides agree (§3.5):
+`settlementStatusDecodesMissingAsConfirmedAndUnknownAsPending`, `aPaymentToAMemberIsRecordedPendingAndAnnounced`
+(the optimistic status, then the stored row's; one `notify` after the insert), `aGroupGoesInOnePostWithUniformKeys`,
+`confirmAndDeclineAnswerTheWholeGroupAndAnnounceIt` (the `answer` op, `rows` by the echo rule, `notify` on
+`confirmed` / `declined` only), `answerRepliesAreExplained` (`already`, `gone`, decline's `confirmed`, `forbidden`,
+`PGRST202`), `waitingForYouToConfirmOpensThePromptForTheHintedRow`, `aSecondPendingRecordIsExplained`,
+`cancelAndUndoPatchAGroupByItsGroupID`, `declinedPaymentsArePulledForThirtyDaysAndDismissedLocally`,
+`theSettlementAlertOpensTheBalancesPrompt`.
 `ClearlistTests/BillModelTests.swift` (added): `settlementGroupFieldsRoundTripThroughSwiftData`.
+`ClearlistTests/BalanceMathTests.swift` (as built by the maths agent, bb364d63): the status vectors B11–B13
+(`pendingPaymentsAreReportedNotCounted`), plans' status (`settleUpPlansCarryTheStatusTheServerWillStore`; a converted
+plan pending whenever the other person is a member, §2.6).
 
 UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, deterministic):
 - `testQuickExpenseShowsWhoOwesWhomAndSettles`: new personal list; More ▸ `list-add-expense`; "Taxi" 30.00; add
@@ -1862,7 +2254,8 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
   assert the Sam row is gone and `balances-payment-0` reads "Sam paid you £10.00"; `balances-compliance` exists.
   (£30.00 three ways is exact, so the test doesn't depend on random ids.)
 - `testBalancesAtLargestTextSize`: the summary and the first row are hittable.
-- The gate's UI tests go up by 2.
+- The gate's UI tests go up by 2. (A personal scope never waits for anyone, so these still settle at once; the
+  two-sided flow needs two accounts and is covered by the unit tests and ROLLOUT's smoke check.)
 
 ### 11.3 Android (names follow iOS, as sentences)
 
@@ -1883,6 +2276,8 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
 - `feature/settings`: `PaymentLinksSourcesTest` against `ViewsPaymentLinksSection.swift`.
 - `feature/listdetail`, `feature/trip`: the new menu strings and tags.
 - `:app`: `BalanceVectorsSourcesTest`; `StringResourcesTest` passes.
+- `core/data` `SharedBillsTest` and `core/network` `BillRowsTest` carry the §11.2 both-sides names; `feature/bills`
+  `BalanceSourcesTest` pins the §9.6 both-sides strings and identifiers too.
 - Screenshots as §10.
 
 ---
@@ -1900,6 +2295,8 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
   §5.20 the settlement, recurrence and expense patterns (§6, §8.4) with their Prefer headers (§5.16); §7.11 `source`
   and `repeats` values; §10 invariants (balances are derived, never stored; settlements are insert-and-tombstone
   only; recurrence bills only through the RPC; payment handles never cached on disk; M8 features behind the probe).
+  **13 November:** the §3.5 columns, RPCs, refusals, the `settlement` kind of list-notify, the group's one POST, the
+  `answer` op and the declined-rows pull (done with the server change).
 - **`android/docs/SYNC_SPEC.md`:** new §12.9 "Balances, settlements and recurring bills (M8)" (§8 here) and the new
   tests under §9.17; regenerate `docs/TEST_PORT_MAP.md` (`python3 tools/test_port_map.py`).
 - **`supabase/ROLLOUT.md`:** `#   20261107170000_balances` in step A after `20261107160100`; counts; a paragraph
@@ -1910,7 +2307,7 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
 - **`supabase/BACKEND_REVIEW.md`:** "12 November: balances (local only, not deployed)": the threat model (handles as
   personal data; member probing through the payment RPC; forged recurrence and settlement attribution; double
   settlements; the GUC marker), the decisions of §3.3, the triggers' order, the new residual risks (the duplicate
-  window can refuse an honest second identical payment within 10 minutes; templates trust their creator's shares;
+  window can refuse an honest second identical payment within 5 minutes; templates trust their creator's shares;
   column grants still deferred (N8) for the new server-owned columns; several isolates may fetch fx at a slot's
   start), and the test and mutation counts.
 - **`android/docs/IOS_FEATURE_INVENTORY.md`** §6 (identifiers), **`android/STATUS.md`** (a log line),
@@ -1918,20 +2315,29 @@ UI tests (`ClearlistUITests/BalancesUITests.swift`, signed out, personal, determ
 
 ### 12.2 Privacy-policy draft (`web/src/pages/Legal.tsx`, for the owner; haiku polishes)
 
+**DRAFT, not yet approved by the owner.** Written from the built code and the notes of 13–14 November; the points
+marked (to confirm) are not settled by the code.
+
 > **Balances and payment links.** ClearList works out who owes whom from the bills and payments on a list; it doesn't
 > store a balance. When you mark a payment as made on a shared list, who paid whom, how much and when are stored on
-> our servers and visible to the list's members; on your own lists they stay on your device and in your iCloud. You
-> can add your own Monzo, PayPal or Revolut username in Settings so people you share a list with can open your
-> payment page; only they can see it, and you can remove it at any time. ClearList never sees, holds or moves money:
-> a payment link opens the provider's own app or website, and whether you pay is between you and them. To show
-> amounts in your currency, ClearList fetches the European Central Bank's daily reference rates; that request carries
-> no information about you or your bills. If you delete your account, your payment usernames are deleted; payments
-> others recorded with you stay without your name, so their balances still add up.
+> our servers and visible to the list's members, and, unless the person who received the money recorded it, it counts only once they confirm it.
+> On your own lists they stay on your device and in your iCloud. Recurring bills on a shared list (rent, for example)
+> are made by our server on their dates for the list's members, and are stored like other shared bills. You can add
+> your own Monzo, PayPal or Revolut username in Settings so people you share a list with can open your payment page;
+> only they can see it, and you can remove it at any time. ClearList never sees, holds or moves money: a payment link
+> opens the provider's own app or website, and whether you pay is between you and them. To show amounts in your
+> currency, our server fetches the European Central Bank's daily reference rates through Frankfurter and keeps the
+> latest ones for everyone, so the stored rates hold no information about you or your bills. Your requests to our
+> server for rates are counted against your account to keep the service within its limits (to confirm: the retention
+> of that count). If you delete your account, your payment usernames are deleted; payments others recorded with you
+> stay without your name, so their balances still add up.
 
-**`android/docs/PLAY_DATA_SAFETY.md`:** Financial info → "Other financial info": payment usernames (collected,
-optional, shared with co-members, deletable) and settlements on shared lists. **App Store privacy:** "Other Financial
-Info", linked to the user, app functionality (`PrivacyInfo.xcprivacy`'s `NSPrivacyCollectedDataTypeOtherFinancialInfo`,
-an owner decision).
+**`android/docs/PLAY_DATA_SAFETY.md`** (DRAFT): a row under Financial info → "Other financial info", collected,
+optional, not shared with third parties, deletable: payment usernames (shared with co-members only, through the
+payment-links RPC), settlements on shared lists (who paid whom, how much, when), and recurring bills' amounts and
+schedules on shared lists. Personal payments stay on the phone. The rates request is not a data type (to confirm).
+**App Store privacy label** (DRAFT): "Other Financial Info", linked to the user, app functionality, the same data as
+above (`PrivacyInfo.xcprivacy`'s `NSPrivacyCollectedDataTypeOtherFinancialInfo`, an owner decision).
 
 ### 12.3 Owner steps (for the final report)
 
@@ -1945,7 +2351,18 @@ an owner decision).
 4. **Review:** the privacy, Data Safety and App Privacy drafts; Google Play's financial features declaration
    (ClearList only calculates and opens the payee's own link: "no financial features" should still hold; plan §9);
    Frankfurter's and the ECB's terms for showing the rates with "Rates from the ECB, <date>".
-5. **Decide:** whether the 10-minute duplicate window is right for the households using it.
+5. **Decided (13 November):** the owner set the duplicate window to 5 minutes (was 10), to revisit once it's in use;
+   since the two-sided flow it's only a backstop (§3.5.3).
+6. **Decided (13 November):** both sides agree (§3.5). To check on staging with two accounts: a payer's Mark as Sent
+   alerts the recipient once ("Alex says they paid you £23.40"); their Confirm alerts the payer and moves both
+   balances; "I haven't received it" alerts the payer and leaves the debt (ROLLOUT "Balances").
+7. **Open:** whether a recipient's own record should also alert the payer ("Sam recorded your £23.40"); built without
+   it, as asked.
+8. **Open (14 November, milestone review finding 14):** a recipient who has left the list but still holds a place on one
+   of its bills can confirm or decline a payment through the server (the owner's rule), but the apps forget a list you
+   leave and list-notify doesn't alert people who left. Such a payment waits until they rejoin, or until its recorder
+   cancels it. Keep that, or show a leaver their waiting payments and alert them? (The apps' behaviour is the owner's
+   decision; the server matches the rule.)
 
 ---
 
@@ -1966,9 +2383,9 @@ an owner decision).
 | D11 | `fx` uses Frankfurter v1 (`api.frankfurter.dev/v1/latest`; the plan's `.app` URL 301s there), one fetch per daily slot from 16:00 UTC, the last rates kept 30 days and served as stale when the upstream fails | ECB reference rates, free and keyless; "once a day" with a margin after publication; outages show yesterday's rates with their date |
 | D12 | `fx` reuses the user-free `clearlist_apple_cache` and its RPCs, with its own per-account limit RPC and a 15-minute breaker | No new table for two keys; the M4 cache is already reviewed as holding no user data |
 | D13 | A bill's settlement must be in the bill's currency; list-level ones may be in any (M7 N15) | A bill's debt is in its currency; a list-level payment nets wherever it's recorded |
-| D14 | Undo and restore: the recorder, the recipient or the list's owner; `settled_at` is fixed after insert (M7 N15) | The recipient knows whether money arrived; the payer can't erase someone else's record of their payment |
+| D14 | Undo and restore: the recorder, the recipient or the list's owner; `settled_at` is fixed after insert (M7 N15). **Amended 13 November by D28–D31:** a pending one only its recorder; a confirmed one its recipient, its confirmer or the owner; a declined one nobody. **And by D34:** the owner undoes a confirmed one but never restores one they didn't receive or confirm | The recipient knows whether money arrived; the payer can't erase someone else's record of their payment |
 | D15 | Guest parties must be on a bill of the tree; members who left can still be parties while they hold a place on one (M7 N15) | Stops invented guests; lets a flat settle with someone who moved out |
-| D16 | The same payment within 10 minutes is refused (`23505`) under an advisory lock | Two people marking one debt paid at once is the commonest double count; an honest repeat can wait or differ |
+| D16 | The same payment within 5 minutes is refused (`23505`) under an advisory lock | Two people marking one debt paid at once is the commonest double count; an honest repeat can wait or differ. The owner set 5 minutes on 13 November (was 10). **Since D30 a backstop only**, from `confirmed_at` |
 | D17 | Quick expense: a form (not a sentence parser), one line, equal or by shares (1–99), created closed, no alert | The plan's "same Bill model, one line"; parsing would need AI (a scan) or a fragile grammar; closed means nobody picks and nothing announces |
 | D18 | Recurring templates are server rows; the server makes each bill inside an RPC under the template's row lock when an owner's or editor's app asks after a pull; no cron | Two phones and offline: the lock, `next_index` and a unique index make it exactly once; no server time zones (the device decides "due", the server allows up to tomorrow in UTC); no scheduler to deploy |
 | D19 | Recurring bills only on shared lists outside trips; not on personal lists | Flatmates are members; personal templates on two iPhones would need CloudKit de-duplication of generated bills |
@@ -1977,9 +2394,16 @@ an owner decision).
 | D22 | Payment handles: three columns on `clearlist_profiles` with format CHECKs, written by the owner's own-row PATCH, read by co-members only through a SECURITY DEFINER RPC scoped to a list they're on | Plan `:553-556`; profiles stay owner-only for SELECT (email, tier); one RPC is the whole read surface to test |
 | D23 | Handles are lowercase; Monzo 2–40 letters, digits, hyphens; PayPal 1–20 letters and digits; Revolut 3–32 letters and digits; pasted links are reduced to the handle; the owner verifies on real accounts | The providers' published rules, a path-safe alphabet, and an owner smoke check |
 | D24 | Links open with the system opener after a confirmation naming the domain; Monzo only for GBP; Revolut without an amount but with Copy Amount; a "Did you pay?" prompt on return | Plan `:557-562`, §9; universal links reach the providers' apps; the app never learns about payments |
-| D25 | M8's shared features wait for a second probe (`bill_recurrences`); balances and per-currency Mark as Paid work against an M7 server | A new build on an old server never binds an unpublished table or sends unknown columns |
+| D25 | M8's shared features wait for a second probe (`bill_recurrences`); balances ~~and per-currency Mark as Paid~~ work against an M7 server (**13 November:** shared Mark as Paid waits too, D31) | A new build on an old server never binds an unpublished table or sends unknown columns |
 | D26 | Account deletion: `clearlist_release_bills` is replaced to clear the handles and pause the person's templates | `delete-account` already calls it, so no Edge change and the step is retried with the rest |
 | D27 | Trip bill UI comes from the seams work; M8 adds Add Expense and Balances beside it | Avoids two milestones editing one menu (the conductor's note) |
+| D28 | **The owner's request (13 November): "one side says I've sent it, the other confirms it, and when both sides agree it's done."** Settlements are `pending` or `confirmed`; balances count confirmed ones only; the recipient is the authority (§3.5) | The owner's rule. A payer's word alone no longer moves anyone's balance; a recipient's word about money they received can only cost them |
+| D29 | Confirmed at once: the recipient's own record, or one whose recipient can't confirm (a guest, a former member, ~~someone who left~~, an account being deleted), with the recorder standing in; pending otherwise, the owner's and managers' records between members included (**13 November, D34:** someone who left but holds a place confirms) | Nobody waits for someone who can't answer; nobody else speaks for a member who can |
+| D30 | One live pending record per payment (tree, payer, recipient, currency, amount), whatever its age; the person who'd confirm it is told to (`hint` = its id) rather than add another; the 5-minute check stays as a backstop, from `confirmed_at` | No double counting: a pending record and a fresh confirmed one can never both count; "confirm instead" turns two records into one |
+| D31 | Confirm and decline are RPCs acting on a whole group atomically under its row locks; cancel and undo stay PATCHes (a group's by `group_id=eq.…`, one request); a group's rows are written in one request; decline is final (`declined_at`, tombstoned); shared Mark as Paid waits for the M8 server. **13 November (review B1):** a group is answered only while all of it waits, and a deferred constraint trigger refuses at commit any write leaving a group part deleted, so cancel, undo and restore stay one PATCH by `group_id` and a single row's PATCH is refused (chosen over "applies to all rows": a trigger rewriting siblings would bypass the policy for rows the caller may not touch) | Status changes need the recipient's authority and the group's atomicity, which a PATCH can't express; a half-written group could be half-confirmed; an M7 server would count a payer's word at once |
+| D32 | A converted settle-up waits for the other person whichever way its money went | The server can't check the netting rates and stores no direction; believing the recorder's "I'm the net recipient" would let anyone clear their own debts in other currencies unasked |
+| D33 | Alerts: list-notify kind `settlement` — pending to the one who confirms it, confirmed and declined to the payer — once per step, at most one a minute from one person to another, decided in SQL; a record that counts at once alerts nobody |
+| D34 | **13 November (the conductor's decision, applying the owner's "both sides agree" rule to the backend review's S2):** (a) a confirmed settlement is restored only by its recipient or whoever confirmed it, never by the list's owner in that role (the owner still undoes one); (b) a payment to someone who has left the list but still holds a place on one of its bills is **pending**, whoever records it (the payer, the owner, a bill's manager), and that person confirms or declines it through the RPCs while they hold a live place on a live bill of the tree, and their answer is announced; guests, former members (deleted accounts) and accounts being deleted still count at once | An owner who owes money could otherwise make their own payment count without its recipient: by restoring what the recipient took back, or by removing the recipient, recording, and adding them back (review probes C1–C5). The departed person's place is what lets them be named and paid, so it's their authority to agree; nothing in the design needs a manager to stand in for someone who can answer | The bill kind's pattern; a per-pair minute lets someone settle with three people in a row |
 
 ---
 
@@ -2004,6 +2428,12 @@ Parallel lanes: **T1 ‖ T2 ‖ T3** first; then **T4 ‖ T5 ‖ T6**; then **T7
 the iOS UI tests don't overlap; **T11**'s contract sections can start after T4. The checks of plan §8 run before the
 push.
 
+**13 November (both sides agree, §3.5):** the server side, list-notify's `settlement` kind, this design and
+API_CONTRACT are done together (T2b, after T2). T1's plan status for converted groups changes to "pending when the
+other person is a member" (§2.6). T6/T9 add §8.4's `answer` op, the group's one POST, the group-filtered PATCH, the
+declined-rows pull, the `settlement` notify and the refusals; T7/T10 add §9.3's Waiting to Be Confirmed, §9.4's Mark as
+Sent and §9.10's prompt.
+
 ---
 
 ## Appendix A. `ios/ClearlistTests/BalanceVectors.json` (canonical; copy byte for byte)
@@ -2012,7 +2442,9 @@ Generated by the reference implementation used for every value in this design. K
 `"m:" + idPrefix + short` left-padded to 12 hex digits (so `m:e1` is `m:00000000-0000-4000-8000-0000000000e1`), `g:<name>`
 is that name's key from `guestKeys`. Bill people ids and line ids are shorts likewise. In `former`, a positive amount
 means former members owe that party. In `converted`, `parts` are signed from `me`'s side in the home currency. A
-chunk entry with `rowCount` stands for that many rows of `each`; `rows: null` means "too large to record".
+chunk entry with `rowCount` stands for that many rows of `each`; `rows: null` means "too large to record". A
+settlement's `status` absent means confirmed (§1.4); an expected ledger's `pending` lists §2.2's `PendingPayment`s
+(absent: none). Re-copied from the iOS file on 13 November (it added B11–B13 and S7).
 
 ```json
 {
@@ -2087,7 +2519,26 @@ chunk entry with `rowCount` stands for that many rows of `each`; `rows: null` me
        {"id": "ba", "currency": "EUR", "mode": "one_paid", "payer": "a2", "people": [{"id": "a1", "kind": "member", "user": "e1"}, {"id": "a2", "kind": "guest", "name": "Émile"}], "lines": [{"id": "c1", "position": 0, "quantity": 1, "total": 2500}], "claims": [{"line": "c1", "person": "a1", "parts": 720720}]}
      ],
      "settlements": [{"id": "f2", "from": {"kind": "member", "user": "e1"}, "to": {"kind": "guest", "name": "émile"}, "amount": 1000, "currency": "EUR"}],
-     "expected": {"nets": {"EUR": {"g:Émile": 1500, "m:e1": -1500}}, "transfers": {"EUR": [{"from": "m:e1", "to": "g:Émile", "amount": 1500}]}, "former": {}, "unclaimed": {}, "noPayer": 0}}
+     "expected": {"nets": {"EUR": {"g:Émile": 1500, "m:e1": -1500}}, "transfers": {"EUR": [{"from": "m:e1", "to": "g:Émile", "amount": 1500}]}, "former": {}, "unclaimed": {}, "noPayer": 0}},
+    {"name": "B11 a pending payment leaves the debt and is reported",
+     "bills": [
+       {"id": "b1", "currency": "GBP", "mode": "one_paid", "payer": "a1", "people": [{"id": "a1", "kind": "member", "user": "e1"}, {"id": "a2", "kind": "member", "user": "e2"}, {"id": "a3", "kind": "member", "user": "e3"}], "lines": [{"id": "c1", "position": 0, "quantity": 1, "total": 4000}], "claims": [{"line": "c1", "person": "a1", "parts": 240240}, {"line": "c1", "person": "a2", "parts": 240240}, {"line": "c1", "person": "a3", "parts": 240240}]}
+     ],
+     "settlements": [{"id": "f3", "from": {"kind": "member", "user": "e2"}, "to": {"kind": "member", "user": "e1"}, "amount": 1334, "currency": "GBP", "status": "pending"}],
+     "expected": {"nets": {"GBP": {"m:e1": 2667, "m:e2": -1334, "m:e3": -1333}}, "transfers": {"GBP": [{"from": "m:e2", "to": "m:e1", "amount": 1334}, {"from": "m:e3", "to": "m:e1", "amount": 1333}]}, "former": {}, "unclaimed": {}, "noPayer": 0, "pending": [{"from": "m:e2", "to": "m:e1", "amount": 1334, "currency": "GBP"}]}},
+    {"name": "B12 once confirmed it settles",
+     "bills": [
+       {"id": "b1", "currency": "GBP", "mode": "one_paid", "payer": "a1", "people": [{"id": "a1", "kind": "member", "user": "e1"}, {"id": "a2", "kind": "member", "user": "e2"}, {"id": "a3", "kind": "member", "user": "e3"}], "lines": [{"id": "c1", "position": 0, "quantity": 1, "total": 4000}], "claims": [{"line": "c1", "person": "a1", "parts": 240240}, {"line": "c1", "person": "a2", "parts": 240240}, {"line": "c1", "person": "a3", "parts": 240240}]}
+     ],
+     "settlements": [{"id": "f3", "from": {"kind": "member", "user": "e2"}, "to": {"kind": "member", "user": "e1"}, "amount": 1334, "currency": "GBP", "status": "confirmed"}],
+     "expected": {"nets": {"GBP": {"m:e1": 1333, "m:e3": -1333}}, "transfers": {"GBP": [{"from": "m:e3", "to": "m:e1", "amount": 1333}]}, "former": {}, "unclaimed": {}, "noPayer": 0, "pending": []}},
+    {"name": "B13 pending payments add up per pair and currency; one to a guest is confirmed",
+     "bills": [
+       {"id": "b5", "currency": "GBP", "mode": "one_paid", "payer": "a1", "people": [{"id": "a1", "kind": "member", "user": "e1"}, {"id": "a2", "kind": "member", "user": "e2"}], "lines": [{"id": "c1", "position": 0, "quantity": 2, "total": 2000}], "claims": [{"line": "c1", "person": "a1", "parts": 720720}, {"line": "c1", "person": "a2", "parts": 720720}]},
+       {"id": "b6", "currency": "EUR", "mode": "one_paid", "payer": "a2", "people": [{"id": "a1", "kind": "member", "user": "e1"}, {"id": "a2", "kind": "member", "user": "e2"}, {"id": "a3", "kind": "member", "user": "e3"}], "lines": [{"id": "c1", "position": 0, "quantity": 3, "total": 3000}], "claims": [{"line": "c1", "person": "a1", "parts": 720720}, {"line": "c1", "person": "a2", "parts": 720720}, {"line": "c1", "person": "a3", "parts": 720720}]}
+     ],
+     "settlements": [{"id": "f4", "from": {"kind": "member", "user": "e2"}, "to": {"kind": "member", "user": "e1"}, "amount": 400, "currency": "GBP", "status": "pending"}, {"id": "f5", "from": {"kind": "member", "user": "e2"}, "to": {"kind": "member", "user": "e1"}, "amount": 600, "currency": "GBP", "status": "pending"}, {"id": "f6", "from": {"kind": "member", "user": "e1"}, "to": {"kind": "member", "user": "e2"}, "amount": 1000, "currency": "EUR", "status": "pending"}, {"id": "f7", "from": {"kind": "member", "user": "e1"}, "to": {"kind": "guest", "name": "Émile"}, "amount": 500, "currency": "EUR", "status": "pending"}],
+     "expected": {"nets": {"GBP": {"m:e1": 1000, "m:e2": -1000}, "EUR": {"g:Émile": -500, "m:e1": -500, "m:e2": 2000, "m:e3": -1000}}, "transfers": {"GBP": [{"from": "m:e2", "to": "m:e1", "amount": 1000}], "EUR": [{"from": "m:e3", "to": "m:e2", "amount": 1000}, {"from": "g:Émile", "to": "m:e2", "amount": 500}, {"from": "m:e1", "to": "m:e2", "amount": 500}]}, "former": {}, "unclaimed": {}, "noPayer": 0, "pending": [{"from": "m:e1", "to": "m:e2", "amount": 1000, "currency": "EUR"}, {"from": "m:e2", "to": "m:e1", "amount": 1000, "currency": "GBP"}]}}
   ],
   "simplify": [
     {"name": "S1 one creditor", "nets": {"m:e1": 30, "m:e2": -10, "m:e3": -20}, "transfers": [{"from": "m:e3", "to": "m:e1", "amount": 20}, {"from": "m:e2", "to": "m:e1", "amount": 10}]},
@@ -2095,7 +2546,8 @@ chunk entry with `rowCount` stands for that many rows of `each`; `rows: null` me
     {"name": "S3 equal pairs", "nets": {"m:e1": 1000, "m:e2": 1000, "m:e3": -1000, "m:e4": -1000}, "transfers": [{"from": "m:e3", "to": "m:e1", "amount": 1000}, {"from": "m:e4", "to": "m:e2", "amount": 1000}]},
     {"name": "S4 zero nets take no part", "nets": {"m:e2": 500, "m:e1": -500, "m:e3": 0}, "transfers": [{"from": "m:e1", "to": "m:e2", "amount": 500}]},
     {"name": "S5 seventeen parties use the greedy match", "nets": {"m:e1": 100, "m:e2": 200, "m:e3": 300, "m:e4": 400, "m:e5": 500, "m:e6": 600, "m:e7": 700, "m:e8": 800, "m:e9": -400, "m:e10": -400, "m:e11": -400, "m:e12": -400, "m:e13": -400, "m:e14": -400, "m:e15": -400, "m:e16": -400, "m:e17": -400}, "transfers": [{"from": "m:e9", "to": "m:e8", "amount": 400}, {"from": "m:e10", "to": "m:e7", "amount": 400}, {"from": "m:e11", "to": "m:e6", "amount": 400}, {"from": "m:e12", "to": "m:e5", "amount": 400}, {"from": "m:e13", "to": "m:e4", "amount": 400}, {"from": "m:e14", "to": "m:e8", "amount": 400}, {"from": "m:e15", "to": "m:e3", "amount": 300}, {"from": "m:e16", "to": "m:e7", "amount": 300}, {"from": "m:e17", "to": "m:e2", "amount": 200}, {"from": "m:e17", "to": "m:e6", "amount": 200}, {"from": "m:e15", "to": "m:e1", "amount": 100}, {"from": "m:e16", "to": "m:e5", "amount": 100}]},
-    {"name": "S6 beyond the settlement cap", "nets": {"m:e1": 2500000000, "m:e2": -1500000000, "m:e3": -1000000000}, "transfers": [{"from": "m:e2", "to": "m:e1", "amount": 1500000000}, {"from": "m:e3", "to": "m:e1", "amount": 1000000000}]}
+    {"name": "S6 beyond the settlement cap", "nets": {"m:e1": 2500000000, "m:e2": -1500000000, "m:e3": -1000000000}, "transfers": [{"from": "m:e2", "to": "m:e1", "amount": 1500000000}, {"from": "m:e3", "to": "m:e1", "amount": 1000000000}]},
+    {"name": "S7 the walk back keeps the smallest index", "nets": {"m:e1": 100, "m:e2": 100, "m:e3": 100, "m:e4": -100, "m:e5": -200}, "transfers": [{"from": "m:e4", "to": "m:e3", "amount": 100}, {"from": "m:e5", "to": "m:e1", "amount": 100}, {"from": "m:e5", "to": "m:e2", "amount": 100}]}
   ],
   "property": {"seedBase": "0xBA1A0000", "trials": 1000, "parties": 5868, "exactTransfers": 3900, "greedyTransfers": 4192, "trialsWhereExactBeatsGreedy": 250},
   "fx": {

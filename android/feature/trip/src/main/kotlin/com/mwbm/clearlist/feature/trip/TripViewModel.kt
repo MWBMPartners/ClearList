@@ -592,7 +592,17 @@ public class TripViewModel
                                 combine(
                                     billsSource.bills(list.id, list.isSharedRemotely),
                                     billsSource.canCreate(list.id, list.isSharedRemotely),
-                                ) { held, canCreate -> Triple(list.id, held, canCreate) }
+                                    billsSource.offersExpense(list.id, list.isSharedRemotely),
+                                    billsSource.settlementCount(list.id, list.isSharedRemotely),
+                                ) { held, canCreate, expenseGate, settlements ->
+                                    ListBillsRow(
+                                        list.id,
+                                        held,
+                                        canCreate,
+                                        expenseGate,
+                                        settlements,
+                                    )
+                                }
                             }
                         combine(combine(perList) { it.toList() }, billsSource.dismissed) { rows, dismissed ->
                             billsState(lists, readOnly, rows, dismissed)
@@ -605,14 +615,25 @@ public class TripViewModel
             value.first.map { listOf(it.id, it.parentListId, it.sortOrderInParent, it.isSharedRemotely, it.shareRole, it.isTemplate) } +
                 value.second
 
+        /** One list's bills and what More's entries read of it. */
+        private data class ListBillsRow(
+            val id: UUID,
+            val held: List<BillSnapshot>,
+            val canCreate: Boolean,
+            val expenseGate: Boolean,
+            val settlements: Int,
+        )
+
         private fun billsState(
             lists: List<ClearList>,
             readOnly: Boolean,
-            rows: List<Triple<UUID, List<BillSnapshot>, Boolean>>,
+            rows: List<ListBillsRow>,
             dismissed: Set<UUID>,
         ): TripBillsState {
-            val byList = rows.associate { it.first to it.second }
-            val creatable = rows.filter { it.third }.mapTo(HashSet()) { it.first }
+            val byList = rows.associate { it.id to it.held }
+            val creatable = rows.filter { it.canCreate }.mapTo(HashSet()) { it.id }
+            val expenseGate = rows.filter { it.expenseGate }.mapTo(HashSet()) { it.id }
+            val settled = rows.filter { it.settlements > 0 }.mapTo(HashSet()) { it.id }
             val held = { id: UUID -> byList[id].orEmpty() }
             val root = lists.firstOrNull { it.id == rootId }
             val access =
@@ -631,6 +652,12 @@ public class TripViewModel
                         ListBills(
                             count = TripBills.count(scope, held),
                             offersScan = TripBills.showsScan(node, access, readOnly, sharedCanCreate = node.id in creatable),
+                            // Add Expense where Scan Bill is, once the server has balances on a shared trip (iOS `expense`, :425-428).
+                            offersExpense =
+                                TripBills.showsScan(node, access, readOnly, sharedCanCreate = node.id in creatable) &&
+                                    node.id in expenseGate,
+                            // The trip has payments, so Balances is worth opening even with no bill left (iOS `hasSettlements`).
+                            hasSettlements = settled.isNotEmpty(),
                             pick =
                                 if (node.isSharedRemotely && !readOnly) {
                                     TripBills.billToPick(scope, held, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }

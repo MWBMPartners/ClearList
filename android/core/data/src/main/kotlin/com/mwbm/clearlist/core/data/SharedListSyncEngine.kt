@@ -106,12 +106,18 @@ public class SharedListSyncEngine(
     /**
      * Shared-list bills (holiday plan M7 §7): their bindings ride on each list's channel once the server has bills, and
      * their rows go to [SharedBills.apply]. Null for an engine that doesn't exercise them (iOS `bills`,
-     * ServicesSharedListSyncEngine.swift:89-91).
+     * ServicesSharedListSyncEngine.swift:94-96).
      */
     private val bills: SharedBills? = null,
     /**
+     * Co-members' payment links (M8 §5.2, memory only) and the exchange rates' back-off (§4.4): forgotten with the account (and a
+     * list's links with the list). Null for a test engine (iOS `paymentLinks`, `fxRates`, ServicesSharedListSyncEngine.swift:97-100).
+     */
+    private val paymentLinks: PaymentLinksRepository? = null,
+    private val fxRates: FxRates? = null,
+    /**
      * Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes, and their rows go to
-     * [SharedVotes.apply]. Null for an engine that doesn't exercise them (iOS `votes`, ServicesSharedListSyncEngine.swift:97-99).
+     * [SharedVotes.apply]. Null for an engine that doesn't exercise them (iOS `votes`, ServicesSharedListSyncEngine.swift:101-103).
      */
     private val votes: SharedVotes? = null,
 ) {
@@ -303,6 +309,8 @@ public class SharedListSyncEngine(
             reconcileAllShared()
             flushQueues()
             bills?.flush()
+            // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
+            bills?.materializeDue(subscribedLists.toList().flatMap { liveTreeIds(it) })
             votes?.flush()
         }
     }
@@ -338,6 +346,7 @@ public class SharedListSyncEngine(
         treeEvents.clear()
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope)
+        paymentLinks?.resetForAccountTransition()
         // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
         votes?.removeDeletedAccountData(scope)
         // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
@@ -414,8 +423,11 @@ public class SharedListSyncEngine(
         treeEvents.clear()
         treePullsRunning.clear()
         treePullsOwed.clear()
-        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1).
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1), and so do co-members'
+        // payment links and the account's exchange-rate back-off (M8; the rates themselves are public and stay).
         bills?.resetForAccountTransition()
+        paymentLinks?.resetForAccountTransition()
+        fxRates?.resetForAccountTransition()
         // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
         votes?.resetForAccountTransition()
     }
@@ -1687,10 +1699,13 @@ public class SharedListSyncEngine(
         val isTree = isTreeRoot(root)
         var bindings = TripTreeSync.bindings(root.id, ids, isTree)
         // Bills once the server is known to have them (M7 §7.4: a server without the tables could refuse the join;
-        // ServicesSharedListSyncEngine.swift:501-508).
-        if (bills?.isAvailable?.value == true) bindings = bindings + CoopChannel.billBindings(ids + root.id)
+        // ServicesSharedListSyncEngine.swift:518-530).
+        val bills = bills
+        if (bills?.isAvailable?.value == true) {
+            bindings = bindings + CoopChannel.billBindings(ids + root.id, balances = bills.balancesAvailable.value == true)
+        }
         // On a trip only, its votes once the server is known to have them, after the bills' (M9c §A4.4; plain lists never bind
-        // them; smoke check V3: 11 bindings on a trip).
+        // them; smoke check V3: 11 bindings on a trip, 12 once M8's balances add bill_recurrences).
         if (isTree && votes?.isAvailable?.value == true) bindings = bindings + CoopChannel.voteBindings(ids + root.id)
         return bindings
     }
@@ -1840,7 +1855,7 @@ public class SharedListSyncEngine(
         change: RealtimePostgresChange,
         listId: UUID,
     ) {
-        if (change.table in BillTables.NAMES) {
+        if (change.table in SharedBills.tableNames) {
             bills?.apply(change) // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
             return
         }
@@ -2463,6 +2478,7 @@ public class SharedListSyncEngine(
         pullCursor.forget(listId)
         pendingTreeUploads -= Ids.wire(listId)
         bills?.forget(listOf(listId))
+        paymentLinks?.forget(listOf(listId))
         votes?.forget(listOf(listId))
     }
 

@@ -304,67 +304,82 @@ class SharedListSyncEngineTreeTest {
 
     /**
      * M9c §A4.4 (iOS `TripSyncTests.treeChannelsBindVotesWhenAvailable`): once the probes say the server has bills and votes, a
-     * trip's channel joins the tree's 5 bindings, the bills' 5, then one `plan_votes` binding over the trip's lists (smoke check
-     * V3: 11 in all).
+     * trip's channel joins the tree's 5 bindings, the bills' 5 (6 with M8's `bill_recurrences` once the balances probe says yes),
+     * then one `plan_votes` binding over the trip's lists (smoke check V3: 11 in all on an M7 server, 12 with balances).
      */
     @Test
     fun `tree channels bind votes when available`() =
         runTest {
-            val config = SupabaseConfig("https://example.invalid", "anon")
-            // The probes and pulls answer 200 `[]`: the server has bills and votes, and nothing on them yet.
-            val auth =
-                AuthClient(
-                    config,
-                    HttpTransport { _, _ -> HttpResponse(200, "[]") },
-                    InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
-                    backgroundScope,
-                )
-            val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
-            val directory = createTempDirectory("tree-votes").toFile()
-            try {
-                val bills =
-                    SharedBills(
-                        auth,
-                        rest,
-                        SupabaseRpc(config, auth, rest),
+            for (balances in listOf(false, true)) {
+                val config = SupabaseConfig("https://example.invalid", "anon")
+                // The probes and pulls answer 200 `[]`: the server has bills and votes, and nothing on them yet; without M8's
+                // balances, `bill_recurrences` is a table the server doesn't have (404 PGRST205).
+                val auth =
+                    AuthClient(
+                        config,
+                        HttpTransport { request, _ ->
+                            if (!balances && request.url.encodedPath == "/rest/v1/bill_recurrences") {
+                                HttpResponse(404, """{"code":"PGRST205","message":"Could not find the table"}""")
+                            } else {
+                                HttpResponse(200, "[]")
+                            }
+                        },
+                        InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
                         backgroundScope,
-                        BillOutbox(File(directory, BillOutbox.FILE_NAME)),
-                        BillCache(File(directory, BillCache.DIRECTORY_NAME)),
                     )
-                val votes =
-                    SharedVotes(
-                        auth,
-                        rest,
-                        backgroundScope,
-                        VoteOutbox(File(directory, VoteOutbox.FILE_NAME)),
-                        VoteCache(File(directory, VoteCache.DIRECTORY_NAME)),
-                    )
-                bills.probeIfNeeded()
-                votes.probeIfNeeded()
-                assertTrue(bills.isAvailable.value == true && votes.isAvailable.value == true)
-                val root = trip(ShareRole.OWNER)
-                val rome = stop("Rome", root)
-                store.put(root)
-                store.put(rome)
-                backend.remoteLists[root.id] = treeRow(root.id, null, null, name = "Italy")
-                backend.remoteLists[rome.id] = treeRow(rome.id, root.id, root.id, name = "Rome")
-                val engine = started(auth, bills, votes)
+                val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
+                val directory = createTempDirectory("tree-votes").toFile()
+                try {
+                    val bills =
+                        SharedBills(
+                            auth,
+                            rest,
+                            SupabaseRpc(config, auth, rest),
+                            backgroundScope,
+                            BillOutbox(File(directory, BillOutbox.FILE_NAME)),
+                            BillCache(File(directory, BillCache.DIRECTORY_NAME)),
+                        )
+                    val votes =
+                        SharedVotes(
+                            auth,
+                            rest,
+                            backgroundScope,
+                            VoteOutbox(File(directory, VoteOutbox.FILE_NAME)),
+                            VoteCache(File(directory, VoteCache.DIRECTORY_NAME)),
+                        )
+                    bills.probeIfNeeded()
+                    votes.probeIfNeeded()
+                    assertTrue(bills.isAvailable.value == true && votes.isAvailable.value == true)
+                    assertEquals(balances, bills.balancesAvailable.value)
+                    val root = trip(ShareRole.OWNER)
+                    val rome = stop("Rome", root)
+                    store.put(root)
+                    store.put(rome)
+                    backend.remoteLists[root.id] = treeRow(root.id, null, null, name = "Italy")
+                    backend.remoteLists[rome.id] = treeRow(rome.id, root.id, root.id, name = "Rome")
+                    val engine = started(auth, bills, votes)
+                    joins.clear()
 
-                engine.subscribe(store.lists.getValue(root.id))
-                runCurrent()
-                val bound = assertNotNull(engine.boundBindings(root.id))
-                val lists = listOf(root.id, rome.id)
-                assertEquals(11, bound.size)
-                assertEquals(TripTreeSync.bindings(root.id, lists, true) + CoopChannel.billBindings(lists), bound.take(10))
-                val ids = lists.map { it.toString() }.sorted().joinToString(",")
-                assertEquals(RealtimePostgresBinding("*", "plan_votes", "list_id=in.($ids)"), bound.last())
-                // As joined: the vote binding last, after the bills'.
-                val joined = bindingFilters(joins.last())
-                assertEquals(11, joined.size)
-                assertEquals("list_id=in.($ids)", joined.last())
-                engine.unsubscribe(root.id)
-            } finally {
-                directory.deleteRecursively()
+                    engine.subscribe(store.lists.getValue(root.id))
+                    runCurrent()
+                    val bound = assertNotNull(engine.boundBindings(root.id))
+                    val lists = listOf(root.id, rome.id)
+                    val billBindings = CoopChannel.billBindings(lists, balances = balances)
+                    assertEquals(if (balances) 6 else 5, billBindings.size)
+                    val count = if (balances) 12 else 11
+                    assertEquals(count, bound.size)
+                    assertEquals(TripTreeSync.bindings(root.id, lists, true) + billBindings, bound.dropLast(1))
+                    val ids = lists.map { it.toString() }.sorted().joinToString(",")
+                    assertEquals(RealtimePostgresBinding("*", "plan_votes", "list_id=in.($ids)"), bound.last())
+                    // As joined: the vote binding last, after the bills'.
+                    val joined = bindingFilters(joins.last())
+                    assertEquals(count, joined.size)
+                    assertEquals("list_id=in.($ids)", joined.last())
+                    engine.unsubscribe(root.id)
+                    runCurrent()
+                } finally {
+                    directory.deleteRecursively()
+                }
             }
         }
 

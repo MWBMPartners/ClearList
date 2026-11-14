@@ -69,6 +69,8 @@ public data class SharedListPush(
     val listId: UUID?,
     /** The bill a tap opens on that list (a `bill` alert); null for every other kind. */
     val billId: UUID? = null,
+    /** The payment a tap opens on that list (a `settlement` alert, M8 §9.10); null for every other kind. */
+    val settlementId: UUID? = null,
 ) {
     public companion object {
         /** FCM's data key for the list (the APNs payload's `listID`). */
@@ -76,6 +78,12 @@ public data class SharedListPush(
 
         /** FCM's data key for a bill alert's bill (the APNs payload's `billID`; M7 §4.1). */
         public const val BILL_ID_KEY: String = "billID"
+
+        /** FCM's data key for a settlement alert's payment (the APNs payload's `settlementID`; M8 §3.5.6). */
+        public const val SETTLEMENT_ID_KEY: String = "settlementID"
+
+        /** The open link's query name for the payment: `clearlist://list?id=<LIST>&settlement=<id>`. */
+        public const val SETTLEMENT_LINK_PARAMETER: String = "settlement"
 
         /** The open link's query name for the bill: `clearlist://list?id=<LIST>&bill=<bill>` ([openLink]). */
         public const val BILL_LINK_PARAMETER: String = "bill"
@@ -88,7 +96,7 @@ public data class SharedListPush(
         ): SharedListPush? {
             if (title.isNullOrBlank() && body.isNullOrBlank()) return null
             val listId = listId(data)
-            return SharedListPush(title.orEmpty(), body.orEmpty(), listId, listId?.let { billId(data) })
+            return SharedListPush(title.orEmpty(), body.orEmpty(), listId, listId?.let { billId(data) }, listId?.let { settlementId(data) })
         }
 
         /** The list a message (or a tapped notification's extras) names, any case. */
@@ -96,6 +104,9 @@ public data class SharedListPush(
 
         /** The bill a bill alert names, any case (iOS reads `userInfo["billID"]` as a UUID, ClearlistApp.swift:47). */
         public fun billId(data: Map<String, String?>): UUID? = data[BILL_ID_KEY]?.let(Ids::parse)
+
+        /** The payment a settlement alert names, any case (iOS reads `userInfo["settlementID"]` as a UUID, ClearlistApp.swift AlertRoute). */
+        public fun settlementId(data: Map<String, String?>): UUID? = data[SETTLEMENT_ID_KEY]?.let(Ids::parse)
 
         /**
          * The link that opens the list a notification FCM showed while the app was in the background was about (its
@@ -105,16 +116,18 @@ public data class SharedListPush(
         public fun openLink(extras: Map<String, String?>): String? {
             if (extras[FCM_MESSAGE_ID_KEY] == null) return null
             val id = listId(extras) ?: return null
-            return link(id, billId(extras))
+            return link(id, billId(extras), settlementId(extras))
         }
 
         /** `clearlist://list?id=<LIST>`, plus `&bill=<bill>` when a bill alert names one: what a tap on [listId]'s alert opens. */
         public fun link(
             listId: UUID,
             billId: UUID?,
+            settlementId: UUID? = null,
         ): String {
             val list = "clearlist://list?id=${listId.toString().uppercase()}"
-            return if (billId == null) list else "$list&$BILL_LINK_PARAMETER=${Ids.wire(billId)}"
+            val withBill = if (billId == null) list else "$list&$BILL_LINK_PARAMETER=${Ids.wire(billId)}"
+            return if (settlementId == null) withBill else "$withBill&$SETTLEMENT_LINK_PARAMETER=${Ids.wire(settlementId)}"
         }
 
         /** FCM marks the launch intent of a notification it showed with the message's id. */

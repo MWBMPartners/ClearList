@@ -1,0 +1,230 @@
+import XCTest
+
+/// Balances, Settle Up and Add Expense (holiday plan M8, docs/plans/designs/M8-balances.md §11.2), signed out: a
+/// personal list never waits for anyone, so a payment counts at once. The two-sided flow (Waiting to Be Confirmed,
+/// the recipient's prompt) needs two accounts and is covered by the unit tests. Each test uses its own list name,
+/// because the app's store outlives a test.
+final class BalancesUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    // MARK: Tests
+
+    /// New list ▸ More ▸ Add Expense: "Taxi" £30.00 with Sam and Alex; Balances says Sam owes you £10.00; Settle Up
+    /// records it and the row becomes a payment.
+    @MainActor
+    func testQuickExpenseShowsWhoOwesWhomAndSettles() {
+        let app = launch()
+        addTaxi(in: app)
+        openBalances(in: app)
+        let summary = element(app, "balances-summary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("You're owed £20.00"), summary.label)
+        let transfer = element(app, "balances-transfer-Sam-You-GBP")
+        XCTAssertTrue(transfer.exists)
+        XCTAssertEqual(transfer.label, "Sam owes you £10.00")
+        XCTAssertTrue(element(app, "balances-compliance").exists)
+        capture("Balances", app: app)
+
+        element(app, "balances-settle-Sam-You-GBP").tap()
+        let mark = element(app, "settle-mark-paid")
+        XCTAssertTrue(mark.waitForExistence(timeout: 5))
+        XCTAssertEqual(mark.label, "Mark as Paid", "Receiving money counts at once")
+        XCTAssertTrue(element(app, "settle-title").label.contains("Sam owes you"), element(app, "settle-title").label)
+        capture("Settle Up", app: app)
+        mark.tap()
+
+        XCTAssertTrue(waitUntil { !self.element(app, "balances-transfer-Sam-You-GBP").exists }, "Sam's row is gone")
+        let payment = element(app, "balances-payment-0")
+        XCTAssertTrue(payment.waitForExistence(timeout: 5))
+        XCTAssertTrue(payment.label.hasPrefix("Sam paid you £10.00"), payment.label)
+        XCTAssertTrue(element(app, "balances-transfer-Alex-You-GBP").exists, "Alex still owes")
+        XCTAssertFalse(element(app, "balances-pending").exists, "Nothing waits on a personal list")
+    }
+
+    /// A smaller payment leaves the rest owed.
+    @MainActor
+    func testAPartPaymentLeavesTheRestOwed() {
+        let app = launch()
+        addTaxi(in: app)
+        openBalances(in: app)
+        element(app, "balances-settle-Sam-You-GBP").tap()
+        let amount = app.textFields["settle-amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.clearAndType("4.00")
+        element(app, "settle-mark-paid").tap()
+        let transfer = element(app, "balances-transfer-Sam-You-GBP")
+        XCTAssertTrue(transfer.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil { transfer.label == "Sam owes you £6.00" }, transfer.label)
+        XCTAssertTrue(element(app, "balances-payment-0").label.hasPrefix("Sam paid you £4.00"))
+    }
+
+    /// An amount above what's owed is refused in words and Mark as Paid stays off.
+    @MainActor
+    func testAnAmountAboveWhatIsOwedIsRefused() {
+        let app = launch()
+        addTaxi(in: app)
+        openBalances(in: app)
+        element(app, "balances-settle-Sam-You-GBP").tap()
+        let amount = app.textFields["settle-amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.clearAndType("11.00")
+        XCTAssertTrue(app.staticTexts["Enter an amount up to £10.00."].waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "settle-mark-paid").isEnabled)
+    }
+
+    /// The Bills screen's More menu holds Add Expense and Balances.
+    @MainActor
+    func testBillsMoreMenuOffersExpenseAndBalances() {
+        let app = launch()
+        addTaxi(in: app)
+        app.buttons["More options"].firstMatch.tap()
+        let bills = element(app, "list-bills")
+        XCTAssertTrue(bills.waitForExistence(timeout: 5))
+        bills.tap()
+        let more = element(app, "bills-more")
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        more.tap()
+        XCTAssertTrue(element(app, "bills-add-expense").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "bills-balances").exists)
+        XCTAssertFalse(element(app, "bills-recurring").exists, "Recurring bills are for shared lists")
+    }
+
+    /// The Balances screen at the largest accessibility text size: the summary and the first row stay usable.
+    @MainActor
+    func testBalancesAtLargestTextSize() {
+        let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        addTaxi(in: app)
+        openBalances(in: app)
+        let summary = element(app, "balances-summary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.isHittable, "The summary is on screen")
+        let transfer = element(app, "balances-transfer-Sam-You-GBP")
+        XCTAssertTrue(transfer.waitForExistence(timeout: 5))
+        XCTAssertTrue(transfer.isHittable, "The first row is on screen")
+        capture("Balances at the largest text size", app: app)
+    }
+
+    // MARK: Helpers
+
+    @MainActor
+    private func launch(extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
+                               "-clearlist.uiTestTapWindow", "0.2"] + extra
+        app.launch()
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// A new personal list with "Taxi" £30.00 shared with guests Sam and Alex (three ways is exact, so the test
+    /// doesn't depend on random ids).
+    @MainActor
+    private func addTaxi(in app: XCUIApplication) {
+        let name = "UI Balances \(UUID().uuidString.prefix(6))"
+        let newList = app.buttons["new-list"].firstMatch
+        XCTAssertTrue(newList.waitForExistence(timeout: 30))
+        newList.tap()
+        let field = app.textFields["new-list-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(name)
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
+
+        app.buttons["More options"].firstMatch.tap()
+        let add = element(app, "list-add-expense")
+        scrollMenu(to: add, in: app)
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "A personal list can add an expense")
+        add.tap()
+        let what = app.textFields["expense-name"]
+        XCTAssertTrue(what.waitForExistence(timeout: 10))
+        what.tap()
+        what.typeText("Taxi")
+        let amount = app.textFields["expense-amount"]
+        amount.tap()
+        amount.typeText("30.00")
+        for guest in ["Sam", "Alex"] {
+            let button = element(app, "expense-add-guest")
+            reveal(button, in: app)
+            button.tap()
+            let input = app.alerts.textFields.firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 5))
+            input.typeText(guest)
+            app.alerts.buttons["Add"].tap()
+        }
+        let save = element(app, "expense-save")
+        XCTAssertTrue(waitUntil { save.isEnabled }, "Save is on once there's a name, an amount and people")
+        capture("Add Expense", app: app)
+        save.tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 10), "The sheet closes")
+    }
+
+    @MainActor
+    private func openBalances(in app: XCUIApplication) {
+        app.buttons["More options"].firstMatch.tap()
+        let balances = element(app, "list-balances")
+        scrollMenu(to: balances, in: app)
+        XCTAssertTrue(balances.exists, "Balances is in the menu once there's a bill")
+        balances.tap()
+    }
+
+    /// At the largest text size the More menu scrolls and builds its items only as they come near (on the 6.3-inch
+    /// Pro, Add Expense is below the fold), so a user reaches an item by scrolling the menu. A full swipe can jump
+    /// over an item that isn't built yet (and the menu doesn't scroll back), so this drags a short way each time, inside
+    /// the popover (at that size it is only the top ~60% of the screen; a drag below it dismisses the menu).
+    /// Bounded; a no-op when the item is already there.
+    @MainActor
+    private func scrollMenu(to target: XCUIElement, in app: XCUIApplication) {
+        // The menu animates open: wait for its first entry before judging where anything is.
+        XCTAssertTrue(app.buttons["Sort By"].firstMatch.waitForExistence(timeout: 10), "The More menu opens")
+        for _ in 0..<24 where !(target.exists && target.isHittable) {
+            _ = target.waitForExistence(timeout: 1)
+            if target.exists && target.isHittable { break }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.50))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+            from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+    }
+
+    @MainActor
+    private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !(target.exists && target.isHittable) { app.swipeUp() }
+        XCTAssertTrue(target.exists, "\(target) can be reached")
+    }
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return condition()
+    }
+
+    @MainActor
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+private extension XCUIElement {
+    /// Replaces the field's text.
+    func clearAndType(_ text: String) {
+        // The cursor goes where the field was tapped: put it at the end first.
+        coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        if let current = value as? String, !current.isEmpty {
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        typeText(text)
+    }
+}

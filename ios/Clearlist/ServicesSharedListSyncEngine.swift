@@ -94,6 +94,10 @@ final class SharedListSyncEngine: ObservableObject {
     /// Shared-list bills (M7 §7): their bindings ride on each list's channel once the server has bills.
     /// Nil for a test engine that doesn't exercise them.
     private let bills: SharedBills?
+    /// Co-members' payment links (M8 §5.2, memory only) and the exchange rates' back-off (§4.4): forgotten
+    /// with the account (and a list's links with the list). Nil for a test engine.
+    private let paymentLinks: PaymentLinksService?
+    private let fxRates: FxRates?
     /// Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes.
     /// Nil for a test engine that doesn't exercise them.
     private let votes: SharedVotes?
@@ -123,6 +127,12 @@ final class SharedListSyncEngine: ObservableObject {
         pushFlushTask = nil
         bills?.suspend()
         votes?.suspend()
+    }
+
+    /// The bills and the payment links of lists the user is no longer on (removed from, or left).
+    private func forgetMoney(_ listIDs: [UUID]) {
+        bills?.forget(listIDs: listIDs)
+        paymentLinks?.forget(listIDs: listIDs)
     }
 
     func saveBeforeAccountTransition() throws {
@@ -157,8 +167,12 @@ final class SharedListSyncEngine: ObservableObject {
         treeOf = [:]; sharedRootIDs = []; presenterRoots = [:]; boundTreeBindings = [:]; treeCatchUps = TreeCatchUps()
         listDeleteQueue = ListDeleteQueue(); listDeletesInFlight = []
         pendingTreeUploads = []; treeEvents = [:]; treePullsRunning = []; treePullsOwed = []
-        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1).
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1), and so do
+        // co-members' payment links and the account's exchange-rate back-off (M8; the rates themselves are
+        // public and stay).
         bills?.resetForAccountTransition()
+        paymentLinks?.resetForAccountTransition()
+        fxRates?.resetForAccountTransition()
         // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
         votes?.resetForAccountTransition()
     }
@@ -180,6 +194,7 @@ final class SharedListSyncEngine: ObservableObject {
         pendingTreeUploads = []; treeEvents = [:]
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope: scope)
+        paymentLinks?.resetForAccountTransition()
         // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
         votes?.removeDeletedAccountData(scope: scope)
         let defaults = UserDefaults.standard
@@ -280,7 +295,8 @@ final class SharedListSyncEngine: ObservableObject {
     private var myUserID: String? { supabase.currentUserId }
 
     private convenience init() {
-        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared, votes: .shared)
+        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
+                  paymentLinks: .shared, fxRates: .shared, votes: .shared)
     }
 
     /// For tests (`TripTreeEngineTests`): an engine whose requests go through `supabase` (a manager with a
@@ -288,11 +304,13 @@ final class SharedListSyncEngine: ObservableObject {
     /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`). `bills` (`SharedBillsTests`) joins
     /// shared bills to its channels, and `votes` (`SharedVotesTests`) the Ideas board's votes to its trips' channels.
     init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil,
-         votes: SharedVotes? = nil) {
+         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil) {
         self.supabase = supabase
         self.realtime = realtime
         self.connectsRealtime = connectsRealtime
         self.bills = bills
+        self.paymentLinks = paymentLinks
+        self.fxRates = fxRates
         self.votes = votes
     }
 
@@ -357,6 +375,8 @@ final class SharedListSyncEngine: ObservableObject {
             await reconcileAllShared()
             await flushQueues()
             await bills?.flush()
+            // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
+            await bills?.materializeDue(listIDs: subscribedLists.flatMap { liveTreeIDs($0) })
             await votes?.flush()
         }
     }
@@ -502,7 +522,9 @@ final class SharedListSyncEngine: ObservableObject {
         let ids = liveTreeIDs(rootID)
         let isTree = fetchList(rootID).map(isTreeRoot) ?? false
         var bindings = TripTreeSync.bindings(rootID: rootID, listIDs: ids, isTree: isTree)
-        if bills?.isAvailable == true { bindings += BillWire.bindings(listIDs: ids + [rootID]) }
+        if let bills, bills.isAvailable == true {
+            bindings += BillWire.bindings(listIDs: ids + [rootID], balances: bills.balancesAvailable == true)
+        }
         if isTree, votes?.isAvailable == true { bindings += VoteWire.bindings(listIDs: ids + [rootID]) }
         return bindings
     }
@@ -782,7 +804,7 @@ final class SharedListSyncEngine: ObservableObject {
             try await supabase.leaveSharedList(listId: listID.uuidString)
             try requireAvailableList(root, id: listID)
             // Their bills are other people's financial details: off the list, they go (M7 review N8).
-            bills?.forget(listIDs: tree.map(\.id) + [listID])
+            forgetMoney(tree.map(\.id) + [listID])
             votes?.forget(listIDs: tree.map(\.id) + [listID])
             for member in tree.reversed() where !member.isDeleted {
                 forgetList(member.id)
@@ -1663,14 +1685,14 @@ final class SharedListSyncEngine: ObservableObject {
     private func handleRevocation(listID: UUID) {
         guard let root = fetchList(listID) else {
             forgetList(listID)
-            bills?.forget(listIDs: [listID])
+            forgetMoney([listID])
             votes?.forget(listIDs: [listID])
             return
         }
         let tree = unitLists(root)
         for list in tree { forgetList(list.id) }
         // Their bills are other people's financial details: off the list, they go (M7 review N8). So do the votes.
-        bills?.forget(listIDs: tree.map(\.id) + [listID])
+        forgetMoney(tree.map(\.id) + [listID])
         votes?.forget(listIDs: tree.map(\.id) + [listID])
         TripTreeSync.revoke(tree)
     }

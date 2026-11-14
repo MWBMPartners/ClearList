@@ -22,6 +22,13 @@
 //
 //  What's shown = the server's rows (pull, realtime, accepted writes) ⊕ the outbox's unsent ops.
 //
+//  M8 (docs/plans/designs/M8-balances.md §8): a second probe (`bill_recurrences`) says whether the server has
+//  balances (`balancesAvailable`); only then are templates bound and pulled, declined payments pulled for 30
+//  days, groups, converted plans and quick expenses written, and due recurring bills asked for. Payments go in
+//  pending or confirmed as the server decides (both sides agree, §3.5): a group in one POST, an answer through
+//  its RPC (op kind `answer`), a cancel, undo or restore of a group by one PATCH `?group_id=eq.<G>`, and the
+//  `settlement` alert after a pending record or an answer.
+//
 
 import Foundation
 import Observation
@@ -34,10 +41,19 @@ struct BillSyncError: Identifiable, Equatable {
     let message: String
 }
 
+/// "This payment is waiting for you to confirm it" (M8 §8.4, §9.10): instead of an error, the recipient's prompt
+/// opens for that payment, which is already waiting for this user.
+struct SettlementPromptRequest: Identifiable, Equatable {
+    let id = UUID()
+    let listID: UUID
+    let settlementID: UUID
+}
+
 /// One queued write of the bill outbox (M7 §7.3). Persisted as
-/// `{"id","kind","table","rowID","listID","billID","body","attempts","notBefore"}`.
+/// `{"id","kind","table","rowID","listID","billID","body","attempts","notBefore","byGroup"}`.
 struct BillOp {
-    enum Kind: String { case insert, insertMany, patch, claim, notify }
+    /// `answer` (M8 §8.4): confirm or decline a payment through its RPC, body `{settlementID, confirm}`.
+    enum Kind: String { case insert, insertMany, patch, claim, notify, answer }
 
     var id: UUID = UUID()
     var kind: Kind
@@ -53,6 +69,8 @@ struct BillOp {
     var attempts = 0
     /// A `notify` waiting out a 429's `retryAfter`.
     var notBefore: Date?
+    /// A patch of every row of a group, `?group_id=eq.<rowID>` (M8 §3.5.4: a payment is taken back whole).
+    var byGroup = false
 
     var rows: [[String: Any]] { kind == .insertMany ? body as? [[String: Any]] ?? [] : [body as? [String: Any] ?? [:]] }
 
@@ -61,6 +79,7 @@ struct BillOp {
                                      "listID": listID.uuidString.lowercased(), "body": body, "attempts": attempts]
         object["billID"] = billID?.uuidString.lowercased() ?? NSNull()
         if let notBefore { object["notBefore"] = Int(notBefore.timeIntervalSince1970.rounded(.up)) }
+        if byGroup { object["byGroup"] = true }
         return object
     }
 
@@ -75,7 +94,7 @@ struct BillOp {
 
     init?(json: [String: Any]) {
         guard let id = BillWire.uuid(json["id"]), let kind = (json["kind"] as? String).flatMap(Kind.init(rawValue:)),
-              let table = json["table"] as? String, BillTables.names.contains(table) || kind == .notify,
+              let table = json["table"] as? String, BillTables.allNames.contains(table) || kind == .notify,
               let rowID = json["rowID"] as? String, let listID = BillWire.uuid(json["listID"]),
               let body = json["body"], body is [String: Any] || body is [[String: Any]] else { return nil }
         self.id = id
@@ -87,12 +106,17 @@ struct BillOp {
         self.body = body
         attempts = BillWire.int64(json["attempts"]).map { Int(clamping: $0) } ?? 0
         notBefore = BillWire.int64(json["notBefore"]).map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        byGroup = json["byGroup"] as? Bool ?? false
     }
 }
 
 /// A list's raw bill rows by table and key (`id`, or "<line_id>:<participant_id>" for claims).
 nonisolated struct BillTables {
+    /// M7's five tables: bound and pulled whenever the server has bills.
     static let names = ["bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements"]
+    /// M8's templates: held and cached with the bills, bound and pulled only once the balances probe says yes.
+    static let recurrences = "bill_recurrences"
+    static let allNames = names + [recurrences]
 
     private(set) var tables: [String: [String: [String: Any]]] = [:]
 
@@ -114,8 +138,10 @@ nonisolated struct BillTables {
 
     mutating func remove(_ key: String, table: String) { tables[table]?[key] = nil }
 
+    /// Every M7 table, and the templates when there are any (the cache keeps `v: 1`: a missing key reads as none).
     var json: [String: Any] {
-        Dictionary(uniqueKeysWithValues: Self.names.map { name in
+        let names = Self.names + ((tables[Self.recurrences] ?? [:]).isEmpty ? [] : [Self.recurrences])
+        return Dictionary(uniqueKeysWithValues: names.map { name in
             (name, (tables[name] ?? [:]).sorted { $0.key < $1.key }.map(\.value) as Any)
         })
     }
@@ -123,7 +149,7 @@ nonisolated struct BillTables {
     init() {}
 
     init(json: [String: Any]) {
-        for name in Self.names {
+        for name in Self.allNames {
             for row in json[name] as? [[String: Any]] ?? [] { upsert(row, table: name) }
         }
     }
@@ -346,27 +372,92 @@ enum BillWire {
         }
     }
 
+    /// The live settlements in `tables`, newest first. M8's columns (§8.2): the group fields (the paid
+    /// ones only all together, with a group), `status` (missing, an M7 server's row: confirmed; a value
+    /// this build doesn't know: pending), `confirmed_*`, `declined_at` and list-notify's marks.
     static func settlements(_ tables: BillTables) -> [BillSettlementSnapshot] {
-        tables.rows("bill_settlements").filter { !isTombstone($0) }.compactMap { row in
-            guard let id = uuid(row["id"]), let amount = int64(row["amount_minor"]) else { return nil }
-            func party(_ side: String) -> BillSettlementSnapshot.Party {
-                if let user = lowerID(row["\(side)_user_id"]) { return .member(userID: user) }
-                if let guest = string(row["\(side)_guest"]) { return .guest(name: guest) }
-                return .former
+        tables.rows("bill_settlements").filter { !isTombstone($0) }.compactMap(settlement)
+            .sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
+    }
+
+    /// Payments their recipient declined ("I haven't received it": tombstoned with `declined_at`) on or
+    /// after `since`, newest first: the payer's and recorder's phones say so for 30 days (§8.2).
+    static func declinedSettlements(_ tables: BillTables, since: Date) -> [BillSettlementSnapshot] {
+        tables.rows("bill_settlements").compactMap { row -> BillSettlementSnapshot? in
+            guard isTombstone(row), let declined = date(row["declined_at"]), declined >= since else { return nil }
+            return settlement(row)
+        }.sorted { ($0.declinedAt ?? .distantPast, $0.id.uuidString) > ($1.declinedAt ?? .distantPast, $1.id.uuidString) }
+    }
+
+    /// One `bill_settlements` row, or nil when it can't be read.
+    static func settlement(_ row: [String: Any]) -> BillSettlementSnapshot? {
+        guard let id = uuid(row["id"]), let amount = int64(row["amount_minor"]) else { return nil }
+        func party(_ side: String) -> BillSettlementSnapshot.Party {
+            if let user = lowerID(row["\(side)_user_id"]) { return .member(userID: user) }
+            if let guest = string(row["\(side)_guest"]) { return .guest(name: guest) }
+            return .former
+        }
+        var settlement = BillSettlementSnapshot(id: id, listID: uuid(row["list_id"]), billID: uuid(row["bill_id"]), from: party("from"),
+                                                to: party("to"), amountMinor: amount, currency: string(row["currency"]) ?? "GBP",
+                                                settledAt: date(row["settled_at"]), createdBy: lowerID(row["created_by"]),
+                                                createdAt: date(row["created_at"]))
+        settlement.groupID = uuid(row["group_id"])
+        if settlement.groupID != nil, let paid = int64(row["paid_minor"]), let code = string(row["paid_currency"]),
+           let fxDate = string(row["fx_date"]) {
+            settlement.paidMinor = paid
+            settlement.paidCurrency = code
+            settlement.fxDate = fxDate
+        }
+        settlement.status = BillSettlementStatus(stored: string(row["status"]))
+        settlement.confirmedAt = date(row["confirmed_at"])
+        settlement.confirmedBy = lowerID(row["confirmed_by"])
+        settlement.declinedAt = date(row["declined_at"])
+        settlement.notifiedAt = date(row["notified_at"])
+        settlement.answerNotifiedAt = date(row["answer_notified_at"])
+        return settlement
+    }
+
+    /// The live templates in `tables` (M8 §7), by name then id. An undecodable row is skipped.
+    static func recurrences(_ tables: BillTables) -> [RecurrenceSnapshot] {
+        tables.rows(BillTables.recurrences).filter { !isTombstone($0) }.compactMap { row -> RecurrenceSnapshot? in
+            guard let id = uuid(row["id"]), let list = uuid(row["list_id"]), let name = string(row["name"]),
+                  let amount = int64(row["amount_minor"]), let repeats = string(row["repeats"]),
+                  let anchor = string(row["anchor_date"]) else { return nil }
+            let payer: RecurrenceSnapshot.Payer? = lowerID(row["payer_user_id"]).map { .member(userID: $0) }
+                ?? string(row["payer_guest"]).map { .guest(name: $0) }
+            let shares = (row["shares"] as? [[String: Any]] ?? []).compactMap { share -> RecurrenceSnapshot.Share? in
+                guard let weight = int64(share["weight"]), let parts = int64(share["parts"]) else { return nil }
+                return RecurrenceSnapshot.Share(userID: lowerID(share["user_id"]), name: string(share["name"]), weight: weight, parts: parts)
             }
-            return BillSettlementSnapshot(id: id, listID: uuid(row["list_id"]), billID: uuid(row["bill_id"]), from: party("from"),
-                                          to: party("to"), amountMinor: amount, currency: string(row["currency"]) ?? "GBP",
-                                          settledAt: date(row["settled_at"]), createdBy: lowerID(row["created_by"]),
-                                          createdAt: date(row["created_at"]))
-        }.sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
+            let index = Int(clamping: int64(row["next_index"]) ?? 0)
+            return RecurrenceSnapshot(id: id, listID: list, createdBy: lowerID(row["created_by"]), name: name,
+                                      currency: string(row["currency"]) ?? "GBP", amountMinor: amount, repeats: repeats,
+                                      anchorDate: anchor, payer: payer, shares: shares, paused: row["paused"] as? Bool ?? false,
+                                      nextIndex: index,
+                                      nextDue: string(row["next_due"]) ?? RecurrenceDates.date(anchor: anchor, repeats: repeats, index: index) ?? anchor,
+                                      lastBillID: uuid(row["last_bill_id"]), updatedAt: date(row["updated_at"]))
+        }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
+    }
+
+    /// The status the server will store a new settlement row with (§3.5.1), for the optimistic copy: pending
+    /// when the one who confirms it (`clearlist_settlement_authority`: the recipient; for a converted
+    /// settle-up the person who didn't record it) is a member other than the recorder; else confirmed. The
+    /// stored row replaces the guess.
+    nonisolated static func expectedStatus(_ row: [String: Any], recorder: String?) -> String {
+        let from = lowerID(row["from_user_id"]), to = lowerID(row["to_user_id"])
+        let confirmer = row["paid_minor"] == nil || row["paid_minor"] is NSNull || from == recorder ? to : from
+        guard let confirmer, confirmer != recorder else { return BillSettlementStatus.confirmed.rawValue }
+        return BillSettlementStatus.pending.rawValue
     }
 
     // MARK: Rows sent
 
     /// A new bill's insert: the required columns, plus merchant, bill_date and receipt_total_minor only when set.
-    /// Never the payer (the server refuses one at insert; it's PATCHed after the people), nor any server column.
+    /// Never the payer (the server refuses one at insert; it's PATCHed after the people), nor any server column,
+    /// nor a `source` of `recurring` (only the server makes those, M8 §8.4: such a draft goes as `manual`).
     static func billInsert(_ bill: BillSnapshot, listID: UUID) -> [String: Any] {
-        var row: [String: Any] = ["id": lower(bill.id), "list_id": lower(listID), "source": bill.source.rawValue,
+        let source = bill.source == .recurring ? BillSource.manual : bill.source
+        var row: [String: Any] = ["id": lower(bill.id), "list_id": lower(listID), "source": source.rawValue,
                                   "mode": bill.mode.rawValue, "currency": bill.currency, "status": bill.status.rawValue]
         for (name, extra) in [("service", bill.service), ("tip", bill.tip), ("tax", bill.tax), ("discount", bill.discount)] {
             row["\(name)_minor"] = extra.amountMinor
@@ -427,18 +518,24 @@ enum BillWire {
     }
 
     /// The five bindings a list's channel adds when bills are available (M7 §7.4): one list's `eq`, or a
-    /// trip's lists' `in.(…)` (the trip's one channel carries its stops' bills).
-    static func bindings(listIDs: [UUID]) -> [RealtimePostgresBinding] {
+    /// trip's lists' `in.(…)` (the trip's one channel carries its stops' bills). With `balances` (the M8
+    /// probe said yes), `bill_recurrences` too (§8.3).
+    static func bindings(listIDs: [UUID], balances: Bool = false) -> [RealtimePostgresBinding] {
         let ids = Array(Set(listIDs.map(lower))).sorted()
         guard !ids.isEmpty else { return [] }
         let filter = ids.count == 1 ? "list_id=eq.\(ids[0])" : "list_id=in.(\(ids.joined(separator: ",")))"
-        return BillTables.names.map { RealtimePostgresBinding(event: "*", table: $0, filter: filter) }
+        let tables = balances ? BillTables.allNames : BillTables.names
+        return tables.map { RealtimePostgresBinding(event: "*", table: $0, filter: filter) }
     }
 
     /// The availability probe: a primary-key lookup that matches nothing, so the server answers from the
     /// index whoever asks. `limit=1` made Postgres scan every bill, through the access helpers, for anyone
     /// who could see none (M7 backend review S2).
     nonisolated static let probePath = "/rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000"
+
+    /// The balances probe (M8 §8.1): the same primary-key miss on `bill_recurrences`, which stands for the
+    /// whole of `20261107170000` (read by `availability` too).
+    nonisolated static let balancesProbePath = "/rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000"
 
     /// What the availability probe's reply says (M7 §7.1): 2xx available; 404 `PGRST205` or 400 `42P01`
     /// (no such table: a server without the migration) unavailable; anything else unknown (nil).
@@ -457,6 +554,11 @@ enum BillWire {
     /// PostgREST's `message` from an error body: the guard's own text ("The line was removed", …).
     nonisolated static func errorMessage(_ data: Data) -> String? {
         (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+    }
+
+    /// PostgREST's `hint` from an error body ("This payment is waiting for you to confirm it" names its row).
+    nonisolated static func errorHint(_ data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["hint"] as? String
     }
 
     /// The rows a write asked back with `return=representation` (none for an ignored duplicate).
@@ -479,6 +581,20 @@ final class SharedBills: BillStore {
     private(set) var settlementsByList: [UUID: [BillSettlementSnapshot]] = [:]
     /// The outbox's latest refusal, explained.
     private(set) var lastError: BillSyncError?
+    /// Whether the server has M8's balances (`20261107170000`; the second probe, §8.1): nil until it answers.
+    /// While it isn't true there are no templates, groups, converted plans, payment links or quick expenses
+    /// on shared lists; once it's false, no shared Mark as Paid either (such a server would count it at once).
+    private(set) var balancesAvailable: Bool?
+    /// Each list's live recurring templates (M8 §7), by name.
+    private(set) var recurrencesByList: [UUID: [RecurrenceSnapshot]] = [:]
+    /// Each list's payments declined in the last 30 days (§8.2), newest first.
+    private(set) var declinedByList: [UUID: [BillSettlementSnapshot]] = [:]
+    /// A payment to confirm instead of recording it again (§9.10), set after the refusal's pull.
+    private(set) var confirmRequest: SettlementPromptRequest?
+    /// Declined payments this account dismissed on this device ("Dismiss", §9.3).
+    private(set) var dismissedDeclined: Set<UUID> = []
+    /// Each list's latest successful pull this session ("Showing what this phone last saw.", §9.3).
+    private(set) var lastPulled: [UUID: Date] = [:]
 
     /// The device user's role on a list ("owner", "editor", "viewer", "revoked"), from its local copy
     /// (a stop has its trip's role). Set by `SharedListSyncEngine`.
@@ -491,6 +607,17 @@ final class SharedBills: BillStore {
     @ObservationIgnored private let outboxURL: URL
     @ObservationIgnored private let sleep: (Double) async -> Bool
     @ObservationIgnored private let now: () -> Date
+    /// The device's calendar: a template is due on the device's own date (§2.8).
+    @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let dismissedURL: URL
+    /// What's shown per list (server rows with the unsent ops on top), for a payment's rows taken back.
+    @ObservationIgnored private var shown: [UUID: BillTables] = [:]
+    /// Recurring bills asked for this session, per template (`recurringPerSession`).
+    @ObservationIgnored private var recurringAsks: [UUID: Int] = [:]
+    /// The server has no `clearlist_add_recurring_bill` (404 PGRST202): nothing is asked this session.
+    @ObservationIgnored private var recurringUnavailable = false
+    @ObservationIgnored private var materializing: Set<UUID> = []
+    @ObservationIgnored private var materializeOwed: Set<UUID> = []
 
     /// The server's rows per list (pull, realtime, accepted writes).
     @ObservationIgnored private var serverRows: [UUID: BillTables] = [:]
@@ -526,13 +653,16 @@ final class SharedBills: BillStore {
     /// their own, with `now`, to run backoff and a 429's wait without waiting.
     init(supabase: SupabaseManager, cacheDirectory: URL, outboxURL: URL,
          sleep: @escaping (Double) async -> Bool = { seconds in (try? await Task.sleep(for: .seconds(seconds))) != nil },
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
         self.supabase = supabase
         self.cacheDirectory = cacheDirectory
         self.outboxURL = outboxURL
         self.sleep = sleep
         self.now = now
+        self.calendar = calendar
+        dismissedURL = outboxURL.deletingLastPathComponent().appendingPathComponent("bill-dismissed.json")
         loadOutbox()
+        loadDismissed()
     }
 
     private var me: String? { supabase.currentUserId?.lowercased() }
@@ -548,6 +678,44 @@ final class SharedBills: BillStore {
     }
 
     func settlements(listID: UUID) -> [BillSettlementSnapshot] { settlementsByList[listID] ?? [] }
+
+    /// `BillStore`'s: shared settlements always have a list.
+    func settlements(listID: UUID?) -> [BillSettlementSnapshot] { listID.map { settlements(listID: $0) } ?? [] }
+
+    func recurrences(listID: UUID) -> [RecurrenceSnapshot] { recurrencesByList[listID] ?? [] }
+
+    func recurrence(id: UUID) -> RecurrenceSnapshot? {
+        for list in recurrencesByList.values { if let template = list.first(where: { $0.id == id }) { return template } }
+        return nil
+    }
+
+    /// The declined payments of the last 30 days that the device's user paid or recorded and hasn't dismissed
+    /// (the payer and the recorder are told, §9.3).
+    func declined(listID: UUID) -> [BillSettlementSnapshot] {
+        guard let me else { return [] }
+        return (declinedByList[listID] ?? []).filter { settlement in
+            !dismissedDeclined.contains(settlement.id) && (BillSettlementSnapshot.userID(settlement.from) == me || settlement.createdBy == me)
+        }
+    }
+
+    /// Whether a pull of the list's bills succeeded this session (else they're what this phone last saw).
+    func hasPulled(listID: UUID) -> Bool { lastPulled[listID] != nil }
+
+    /// Every row held of the payment `settlement` is part of (its group's, live or taken back, by id), or itself.
+    func payment(of settlement: BillSettlementSnapshot) -> [BillSettlementSnapshot] {
+        guard let group = settlement.groupID, let listID = settlement.listID, let tables = shown[listID] else { return [settlement] }
+        let rows = tables.rows("bill_settlements").filter { BillWire.uuid($0["group_id"]) == group }.compactMap(BillWire.settlement)
+        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased() }
+    }
+
+    /// The live pending payments on `listIDs` that the device's user is to confirm, one row per payment
+    /// (a group's first by id), oldest first: the recipient's prompt (§9.10).
+    func toConfirm(listIDs: [UUID]) -> [BillSettlementSnapshot] {
+        var seen: Set<UUID> = []
+        return listIDs.flatMap { settlements(listID: $0) }.filter(canAnswer)
+            .sorted { ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString) }
+            .filter { seen.insert($0.groupID ?? $0.id).inserted }
+    }
 
     /// Whether the device's user can start bills on the list: its owners and editors.
     func canCreate(listID: UUID) -> Bool {
@@ -571,6 +739,65 @@ final class SharedBills: BillStore {
     }
 
     func myParticipantID(in bill: BillSnapshot) -> UUID? { bill.myParticipant(userID: me)?.id }
+
+    // MARK: Who may do what (M8 §3.4, §3.5)
+
+    /// Quick expenses on a shared list wait for the M8 server (an M7 server's CHECK refuses `expense`).
+    func canCreateExpense(listID: UUID) -> Bool { balancesAvailable == true && canCreate(listID: listID) }
+
+    /// Whether the device's user may record "from paid to" on the list: they're on the list and one of the
+    /// two, or the list's owner (M7's insert policy). Never once the server is known to lack M8 (§3.5.9).
+    func canRecord(from: BillSettlementSnapshot.Party, to: BillSettlementSnapshot.Party, listID: UUID) -> Bool {
+        guard let me, isMember(listID), isAvailable != false, balancesAvailable != false else { return false }
+        let mine = [from, to].contains { $0 == .me || BillSettlementSnapshot.userID($0) == me }
+        return mine || listRole(listID) == "owner"
+    }
+
+    /// Whether the device's user is the one who confirms this live pending payment (§3.5.2): its recipient,
+    /// or for a converted settle-up the person who didn't record it.
+    func canAnswer(_ settlement: BillSettlementSnapshot) -> Bool {
+        guard let me, isMember(settlement.listID), settlement.status == .pending, settlement.declinedAt == nil else { return false }
+        return settlement.confirmerID == me
+    }
+
+    /// Taking a payment back (§3.5.4), allowed on every row: a pending one only by its recorder (Cancel
+    /// Payment); a confirmed one by its recipient, whoever confirmed it, or the list's owner (Remove
+    /// Payment); a declined one by nobody. So the recorder of a converted settle-up the other person
+    /// confirmed can't (she received one row only).
+    func canRemove(_ settlements: [BillSettlementSnapshot]) -> Bool {
+        guard let me, !settlements.isEmpty, isAvailable != false else { return false }
+        return settlements.allSatisfy { settlement in
+            guard isMember(settlement.listID), settlement.declinedAt == nil else { return false }
+            switch settlement.status {
+            case .pending: return settlement.createdBy == me
+            case .confirmed:
+                return BillSettlementSnapshot.userID(settlement.to) == me || settlement.confirmedBy == me
+                    || settlement.listID.flatMap(listRole) == "owner"
+            }
+        }
+    }
+
+    /// Bringing a payment back (the toast's Undo): a pending one by its recorder; a confirmed one only by its
+    /// recipient or whoever confirmed it, never by the owner in that role (D34); a declined one by nobody.
+    func canRestore(_ settlements: [BillSettlementSnapshot]) -> Bool {
+        guard let me, !settlements.isEmpty, isAvailable != false else { return false }
+        return settlements.allSatisfy { settlement in
+            guard isMember(settlement.listID), settlement.declinedAt == nil else { return false }
+            switch settlement.status {
+            case .pending: return settlement.createdBy == me
+            case .confirmed: return BillSettlementSnapshot.userID(settlement.to) == me || settlement.confirmedBy == me
+            }
+        }
+    }
+
+    /// Templates are made by the list's owners and editors, on an M8 server.
+    func canCreateRecurrence(listID: UUID) -> Bool { balancesAvailable == true && canCreate(listID: listID) }
+
+    /// A template's managers: its creator, its paying member and the list's owner, while on the list.
+    func canManage(_ recurrence: RecurrenceSnapshot) -> Bool {
+        guard let me, isMember(recurrence.listID), balancesAvailable == true else { return false }
+        return recurrence.createdBy == me || recurrence.payer == .member(userID: me) || listRole(recurrence.listID) == "owner"
+    }
 
     // MARK: Changes (BillStore)
 
@@ -810,7 +1037,9 @@ final class SharedBills: BillStore {
         return id
     }
 
-    /// Marks a settlement settled (or not, with nil).
+    /// Marks a settlement settled (or not, with nil): M7's call, kept for its wire test. No screen calls it; an M8
+    /// server keeps `settled_at` after insert. (M7's one-row delete went in the M8 milestone review: a payment is taken
+    /// back whole, by its group, through `remove(settlements:)`.)
     func setSettled(_ id: UUID, at date: Date?, listID: UUID) throws {
         guard settlements(listID: listID).contains(where: { $0.id == id }) else { throw BillStoreError.notFound }
         enqueue(BillOp(kind: .patch, table: "bill_settlements", rowID: lowerID(id), listID: listID, billID: nil,
@@ -818,9 +1047,330 @@ final class SharedBills: BillStore {
         changed(listID)
     }
 
-    func deleteSettlement(_ id: UUID, listID: UUID) throws {
-        guard settlements(listID: listID).contains(where: { $0.id == id }) else { throw BillStoreError.notFound }
-        tombstone("bill_settlements", rowID: lowerID(id), listID: listID, billID: nil)
+    // MARK: Settle up (M8 §2.6, §3.5, §8.4)
+
+    /// Records a plan on a shared list (a trip's on its root): one row `{id, list_id, amount_minor, currency,
+    /// from_* , to_*, settled_at}`, or a group's rows in ONE POST, each with every party column (`null` where
+    /// unset, so PostgREST sees one shape), the group id and, for a converted plan, the paid fields. Never a
+    /// status: the server decides it, and its returned row replaces the guess shown meanwhile. While the
+    /// balances probe hasn't answered, one row is queued as usual; a group needs the M8 server.
+    @discardableResult
+    func record(_ plan: SettlementPlan, listID: UUID?) throws -> [UUID] {
+        guard let listID, let me, isAvailable != false, balancesAvailable != false else { throw BillStoreError.unavailable }
+        let grouped = plan.rows.count > 1 || plan.paid != nil
+        if grouped, balancesAvailable != true { throw BillStoreError.unavailable }
+        try BillRules.requireRecordable(plan)
+        guard isMember(listID) else { throw BillStoreError.paymentForbidden }
+        for row in plan.rows where !canRecord(from: row.from, to: row.to, listID: listID) { throw BillStoreError.paymentForbidden }
+        let group = grouped ? plan.groupID ?? UUID() : nil
+        let settledAt = SupabaseTimestamp.string(from: now())
+        var rows: [[String: Any]] = []
+        for row in plan.rows {
+            var body: [String: Any] = ["id": lowerID(UUID()), "list_id": lowerID(listID), "amount_minor": row.amountMinor,
+                                       "currency": row.currency, "settled_at": settledAt]
+            if let group {
+                body["group_id"] = lowerID(group)
+                for column in ["from_user_id", "from_guest", "to_user_id", "to_guest"] { body[column] = NSNull() }
+                if let paid = plan.paid {
+                    body["paid_minor"] = paid.minor
+                    body["paid_currency"] = paid.currency
+                    body["fx_date"] = paid.fxDate
+                }
+            }
+            for (party, side) in [(row.from, "from"), (row.to, "to")] {
+                switch party {
+                case .me: body["\(side)_user_id"] = me
+                case .member(let user): body["\(side)_user_id"] = user.lowercased()
+                case .guest(let name):
+                    guard let bounded = BillRules.guestName(name) else { throw BillStoreError.paymentRefused }
+                    body["\(side)_guest"] = bounded
+                case .former: throw BillStoreError.paymentRefused
+                }
+            }
+            rows.append(body)
+        }
+        let ids = rows.compactMap { BillWire.uuid($0["id"]) }
+        if group == nil {
+            enqueue(BillOp(kind: .insert, table: "bill_settlements", rowID: lowerID(ids[0]), listID: listID, billID: nil, body: rows[0]))
+        } else {
+            enqueue(BillOp(kind: .insertMany, table: "bill_settlements", rowID: lowerID(ids[0]), listID: listID, billID: nil, body: rows))
+        }
+        changed(listID)
+        return ids
+    }
+
+    /// Cancel (a pending one, its recorder) or undo (a confirmed one): `{deleted_at: now}`, by `group_id` for
+    /// a group (one request, every row: the server refuses a group taken back in part).
+    func remove(settlements: [BillSettlementSnapshot]) throws { try takeBack(settlements, restore: false) }
+
+    /// The toast's Undo of a cancel or a removal: `{deleted_at: null}`, the same way.
+    func restore(settlements: [BillSettlementSnapshot]) throws { try takeBack(settlements, restore: true) }
+
+    private func takeBack(_ settlements: [BillSettlementSnapshot], restore: Bool) throws {
+        guard isAvailable != false else { throw BillStoreError.unavailable }
+        guard let first = settlements.first, let listID = first.listID else { throw BillStoreError.notFound }
+        let group = first.groupID
+        guard settlements.allSatisfy({ $0.groupID == group && $0.listID == listID }), group != nil || settlements.count == 1 else {
+            throw BillStoreError.paymentForbidden
+        }
+        let rows = group == nil ? settlements : payment(of: first)
+        guard restore ? canRestore(rows) : canRemove(rows) else { throw BillStoreError.paymentForbidden }
+        var op = BillOp(kind: .patch, table: "bill_settlements", rowID: lowerID(group ?? first.id), listID: listID, billID: nil,
+                        body: ["deleted_at": restore ? NSNull() as Any : SupabaseTimestamp.string(from: now()) as Any])
+        op.byGroup = group != nil
+        enqueue(op)
+        changed(listID)
+    }
+
+    /// "Confirm" (§3.5.2): the `answer` op; the whole payment shows confirmed at once.
+    func confirm(settlement: BillSettlementSnapshot) throws { try answer(settlement, confirm: true) }
+
+    /// "I haven't received it" / "Not Yet": final; the whole payment goes at once.
+    func decline(settlement: BillSettlementSnapshot) throws { try answer(settlement, confirm: false) }
+
+    private func answer(_ settlement: BillSettlementSnapshot, confirm: Bool) throws {
+        guard isAvailable != false, balancesAvailable != false else { throw BillStoreError.unavailable }
+        guard let listID = settlement.listID, canAnswer(settlement) else { throw BillStoreError.paymentForbidden }
+        enqueue(BillOp(kind: .answer, table: "bill_settlements", rowID: lowerID(settlement.id), listID: listID, billID: nil,
+                       body: ["settlementID": lowerID(settlement.id), "confirm": confirm]))
+        changed(listID)
+    }
+
+    /// The prompt asked for by a refusal is showing (or was put off).
+    func clearConfirmRequest(_ request: SettlementPromptRequest) { if confirmRequest == request { confirmRequest = nil } }
+
+    /// "Dismiss" on declined payments: kept per account on this device.
+    func dismissDeclined(_ ids: [UUID]) {
+        let before = dismissedDeclined.count
+        dismissedDeclined.formUnion(ids)
+        if dismissedDeclined.count != before { persistDismissed() }
+    }
+
+    // MARK: Recurring templates (M8 §7)
+
+    /// The template row from a draft: its own columns (never a server-owned one), shares as
+    /// `{"user_id"|"name", "weight", "parts"}` in order, "You" as the device's member, the payer's column
+    /// (with `bothPayers`, the other as null too). `editing`: the template an in-place edit changes (its first date
+    /// may be older than a new one's window).
+    private func recurrenceColumns(_ draft: RecurrenceDraft, bothPayers: Bool, editing: RecurrenceSnapshot? = nil) throws -> [String: Any] {
+        guard let me else { throw BillStoreError.unavailable }
+        let today = RecurrenceDates.today(now(), calendar: calendar)
+        guard draft.validate(today: today, editing: editing).isEmpty,
+              let name = ServerBounds.billText(draft.name, limit: ServerBounds.billMerchantLength)
+        else { throw BillStoreError.recurrenceForbidden }
+        var shares: [[String: Any]] = []
+        var seen: Set<String> = []
+        let parts = draft.parts()
+        for (index, person) in draft.people.enumerated() {
+            var share: [String: Any] = ["weight": draft.weights?[index] ?? 1, "parts": parts[index]]
+            switch person {
+            case .me: share["user_id"] = me
+            case .member(let user): share["user_id"] = user.lowercased()
+            case .guest(let typed):
+                guard let bounded = BillRules.guestName(typed) else { throw BillStoreError.recurrenceForbidden }
+                share["name"] = bounded
+            }
+            let key = (share["user_id"] as? String).map { "m:" + $0 } ?? PartyKey.guestNorm(share["name"] as? String ?? "")
+            guard seen.insert(key).inserted else { throw BillStoreError.recurrenceForbidden }
+            shares.append(share)
+        }
+        var row: [String: Any] = ["name": name, "currency": draft.currency, "amount_minor": draft.amountMinor, "repeats": draft.repeats,
+                                  "anchor_date": draft.anchorDate, "shares": shares, "paused": draft.paused]
+        if bothPayers { row["payer_user_id"] = NSNull(); row["payer_guest"] = NSNull() }
+        switch draft.payer {
+        case .me?: row["payer_user_id"] = me
+        case .member(let user)?: row["payer_user_id"] = user.lowercased()
+        case .guest(let typed)?:
+            guard let bounded = BillRules.guestName(typed) else { throw BillStoreError.recurrenceForbidden }
+            row["payer_guest"] = bounded
+        case nil: break
+        }
+        return row
+    }
+
+    /// A new template on a shared list (owners and editors): `{id, list_id, name, currency, amount_minor,
+    /// repeats, anchor_date, shares, paused}` + the payer's column. Shown at once with its first date due.
+    @discardableResult
+    func createRecurrence(_ draft: RecurrenceDraft, listID: UUID) throws -> UUID {
+        guard balancesAvailable == true else { throw BillStoreError.unavailable }
+        guard canCreateRecurrence(listID: listID) else { throw BillStoreError.recurrenceForbidden }
+        guard recurrences(listID: listID).count < ServerBounds.recurrenceMaxPerList else { throw BillStoreError.tooManyRecurrences }
+        let id = UUID()
+        var row = try recurrenceColumns(draft, bothPayers: false)
+        row["id"] = lowerID(id)
+        row["list_id"] = lowerID(listID)
+        enqueue(BillOp(kind: .insert, table: BillTables.recurrences, rowID: lowerID(id), listID: listID, billID: nil, body: row))
+        changed(listID)
+        return id
+    }
+
+    /// Edits a template (its managers): only the changed columns, the payer's two together. A template's
+    /// schedule (`repeats`, `anchor_date`) is never edited in place (a moved anchor would back-fill or skip
+    /// bills: BACKEND_REVIEW residual risk 6): the template is replaced, the old one deleted and a new one
+    /// made, whose id is returned. Bills already made stay.
+    @discardableResult
+    func updateRecurrence(_ draft: RecurrenceDraft, id: UUID) throws -> UUID {
+        guard balancesAvailable == true else { throw BillStoreError.unavailable }
+        guard let current = recurrence(id: id), canManage(current) else { throw BillStoreError.recurrenceForbidden }
+        let listID = current.listID
+        if draft.repeats != current.repeats || draft.anchorDate != current.anchorDate {
+            guard canCreateRecurrence(listID: listID) else { throw BillStoreError.recurrenceForbidden }
+            let new = UUID()
+            var row = try recurrenceColumns(draft, bothPayers: false)
+            row["id"] = lowerID(new)
+            row["list_id"] = lowerID(listID)
+            enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: listID, billID: nil,
+                           body: ["deleted_at": SupabaseTimestamp.string(from: now())]))
+            enqueue(BillOp(kind: .insert, table: BillTables.recurrences, rowID: lowerID(new), listID: listID, billID: nil, body: row))
+            changed(listID)
+            return new
+        }
+        let row = try recurrenceColumns(draft, bothPayers: true, editing: current)
+        var patch: [String: Any] = [:]
+        if (row["name"] as? String) != current.name { patch["name"] = row["name"] }
+        if draft.currency != current.currency { patch["currency"] = draft.currency }
+        if draft.amountMinor != current.amountMinor { patch["amount_minor"] = draft.amountMinor }
+        if draft.paused != current.paused { patch["paused"] = draft.paused }
+        let shares = (row["shares"] as? [[String: Any]] ?? []).map {
+            RecurrenceSnapshot.Share(userID: $0["user_id"] as? String, name: $0["name"] as? String,
+                                     weight: BillWire.int64($0["weight"]) ?? 0, parts: BillWire.int64($0["parts"]) ?? 0)
+        }
+        if shares != current.shares { patch["shares"] = row["shares"] }
+        let payer: RecurrenceSnapshot.Payer? = (row["payer_user_id"] as? String).map { .member(userID: $0) }
+            ?? (row["payer_guest"] as? String).map { .guest(name: $0) }
+        if payer != current.payer {
+            patch["payer_user_id"] = row["payer_user_id"]
+            patch["payer_guest"] = row["payer_guest"]
+        }
+        guard !patch.isEmpty else { return id }
+        enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: listID, billID: nil, body: patch))
+        changed(listID)
+        return id
+    }
+
+    /// Pause stops new bills; resuming skips the dates that passed meanwhile (the server moves on).
+    func setPaused(_ paused: Bool, recurrence id: UUID) throws {
+        guard balancesAvailable == true else { throw BillStoreError.unavailable }
+        guard let current = recurrence(id: id), canManage(current) else { throw BillStoreError.recurrenceForbidden }
+        guard current.paused != paused else { return }
+        enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: current.listID, billID: nil,
+                       body: ["paused": paused]))
+        changed(current.listID)
+    }
+
+    /// A tombstone: no more bills; the ones made stay.
+    func deleteRecurrence(_ id: UUID) throws {
+        guard balancesAvailable == true else { throw BillStoreError.unavailable }
+        guard let current = recurrence(id: id), canManage(current) else { throw BillStoreError.recurrenceForbidden }
+        tombstone(BillTables.recurrences, rowID: lowerID(id), listID: current.listID, billID: nil)
+    }
+
+    // MARK: Quick expenses (M8 §6)
+
+    /// How a shared bill keeps a person: a member by their lowercase id ("You" is the device's member), a
+    /// guest by their bounded name.
+    private func place(_ person: BillPerson) -> BillRules.Place? {
+        guard let me else { return nil }
+        switch person {
+        case .me: return BillRules.Place(key: .member(userID: me), kind: .member(userID: me), name: nil)
+        case .member(let user):
+            let id = user.lowercased()
+            return BillRules.Place(key: .member(userID: id), kind: .member(userID: id), name: nil)
+        case .guest(let typed):
+            guard let name = BillRules.guestName(typed) else { return nil }
+            return BillRules.Place(key: .guest(name: name), kind: .guest, name: name)
+        }
+    }
+
+    /// In outbox order: the bill (`status: "open"`, `source: "expense"`), its people, its one line, one claim
+    /// per person with parts, the payer, then `{status: "closed"}` (a barrier). No announcement: it's
+    /// closed, nobody picks. Waits for the M8 server (M7's CHECK refuses `expense`).
+    @discardableResult
+    func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot {
+        guard let listID, let me, isAvailable == true, balancesAvailable == true else { throw BillStoreError.unavailable }
+        guard canCreate(listID: listID) else { throw BillStoreError.forbidden }
+        // Under the id the sheet previewed it with, unless a bill has it (then its pennies may differ by one).
+        let id = expense.billID.flatMap { self.bill(id: $0) == nil ? $0 : nil } ?? UUID()
+        var base = BillSnapshot(id: id)
+        base.listID = listID
+        base.createdBy = me
+        var bill = try BillRules.expense(expense, over: base, place: place,
+                                         placeID: id == expense.billID ? { ExpenseForm.placeID(billID: id, person: $0) } : nil)
+        bill.status = .open
+        try BillRules.requireWithinBounds(bill)
+        let billID = lowerID(bill.id)
+        enqueue(BillOp(kind: .insert, table: "bills", rowID: billID, listID: listID, billID: bill.id,
+                       body: BillWire.billInsert(bill, listID: listID)))
+        let people = bill.participants.map { BillWire.participantInsert($0, billID: bill.id) }
+        enqueue(BillOp(kind: .insertMany, table: "bill_participants", rowID: people[0]["id"] as? String ?? billID,
+                       listID: listID, billID: bill.id, body: people))
+        let lines = bill.lines.map { BillWire.lineInsert($0, billID: bill.id) }
+        enqueue(BillOp(kind: .insertMany, table: "bill_lines", rowID: lines[0]["id"] as? String ?? billID,
+                       listID: listID, billID: bill.id, body: lines))
+        for claim in bill.claims {
+            enqueue(BillOp(kind: .claim, table: "bill_claims", rowID: "\(lowerID(claim.lineID)):\(lowerID(claim.participantID))",
+                           listID: listID, billID: bill.id, body: BillWire.claimBody(claim)))
+        }
+        if let payer = bill.payerParticipantID {
+            enqueue(BillOp(kind: .patch, table: "bills", rowID: billID, listID: listID, billID: bill.id,
+                           body: ["payer_participant_id": lowerID(payer)]))
+        }
+        enqueue(BillOp(kind: .patch, table: "bills", rowID: billID, listID: listID, billID: bill.id, body: ["status": "closed"]))
+        changed(listID)
+        return self.bill(id: bill.id) ?? bill
+    }
+
+    /// Managers only: `{status: "open"}` (a barrier, when it's closed), the changed header and line fields,
+    /// the people who join, absolute claims (0 for people taken out), the payer, the places that go (after
+    /// the payer moves off them and their claims are 0: the server refuses either the other way round),
+    /// then `{status: "closed"}` (a barrier).
+    func updateExpense(_ expense: QuickExpense, bill id: UUID) throws {
+        let bill = try managed(id)
+        guard bill.source == .expense, let listID = bill.listID else { throw BillStoreError.forbidden }
+        var updated = try BillRules.expense(expense, over: bill, place: place)
+        updated.status = .closed
+        try BillRules.requireWithinBounds(updated)
+        let billID = lowerID(id)
+        func queue(_ kind: BillOp.Kind, _ table: String, _ rowID: String, _ body: Any) {
+            enqueue(BillOp(kind: kind, table: table, rowID: rowID, listID: listID, billID: id, body: body))
+        }
+        if !bill.isOpen { queue(.patch, "bills", billID, ["status": "open"]) }
+        let header = BillWire.billPatch(from: bill, to: updated)
+        if !header.isEmpty { queue(.patch, "bills", billID, header) }
+        let line = updated.lines[0]
+        if let old = bill.line(line.id) {
+            let patch = BillWire.linePatch(from: old, to: line)
+            if !patch.isEmpty { queue(.patch, "bill_lines", lowerID(line.id), patch) }
+        } else {
+            queue(.insertMany, "bill_lines", lowerID(line.id), [BillWire.lineInsert(line, billID: id)])
+        }
+        let joining = updated.participants.filter { bill.participant($0.id) == nil }.map { BillWire.participantInsert($0, billID: id) }
+        if let first = joining.first?["id"] as? String { queue(.insertMany, "bill_participants", first, joining) }
+        var pairs: [String: (claim: BillMath.Claim, old: Int64)] = [:]
+        for claim in bill.claims {
+            pairs["\(lowerID(claim.lineID)):\(lowerID(claim.participantID))"] = (BillMath.Claim(lineID: claim.lineID, participantID: claim.participantID, parts: 0), claim.parts)
+        }
+        for claim in updated.claims {
+            let key = "\(lowerID(claim.lineID)):\(lowerID(claim.participantID))"
+            pairs[key] = (claim, pairs[key]?.old ?? 0)
+        }
+        // What shrinks goes first, so no line is ever claimed past its whole on the way (`bill_claims_guard`).
+        let ordered = pairs.sorted { ($0.value.claim.parts > $0.value.old ? 1 : 0, $0.key) < ($1.value.claim.parts > $1.value.old ? 1 : 0, $1.key) }
+        for (key, pair) in ordered where pair.claim.parts != pair.old {
+            guard updated.line(pair.claim.lineID) != nil else { continue }   // a line that goes takes its claims
+            queue(.claim, "bill_claims", key, BillWire.claimBody(pair.claim))
+        }
+        if updated.payerParticipantID != bill.payerParticipantID {
+            queue(.patch, "bills", billID, ["payer_participant_id": updated.payerParticipantID.map { self.lowerID($0) as Any } ?? NSNull()])
+        }
+        for person in bill.participants where updated.participant(person.id) == nil {
+            queue(.patch, "bill_participants", lowerID(person.id), ["deleted_at": SupabaseTimestamp.string(from: now())])
+        }
+        for old in bill.lines where updated.line(old.id) == nil {
+            queue(.patch, "bill_lines", lowerID(old.id), ["deleted_at": SupabaseTimestamp.string(from: now())])
+        }
+        queue(.patch, "bills", billID, ["status": "closed"])
+        changed(listID)
     }
 
     // MARK: Change helpers
@@ -880,7 +1430,7 @@ final class SharedBills: BillStore {
 
     /// Whether an op still waiting writes `rowID` of `table`.
     private static func writes(_ op: BillOp, table: String, rowID: String) -> Bool {
-        guard op.table == table, op.kind != .notify else { return false }
+        guard op.table == table, op.kind != .notify, op.kind != .answer, !op.byGroup else { return false }
         if op.kind == .insertMany { return op.rows.contains { BillWire.lowerID($0["id"]) == rowID } }
         return op.rowID == rowID
     }
@@ -889,7 +1439,7 @@ final class SharedBills: BillStore {
     private static func touchesLine(_ op: BillOp, line: String) -> Bool {
         switch op.kind {
         case .claim: return op.rowID.hasPrefix(line + ":")
-        case .notify: return false
+        case .notify, .answer: return false
         default: return op.table == "bill_lines" && writes(op, table: "bill_lines", rowID: line)
         }
     }
@@ -985,11 +1535,13 @@ final class SharedBills: BillStore {
         case accepted([[String: Any]])
         /// Not now: offline, a timeout, 5xx, 429.
         case later
-        /// Refused for good (400, 403, 404, 409, or a PATCH that matched no row): `code` and `message` are
-        /// PostgREST's.
-        case refused(code: String?, message: String?)
+        /// Refused for good (400, 403, 404, 409, or a PATCH that matched no row): `code`, `message` and
+        /// `hint` are PostgREST's.
+        case refused(code: String?, message: String?, hint: String?)
         /// The op was rewritten (a duplicate member remapped, a notify deferred): look again.
         case rewritten
+        /// An answer's RPC replied (M8 §3.20): its `status` and the payment's rows as stored.
+        case answered(status: String, rows: [[String: Any]])
     }
 
     private func runFlush() async {
@@ -1014,12 +1566,16 @@ final class SharedBills: BillStore {
                 failures += 1
                 scheduleRetry()
                 return
-            case .refused(let code, let message):
+            case .refused(let code, let message, let hint):
                 failures = 0
-                await refuse(op, code: code, message: message)
+                await refuse(op, code: code, message: message, hint: hint)
                 guard lease == supabase.accountLease else { return }
             case .rewritten:
                 continue
+            case .answered(let status, let rows):
+                failures = 0
+                await answered(op, status: status, rows: rows)
+                guard lease == supabase.accountLease else { return }
             }
         }
     }
@@ -1060,7 +1616,7 @@ final class SharedBills: BillStore {
         switch status {
         case 200..<300: return .accepted(BillWire.rows(data))
         case 401, 408, 425, 429, 500...599: return .later
-        default: return .refused(code: BillWire.errorCode(data), message: BillWire.errorMessage(data))
+        default: return .refused(code: BillWire.errorCode(data), message: BillWire.errorMessage(data), hint: BillWire.errorHint(data))
         }
     }
 
@@ -1076,11 +1632,13 @@ final class SharedBills: BillStore {
                 return Self.classify(reply.status, reply.data)
             case .insertMany:
                 var rows: [[String: Any]] = []
-                for group in SupabaseManager.columnGroups(op.rows) {
+                // A payment's rows go in one request (the server refuses a group written by two, M8 §3.5.5).
+                let groups = op.table == "bill_settlements" ? [op.rows] : SupabaseManager.columnGroups(op.rows)
+                for group in groups {
                     let reply = try await request("/rest/v1/\(op.table)", method: "POST", body: group,
                                                   prefer: "resolution=ignore-duplicates,return=representation")
                     let outcome = Self.classify(reply.status, reply.data)
-                    if case let .refused(code, _) = outcome, code == "23505", op.table == "bill_participants" {
+                    if case let .refused(code, _, _) = outcome, code == "23505", op.table == "bill_participants" {
                         return try await remapDuplicateMembers(op)
                     }
                     guard case let .accepted(returned) = outcome else { return outcome }
@@ -1088,27 +1646,106 @@ final class SharedBills: BillStore {
                 }
                 return .accepted(rows)
             case .patch:
-                let reply = try await request("/rest/v1/\(op.table)?id=eq.\(op.rowID)", method: "PATCH", body: op.body,
+                // A group's rows by its id, in one request (M8 §3.5.4: a payment is taken back whole).
+                let column = op.byGroup ? "group_id" : "id"
+                let reply = try await request("/rest/v1/\(op.table)?\(column)=eq.\(op.rowID)", method: "PATCH", body: op.body,
                                               prefer: "return=representation")
                 guard case let .accepted(rows) = Self.classify(reply.status, reply.data) else { return Self.classify(reply.status, reply.data) }
-                return rows.isEmpty ? .refused(code: nil, message: nil) : .accepted(rows)   // no row: RLS refused it
+                return rows.isEmpty ? .refused(code: nil, message: nil, hint: nil) : .accepted(rows)   // no row: RLS refused it
             case .claim:
                 let reply = try await request("/rest/v1/bill_claims?on_conflict=line_id,participant_id", method: "POST", body: op.body,
                                               prefer: "resolution=merge-duplicates,return=representation")
                 return Self.classify(reply.status, reply.data)
             case .notify:
                 return try await sendNotify(op)
+            case .answer:
+                return try await sendAnswer(op)
             }
         } catch {
             return .later
         }
     }
 
+    /// `rpc/clearlist_confirm_settlement` or `rpc/clearlist_decline_settlement` `{"p_settlement": id}` (§3.20):
+    /// 2xx carries `{status, rows}`; anything else is read as any write's reply (404 PGRST202, an older
+    /// server, is a refusal; network and 5xx retry).
+    private func sendAnswer(_ op: BillOp) async throws -> Sent {
+        let confirm = (op.body as? [String: Any])?["confirm"] as? Bool ?? false
+        let name = confirm ? "clearlist_confirm_settlement" : "clearlist_decline_settlement"
+        let reply = try await request("/rest/v1/rpc/\(name)", method: "POST", body: ["p_settlement": op.rowID])
+        guard (200..<300).contains(reply.status) else { return Self.classify(reply.status, reply.data) }
+        let object = (try? JSONSerialization.jsonObject(with: reply.data)) as? [String: Any]
+        return .answered(status: object?["status"] as? String ?? "", rows: object?["rows"] as? [[String: Any]] ?? [])
+    }
+
+    /// An answer's reply (§8.4): `confirmed` / `declined` are done (the stored rows go in by the echo rule)
+    /// and announced to the payer; `already` is done; decline's `confirmed` says "This payment was already
+    /// confirmed."; `gone` says "This payment was cancelled." and pulls; `forbidden` (or a reply this build
+    /// doesn't know) is refused: "You can't change this payment.", pulled.
+    private func answered(_ op: BillOp, status: String, rows: [[String: Any]]) async {
+        guard outbox.contains(where: { $0.id == op.id }) else { return }   // its list was forgotten meanwhile
+        let confirm = (op.body as? [String: Any])?["confirm"] as? Bool ?? false
+        if (status == "confirmed" && confirm) || (status == "declined" && !confirm) {
+            accept(op, rows: rows)
+            let listID = rows.compactMap { BillWire.uuid($0["list_id"]) }.first ?? op.listID
+            queueSettlementNotify(op.rowID, listID: listID)
+        } else if status == "already" {
+            accept(op, rows: rows)
+        } else if status == "confirmed" {
+            accept(op, rows: rows)
+            await explain(op, .paymentConfirmed, pull: false)
+        } else if status == "gone" {
+            accept(op, rows: rows)
+            await explain(op, .paymentGone, pull: true)
+        } else {
+            await refuse(op, code: "42501", message: nil)
+        }
+    }
+
+    /// Shows `error` for `op` (after pulling its list with `pull`), unless the account changed meanwhile.
+    private func explain(_ op: BillOp, _ error: BillStoreError, pull: Bool) async {
+        let lease = supabase.accountLease
+        if pull { await refresh(listIDs: [op.listID]) }
+        guard lease == supabase.accountLease else { return }
+        lastError = BillSyncError(listID: op.listID, billID: op.billID, message: error.errorDescription ?? "")
+    }
+
+    /// The `settlement` alert (list-notify, §3.12) for the payment `settlementID` is part of, queued after
+    /// everything else, once.
+    private func queueSettlementNotify(_ settlementID: String, listID: UUID) {
+        guard !outbox.contains(where: { $0.kind == .notify && $0.table == "bill_settlements" && $0.rowID == settlementID }) else { return }
+        outbox.append(BillOp(kind: .notify, table: "bill_settlements", rowID: settlementID, listID: listID, billID: nil,
+                             body: [String: Any]()))
+        persistOutbox()
+    }
+
+    /// After a payment's insert: when its stored rows came back pending and not yet announced, its alert to
+    /// the one who confirms it (a group once, by its first row's id). An ignored duplicate (its first send
+    /// landed, the reply was lost) is judged by the row held.
+    private func announcePaymentIfNeeded(_ op: BillOp, stored rows: [[String: Any]]) {
+        let ids = Set(op.rows.compactMap { BillWire.lowerID($0["id"]) })
+        let candidates = rows.isEmpty
+            ? (serverRows[op.listID]?.rows("bill_settlements") ?? []).filter { BillWire.lowerID($0["id"]).map(ids.contains) == true }
+            : rows
+        let pending = candidates.filter {
+            !BillWire.isTombstone($0) && BillSettlementStatus(stored: $0["status"] as? String) == .pending && !($0["notified_at"] is String)
+        }.compactMap { BillWire.lowerID($0["id"]) }.sorted()
+        guard let first = pending.first else { return }
+        queueSettlementNotify(first, listID: op.listID)
+    }
+
     /// list-notify (M7 §4.3): a 429 waits its `retryAfter` (at most 120 s) once; 403, 503 and any other
     /// answer drop it silently.
     private func sendNotify(_ op: BillOp) async throws -> Sent {
-        guard let billID = op.billID else { return .accepted([]) }
-        let reply = try await supabase.notifyBill(listID: op.listID, billID: billID)
+        let reply: (status: Int, data: Data)
+        if op.table == "bill_settlements" {
+            // A payment's step (M8 §3.5.6): `{listId, kind: "settlement", settlementId}`, the same replies.
+            guard let settlementID = BillWire.uuid(op.rowID) else { return .accepted([]) }
+            reply = try await supabase.notifySettlement(listID: op.listID, settlementID: settlementID)
+        } else {
+            guard let billID = op.billID else { return .accepted([]) }
+            reply = try await supabase.notifyBill(listID: op.listID, billID: billID)
+        }
         guard reply.status == 429, op.attempts <= 1, let index = outbox.firstIndex(where: { $0.id == op.id }) else {
             return .accepted([])
         }
@@ -1122,7 +1759,7 @@ final class SharedBills: BillStore {
     /// A duplicate member (`23505`: the same member added from two devices): the server's place is used
     /// instead of this device's, in the snapshot and every later op; a place that was removed comes back.
     private func remapDuplicateMembers(_ op: BillOp) async throws -> Sent {
-        guard let billID = op.billID else { return .refused(code: "23505", message: nil) }
+        guard let billID = op.billID else { return .refused(code: "23505", message: nil, hint: nil) }
         let reply = try await request("/rest/v1/bill_participants?bill_id=eq.\(lowerID(billID))&select=id,user_id,deleted_at",
                                       method: "GET")
         guard (200..<300).contains(reply.status) else { return Self.classify(reply.status, reply.data) }
@@ -1146,7 +1783,7 @@ final class SharedBills: BillStore {
             }
         }
         guard let index = outbox.firstIndex(where: { $0.id == op.id }) else { return .rewritten }
-        if remaining.count == op.rows.count { return .refused(code: "23505", message: nil) }   // not a member duplicate
+        if remaining.count == op.rows.count { return .refused(code: "23505", message: nil, hint: nil) }   // not a member duplicate
         if remaining.isEmpty {
             outbox.replaceSubrange(index...index, with: restores)
         } else {
@@ -1205,12 +1842,14 @@ final class SharedBills: BillStore {
                 if applyServerRow(row, table: op.table, listID: op.listID) { pull = true }
                 pullBuffers[op.listID]?.append(RealtimePostgresChange(kind: .update, table: op.table, record: row, oldRecord: [:]))
             }
-            if rows.isEmpty || op.kind == .insert || op.kind == .insertMany {
+            // An answer's rows are the whole of it: its guess isn't kept.
+            if op.kind != .answer, rows.isEmpty || op.kind == .insert || op.kind == .insertMany {
                 var tables = serverRows[op.listID] ?? BillTables()
-                Self.apply(op, to: &tables, me: me, now: now())
+                Self.apply(op, to: &tables, me: me, now: now(), balances: balancesAvailable)
                 serverRows[op.listID] = tables
             }
             if pull { requestPull(op.listID) }
+            if op.table == "bill_settlements", op.kind == .insert || op.kind == .insertMany { announcePaymentIfNeeded(op, stored: rows) }
         }
         persistOutbox()
         rebuild(op.listID)
@@ -1220,6 +1859,25 @@ final class SharedBills: BillStore {
     static let lineRemovedRefusal = "The line was removed"
     static let claimedRefusal = "Someone already claimed the rest of this line"
     static let quantityBelowClaimsRefusal = "More of this line is claimed than its quantity"
+    /// M8's (`20261107170000_balances.sql`).
+    static let tooLargeRefusal = "The bill is too large to split"
+    static let confirmItRefusal = "This payment is waiting for you to confirm it"
+    static let waitingRefusal = "This payment is waiting"
+    static let tooManyRecurrencesRefusal = "A list can have at most 20 recurring bills"
+
+    /// How a refused payment write is explained (§8.4, API_CONTRACT §5.21): a record's `23505` "…waiting to be
+    /// confirmed" (or "…for you to confirm it" without a usable hint) → already waiting; another `23505`
+    /// ("This payment was already recorded") → already recorded; a record's `23514` → couldn't be recorded;
+    /// anything else (RLS, someone off the list, an empty PATCH, a group taken back in part, a restore of
+    /// someone who's no longer a party, an answer that isn't theirs, an older server) → can't change it.
+    static func paymentRefusal(_ op: BillOp, code: String?, message: String?) -> BillStoreError {
+        guard op.kind == .insert || op.kind == .insertMany else { return .paymentForbidden }
+        switch code {
+        case "23505": return message?.hasPrefix(waitingRefusal) == true ? .alreadyPending : .alreadyRecorded
+        case "23514": return .paymentRefused
+        default: return .paymentForbidden
+        }
+    }
 
     /// A refused op is dropped (and, for a bill's insert, everything queued for that bill), the list is
     /// pulled again, and the reason is shown (a notify goes silently), unless the account changed meanwhile.
@@ -1228,7 +1886,7 @@ final class SharedBills: BillStore {
     ///   (or a `23514` without a message); otherwise as below;
     /// - a line edit's `23514` "More of this line is claimed than its quantity": "Unclaim some of <line> first.";
     /// - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill.".
-    private func refuse(_ op: BillOp, code: String?, message refusal: String?) async {
+    private func refuse(_ op: BillOp, code: String?, message refusal: String?, hint: String? = nil) async {
         guard outbox.contains(where: { $0.id == op.id }) else { return }   // its list was forgotten meanwhile
         let lease = supabase.accountLease
         let lineID: UUID? = switch op.kind {
@@ -1240,6 +1898,10 @@ final class SharedBills: BillStore {
         let lineName = lineID.flatMap { line in op.billID.flatMap(bill(id:))?.line(line)?.name }
         if op.kind == .insert && op.table == "bills", let billID = op.billID {
             outbox.removeAll { $0.billID == billID }
+        } else if op.kind == .insert || op.kind == .insertMany, op.table == "bill_settlements" || op.table == BillTables.recurrences {
+            // A refused record takes what was queued for it (its cancel, its answer) with it.
+            let ids = Set(op.rows.compactMap { BillWire.lowerID($0["id"]) } + op.rows.compactMap { BillWire.lowerID($0["group_id"]) })
+            outbox.removeAll { $0.id == op.id || ($0.table == op.table && ids.contains($0.rowID)) }
         } else {
             outbox.removeAll { $0.id == op.id }
         }
@@ -1248,6 +1910,24 @@ final class SharedBills: BillStore {
         guard op.kind != .notify else { return }
         await refresh(listIDs: [op.listID])
         guard lease == supabase.accountLease else { return }
+        if op.table == "bill_settlements" {
+            // "Waiting for you to confirm it": no error; the prompt for the hinted row opens instead (§9.10).
+            if op.kind == .insert || op.kind == .insertMany, code == "23505", refusal?.hasPrefix(Self.confirmItRefusal) == true,
+               let settlementID = hint.flatMap(UUID.init(uuidString:)) {
+                let listID = settlementsByList.first { $0.value.contains { $0.id == settlementID } }?.key ?? op.listID
+                confirmRequest = SettlementPromptRequest(listID: listID, settlementID: settlementID)
+                return
+            }
+            let error = Self.paymentRefusal(op, code: code, message: refusal)
+            lastError = BillSyncError(listID: op.listID, billID: op.billID, message: error.errorDescription ?? "")
+            return
+        }
+        if op.table == BillTables.recurrences {
+            let error: BillStoreError = code == "23514" && refusal?.hasPrefix(Self.tooManyRecurrencesRefusal) == true
+                ? .tooManyRecurrences : .recurrenceForbidden
+            lastError = BillSyncError(listID: op.listID, billID: nil, message: error.errorDescription ?? "")
+            return
+        }
         let pulled = op.billID.flatMap(bill(id:))
         let closed = pulled.map { !$0.isOpen } ?? false
         let error: BillStoreError
@@ -1258,6 +1938,8 @@ final class SharedBills: BillStore {
             error = .claimed(line: lineName ?? "this line")
         } else if op.kind == .patch, op.table == "bill_lines", code == "23514", refusal?.hasPrefix(Self.quantityBelowClaimsRefusal) == true {
             error = .unclaimFirst(line: lineName ?? "this line")
+        } else if op.table == "bills" || op.table == "bill_lines", code == "23514", refusal?.hasPrefix(Self.tooLargeRefusal) == true {
+            error = .tooLarge
         } else if closed {
             error = .closed
         } else {
@@ -1268,28 +1950,51 @@ final class SharedBills: BillStore {
 
     // MARK: Optimistic state
 
-    /// `op` applied to `tables` as the server will apply it.
-    static func apply(_ op: BillOp, to tables: inout BillTables, me: String?, now: Date) {
+    /// `op` applied to `tables` as the server will apply it. `balances` is the M8 probe's answer: a payment is
+    /// shown with the status the server will give it (§3.5.1), except on a server known to have none.
+    static func apply(_ op: BillOp, to tables: inout BillTables, me: String?, now: Date, balances: Bool? = true) {
         let stamp = SupabaseTimestamp.string(from: now)
         let list = op.listID.uuidString.lowercased()
+        let meValue: Any = me.map { $0 as Any } ?? NSNull()
         switch op.kind {
         case .insert, .insertMany:
             for var row in op.rows {
                 guard let key = BillTables.key(table: op.table, row: row), tables.row(op.table, key: key) == nil else { continue }
                 row["list_id"] = list
                 row["created_at"] = stamp
-                if op.table == "bills" || op.table == "bill_settlements" { row["created_by"] = me.map { $0 as Any } ?? NSNull() }
+                if ["bills", "bill_settlements", BillTables.recurrences].contains(op.table) { row["created_by"] = meValue }
                 if op.table == "bill_participants" { row["kind"] = row["user_id"] == nil ? "guest" : "member" }
+                if op.table == "bill_settlements", balances != false {
+                    let status = BillWire.expectedStatus(row, recorder: me)
+                    row["status"] = status
+                    if status == BillSettlementStatus.confirmed.rawValue { row["confirmed_at"] = stamp; row["confirmed_by"] = meValue }
+                }
+                if op.table == BillTables.recurrences, let anchor = row["anchor_date"] as? String, let repeats = row["repeats"] as? String {
+                    row["next_index"] = 0
+                    row["next_due"] = RecurrenceDates.date(anchor: anchor, repeats: repeats, index: 0) ?? anchor
+                }
                 tables.upsert(row, table: op.table)
             }
         case .patch:
-            guard var row = tables.row(op.table, key: op.rowID), let body = op.body as? [String: Any] else { return }
-            row.merge(body) { _, new in new }
-            if op.table == "bills", let status = body["status"] as? String {
-                row["closed_at"] = status == "closed" ? stamp : NSNull()
-                row["closed_by"] = status == "closed" ? (me.map { $0 as Any } ?? NSNull()) : NSNull()
+            guard let body = op.body as? [String: Any] else { return }
+            // A group's patch is every row of it (M8 §3.5.4).
+            let keys = op.byGroup
+                ? tables.rows(op.table).filter { BillWire.lowerID($0["group_id"]) == op.rowID }.compactMap { BillTables.key(table: op.table, row: $0) }
+                : [op.rowID]
+            for key in keys {
+                guard var row = tables.row(op.table, key: key) else { continue }
+                row.merge(body) { _, new in new }
+                if op.table == "bills", let status = body["status"] as? String {
+                    row["closed_at"] = status == "closed" ? stamp : NSNull()
+                    row["closed_by"] = status == "closed" ? meValue : NSNull()
+                }
+                // M8's rows stay held when taken back, so the toast's Undo can bring them back.
+                if BillWire.isTombstone(row), op.table != "bill_settlements", op.table != BillTables.recurrences {
+                    tables.remove(key, table: op.table)
+                } else {
+                    tables.upsert(row, table: op.table)
+                }
             }
-            if BillWire.isTombstone(row) { tables.remove(op.rowID, table: op.table) } else { tables.upsert(row, table: op.table) }
         case .claim:
             guard var row = op.body as? [String: Any] else { return }
             row["bill_id"] = op.billID?.uuidString.lowercased()
@@ -1297,37 +2002,76 @@ final class SharedBills: BillStore {
             if (BillWire.int64(row["parts"]) ?? 0) > 0 { tables.upsert(row, table: op.table) } else { tables.remove(op.rowID, table: op.table) }
         case .notify:
             break
+        case .answer:
+            // The whole payment: confirmed by me, or declined (tombstoned with `declined_at`), while it waits.
+            guard let body = op.body as? [String: Any], let id = BillWire.lowerID(body["settlementID"]),
+                  let row = tables.row("bill_settlements", key: id) else { return }
+            let confirm = body["confirm"] as? Bool ?? false
+            let keys = BillWire.lowerID(row["group_id"]).map { group in
+                tables.rows("bill_settlements").filter { BillWire.lowerID($0["group_id"]) == group }.compactMap { BillWire.lowerID($0["id"]) }
+            } ?? [id]
+            for key in keys {
+                guard var each = tables.row("bill_settlements", key: key), !BillWire.isTombstone(each),
+                      BillSettlementStatus(stored: each["status"] as? String) == .pending else { continue }
+                if confirm {
+                    each["status"] = BillSettlementStatus.confirmed.rawValue
+                    each["confirmed_at"] = stamp
+                    each["confirmed_by"] = meValue
+                } else {
+                    each["deleted_at"] = stamp
+                    each["declined_at"] = stamp
+                }
+                tables.upsert(each, table: "bill_settlements")
+            }
         }
     }
 
-    /// Recomputes a list's bills and settlements: its server rows with the unsent ops on top.
+    /// Declined payments are shown for this long (§8.2), and pulled for as long.
+    static let declinedWindow: TimeInterval = 30 * 86_400
+
+    /// Recomputes a list's bills, settlements and templates: its server rows with the unsent ops on top.
     private func rebuild(_ listID: UUID) {
         let pending = outbox.filter { $0.listID == listID }
         guard serverRows[listID] != nil || !pending.isEmpty || billsByList[listID] != nil else { return }
         var tables = serverRows[listID] ?? BillTables()
         let time = now()
-        for op in pending { Self.apply(op, to: &tables, me: me, now: time) }
+        for op in pending { Self.apply(op, to: &tables, me: me, now: time, balances: balancesAvailable) }
+        shown[listID] = tables
         billsByList[listID] = BillWire.snapshots(tables)
         settlementsByList[listID] = BillWire.settlements(tables)
+        recurrencesByList[listID] = BillWire.recurrences(tables)
+        declinedByList[listID] = BillWire.declinedSettlements(tables, since: time.addingTimeInterval(-Self.declinedWindow))
     }
 
     // MARK: Availability (M7 §7.1)
 
-    /// Asks the server once per signed-in session whether it has bills (again after an inconclusive answer).
+    /// Asks the server once per signed-in session whether it has bills, then whether it has M8's balances
+    /// (the `bill_recurrences` probe, §8.1), each again after an inconclusive answer. When either turns
+    /// available, the engine joins its channels again with the new bindings and pulls (`onAvailable`).
     func probeIfNeeded() async {
-        guard isAvailable == nil, supabase.isAuthenticated, !supabase.hasPendingAccountDeletion else { return }
+        guard isAvailable == nil || (isAvailable == true && balancesAvailable == nil), supabase.isAuthenticated,
+              !supabase.hasPendingAccountDeletion else { return }
         if let probeTask { return await probeTask.value }
         let lease = supabase.accountLease
+        let (hadBills, hadBalances) = (isAvailable == true, balancesAvailable == true)
         let task = Task { [weak self] in
             guard let self else { return }
-            guard let reply = try? await self.supabase.billRequest(path: BillWire.probePath, method: "GET"),
+            if self.isAvailable == nil {
+                guard let reply = try? await self.supabase.billRequest(path: BillWire.probePath, method: "GET"),
+                      lease == self.supabase.accountLease else { return }
+                self.isAvailable = BillWire.availability(status: reply.status, data: reply.data)
+            }
+            // A server without bills has none of M8 either.
+            if self.isAvailable == false { self.balancesAvailable = false }
+            guard self.isAvailable == true, self.balancesAvailable == nil,
+                  let reply = try? await self.supabase.billRequest(path: BillWire.balancesProbePath, method: "GET"),
                   lease == self.supabase.accountLease else { return }
-            self.isAvailable = BillWire.availability(status: reply.status, data: reply.data)
+            self.balancesAvailable = BillWire.availability(status: reply.status, data: reply.data)
         }
         probeTask = task
         await task.value
         probeTask = nil
-        guard isAvailable == true, lease == supabase.accountLease else { return }
+        guard isAvailable == true, lease == supabase.accountLease, !hadBills || (!hadBalances && balancesAvailable == true) else { return }
         for listID in Set(outbox.map(\.listID)) { rebuild(listID) }
         onAvailable?()
         launch { [weak self] in await self?.flush() }
@@ -1393,14 +2137,21 @@ final class SharedBills: BillStore {
         }
         let lease = supabase.accountLease
         let filter = ids.count == 1 ? "eq.\(lowerID(ids[0]))" : "in.(\(ids.map(lowerID).joined(separator: ",")))"
+        // M8 (§8.2): declined payments for 30 days, and the templates, only from a server with balances.
+        let balances = balancesAvailable == true
+        let since = SupabaseTimestamp.string(from: now().addingTimeInterval(-Self.declinedWindow))
+        let settlementFilter = balances ? "list_id=\(filter)&or=(deleted_at.is.null,declined_at.gte.\(since))"
+                                        : "list_id=\(filter)&deleted_at=is.null"
+        var succeeded: [UUID] = []
         do {
             async let bills = fetchAll("bills", where: "list_id=\(filter)&deleted_at=is.null")
             async let lines = fetchAll("bill_lines", where: "list_id=\(filter)&deleted_at=is.null")
             async let people = fetchAll("bill_participants", where: "list_id=\(filter)&deleted_at=is.null")
             async let claims = fetchAll("bill_claims", where: "list_id=\(filter)&parts=gt.0")
-            async let settlements = fetchAll("bill_settlements", where: "list_id=\(filter)&deleted_at=is.null")
+            async let settlements = fetchAll("bill_settlements", where: settlementFilter)
+            async let recurrences = fetchAll(BillTables.recurrences, where: "list_id=\(filter)&deleted_at=is.null", when: balances)
             let fetched = try await [("bills", bills), ("bill_lines", lines), ("bill_participants", people),
-                                     ("bill_claims", claims), ("bill_settlements", settlements)]
+                                     ("bill_claims", claims), ("bill_settlements", settlements), (BillTables.recurrences, recurrences)]
             guard lease == supabase.accountLease else { throw CancellationError() }
             var byList = Dictionary(uniqueKeysWithValues: ids.map { ($0, BillTables()) })
             for (table, rows) in fetched {
@@ -1421,6 +2172,8 @@ final class SharedBills: BillStore {
                     }
                 }
                 writeCache(id)
+                lastPulled[id] = now()
+                succeeded.append(id)
             }
         } catch {
             // Offline or refused: what's shown stays; the next reconnect, foreground or screen pulls again.
@@ -1432,12 +2185,88 @@ final class SharedBills: BillStore {
             pullsRunning[id] = nil
             rebuild(id)
         }
+        // After every successful pull, the recurring bills that are due (§7).
+        if balances, !succeeded.isEmpty, lease == supabase.accountLease {
+            launch { [weak self] in await self?.materializeDue(listIDs: succeeded) }
+        }
         let again = pullsOwed.intersection(mine)
         pullsOwed.subtract(again)
         if !again.isEmpty, lease == supabase.accountLease { await refresh(listIDs: Array(again)) }
     }
 
     private static let pageSize = SupabaseManager.itemPageSize
+
+    /// `fetchAll`, or nothing when `when` is false (a table this server doesn't have).
+    private func fetchAll(_ table: String, where filter: String, when: Bool) async throws -> [[String: Any]] {
+        guard when else { return [] }
+        return try await fetchAll(table, where: filter)
+    }
+
+    // MARK: Recurring bills (M8 §7)
+
+    /// At most this many bills per template per pull (a year of monthly rent after a long absence)…
+    static let recurringPerPull = 12
+    /// …and this many asks per template per session.
+    static let recurringPerSession = 24
+
+    /// Asks the server for each due recurring bill of `listIDs` (§7, §3.18), as the lists' owners and
+    /// editors: every live, unpaused template whose next date has come on the device's own calendar, with
+    /// `p_index = next_index`, one call at a time, again while it answers `created` and the next date is due
+    /// too (at most `recurringPerPull` a pull, `recurringPerSession` asks a session); then pulls each list
+    /// that made one or is out of date (`exists`, `stale`). `not_due`, `paused`, `gone` and `forbidden` skip
+    /// the template; 404 PGRST202 (no RPC) stops for the session; network trouble and other answers stop
+    /// (the next pull asks again). Offline, nothing is made.
+    func materializeDue(listIDs: [UUID]) async {
+        guard balancesAvailable == true, !recurringUnavailable, supabase.isAuthenticated, !supabase.hasPendingAccountDeletion
+        else { return }
+        let lease = supabase.accountLease
+        let today = RecurrenceDates.today(now(), calendar: calendar)
+        var pulls: [UUID] = []
+        var passed: [UUID] = []
+        defer { for id in pulls where lease == supabase.accountLease { requestPull(id) } }
+        for listID in Set(listIDs).sorted(by: { $0.uuidString < $1.uuidString }) where ["owner", "editor"].contains(listRole(listID)) {
+            guard materializing.insert(listID).inserted else {
+                materializeOwed.insert(listID)
+                continue
+            }
+            defer { materializing.remove(listID) }
+            passed.append(listID)
+            var pull = false
+            defer { if pull { pulls.append(listID) } }
+            // A template whose insert hasn't reached the server yet isn't asked for (it would answer forbidden).
+            let unsent = Set(outbox.filter { $0.kind == .insert && $0.table == BillTables.recurrences }.map(\.rowID))
+            templates: for template in recurrences(listID: listID) where template.isDue(today: today) && !unsent.contains(lowerID(template.id)) {
+                var index = template.nextIndex, nextDue = template.nextDue, made = 0
+                while made < Self.recurringPerPull, recurringAsks[template.id, default: 0] < Self.recurringPerSession,
+                      RecurrenceDates.isDue(nextDue: nextDue, today: today) {
+                    recurringAsks[template.id, default: 0] += 1
+                    guard let reply = try? await request("/rest/v1/rpc/clearlist_add_recurring_bill", method: "POST",
+                                                         body: ["p_recurrence": lowerID(template.id), "p_index": index]),
+                          lease == supabase.accountLease else { return }
+                    guard (200..<300).contains(reply.status) else {
+                        if reply.status == 404, BillWire.errorCode(reply.data) == "PGRST202" { recurringUnavailable = true }
+                        return
+                    }
+                    let object = (try? JSONSerialization.jsonObject(with: reply.data)) as? [String: Any]
+                    switch object?["status"] as? String {
+                    case "created":
+                        made += 1
+                        pull = true
+                        index = BillWire.int64(object?["next_index"]).map { Int(clamping: $0) } ?? index + 1
+                        nextDue = object?["next_due"] as? String ?? template.date(index: index) ?? nextDue
+                    case "exists", "stale":
+                        pull = true
+                        continue templates
+                    default:
+                        continue templates
+                    }
+                }
+            }
+        }
+        let again = materializeOwed.intersection(passed)
+        materializeOwed.subtract(again)
+        if !again.isEmpty { launch { [weak self] in await self?.materializeDue(listIDs: Array(again)) } }
+    }
 
     /// Every matching row of `table`, in keyset pages ordered by id (claims by line, then participant).
     private func fetchAll(_ table: String, where filter: String) async throws -> [[String: Any]] {
@@ -1492,7 +2321,7 @@ final class SharedBills: BillStore {
 
     // MARK: Realtime (M7 §7.4)
 
-    static var tableNames: Set<String> { Set(BillTables.names) }
+    static var tableNames: Set<String> { Set(BillTables.allNames) }
 
     /// A bill table's change from the list's channel, into its list's rows by the echo rule
     /// (`BillWire.order`: unless the row held from the server is newer by `updated_at`, whoever wrote it;
@@ -1500,7 +2329,7 @@ final class SharedBills: BillStore {
     /// like any row and hides it. A key-only DELETE removes the row wherever it's held. Rows of a list that
     /// isn't loaded wait for its pull; rows during a pull are also replayed after it.
     func apply(_ change: RealtimePostgresChange) {
-        guard BillTables.names.contains(change.table) else { return }
+        guard BillTables.allNames.contains(change.table) else { return }
         if change.kind == .delete {
             guard let key = BillTables.key(table: change.table, row: change.oldRecord) else { return }
             for listID in pullBuffers.keys { pullBuffers[listID]?.append(change) }
@@ -1547,6 +2376,22 @@ final class SharedBills: BillStore {
         try? data.write(to: outboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    /// `{"v":1,"scope":"<user id>","ids":[…]}`: the declined payments this account dismissed here.
+    private func persistDismissed() {
+        guard scope != "guest" else { return }
+        let object: [String: Any] = ["v": 1, "scope": scope, "ids": dismissedDeclined.map(lowerID).sorted()]
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
+        try? FileManager.default.createDirectory(at: dismissedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: dismissedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    private func loadDismissed() {
+        guard let data = try? Data(contentsOf: dismissedURL),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest" else { return }
+        dismissedDeclined = Set((object["ids"] as? [String] ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
     /// The signed-in account's outbox from disk; another account's is ignored.
     private func loadOutbox() {
         guard let data = try? Data(contentsOf: outboxURL),
@@ -1576,8 +2421,15 @@ final class SharedBills: BillStore {
         serverRows = [:]; billsByList = [:]; settlementsByList = [:]; lastError = nil
         outbox = []; inFlightOpID = nil; failures = 0; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
         pullsRequested = []; pullStarts = [:]; announced = []
+        // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
+        balancesAvailable = nil; recurrencesByList = [:]; declinedByList = [:]; confirmRequest = nil
+        dismissedDeclined = []; lastPulled = [:]; shown = [:]
+        recurringAsks = [:]; recurringUnavailable = false; materializing = []; materializeOwed = []
+        // The prompt's "asked this session" is the old account's session too (T8 review).
+        PaymentPromptMemory.reset()
         try? FileManager.default.removeItem(at: cacheDirectory)
         try? FileManager.default.removeItem(at: outboxURL)
+        try? FileManager.default.removeItem(at: dismissedURL)
     }
 
     /// Lists the user is no longer on (removed from, or left; the engine's revocation and leave): their
@@ -1589,8 +2441,10 @@ final class SharedBills: BillStore {
         for id in ids {
             serverRows[id] = nil; billsByList[id] = nil; settlementsByList[id] = nil
             pullBuffers[id] = nil; pullsRunning[id] = nil; pullStarts[id] = nil
+            recurrencesByList[id] = nil; declinedByList[id] = nil; lastPulled[id] = nil; shown[id] = nil
             try? FileManager.default.removeItem(at: cacheURL(id))
         }
+        if let confirmRequest, ids.contains(confirmRequest.listID) { self.confirmRequest = nil }
         pullsOwed.subtract(ids)
         let count = outbox.count
         outbox.removeAll { ids.contains($0.listID) }

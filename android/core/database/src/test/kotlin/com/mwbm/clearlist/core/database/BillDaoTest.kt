@@ -10,12 +10,14 @@ import com.mwbm.clearlist.core.database.entity.BillParticipantEntity
 import com.mwbm.clearlist.core.database.entity.BillSettlementEntity
 import com.mwbm.clearlist.core.database.entity.snapshot
 import com.mwbm.clearlist.core.featureslogic.BillMath
+import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -128,5 +130,59 @@ class BillDaoTest : DatabaseTest() {
                 listOf(BillMath.Claim(id(11), id(21), 2L * unit), BillMath.Claim(id(11), id(22), unit.toLong())),
                 dao.bill(id(1))!!.snapshot().claims,
             )
+        }
+
+    /**
+     * M8 §2.6 (ports iOS `settlementGroupFieldsRoundTripThroughSwiftData`'s mapping): four optional columns on a settlement, read
+     * back by `snapshot()`; the paid fields only all together and only with a group; personal settlements are always confirmed.
+     */
+    @Test
+    fun `settlement group fields round trip`() =
+        runTest {
+            val dao = db.billDao()
+            val converted =
+                listOf(
+                    BillSettlementEntity(
+                        id(41),
+                        id(100),
+                        null,
+                        fromIsMe = true,
+                        toName = "Sam",
+                        amountMinor = 2_340,
+                        createdAt = T0,
+                        groupId = id(90),
+                        paidAmountMinor = 1_504,
+                        paidCurrency = "GBP",
+                        fxDate = "2026-11-12",
+                    ),
+                    BillSettlementEntity(
+                        id(42),
+                        id(100),
+                        null,
+                        fromName = "Sam",
+                        toIsMe = true,
+                        amountMinor = 1_000,
+                        currency = "EUR",
+                        createdAt = T0.plusSeconds(1),
+                        groupId = id(90),
+                        paidAmountMinor = 1_504,
+                        paidCurrency = "GBP",
+                        fxDate = "2026-11-12",
+                    ),
+                )
+            dao.upsertSettlements(converted)
+            assertEquals(converted.toSet(), dao.settlements().toSet())
+            val shown = dao.settlements().map { it.snapshot() }
+            assertTrue(
+                shown.all { it.groupId == id(90) && it.paidMinor == 1_504L && it.paidCurrency == "GBP" && it.fxDate == "2026-11-12" },
+            )
+            assertTrue("Personal settlements are always confirmed", shown.all { it.status == BillSettlementStatus.CONFIRMED })
+            // Paid fields without a group don't read; a group without all three paid fields reads without any.
+            assertNull(converted[0].copy(groupId = null).snapshot().paidMinor)
+            assertNull(converted[0].copy(fxDate = null).snapshot().paidMinor)
+            assertEquals(id(90), converted[0].copy(fxDate = null).snapshot().groupId)
+            // A payment taken back whole: these rows and the rest of their groups.
+            assertEquals(2, dao.deleteSettlements(listOf(id(41)), listOf(id(90))))
+            assertTrue(dao.settlements().isEmpty())
         }
 }

@@ -114,6 +114,23 @@ public object ServerBounds {
     /** A quantity clamped to 1…[BILL_MAX_QUANTITY] (iOS `billQuantity`, :114). */
     public fun billQuantity(quantity: Long): Long = quantity.coerceIn(1L, BILL_MAX_QUANTITY)
 
+    // Balances (20261107170000, M8 §9.1; iOS ServicesSharedListItemMerge.swift:116-127)
+
+    /** `clearlist_profiles.pay_<provider>`: the longest handle any provider's CHECK accepts (Monzo's 40; iOS `paymentHandleLength`). */
+    public const val PAYMENT_HANDLE_LENGTH: Int = 40
+
+    /** A quick expense's shares per person (the editor's stepper; iOS `expenseMaxShares`). */
+    public const val EXPENSE_MAX_SHARES: Long = 99
+
+    /** A recurring template's weight per share (`bill_recurrences_guard`; iOS `recurrenceMaxWeight`). */
+    public const val RECURRENCE_MAX_WEIGHT: Long = 1000
+
+    /** Live templates per list's tree ("A list can have at most 20 recurring bills"; iOS `recurrenceMaxPerList`). */
+    public const val RECURRENCE_MAX_PER_LIST: Int = 20
+
+    /** Rows of one payment (a converted settle-up, or chunks of 10^9): `bill_settlements_guard`'s group limit (iOS `settlementMaxRows`). */
+    public const val SETTLEMENT_MAX_ROWS: Int = 20
+
     // Places and date ranges (20261107140000, 20261107140100; iOS ServicesSharedListItemMerge.swift:86-184)
 
     /** `grocery_lists.place_address`'s CHECK: 1-500 characters (iOS `addressLength`). */

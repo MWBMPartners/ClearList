@@ -768,11 +768,12 @@ final class SupabaseManager: ObservableObject {
         WatchConnectivityService.shared.sendListsToWatch()
     }
 
-    /// The list and the bill a notification, widget or link asked to open: the old account's, so an account
-    /// transition forgets them (M7 review N8: the bill was left behind).
+    /// The list, the bill and the payment a notification, widget or link asked to open: the old account's, so an
+    /// account transition forgets them (M7 review N8: the bill was left behind; M8 §9.10 adds the payment).
     nonisolated static func forgetOpenRequests(in defaults: UserDefaults) {
         defaults.removeObject(forKey: "clearlist.openListID")
         defaults.removeObject(forKey: "clearlist.openBillID")
+        defaults.removeObject(forKey: AlertRoute.openSettlementKey)
     }
 
     /// For tests: what an account switch does to the requests already under way (a new generation of the
@@ -1124,6 +1125,42 @@ final class SupabaseManager: ObservableObject {
     func notifyBill(listID: UUID, billID: UUID) async throws -> (status: Int, data: Data) {
         try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "bill",
                                                      "billId": billID.uuidString.lowercased()], timeout: 20)
+    }
+
+    /// Asks list-notify to announce a payment's step (kind `settlement`, M8 §3.5.6): `{listId, kind:
+    /// "settlement", settlementId}` (any row of the payment). The server picks the step and its hearer.
+    func notifySettlement(listID: UUID, settlementID: UUID) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "settlement",
+                                                     "settlementId": settlementID.uuidString.lowercased()], timeout: 20)
+    }
+
+    /// The ECB's daily rates (the `fx` function, M8 §4.3): `POST {}`; `FxReplies` reads the reply.
+    func fx() async throws -> (status: Int, data: Data) {
+        try await edgeFunction("fx", body: [:], timeout: 15)
+    }
+
+    // ── MARK: Payment links (M8 §5) ──────────────────────────────────────────
+
+    /// The signed-in user's own handles: `GET clearlist_profiles?id=eq.<me>&select=pay_monzo,pay_paypal,pay_revolut`.
+    func fetchPaymentHandles() async throws -> (status: Int, data: Data) {
+        guard let me = currentUserId?.lowercased() else { throw SupabaseError.notAuthenticated }
+        return try await billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(me)&select=pay_monzo,pay_paypal,pay_revolut",
+                                     method: "GET")
+    }
+
+    /// One of the signed-in user's own handles (`null` clears it): `PATCH clearlist_profiles?id=eq.<me>`,
+    /// always the signed-in id, `Prefer: return=representation` (an empty reply is a refusal).
+    func setPaymentHandle(_ provider: PaymentProvider, handle: String?) async throws -> (status: Int, data: Data) {
+        guard let me = currentUserId?.lowercased() else { throw SupabaseError.notAuthenticated }
+        return try await billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(me)", method: "PATCH",
+                                     body: ["pay_\(provider.rawValue)": handle.map { $0 as Any } ?? NSNull()],
+                                     prefer: "return=representation")
+    }
+
+    /// The co-members' handles of a list's tree: `rpc/clearlist_payment_links {"p_list"}`.
+    func fetchPaymentLinks(listID: UUID) async throws -> (status: Int, data: Data) {
+        try await billRequest(path: "/rest/v1/rpc/clearlist_payment_links", method: "POST",
+                              body: ["p_list": listID.uuidString.lowercased()])
     }
 
     /// Asks link-preview for a page's title, picture and price (see

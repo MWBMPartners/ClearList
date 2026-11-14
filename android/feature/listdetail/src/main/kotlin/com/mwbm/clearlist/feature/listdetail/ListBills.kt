@@ -36,6 +36,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -65,6 +66,10 @@ public data class ListBills(
     val count: Int = 0,
     /** More ▸ "Scan Bill": the list can have bills made on it by this user. */
     val offersScan: Boolean = false,
+    /** More ▸ "Add Expense" (M8 §9.2): wherever bills can be started, and on a shared list once the server has balances. */
+    val offersExpense: Boolean = false,
+    /** The list has payments, so More ▸ "Balances" is worth opening even with no bill left (iOS `hasSettlements`). */
+    val hasSettlements: Boolean = false,
     /** The pick banner's bill, on a shared list. */
     val pick: BillPick? = null,
 )
@@ -82,6 +87,21 @@ public interface ListBillsSource {
         listId: UUID,
         shared: Boolean,
     ): Flow<Boolean>
+
+    /**
+     * Whether More ▸ Add Expense may be offered where bills can be started: always on a personal list, on a shared one once the
+     * server has balances (iOS `expenseShown`, ViewsListDetailView.swift:1325-1329). Off by default (no balances).
+     */
+    public fun offersExpense(
+        listId: UUID,
+        shared: Boolean,
+    ): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
+
+    /** How many live payments the list holds, now and after every change (iOS `hasSettlements`). */
+    public fun settlementCount(
+        listId: UUID,
+        shared: Boolean,
+    ): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
 
     /**
      * A shared list's screen appeared: read its cached bills, then probe, pull and flush (iOS `SharedBills.shared.open(listID:)`,
@@ -134,6 +154,23 @@ public class AppListBillsSource
                 combine(this.shared.isAvailable, this.shared.billsByList) { _, _ -> Unit }.map { this.shared.canCreate(listId) }
             }
 
+        override fun offersExpense(
+            listId: UUID,
+            shared: Boolean,
+        ): Flow<Boolean> = if (!shared) kotlinx.coroutines.flow.flowOf(true) else this.shared.balancesAvailable.map { it == true }
+
+        override fun settlementCount(
+            listId: UUID,
+            shared: Boolean,
+        ): Flow<Int> =
+            if (shared) {
+                this.shared.settlementsByList.map { it[listId].orEmpty().size }
+            } else {
+                // A personal list's payments, again after every change to them (the M8 milestone review: reading them only when
+                // the list's bills changed left Balances off the menu after the last bill went, and on after its last payment did).
+                personalSettlementCount(personal, listId)
+            }
+
         override fun open(listId: UUID): Unit = shared.open(listId)
 
         override fun open(listIds: List<UUID>): Unit = shared.open(listIds)
@@ -150,6 +187,12 @@ public class AppListBillsSource
 
         override fun sharedBill(id: UUID): BillSnapshot? = shared.billNow(id)
     }
+
+/** How many personal payments [listId] holds, now and after every change to any of them (Room's flow of the payments). */
+internal fun personalSettlementCount(
+    store: PersonalBillStore,
+    listId: UUID,
+): Flow<Int> = store.observeSettlements().map { all -> all.count { it.listId == listId } }.distinctUntilChanged()
 
 @Module
 @InstallIn(SingletonComponent::class)

@@ -108,7 +108,7 @@ test("the file adds receipt_id with one live split per receipt and list, had_non
     const order = async table => (await f.db.query("SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND NOT tgisinternal ORDER BY tgname",
       [`public.${table}`])).rows.map(r => r.tgname);
     assert.deepEqual(await order("bill_claims"), ["bill_claims_guard", "bill_claims_had_none"]);
-    assert.deepEqual(await order("bills"), ["bills_guard", "bills_receipt_fixed"]);
+    assert.deepEqual(await order("bills"), ["bills_guard", "bills_limits", "bills_receipt_fixed"]);
     // Non-destructive: existing rows read had_none false and no receipt, and nothing was rewritten through the triggers.
     assert.deepEqual((await f.db.query("SELECT line_id, participant_id, parts, updated_at FROM bill_claims ORDER BY 1, 2")).rows, rowsBefore);
     assert.deepEqual((await f.db.query("SELECT DISTINCT had_none FROM bill_claims")).rows, [{ had_none: false }]);

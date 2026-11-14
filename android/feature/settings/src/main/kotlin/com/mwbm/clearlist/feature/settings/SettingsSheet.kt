@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -225,6 +226,8 @@ internal class SettingsSubpages(
     val deleteAccount: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> DeleteAccountRoute(onDismiss) },
     /** AI & Automation ▸ AI Shortcuts Pack. */
     val aiShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> AiShortcutsRoute(onBack) },
+    /** Payments (signed in only; M8 §9.8), after Shared List Alerts: its own view model, so tests and screenshots give none. */
+    val payments: @Composable (signedIn: Boolean) -> FormSection? = { null },
 )
 
 /**
@@ -335,7 +338,15 @@ public fun SettingsSheet(
                 },
             )
         }
-    SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access, calendarAccess = calendarAccess)
+    SettingsSheet(
+        state,
+        actions,
+        appVersion(),
+        onDismiss,
+        notificationAccess = access,
+        calendarAccess = calendarAccess,
+        subpages = SettingsSubpages(payments = { signedIn -> rememberPaymentLinksSection(signedIn) }),
+    )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
     // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
@@ -426,6 +437,7 @@ internal fun SettingsSheet(
                         onResumeDeletion = { deletingAccount = true },
                         onBackUpUnassigned = { confirmingBackup = true },
                         onAiShortcuts = { push(SettingsPage.AI_SHORTCUTS) },
+                        subpages = subpages,
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -578,8 +590,10 @@ private fun SettingsContent(
     onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
     onAiShortcuts: () -> Unit,
+    subpages: SettingsSubpages,
 ) {
     val title = stringResource(R.string.settings_title)
+    val payments = subpages.payments(state.alerts.isShown)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
             SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
@@ -604,6 +618,7 @@ private fun SettingsContent(
                     onBackUpUnassigned,
                     onAiShortcuts,
                     calendarAccess,
+                    payments,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

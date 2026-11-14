@@ -19,10 +19,15 @@
  *   { "listId": "<uuid>", "kind": "bill", "billId": "<uuid>" }
  *       "Sam scanned a receipt at Dishoom — pick what you had" / "Sam added a bill …"; once per bill,
  *       from its creator to the other member participants (clearlist_prepare_bill_notification)
+ *   { "listId": "<uuid>", "kind": "settlement", "settlementId": "<uuid>" }
+ *       "Alex says they paid you £23.40" (to the one who confirms it) / "Sam confirmed your £23.40" /
+ *       "Sam hasn't received your £23.40 yet" (to the payer); once per step of a payment, from its recorder
+ *       or the one who answered it (clearlist_prepare_settlement_notification, 20261107170000)
  *
  * RESPONSES
  *   200 { "sent": <alerts delivered> }   (0 when there was nothing new)
- *   400 invalid body · 401 JWT · 403 not an owner/editor of the list (bill: not the bill's creator)
+ *   400 invalid body · 401 JWT · 403 not an owner/editor of the list (bill: not the bill's creator;
+ *       settlement: not its recorder or the one who confirms it)
  *   429 { "retryAfter": <seconds> }      (a batch went out too recently)
  *   503 { "code": "push_unconfigured" }   (neither APNS_* nor FCM_* secrets set)
  *

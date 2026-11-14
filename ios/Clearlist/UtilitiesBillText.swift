@@ -249,10 +249,13 @@ nonisolated enum BillDates {
 
 extension BillText {
     /// The newest open bill the device's user is on and has claimed nothing of (M7 §5.2), unless dismissed.
+    /// Never a quick expense or a recurring bill (M8 §6): their shares are set, so nobody picks, even when
+    /// a manager reopens one.
     static func billToPick(in bills: [BillSnapshot], myUserID: String?, dismissed: Set<UUID>) -> BillSnapshot? {
         let me = myUserID?.lowercased()
         let wanted = bills.filter { bill in
-            guard bill.isOpen, !dismissed.contains(bill.id), let mine = bill.myParticipant(userID: me) else { return false }
+            guard bill.isOpen, bill.source != .expense, bill.source != .recurring, !dismissed.contains(bill.id),
+                  let mine = bill.myParticipant(userID: me) else { return false }
             return !bill.lines.isEmpty && !bill.claims.contains { $0.participantID == mine.id && $0.parts > 0 }
         }
         return wanted.max { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }

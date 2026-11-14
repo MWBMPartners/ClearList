@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * The Ideas board's votes on the wire (holiday plan M9.4, docs/plans/designs/M9c-votes-web-trip.md §A4.1, §A4.3-§A4.5;
- * API_CONTRACT §2.12, §3.17; iOS `VoteWire`, ServicesSharedVotes.swift:59-113): `plan_votes` is read-only for clients and
+ * API_CONTRACT §2.13, §3.21; iOS `VoteWire`, ServicesSharedVotes.swift:59-113): `plan_votes` is read-only for clients and
  * written only through `clearlist_set_plan_vote`, whose body is exactly the list, the plan and the value (the server stamps
  * the voter and `updated_at`). Every id is lowercase.
  */

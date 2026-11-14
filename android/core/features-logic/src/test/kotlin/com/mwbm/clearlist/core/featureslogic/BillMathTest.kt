@@ -27,8 +27,8 @@ private fun billId(short: String): UUID = UUID.fromString(PREFIX + short.padStar
 
 private fun hexId(value: Long): UUID = billId(value.toString(16))
 
-/** SplitMix64, written identically in iOS's BillMathTests (BillMathTests.swift). */
-private class SplitMix64(
+/** SplitMix64, written identically in iOS's BillMathTests (BillMathTests.swift). BalanceMathTest (M8) uses it too. */
+internal class SplitMix64(
     private var state: Long,
 ) {
     fun next(): Long {
@@ -63,9 +63,10 @@ private class SplitMix64(
 /**
  * Trial [trial]'s bill and the generator after it, as iOS's `generatedBill`: seed 0x5EED + trial; the bill id is the trial
  * in 12 hex digits; people, then lines, take ids from 0x100000. Each choice reads r once, in the order written, and a value
- * r(n) inside a choice is read only when that choice is taken.
+ * r(n) inside a choice is read only when that choice is taken. BalanceMathTest's `ledgers sum to zero per currency` (M8
+ * §2.13) reads the same 1,000 bills.
  */
-private fun generatedBill(trial: Int): Pair<BillMath.Input, SplitMix64> {
+internal fun generatedBill(trial: Int): Pair<BillMath.Input, SplitMix64> {
     val rng = SplitMix64(0x5EED + trial.toLong())
     var counter = 0x100000L
 
@@ -231,6 +232,10 @@ class BillMathTest {
                 assertEquals(after.map { file.claim(it.jsonObject) }, changes, name)
                 input = input.applying(changes)
             }
+            if (name in pastTheGrossCap) {
+                expectPastTheGrossCap(input, name)
+                continue
+            }
             val expected = vector.getValue("expected").jsonObject
             assertEquals(emptyList(), BillMath.problems(input), name)
             val result = assertNotNull(BillMath.split(input), name)
@@ -246,6 +251,37 @@ class BillMathTest {
                 assertEquals(cash.jsonPrimitive.long, BillMath.cash(result.shares[file.id(person)]?.total ?: 0, step), "$name $person")
             }
         }
+    }
+
+    /**
+     * M7's two "largest amounts" vectors: lines of 1,000,000,000 and every extra at 1,000,000,000, a gross total of 4 × 10⁹.
+     * M8 §2.9 caps a bill's gross total (Σ lines + service + tip + tax) at 10⁹, so they're now too large to split, and their
+     * expected splits can't be reached; the vectors stay in the shared file unchanged (iOS BillMathTests.swift:265-269).
+     */
+    private val pastTheGrossCap = setOf("V16", "V17")
+
+    /**
+     * The vector is refused as too large, and the same bill with its extras cut to fit the cap (the lines already reach it;
+     * the discount stays at 10⁹) still splits at the largest amounts, every bucket adding up (iOS `expectPastTheGrossCap`).
+     */
+    private fun expectPastTheGrossCap(
+        input: BillMath.Input,
+        name: String,
+    ) {
+        val gross = input.lines.sumOf { it.totalMinor } + input.service.amountMinor + input.tip.amountMinor + input.tax.amountMinor
+        assertTrue(gross > BillMath.MAX_MINOR, name)
+        assertEquals(listOf(BillMath.Problem.TooLarge), BillMath.problems(input), name)
+        assertNull(BillMath.split(input), name)
+        assertNull(BillMath.billTotal(input), name)
+        val capped = input.copy(service = BillMath.Extra.ZERO, tip = BillMath.Extra.ZERO, tax = BillMath.Extra.ZERO)
+        val itemsSum = capped.lines.sumOf { it.totalMinor }
+        assertEquals(BillMath.MAX_MINOR, itemsSum, name)
+        assertEquals(emptyList(), BillMath.problems(capped), name)
+        val result = assertNotNull(BillMath.split(capped), name)
+        val all = buckets(result, capped)
+        assertEquals(BillMath.billTotal(capped), all.sumOf { it.total }, name)
+        for (line in capped.lines) assertEquals(line.totalMinor, all.sumOf { it.lines[line.id] ?: 0L }, name)
+        assertEquals(minOf(capped.discount.amountMinor, itemsSum), all.sumOf { it.discount }, name)
     }
 
     /** The ISO exponent of the vectors' currencies, from the file (core/common's `MinorUnits` comes with M1). */
@@ -532,27 +568,53 @@ class BillMathTest {
         val bigNobody = nobody.copy(lines = listOf(nobody.lines[0].copy(quantity = 1000)))
         assertEquals(listOf(BillMath.Problem.TooLarge, BillMath.Problem.NoParticipants), BillMath.problems(bigNobody))
 
-        // The bounds themselves are fine: the lines at 1,000,000,000 and 999, every amount at 1,000,000,000.
-        val extra = BillMath.Extra(limit, BillSplit.PRO_RATA)
+        // The bounds themselves are fine: the lines at 1,000,000,000 and 999, the discount and the printed total at
+        // 1,000,000,000.
         val largest =
             one.copy(
                 lines = listOf(BillMath.Line(c1, 0, BillMath.MAX_QUANTITY, limit)),
                 claims = listOf(BillMath.Claim(c1, a, BillMath.MAX_QUANTITY * U)),
-                service = extra,
-                tip = extra,
-                tax = extra,
-                discount = extra,
+                discount = BillMath.Extra(limit, BillSplit.PRO_RATA),
                 receiptTotalMinor = limit,
             )
-        assertEquals(listOf(BillMath.Problem.TotalMismatch(printed = limit, computed = 3 * limit)), BillMath.problems(largest))
+        assertEquals(listOf(BillMath.Problem.TotalMismatch(printed = limit, computed = 0)), BillMath.problems(largest))
         assertEquals(
-            3 * limit,
+            0L,
             BillMath
                 .split(largest)
                 ?.shares
                 ?.get(a)
                 ?.total,
         )
+        // M8 §2.9 (iOS BillMathTests.swift:553-569): the gross total, Σ lines + service + tip + tax, may be exactly
+        // 1,000,000,000 (the discount doesn't count), and one minor unit more of any extra is too large.
+        val fifth = BillMath.Extra(200_000_000, BillSplit.PRO_RATA)
+        val gross =
+            largest.copy(
+                lines = listOf(largest.lines[0].copy(totalMinor = 400_000_000)),
+                service = fifth,
+                tip = fifth,
+                tax = fifth,
+                discount = BillMath.Extra(400_000_000, BillSplit.PRO_RATA),
+                receiptTotalMinor = limit - 400_000_000,
+            )
+        assertEquals(emptyList(), BillMath.problems(gross))
+        assertEquals(
+            limit - 400_000_000,
+            BillMath
+                .split(gross)
+                ?.shares
+                ?.get(a)
+                ?.total,
+        )
+        for (over in listOf(
+            gross.copy(service = fifth.copy(amountMinor = fifth.amountMinor + 1)),
+            gross.copy(tip = fifth.copy(amountMinor = fifth.amountMinor + 1)),
+            gross.copy(tax = fifth.copy(amountMinor = fifth.amountMinor + 1)),
+        )) {
+            assertEquals(listOf(BillMath.Problem.TooLarge), BillMath.problems(over))
+            assertNull(BillMath.split(over))
+        }
     }
 
     /** iOS BillMathTests.storedValuesDecodeSafely. */

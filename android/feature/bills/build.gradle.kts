@@ -48,6 +48,18 @@ tasks.withType<Test>().configureEach {
                     "ViewsComponentsBillLineRow.swift",
                     "UtilitiesBill*.swift",
                     "ViewsCurrencyPickerView.swift",
+                    // M8: Balances, Settle Up, Add Expense, Recurring Bills and their pure parts (BalanceSourcesTest).
+                    "ViewsBalancesView.swift",
+                    "ViewsSettleUpSheet.swift",
+                    "ViewsQuickExpenseSheet.swift",
+                    "ViewsRecurringBillsView.swift",
+                    "ViewsPaymentLinksSection.swift",
+                    "UtilitiesBalance*.swift",
+                    "UtilitiesExpenseForm.swift",
+                    "UtilitiesRecurrence.swift",
+                    "UtilitiesPaymentLinks.swift",
+                    "ServicesBalanceActions.swift",
+                    "ServicesSharedBills.swift",
                 )
             },
         ).withPropertyName("iosSources")

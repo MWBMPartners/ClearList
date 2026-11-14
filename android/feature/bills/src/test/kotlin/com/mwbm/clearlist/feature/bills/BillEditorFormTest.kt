@@ -132,7 +132,7 @@ class BillEditorFormTest {
             var form = opened(bill)
             val theirs =
                 store.addParticipant(
-                    com.mwbm.clearlist.core.data.BillPerson
+                    com.mwbm.clearlist.core.featureslogic.BillPerson
                         .Guest("Ola"),
                     bill.id,
                 )
@@ -269,7 +269,7 @@ class BillEditorFormTest {
                             ),
                     ),
                     null,
-                    listOf(com.mwbm.clearlist.core.data.BillPerson.Me),
+                    listOf(com.mwbm.clearlist.core.featureslogic.BillPerson.Me),
                     null,
                     com.mwbm.clearlist.core.featureslogic.BillMode.PAY_AT_TABLE,
                 )
@@ -323,7 +323,7 @@ class BillEditorFormTest {
             val bill = room.makeBill()
             val second =
                 store.addParticipant(
-                    com.mwbm.clearlist.core.data.BillPerson
+                    com.mwbm.clearlist.core.featureslogic.BillPerson
                         .Guest("Sam"),
                     bill.id,
                 )
@@ -365,6 +365,13 @@ class BillEditorFormTest {
         form = form.copy(lines = (0 until 301).map { BillEditorForm.Line(name = "L$it", quantity = 1, totalText = "1.00") })
         assertTrue(form.hasTooManyLines && !form.canSave(GB))
         form = form.copy(lines = form.lines.dropLast(1))
+        // M8 §2.9 (iOS BillEditorFormTests.swift:352-359): the tip left at the bound and £300.00 of lines pass the gross cap
+        // (Σ lines + service + tip + tax ≤ 1,000,000,000), so that bill can't be saved; with the gross total at the bound, or
+        // no tip, 300 lines can.
+        assertTrue(!form.hasTooManyLines && BillMath.Problem.TooLarge in form.problems(GB) && !form.canSave(GB))
+        form = form.copy(tipText = "9999700")
+        assertTrue("the gross total is exactly the bound", form.billTotal(GB) == 1_000_000_000L && form.canSave(GB))
+        form = form.copy(tipText = "0")
         assertTrue(!form.hasTooManyLines && form.canSave(GB))
     }
 
@@ -466,8 +473,8 @@ class BillEditorFormTest {
         assertFalse(form.addingGuest("   ").second)
         assertEquals(
             listOf(
-                com.mwbm.clearlist.core.data.BillPerson.Me,
-                com.mwbm.clearlist.core.data.BillPerson
+                com.mwbm.clearlist.core.featureslogic.BillPerson.Me,
+                com.mwbm.clearlist.core.featureslogic.BillPerson
                     .Guest("Kim"),
             ),
             form.billPeople,

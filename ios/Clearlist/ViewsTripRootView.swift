@@ -218,6 +218,8 @@ private struct TripNodeContent: View {
     // Bills (seams review S1) and alerts (S2), as a list's screen has them.
     @State private var showBillScanner = false
     @State private var showBills = false
+    @State private var showTripExpense = false
+    @State private var showTripBalances = false
     @State private var openBill: BillRef?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
@@ -256,6 +258,9 @@ private struct TripNodeContent: View {
         .modifier(TripChannelSubscription(node: node, readOnly: readOnly))
         .modifier(TripNodeBills(node: node, lists: lists, readOnly: readOnly, showScanner: $showBillScanner,
                                 showBills: $showBills, openBill: $openBill))
+        .modifier(BalanceSheets(scope: .trip(rootID: node.treeRootID), expenseList: node,
+                                routeListIDs: node.isSharedRemotely && !readOnly ? TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id) : [],
+                                showBalances: $showTripBalances, showExpense: $showTripExpense))
         .toolbar { toolbar }
         .overlay(alignment: .bottom) {
             if let undo {
@@ -411,12 +416,21 @@ private struct TripNodeContent: View {
                         personalListIDs: localBills.map(\.listID))
     }
 
+    /// The trip has payments, so Balances is worth opening even with no bill left.
+    private var hasSettlements: Bool {
+        let ids = Set(TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id))
+        if node.isSharedRemotely { return ids.contains { !SharedBills.shared.settlements(listID: $0).isEmpty } }
+        return LocalBillStore(context: modelContext).settlements(listID: node.treeRootID).count > 0
+    }
+
     /// "Scan Bill" (onto this node) and "Bills (n)" (this node's and its stops'), as a list's More menu has them.
     @ViewBuilder
     private var billItems: some View {
         let scan = billScanShown
         let count = billCount
-        if scan || count > 0 {
+        let expense = scan && (node.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true)
+        let balances = !readOnly && (count > 0 || hasSettlements)
+        if scan || count > 0 || balances {
             Section {
                 if scan {
                     Button { showBillScanner = true } label: {
@@ -424,11 +438,19 @@ private struct TripNodeContent: View {
                     }
                     .accessibilityIdentifier("list-scan-bill")
                 }
+                if expense {
+                    Button { showTripExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                        .accessibilityIdentifier("trip-add-expense")
+                }
                 if count > 0 {
                     Button { showBills = true } label: {
                         Label("Bills (\(count))", systemImage: "list.bullet.rectangle")
                     }
                     .accessibilityIdentifier("list-bills")
+                }
+                if balances {
+                    Button { showTripBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
+                        .accessibilityIdentifier("trip-balances")
                 }
             }
         }

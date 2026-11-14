@@ -117,7 +117,7 @@ struct ListDetailView: View {
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showLookSheet,
-            showBillScanner, showBills, openBill != nil,
+            showBillScanner, showBills, openBill != nil, showExpense, showBalances,
         ].contains(true)
     }
 
@@ -172,6 +172,9 @@ struct ListDetailView: View {
     @State private var openBill: BillRef?
     @State private var pendingBill: BillRef?
     @State private var personalBillCount = 0
+    @State private var personalSettlementCount = 0
+    @State private var showExpense = false
+    @State private var showBalances = false
     @AppStorage("clearlist.openBillID") private var openBillID: String = ""
     @State private var dismissedBillBanners = BillBannerStore.dismissed()
 
@@ -328,6 +331,9 @@ struct ListDetailView: View {
         }
         .modifier(BillSheets(list: list, showScanner: $showBillScanner, showBills: $showBills, openBill: $openBill,
                              pendingBill: $pendingBill, onDismiss: refreshPersonalBillCount))
+        .modifier(BalanceSheets(scope: .list(list), expenseList: list, routeListIDs: list.isSharedRemotely ? [list.id] : [],
+                                showBalances: $showBalances, showExpense: $showExpense,
+                                onDismiss: refreshPersonalBillCount))
         .task(id: list.id) {
             refreshPersonalBillCount()
             if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
@@ -1201,7 +1207,7 @@ struct ListDetailView: View {
                 }
             }
 
-            if (billScanShown || billCount > 0) && !list.isTemplate {
+            if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate {
                 Section {
                     if billScanShown {
                         Button { showBillScanner = true } label: {
@@ -1209,11 +1215,19 @@ struct ListDetailView: View {
                         }
                         .accessibilityIdentifier("list-scan-bill")
                     }
+                    if expenseShown {
+                        Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                            .accessibilityIdentifier("list-add-expense")
+                    }
                     if billCount > 0 {
                         Button { showBills = true } label: {
                             Label("Bills (\(billCount))", systemImage: "list.bullet.rectangle")
                         }
                         .accessibilityIdentifier("list-bills")
+                    }
+                    if billCount > 0 || hasSettlements {
+                        Button { showBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
+                            .accessibilityIdentifier("list-balances")
                     }
                 }
             }
@@ -1308,9 +1322,21 @@ struct ListDetailView: View {
         list.isSharedRemotely ? SharedBills.shared.bills(listID: list.id).count : personalBillCount
     }
 
+    /// "Add Expense" (M8 §9.2): wherever bills can be started, and on a shared list once the server has balances.
+    private var expenseShown: Bool {
+        guard billScanShown else { return false }
+        return list.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true
+    }
+
+    /// The list has payments, so Balances is worth opening even with no bill left.
+    private var hasSettlements: Bool {
+        list.isSharedRemotely ? !SharedBills.shared.settlements(listID: list.id).isEmpty : personalSettlementCount > 0
+    }
+
     private func refreshPersonalBillCount() {
         let id = list.id
         personalBillCount = (try? modelContext.fetchCount(FetchDescriptor<Bill>(predicate: #Predicate { $0.listID == id }))) ?? 0
+        personalSettlementCount = LocalBillStore(context: modelContext).settlements(listID: id).count
     }
 
     /// The newest open bill of this shared list that the device's user is on and has picked nothing of.

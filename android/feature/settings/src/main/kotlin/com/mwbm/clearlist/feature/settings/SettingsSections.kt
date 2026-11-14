@@ -78,10 +78,13 @@ internal fun settingsSections(
     onBackUpUnassigned: () -> Unit = {},
     onAiShortcuts: () -> Unit = {},
     calendarAccess: Boolean = false,
+    /** Settings ▸ Payments (signed in only), right after Shared List Alerts (iOS `PaymentLinksSection`, ViewsSettingsView.swift:119). */
+    payments: FormSection? = null,
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
+        payments,
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),

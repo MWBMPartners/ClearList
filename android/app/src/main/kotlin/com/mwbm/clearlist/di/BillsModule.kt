@@ -7,6 +7,8 @@ import com.mwbm.clearlist.core.data.BillCache
 import com.mwbm.clearlist.core.data.BillOutbox
 import com.mwbm.clearlist.core.data.BillScanner
 import com.mwbm.clearlist.core.data.BillStores
+import com.mwbm.clearlist.core.data.FxRates
+import com.mwbm.clearlist.core.data.PaymentLinksRepository
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SharedBills
@@ -55,6 +57,27 @@ object BillsModule {
             BillCache(File(context.cacheDir, BillCache.DIRECTORY_NAME)),
             now = clock::instant,
         )
+
+    /** Co-members' payment links (memory only) and your own handles (holiday plan M8 §5). */
+    @Provides
+    @Singleton
+    fun paymentLinksRepository(
+        auth: AuthClient,
+        rest: SupabaseRest,
+        bills: SharedBills,
+        clock: Clock,
+    ): PaymentLinksRepository = PaymentLinksRepository(auth, rest, { bills.balancesAvailable.value }, clock::instant)
+
+    /** The ECB's daily rates, cached in `cacheDir/fx-rates.json` (public data: not backed up, kept on sign-out; M8 §4.4). */
+    @Provides
+    @Singleton
+    fun fxRates(
+        auth: AuthClient,
+        rpc: SupabaseRpc,
+        @ApplicationScope scope: CoroutineScope,
+        @ApplicationContext context: Context,
+        clock: Clock,
+    ): FxRates = FxRates(auth, rpc, File(context.cacheDir, FxRates.FILE_NAME), scope, clock::instant)
 
     @Provides
     @Singleton

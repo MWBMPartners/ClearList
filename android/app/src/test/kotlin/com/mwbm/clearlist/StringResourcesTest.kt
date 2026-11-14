@@ -387,6 +387,8 @@ class StringResourcesTest {
                 // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:55), and the summary text's
                 // pieces are joined as iOS joins them (UtilitiesBillText.swift:200-205).
                 "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
+                // M8: a Settle Up row's hint, after TalkBack's "Double-tap to" (ViewsBalancesView.swift:401).
+                "balances_row_hint" to "\"Double-tap to settle up.\"",
                 "bill_summary_total_paid_by" to "total += \" · paid by \\(names.name(payer))\"",
                 "bill_summary_put_in" to "row += \" (put in \\(money(cash, currency, locale)))\"",
                 // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:309).

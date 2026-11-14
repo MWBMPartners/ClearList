@@ -308,7 +308,23 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
     - data and sync: `1401e588`, Room v7, 76 mutants. Its mutation pass found and fixed a real bug: recurring-bill realtime changes weren't routed.
     - screens: in progress.
   - The feature branch was merged in (`9cd1f812`). Two tests that collided on merge were fixed (`d2972637`). Backend 386/386.
-  - Left: the Android screens, docs, the milestone review, then the gate and push.
+  - Since then:
+    - Android screens: `ffb3dbfb`.
+    - Milestone review fixes: `9d5b5894`, `4d3080a4` and `a0933dc3`. The high one: Android's personal Balances screen didn't update after Settle Up.
+    - Docs: `ac9dc3fc`. The privacy and Data Safety paragraphs are drafts for the owner.
+    - The feature branch (with M9c) was merged in: `f4c412d4`.
+    - The icon sheet was re-recorded once, owner-approved: `1c66bb3b`, 270 symbols, checked old against new.
+    - A gate failure was fixed in `94f20cc0`. At the largest text size on the 6.3-inch iPhone, the More menu is a scrolling popover and Add Expense sits below the fold. The app is right; the UI test now scrolls, with the same assertion.
+  - **Gated and pushed, `94f20cc0`:**
+    - At `1c66bb3b`:
+      - Android `./gradlew check` passed.
+      - `deno check`: OK.
+      - Backend: 404 of 404 passed.
+      - Website: passed.
+    - iOS `check.sh` at `94f20cc0`:
+      - 1113 unit tests and 51 UI tests passed.
+      - The Release and Watch builds built.
+    - The fix commit touched one UI test only, so the other tiers' results stand.
 - **M9:** parts are built ahead of order, in their own worktrees; this is a deviation, listed below.
   - **Dropped by the owner on 13 November:** the website trip page (M9.7) and the link price check (M9.11). Link previews no longer show a price.
   - **M9c, votes (local/m9c):**
@@ -510,6 +526,11 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - The owner can record any amount between two made-up guest names.
 - **M7:** a viewer whose place is the payer manages that bill (design §1.1). The access table now says
   so; restricting it to editors would need a change on all three tiers.
+- **M8: a payment to someone who has left the list.** The design keeps it waiting, and the recipient can
+  still confirm it through the RPC while they hold a bill place. But neither app shows a list you've left,
+  and list-notify doesn't alert people who have left, so in practice it waits until they rejoin or the
+  recorder cancels it. Should a payment to someone who has left count at once, as one to a guest or
+  former member does? (M8 milestone review, finding 14.)
 
 ## Owner steps (§10, plus the ones found along the way)
 - **CloudKit:** before the iOS build ships, deploy the CloudKit schema to Production. It gains new
@@ -535,6 +556,20 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
   - Unit tests evaluate the activation rule (`1a14857e`), but only iOS itself can show how the share sheet applies it.
 - **M9b booking smoke checks:** check that the live Claude API accepts booking's plain-text document block and the
   `count_tokens` preflight. The design's §8 gives a fallback form if it refuses them.
+- **Device checks found by the M9a review:**
+  - A Live Activity on a day of plans longer than 8 hours restarts at the next app run.
+  - The Android Now and Next widget's countdown between a boundary and its redraw.
+  - A leave reminder while the app is open around its minute, on Android with both exact and inexact alarms.
+- **Android app size:** MapLibre (the day map) adds 8–11 MB per ABI (arm64 11.0 MB). This needs the owner's acceptance.
+- **Store forms and privacy drafts to approve:**
+  - `Legal.tsx` holds draft paragraphs for M8 (balances, payment handles, fx), M9b (booking text and PDFs go to Anthropic) and
+    M9c (votes). M9a's is commented out until approved.
+  - Play Data Safety drafts:
+    - whether shared or pasted email text counts as "Emails";
+    - the OpenFreeMap row;
+    - the exact-alarm wording for leave reminders;
+    - votes and payment handles marked "Shared: No".
+  - How long Anthropic keeps booking inputs.
 - **Owner decisions on 13 November (evening):**
   - The M9b booking fix above is approved.
   - Six new Android icons are approved: bus, ferry, filled hotel and ticket, a two-way arrow and repeat. The icon-sheet screenshot is

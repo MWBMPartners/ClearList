@@ -2,9 +2,11 @@ package com.mwbm.clearlist.di
 
 import android.content.Context
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.FxRates
 import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
+import com.mwbm.clearlist.core.data.PaymentLinksRepository
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.data.SharedListAccountTransitions
@@ -95,8 +97,23 @@ object SyncModule {
         alerts: ListAlerts,
         realtime: RealtimeClient,
         bills: SharedBills,
+        paymentLinks: PaymentLinksRepository,
+        fxRates: FxRates,
         votes: SharedVotes,
-    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime, bills = bills, votes = votes)
+    ): SharedListSyncEngine =
+        SharedListSyncEngine(
+            auth,
+            backend,
+            store,
+            prefs,
+            scope,
+            alerts,
+            realtime,
+            bills = bills,
+            paymentLinks = paymentLinks,
+            fxRates = fxRates,
+            votes = votes,
+        )
 
     /**
      * The Ideas board's votes (M9c §A4; iOS `SharedVotes.shared`): their read cache in `cacheDir/votes/`, their outbox in

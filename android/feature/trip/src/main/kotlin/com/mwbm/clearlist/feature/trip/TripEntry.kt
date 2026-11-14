@@ -95,6 +95,12 @@ public fun TripRoot(
         { _, _, _, _ -> },
     /** A bill's claim screen (iOS `BillClaimView(ref:)`). */
     billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Balances (iOS `BalancesView(scope: .trip(rootID:), focus:)`): the whole trip; [focus] is a tapped alert's payment. */
+    balancesSheet: (@Composable (rootId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit)? = null,
+    /** More ▸ Add Expense (iOS `QuickExpenseSheet(list: node)`): the expense goes on the trip's root. */
+    expenseSheet: (@Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    /** The route a tapped payment alert takes over the trip's lists (iOS `routeListIDs`). */
+    settlementRoute: @Composable (listIds: List<UUID>, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
 ) {
     val model = hiltViewModel<TripViewModel, TripViewModel.Factory>(key = "trip/$rootId") { it.create(rootId) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -112,7 +118,7 @@ public fun TripRoot(
         onBack,
         modifier,
         billsUi = TripBillsUi(bills, alertsMuted, muteResult),
-        billSlots = TripBillSlots(billScanner, billsSheet, billSheet),
+        billSlots = TripBillSlots(billScanner, billsSheet, billSheet, balancesSheet, expenseSheet, settlementRoute),
         requestedBills = model.requestedBill,
         itemDetail = { listId, itemId, readOnly, onDismiss ->
             ItemDetailSheet(

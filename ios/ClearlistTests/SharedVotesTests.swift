@@ -238,7 +238,7 @@ final class VoteRouter {
         order.append("\(request.httpMethod ?? "GET") \(path)")
         if offline { throw URLError(.notConnectedToInternet) }
         if path == "/rest/v1/plan_votes" || path == VoteWire.rpcPath { return try await votes.handle(request) }
-        if let bills, BillTables.names.contains(path.replacingOccurrences(of: "/rest/v1/", with: "")) || path == "/functions/v1/list-notify" {
+        if let bills, BillTables.allNames.contains(path.replacingOccurrences(of: "/rest/v1/", with: "")) || path == "/functions/v1/list-notify" {
             return try await bills.handle(request)
         }
         if holdsPlanUploads, request.httpMethod == "POST", path == "/rest/v1/list_items" {

@@ -9,6 +9,7 @@ import androidx.room3.Relation
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
@@ -142,6 +143,15 @@ public data class BillSettlementEntity(
     val currency: String = "GBP",
     val settledAt: Instant? = null,
     val createdAt: Instant = Instant.now(),
+    /**
+     * M8 §2.6 (version 7; iOS's four optional CloudKit fields): the rows of one converted settle-up, or of one payment past 10^9
+     * in chunks, share a group; a converted one also records what was paid, in which currency, at which day's rates
+     * ("yyyy-MM-dd"). Personal settlements are always confirmed: nobody else is asked.
+     */
+    val groupId: UUID? = null,
+    val paidAmountMinor: Long? = null,
+    val paidCurrency: String? = null,
+    val fxDate: String? = null,
 )
 
 /** A bill with its lines, people and claims, read in one transaction. */
@@ -228,6 +238,8 @@ public fun BillSettlementEntity.snapshot(): BillSettlementSnapshot {
             name != null -> BillSettlementSnapshot.Party.Guest(name)
             else -> BillSettlementSnapshot.Party.Former
         }
+    // The paid fields come all together or not at all, and only with a group (as the server's shape check).
+    val paid = groupId != null && paidAmountMinor != null && paidCurrency != null && fxDate != null
     return BillSettlementSnapshot(
         id = id,
         listId = listId,
@@ -239,5 +251,10 @@ public fun BillSettlementEntity.snapshot(): BillSettlementSnapshot {
         settledAt = settledAt,
         createdBy = null,
         createdAt = createdAt,
+        groupId = groupId,
+        paidMinor = if (paid) paidAmountMinor else null,
+        paidCurrency = if (paid) paidCurrency else null,
+        fxDate = if (paid) fxDate else null,
+        status = BillSettlementStatus.CONFIRMED,
     )
 }

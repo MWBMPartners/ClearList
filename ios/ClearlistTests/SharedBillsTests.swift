@@ -48,8 +48,25 @@ final class BillServer {
     /// Answers a request before the server does (nil: the server answers, `respond`): a test's own
     /// refusal, a reply that's lost after the write landed, an account switch mid-request, a slow reply.
     var intercept: (@MainActor (URLRequest) async throws -> (Data, URLResponse)?)?
+    // M8 (`SharedBillsBalancesTests.swift` answers for 20261107170000).
+    /// The balances probe's answer: true has `20261107170000` (its settlement guard and update policy, the
+    /// templates, the RPCs, the payment handles), false is a server without it (M7's tests run on one), nil a 503.
+    var hasBalances: Bool? = false
+    /// The caller's role on every list (the M8 update policies read it).
+    var role = "owner"
+    /// The guards' clock: `settled_at`, `created_at` and `confirmed_at` of payments, the 5-minute window, due dates.
+    var clock = Date(timeIntervalSince1970: 1_794_480_000)
+    /// Accounts that can't confirm (being deleted): a payment to them counts at once.
+    var inactiveUsers: Set<String> = []
+    /// M8 RPCs this server doesn't have (404 PGRST202).
+    var missingRPCs: Set<String> = []
+    /// Replies by path (an RPC, a function), in order, before the server's own.
+    var scripted: [String: [(status: Int, body: Any)]] = [:]
+    /// `clearlist_payment_links`' rows, and the caller's own profile handles.
+    var paymentLinkRows: [[String: Any]] = []
+    var profile: [String: Any] = ["pay_monzo": NSNull(), "pay_paypal": NSNull(), "pay_revolut": NSNull()]
     /// Rows by table, then key (`id`, or "<line>:<participant>").
-    private(set) var tables: [String: [String: [String: Any]]] = [:]
+    var tables: [String: [String: [String: Any]]] = [:]
     private(set) var log: [Request] = []
     private var tick = 0
 
@@ -103,6 +120,7 @@ final class BillServer {
             let next = notifyReplies.removeFirst()
             return reply(next.status, next.body)
         }
+        if let answer = respondBalances(request) { return answer }
         let table = url.path.replacingOccurrences(of: "/rest/v1/", with: "")
         let params = Dictionary(query.split(separator: "&").map { part -> (String, String) in
             let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
@@ -316,6 +334,12 @@ final class BillServer {
 /// The test's clock and sleep: a sleep records its seconds and moves the clock; it says go on only while `retries`.
 @MainActor
 final class BillClock {
+    /// The device's calendar in the tests: UTC, so "today" doesn't depend on the machine's zone.
+    nonisolated static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
+    }
     var now = Date(timeIntervalSince1970: 1_794_480_000)   // 2026-11-12
     var delays: [Double] = []
     var retries = false
@@ -329,7 +353,8 @@ final class BillDevice {
     let clock: BillClock
     let directory: URL
     private(set) var bills: SharedBills
-    var role = "owner"
+    /// The device's role on every list, as its copies say and as the server's M8 policies read it.
+    var role = "owner" { didSet { server.role = role } }
 
     init(server: BillServer? = nil, directory: URL? = nil) {
         let server = server ?? BillServer(userID: UUID().uuidString.lowercased())
@@ -356,7 +381,7 @@ final class BillDevice {
                                     clock.delays.append(seconds)
                                     clock.now = clock.now.addingTimeInterval(seconds)
                                     return clock.retries
-                                }, now: { clock.now })
+                                }, now: { clock.now }, calendar: BillClock.calendar)
         store.listRole = { [weak self] _ in self?.role }
         return store
     }

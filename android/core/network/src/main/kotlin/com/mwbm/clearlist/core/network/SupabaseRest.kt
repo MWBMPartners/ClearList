@@ -104,6 +104,16 @@ public class SupabaseRest(
         return replies
     }
 
+    /**
+     * A payment's rows in ONE request (a JSON array, `ignore-duplicates`, `return=representation`): the server refuses a group
+     * written by two requests (M8 §3.5.5), and every row has the same keys, so no column grouping (iOS `send(.insertMany)` for
+     * `bill_settlements`, ServicesSharedBills.swift:1633-1635).
+     */
+    public suspend fun insertBillRowsTogether(
+        table: String,
+        rows: List<JsonObject>,
+    ): HttpResponse = billRequest("/rest/v1/$table", "POST", JsonArray(rows), BillRows.INSERT_PREFER)
+
     /** One row inserted alone (a bill, a settlement), `ignore-duplicates`, `return=representation` (iOS `send(.insert)`, :1073-1076). */
     public suspend fun insertBillRow(
         table: String,
@@ -115,7 +125,51 @@ public class SupabaseRest(
         table: String,
         rowId: String,
         fields: JsonObject,
-    ): HttpResponse = billRequest("/rest/v1/$table?id=eq.${rowId.lowercase()}", "PATCH", fields, BillRows.PATCH_PREFER)
+        byGroup: Boolean = false,
+    ): HttpResponse =
+        // A payment's rows by their group, in one request (M8 §3.5.4: a payment is taken back whole; iOS `send(.patch)`, :1646-1652).
+        billRequest("/rest/v1/$table?${if (byGroup) "group_id" else "id"}=eq.${rowId.lowercase()}", "PATCH", fields, BillRows.PATCH_PREFER)
+
+    /**
+     * `rpc/<name>` with [body] as the bill outbox sends one (no `Prefer`): the answer RPCs `clearlist_confirm_settlement` and
+     * `clearlist_decline_settlement` (M8 §3.20), `clearlist_add_recurring_bill` (§3.18) and `clearlist_payment_links`. The
+     * status and body come back whatever they are (iOS `request("/rest/v1/rpc/…")`).
+     */
+    public suspend fun billRpc(
+        name: String,
+        body: JsonObject,
+    ): HttpResponse = billRequest("/rest/v1/rpc/$name", "POST", body)
+
+    /**
+     * Whether the server has M8's balances (M8 §8.1; iOS `balancesProbePath`): the same primary-key miss on `bill_recurrences`,
+     * which stands for the whole of `20261107170000`.
+     */
+    public suspend fun probeBalances(): HttpResponse = billRequest(BALANCES_PROBE_PATH, "GET")
+
+    // Payment links (holiday plan M8 §5; API_CONTRACT §1.8, §3.19)
+
+    /** The signed-in user's own handles: `GET clearlist_profiles?id=eq.<me>&select=pay_monzo,pay_paypal,pay_revolut` (iOS `fetchPaymentHandles`). */
+    public suspend fun fetchPaymentHandles(): HttpResponse {
+        val me = auth.currentUserId?.lowercase() ?: throw SupabaseError.NotAuthenticated()
+        return billRequest("/rest/v1/clearlist_profiles?id=eq.$me&select=pay_monzo,pay_paypal,pay_revolut", "GET")
+    }
+
+    /**
+     * One of the signed-in user's own handles (`null` clears it): `PATCH clearlist_profiles?id=eq.<me>`, always the signed-in id,
+     * `Prefer: return=representation` (an empty reply is a refusal; iOS `setPaymentHandle`).
+     */
+    public suspend fun setPaymentHandle(
+        column: String,
+        handle: String?,
+    ): HttpResponse {
+        val me = auth.currentUserId?.lowercase() ?: throw SupabaseError.NotAuthenticated()
+        val body = buildJsonObject { put(column, handle?.let(::JsonPrimitive) ?: JsonNull) }
+        return billRequest("/rest/v1/clearlist_profiles?id=eq.$me", "PATCH", body, BillRows.PATCH_PREFER)
+    }
+
+    /** The co-members' handles of a list's tree: `rpc/clearlist_payment_links {"p_list"}` (iOS `fetchPaymentLinks`). */
+    public suspend fun fetchPaymentLinks(listId: UUID): HttpResponse =
+        billRpc("clearlist_payment_links", buildJsonObject { put("p_list", Ids.wire(listId)) })
 
     /** An absolute claim on (`line_id`, `participant_id`), its stored row back (iOS `send(.claim)`, :1095-1098). */
     public suspend fun upsertBillClaim(claim: JsonObject): HttpResponse =
@@ -176,7 +230,7 @@ public class SupabaseRest(
         throw SupabaseError.DecodingFailed("$table paging exceeded its pages")
     }
 
-    // Plan votes (holiday plan M9.4, M9c §A4; API_CONTRACT §2.12, §3.17)
+    // Plan votes (holiday plan M9.4, M9c §A4; API_CONTRACT §2.13, §3.21)
 
     /** Whether the server has votes: [VoteRows.PROBE_PATH], answered as the bills' probe is (iOS `probeIfNeeded`, ServicesSharedVotes.swift:382-399). */
     public suspend fun probeVotes(): HttpResponse = billRequest(VoteRows.PROBE_PATH, "GET")
@@ -646,6 +700,10 @@ public class SupabaseRest(
 
         /** The bills availability probe: an id no bill has (M7 §7.1, review S2). */
         public const val BILLS_PROBE_PATH: String = "/rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000"
+
+        /** The balances availability probe (M8 §8.1): an id no template has. */
+        public const val BALANCES_PROBE_PATH: String =
+            "/rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000"
 
         public const val REPRESENTATION: String = "return=representation"
         public const val MINIMAL: String = "return=minimal"
