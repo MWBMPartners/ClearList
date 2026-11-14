@@ -423,6 +423,48 @@ class BalancesViewModelTest {
             assertTrue("Nothing to answer on a personal list", s.state.pending.isEmpty())
         }
 
+    /**
+     * The M8 milestone review: Settle Up's view model is given its own environment (the app's isn't a singleton, so Hilt makes one
+     * per view model), so a personal payment it records, or one taken back elsewhere, reaches this screen through the store's own
+     * flow, not a signal of this screen's environment.
+     */
+    @Test
+    fun `a payment recorded on another screen moves a personal scope's balances`() =
+        runTest {
+            val s = screen(shared = false)
+            room.store.createExpense(
+                QuickExpense(
+                    "Taxi",
+                    3000,
+                    "GBP",
+                    "2026-11-12",
+                    BillPerson.Me,
+                    listOf(BillPerson.Me, BillPerson.Guest("Sam"), BillPerson.Guest("Alex")),
+                    null,
+                ),
+                list,
+            )
+            s.settle()
+            assertEquals(listOf("Alex owes you £10.00", "Sam owes you £10.00"), s.state.settleRows.map { it.text })
+            val settleUp = SettleUpViewModel(FakeBalancesEnvironment(room.store))
+            val plan =
+                SettlementPlan(
+                    listOf(SettlementPlan.Row(BillSettlementSnapshot.Party.Guest("Sam"), BillSettlementSnapshot.Party.Me, 1000, "GBP")),
+                    null,
+                    null,
+                )
+            settleUp.record(plan, list, shared = false)
+            s.settle()
+            assertEquals(listOf("You're owed £10.00"), s.state.summary)
+            assertEquals(listOf("Alex owes you £10.00"), s.state.settleRows.map { it.text })
+            assertEquals(1, s.state.history.size)
+            // Taken back elsewhere (straight through the store), it's owed again here.
+            room.store.remove(room.store.settlements(list))
+            s.settle()
+            assertEquals(listOf("Alex owes you £10.00", "Sam owes you £10.00"), s.state.settleRows.map { it.text })
+            assertTrue(s.state.history.isEmpty())
+        }
+
     @Test
     fun `an empty scope and a server without bills say so`() =
         runTest {

@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillStatus
+import com.mwbm.clearlist.core.featureslogic.ExpenseForm
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +47,9 @@ public class RoomBillStore(
     override fun observeAllBills(): Flow<List<BillSnapshot>> = dao.observeAllBills().map { bills -> bills.map { it.snapshot() } }
 
     override fun observeBillCount(): Flow<Int> = dao.observeBillCount()
+
+    override fun observeSettlements(): Flow<List<BillSettlementSnapshot>> =
+        dao.observeSettlements().map { rows -> rows.map { it.snapshot() } }
 
     override suspend fun bills(listId: UUID): List<BillSnapshot> = dao.bills(listId).map { it.snapshot() }
 
@@ -306,8 +310,10 @@ public class RoomBillStore(
         return record.id
     }
 
+    /** Deletes the payment [id] is part of: the row and the rest of its group, as [remove] does (M8 milestone review). */
     override suspend fun deleteSettlement(id: UUID) {
-        dao.deleteSettlement(id)
+        val group = dao.settlements().firstOrNull { it.id == id }?.groupId
+        dao.deleteSettlements(listOf(id), listOfNotNull(group))
     }
 
     // M8: settle up and quick expenses (docs/plans/designs/M8-balances.md §2.6, §6; iOS LocalBillStore.swift:583-710)
@@ -420,9 +426,12 @@ public class RoomBillStore(
         listId: UUID?,
     ): BillSnapshot {
         val created = now()
-        val base = BillSnapshot(id = UUID.randomUUID(), listId = listId, createdAt = created)
+        // Under the id the sheet previewed it with, unless a bill has it (then its pennies may differ by one).
+        val previewed = expense.billId?.takeIf { dao.bill(it) == null }
+        val base = BillSnapshot(id = previewed ?: UUID.randomUUID(), listId = listId, createdAt = created)
         val always = listOf(BillRules.Place(BillPerson.Me, BillSnapshot.Participant.Kind.Me, null))
-        val bill = BillRules.expense(expense, base, always, ::place).copy(status = BillStatus.CLOSED, closedAt = created)
+        val placeId = previewed?.let { id -> { person: BillPerson -> ExpenseForm.placeId(id, person) } }
+        val bill = BillRules.expense(expense, base, always, ::place, placeId).copy(status = BillStatus.CLOSED, closedAt = created)
         BillRules.requireWithinBounds(bill)
         write(bill, stored = null, createdAt = created)
         return dao.bill(bill.id)?.snapshot() ?: bill

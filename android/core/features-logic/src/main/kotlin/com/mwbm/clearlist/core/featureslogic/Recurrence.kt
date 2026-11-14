@@ -116,6 +116,11 @@ public data class QuickExpense(
     val weights: List<Long>?,
     /** The one line's id, so the same expense always makes the same draft. */
     val lineId: UUID = UUID.randomUUID(),
+    /**
+     * The id a new expense is saved under: the bill Add Expense previewed its pennies with (§9.5), so the stores give its places
+     * the ids the preview used ([ExpenseForm.placeId]) and a tied penny lands where it showed (iOS `billID`).
+     */
+    val billId: UUID? = null,
 ) {
     /** What stops it being saved, in [validate]'s order. */
     public enum class Problem {

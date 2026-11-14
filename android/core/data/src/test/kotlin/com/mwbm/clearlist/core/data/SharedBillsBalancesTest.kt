@@ -2034,6 +2034,49 @@ class SharedBillsBalancesTest {
 
     // Quick expenses (iOS QuickExpenseTests, the shared halves)
 
+    /**
+     * iOS QuickExpenseTests.thePreviewsPenniesAreTheOnesStored, the shared half (the M8 milestone review): £10.00 three ways leaves a
+     * tied penny; the sheet's preview (its own bill id) and the bill saved under that id give it to the same person.
+     */
+    @Test
+    fun `the preview's pennies are the ones stored on a shared list`() =
+        runTest {
+            balances { device ->
+                val list = UUID.randomUUID()
+                repeat(12) { round ->
+                    val form =
+                        com.mwbm.clearlist.core.featureslogic.ExpenseForm(
+                            name = "Taxi $round",
+                            amountText = "10.00",
+                            currency = "GBP",
+                            date = "2026-11-12",
+                            people =
+                                listOf(
+                                    com.mwbm.clearlist.core.featureslogic.ExpenseForm
+                                        .Person(Me, "You"),
+                                    com.mwbm.clearlist.core.featureslogic.ExpenseForm
+                                        .Person(guest("Sam"), "Sam"),
+                                    com.mwbm.clearlist.core.featureslogic.ExpenseForm
+                                        .Person(guest("Alex"), "Alex"),
+                                ),
+                            locale = java.util.Locale.UK,
+                        )
+                    val billId = UUID.randomUUID()
+                    val preview = form.amounts(billId)
+                    assertEquals(listOf(333L, 333L, 334L), preview.values.sorted())
+                    val bill = device.bills.createExpense(assertNotNull(form.expense()).copy(billId = billId), list)
+                    assertEquals(billId, bill.id, "Saved under the id it was previewed with")
+                    val result = assertNotNull(BillMath.split(bill.input))
+                    val stored =
+                        bill.participants.associate { place ->
+                            val person = if (place.userId == device.me) Me else guest(assertNotNull(place.name))
+                            person to (result.shares[place.id]?.total ?: 0L)
+                        }
+                    assertEquals(preview, stored, "round $round")
+                }
+            }
+        }
+
     /** iOS QuickExpenseTests.aSharedExpenseQueuesOneLineThenClosesTheBill. */
     @Test
     fun `a shared expense queues one line then closes the bill`() =

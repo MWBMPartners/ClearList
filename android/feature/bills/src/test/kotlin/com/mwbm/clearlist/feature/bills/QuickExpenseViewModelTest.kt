@@ -1,7 +1,9 @@
 package com.mwbm.clearlist.feature.bills
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillPerson
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillStatus
 import com.mwbm.clearlist.core.featureslogic.BillWords
@@ -116,6 +118,46 @@ class QuickExpenseViewModelTest {
             s.vm.save()
             s.settle()
             assertEquals(1, room.store.bills(list).size)
+        }
+
+    /**
+     * The M8 milestone review (the iOS review's finding 11): £10.00 three ways leaves a tied penny; the sheet's preview and the
+     * saved bill give it to the same person (iOS QuickExpenseTests.thePreviewsPenniesAreTheOnesStored); and a double tap before
+     * the first save lands saves one bill.
+     */
+    @Test
+    fun `the preview's pennies are the ones stored`() =
+        runTest {
+            repeat(8) { round ->
+                if (::room.isInitialized) room.close()
+                val list = UUID.randomUUID()
+                val s = screen(QuickExpenseRequest(list, false))
+                s.vm.edit { it.copy(name = "Taxi $round", amountText = "10.00") }
+                s.vm.addGuest("Sam")
+                s.vm.addGuest("Alex")
+                s.settle()
+                val preview = s.form.amounts(s.state.billId)
+                assertEquals(listOf(333L, 333L, 334L), preview.values.sorted())
+                s.vm.save()
+                s.vm.save()
+                s.settle()
+                val bill = room.store.bills(list).single()
+                assertEquals("Saved under the id it was previewed with", s.state.billId, bill.id)
+                val result = checkNotNull(BillMath.split(bill.input))
+                val stored =
+                    bill.participants.associate { place ->
+                        val person =
+                            if (place.kind ==
+                                BillSnapshot.Participant.Kind.Me
+                            ) {
+                                BillPerson.Me
+                            } else {
+                                BillPerson.Guest(checkNotNull(place.name))
+                            }
+                        person to (result.shares[place.id]?.total ?: 0L)
+                    }
+                assertEquals("round $round", preview, stored)
+            }
         }
 
     @Test

@@ -229,6 +229,9 @@ class BalanceScreensTest {
         assertEquals(1340, BalanceRowState.remaining(row, ledger))
         val all = BalanceRow("GBP", Transfer(PartyKey.member(me), PartyKey.member(sam), 1000))
         assertEquals(0, BalanceRowState.remaining(all, ledger), "Nothing to settle again while it's on its way")
+        // The debt shrank after the payment was sent (a claim came off): still nothing, never a negative amount (T12 review).
+        val less = BalanceRow("GBP", Transfer(PartyKey.member(me), PartyKey.member(sam), 600))
+        assertEquals(0, BalanceRowState.remaining(less, ledger))
         assertEquals("£10.00 waiting to be confirmed", BalanceText.rowPending(1000, "GBP", en))
         assertTrue(BalanceRowState.pairHasPending(PartyKey.member(me), PartyKey.member(sam), ledger))
         assertFalse(BalanceRowState.pairHasPending(PartyKey.member(me), PartyKey.member(alex), ledger))

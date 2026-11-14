@@ -108,6 +108,9 @@ public class QuickExpenseViewModel
         public val state: StateFlow<QuickExpenseState> = mutable.asStateFlow()
         private var started = false
 
+        /** A save is on its way: a second tap before it lands saves nothing more (iOS saves synchronously). */
+        private var saving = false
+
         /** The sheet appeared: its form is made from the scope's members, or from the saved expense (iOS `loadIfNeeded`). */
         public fun start(
             words: BillWords,
@@ -179,20 +182,24 @@ public class QuickExpenseViewModel
             val current = mutable.value
             val form = current.form ?: return
             val expense = form.expense() ?: return
-            if (current.saved || !current.canSave) return
+            if (current.saved || saving || !current.canSave) return
+            saving = true
             viewModelScope.launch {
                 try {
                     val editing = request.editing
                     if (editing != null) {
                         env.store(editing.isShared).updateExpense(expense, editing.id)
                     } else {
-                        env.store(request.shared).createExpense(expense, request.listId)
+                        // Saved under the bill id its pennies were previewed with (§9.5; iOS `save`).
+                        env.store(request.shared).createExpense(expense.copy(billId = current.billId), request.listId)
                     }
                     mutable.update { it.copy(saved = true) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
                     mutable.update { it.copy(errorMessage = failure.message ?: failure.toString()) }
+                } finally {
+                    saving = false
                 }
             }
         }

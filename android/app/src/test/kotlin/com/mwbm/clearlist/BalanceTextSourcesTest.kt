@@ -168,6 +168,10 @@ class BalanceTextSourcesTest {
         assertEquals("−€10.00 ≈ −£8.36", BalanceText.part(plan.copy(payer = me), "EUR", gb))
         assertSwift(text, "\"Total \\(money(plan.paid, plan.paidCurrency, locale))\"")
         assertEquals("Total £8.36", BalanceText.planTotal(plan, gb))
+        // The toggle's spoken value keeps its state (the M8 milestone review).
+        assertSwift(text, "\"\\(isOn ? \"On\" : \"Off\"), \\(planTotal(plan, locale: locale))\"")
+        assertEquals("On, Total £8.36", BalanceText.convertValue(plan, true, gb))
+        assertEquals("Off, Total £8.36", BalanceText.convertValue(plan, false, gb))
         // The names: "You", "Former members", the list's name, the stamped one, "Member", "Guest".
         assertSwift(text, "if isMe(key) { return \"You\" }")
         assertSwift(text, "if key == PartyKey.former { return \"Former members\" }")

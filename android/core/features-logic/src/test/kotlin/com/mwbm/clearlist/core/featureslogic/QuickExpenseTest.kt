@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Ports of iOS QuickExpenseTests (ClearlistTests/QuickExpenseTests.swift; holiday plan M8, docs/plans/designs/M8-balances.md
@@ -83,5 +84,20 @@ class QuickExpenseTest {
         assertEquals(listOf(5000L, 2500L, 2500L), listOf("a1", "a2", "a3").map { result.shares[file.id(it)]?.total })
         // A share past 99 doesn't save.
         assertEquals(listOf(QuickExpense.Problem.SHARES), byShares.copy(weights = listOf(100, 1, 1)).validate())
+    }
+
+    /** iOS QuickExpenseTests.aNewExpensesPlacesAreDerivedAsOnAndroid: the same SHA-256 derivation, the same ids (M8 milestone review). */
+    @Test
+    fun `a new expense's places are derived as on iOS`() {
+        val bill = java.util.UUID.fromString("00000000-0000-4000-8000-0000000000B1")
+        assertEquals("8bd7de19-06bf-4246-bc29-1eec1289fcfc", ExpenseForm.placeId(bill, BillPerson.Me).toString())
+        assertEquals(
+            "d26f0f6c-8864-42fb-9c28-f7cd065a742e",
+            ExpenseForm.placeId(bill, BillPerson.Member("AAAAAAAA-0000-0000-0000-000000000002")).toString(),
+        )
+        assertEquals("199c8ba9-b7cd-4daf-afa8-0c881a8632da", ExpenseForm.placeId(bill, BillPerson.Guest("Sam")).toString())
+        assertTrue(
+            ExpenseForm.placeId(java.util.UUID.randomUUID(), BillPerson.Guest("Sam")) != ExpenseForm.placeId(bill, BillPerson.Guest("Sam")),
+        )
     }
 }

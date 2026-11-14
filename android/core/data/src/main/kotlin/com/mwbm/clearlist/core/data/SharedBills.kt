@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.BillStatus
+import com.mwbm.clearlist.core.featureslogic.ExpenseForm
 import com.mwbm.clearlist.core.featureslogic.PartyKey
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
@@ -1510,7 +1511,11 @@ public class SharedBills(
         return id
     }
 
-    /** Marks a settlement settled (or not, with null). */
+    /**
+     * Marks a settlement settled (or not, with null): M7's call, kept for its wire test. No screen calls it; an M8 server keeps
+     * `settled_at` after insert. (M7's one-row delete went in the M8 milestone review: a payment is taken back whole, by its
+     * group, through [remove].)
+     */
     public fun setSettled(
         id: UUID,
         at: Instant?,
@@ -1520,14 +1525,6 @@ public class SharedBills(
         val body = buildJsonObject { put("settled_at", at?.let(SupabaseTimestamp::format)) }
         enqueue(BillOp(BillOp.Kind.PATCH, "bill_settlements", Ids.wire(id), listId, null, body))
         changed(listId)
-    }
-
-    public fun deleteSettlement(
-        id: UUID,
-        listId: UUID,
-    ) {
-        if (settlements(listId).none { it.id == id }) throw BillStoreError.NotFound()
-        tombstone("bill_settlements", Ids.wire(id), listId, null)
     }
 
     // Reading M8's rows (iOS :679-720)
@@ -1994,8 +1991,11 @@ public class SharedBills(
         val me = me
         if (listId == null || me == null || available.value != true || balances.value != true) throw BillStoreError.Unavailable()
         if (!canCreate(listId)) throw BillStoreError.Forbidden()
-        val base = BillSnapshot(id = UUID.randomUUID(), listId = listId, createdBy = me)
-        val bill = BillRules.expense(expense, base, place = ::place).copy(status = BillStatus.OPEN)
+        // Under the id the sheet previewed it with, unless a bill has it (then its pennies may differ by one).
+        val previewed = expense.billId?.takeIf { billNow(it) == null }
+        val base = BillSnapshot(id = previewed ?: UUID.randomUUID(), listId = listId, createdBy = me)
+        val placeId = previewed?.let { id -> { person: BillPerson -> ExpenseForm.placeId(id, person) } }
+        val bill = BillRules.expense(expense, base, place = ::place, placeId = placeId).copy(status = BillStatus.OPEN)
         BillRules.requireWithinBounds(bill)
         val billId = Ids.wire(bill.id)
         enqueue(BillOp(BillOp.Kind.INSERT, "bills", billId, listId, bill.id, BillWire.billInsert(bill, listId)))

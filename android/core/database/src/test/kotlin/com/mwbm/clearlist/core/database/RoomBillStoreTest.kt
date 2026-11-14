@@ -510,4 +510,68 @@ class RoomBillStoreTest : DatabaseTest() {
             }
             assertEquals("Nothing written for a refused plan", 3, store.settlements(null).size)
         }
+
+    /**
+     * The M8 milestone review: personal payments have a flow of their own, so a Balances screen and a list's More menu see a payment
+     * recorded, taken back or brought back on any screen (Settle Up's view model holds another environment instance); and M7's
+     * one-row delete takes a payment back whole, as [RoomBillStore.remove] does.
+     */
+    @Test
+    fun `personal payments are observed as they change, and a payment is deleted whole`() =
+        runTest {
+            val store = store
+            val list = UUID.randomUUID()
+            assertTrue(store.observeSettlements().first().isEmpty())
+            val converted =
+                SettlementPlan(
+                    listOf(
+                        SettlementPlan.Row(BillSettlementSnapshot.Party.Me, BillSettlementSnapshot.Party.Guest("Sam"), 2340, "GBP"),
+                        SettlementPlan.Row(BillSettlementSnapshot.Party.Guest("Sam"), BillSettlementSnapshot.Party.Me, 1000, "EUR"),
+                    ),
+                    UUID.randomUUID(),
+                    SettlementPlan.Paid(1504, "GBP", "2026-11-12"),
+                )
+            val ids = store.record(converted, list)
+            assertEquals(
+                ids.toSet(),
+                store
+                    .observeSettlements()
+                    .first()
+                    .map { it.id }
+                    .toSet(),
+            )
+            val shown = store.settlements(list)
+            store.remove(listOf(shown[0]))
+            assertTrue(store.observeSettlements().first().isEmpty())
+            store.restore(shown)
+            assertEquals(
+                ids.toSet(),
+                store
+                    .observeSettlements()
+                    .first()
+                    .map { it.id }
+                    .toSet(),
+            )
+            // An unlisted payment shows in the flow too, with its own list (none).
+            val single =
+                store.addSettlement(
+                    BillSettlementSnapshot.Party.Guest("Jo"),
+                    BillSettlementSnapshot.Party.Me,
+                    500,
+                    "GBP",
+                    null,
+                    null,
+                )
+            assertEquals(
+                listOf<UUID?>(null),
+                store
+                    .observeSettlements()
+                    .first()
+                    .filter { it.id == single }
+                    .map { it.listId },
+            )
+            // M7's one-row delete of one row of the group takes all of it; the single payment stays.
+            store.deleteSettlement(ids[1])
+            assertEquals(listOf(single), store.observeSettlements().first().map { it.id })
+        }
 }

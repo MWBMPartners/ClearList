@@ -317,6 +317,16 @@ public object BalanceText {
         locale: Locale = Locale.getDefault(),
     ): String = "Total ${money(plan.paid, plan.paidCurrency, locale)}"
 
+    /**
+     * The Settle Everything switch's state description (§9.9; iOS `convertValue`): its state, then the total ("On, Total £27.99").
+     * A state description replaces TalkBack's own On/Off, so the state is said first (the M8 milestone review).
+     */
+    public fun convertValue(
+        plan: ConvertedPlan,
+        isOn: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): String = "${if (isOn) "On" else "Off"}, ${planTotal(plan, locale)}"
+
     private fun signed(
         minor: Long,
         currency: String,

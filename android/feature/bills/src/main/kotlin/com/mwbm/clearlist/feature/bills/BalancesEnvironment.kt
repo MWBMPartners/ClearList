@@ -181,12 +181,9 @@ public class AppBalancesEnvironment
 
         override val isSignedIn: Boolean get() = auth.isAuthenticated
 
-        private val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 8)
-        private val observed = ChangeSignalingStore(personal) { changes.tryEmit(Unit) }
+        override val settlementChanges: Flow<Unit> get() = personalPaymentChanges(personal)
 
-        override val settlementChanges: Flow<Unit> get() = changes
-
-        override fun store(shared: Boolean): com.mwbm.clearlist.core.data.BillStore = if (shared) this.shared else observed
+        override fun store(shared: Boolean): com.mwbm.clearlist.core.data.BillStore = if (shared) this.shared else personal
 
         override fun answerer(shared: Boolean): PaymentAnswering? = if (shared) this.shared else null
 
@@ -303,25 +300,8 @@ public interface BalancesUiModule {
 }
 
 /**
- * A personal store that says when a payment changed: Room's payments have no flow of their own (iOS reads them through
- * `@Query`), so a Balances screen reads them again on each signal.
+ * When a personal scope reads its payments again: after every change Room sees to them, whichever screen made it (iOS reads them
+ * through `@Query`). The M8 milestone review: a signal from a wrapping store reached only the environment instance that wrapped
+ * it, and Settle Up's view model is given its own instance, so a payment recorded there never reached the Balances screen.
  */
-internal class ChangeSignalingStore(
-    private val inner: PersonalBillStore,
-    private val changed: () -> Unit,
-) : PersonalBillStore by inner {
-    override suspend fun record(
-        plan: com.mwbm.clearlist.core.featureslogic.SettlementPlan,
-        listId: UUID?,
-    ): List<UUID> = inner.record(plan, listId).also { changed() }
-
-    override suspend fun remove(settlements: List<BillSettlementSnapshot>) {
-        inner.remove(settlements)
-        changed()
-    }
-
-    override suspend fun restore(settlements: List<BillSettlementSnapshot>) {
-        inner.restore(settlements)
-        changed()
-    }
-}
+internal fun personalPaymentChanges(store: PersonalBillStore): Flow<Unit> = store.observeSettlements().map { }

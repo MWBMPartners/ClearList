@@ -36,6 +36,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -165,8 +166,9 @@ public class AppListBillsSource
             if (shared) {
                 this.shared.settlementsByList.map { it[listId].orEmpty().size }
             } else {
-                // A personal list's payments are Room rows with no flow of their own: read again whenever its bills change.
-                personal.observeBills(listId).map { personal.settlements(listId).size }
+                // A personal list's payments, again after every change to them (the M8 milestone review: reading them only when
+                // the list's bills changed left Balances off the menu after the last bill went, and on after its last payment did).
+                personalSettlementCount(personal, listId)
             }
 
         override fun open(listId: UUID): Unit = shared.open(listId)
@@ -185,6 +187,12 @@ public class AppListBillsSource
 
         override fun sharedBill(id: UUID): BillSnapshot? = shared.billNow(id)
     }
+
+/** How many personal payments [listId] holds, now and after every change to any of them (Room's flow of the payments). */
+internal fun personalSettlementCount(
+    store: PersonalBillStore,
+    listId: UUID,
+): Flow<Int> = store.observeSettlements().map { all -> all.count { it.listId == listId } }.distinctUntilChanged()
 
 @Module
 @InstallIn(SingletonComponent::class)

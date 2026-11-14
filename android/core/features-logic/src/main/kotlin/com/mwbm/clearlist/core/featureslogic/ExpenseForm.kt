@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
@@ -24,6 +25,8 @@ public data class ExpenseForm(
     val addedGuests: Set<BillPerson> = emptySet(),
     /** The locale the amount is typed in. */
     val locale: Locale = Locale.getDefault(),
+    /** An edited expense's places, by person: they keep their ids, so their pennies preview as they'll be stored. */
+    val heldPlaces: Map<BillPerson, UUID> = emptyMap(),
 ) {
     public data class Person(
         val key: BillPerson,
@@ -86,12 +89,17 @@ public data class ExpenseForm(
         return copy(people = people + Person(key, bounded), addedGuests = addedGuests + key) to true
     }
 
-    /** Each included person's amount, as the split of the saved bill with [billId] shares it out (§9.5). */
+    /**
+     * Each included person's amount, as the split of the saved bill with [billId] shares it out (§9.5): with the places' ids the
+     * stores will give them (an edited expense's own; a new one's [placeId]), so a tied penny shows on the person it will be
+     * stored on (the M8 milestone review: the form's made-up ids let a tied penny show on one person and be stored on another).
+     * A person an edit adds gets a fresh place, so a tie with them can still land on someone else.
+     */
     public fun amounts(billId: UUID): Map<BillPerson, Long> {
         val expense = expense() ?: return emptyMap()
         if (included.isEmpty() || expense.amountMinor !in 1..BillMath.MAX_MINOR) return emptyMap()
         val split = included
-        val places = split.indices.map(::placeId)
+        val places = split.map { heldPlaces[it.key] ?: placeId(billId, it.key) }
         val line = BillMath.Line(expense.lineId, 0, 1, expense.amountMinor)
         val claims = places.zip(expense.parts()).map { (place, parts) -> BillMath.Claim(line.id, place, parts) }
         val result = BillMath.split(BillMath.Input(billId, places, listOf(line), claims)) ?: return emptyMap()
@@ -107,7 +115,31 @@ public data class ExpenseForm(
     }
 
     public companion object {
-        private fun placeId(index: Int): UUID = UUID(0xE100_0000_0000_0000UL.toLong(), index.toLong())
+        /**
+         * A new expense's place for [person] on the bill [billId] (iOS `ExpenseForm.placeID`): the first 16 bytes of SHA-256 of
+         * "expense-place|<bill id, lowercase>|<person>" as a version-4 UUID ("me", "m:<user id, lowercase>", "g:<name>"). The
+         * preview and the stores derive it alike.
+         */
+        public fun placeId(
+            billId: UUID,
+            person: BillPerson,
+        ): UUID {
+            val key =
+                when (person) {
+                    BillPerson.Me -> "me"
+                    is BillPerson.Member -> "m:" + person.userId.lowercase(Locale.ROOT)
+                    is BillPerson.Guest -> "g:" + person.name
+                }
+            val bytes =
+                java.security.MessageDigest
+                    .getInstance("SHA-256")
+                    .digest("expense-place|${Ids.wire(billId)}|$key".toByteArray(Charsets.UTF_8))
+                    .copyOf(16)
+            bytes[6] = ((bytes[6].toInt() and 0x0F) or 0x40).toByte()
+            bytes[8] = ((bytes[8].toInt() and 0x3F) or 0x80).toByte()
+            val buffer = java.nio.ByteBuffer.wrap(bytes)
+            return UUID(buffer.long, buffer.long)
+        }
 
         /** "1 share" / "3 shares". */
         public fun sharesText(shares: Long): String = if (shares == 1L) "1 share" else "$shares shares"
@@ -127,6 +159,7 @@ public data class ExpenseForm(
             val total = bill.lines.firstOrNull()?.totalMinor ?: 0L
             val parts = mutableListOf<Long>()
             val known = mutableListOf<BillPerson>()
+            val held = LinkedHashMap<BillPerson, UUID>()
 
             fun person(place: BillSnapshot.Participant): BillPerson? =
                 when (val kind = place.kind) {
@@ -141,6 +174,7 @@ public data class ExpenseForm(
                 if (key in known) continue
                 val claimed = bill.claims.filter { it.lineId == line && it.participantId == place.id }.sumOf { it.parts }
                 known += key
+                held[key] = place.id
                 people += Person(key, names.name(place), claimed > 0)
                 parts += claimed
             }
@@ -153,6 +187,7 @@ public data class ExpenseForm(
                     date = bill.billDate ?: today,
                     people = people,
                     locale = locale,
+                    heldPlaces = held,
                 )
             val weights = weightsRecovering(parts.filter { it > 0 })
             if (weights != null && weights.toSet().size > 1) {

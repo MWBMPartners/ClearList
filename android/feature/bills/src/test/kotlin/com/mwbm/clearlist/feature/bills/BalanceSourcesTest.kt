@@ -460,4 +460,14 @@ class BalanceSourcesTest {
         assertTrue("static func reset() { asked = [] }" in pending)
         assertTrue("PaymentPromptMemory.reset()" in swift("ServicesSharedBills.swift"))
     }
+
+    /** The M8 milestone review: the Settle Everything switch says its state, then the total, on both (§9.9). */
+    @Test
+    fun `the convert switch's spoken value keeps its state`() {
+        val ios = swift("ViewsSettleUpSheet.swift")
+        assertTrue(".accessibilityValue(convertedPlan.map { BalanceText.convertValue(\$0, isOn: convert) } ?? \"\")" in ios)
+        val sheet = File("src/main/kotlin/com/mwbm/clearlist/feature/bills/SettleUpSheet.kt").readText()
+        assertTrue("stateDescription = BalanceText.convertValue(plan, convert, locale)" in sheet)
+        assertTrue("BalanceText.planTotal(plan, locale) }" !in sheet)
+    }
 }

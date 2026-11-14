@@ -257,6 +257,13 @@ public interface PersonalBillStore : BillStore {
     /** How many personal bills there are, again after each change: a count, without reading every bill's rows. */
     public fun observeBillCount(): Flow<Int>
 
+    /**
+     * Every personal payment, whatever its list, newest first, now and again after every change to them, whichever screen or
+     * store instance made it (Room's own flow; iOS reads them through `@Query`). The M8 milestone review: Settle Up's view
+     * model holds its own environment, so a change signalled only to the Balances screen's never reached it.
+     */
+    public fun observeSettlements(): Flow<List<BillSettlementSnapshot>>
+
     // Settlements (M8 builds the UI)
 
     /** Records who paid whom; a party is [BillSettlementSnapshot.Party.Me] or a guest by name (bounded). Amounts are at least 1. */
@@ -382,13 +389,17 @@ public object BillRules {
      * draft's one line (an edited bill's line keeps its id), no extras, a place for each person in the split and for the payer
      * outside it (then each of [always] not yet on it), the split's parts as claims, and the payer. People already on the
      * edited bill keep their places (and positions); anyone else's place goes. [place] is how this store keeps a person (null:
-     * refused). The status is the caller's (iOS `BillRules.expense`, ServicesBillStore.swift:90-160).
+     * refused). [placeId], for a new expense saved under the bill its sheet previewed: the id a new place in the split gets, from
+     * the person as the sheet named them ([com.mwbm.clearlist.core.featureslogic.ExpenseForm.placeId]), so a tied penny lands
+     * where the preview showed it (one already on the bill gets a fresh one). The status is the caller's (iOS
+     * `BillRules.expense`, ServicesBillStore.swift:90-160).
      */
     public fun expense(
         expense: QuickExpense,
         bill: BillSnapshot,
         always: List<Place> = emptyList(),
         place: (BillPerson) -> Place?,
+        placeId: ((BillPerson) -> UUID)? = null,
     ): BillSnapshot {
         val problems = expense.validate()
         if (QuickExpense.Problem.AMOUNT in problems) throw BillStoreError.TooLarge()
@@ -397,10 +408,13 @@ public object BillRules {
         // The split without repeats (someone twice is one place), each with their weight.
         val split = mutableListOf<Place>()
         val weights = mutableListOf<Long>()
+        // A place's key → the person as the sheet named them.
+        val named = HashMap<BillPerson, BillPerson>()
         for ((index, person) in expense.people.withIndex()) {
             val each = place(person) ?: throw BillStoreError.Forbidden()
             if (split.any { it.key == each.key }) continue
             split += each
+            named[each.key] = person
             weights += expense.weights?.get(index) ?: 1L
         }
         val payer = place(payerPerson) ?: throw BillStoreError.Forbidden()
@@ -440,7 +454,11 @@ public object BillRules {
                     } else {
                         val position = nextPosition(positions)
                         positions += position
-                        BillSnapshot.Participant(UUID.randomUUID(), person.kind, person.name, position).also { ids[person.key] = it.id }
+                        val wanted = named[person.key]?.let { placeId?.invoke(it) }?.takeIf { id -> bill.participants.none { it.id == id } }
+                        BillSnapshot.Participant(wanted ?: UUID.randomUUID(), person.kind, person.name, position).also {
+                            ids[person.key] =
+                                it.id
+                        }
                     }
                 }.sortedWith(compareBy({ it.position }, { it.id.toString().lowercase() }))
         val claims =

@@ -66,6 +66,10 @@ class BalancesUITest {
     private lateinit var room: BillRoom
     private val list = UUID.randomUUID()
 
+    /** How often Settle Up asked to record, and a gate its record waits at (the double tap's test). */
+    private var recordCalls = 0
+    private var recordGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -122,7 +126,11 @@ class BalancesUITest {
         val context = state.context
         settling?.let { row ->
             if (context != null) {
-                SettleUpContent(context, row, null, true, true, record = { plan -> env.store(false).record(plan, list) }, onDismiss = {
+                SettleUpContent(context, row, null, true, true, record = { plan ->
+                    recordCalls++
+                    recordGate?.await()
+                    env.store(false).record(plan, list)
+                }, onDismiss = {
                     settling =
                         null
                 })
@@ -190,6 +198,29 @@ class BalancesUITest {
         compose.onNodeWithTag("settle-mark-paid").performClick()
         compose.waitUntil(10_000) { label("balances-transfer-Sam-You-GBP") == "Sam owes you £6.00" }
         assertTrue(label("balances-payment-0").startsWith("Sam paid you £4.00"))
+    }
+
+    /**
+     * The M8 milestone review (Android only: iOS records synchronously, then dismisses): two taps on Mark as Paid before the
+     * sheet closes record one payment, not two.
+     */
+    @Test
+    fun testADoubleTapRecordsOnePayment() {
+        addTaxi()
+        compose.onNodeWithTag("balances-settle-Sam-You-GBP").performClick()
+        compose.onNodeWithTag("settle-amount").performTextClearance()
+        compose.onNodeWithTag("settle-amount").performTextInput("4.00")
+        // The first tap's payment is held on its way to the store, so the sheet is still open for the second.
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        recordGate = gate
+        compose.onNodeWithTag("settle-mark-paid").performClick()
+        compose.onNodeWithTag("settle-mark-paid").performClick()
+        compose.waitForIdle()
+        assertEquals("Asked to record once", 1, recordCalls)
+        gate.complete(Unit)
+        compose.waitUntil(10_000) { label("balances-transfer-Sam-You-GBP") == "Sam owes you £6.00" }
+        assertEquals(1, kotlinx.coroutines.runBlocking { room.store.settlements(list) }.size)
+        compose.onNodeWithTag("balances-payment-1").assertDoesNotExist()
     }
 
     @Test

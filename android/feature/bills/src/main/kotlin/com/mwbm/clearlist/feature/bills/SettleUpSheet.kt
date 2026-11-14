@@ -192,9 +192,28 @@ internal fun SettleUpContent(
     var showReturnPrompt by rememberSaveable { mutableStateOf(false) }
     var copied by rememberSaveable { mutableStateOf<String?>(null) }
     var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    // A payment is on its way to the store: a second tap before the sheet closes records nothing more (the M8 milestone review:
+    // the store call suspends, so a double tap recorded a personal payment twice; iOS records synchronously, then dismisses).
+    var recording by remember { mutableStateOf(false) }
     val androidContext = LocalContext.current
     val scope = rememberCoroutineScope()
     val form = SettleUpForm(context, row, amountText, convert, locale)
+    val recordOnce: (com.mwbm.clearlist.core.featureslogic.SettlementPlan, () -> Unit) -> Unit = { plan, done ->
+        if (!recording) {
+            recording = true
+            scope.launch {
+                try {
+                    record(plan)
+                    done()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    recording = false
+                    errorMessage = failure.message ?: failure.toString()
+                }
+            }
+        }
+    }
     // The person comes back from the provider's app: the "Did you pay" prompt, within 30 minutes (iOS `scenePhase`, :95-99).
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val at = openedAt
@@ -205,21 +224,7 @@ internal fun SettleUpContent(
     }
     val balancesUnavailable = context.isShared && balances == false
     BillSheet(onDismiss) { close ->
-        val recordNow: () -> Unit = {
-            val plan = form.plan()
-            if (plan != null) {
-                scope.launch {
-                    try {
-                        record(plan)
-                        close()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        errorMessage = failure.message ?: failure.toString()
-                    }
-                }
-            }
-        }
+        val recordNow: () -> Unit = { form.plan()?.let { plan -> recordOnce(plan, close) } }
         SheetBar(
             stringResource(R.string.balances_settle_up),
             BAR_HEIGHT,
@@ -284,18 +289,7 @@ internal fun SettleUpContent(
                         stringResource(if (form.waits) R.string.settle_mark_sent else R.string.settle_mark_paid),
                         {
                             showReturnPrompt = false
-                            form.plan()?.let { plan ->
-                                scope.launch {
-                                    try {
-                                        record(plan)
-                                        onDismiss()
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        errorMessage = failure.message ?: failure.toString()
-                                    }
-                                }
-                            }
+                            form.plan()?.let { plan -> recordOnce(plan, onDismiss) }
                         },
                         bold = true,
                     )
@@ -443,8 +437,10 @@ private fun amountSection(
                     BalanceText.convertToggle(form.context.home),
                     convert,
                     onConvert,
-                    // The toggle's value reads the total (§9.9).
-                    Modifier.testTag(BalanceTags.SETTLE_CONVERT).semantics { stateDescription = BalanceText.planTotal(plan, locale) },
+                    // The toggle's value reads its state, then the total (§9.9): a state description replaces TalkBack's On/Off.
+                    Modifier.testTag(BalanceTags.SETTLE_CONVERT).semantics {
+                        stateDescription = BalanceText.convertValue(plan, convert, locale)
+                    },
                 )
             }
     }

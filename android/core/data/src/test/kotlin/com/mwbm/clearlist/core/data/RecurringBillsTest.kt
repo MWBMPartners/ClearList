@@ -473,6 +473,53 @@ class RecurringBillsTest {
             }
         }
 
+    /**
+     * The M8 milestone review: a template whose insert hasn't reached the server yet isn't asked for (the server would answer
+     * forbidden, and the ask would count against the session's [SharedBills.RECURRING_PER_SESSION]); once its insert is in, the
+     * next pass asks. iOS RecurrenceTests.aTemplateStillBeingSentIsntAskedFor.
+     */
+    @Test
+    fun `a template still being sent isn't asked for`() =
+        runTest {
+            templateDevice(ShareRole.EDITOR) { device ->
+                val list = UUID.randomUUID()
+                // The template's POST is held on its way, so its insert is still in the outbox.
+                val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+                device.server.intercept = { request ->
+                    if (request.method == "POST" && request.path == "/rest/v1/bill_recurrences") held.await()
+                    null
+                }
+                val draft =
+                    RecurrenceDraft(
+                        name = "Rent",
+                        amountMinor = 120_000,
+                        currency = "GBP",
+                        repeats = "monthly",
+                        anchorDate = "2026-11-01",
+                        payer = BillPerson.Me,
+                        people = listOf(BillPerson.Me, BillPerson.Member(SAM)),
+                        weights = null,
+                    )
+                val id = device.bills.createRecurrence(draft, list)
+                assertTrue(assertNotNull(device.bills.recurrences(list).firstOrNull { it.id == id }).isDue("2026-11-12"), "Shown, and due")
+                assertTrue(
+                    device.bills.outbox.any { it.table == "bill_recurrences" && it.rowId == lower(id) },
+                    "Its insert is still queued",
+                )
+                device.server.clearLog()
+                device.bills.materializeDue(listOf(list))
+                assertTrue(asks(device.server).isEmpty(), "Not asked while its insert waits: ${asks(device.server).map { it.body }}")
+                // Its insert lands; the next pass asks for it.
+                held.complete(Unit)
+                device.bills.settle()
+                assertTrue(device.bills.outbox.none { it.table == "bill_recurrences" })
+                device.server.clearLog()
+                device.bills.materializeDue(listOf(list))
+                device.bills.settle()
+                assertEquals(listOf(lower(id)), asks(device.server).map { body(it).str("p_recurrence") }.distinct())
+            }
+        }
+
     @Test
     fun `a template payer reads back as a member or a guest`() {
         // The payer column the server returns is one of two (API_CONTRACT §2.12); a row with neither has no payer.

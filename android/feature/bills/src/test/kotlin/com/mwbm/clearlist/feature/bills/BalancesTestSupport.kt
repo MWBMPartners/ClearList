@@ -69,12 +69,10 @@ internal class FakeBalancesEnvironment(
 
     override val isSignedIn: Boolean get() = myUserId != null
 
-    private val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 8)
-    private val observed = ChangeSignalingStore(store) { changes.tryEmit(Unit) }
+    // As the app's environment: a personal payment made through any instance (Settle Up's view model has its own) is read again.
+    override val settlementChanges: Flow<Unit> get() = personalPaymentChanges(store)
 
-    override val settlementChanges: Flow<Unit> get() = changes
-
-    override fun store(shared: Boolean): PersonalBillStore = observed
+    override fun store(shared: Boolean): PersonalBillStore = store
 
     override fun answerer(shared: Boolean): PaymentAnswering? = if (shared) answers else null
 
