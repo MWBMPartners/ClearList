@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDraft
 import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -67,7 +68,6 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.io.IOException
 import java.time.Instant
-import java.time.ZoneId
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
@@ -1101,8 +1101,8 @@ public class SharedBills(
         true
     },
     private val now: () -> Instant = Instant::now,
-    /** The device's time zone: a template is due on the device's own date (§2.8). */
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    /** The device's time zone, read at each use so a change of zone is followed: a template is due on the device's own date (§2.8). */
+    private val deviceZone: DeviceZone = DeviceZone.system,
 ) : BillStore,
     PaymentAnswering {
     private val available = MutableStateFlow<Boolean?>(null)
@@ -1943,7 +1943,7 @@ public class SharedBills(
         editing: RecurrenceSnapshot? = null,
     ): TemplateColumns {
         val me = me ?: throw BillStoreError.Unavailable()
-        val today = RecurrenceDates.today(now(), zone)
+        val today = RecurrenceDates.today(now(), deviceZone.current())
         val name = ServerBounds.billText(draft.name, ServerBounds.BILL_MERCHANT_LENGTH)
         if (draft.validate(today, editing).isNotEmpty() || name == null) throw BillStoreError.RecurrenceForbidden()
         val shares = ArrayList<BillRecurrenceShareRow>()
@@ -3094,7 +3094,7 @@ public class SharedBills(
     public suspend fun materializeDue(listIds: List<UUID>) {
         if (balances.value != true || recurringUnavailable || !auth.isAuthenticated || auth.hasPendingAccountDeletion) return
         val lease = auth.accountLease
-        val today = RecurrenceDates.today(now(), zone)
+        val today = RecurrenceDates.today(now(), deviceZone.current())
         val pulls = mutableListOf<UUID>()
         val passed = mutableListOf<UUID>()
         try {

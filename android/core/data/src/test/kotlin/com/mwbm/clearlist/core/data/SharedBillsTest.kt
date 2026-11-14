@@ -2585,6 +2585,9 @@ class SharedBillsTest {
         val rpc = SupabaseRpc(config, auth, rest)
         val clock = BillClock()
 
+        /** The phone's zone now: a test changes it between calls, as travelling does. */
+        var zone: java.time.ZoneId = ZoneOffset.UTC
+
         /** The device's role on every list, as its copies say and as the server's M8 policies read it. */
         var role: ShareRole? = ShareRole.OWNER
             set(value) {
@@ -2613,7 +2616,7 @@ class SharedBillsTest {
                     clock.retries
                 },
                 now = { clock.now },
-                zone = ZoneOffset.UTC,
+                deviceZone = { zone },
             ).also { it.listRole = { role } }
 
         fun restart() {

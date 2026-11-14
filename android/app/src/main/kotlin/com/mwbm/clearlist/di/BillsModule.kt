@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BillCache
@@ -47,6 +48,7 @@ object BillsModule {
         @ApplicationScope scope: CoroutineScope,
         @ApplicationContext context: Context,
         clock: Clock,
+        deviceZone: DeviceZone,
     ): SharedBills =
         SharedBills(
             auth,
@@ -56,6 +58,7 @@ object BillsModule {
             BillOutbox(File(context.filesDir, BillOutbox.FILE_NAME)),
             BillCache(File(context.cacheDir, BillCache.DIRECTORY_NAME)),
             now = clock::instant,
+            deviceZone = deviceZone,
         )
 
     /** Co-members' payment links (memory only) and your own handles (holiday plan M8 §5). */
