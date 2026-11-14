@@ -1015,6 +1015,9 @@ private let gbp = "GBP"
         #expect(BalanceText.part(plan, currency: "EUR", locale: gb) == "€10.00 ≈ £8.36")
         #expect(BalanceText.part(plan, currency: "USD", locale: gb) == "−US$5.00 ≈ −£3.77")
         #expect(BalanceText.planTotal(plan, locale: gb) == "Total £27.99")
+        // The toggle's spoken value keeps its state (a custom value replaces the switch's own on/off; T12 review).
+        #expect(BalanceText.convertValue(plan, isOn: true, locale: gb) == "On, Total £27.99")
+        #expect(BalanceText.convertValue(plan, isOn: false, locale: gb) == "Off, Total £27.99")
         #expect(BalanceText.convertToggle(home: gbp) == "Settle Everything in GBP")
         #expect(BalanceText.amountLimit(2340, currency: gbp, locale: gb) == "Enter an amount up to £23.40.")
         // A payment waiting for its recipient (B13: Me sent Sam €10.00).

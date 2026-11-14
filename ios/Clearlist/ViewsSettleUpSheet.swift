@@ -201,7 +201,8 @@ struct SettleUpSheet: View {
             }
             if convertedPlan != nil {
                 Toggle(BalanceText.convertToggle(home: context.home), isOn: $convert)
-                    .accessibilityValue(convertedPlan.map { BalanceText.planTotal($0) } ?? "")
+                    // Its state, then the total: a custom value replaces the switch's on/off (§9.9).
+                    .accessibilityValue(convertedPlan.map { BalanceText.convertValue($0, isOn: convert) } ?? "")
                     .accessibilityIdentifier("settle-convert")
             }
         }

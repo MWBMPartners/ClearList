@@ -314,6 +314,38 @@ extension RecurrenceTests {
         }
     }
 
+    @Test func aTemplateStillBeingSentIsntAskedFor() async throws {
+        // The M8 milestone review: a template whose insert hasn't reached the server yet isn't asked for (the server would
+        // answer forbidden, and the ask would count against the session's 24); once its insert is in, the next pass asks.
+        let device = await templateDevice(role: "editor")
+        defer { device.remove() }
+        let list = UUID()
+        // The template's POST is held on its way, so its insert is still in the outbox.
+        final class Gate { var held = true }
+        let gate = Gate()
+        device.server.intercept = { request in
+            guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_recurrences" else { return nil }
+            while gate.held { try? await Task.sleep(for: .milliseconds(5)) }
+            return nil
+        }
+        let rent = RecurrenceDraft(name: "Rent", amountMinor: 120_000, currency: "GBP", repeats: "monthly", anchorDate: "2026-11-01",
+                                   payer: .me, people: [.me, .member(userID: samID)], weights: nil)
+        let id = try device.bills.createRecurrence(rent, listID: list)
+        #expect(try #require(device.bills.recurrence(id: id)).isDue(today: "2026-11-12"), "Shown, and due")
+        #expect(device.bills.outbox.contains { $0.table == "bill_recurrences" && $0.rowID == lowerID(id) }, "Its insert is still queued")
+        device.server.clearLog()
+        await device.bills.materializeDue(listIDs: [list])
+        #expect(rpcAsks(device.server).isEmpty, "Not asked while its insert waits")
+        // Its insert lands; the next pass asks for it.
+        gate.held = false
+        await device.bills.settle()
+        #expect(!device.bills.outbox.contains { $0.table == "bill_recurrences" })
+        device.server.clearLog()
+        await device.bills.materializeDue(listIDs: [list])
+        await device.bills.settle()
+        #expect(Set(rpcAsks(device.server).compactMap { ($0.body as? [String: Any])?["p_recurrence"] as? String }) == [lowerID(id)])
+    }
+
     @Test func aServerWithoutTheRecurringRPCStopsForTheSession() async throws {
         let device = await templateDevice()
         defer { device.remove() }

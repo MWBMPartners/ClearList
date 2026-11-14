@@ -161,6 +161,9 @@ import Testing
         #expect(BalanceRowState.remaining(row, in: ledger) == 1340)
         let all = BalanceRow(currency: "GBP", Transfer(from: PartyKey.member(me), to: PartyKey.member(sam), amount: 1000))
         #expect(BalanceRowState.remaining(all, in: ledger) == 0, "Nothing to settle again while it's on its way")
+        // The debt shrank after the payment was sent (a claim came off): still nothing, never a negative amount (T12 review).
+        let less = BalanceRow(currency: "GBP", Transfer(from: PartyKey.member(me), to: PartyKey.member(sam), amount: 600))
+        #expect(BalanceRowState.remaining(less, in: ledger) == 0)
         #expect(BalanceText.rowPending(1000, currency: "GBP", locale: en) == "£10.00 waiting to be confirmed")
         #expect(BalanceRowState.pairHasPending(PartyKey.member(me), PartyKey.member(sam), in: ledger))
         #expect(!BalanceRowState.pairHasPending(PartyKey.member(me), PartyKey.member(alex), in: ledger))

@@ -251,19 +251,23 @@ nonisolated enum BillRules {
     /// for each person in the split and for the payer outside it (then each of `always` not yet on it),
     /// the split's parts as claims, and the payer. People already on the edited bill keep their places
     /// (and positions); anyone else's place goes. `place` is how this store keeps a person (nil: refused).
-    /// The status is the caller's.
+    /// `placeID`, for a new expense saved under the bill its sheet previewed: the id a new place in the split
+    /// gets, from the person as the sheet named them (`ExpenseForm.placeID`), so a tied penny lands where the
+    /// preview showed it (one already on the bill gets a fresh one). The status is the caller's.
     @MainActor static func expense(_ expense: QuickExpense, over bill: BillSnapshot, always: [Place] = [],
-                        place: (BillPerson) -> Place?) throws -> BillSnapshot {
+                        place: (BillPerson) -> Place?, placeID: ((BillPerson) -> UUID)? = nil) throws -> BillSnapshot {
         let problems = expense.validate()
         if problems.contains(.amount) { throw BillStoreError.tooLarge }
         guard problems.isEmpty, let payerPerson = expense.payer else { throw BillStoreError.notFound }
         // The split without repeats (someone twice is one place), each with their weight.
         var split: [Place] = []
         var weights: [Int64] = []
+        var named: [BillPerson: BillPerson] = [:]   // a place's key → the person as the sheet named them
         for (index, person) in expense.people.enumerated() {
             guard let each = place(person) else { throw BillStoreError.forbidden }
             guard !split.contains(where: { $0.key == each.key }) else { continue }
             split.append(each)
+            named[each.key] = person
             weights.append(expense.weights?[index] ?? 1)
         }
         guard let payer = place(payerPerson) else { throw BillStoreError.forbidden }
@@ -305,7 +309,9 @@ nonisolated enum BillRules {
             }
             let position = BillRules.nextPosition(positions)
             positions.append(position)
-            let new = BillSnapshot.Participant(id: UUID(), kind: person.kind, name: person.name, position: position)
+            let wanted = named[person.key].flatMap { placeID?($0) }
+            let id = wanted.flatMap { id in bill.participants.contains { $0.id == id } ? nil : id } ?? UUID()
+            let new = BillSnapshot.Participant(id: id, kind: person.kind, name: person.name, position: position)
             ids[person.key] = new.id
             return new
         }.sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
@@ -574,9 +580,12 @@ final class LocalBillStore: BillStore {
         return record.id
     }
 
+    /// Deletes the payment `id` is part of: the row and the rest of its group, as `remove(settlements:)` does (M8
+    /// milestone review: a group is one payment, never taken back in part).
     func deleteSettlement(_ id: UUID) throws {
-        let descriptor = FetchDescriptor<BillSettlement>(predicate: #Predicate<BillSettlement> { $0.id == id })
-        for record in (try? context.fetch(descriptor)) ?? [] { context.delete(record) }
+        let all = (try? context.fetch(FetchDescriptor<BillSettlement>())) ?? []
+        let group = all.first { $0.id == id }?.groupID
+        for record in all where record.id == id || (group != nil && record.groupID == group) { context.delete(record) }
         try save()
     }
 
@@ -681,11 +690,14 @@ final class LocalBillStore: BillStore {
     /// One write of the whole bill, closed: nobody picks, nothing announces. "You" is on every personal bill.
     @discardableResult
     func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot {
-        var base = BillSnapshot(id: UUID())
+        // Under the id the sheet previewed it with, unless a bill has it (then its pennies may differ by one).
+        let id = expense.billID.flatMap { self.bill(id: $0) == nil ? $0 : nil } ?? UUID()
+        var base = BillSnapshot(id: id)
         base.listID = listID
         base.createdAt = now()
         var bill = try BillRules.expense(expense, over: base, always: [BillRules.Place(key: .me, kind: .me, name: nil)],
-                                         place: Self.place)
+                                         place: Self.place,
+                                         placeID: id == expense.billID ? { ExpenseForm.placeID(billID: id, person: $0) } : nil)
         bill.status = .closed
         bill.closedAt = now()
         try BillRules.requireWithinBounds(bill)

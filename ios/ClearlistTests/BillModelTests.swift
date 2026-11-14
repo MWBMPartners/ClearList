@@ -230,6 +230,20 @@ import Testing
         #expect(store.settlements(listID: nil).isEmpty)
     }
 
+    @Test func aPersonalPaymentIsDeletedWhole() throws {
+        // The M8 milestone review: M7's one-row delete takes back the whole payment its row is part of, as
+        // `remove(settlements:)` does; a single payment beside it stays.
+        let store = LocalBillStore(context: context)
+        let list = UUID()
+        let converted = SettlementPlan(rows: [SettlementPlan.Row(from: .me, to: .guest(name: "Sam"), amountMinor: 2340, currency: "GBP"),
+                                              SettlementPlan.Row(from: .guest(name: "Sam"), to: .me, amountMinor: 1000, currency: "EUR")],
+                                       groupID: UUID(), paid: SettlementPlan.Paid(minor: 1504, currency: "GBP", fxDate: "2026-11-12"))
+        let ids = try store.record(converted, listID: list)
+        let single = try store.addSettlement(from: .guest(name: "Jo"), to: .me, amountMinor: 500, currency: "GBP", listID: list, billID: nil)
+        try store.deleteSettlement(ids[1])
+        #expect(store.settlements(listID: list).map(\.id) == [single])
+    }
+
     @Test func settlementGroupFieldsRoundTripThroughSwiftData() throws {
         // M8 §2.6: four optional fields on BillSettlement (CloudKit-safe), mapped by `snapshot()`; personal
         // settlements are always confirmed (nobody else is asked).

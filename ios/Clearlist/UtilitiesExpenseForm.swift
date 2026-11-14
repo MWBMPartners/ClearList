@@ -7,6 +7,7 @@
 //  Pure (no SwiftUI), and the same on Android.
 //
 
+import CryptoKit
 import Foundation
 
 struct ExpenseForm: Equatable {
@@ -30,6 +31,8 @@ struct ExpenseForm: Equatable {
     var byShares = false
     /// Guests the user added in this form (they can be removed again).
     var addedGuests: Set<BillPerson> = []
+    /// An edited expense's places, by person: they keep their ids, so their pennies preview as they'll be stored.
+    var heldPlaces: [BillPerson: UUID] = [:]
 
     init(currency: String, date: String, people: [Person]) {
         self.currency = currency
@@ -75,13 +78,15 @@ struct ExpenseForm: Equatable {
         return true
     }
 
-    /// Each included person's amount, as the split of the saved bill with `billID` shares it out (§9.5).
-    /// The places' ids are the form's own, so a tied penny can land on someone else once the stores give the
-    /// places their ids: the preview is exact for amounts that divide evenly.
+    /// Each included person's amount, as the split of the saved bill with `billID` shares it out (§9.5): with
+    /// the places' ids the stores will give them (an edited expense's own; a new one's `placeID`), so a tied
+    /// penny shows on the person it will be stored on. (The M8 milestone review: the form's made-up ids let a
+    /// tied penny show on one person and be stored on another.) A person an edit adds gets a fresh place, so a
+    /// tie with them can still land on someone else.
     func amounts(billID: UUID) -> [BillPerson: Int64] {
         guard let expense = expense(), !included.isEmpty, (1...BillMath.maxMinor).contains(expense.amountMinor) else { return [:] }
         let split = included
-        let places = split.indices.map { Self.placeID($0) }
+        let places = split.map { heldPlaces[$0.key] ?? Self.placeID(billID: billID, person: $0.key) }
         let line = BillMath.Line(id: expense.lineID, position: 0, quantity: 1, totalMinor: expense.amountMinor)
         let claims = zip(places, expense.parts()).map { BillMath.Claim(lineID: line.id, participantID: $0, parts: $1) }
         guard let result = BillMath.split(BillMath.Input(billID: billID, participants: places, lines: [line], claims: claims)) else {
@@ -92,8 +97,20 @@ struct ExpenseForm: Equatable {
         return amounts
     }
 
-    private static func placeID(_ index: Int) -> UUID {
-        UUID(uuid: (0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(truncatingIfNeeded: index)))
+    /// A new expense's place for `person` on the bill `billID`: the first 16 bytes of SHA-256 of
+    /// "expense-place|<bill id, lowercase>|<person>" as a version-4 UUID ("me", "m:<user id, lowercase>",
+    /// "g:<name>"). The preview and the stores derive it alike, and Android the same way (`ExpenseForm.placeId`).
+    nonisolated static func placeID(billID: UUID, person: BillPerson) -> UUID {
+        let key = switch person {
+        case .me: "me"
+        case .member(let user): "m:" + user.lowercased()
+        case .guest(let name): "g:" + name
+        }
+        var bytes = Array(SHA256.hash(data: Data("expense-place|\(billID.uuidString.lowercased())|\(key)".utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x40
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
     /// "Everyone in the split owes you their share." / "…owes Sam their share." / "Choose who it's split between."
@@ -128,6 +145,7 @@ struct ExpenseForm: Equatable {
             guard let key = person(place), !known.contains(key) else { continue }
             let claimed = bill.claims.filter { $0.lineID == line && $0.participantID == place.id }.reduce(Int64(0)) { $0 + $1.parts }
             known.append(key)
+            heldPlaces[key] = place.id
             people.append(Person(key: key, name: names.name(place), included: claimed > 0))
             parts.append(claimed)
         }

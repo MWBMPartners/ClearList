@@ -226,6 +226,71 @@ extension QuickExpenseTests {
         #expect(throws: BillStoreError.tooLarge) { try store.createExpense(empty, listID: list) }
     }
 
+    @Test func thePreviewsPenniesAreTheOnesStored() async throws {
+        // The M8 milestone review (the iOS review's finding 11): £10.00 three ways leaves a tied penny. The sheet's
+        // preview and the saved bill must give it to the same person, on either store, whatever the bill's id.
+        let container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let local = LocalBillStore(context: ModelContext(container))
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasBalances = true
+        await device.start()
+        let sharedList = UUID()
+        func stored(_ bill: BillSnapshot, me: String?) throws -> [BillPerson: Int64] {
+            let result = try #require(BillMath.split(bill.input))
+            var amounts: [BillPerson: Int64] = [:]
+            for place in bill.participants {
+                let person: BillPerson?
+                switch place.kind {
+                case .me: person = BillPerson.me
+                case .member(let user): person = user == me ? BillPerson.me : BillPerson.member(userID: user)
+                case .guest: person = place.name.map { BillPerson.guest(name: $0) }
+                case .former: person = nil
+                }
+                if let person, let share = result.shares[place.id], share.total != 0 { amounts[person] = share.total }
+            }
+            return amounts
+        }
+        for round in 0..<12 {
+            for shared in [false, true] {
+                var form = ExpenseForm(currency: "GBP", date: "2026-11-12", people: [
+                    .init(key: .me, name: "You"), .init(key: .guest(name: "Sam"), name: "Sam"), .init(key: .guest(name: "Alex"), name: "Alex"),
+                ])
+                form.name = "Taxi \(round)"
+                form.amountText = "10.00"
+                let billID = UUID()
+                let preview = form.amounts(billID: billID)
+                #expect(preview.values.sorted() == [333, 333, 334])
+                var expense = try #require(form.expense())
+                expense.billID = billID
+                let bill = try shared ? device.bills.createExpense(expense, listID: sharedList) : local.createExpense(expense, listID: nil)
+                #expect(bill.id == billID, "Saved under the id it was previewed with")
+                #expect(try stored(bill, me: device.me) == preview, "round \(round), shared \(shared)")
+            }
+        }
+        // Without a previewed id (a caller other than the sheet), the stores pick their own, as before.
+        let taxi = QuickExpense(name: "Taxi", amountMinor: 1000, currency: "GBP", date: "2026-11-12", payer: .me,
+                                people: [.me, .guest(name: "Sam"), .guest(name: "Alex")], weights: nil)
+        let saved = try local.createExpense(taxi, listID: nil)
+        #expect(taxi.billID == nil && local.bill(id: saved.id) != nil)
+        // An edited expense previews with the places it keeps.
+        let edit = ExpenseForm(editing: saved, names: BillNames(), others: [], today: "2026-11-12")
+        #expect(Set(edit.heldPlaces.values) == Set(saved.participants.map(\.id)))
+        let storedEdit = try stored(saved, me: nil)
+        #expect(edit.amounts(billID: saved.id) == storedEdit)
+    }
+
+    @Test func aNewExpensesPlacesAreDerivedAsOnAndroid() {
+        // ExpenseForm.placeID: SHA-256 of "expense-place|<bill>|<person>", as a version-4 UUID; Android pins the same values.
+        let bill = UUID(uuidString: "00000000-0000-4000-8000-0000000000B1")!
+        #expect(ExpenseForm.placeID(billID: bill, person: .me).uuidString.lowercased() == "8bd7de19-06bf-4246-bc29-1eec1289fcfc")
+        #expect(ExpenseForm.placeID(billID: bill, person: .member(userID: "AAAAAAAA-0000-0000-0000-000000000002")).uuidString.lowercased()
+            == "d26f0f6c-8864-42fb-9c28-f7cd065a742e")
+        #expect(ExpenseForm.placeID(billID: bill, person: .guest(name: "Sam")).uuidString.lowercased() == "199c8ba9-b7cd-4daf-afa8-0c881a8632da")
+        #expect(ExpenseForm.placeID(billID: UUID(), person: .guest(name: "Sam")) != ExpenseForm.placeID(billID: bill, person: .guest(name: "Sam")))
+    }
+
     @Test func expensesAndRecurringBillsNeverAskToPick() {
         func bill(_ source: BillSource) -> BillSnapshot {
             var bill = BillSnapshot(id: UUID())

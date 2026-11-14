@@ -1037,17 +1037,14 @@ final class SharedBills: BillStore {
         return id
     }
 
-    /// Marks a settlement settled (or not, with nil).
+    /// Marks a settlement settled (or not, with nil): M7's call, kept for its wire test. No screen calls it; an M8
+    /// server keeps `settled_at` after insert. (M7's one-row delete went in the M8 milestone review: a payment is taken
+    /// back whole, by its group, through `remove(settlements:)`.)
     func setSettled(_ id: UUID, at date: Date?, listID: UUID) throws {
         guard settlements(listID: listID).contains(where: { $0.id == id }) else { throw BillStoreError.notFound }
         enqueue(BillOp(kind: .patch, table: "bill_settlements", rowID: lowerID(id), listID: listID, billID: nil,
                        body: ["settled_at": date.map { SupabaseTimestamp.string(from: $0) as Any } ?? NSNull()]))
         changed(listID)
-    }
-
-    func deleteSettlement(_ id: UUID, listID: UUID) throws {
-        guard settlements(listID: listID).contains(where: { $0.id == id }) else { throw BillStoreError.notFound }
-        tombstone("bill_settlements", rowID: lowerID(id), listID: listID, billID: nil)
     }
 
     // MARK: Settle up (M8 §2.6, §3.5, §8.4)
@@ -1292,10 +1289,13 @@ final class SharedBills: BillStore {
     func createExpense(_ expense: QuickExpense, listID: UUID?) throws -> BillSnapshot {
         guard let listID, let me, isAvailable == true, balancesAvailable == true else { throw BillStoreError.unavailable }
         guard canCreate(listID: listID) else { throw BillStoreError.forbidden }
-        var base = BillSnapshot(id: UUID())
+        // Under the id the sheet previewed it with, unless a bill has it (then its pennies may differ by one).
+        let id = expense.billID.flatMap { self.bill(id: $0) == nil ? $0 : nil } ?? UUID()
+        var base = BillSnapshot(id: id)
         base.listID = listID
         base.createdBy = me
-        var bill = try BillRules.expense(expense, over: base, place: place)
+        var bill = try BillRules.expense(expense, over: base, place: place,
+                                         placeID: id == expense.billID ? { ExpenseForm.placeID(billID: id, person: $0) } : nil)
         bill.status = .open
         try BillRules.requireWithinBounds(bill)
         let billID = lowerID(bill.id)

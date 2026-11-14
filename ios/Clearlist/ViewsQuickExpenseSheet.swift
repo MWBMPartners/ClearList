@@ -196,11 +196,13 @@ struct QuickExpenseSheet: View {
     }
 
     private func save() {
-        guard !saved, let expense = form.expense() else { return }
+        guard !saved, var expense = form.expense() else { return }
         do {
             if let editing {
                 try editing.store(in: modelContext).updateExpense(expense, bill: editing.id)
             } else {
+                // Saved under the bill id its pennies were previewed with (§9.5).
+                expense.billID = billID
                 try store.createExpense(expense, listID: list?.id)
             }
             saved = true

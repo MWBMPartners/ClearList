@@ -225,6 +225,12 @@ nonisolated enum BalanceText {
         "Total \(money(plan.paid, plan.paidCurrency, locale))"
     }
 
+    /// The Settle Everything toggle's accessibility value (§9.9): its state, then the total ("On, Total £27.99"). A
+    /// custom value replaces the switch's own on/off, so the state is said first (the M8 milestone review).
+    @MainActor static func convertValue(_ plan: ConvertedPlan, isOn: Bool, locale: Locale = .current) -> String {
+        "\(isOn ? "On" : "Off"), \(planTotal(plan, locale: locale))"
+    }
+
     @MainActor private static func signed(_ minor: Int64, _ currency: String, _ locale: Locale) -> String {
         minor < 0 ? "−" + money(-minor, currency, locale) : money(minor, currency, locale)
     }
