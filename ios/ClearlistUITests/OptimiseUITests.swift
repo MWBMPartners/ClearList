@@ -94,6 +94,17 @@ final class OptimiseUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Optimise Day"].exists)
         XCTAssertFalse(element(app, "optimise-loading").exists)
 
+        // The half-height sheet of a smaller phone shows only the first rows (the list is lazy): a user drags the sheet
+        // up to the large detent to see the whole day, so do the same.
+        if sheetRows(app).count < 4 {
+            let grabber = app.navigationBars["Optimise Day"]
+            XCTAssertTrue(app.waitUntilSettledInView(grabber), "The sheet has settled before it is dragged")
+            // Drag the sheet's grab handle, just above its navigation bar, to the top of the screen.
+            let handle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: grabber.frame.midX, dy: grabber.frame.minY - 14))
+            handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+            let all = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.sheetRows(app).count >= 4 }, object: nil)
+            _ = XCTWaiter().wait(for: [all], timeout: 5)
+        }
         // The day in the new order: the timed hotel stays first, the three plans moved.
         let rows = sheetRows(app)
         XCTAssertEqual(rows.count, 4, "\(rows.map(\.label))")
