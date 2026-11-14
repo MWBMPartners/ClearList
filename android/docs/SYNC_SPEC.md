@@ -1492,6 +1492,76 @@ Android ports these under the same names (design §A4 and §A6): `core/features-
 | `talliesFeedTheIdeasOrder` | The tallies, including my unsent vote, feed the Ideas order. |
 | `aUITestSeedShowsVotesWithoutTheServer` | The debug UI-test seed shows its rows with no probe, pull, send or cache write (§13.9). |
 
+### 9.20 Grocery splits and "I didn't have any" (holiday plan M9d, design §5.2)
+
+Android ports these under the same names (listed in the tables below) in `core/data` (`GrocerySplitTest`, `GrocerySplitFlowTest`, `SharedBillsExtrasTest`), `core/features-logic` (`BillMathTest`, `BillPresentationTest`), `core/database` (`ClearlistMigrationsTest`, `RoomBillStoreTest`) and `feature/bills` (`GrocerySplitViewModelTest`, `BillEditorFormTest`). Four iOS tests have Kotlin ports under other names, so they are not in the tables (the port map counts only exact names): `hadNoneShowsOnTheRowAndInVoiceOver` (`had none shows on the row and in TalkBack`, `BillPresentationTest` and `BillSentencesTest`), `pickBannerHidesOnceYouSayYouHadNone` (`the pick banner hides once you say you had none`, `BillPresentationTest`), `splitRestMessageSaysWhoIsLeftOutAndWhatStays` (`the split the rest message says who is left out and what stays`, `BillPresentationTest` and `BillSentencesTest`). The iOS UI test `testHadNoneLeavesYouOutOfSplitTheRest` has no Android twin: Android's screens are tested with Compose (`BillScreenSemanticsTest`, `WhoHadWhatScreenTest`).
+
+**GrocerySplitTests.swift** (holiday M9.9):
+
+| Test | Rule |
+|---|---|
+| `receiptLinesBecomeBillLinesInMinorUnits` | A receipt's lines become bill lines in minor units (R1, R4, R6). |
+| `negativeLinesBecomeTheDiscountAndZeroLinesGo` | Negative lines are the bill's discount, pro rata; zero lines are dropped (G4). |
+| `taxIsAddedOnTopOnlyWhenTheTotalSaysSo` | Tax is added on top only when the receipt's total says so, within ±1 minor unit (R2, R3, G5). |
+| `onlySavingsIsNothingToSplit` | A receipt with only savings has nothing to split (R5). |
+| `assigneesWinThenAddersThenNobody` | An item goes to its assignee, then to whoever added it, then to nobody. |
+| `nameOnlyAssigneesBecomeGuestsUnlessTheyNameOneMember` | A name-only assignee is a guest, unless exactly one member has that name. |
+| `severalPeopleOnOneLineShareIt` | Several people on one line share it evenly; guests are deduplicated by name, case-insensitively. |
+| `oldTicksDontMatchButLastNightsDo` | Matching takes unticked items and items ticked since 00:00 the day before the receipt (G6). |
+| `offlineAddersFallBackToNames` | Offline, the adder is the exact unique name in `addedBy` (G2). |
+| `itemsNotYetUploadedAreMine` | An item with no server row yet is the device user's. |
+| `prefilledClaimsSplitExactly` | Pre-filled claims split to the exact minor unit. |
+| `theOfferNeedsASharedListYouCanBillAndTheExtras` | The offer needs a shared list the person may bill on, and the extras probe answering available. |
+| `aSplitReceiptOpensItsBillInsteadOfASecond` | A receipt already split on the list opens its bill; no second split is started. |
+
+**BillEditorFormTests.swift** (holiday M9.9):
+
+| Test | Rule |
+|---|---|
+| `groceryAssignmentsFollowWhoIsThere` | Removing someone from the bill empties their lines' assignments. |
+| `assignmentLabelsReadOneTwoOrShared` | A line's assignment reads one name, two names, or "Shared by n". |
+| `editingAQuantityKeepsTheAssignment` | Editing a quantity keeps the line's assignment. |
+
+**BillMathTests.swift** (holiday M9.10):
+
+| Test | Rule |
+|---|---|
+| `splitTheRestSkipsPeopleWhoHadNone` | Split the Rest Evenly skips counted marks (V16, V19). |
+| `splitTheRestLeavesLinesNobodyHad` | A line everyone marked stays unclaimed; running it twice changes nothing (V17). |
+| `aClaimVoidsAStaleHadNoneMark` | A claim voids a stale mark for the counted maths (V18). |
+| `sharedVectorsSplitTheRest` | The `splitRest` set in `BillVectors.json` gives the same results on both platforms. |
+
+**BillPresentationTests.swift** (holiday M9.10):
+
+| Test | Rule |
+|---|---|
+| `nobodyHadThisWhenEveryoneSaysSo` | "Nobody had this" shows when every participant has a counted mark and units remain. |
+| `theNoneControlShowsOnlyForPlacesYouMayMark` | The None control shows only where the person may mark, the bill is open, and it changes something. |
+| `splitTheRestHidesWhenItWouldChangeNothing` | Split the Rest is offered to managers on open bills only when it would change something. |
+
+**BillModelTests.swift** (holiday M9.10):
+
+| Test | Rule |
+|---|---|
+| `personalBillsKeepHadNoneMarks` | A personal bill keeps its marks across a save. |
+| `theNewestRecordWinsBetweenAMarkAndAClaim` | Between a mark and a claim for one pair, the newer record wins; at the same instant a claim wins. |
+
+**SharedBillsTests.swift** (holiday M9.9 and M9.10):
+
+| Test | Rule |
+|---|---|
+| `prefilledClaimsGoAfterTheLinesAndBeforeTheAlert` | The op order is insert, people, lines, payer, one claim per pre-filled claim, then the announcement. |
+| `receiptIDGoesOutOnlyWhenSet` | `receipt_id` is sent on a grocery split's insert and nowhere else. |
+| `aSecondSplitIsRefusedAsAlreadySplitAndDropsItsOps` | A `23505` on a bill insert with `receipt_id` is `alreadySplit`; the bill's other ops are dropped. |
+| `hadNoneGoesOutAsAClaimWithTheMark` | A mark is sent as a claim op with `{parts: 0, had_none}`. |
+| `aPlainUnclaimStillSendsOnlyParts` | A plain claim or unclaim sends `{line_id, participant_id, parts}` and never `had_none`. |
+| `pullsKeepMarksAndSnapshotsReadThem` | The claims pull has no `parts` filter; snapshots read marks. |
+| `aClaimOverAMarkShowsTheClaim` | A claim over a mark shows as the claim, and the mark is gone. |
+| `managersCantMarkMembers` | Managers mark guests and former members only; nobody marks another member; unmarking needs the right to claim. |
+| `extrasWaitForTheProbe` | The extras probe gates the grocery split and the marks; an extras-only answer rebinds nothing and pulls nothing (§12.3). |
+| `signOutForgetsTheExtrasProbe` | Sign-out forgets the extras answer. |
+| `aSplitTheServerRefusedGivesWayToTheOneThere` (`GrocerySplitFlowTests.swift`) | After a save, a split the server refused gives way to the split it kept, with Open Split (§12.10). |
+
 ## 10. Interop checklist (summary of the MUSTs)
 
 1. **Echo suppression:**
@@ -1651,6 +1721,7 @@ Design: `docs/plans/designs/M7-bills.md` §7. iOS: `SharedBills` (`ServicesShare
 - **Personal bills** (a personal list's, or Receipts ▸ Split a Bill) are SwiftData models (`ModelsBill.swift`) in the user's CloudKit store, written at once by `LocalBillStore`; they never use the outbox, never reach our server and aren't in the personal backup (§8 of API_CONTRACT). A personal list shared later keeps its bills personal; stopping sharing hides the list's server bills (design §1.2).
 - Both stores implement `BillStore` (`ServicesBillStore.swift`) and apply `BillRules` before a change, so a screen behaves the same on either.
 - **What's shown** = the server's rows per list (pull, realtime, accepted writes) ⊕ the unsent ops, recomputed after every change (`rebuild`). Rows are keyed by their own `list_id`: a trip's stop has its own bills, which ride on the trip's channel.
+- **Marks in snapshots** (holiday M9.10, §12.10): a `bill_claims` row with `parts > 0` is a claim; one with `parts == 0 && had_none == true` is a mark ("I didn't have any"); an absent `had_none` reads as false. A claim clears a mark (a claim wins, §12.5). Shared bills keep marks in the same rows and cache. Personal bills keep them in Room's `bill_claims.hadNone` (Room v8, `MIGRATION_7_8`) and, on iOS, in `BillClaim.hadNone` (CloudKit field `CD_hadNone`, an owner step).
 
 ### 12.2 Lifecycle
 
@@ -1673,11 +1744,15 @@ Design: `docs/plans/designs/M7-bills.md` §7. iOS: `SharedBills` (`ServicesShare
 
 `BillWire.availability(status:data:)`: 2xx → available; 404 `PGRST205` or 400 `42P01` → unavailable for the session (no bindings, `canCreate` false, changes refused with `.unavailable`); anything else → unknown (nil), asked again on reconnect or a bill screen. Bindings are added by `treeBindings` only while available, so a new build on a server without the migration never asks Realtime for a table it doesn't publish. While unknown (a launch offline), bills already in memory or the cache can still change; their ops wait for the probe.
 
+**The extras probe** (holiday M9.9 and M9.10, §12.10): `GET /rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000`, once a session after the bills probe answers available. 2xx → extras available; `400` with code `42703` (the server lacks `20261107200000`) → unavailable for the session; anything else → unknown, asked again at the next reconnect or bill screen. Grocery splits and the marking UI show only while extras are available; cached marks still show as captions. The probe runs in one job, bills, then balances, then extras. An answer that only brings the extras (bills and balances already known) **rebinds nothing and pulls nothing**: `onAvailable` stays quiet (iOS's `probeIfNeeded` guard; Android's `extras wait for the probe`). `resetForAccountTransition` forgets it with the bills probe.
+
 ### 12.4 Pull
 
 Five parallel paged GETs over the unit's lists (`eq.` for one, `in.(…)` for several), 500 rows a page (`SupabaseManager.itemPageSize`), ids ascending, claims by (`line_id`, `participant_id`) with an `or=` keyset. Each list's rows are replaced (a pull is what heals anything else), then everything that reached the device while it ran is **replayed over it by the echo rule** (§12.6): realtime changes, key-only DELETEs, and the rows of writes accepted during the pull (`accept` appends them to the pull's buffer), so a write accepted mid-pull isn't lost to the older read; a row the stamp can't order is applied as it came, with no further pull. Then the cache is written (`refresh(listIDs:unlessPulledAfter:)`, `ServicesSharedBills.swift:1368-1430`). A list being pulled is pulled once more after, not concurrently. Each pull holds a token per list (`pullsRunning`): a list forgotten while its pull ran (§12.2) isn't put back.
 
 **The pull mark** (M7 review N9; `:1355-1356`): `pullCount` counts pulls as they start and `pullStarts` keeps each list's latest. `pullMark()` reads the count; `refresh(…, unlessPulledAfter: mark)` skips a list whose pull started after the mark. The engine takes a mark before it joins a list's channel and passes it to the channel's catch-up (`ServicesSharedListSyncEngine.swift:423-434`); `open(listID:)` takes one when it's called. Whichever starts second skips, so opening a shared list (whose screen calls `open`) pulls its bills once.
+
+**The claims pull has no `parts` filter** (holiday M9.10, §12.10): `bill_claims?list_id=…` pages every row, marks included, keyset by (`line_id`, `participant_id`). A pull replaces the held rows, so a `parts=gt.0` filter would drop every mark. A row with `parts > 0` is a claim; `parts == 0 && had_none == true` a mark; anything else nothing. The unfiltered pull works against servers with and without `20261107200000` (rows without the column read as false) and needs no probe; it adds only the `parts = 0` rows that unclaims leave.
 
 ### 12.5 Outbox
 
@@ -1691,6 +1766,8 @@ Five parallel paged GETs over the unit's lists (`eq.` for one, `in.(…)` for se
   - otherwise "This bill is closed." when the pulled bill is closed, else "You can't change this bill.".
 
   The guard messages are `20261107160000_bills.sql:536`, `:542`, `:370`. A refused bill insert drops the bill's other ops. A reply under a lease that's gone is neither applied nor retried.
+- **Mark op** (holiday M9.10): a `claim` op on the pair whose body is `{line_id, participant_id, parts: 0, had_none: <bool>}`, sent as `POST bill_claims?on_conflict=line_id,participant_id` with `Prefer: resolution=merge-duplicates,return=representation`. Plain claims and unclaims keep M7's body `{line_id, participant_id, parts}` and never carry `had_none`: the server clears a mark itself when parts > 0, and an unclaim must not touch a mark. Coalescing is as above: the pair's last op replaces the waiting one in place, so a mark after a claim is one op. Taking a mark back is `had_none: false`, which needs only the right to claim for that place.
+- **Grocery split refusals** (holiday M9.9). A `bills` insert refused with `23505` whose body carries `receipt_id` is `alreadySplit`: "This receipt is already split." The bill's other ops are dropped with it and the list is pulled, so the split the server kept appears. Key on the code and the body, never on `details`. Any other `23505` keeps its M7 meaning (on a participants insert, a duplicate member) or reads "You can't change this bill.". A mark refused with `42501` reads "You can't change this bill." (the UI never offers the forbidden case). **After a save**, an `alreadySplit` refusal does not leave the split sheet on a claim screen for a bill that is gone: the sheet says "This receipt is already split." and offers Open Split for the kept split, then OK (§12.10).
 - **Duplicate member** (`23505` on a participants insert): refetch the bill's participants, remap the local id to the server's in every later op, restore a removed server place with `deleted_at: null` (a barrier), send the rest. **The pull comes after a re-join**: when the remap queued a restore, the list is pulled once the restore is accepted (`accept`), since `bill_participants_guard` trims the returning place's claims to what's left in that statement and those rows aren't returned; a pull sent alongside the restore would read them untrimmed. A remap that queued no restore pulls at once (`remapDuplicateMembers`, `:1122-1163`).
 - **Announcement** (`notify`): queued after the inserts when `needsAnnouncement` (§3.12 of API_CONTRACT); a 429 defers it (`notBefore`) once, other ops continue; any other answer removes it silently.
 
@@ -1709,6 +1786,8 @@ Five parallel paged GETs over the unit's lists (`eq.` for one, `in.(…)` for se
 | a stamp missing on either side | `unordered` | applied, then the list is pulled |
 
 Stamps are compared as integer microseconds since 1970 (`BillWire.stamp`, `:159-217`; `SupabaseTimestamp` keeps only milliseconds): `T` or a space before the time, 1–6 fractional digits, `Z` or an offset of ±HH, ±HHMM or ±HH:MM; anything else reads as missing. Values are the same when numbers match by value, timestamps by instant, ids in any case, and null only null (`sameValues`, `:255-271`). A pull the rule asks for is launched once per list however many rows ask (`requestPull`, `:1358-1366`), and none is asked for during a pull's replay. Who wrote the row no longer matters (`last_modified_by` isn't read): the old rule, "ignore a row this account last modified that's already held", hid the server's own corrections (a returning place's claims, trimmed in its user's statement) and let a late, older event overwrite a newer write. Tombstones and claims of 0 are held like any row (the snapshots skip them), so their stamp keeps ordering later rows: a late, older edit can't bring a removed line back.
+
+Marks (holiday M9.10) add nothing to this rule: a `bill_claims` row with `parts = 0` is held like any row, so a mark that arrives in realtime is ordered by its stamp like a claim, and §12.1 decides what each held row shows.
 
 ### 12.7 Conflicts
 
@@ -1741,6 +1820,27 @@ The M8 server is `20261107170000_balances.sql`, the `fx` function and list-notif
 - **Sign-out.** Forgets the templates, declined rows, the dismissed-rows file, the prompt memory, the pull marks, the asks and the payment-link cache. The public fx rates stay.
 
 Android-only M8 tests (added by the 14 November milestone review; not iOS names, so not in §9): `BalanceEntriesTest` (the alert route's gate: waits, then focuses the group; forgotten after 20 s; a screen that goes keeps the key), `BalanceEntriesSourcesTest` (the trip screen's M8 slots are passed), `a payment recorded on another screen moves a personal scope's balances` (`BalancesViewModelTest`), `testADoubleTapRecordsOnePayment` (`BalancesUITest`), `the preview's pennies are the ones stored on a shared list` (`SharedBillsBalancesTest`), `personal payments are observed as they change, and a payment is deleted whole` (`RoomBillStoreTest`) and `the convert switch's spoken value keeps its state` (`BalanceSourcesTest`).
+
+### 12.10 Grocery splits and "I didn't have any" (holiday plan M9d: M9.9 and M9.10)
+
+Design: `docs/plans/designs/M9d-grocery-splits-optout-price.md` §1 (grocery splits), §2 ("I didn't have any"). The server is `20261107200000_bill_extras.sql` (API_CONTRACT §2.11, §5.20; ROLLOUT step A). M9.11 (price check on links) and M9.7 (the read-only trip page) were dropped by the owner on 13 November and have no rules here. iOS: `UtilitiesGrocerySplit.swift`, `ViewsGrocerySplitSheet.swift`, `ServicesSharedBills.swift`, `ServicesBillStore.swift`. Android: `core/data` `GrocerySplit.kt`, `GrocerySplitFlow.kt`, `SharedBills.kt`; `core/features-logic` `BillMath.kt`, `BillPresentation.kt`; `feature/receipts`, `feature/analytics`, `feature/bills`.
+
+- **A split is an ordinary bill.** It is built from the saved receipt: `one_paid`, `source` `scan`, the scanner pays. Its insert carries `receipt_id`; no other bill sends one (§12.5 for the refusals, API_CONTRACT §2.11 for the rules).
+- **Matching.** An item goes to its assignee (an account; else a name, which is a member only when exactly one member has it, else a guest), then to whoever added it (the `list_items.user_id` the adders' request returns: 50 ids a request, sequential, 10 s each), then to nobody. Several people on one line share it evenly. The items are the unticked ones and those ticked since 00:00 the day before the receipt. Any failure of the adders' request means no adders: the offline name fallback applies to the whole split.
+- **Dates and money.** The bill's date is the receipt's day in the device's zone (iOS `GrocerySplit.draft(…, calendar:)`; Android reads `DeviceZone`), and the cutoff is the start of the day before it in that zone. A negative line is the bill's discount, pro rata; tax counts as added on top only when the receipt's total says so (±1 minor unit).
+- **Offer and routes.** The offer comes after check-off, or from Receipt details' "Split This Receipt". It needs a shared list the person may bill on, the extras probe answering available (§12.3), and a line of the receipt to owe. Several eligible lists ask "Split With". A receipt already split on the list opens that bill, with "This receipt is already split." and Open Split.
+- **Eligible lists are re-read.** Receipt details re-reads which lists can take the split when the extras answer or the account's lists change (Android; iOS re-reads on every body).
+- **A refused save.** If the server refuses the split after Save (another phone split the receipt first), the split sheet gives way to the split the server kept: "This receipt is already split." with Open Split and OK, not a claim screen for a bill that is gone. iOS: `GrocerySplitFlow.replacement(of:receiptID:in:bills:)`. Android: `GrocerySplitFlow.replacement`, which the sheet's view model watches after the save and after Open Split.
+- **One split per receipt per list**, enforced by the server (`bills_one_per_receipt`). A closed split still counts; a deleted one frees the receipt; another list may split the same receipt.
+- **Who Had What.** One row per named line, with a menu of Unclaimed, each included person and Everyone. A row is one element with the role of a button (iOS: `accessibilityElement` removed so VoiceOver reads a control; Android: `Role.Button`), its label the line's name, its value who had it, its hint "Double-tap to choose who had it." (Android "choose who had it"). The matched count and, when the adders are unknown, the offline line are footers.
+- **Android only.** The split sheet's state is held by `GrocerySplitShowing` (per account generation), so a rotation, a fold or a text-size change keeps the sheet open with its choices; process death still closes it (the receipt is saved; Split This Receipt again). The review reaches the split sheet through the composition local `LocalGrocerySplitHost`, which the shell sets once. There is no 450 ms wait between the check-off alert and the offer, because the dialogs are state-driven. iOS waits 450 ms between them (a timing heuristic, accepted in its review); since that review its Cancel is enabled once the receipt is saved, so a dropped offer can't trap the user.
+- **The probe gates the UI.** Grocery splits and the marking UI show only while extras are available (§12.3). Old servers degrade quietly.
+- **"I didn't have any" (M9.10): who may mark.** A person marks their own place. A bill's managers mark guests' and former members' places, and never another member's. Unmarking is whoever may claim for the place. Closed bills take no marks or unmarks.
+- **A claim wins.** Any `parts > 0` clears the mark: on the server (§12.5), in snapshots, and in the optimistic apply (a claim replaces a held row; a plain unclaim keeps a held mark). Marks have no money effect: Split the Rest Evenly skips a line's counted marks, a line everyone marked stays unclaimed, and the banner's "pick" counts a mark on my place as having looked (`billToPick`).
+- **Counted marks.** A mark counts only for a known line and participant, and not on a place that has a counted claim (`BillMath.countedHadNone`). Captions, the banner, Share Among and Split the Rest's message read the counted marks.
+- **Personal bills.** Marks are kept in Room (`bill_claims.hadNone`, v8, `MIGRATION_7_8`: `ALTER TABLE bill_claims ADD COLUMN hadNone INTEGER NOT NULL DEFAULT 0`) and in iOS's `BillClaim.hadNone`. Where two records of one pair exist, the newer wins and a claim beats a mark at the same instant.
+- **Line control.** iOS's None capsule (`bill-had-none-<line name>`) is its own VoiceOver element with the selected trait and input labels "None" and its spoken label. Android's is its own TalkBack node (at least 48 dp, `selected`, `Role.Button`), reached in TalkBack through the row's custom action with the same words; Voice Access answers to the spoken label, "I Didn't Have Any", not the visible "None" (Compose has no input-label API; accepted, STATUS).
+- **Owner step.** The iOS CloudKit schema needs `CD_hadNone` on `CD_BillClaim` before an iOS build of this release ships (design §7). Nothing else is owed by the owner for this design.
 
 ## 13. Plan votes (holiday plan M9c)
 
