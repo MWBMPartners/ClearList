@@ -28,6 +28,9 @@ struct ReceiptDetailView: View {
     @State private var splitStage: GrocerySplitStage?
     @State private var splitRequest: GrocerySplitRequest?
     @State private var existingSplit: (bill: BillSnapshot, list: ClearList)?
+    /// The shared lists this receipt can be split on, worked out when the screen appears and when the server's extras
+    /// answer changes, never while drawing (see `updateSplitLists`).
+    @State private var splitLists: [ClearList] = []
 
     @Query private var loyaltyCards: [LoyaltyCard]
     @Query private var householdMembers: [HouseholdMember]
@@ -134,25 +137,32 @@ struct ReceiptDetailView: View {
         .sheet(isPresented: $showSplitWith, onDismiss: {
             if let list = splitWithPick { splitWithPick = nil; Task { await routeSplit(on: list) } }
         }) {
-            GrocerySplitWithSheet(lists: splitEligibleLists) { splitWithPick = $0 }
+            GrocerySplitWithSheet(lists: splitLists) { splitWithPick = $0 }
         }
         .grocerySplitPresentation(
             stage: $splitStage, request: $splitRequest,
             split: {}, openSplit: { openExistingSplit() }, declined: {}, sheetClosed: {})
-        .task { loadNutritionData() }
+        .task {
+            loadNutritionData()
+            updateSplitLists()
+        }
+        .onChange(of: SharedBills.shared.extrasAvailable) { updateSplitLists() }
     }
 
     // MARK: Grocery split (M9.9)
 
     private var splitReceipt: GrocerySplit.Receipt { GrocerySplitFlow.snapshot(of: receipt) }
 
-    /// The shared lists this receipt can be split on (newest first).
-    private var splitEligibleLists: [ClearList] {
-        GrocerySplitFlow.eligibleLists(storedLists, receipt: splitReceipt, bills: .shared)
+    /// The shared lists this receipt can be split on (newest first). Kept in state rather than worked out while drawing:
+    /// reading every list and the receipt's lines in `body` made the screen redraw with any change to them, and on the
+    /// Pro Max the lazy stack then kept re-laying out the bottom of the receipt (a hang at 100% CPU, M9d review).
+    private func updateSplitLists() {
+        splitLists = GrocerySplitFlow.eligibleLists(storedLists, receipt: splitReceipt, bills: .shared)
     }
 
     private func startSplit() {
-        let lists = splitEligibleLists
+        updateSplitLists()
+        let lists = splitLists
         if lists.count == 1 {
             Task { await routeSplit(on: lists[0]) }
         } else if lists.count > 1 {
@@ -613,7 +623,7 @@ struct ReceiptDetailView: View {
             }
             .buttonStyle(.tactile)
 
-            if !splitEligibleLists.isEmpty {
+            if !splitLists.isEmpty {
                 Button(action: startSplit) {
                     Label("Split This Receipt", systemImage: "person.2")
                         .font(.app(size: 15, weight: .medium))
