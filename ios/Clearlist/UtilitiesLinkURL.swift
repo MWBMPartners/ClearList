@@ -195,6 +195,12 @@ nonisolated enum LinkURL {
 
 /// Names for items added from a link.
 nonisolated enum LinkItemNaming {
+    /// The toast shown after a link item is added (the same whether the name came from the title or the host).
+    static let toastText = "Named from the link"
+
+    /// How long the toast stays: 6 s, longer with VoiceOver so Rename can be reached.
+    static func toastSeconds(voiceOver: Bool) -> Double { voiceOver ? 15 : 6 }
+
     /// The page's title with whitespace runs collapsed to one space, cut to
     /// the server's name length; the host when that leaves nothing.
     static func name(title: String?, host: String) -> String {

@@ -9,6 +9,8 @@
     <string name="item_change_emoji">Change Emoji</string>
     <string name="item_emoji_none">None</string>
     <string name="item_name_placeholder">Item name</string>
+    <!-- The pencil beside the name (ViewsItemDetailSheet.swift:280). -->
+    <string name="item_rename">Rename</string>
 
     <!-- Photo (:238-293). -->
     <string name="item_add_photo">Add Photo</string>

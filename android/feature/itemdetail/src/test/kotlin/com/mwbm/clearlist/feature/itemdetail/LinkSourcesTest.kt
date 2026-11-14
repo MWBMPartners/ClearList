@@ -140,4 +140,80 @@ class LinkSourcesTest {
             assertTrue("`$line` isn't in the link icon", line in androidIcon)
         }
     }
+
+    /**
+     * Renaming an item named after a link (F1): the toast's words, its two identifiers and its time on screen; the long-press
+     * menu's Rename; the pencil in Item Details. Each is looked for in the Swift type it belongs to.
+     */
+    @Test
+    fun `the rename toast, menu entry and pencil are iOS's`() {
+        val naming = swift("UtilitiesLinkURL.swift").substringAfter("enum LinkItemNaming").substringBefore("static func name(")
+        assertTrue("static let toastText = \"Named from the link\"" in naming)
+        assertTrue("voiceOver ? 15 : 6" in naming)
+        assertEquals("Named from the link", strings["link_toast"])
+        val logic = kotlin("core/features-logic/src/main/kotlin/com/mwbm/clearlist/core/featureslogic/LinkItemNaming.kt")
+        assertTrue("TOAST_TEXT: String = \"Named from the link\"" in logic)
+        assertTrue("if (voiceOver) 15.0 else 6.0" in logic)
+
+        val toast = swift(screen).substringAfter("private struct LinkNamedToast").substringBefore("\n}\n")
+        for (line in listOf(
+            "Text(LinkItemNaming.toastText)",
+            "Button(\"Rename\", action: onRename)",
+            ".padding(.horizontal, 14)",
+            ".padding(.vertical, 10)",
+        )) {
+            assertTrue("`$line` isn't in LinkNamedToast", line in toast)
+        }
+        for (id in listOf("link-toast", "link-toast-rename")) {
+            assertTrue(
+                "$id isn't in LinkNamedToast",
+                "accessibilityIdentifier(\"$id\")" in toast,
+            )
+        }
+        assertEquals("Rename", strings["link_toast_rename"])
+        val panel = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/AddPanel.kt")
+        val androidToast = panel.substringAfter("private fun LinkNamedToast")
+        for (id in listOf("link-toast", "link-toast-rename")) assertTrue("$id isn't tagged on Android", "testTag(\"$id\")" in androidToast)
+        assertTrue("padding(horizontal = 14.dp, vertical = 10.dp)" in androidToast)
+
+        // The row's menu: Rename with the pencil, after View Details and before Mark Collected, on lists that aren't read-only.
+        val menu =
+            swift(
+                screen,
+            ).substringAfter("Label(\"View Details\", systemImage: \"info.circle\")").substringBefore("toggleCheck(item)")
+        assertTrue("if !isReadOnlyShare {" in menu)
+        assertTrue("Label(\"Rename\", systemImage: \"pencil\")" in menu)
+        assertEquals("Rename", strings["menu_rename"])
+        val items = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/ListDetailItems.kt")
+        val androidMenu = items.substringAfter("R.string.menu_view_details").substringBefore("R.string.menu_mark_collected")
+        assertTrue("!content.isReadOnly" in androidMenu)
+        assertTrue("MenuEntry(stringResource(R.string.menu_rename), \"pencil\")" in androidMenu)
+
+        // The pencil: label "Rename", id item-name-edit, hidden when read-only, 32 square, 8 after the name.
+        val sheet = swift("ViewsItemDetailSheet.swift")
+        val header = sheet.substringAfter("// Name\n").substringBefore("private func beginRenaming")
+        for (line in listOf(
+            "if !isReadOnly {",
+            "Image(systemName: \"pencil\")",
+            ".font(.app(size: 16, weight: .semibold))",
+            ".frame(width: 32, height: 32)",
+            ".accessibilityLabel(\"Rename\")",
+            ".accessibilityIdentifier(\"item-name-edit\")",
+        )) {
+            assertTrue("`$line` isn't in the name row", line in header)
+        }
+        assertEquals("Rename", strings["item_rename"])
+        val androidSheet = kotlin("feature/itemdetail/src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/ItemDetailSheet.kt")
+        val androidName = androidSheet.substringAfter("private fun NameField").substringBefore("// Photo")
+        for (line in listOf(
+            "if (!readOnly) {",
+            "Symbol(\"pencil\", 16f, accent)",
+            "size(32.dp)",
+            "padding(start = 8.dp)",
+            "testTag(ITEM_NAME_EDIT_TAG)",
+        )) {
+            assertTrue("`$line` isn't in the Android name row", line in androidName)
+        }
+        assertTrue("const val ITEM_NAME_EDIT_TAG: String = \"item-name-edit\"" in androidSheet)
+    }
 }

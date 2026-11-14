@@ -410,6 +410,14 @@ class ListDetailStatesScreenshotTest(
             Gallery.state(Gallery.groceries, Gallery.groceryItems.drop(1), pendingDelete = Gallery.groceryItems.first()),
         )
 
+    /** Just after a link was added (F1; iOS capture `link-toast`): "Named from the link" with Rename above the add bar. */
+    @Test
+    fun linkToast() =
+        capture(
+            "link-toast",
+            Gallery.state(Gallery.groceries, Gallery.groceryItems).copy(linkToastItem = Gallery.groceryItems.first()),
+        )
+
     /** A pasted list in Bulk Add, one item left out. */
     @Test
     fun bulkAdd() =

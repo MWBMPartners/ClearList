@@ -402,6 +402,75 @@ public object TripAddBar {
         val day = targetDay(selected, days, ideasAtTop) ?: return "Add an idea…"
         return "Add a plan to ${TripText.shortDate(day, locale)}…"
     }
+
+    /**
+     * Where the bar's plan goes for a [selection]: the day, Ideas, or (All) today's rule with the day in view
+     * (iOS `TripAddBar.targetDay(selection:days:dayInView:ideasAtTop:)`, UtilitiesTripText.swift:332-339).
+     */
+    public fun targetDay(
+        selection: StopAgendaSelection?,
+        days: List<String>,
+        dayInView: String?,
+        ideasAtTop: Boolean,
+    ): String? =
+        when (selection) {
+            is StopAgendaSelection.Day -> selection.day.takeIf { it in days }
+            StopAgendaSelection.Ideas -> null
+            StopAgendaSelection.All, null -> targetDay(dayInView, days, ideasAtTop)
+        }
+
+    /** The bar's placeholder for a [selection] (iOS `TripAddBar.placeholder(selection:…)`, UtilitiesTripText.swift:341-346). */
+    public fun placeholder(
+        selection: StopAgendaSelection?,
+        days: List<String>,
+        dayInView: String?,
+        ideasAtTop: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val day = targetDay(selection, days, dayInView, ideasAtTop) ?: return "Add an idea…"
+        return "Add a plan to ${TripText.shortDate(day, locale)}…"
+    }
+}
+
+/**
+ * What a stop's screen shows (F1 §1; iOS `StopAgendaSelection`, UtilitiesTripText.swift:310-331): the Ideas, one day, or the whole
+ * itinerary.
+ */
+public sealed interface StopAgendaSelection {
+    public data object Ideas : StopAgendaSelection
+
+    public data class Day(
+        val day: String,
+    ) : StopAgendaSelection
+
+    public data object All : StopAgendaSelection
+
+    public companion object {
+        /**
+         * The selection a stop's screen opens on: [today] (in the stop's zone) if it is one of the [days], else the first day.
+         * Null when the stop has no days (no strip, no selection).
+         */
+        public fun opening(
+            days: List<String>,
+            today: String,
+        ): StopAgendaSelection? {
+            val first = days.firstOrNull() ?: return null
+            return Day(if (today in days) today else first)
+        }
+
+        /** [selection] kept while it still exists; a vanished day applies the opening rule again, and no days leaves none. */
+        public fun reconciled(
+            selection: StopAgendaSelection?,
+            days: List<String>,
+            today: String,
+        ): StopAgendaSelection? =
+            when {
+                days.isEmpty() -> null
+                selection == Ideas || selection == All -> selection
+                selection is Day && selection.day in days -> selection
+                else -> opening(days, today)
+            }
+    }
 }
 
 /**

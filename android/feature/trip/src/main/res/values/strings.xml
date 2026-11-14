@@ -76,7 +76,12 @@
     <string name="stop_ideas_by_votes">Most votes first</string>
     <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
     <string name="day_empty">Nothing planned</string>
-    <string name="day_chip_hint">scroll to the day</string>
+    <!-- The strip's chips (F1 §1.1): ViewsStopAgendaView.swift:453-468, :596; the hints follow TalkBack's "Double-tap to". -->
+    <string name="day_chip_hint">show the day</string>
+    <string name="stop_chip_ideas_hint">show the ideas</string>
+    <string name="stop_chip_all">All</string>
+    <string name="stop_chip_all_label">All Days</string>
+    <string name="stop_chip_all_hint">show the full itinerary</string>
     <string name="day_open">Open Day %1$d</string>
     <string name="day_open_action">Open Day</string>
     <string name="stop_no_dates">Add dates to plan by day</string>

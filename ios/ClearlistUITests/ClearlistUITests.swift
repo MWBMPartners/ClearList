@@ -568,6 +568,95 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertFalse(app.buttons["item-link-open"].exists)
     }
 
+    /// Opens a fresh grocery list and pastes a link into it (signed out: the item is named after the host).
+    @MainActor
+    private func listWithAddedLink(_ app: XCUIApplication) {
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Rename \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("https://www.example.com/kettle\n")
+        XCTAssertTrue(checkbox(for: "example.com", in: app).waitForExistence(timeout: 8))
+    }
+
+    /// With the name field focused and its text selected, typing replaces the name; Done keeps the link chip.
+    @MainActor
+    private func replaceNameAndFinish(with newName: String, in app: XCUIApplication) {
+        let field = app.textFields["Item name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5),
+                       .completed, "the name field is focused")
+        Thread.sleep(forTimeInterval: 0.6)   // the selection lands just after the focus
+        field.typeText(newName)
+        app.barButton("Done", in: app.navigationBars.firstMatch).tap()
+        XCTAssertTrue(checkbox(for: newName, in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(checkbox(for: "example.com", in: app).exists)
+        let chip = app.buttons.matching(NSPredicate(format: "label == %@", "Open example.com")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "the link chip is kept")
+    }
+
+    @MainActor
+    func testAddingALinkOffersToRenameItAndRenameSelectsTheName() {
+        let app = XCUIApplication()
+        listWithAddedLink(app)
+        let toast = app.staticTexts["Named from the link"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        capture("link-toast", app: app)
+        let rename = app.buttons["link-toast-rename"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.tap()
+        XCTAssertTrue(app.buttons["item-name-edit"].waitForExistence(timeout: 5))
+        capture("item-name-pencil", app: app)
+        replaceNameAndFinish(with: "Kettle", in: app)
+        XCTAssertFalse(toast.exists, "Rename hides the toast")
+    }
+
+    @MainActor
+    func testTheLinkToastHidesAfterSixSeconds() {
+        let app = XCUIApplication()
+        listWithAddedLink(app)
+        let toast = app.staticTexts["Named from the link"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: toast)], timeout: 12),
+                       .completed, "the toast hides by itself")
+    }
+
+    @MainActor
+    func testLongPressRenameOpensItemDetailsWithTheNameSelected() {
+        let app = XCUIApplication()
+        listWithAddedLink(app)
+        app.closeKeyboard()
+        app.staticTexts["example.com"].firstMatch.press(forDuration: 1.2)
+        let rename = app.buttons["Rename"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.tap()
+        replaceNameAndFinish(with: "Kettle", in: app)
+    }
+
+    @MainActor
+    func testThePencilBesideTheNameFocusesAndSelectsIt() {
+        let app = XCUIApplication()
+        listWithAddedLink(app)
+        app.closeKeyboard()
+        app.staticTexts["example.com"].firstMatch.tap()
+        let pencil = app.buttons["item-name-edit"]
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5))
+        XCTAssertEqual(pencil.label, "Rename")
+        pencil.tap()
+        replaceNameAndFinish(with: "Kettle", in: app)
+    }
+
     /// A seeded preview (title, price and a picture already in memory) shows its picture on the
     /// card in Item Details: the card is much taller than its title alone. The price is never
     /// shown (the link is for opening), so it isn't in the card's text or VoiceOver label.

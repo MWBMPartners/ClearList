@@ -307,6 +307,49 @@ nonisolated enum TripAddBar {
     }
 }
 
+/// What a stop's screen shows (F1 §1): the Ideas, one day, or the whole itinerary.
+nonisolated enum StopAgendaSelection: Hashable {
+    case ideas
+    case day(String)
+    case all
+
+    /// The selection a stop's screen opens on: today (in the stop's zone) if it is one of the days, else the first day.
+    /// Nil when the stop has no days (no strip, no selection).
+    static func opening(days: [String], today: String) -> StopAgendaSelection? {
+        guard let first = days.first else { return nil }
+        return .day(days.contains(today) ? today : first)
+    }
+
+    /// `selection` kept while it still exists; a vanished day applies the opening rule again, and no days leaves none.
+    static func reconciled(_ selection: StopAgendaSelection?, days: [String], today: String) -> StopAgendaSelection? {
+        guard !days.isEmpty else { return nil }
+        switch selection {
+        case .ideas?, .all?: return selection
+        case .day(let day)? where days.contains(day): return selection
+        default: return opening(days: days, today: today)
+        }
+    }
+}
+
+extension TripAddBar {
+    /// Where the bar's plan goes for a selection: the day, Ideas, or (All) today's rule with the day in view.
+    static func targetDay(selection: StopAgendaSelection?, days: [String], dayInView: String?, ideasAtTop: Bool) -> String? {
+        switch selection {
+        case .day(let day)? where days.contains(day): return day
+        case .day?, .ideas?: return nil
+        case .all?, nil: return targetDay(selected: dayInView, days: days, ideasAtTop: ideasAtTop)
+        }
+    }
+
+    static func placeholder(selection: StopAgendaSelection?, days: [String], dayInView: String?, ideasAtTop: Bool,
+                            locale: Locale = .current) -> String {
+        guard let day = targetDay(selection: selection, days: days, dayInView: dayInView, ideasAtTop: ideasAtTop) else {
+            return "Add an idea…"
+        }
+        return "Add a plan to \(TripText.shortDate(day, locale: locale))…"
+    }
+}
+
 /// What this person may do on a trip: owners (and personal trips) shape it and add stops; editors and owners change
 /// plans; viewers only read.
 nonisolated struct TripAccess: Equatable {

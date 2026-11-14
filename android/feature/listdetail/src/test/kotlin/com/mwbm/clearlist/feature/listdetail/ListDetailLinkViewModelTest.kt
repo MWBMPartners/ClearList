@@ -179,4 +179,122 @@ class ListDetailLinkViewModelTest : ViewModelTestBase() {
             runCurrent()
             assertEquals(null, screen.stored().last().link)
         }
+
+    // The "Named from the link" toast (F1; iOS `showLinkToast`, `hideLinkToast` and `rename`, ViewsListDetailView.swift:1788-1815)
+
+    private fun Screen.toasted(): String? =
+        vm.state.value.linkToastItem
+            ?.name
+
+    private fun previewNow() {
+        linkFetch = { LinkPreviewOutcome.Preview(LinkPreview(title = title)) }
+    }
+
+    @Test
+    fun `adding a link shows the toast for six seconds, fifteen with a screen reader`() =
+        runTest {
+            previewNow()
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink(kettle)
+            runCurrent()
+            assertEquals(title, screen.toasted())
+            advanceTimeBy(5_999)
+            assertEquals(title, screen.toasted())
+            advanceTimeBy(2)
+            assertNull(screen.toasted())
+
+            screen.vm.setScreenReaderOn(true)
+            screen.vm.addLink("https://example.com/other")
+            runCurrent()
+            advanceTimeBy(14_999)
+            assertEquals(title, screen.toasted())
+            advanceTimeBy(2)
+            assertNull(screen.toasted())
+        }
+
+    @Test
+    fun `with several links the toast names the last one`() =
+        runTest {
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            linkFetch = { LinkPreviewOutcome.Preview(LinkPreview(title = "First")) }
+            screen.vm.addLink(kettle)
+            runCurrent()
+            linkFetch = { LinkPreviewOutcome.Preview(LinkPreview(title = "Second")) }
+            screen.vm.addLink("https://example.com/other")
+            runCurrent()
+            assertEquals("Second", screen.toasted())
+            // The first one's timer doesn't cut the second's short.
+            advanceTimeBy(5_000)
+            assertEquals("Second", screen.toasted())
+        }
+
+    @Test
+    fun `a delete hides the toast, and a link commits a waiting delete first`() =
+        runTest {
+            previewNow()
+            val screen = screen { it.insertList(groceries, listOf(milk, bread)) }
+            screen.vm.addLink(kettle)
+            runCurrent()
+            assertEquals(title, screen.toasted())
+            assertTrue(screen.vm.deleteItem(milk))
+            runCurrent()
+            assertNull(screen.toasted())
+            assertEquals(
+                milk.id,
+                screen.vm.state.value.pendingDelete
+                    ?.id,
+            )
+
+            // The newest toast wins: the delete goes ahead (no Undo toast) and the link's shows.
+            screen.vm.addLink("https://example.com/other")
+            runCurrent()
+            assertNull(screen.vm.state.value.pendingDelete)
+            assertEquals(title, screen.toasted())
+            assertEquals(false, screen.stored().any { it.name == "Milk" })
+        }
+
+    @Test
+    fun `the template toast and leaving the list hide the link toast`() =
+        runTest {
+            previewNow()
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink(kettle)
+            runCurrent()
+            screen.vm.saveCopyAsTemplate()
+            runCurrent()
+            assertNull(screen.toasted())
+            assertTrue(screen.vm.state.value.toast != null)
+
+            screen.vm.addLink("https://example.com/other")
+            runCurrent()
+            assertNull(screen.vm.state.value.toast)
+            assertEquals(title, screen.toasted())
+            screen.vm.hidden()
+            runCurrent()
+            assertNull(screen.toasted())
+        }
+
+    @Test
+    fun `Rename hides the toast and is refused on a view-only copy or a gone item`() =
+        runTest {
+            previewNow()
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink(kettle)
+            runCurrent()
+            val named = checkNotNull(screen.vm.state.value.linkToastItem)
+            assertTrue(screen.vm.rename(named))
+            runCurrent()
+            assertNull(screen.toasted())
+            assertEquals(false, screen.vm.rename(named.copy(id = java.util.UUID.randomUUID())))
+
+            val viewing =
+                groceries.copy(
+                    id = shared.id,
+                    isSharedRemotely = true,
+                    sharedAccountScope = account,
+                    shareRole = ShareRole.VIEWER,
+                )
+            val viewer = screen(viewing) { it.insertList(viewing, listOf(milk)) }
+            assertEquals(false, viewer.vm.rename(milk))
+        }
 }

@@ -42,6 +42,7 @@ final class BookingUITests: XCTestCase {
         XCTAssertFalse(element(app, "booking-import").exists, "Add closes the sheet")
 
         open(stop: "London", in: app)
+        app.showStopAll()
         XCTAssertTrue(plan("15:00, Check in: The Zetter Townhouse", in: app).waitForExistence(timeout: 10), "Check-in is on day 1")
         XCTAssertTrue(plan("11:00, Check out: The Zetter Townhouse", in: app).exists, "Check-out is on day 3")
         XCTAssertFalse(plan("20:00, Dinner at Brat", in: app).exists, "The row left out was not added")
@@ -58,6 +59,7 @@ final class BookingUITests: XCTestCase {
         XCTAssertTrue(element(app, "booking-added").waitForExistence(timeout: 10))
         XCTAssertEqual(element(app, "booking-added").label, "Added 4 plans to Spring tour")
         open(stop: "London", in: app)
+        app.showStopAll()
         XCTAssertTrue(plan("15:00, Check in: The Zetter Townhouse", in: app).waitForExistence(timeout: 10))
         let checkIns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "plan-", "15:00, Check in: The Zetter Townhouse"))
         XCTAssertEqual(checkIns.count, 1, "One check-in, not two: \(checkIns.allElementsBoundByIndex.map { $0.identifier + "|" + $0.label })")

@@ -140,6 +140,11 @@
     <string name="swipe_restore">Restore</string>
     <string name="swipe_delete">Delete</string>
     <string name="menu_view_details">View Details</string>
+    <!-- The row's long-press menu: Rename, right after View Details (ViewsListDetailView.swift:985). -->
+    <string name="menu_rename">Rename</string>
+    <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3269). -->
+    <string name="link_toast">Named from the link</string>
+    <string name="link_toast_rename">Rename</string>
     <!-- The row's context menu and its accessibility action (ViewsListDetailView.swift:873, :903). -->
     <string name="menu_open_link">Open Link</string>
     <string name="menu_mark_collected">Mark Collected</string>

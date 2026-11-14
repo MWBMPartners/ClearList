@@ -6,6 +6,12 @@ import com.mwbm.clearlist.core.common.SwiftText
 
 /** Names for items added from a link (iOS `LinkItemNaming`, UtilitiesLinkURL.swift:182-212). */
 public object LinkItemNaming {
+    /** The toast after a link item is added, whether its name came from the title or the host (UtilitiesLinkURL.swift:199). */
+    public const val TOAST_TEXT: String = "Named from the link"
+
+    /** How long the toast stays: 6 s, 15 s with a screen reader on so Rename can be reached (UtilitiesLinkURL.swift:202). */
+    public fun toastSeconds(voiceOver: Boolean): Double = if (voiceOver) 15.0 else 6.0
+
     /**
      * The page's title with whitespace runs collapsed to one space, cut to the server's name length; the host when that
      * leaves nothing (UtilitiesLinkURL.swift:184-201). White_Space and controls collapse; zero-width characters stay, so
