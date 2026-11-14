@@ -114,6 +114,11 @@ class TripZoneSourcesTest {
             assertTrue(swiftFile, swift(swiftFile).contains(".accessibilityIdentifier(\"weather-updated\")"))
             assertTrue(kotlinFile, kotlin(kotlinFile).contains("\"weather-updated\""))
         }
+        // Apple's attribution sits above "Updated" on both agendas (M9b T11): wherever its weather shows.
+        val iosAgenda = swift("ViewsStopAgendaView.swift")
+        val agenda = kotlin("$trip/StopAgendaScreen.kt")
+        assertTrue(iosAgenda.indexOf("WeatherAttributionRow(attribution: attribution)") in 0 until iosAgenda.indexOf("\"weather-updated\""))
+        assertTrue(agenda.indexOf("WeatherAttributionRow(attribution,") in 0 until agenda.indexOf("\"weather-updated\""))
     }
 
     @Test

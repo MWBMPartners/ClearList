@@ -261,10 +261,11 @@ internal fun WeatherChip(
 /**
  * Apple's Weather mark and the "Other data sources" link (their attribution rules; iOS `WeatherAttributionRow`,
  * :138-170): the mark [markBytes] for this appearance, else the service's name, then the underlined link, read as one
- * link, "Apple Weather. Other data sources" (`weather-attribution`).
+ * link, "Apple Weather. Other data sources" (`weather-attribution`). Wherever Apple's weather shows: the strip, a day's sheet and
+ * the stop agenda.
  */
 @Composable
-internal fun WeatherAttributionRow(
+public fun WeatherAttributionRow(
     attribution: WeatherAttribution,
     markBytes: ByteArray?,
     openLink: (String) -> Unit,

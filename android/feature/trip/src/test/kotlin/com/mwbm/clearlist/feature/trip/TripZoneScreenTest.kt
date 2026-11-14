@@ -193,6 +193,26 @@ class TripZoneScreenTest {
         compose.onNode(hasText("Updated 02:21")).assertExists()
     }
 
+    /**
+     * Apple's mark and "Other data sources" wherever Apple's weather shows (WeatherKit's attribution rule; iOS StopAgendaView
+     * `WeatherAttributionRow`, ViewsStopAgendaView.swift:264-265): under the agenda's days, whose chips and headers show the
+     * forecast (M9b T11: Android's agenda never drew it).
+     */
+    @Test
+    fun testTheAgendaCreditsAppleWeatherUnderItsForecast() {
+        agenda(TripHarness())
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("weather-attribution"))
+        compose.onNodeWithTag("weather-attribution").assertIsDisplayed()
+        assertEquals("Apple Weather. Other data sources", label("weather-attribution"))
+    }
+
+    @Test
+    fun testNoAttributionOnAnAgendaWithoutAForecast() {
+        agenda(TripHarness(withWeather = false))
+        compose.onNodeWithTag("stop-agenda").assertExists()
+        assertFalse(shown("weather-attribution"))
+    }
+
     /** A stop with no zone whose only timed plan is [only]: every other plan has no time. */
     private fun zonelessStopWithOneTimed(change: (com.mwbm.clearlist.core.model.ListItem) -> com.mwbm.clearlist.core.model.ListItem?) {
         val base = TripGallery.seed
