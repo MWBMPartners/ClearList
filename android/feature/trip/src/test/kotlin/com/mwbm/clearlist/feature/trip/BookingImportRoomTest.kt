@@ -175,6 +175,8 @@ class BookingImportRoomTest {
         scoped: Boolean = false,
         /** Called for each place lookup before it answers: a test holds a lookup here. */
         lookup: suspend (String) -> Unit = {},
+        /** The phone's zone ([DeviceZone]); the JVM's default zone stays London. */
+        phone: java.time.ZoneId = zone,
         body: suspend Import.() -> Unit,
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -246,7 +248,7 @@ class BookingImportRoomTest {
                 ScanAllowance(auth, { ScanBalance.of(3) }, backgroundScope),
                 auth,
                 Clock.fixed(now, ZoneOffset.UTC),
-                DeviceZone { zone },
+                DeviceZone { phone },
             )
         }
         val vm = model(target(seed.root), replies)
@@ -323,6 +325,20 @@ class BookingImportRoomTest {
                 assertEquals(1, londonPlans().count { it.name == "Check in: The Zetter Townhouse" })
                 assertEquals(1, londonPlans().count { it.name == "Dinner at Brat" })
                 assertEquals(1, plans(paris).count { it.name == "Louvre Museum" })
+            }
+        }
+
+    /**
+     * The request's `today` is the phone's date (M9b §3.3): not the app's clock's, which is UTC, nor the JVM's default zone. At 05:21 UTC
+     * on the 12th a phone in Los Angeles is still on the evening of the 11th.
+     */
+    @Test
+    fun `the request's today is the phone's date, not the clock's`() =
+        runTest {
+            importing(phone = java.time.ZoneId.of("America/Los_Angeles")) {
+                read(this)
+                assertEquals("2026-11-12", TripGallery.TODAY)
+                assertEquals("2026-11-11", bodies.single()["today"]?.jsonPrimitive?.content)
             }
         }
 

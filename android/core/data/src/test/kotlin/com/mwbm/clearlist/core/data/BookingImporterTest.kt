@@ -4,7 +4,10 @@ import com.mwbm.clearlist.core.featureslogic.BookingEndpoint
 import com.mwbm.clearlist.core.featureslogic.BookingEntry
 import com.mwbm.clearlist.core.featureslogic.BookingKind
 import com.mwbm.clearlist.core.featureslogic.BookingPlace
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.BookingImportError
 import com.mwbm.clearlist.core.network.BookingResponse
 import com.mwbm.clearlist.core.network.ScanBalance
@@ -319,6 +322,30 @@ class BookingImporterTest {
             assertEquals(8, fresh.asked.size)
             assertEquals(fresh.asked.distinct(), fresh.asked)
         }
+
+    /**
+     * "Add to" offers only trips a shared booking can be written into (§1.11; iOS `BookingTripContext.importableTrips`): a trip's root
+     * (not a stop), an itinerary (not a plain list), not archived, not a template, and one the person may edit (their own, or shared
+     * as owner or editor; never as viewer).
+     */
+    @Test
+    fun `a shared booking is offered only the trips it can be written into`() {
+        val trip = ClearList(name = "Spring", layout = TripLayout.ITINERARY)
+        val editor = trip.copy(id = UUID.randomUUID(), name = "Editor", isSharedRemotely = true, shareRole = ShareRole.EDITOR)
+        val owner = trip.copy(id = UUID.randomUUID(), name = "Owner", isSharedRemotely = true, shareRole = ShareRole.OWNER)
+        val refused =
+            listOf(
+                trip.copy(id = UUID.randomUUID(), name = "Viewer", isSharedRemotely = true, shareRole = ShareRole.VIEWER),
+                trip.copy(id = UUID.randomUUID(), name = "Archived", isArchived = true),
+                trip.copy(id = UUID.randomUUID(), name = "Template", isTemplate = true),
+                trip.copy(id = UUID.randomUUID(), name = "Stop", parentListId = trip.id),
+                ClearList(name = "Groceries"),
+            )
+        assertEquals(
+            listOf("Spring", "Editor", "Owner"),
+            BookingTripContext.importableTrips(listOf(trip, editor, owner) + refused).map { it.name },
+        )
+    }
 
     @Test
     fun `the default trip has the most dated endpoints, then the soonest`() {
