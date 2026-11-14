@@ -620,6 +620,11 @@ enum ListTemplates {
         copy.assignedToUserID = item.assignedToUserID
         // Templates, archives and account copies keep the item's web page.
         copy.link = item.link
+        // With its starting price: the same link, so the same key (M9e §2.3).
+        copy.linkPriceMinor = item.linkPriceMinor
+        copy.linkPriceCurrency = item.linkPriceCurrency
+        copy.linkPriceAt = item.linkPriceAt
+        copy.linkPriceKey = item.linkPriceKey
         // And a plan's fields (M5: `TripTreeEdits.movePlan`; nil on every plain list's items).
         copy.startAt = item.startAt
         copy.endAt = item.endAt

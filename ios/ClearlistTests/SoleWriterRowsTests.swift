@@ -79,10 +79,12 @@ private func makeContext() throws -> (ModelContainer, ModelContext) {
         item.list = list
         let shared = SupabaseRows.item(item, listID: list.id, userID: "user-1")
         let sole = SupabaseRows.item(item, listID: list.id, userID: "user-1", soleWriter: true)
-        // M5 adds the plan columns (20261107150000), which ROLLOUT pushes before the apps ship trips.
+        // M5 adds the plan columns (20261107150000), which ROLLOUT pushes before the apps ship trips; M9e the link
+        // price (20261107200100), pushed before either app ships.
         let optional = ["assignee_id", "assignee_name", "due_at", "link", "crossed_out_at", "crossed_out_by",
                         "start_at", "end_at", "duration_minutes", "day_date", "place_name", "place_address", "place_lat",
-                        "place_lng", "place_maps_id", "place_tz", "booking_ref", "cost_minor", "currency", "travel_mode_to_next"]
+                        "place_lng", "place_maps_id", "place_tz", "booking_ref", "cost_minor", "currency", "travel_mode_to_next",
+                        "link_price_minor", "link_price_currency", "link_price_at", "link_price_key"]
         #expect(SyncedItemFields.optionalColumns == optional)
         for column in optional {
             #expect(shared[column] == nil, "\(column)")
@@ -187,6 +189,46 @@ private func makeContext() throws -> (ModelContainer, ModelContext) {
         let merged = pulled.merging(localEdits: SyncedItemFields(cake), since: baseline)
         #expect(merged.link == nil && merged.dueAt == nil && merged.assigneeID == nil && merged.assigneeName == nil)
         #expect(merged == baseline)
+    }
+
+    /// M9e §3.1: the link price group, null when unset, on every sole-writer row (so a baseline cleared after a
+    /// backup is cleared on the server before the list is shared), and only once set on a shared list's full rows.
+    @Test func soleWriterRowsSendLinkPriceNulls() throws {
+        let columns = ["link_price_minor", "link_price_currency", "link_price_at", "link_price_key"]
+        let (container, context) = try makeContext()
+        _ = container
+        let list = ClearList(name: "Wedding gifts")
+        context.insert(list)
+        let casserole = ListItem(name: "Casserole")
+        casserole.list = list
+        context.insert(casserole)
+        casserole.link = kettle
+        let sole = SupabaseRows.item(casserole, listID: list.id, userID: "user-1", soleWriter: true)
+        let shared = SupabaseRows.item(casserole, listID: list.id, userID: "user-1")
+        for column in columns {
+            #expect(sole[column] is NSNull, "\(column)")
+            #expect(shared[column] == nil, "\(column)")
+        }
+        let baseline = try #require(LinkPriceBaseline.from(.init(amountMinor: 23900, currency: "GBP"), link: kettle, fetchedAt: nineAMDate))
+        casserole.linkPriceBaseline = baseline
+        let set = SupabaseRows.item(casserole, listID: list.id, userID: "user-1", soleWriter: true)
+        #expect(set["link_price_minor"] as? Int64 == 23900 && set["link_price_currency"] as? String == "GBP")
+        #expect(set["link_price_at"] as? String == "2026-11-07T09:00:00Z" && set["link_price_key"] as? String == LinkPriceBaseline.key(kettle))
+        // The same keys either way: one bulk body.
+        #expect(Set(set.keys) == Set(sole.keys))
+
+        // Backed up with a baseline, the link removed (which clears it), then shared: the server holds none.
+        var server = Server()
+        server.backUp(list)
+        #expect(server.item(casserole)["link_price_minor"] as? Int64 == 23900)
+        casserole.link = nil
+        casserole.linkPriceBaseline = nil
+        server.share(list)
+        for column in columns { #expect(server.item(casserole)[column] is NSNull, "\(column)") }
+        let sent = SyncedItemFields(casserole)
+        let pulled = SyncedItemFields(try server.remote(server.item(casserole), as: RemoteListItem.self), fallback: casserole)
+        let merged = pulled.merging(localEdits: SyncedItemFields(casserole), since: sent)
+        #expect(merged.linkPrice == nil && merged == sent)
     }
 
     @Test func aStalePlaceIsClearedNotSentOnASoleWriterRow() throws {

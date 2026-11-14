@@ -70,6 +70,45 @@ import Testing
         #expect(restored.entries[item.id.uuidString]?.fields.changes(since: remote).keys.sorted() == ["quantity"])
     }
 
+    /// M9e §3.1: a journal written before the link price decodes the group as nil, and a baseline queued offline
+    /// survives a restart and goes as the whole group.
+    @Test func journalsWithoutLinkPriceDecode() throws {
+        let itemID = UUID(), listID = UUID(), revision = UUID()
+        let fields = #"{"name":"Casserole","emoji":"","quantity":1,"unit":"each","category":"other","isChecked":false,"sortOrder":0,"link":"https://www.johnlewis.com/le-creuset-casserole/p123"}"#
+        let json = """
+        {"entries":{"\(itemID.uuidString)":{"listID":"\(listID.uuidString)","fields":\(fields),"baseline":\(fields),
+         "revision":"\(revision.uuidString)"}},
+         "acknowledged":{"\(itemID.uuidString)":{"listID":"\(listID.uuidString)","fields":\(fields)}},"deletions":{}}
+        """
+        let journal = try JSONDecoder().decode(OfflineItemJournal.self, from: Data(json.utf8))
+        let entry = try #require(journal.entries[itemID.uuidString])
+        #expect(entry.fields.linkPriceMinor == nil && entry.fields.linkPriceCurrency == nil && entry.fields.linkPriceAt == nil
+                && entry.fields.linkPriceKey == nil)
+        #expect(entry.baseline?.linkPrice == nil)
+        #expect(journal.acknowledged[itemID.uuidString]?.fields.linkPrice == nil)
+        #expect(entry.baseline.map { entry.fields.changes(since: $0).isEmpty } == true)
+
+        // A baseline saved offline: kept across the restart, sent as the four columns, merged whole.
+        let item = ListItem(name: "Casserole")
+        item.link = entry.fields.link
+        let baseline = try #require(LinkPriceBaseline.from(.init(amountMinor: 23900, currency: "GBP"),
+                                                           link: "https://www.johnlewis.com/le-creuset-casserole/p123",
+                                                           fetchedAt: Date(timeIntervalSince1970: 1_791_020_460)))
+        item.linkPriceBaseline = baseline
+        var updated = journal
+        updated.record(itemID: itemID, listID: listID, fields: SyncedItemFields(item), baseline: entry.baseline)
+        var restored = try JSONDecoder().decode(OfflineItemJournal.self, from: JSONEncoder().encode(updated))
+        let again = try #require(restored.entries[itemID.uuidString])
+        #expect(again.fields.linkPrice == baseline)
+        #expect(again.baseline.map { Set(again.fields.changes(since: $0).keys) }
+                == ["link_price_minor", "link_price_currency", "link_price_at", "link_price_key"])
+        var remote = try #require(entry.baseline)
+        remote.name = "Le Creuset casserole"
+        let mergeResult = restored.merge(remote: remote, itemID: itemID)
+        let merged = try #require(mergeResult)
+        #expect(merged.name == "Le Creuset casserole" && merged.linkPrice == baseline)
+    }
+
     @Test func legacyJournalWithoutAcknowledgedKeyStillDecodes() throws {
         let restored = try JSONDecoder().decode(OfflineItemJournal.self, from: Data("{\"entries\":{}}".utf8))
         #expect(restored.entries.isEmpty)

@@ -111,6 +111,44 @@ nonisolated enum LinkPreviewOutcome: Equatable, Sendable {
     case offline
 }
 
+// MARK: - Price checks (M9e §4)
+
+/// How a Check Price Now ended (`LinkPreviews.check`).
+nonisolated enum LinkPriceFetch: Equatable, Sendable {
+    /// The page answered with a preview (with or without a price), fetched at `fetchedAt`.
+    case preview(LinkPreview, fetchedAt: Date)
+    /// The account's rate limit holds every link until `until` (a 429 now, or one still running: no request).
+    case rateLimited(until: Date)
+    /// This link was checked less than `LinkPriceCheckRecord.cooldown` ago: no request, the last result stands.
+    case coolingDown(until: Date)
+    /// The server answered without a preview (any 4xx or 5xx but 429, an unreadable 200).
+    case unavailable
+    /// No answer (offline, the client's timeout).
+    case offline
+    /// Signed out: nothing is asked for.
+    case signedOut
+}
+
+/// The last check of a link, kept in memory per link (`LinkPreviews.lastChecks`), never on disk, so a reopened
+/// Item Details shows it and keeps the cooldown; two items with the same link share it (M9e §4.2, decision P8).
+nonisolated struct LinkPriceCheckRecord: Equatable, Sendable {
+    /// A link whose page answered isn't checked again for this long.
+    static let cooldown: TimeInterval = 60
+
+    /// When the answer came.
+    var at: Date
+    /// Never `.coolingDown` or `.signedOut`.
+    var fetch: LinkPriceFetch
+    /// The page was asked for and answered (`.preview`, `.unavailable`); not after `.offline` or `.rateLimited`.
+    var startsCooldown: Bool
+
+    /// When the cooldown this answer started ends, nil when it started none.
+    var cooldownEnds: Date? { startsCooldown ? at.addingTimeInterval(Self.cooldown) : nil }
+
+    /// Still cooling down at `now`.
+    func isCoolingDown(at now: Date) -> Bool { cooldownEnds.map { now < $0 } ?? false }
+}
+
 // MARK: - Cache files
 
 /// `Library/Caches/link-previews/<sha256-hex of the link>.json`, one file per
@@ -199,21 +237,30 @@ nonisolated enum LinkPreviewCache {
 /// the add bar `load`.
 @MainActor @Observable
 final class LinkPreviews {
-    static let shared = LinkPreviews(
-        fetch: { link in
-            do {
-                let reply = try await SupabaseManager.shared.linkPreview(url: link, language: Locale.current.identifier(.bcp47))
-                return LinkPreviews.outcome(status: reply.status, data: reply.data)
-            } catch {
-                return .offline
-            }
-        },
-        isSignedIn: { SupabaseManager.shared.isAuthenticated },
-        directory: LinkPreviewCache.directory
-    )
+    static let shared: LinkPreviews = {
+        #if DEBUG
+        if let stubbed = UITestLinkPriceReplies.previewsIfRequested() { return stubbed }
+        #endif
+        return LinkPreviews(
+            fetch: { link in
+                do {
+                    let reply = try await SupabaseManager.shared.linkPreview(url: link, language: Locale.current.identifier(.bcp47))
+                    return LinkPreviews.outcome(status: reply.status, data: reply.data)
+                } catch {
+                    return .offline
+                }
+            },
+            isSignedIn: { SupabaseManager.shared.isAuthenticated },
+            directory: LinkPreviewCache.directory
+        )
+    }()
 
     /// Link → its preview, as views read it.
     private(set) var previews: [String: LinkPreview] = [:]
+    /// Link → its last price check (M9e §4.2), in memory only.
+    private(set) var lastChecks: [String: LinkPriceCheckRecord] = [:]
+    /// Links with a price check running.
+    private(set) var checking: Set<String> = []
 
     /// How long a link isn't asked for again after an answer without a preview.
     static let unavailableBackoff: TimeInterval = 60 * 60
@@ -225,7 +272,8 @@ final class LinkPreviews {
     private let isSignedIn: () -> Bool
     private let directory: URL?
     private let now: () -> Date
-    @ObservationIgnored private var fetchedAt: [String: Date] = [:]
+    /// When each stored preview was fetched (from the network, or its cache file's `fetchedAt`).
+    @ObservationIgnored private var fetchTimes: [String: Date] = [:]
     /// Links whose cache file has been looked for (only this class writes them).
     @ObservationIgnored private var diskChecked: Set<String> = []
     @ObservationIgnored private var inFlight: [String: Task<LinkPreview?, Never>] = [:]
@@ -289,6 +337,82 @@ final class LinkPreviews {
         }
     }
 
+    // MARK: Price checks (M9e §4.1)
+
+    /// When the link's stored preview was fetched: from the network, or its cache file's time. Nil when there's none.
+    func fetchedAt(_ link: String) -> Date? { fetchTimes[link] }
+
+    /// Whether a check (or any load) can ask the network: signed in, or the UI tests' stubbed replies (DEBUG).
+    var canFetch: Bool { isSignedIn() }
+
+    /// The link's last price check, nil before the first one (or once the app process ended).
+    func lastCheck(_ link: String) -> LinkPriceCheckRecord? { lastChecks[link] }
+
+    /// A check of the link is running.
+    func isChecking(_ link: String) -> Bool { checking.contains(link) }
+
+    /// Check Price Now: the link's page asked for again, on a tap (M9e §4.1). In order:
+    /// 1. signed out → `.signedOut`, no request;
+    /// 2. the account's rate limit still running → `.rateLimited`, no request;
+    /// 3. a check of this link got a page answer less than `LinkPriceCheckRecord.cooldown` ago → `.coolingDown`,
+    ///    no request (the last result stands);
+    /// 4. a load of the link in flight is waited for, and its answer taken when it stored a network answer after the
+    ///    tap; otherwise step 2 again;
+    /// 5. otherwise one request now, which passive loads join, bypassing the 7-day freshness and the link's own
+    ///    unavailable and offline backoffs (a person asked), its answer handled as every load's is.
+    /// Every answer but `.coolingDown` and `.signedOut` becomes the link's `lastCheck`. Nothing here writes an item.
+    func check(_ link: String) async -> LinkPriceFetch {
+        guard isSignedIn() else { return .signedOut }
+        let tapped = now()
+        if let until = rateLimitedUntil, tapped < until { return record(.rateLimited(until: until), at: tapped, for: link) }
+        if let last = lastChecks[link], last.isCoolingDown(at: tapped), let ends = last.cooldownEnds {
+            return .coolingDown(until: ends)
+        }
+        checking.insert(link)
+        defer { checking.remove(link) }
+        // Each load in flight once (another check's finished request can still be registered for a moment).
+        var waited: Task<LinkPreview?, Never>?
+        while let running = inFlight[link], running != waited {
+            waited = running
+            let preview = await running.value
+            if let preview, let fetched = fetchTimes[link], fetched >= tapped {
+                return record(.preview(preview, fetchedAt: fetched), at: fetched, for: link)
+            }
+        }
+        if let until = rateLimitedUntil, now() < until { return record(.rateLimited(until: until), at: now(), for: link) }
+        guard isSignedIn() else { return .signedOut }
+        let request = Task { await self.request(link) }
+        let shared = Task<LinkPreview?, Never> {
+            if case .preview(let preview) = await request.value.outcome { return preview }
+            return self.previews[link]
+        }
+        inFlight[link] = shared
+        let answer = await request.value
+        if inFlight[link] == shared { inFlight[link] = nil }
+        switch answer.outcome {
+        case .preview(let preview):
+            return record(.preview(preview, fetchedAt: answer.at), at: answer.at, for: link)
+        case .retryAfter:
+            let until = rateLimitedUntil ?? answer.at.addingTimeInterval(Self.minimumRetryAfter)
+            return record(.rateLimited(until: until), at: answer.at, for: link)
+        case .unavailable:
+            return record(.unavailable, at: answer.at, for: link)
+        case .offline:
+            return record(.offline, at: answer.at, for: link)
+        }
+    }
+
+    /// Keeps `fetch` as the link's last check and answers it.
+    private func record(_ fetch: LinkPriceFetch, at date: Date, for link: String) -> LinkPriceFetch {
+        let startsCooldown: Bool
+        switch fetch {
+        case .preview, .unavailable: startsCooldown = true
+        case .rateLimited, .offline, .coolingDown, .signedOut: startsCooldown = false
+        }
+        lastChecks[link] = LinkPriceCheckRecord(at: date, fetch: fetch, startsCooldown: startsCooldown)
+        return fetch
+    }
+
     #if canImport(UIKit)
     /// The preview's favicon, decoded once.
     func iconImage(for link: String) -> UIImage? {
@@ -329,24 +453,32 @@ final class LinkPreviews {
         if previews[link] == nil { await readFromDisk([link]) }
         if let preview = previews[link], isFresh(link) { return preview }
         guard isSignedIn(), !isBackingOff(link) else { return previews[link] }
-        switch await fetch(link) {
-        case .preview(let preview):
-            let fetched = now()
-            store(preview, for: link, fetchedAt: fetched)
-            await persist(LinkPreviewCache.Entry(link: link, fetchedAt: fetched, preview: preview))
-            return preview
-        case .retryAfter(let seconds):
-            rateLimitedUntil = now().addingTimeInterval(max(seconds, Self.minimumRetryAfter))
-        case .unavailable:
-            backoffUntil[link] = now().addingTimeInterval(Self.unavailableBackoff)
-        case .offline:
-            backoffUntil[link] = now().addingTimeInterval(Self.offlineBackoff)
-        }
+        if case .preview(let preview) = await request(link).outcome { return preview }
         return previews[link]
     }
 
+    /// One request for the link now, its answer handled as every load's is: a preview is stored and written to the
+    /// cache (so the card and rows update), a rate limit holds every link for at least `minimumRetryAfter`, and a
+    /// failure backs this link off for passive loads. `at` is when the answer came.
+    private func request(_ link: String) async -> (outcome: LinkPreviewOutcome, at: Date) {
+        let outcome = await fetch(link)
+        let answered = now()
+        switch outcome {
+        case .preview(let preview):
+            store(preview, for: link, fetchedAt: answered)
+            await persist(LinkPreviewCache.Entry(link: link, fetchedAt: answered, preview: preview))
+        case .retryAfter(let seconds):
+            rateLimitedUntil = answered.addingTimeInterval(max(seconds, Self.minimumRetryAfter))
+        case .unavailable:
+            backoffUntil[link] = answered.addingTimeInterval(Self.unavailableBackoff)
+        case .offline:
+            backoffUntil[link] = answered.addingTimeInterval(Self.offlineBackoff)
+        }
+        return (outcome, answered)
+    }
+
     private func isFresh(_ link: String) -> Bool {
-        guard let fetched = fetchedAt[link] else { return false }
+        guard let fetched = fetchTimes[link] else { return false }
         return now().timeIntervalSince(fetched) < LinkPreviewCache.freshFor
     }
 
@@ -359,7 +491,7 @@ final class LinkPreviews {
 
     fileprivate func store(_ preview: LinkPreview, for link: String, fetchedAt date: Date) {
         if previews[link] != preview { previews[link] = preview }
-        fetchedAt[link] = date
+        fetchTimes[link] = date
         diskChecked.insert(link)
         backoffUntil[link] = nil
         #if canImport(UIKit)
@@ -562,6 +694,60 @@ extension LinkImageLoader {
     static func seed(_ data: Data, for urlString: String) {
         guard let link = LinkURL.normalized(urlString, allowSchemeless: false) else { return }
         cache.setObject(data as NSData, forKey: link as NSString)
+    }
+}
+#endif
+
+#if DEBUG
+/// `-clearlist.uiTestLinkPriceReplies "2499,1999"` (M9e §11.3) makes `LinkPreviews.shared` a stubbed instance: no
+/// cache folder (nothing from an earlier run is read or written), signed in as far as previews go (so the add bar
+/// previews and `canFetch` is true while signed out), and a fetch that answers only `link`, one reply per request in
+/// order (the last repeats); any other link is unavailable. Nothing reaches the network. Replies: an integer `n` is a
+/// preview titled `title` priced GBP `n` minor units, with no picture; `none` that preview with no price;
+/// `unavailable`; `offline`; `limited` a 429 asking for 180 s. Any other word is unavailable, so a typo can't reach
+/// the network either.
+enum UITestLinkPriceReplies {
+    static let launchKey = "clearlist.uiTestLinkPriceReplies"
+    static let link = "https://www.example.com/kettle"
+    static let title = "Kettle 1.7L"
+
+    /// The replies an argument lists, in order; nil when it lists none.
+    static func outcomes(_ argument: String) -> [LinkPreviewOutcome]? {
+        let words = argument.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !words.isEmpty else { return nil }
+        return words.map { word in
+            switch word {
+            case "none": return .preview(LinkPreview(title: title))
+            case "unavailable": return .unavailable
+            case "offline": return .offline
+            case "limited": return .retryAfter(180)
+            default:
+                guard let minor = Int64(word),
+                      let preview = LinkPreview(title: title, price: .init(amountMinor: minor, currency: "GBP")).validated(),
+                      preview.price != nil else { return .unavailable }
+                return .preview(preview)
+            }
+        }
+    }
+
+    /// The stubbed previews when the launch argument asks for them, else nil.
+    static func previewsIfRequested(defaults: UserDefaults = .standard) -> LinkPreviews? {
+        guard let argument = defaults.string(forKey: launchKey), let outcomes = outcomes(argument) else { return nil }
+        let replies = Replies(outcomes)
+        return LinkPreviews(fetch: { requested in replies.next(for: requested) }, isSignedIn: { true }, directory: nil)
+    }
+
+    /// The replies still to give; the last one repeats.
+    private final class Replies {
+        private var remaining: [LinkPreviewOutcome]
+
+        init(_ outcomes: [LinkPreviewOutcome]) { remaining = outcomes }
+
+        func next(for requested: String) -> LinkPreviewOutcome {
+            guard requested == UITestLinkPriceReplies.link, let first = remaining.first else { return .unavailable }
+            if remaining.count > 1 { remaining.removeFirst() }
+            return first
+        }
     }
 }
 #endif
