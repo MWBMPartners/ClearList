@@ -146,6 +146,13 @@ class ItemDetailStatesScreenshotTest(
             ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
         }
 
+    /** The pencil right after the name, the pair centred (F1; iOS capture `item-name-pencil`), at the medium detent. */
+    @Test
+    fun namePencil() =
+        compose.captureItem("item-name-pencil", style, dark = false) {
+            ItemDetailSheet(cheese, ItemDetailActions(), {})
+        }
+
     /** A view-only copy's item: nothing to change, no Delete Item. */
     @Test
     fun viewer() =
