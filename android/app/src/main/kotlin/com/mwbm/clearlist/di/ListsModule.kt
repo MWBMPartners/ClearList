@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
@@ -66,7 +67,8 @@ object ListsModule {
         engine: SharedListSyncEngine,
         auth: AuthClient,
         clock: Clock,
-    ): TripRepository = TripRepository(store, engine, auth, clock::instant)
+        deviceZone: DeviceZone,
+    ): TripRepository = TripRepository(store, engine, auth, clock::instant, deviceZone::current)
 
     @Provides
     @Singleton

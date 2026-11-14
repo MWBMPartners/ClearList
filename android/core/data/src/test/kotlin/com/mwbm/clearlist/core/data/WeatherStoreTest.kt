@@ -63,6 +63,11 @@ private fun day(
     rain: Int = 20,
 ) = """{"date":"$date","kind":"forecast","condition":"$condition","highC":$high,"lowC":$low,"precipChance":$rain}"""
 
+private fun typical(
+    date: String,
+    condition: String = "Clear",
+) = """{"date":"$date","kind":"typical","condition":"$condition","highC":16.0,"lowC":9.0,"precipChance":30,"samples":3}"""
+
 private fun daysReply(
     days: List<String>,
     expiresIn: Int = 10_800,
@@ -446,5 +451,136 @@ class WeatherStoreTest {
             assertNull(suggestions(list.copy(listType = ListType.GROCERY)))
             list = list.copy(eventPlace = "Barcelona, Spain") // an older build's edit: no place, no weather
             assertNull(suggestions(list))
+        }
+
+    // Offline: retention and "Updated" (M9b §3.5)
+
+    /** Forecast days on the 7th and 9th, typical days on the 20th and 25th, fetched at [start] (7 November 10:00 UTC). */
+    private fun mixedReply() = daysReply(listOf(day("2026-11-07"), day("2026-11-09"), typical("2026-11-20"), typical("2026-11-25")))
+
+    private fun WeatherStore.dates() = forecast(barcelona)?.days?.map { it.date }
+
+    /** Port of iOS `WeatherTests.typicalDaysShowForThirtyDays` (WeatherTests.swift, M9b T7a). */
+    @Test
+    fun `typical days show for thirty days`() =
+        runTest {
+            val stub = Stub()
+            stub.replies = mutableListOf(200 to mixedReply())
+            val store = stub.store(this)
+            store.load(barcelona)
+            stub.offline = true
+            assertEquals(listOf("2026-11-07", "2026-11-09", "2026-11-20", "2026-11-25"), store.dates())
+            // Three days on: the forecast days are over 48 hours old, the typical ones stay.
+            stub.now = start.plusSeconds(3 * 86_400)
+            store.load(barcelona)
+            assertEquals(listOf("2026-11-20", "2026-11-25"), store.dates())
+            assertTrue(store.forecast(barcelona)!!.days.all { it.isTypical })
+            // 29 days 23 hours on: inside the 30 days, but every typical day is a past date by then.
+            stub.now = start.plusSeconds(30 * 86_400 - 3600)
+            assertNull(store.forecast(barcelona), "typical days before today are dropped, and none are left")
+            // A day's typical value is shown until its date passes.
+            stub.now = start.plusSeconds(10 * 86_400)
+            assertEquals(listOf("2026-11-20", "2026-11-25"), store.dates())
+            stub.now = start.plusSeconds(15 * 86_400)
+            assertEquals(listOf("2026-11-25"), store.dates(), "the 20th is behind")
+
+            // Thirty days after the fetch nothing shows, whatever dates are left.
+            val long = Stub()
+            long.replies = mutableListOf(200 to daysReply(listOf(typical("2026-12-20"))))
+            val longStore = long.store(this)
+            longStore.load(barcelona)
+            long.now = start.plusSeconds(30 * 86_400 - 1)
+            assertEquals(listOf("2026-12-20"), longStore.dates())
+            long.now = start.plusSeconds(30 * 86_400)
+            assertNull(longStore.forecast(barcelona))
+        }
+
+    /** Port of iOS `WeatherTests.forecastDaysHideAfter48Hours`. */
+    @Test
+    fun `forecast days hide after 48 hours`() =
+        runTest {
+            val stub = Stub()
+            stub.replies = mutableListOf(200 to mixedReply())
+            val store = stub.store(this)
+            store.load(barcelona)
+            stub.offline = true
+            stub.now = start.plusSeconds(48 * 3600 - 1)
+            assertEquals(
+                listOf("2026-11-09"),
+                store
+                    .forecast(barcelona)
+                    ?.days
+                    ?.filter { !it.isTypical }
+                    ?.map { it.date },
+                "kept until 48 hours",
+            )
+            stub.now = start.plusSeconds(48 * 3600)
+            assertEquals(listOf("2026-11-20", "2026-11-25"), store.dates())
+
+            // A reply with no typical days has nothing left at 48 hours.
+            val plain = Stub()
+            plain.replies = mutableListOf(200 to daysReply(listOf(day("2026-11-09"), day("2026-11-10"))))
+            val plainStore = plain.store(this)
+            plainStore.load(barcelona)
+            plain.now = start.plusSeconds(48 * 3600)
+            assertNull(plainStore.forecast(barcelona))
+        }
+
+    /** Port of iOS `WeatherTests.staleWeatherIsKeptWhenAFetchFailsOffline`, including a relaunch from the cache folder. */
+    @Test
+    fun `stale weather is kept when a fetch fails offline`() =
+        runTest {
+            val stub = Stub()
+            stub.replies = mutableListOf(200 to mixedReply())
+            val store = stub.store(this)
+            store.load(barcelona)
+            val fetched = stub.now
+            stub.offline = true
+            stub.advance(30 * 3600) // a day and a half on, long past its 3 hours
+            store.load(barcelona)
+            assertEquals(2, stub.calls, "it asked, and the failure kept the last good reply")
+            assertEquals(listOf("2026-11-09", "2026-11-20", "2026-11-25"), store.dates())
+            assertEquals(fetched, store.updatedAt(barcelona))
+
+            // A new store on the same cache directory (a relaunch offline) shows it too.
+            val directory = temporaryDirectory()
+            val online = Stub()
+            online.replies = mutableListOf(200 to mixedReply())
+            online.store(this, directory = directory).load(barcelona)
+            val offline = Stub()
+            offline.replies = mutableListOf(200 to mixedReply())
+            offline.offline = true
+            offline.now = start.plusSeconds(30 * 3600)
+            val reader = offline.store(this, directory = directory)
+            reader.load(barcelona)
+            assertEquals(listOf("2026-11-09", "2026-11-20", "2026-11-25"), reader.dates())
+            assertEquals(start, reader.updatedAt(barcelona))
+        }
+
+    /** Port of iOS `WeatherTests.updatedAtOnlyWhenStale`. */
+    @Test
+    fun `updated at is given only when stale`() =
+        runTest {
+            val stub = Stub()
+            stub.replies = mutableListOf(200 to mixedReply())
+            val store = stub.store(this)
+            assertNull(store.updatedAt(barcelona), "nothing loaded")
+            store.load(barcelona)
+            assertNull(store.updatedAt(barcelona), "fresh")
+            stub.advance(10_799)
+            assertNull(store.updatedAt(barcelona), "still fresh")
+            stub.advance(1)
+            assertEquals(start, store.updatedAt(barcelona), "past its expiry: when it was fetched")
+            // Online again: the refresh replaces the reply and the label goes.
+            store.load(barcelona)
+            assertEquals(2, stub.calls)
+            assertNull(store.updatedAt(barcelona))
+            assertNotNull(store.forecast(barcelona))
+            // Not shown (30 days on): no label either.
+            stub.offline = true
+            stub.advance(31 * 86_400)
+            assertTrue(store.forecast(barcelona) == null && store.updatedAt(barcelona) == null)
+            // Signed out: nothing.
+            assertNull(Stub().store(this, signedIn = false).updatedAt(barcelona))
         }
 }

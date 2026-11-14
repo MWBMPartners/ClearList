@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.BookingBackend
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.BookingWriter
@@ -53,5 +54,6 @@ object BookingModule {
         trips: TripRepository,
         store: ListStore,
         clock: Clock,
-    ): BookingWriter = BookingWriter(repository, trips, store, clock = clock::instant)
+        deviceZone: DeviceZone,
+    ): BookingWriter = BookingWriter(repository, trips, store, deviceZone::current, clock::instant)
 }

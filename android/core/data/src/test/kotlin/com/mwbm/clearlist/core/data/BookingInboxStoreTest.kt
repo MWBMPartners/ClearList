@@ -83,4 +83,27 @@ class BookingInboxStoreTest {
         assertFalse(File(directory, "${old.id}.pdf").exists())
         assertNotNull(store.entry(fresh.id, "alice"))
     }
+
+    /**
+     * Port of iOS `aSharedPdfSavedLongAgoSurvivesTheLaunchSweep` (M9b T8 finding 1), which was a bug on iOS: its copy kept the source file's
+     * date and the sweep aged files by it, so a PDF saved a month before it was shared was gone on the next launch. Android ages an entry by
+     * the `sharedAt` it recorded, and this pins that: the files' own dates say nothing.
+     */
+    @Test
+    fun `the sweep ages an entry by when it was shared, not by its files' dates`() {
+        val entry = assertNotNull(store.enqueue("A booking saved long ago, long enough to read", byteArrayOf(1), "Old.pdf", "alice"))
+        val monthAgo = now.minus(Duration.ofDays(30)).toEpochMilli()
+        for (file in directory.listFiles().orEmpty()) assertTrue(file.setLastModified(monthAgo))
+        now = now.plus(Duration.ofDays(1))
+        store.sweep()
+        assertNotNull(store.entry(entry.id, "alice"), "shared a day ago: kept, whatever date its files carry")
+        assertTrue(File(directory, "${entry.id}.pdf").exists())
+
+        // And the other way round: files written just now, shared eight days ago, are swept.
+        now = now.plus(Duration.ofDays(7))
+        for (file in directory.listFiles().orEmpty()) assertTrue(file.setLastModified(now.toEpochMilli()))
+        store.sweep()
+        assertNull(store.entry(entry.id, "alice"), "shared eight days ago: swept")
+        assertFalse(File(directory, "${entry.id}.pdf").exists())
+    }
 }

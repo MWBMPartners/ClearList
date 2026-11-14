@@ -133,6 +133,24 @@ public object TripTree {
      */
     public fun ownZone(node: ClearList): ZoneId? = zoneOf(ServerBounds.place(node.place)?.timeZoneId)
 
+    /**
+     * Whether the node has an own or inherited zone ([ownZone] up to the root); false for a trip with no place (iOS
+     * `TripTree.hasZone`, UtilitiesTripZone.swift: the zone-less note's condition).
+     */
+    public fun hasZone(
+        node: ClearList,
+        lists: List<ClearList>,
+    ): Boolean {
+        val byId = index(lists)
+        var current: ClearList? = node
+        repeat(TripLayout.MAX_DEPTH) {
+            val list = current ?: return false
+            if (ownZone(list) != null) return true
+            current = list.parentListId?.let(byId::get)
+        }
+        return false
+    }
+
     /** A node's local days (§5; :192-195): its range in its zone, at most [TripTime.DAY_LIMIT]; none without a start. */
     public fun days(
         node: ClearList,

@@ -82,6 +82,10 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
+            // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
+            // launch flag to port. (The weather seed's "stale" value and the travel seed's "none"/"stale" values are in the same flags.)
+            "clearlist.uiTestSeedTripZone" to "iOS UI-test launch flag",
             // M9b T6 (UtilitiesBookingUITestSeed.swift): canned booking replies and a queued shared booking for the iOS UI tests.
             // Android's tests script the backend in-process (BookingImportRoomTest), so there is no launch flag to port.
             "clearlist.uiTestSeedBooking" to "iOS UI-test launch flag",

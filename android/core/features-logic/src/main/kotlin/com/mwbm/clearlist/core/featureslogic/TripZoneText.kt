@@ -4,6 +4,20 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
+/** What a trip screen shows in the zone note's place (iOS `TripZoneBanner`: `trip-zone-note` or `trip-zone-none`). */
+public sealed interface TripZoneBanner {
+    /** The one line, and what TalkBack reads instead. */
+    public data class Note(
+        val text: String,
+        val spoken: String,
+    ) : TripZoneBanner
+
+    /** "Times follow this phone's time zone."; [canAddPlace] shows the "Add a Place" button (the person can edit). */
+    public data class Zoneless(
+        val canAddPlace: Boolean,
+    ) : TripZoneBanner
+}
+
 /**
  * Time zones on trip screens (holiday plan M9b, docs/plans/designs/M9b-bookings-ics-offline.md §3.3-3.4; iOS
  * `TripZoneText`, UtilitiesTripZone.swift): the pure words of the trip-wide zone note ("Tokyo time (GMT+9) · 8 h ahead of
@@ -127,6 +141,27 @@ public object TripZoneText {
         hasZone: Boolean,
         timedPlanCount: Int,
     ): Boolean = !hasZone && timedPlanCount > 0
+
+    /**
+     * The zone note's place (iOS `TripZoneText.banner`): the zone-less note when the node has no zone and a timed plan, else the
+     * note when the stop's zone differs from the phone's at the reference instant, else nothing. [timedPlanCount] counts the
+     * node's plans with a start time on any day, crossed-out ones and Ideas with a remembered time included.
+     */
+    public fun banner(
+        stopZone: ZoneId,
+        hasZone: Boolean,
+        timedPlanCount: Int,
+        deviceZone: ZoneId,
+        days: List<String>,
+        now: Instant,
+        canEdit: Boolean,
+    ): TripZoneBanner? {
+        if (showsZonelessNote(hasZone, timedPlanCount)) return TripZoneBanner.Zoneless(canEdit)
+        if (!hasZone) return null
+        val text = note(stopZone, deviceZone, days, now) ?: return null
+        val spoken = spokenNote(stopZone, deviceZone, days, now) ?: return null
+        return TripZoneBanner.Note(text, spoken)
+    }
 
     public const val ZONELESS_TEXT: String = "Times follow this phone's time zone."
     public const val ADD_PLACE_TEXT: String = "Add a Place"

@@ -293,4 +293,20 @@ class WeatherTest {
         )
         assertTrue(SuggestionBank.allItems(ListType.PACKING, month = 11).none { it.subcategory == "For the Weather" })
     }
+
+    /** Port of iOS `WeatherTests.updatedLabelTodayAndEarlier` (M9b T7a). */
+    @Test
+    fun `updated label today and earlier`() {
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val fetched = Instant.parse("2026-11-12T14:05:00Z")
+        val sameDay = Instant.parse("2026-11-12T20:00:00Z")
+        assertEquals("Updated 14:05", WeatherText.updated(fetched, sameDay, london, gb))
+        assertEquals(", updated 14:05", WeatherText.updatedSpoken(fetched, sameDay, london, gb))
+        // The day is the phone's: 14:05 in London is already the 12th evening in Tokyo, and "now" is the 13th there.
+        assertEquals("Updated Thu 12 Nov", WeatherText.updated(fetched, sameDay, tokyo, gb))
+        // Earlier days read as a date.
+        val later = Instant.parse("2026-11-14T09:00:00Z")
+        assertEquals("Updated Thu 12 Nov", WeatherText.updated(fetched, later, london, gb))
+        assertEquals(", updated Thu 12 Nov", WeatherText.updatedSpoken(fetched, later, london, gb))
+    }
 }
