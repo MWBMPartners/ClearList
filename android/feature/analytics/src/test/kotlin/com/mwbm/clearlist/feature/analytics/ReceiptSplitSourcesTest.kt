@@ -66,10 +66,22 @@ class ReceiptSplitSourcesTest {
     @Test
     fun `the button sits between Buy Again and Delete, where a list can take the split`() {
         val actions = detail.substringAfter("Label(\"Buy Again\"")
-        assertTrue(actions.indexOf("if !splitEligibleLists.isEmpty {") in 0 until actions.indexOf("Button(role: .destructive)"))
+        assertTrue(actions.indexOf("if !splitLists.isEmpty {") in 0 until actions.indexOf("Button(role: .destructive)"))
         // (The iOS review passes the store explicitly, `bills: .shared`, instead of a nonisolated default argument.)
-        val eligible = Regex("""GrocerySplitFlow\.eligibleLists\(storedLists, receipt: splitReceipt(, bills: \.shared)?\)""")
+        val eligible = Regex("""splitLists = GrocerySplitFlow\.eligibleLists\(storedLists, receipt: splitReceipt(, bills: \.shared)?\)""")
         assertTrue(eligible.containsMatchIn(detail))
+        // The lists are state, never worked out while drawing (iOS 2005e66a: drawing them hung the Pro Max): asked when the screen
+        // appears, when the server's extras answer changes, and again on tapping the button.
+        assertTrue(detail.contains("@State private var splitLists: [ClearList] = []"))
+        assertTrue(detail.substringAfter(".task {").substringBefore("}").contains("updateSplitLists()"))
+        assertTrue(detail.contains(".onChange(of: SharedBills.shared.extrasAvailable) { updateSplitLists() }"))
+        val start = detail.substringAfter("private func startSplit()").substringBefore("private func openExistingSplit")
+        assertTrue(start.indexOf("updateSplitLists()") in 0 until start.indexOf("let lists = splitLists"))
+        // Android keeps them in the view model's state the same way, asked again when the receipt or the extras answer (or the
+        // account's lists, through `availability`) change.
+        val model = File("src/main/kotlin/com/mwbm/clearlist/feature/analytics/ReceiptsViewModels.kt").readText()
+        assertTrue(model.contains("combine(receipt, splits.availability) { current, _ -> current }"))
+        assertTrue(model.contains("splitLists = split.first,"))
     }
 
     @Test
