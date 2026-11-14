@@ -1,5 +1,5 @@
 /** Claude request for bill mode (docs/plans/designs/M7-bills.md §3.3). The grocery request in anthropic.ts is untouched. */
-import type { RequestBody } from "./validation.ts";
+import type { BillBody } from "./validation.ts";
 import { ANTHROPIC_TIMEOUT_MS, FALLBACK_BETA, MAX_TOKENS, MODEL, nullable } from "./anthropic.ts";
 
 export const BILL_PARSING_PROMPT = `You are a restaurant and bar bill parser. Look at the bill image (or OCR text if no image) and extract what was ordered, so a group can split it.
@@ -52,7 +52,7 @@ export const BILL_SCHEMA = {
 };
 
 /** Same headers, model, max_tokens, fallbacks and effort as the grocery request. */
-export function billRequest(body: RequestBody, apiKey: string): RequestInit {
+export function billRequest(body: BillBody, apiKey: string): RequestInit {
   const content: unknown = body.imageBase64
     ? [
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: body.imageBase64 } },

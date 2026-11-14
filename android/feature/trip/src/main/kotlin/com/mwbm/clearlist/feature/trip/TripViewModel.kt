@@ -2,8 +2,8 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelEtaStore
+import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
@@ -22,8 +23,8 @@ import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
 import com.mwbm.clearlist.core.featureslogic.TripAccess
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
-import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -32,6 +33,8 @@ import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
+import com.mwbm.clearlist.feature.analytics.ExportFiles
 import com.mwbm.clearlist.feature.listdetail.BillPick
 import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.ListBillsSource
@@ -59,6 +62,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -93,7 +97,14 @@ public class TripViewModel
         private val travel: TravelEtaStore,
         private val settings: AppSettings,
         auth: AuthClient,
+        /** Instants only: the app's clock is UTC, so its zone is never the phone's. */
         private val clock: Clock,
+        /** The phone's zone, for "today", "your time" and the zone note (M9b §3.3). */
+        private val deviceZone: DeviceZone,
+        /** When the phone's zone changes, the state reads it again. */
+        private val zoneChanges: DeviceZoneChanges,
+        /** Where the calendar file is written (M9b §2.5). */
+        private val exportFiles: ExportFiles,
         private val billsSource: ListBillsSource,
         private val votesSource: TripVotesSource,
     ) : ViewModel() {
@@ -107,7 +118,7 @@ public class TripViewModel
 
         /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view (ListDetailViewModel's `work`). */
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private val zone: ZoneId get() = clock.zone
+        private val zone: ZoneId get() = deviceZone.current()
         private val undo = MutableStateFlow<TripUndo?>(null)
         private val prompt = MutableStateFlow<FirstStopPrompt?>(null)
         private val alert = MutableStateFlow<TripAlert?>(null)
@@ -163,7 +174,12 @@ public class TripViewModel
                 ),
                 combine(weather.replies, places.state, engine.activity, ::Triple),
                 combine(undo, prompt, alert, readOnlyFlow, ::Overlay),
-                combine(settings.flow(AppSetting.DEFAULT_TRAVEL_MODE), travel.revision, votes, ::Triple),
+                combine(
+                    settings.flow(AppSetting.DEFAULT_TRAVEL_MODE),
+                    travel.revision,
+                    zoneChanges.changes().onStart { emit(Unit) },
+                    votes,
+                ) { travelMode, travelRevision, _, votes -> Triple(travelMode, travelRevision, votes) },
             ) { (lists, items), (shiftLater, gesture, unit), (_, search, activity), overlay, (travelMode, travelRevision, votes) ->
                 val byId = lists.associateBy { it.id }
                 val uis =
@@ -181,6 +197,7 @@ public class TripViewModel
                                     attribution?.let { weather.mark(it, dark = false) },
                                     attribution?.let { weather.mark(it, dark = true) },
                                     unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                                    updated = weather.updatedAt(request),
                                 )
                         }.toMap()
                 TripState(
@@ -458,50 +475,13 @@ public class TripViewModel
         ) {
             val current = state.value
             val node = current.list(nodeId) ?: return
-            val lists = current.lists
-            val oldDays = current.days(node)
-            val oldZone = current.zone(node)
-            val oldStart = node.eventDate
-            val oldEnd = node.eventEndDate
-            val bounded = with(ServerBounds) { place(form.place) }
             val name = form.name.trim().takeIf { it.isNotEmpty() && it != node.name } ?: node.name
-            val withPlace = node.copy(name = name, eventPlace = bounded?.name, place = bounded)
-            val newZone = TripTree.zone(withPlace, lists.map { if (it.id == nodeId) withPlace else it }, zone)
-            val first = form.firstDay
-            val start = if (first != null) TripTime.noon(first, newZone) else null
-            val last = form.lastDay
-            val end = if (first != null && last != null && last > first) TripTime.noon(last, newZone) else null
-            val updated = withPlace.copy(eventDate = start, eventEndDate = end)
             viewModelScope.launch {
-                repository.editList(node) {
-                    it.copy(
-                        name = updated.name,
-                        eventPlace = updated.eventPlace,
-                        place = updated.place,
-                        eventDate = start,
-                        eventEndDate = end,
-                    )
-                }
-                var items = current.items
-                var latest = lists.map { if (it.id == nodeId) updated else it }
-                if (oldZone.id != newZone.id) {
-                    val moved = TripPlanEdits.rezone(updated, latest, items, oldZone, newZone)
-                    for (list in moved.lists) {
-                        repository.editList(list) { it.copy(eventDate = list.eventDate, eventEndDate = list.eventEndDate) }
-                    }
-                    latest = latest.map { l -> moved.lists.firstOrNull { it.id == l.id } ?: l }
-                    for ((listId, rezoned) in moved.items) {
-                        val list = latest.firstOrNull { it.id == listId } ?: continue
-                        write(list, items[listId].orEmpty(), rezoned)
-                    }
-                    items = items + moved.items
-                }
-                val newDays = TripTree.days(updated, latest, zone)
-                val shrunk = TripPlanEdits.shrink(updated, items[nodeId].orEmpty(), oldDays, newDays, oldStart, oldEnd)
-                if (shrunk != null) {
-                    write(updated, items[nodeId].orEmpty(), shrunk.items)
-                    show(shrunk.undo)
-                }
+                // One zone for the old and the new range: the state's (a zone change the state hasn't read yet can't rezone a
+                // trip with no place).
+                TripDetails
+                    .save(repository, node, name, form.place, form.firstDay, form.lastDay, current.lists, current.items, current.deviceZone)
+                    ?.let(::show)
             }
         }
 
@@ -824,6 +804,20 @@ public class TripViewModel
             val current = state.value.items(stopId).firstOrNull { it.id == itemId } ?: return
             if (current.travelModeToNext == mode.raw) return
             viewModelScope.launch { repository.editItem(stop, itemId) { it.copy(travelModeToNext = mode.raw) } }
+        }
+
+        // Calendar export (M9b §2)
+
+        /**
+         * Export to Calendar / Export Day to Calendar: the trip as it is now (the stored plans, read as the screens read them),
+         * written as `<name>.ics`. [TripCalendarShare.Outcome.Nothing] writes no file; a write that fails is
+         * [TripCalendarShare.Outcome.Failed].
+         */
+        internal suspend fun exportCalendar(scope: TripCalendar.Scope): TripCalendarShare.Outcome {
+            val current = state.value
+            val root = current.root ?: return TripCalendarShare.Outcome.Nothing
+            val snapshot = TripCalendarShare.snapshot(root, current.lists, current.items, zone, clock.instant())
+            return TripCalendarShare.export(snapshot, scope, exportFiles)
         }
 
         // Weather and places

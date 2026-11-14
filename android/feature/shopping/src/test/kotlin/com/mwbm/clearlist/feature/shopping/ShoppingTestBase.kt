@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeGeofencing
 import com.mwbm.clearlist.core.data.FakeLocationProvider
@@ -62,6 +63,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -88,6 +90,9 @@ abstract class ShoppingTestBase {
     private val opened = mutableListOf<ClearlistDatabase>()
     protected val t0: Instant = Instant.parse("2026-10-28T18:00:00Z")
     protected val now: Instant = Instant.parse("2026-10-28T18:30:00Z")
+
+    /** The phone's zone, which is not the (UTC) clock's. */
+    protected var phoneZone: ZoneId = ZoneOffset.UTC
     protected val account: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
 
     /** Every frame sent over the realtime socket. */
@@ -279,6 +284,7 @@ abstract class ShoppingTestBase {
                 world.routes,
                 world.alerts,
                 Clock.fixed(now, ZoneOffset.UTC),
+                DeviceZone { phoneZone },
                 activities,
                 LocationService(
                     storeLocations,
@@ -313,6 +319,7 @@ abstract class ShoppingTestBase {
                 PurchaseHistoryRecorder(world.purchases) { now },
                 world.routes,
                 Clock.fixed(now, ZoneOffset.UTC),
+                DeviceZone { phoneZone },
                 activities,
             )
         runCurrent()

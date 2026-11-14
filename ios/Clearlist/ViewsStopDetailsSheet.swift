@@ -189,27 +189,7 @@ struct StopDetailsSheet: View {
     }
 
     private func saveEdit(_ node: ClearList) -> TripPlanEdits.Undo? {
-        let oldDays = TripTree.days(of: node, in: lists)
-        let oldStart = node.eventDate, oldEnd = node.eventEndDate
-        let oldZone = TripTree.zone(of: node, in: lists)
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty, node.name != trimmed { node.name = trimmed }
-        let bounded = ServerBounds.place(place)
-        if node.eventPlace != bounded?.name { node.eventPlace = bounded?.name }
-        node.place = bounded
-        let newZone = bounded?.timeZoneID.flatMap(TimeZone.init(identifier:)) ?? TripTree.zone(of: node, in: lists)
-        if hasDates, let start = TripTime.noon(day: firstDay, zone: newZone) {
-            node.eventDate = start
-            node.eventEndDate = lastDay > firstDay ? TripTime.noon(day: lastDay, zone: newZone) : nil
-        } else {
-            node.eventDate = nil
-            node.eventEndDate = nil
-        }
-        if oldZone.identifier != newZone.identifier { TripPlanEdits.rezone(node, in: lists, from: oldZone, to: newZone) }
-        node.markAsUpdated()
-        let newDays = TripTree.days(of: node, in: lists)
-        let undo = TripPlanEdits.shrink(node, oldDays: oldDays, newDays: newDays, oldStart: oldStart, oldEnd: oldEnd)
-        try? modelContext.save()
-        return undo
+        TripPlanEdits.saveDetails(node, name: name, place: place, firstDay: hasDates ? firstDay : nil,
+                                  lastDay: hasDates ? lastDay : nil, lists: lists, in: modelContext)
     }
 }

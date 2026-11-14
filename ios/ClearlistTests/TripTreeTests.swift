@@ -317,7 +317,7 @@ private let tokyo = Place(name: "Tokyo", latitude: 35.6762, longitude: 139.6503,
         // Without any place: the parent's, then the device's.
         romeStop.place = nil
         #expect(TripTree.zone(of: sub, in: lists).identifier == "Asia/Tokyo")
-        #expect(TripTree.zone(of: trip(), in: []) == .current)
+        #expect(TripTree.zone(of: trip(), in: []) == .autoupdatingCurrent) // M9b: follows system zone changes
     }
 
     @Test func everydayListsSkipStops() throws {

@@ -1,7 +1,8 @@
-import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedReceipt, type RequestBody } from "./validation.ts";
+import { readRequestBody, parseReceiptJson, RequestValidationError, type GroceryBody, type ParsedReceipt, type RequestBody } from "./validation.ts";
 import { ANTHROPIC_URL, MODEL, readReply, receiptRequest, type ProviderReply } from "./anthropic.ts";
 import { error as jsonError, json, postHandler } from "../_shared/http.ts";
 import { scanBill } from "./bill-scan.ts";
+import { scanBooking } from "./booking-scan.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
@@ -124,16 +125,16 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
     }
     if (!q.allowed) return denied(q);
 
-    return body.mode === "bill"
-      ? await scanBill(store, user.id, q, body, config.anthropicKey, fetcher)
-      : await scan(store, user.id, q, body, config.anthropicKey, fetcher);
+    if (body.mode === "bill") return await scanBill(store, user.id, q, body, config.anthropicKey, fetcher);
+    if (body.mode === "booking") return await scanBooking(store, user.id, q, body, config.anthropicKey, fetcher);
+    return await scan(store, user.id, q, body, config.anthropicKey, fetcher);
   });
 }
 
 /** Calls Claude for a reserved scan. Every path out records the outcome, and
  *  every failure (network, HTTP, refusal, truncation, bad output, crash)
  *  gives the reserved scan back. */
-async function scan(store: ReceiptStore, userID: string, q: ScanQuota, body: RequestBody, apiKey: string,
+async function scan(store: ReceiptStore, userID: string, q: ScanQuota, body: GroceryBody, apiKey: string,
   fetcher: typeof fetch): Promise<Response> {
   const reservation = q.reservation_id!;
   const started = Date.now();

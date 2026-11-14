@@ -22,6 +22,8 @@ struct WeatherStrip: View {
     @AppStorage("clearlist.temperatureUnit") private var temperatureUnitRaw = "auto"
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.deviceZone) private var deviceZone
+    @ScaledMetric(relativeTo: .footnote) private var updatedFont: CGFloat = 13
 
     private var store: WeatherStore { .shared }
 
@@ -37,6 +39,7 @@ struct WeatherStrip: View {
         let hasMark = forecast.map { store.mark($0.attribution, dark: dark) != nil } ?? false
         let days = WeatherStripContent.days(forecast: forecast, hasMark: hasMark, today: store.today(for: request))
         let fahrenheit = TemperatureUnit.from(temperatureUnitRaw).resolved()
+        let updated = store.updatedAt(request)
         VStack(spacing: 0) {
             // Always present, so the load runs while the strip is hidden.
             Color.clear.frame(height: 0)
@@ -57,9 +60,18 @@ struct WeatherStrip: View {
                         .padding(.horizontal, 16)
                     }
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Weather for \(placeName)")
+                    .accessibilityLabel("Weather for \(placeName)"
+                        + (updated.map { WeatherText.updatedSpoken($0, now: Date(), deviceZone: deviceZone) } ?? ""))
                     .accessibilityIdentifier("weather-strip")
                     WeatherAttributionRow(attribution: forecast.attribution)
+                    if let updated {
+                        Text(verbatim: WeatherText.updated(updated, now: Date(), deviceZone: deviceZone))
+                            .font(.app(size: updatedFont))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("weather-updated")
+                    }
                 }
                 .padding(.top, 8)
                 .transition(.opacity)

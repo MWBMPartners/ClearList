@@ -101,6 +101,38 @@ class PlanDetailsSectionTest {
 
     private fun tag(tag: String) = compose.onNodeWithTag(tag).performScrollTo()
 
+    /** Port of the footer case of iOS `testZoneNoteShowsForAFarAwayStop` (M9b T7a): a Tokyo stop read from a London phone says whose time it is. */
+    @Test
+    fun `Item Details says a far-away stop's times are its own, and when the plan starts for the phone`() {
+        val tokyo = stop.copy(place = Place("Tokyo", "Japan", 35.68, 139.65, null, "Asia/Tokyo"))
+        state = ItemGallery.state(tokyo, museum).copy(trip = PlanTrip(listOf(tokyo), mapOf(tokyo.id to listOf(museum))))
+        show()
+        tag("plan-zone-footer").assertIsDisplayed()
+        compose.onNodeWithText("Times are Tokyo time (GMT+9). Starts at 10:30 your time.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an untimed plan's footer only names the zone`() {
+        val tokyo = stop.copy(place = Place("Tokyo", "Japan", 35.68, 139.65, null, "Asia/Tokyo"))
+        val untimed = museum.copy(startAt = null, durationMinutes = null)
+        state = ItemGallery.state(tokyo, untimed).copy(trip = PlanTrip(listOf(tokyo), mapOf(tokyo.id to listOf(untimed))))
+        show()
+        compose.onNodeWithText("Times are Tokyo time (GMT+9).").assertIsDisplayed()
+    }
+
+    @Test
+    fun `no footer when the stop is in the phone's zone`() {
+        show()
+        assertTrue(
+            compose
+                .onAllNodes(
+                    androidx.compose.ui.test
+                        .hasTestTag("plan-zone-footer"),
+                ).fetchSemanticsNodes()
+                .isEmpty(),
+        )
+    }
+
     @Test
     fun `a plan shows the Plan section with iOS's identifiers and none of the quick details`() {
         show()

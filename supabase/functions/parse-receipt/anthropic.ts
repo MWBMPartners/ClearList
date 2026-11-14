@@ -1,7 +1,8 @@
 /** Claude request/response shape for receipt parsing (raw HTTP, no SDK). */
-import type { RequestBody } from "./validation.ts";
+import type { GroceryBody } from "./validation.ts";
 
 export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+export const COUNT_TOKENS_URL = "https://api.anthropic.com/v1/messages/count_tokens";
 export const MODEL = "claude-sonnet-5-5";
 // Thinking counts toward max_tokens even when its text is not returned; a
 // 300-item receipt fits with room to spare at low effort.
@@ -89,7 +90,7 @@ export const RECEIPT_SCHEMA = {
  * the recommended setting for extraction. Never `thinking: {type: "disabled"}`
  * or a non-default `temperature` (both 400 on this model).
  */
-export function receiptRequest(body: RequestBody, apiKey: string): RequestInit {
+export function receiptRequest(body: GroceryBody, apiKey: string): RequestInit {
   const content: unknown = body.imageBase64
     ? [
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: body.imageBase64 } },

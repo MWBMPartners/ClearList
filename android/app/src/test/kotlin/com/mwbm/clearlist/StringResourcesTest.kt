@@ -375,6 +375,10 @@ class StringResourcesTest {
                 "item_note_beside_due",
                 // Bills: VoiceOver's value for a line adds what is unclaimed after who has what (UtilitiesBillText.swift:339).
                 "bill_line_value_unclaimed",
+                // Import Booking: the row's spoken label adds ", already in the trip" after the rest (ServicesBookingImportService.swift:830).
+                "booking_duplicate_label",
+                // The same, for the badge only drawn (ServicesBookingImportService.swift:831, M9b T8).
+                "booking_zone_guessed_label",
             )
 
         /**
@@ -399,6 +403,8 @@ class StringResourcesTest {
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
                 "event_place_hint" to ".accessibilityHint(\"Changes the place\")",
                 "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
+                // Import Booking's row label: the range's second time is itself an interpolation (ServicesBookingImportService.swift:811).
+                "booking_time_range" to "\"\\(from) to \\(TripText.time(",
                 // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
                 "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
                 "day_chip_hint" to ".accessibilityHint(\"Scrolls to the day\")",
@@ -458,6 +464,10 @@ class StringResourcesTest {
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
                 // Words iOS's system controls say for themselves, which Android's own controls need from the app.
+                // Import Booking's Paste button reads the clipboard; iOS's system PasteButton labels itself (M9b design §1.3).
+                "booking_paste" to "The Paste button over the booking text, which iOS's PasteButton labels itself",
+                // Import into a Trip: iOS shows the system's own description of why its inbox couldn't be written.
+                "share_booking_not_saved" to "iOS's AppGroupInboxError text for an inbox that couldn't be written is the system's own",
                 "item_link_paste" to "The Paste button beside the link field, which iOS's PasteButton labels itself for VoiceOver",
                 "sheet_grabber" to "A sheet's grabber, which UIKit's grabber labels itself for VoiceOver",
                 "sheet_expand" to "TalkBack's action on a sheet's grabber (UIKit's grabber offers its own)",

@@ -82,7 +82,15 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
-            // ServicesTripSeed.swift:25 (M9c §A8.2): the votes seed for XCUITest (a shared "Spring tour", ideas with other people's
+            // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
+            // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
+            // launch flag to port. (The weather seed's "stale" value and the travel seed's "none"/"stale" values are in the same flags.)
+            "clearlist.uiTestSeedTripZone" to "iOS UI-test launch flag",
+            // M9b T6 (UtilitiesBookingUITestSeed.swift): canned booking replies and a queued shared booking for the iOS UI tests.
+            // Android's tests script the backend in-process (BookingImportRoomTest), so there is no launch flag to port.
+            "clearlist.uiTestSeedBooking" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedBookingInbox" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:27 (M9c §A8.2): the votes seed for XCUITest (a shared "Spring tour", ideas with other people's
             // votes, `SharedVotes` seeded in memory). Android has no launch seed for it: its votes screens are driven in Compose tests
             // over a fake source (`TripVotesScreenTest`), and `SharedVotes.seedForUiTests` is for instrumented tests only.
             "clearlist.uiTestSeedVotes" to "iOS UI-test launch flag",
@@ -95,6 +103,8 @@ class IosSettingsSourcesTest {
             "clearlist.widgetData" to "App Group inbox",
             "clearlist.toggleQueue" to "App Group inbox",
             "clearlist.travelImportQueue" to "App Group inbox",
+            // M9b T4b: a shared booking waits here on iOS; Android's share intent opens the import screen directly.
+            "clearlist.bookingImportQueue" to "App Group inbox",
             "clearlist.spendingSummary" to "App Group inbox",
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",

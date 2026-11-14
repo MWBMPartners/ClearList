@@ -182,6 +182,7 @@ struct TripNodeView: View {
                 Color.clear
             }
         }
+        .modifier(FollowsDeviceZone())
         .modifier(PushedWhen(nodeID != rootID))
     }
 }
@@ -215,6 +216,11 @@ private struct TripNodeContent: View {
     @State private var undo: TripPlanEdits.Undo?
     @State private var undoTask: Task<Void, Never>?
     @State private var firstStopPrompt: FirstStopPrompt?
+    #if canImport(UIKit)
+    @State private var showImportBooking = false
+    @State private var exportScope: TripCalendar.Scope?
+    @State private var bookingToast: String?
+    #endif
     // Bills (seams review S1) and alerts (S2), as a list's screen has them.
     @State private var showBillScanner = false
     @State private var showBills = false
@@ -280,6 +286,21 @@ private struct TripNodeContent: View {
         }
         .animation(.easeInOut(duration: 0.2), value: undo?.message)
         .animation(.easeInOut(duration: 0.2), value: toast)
+        #if canImport(UIKit)
+        .overlay(alignment: .bottom) {
+            if let message = bookingToast {
+                BookingAddedToast(message: message) { bookingToast = nil }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bookingToast)
+        .sheet(isPresented: $showImportBooking) {
+            BookingImportView(target: .trip(root.id), onAdded: { bookingToast = $0 })
+        }
+        .tripCalendarExport($exportScope, root: root, lists: lists)
+        #endif
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .addStop(let parentID):
@@ -361,6 +382,11 @@ private struct TripNodeContent: View {
                     Label(node.isStop ? "Stop Details" : "Trip Details", systemImage: "info.circle")
                 }
                 .accessibilityIdentifier("trip-details")
+                #if canImport(UIKit)
+                // Always into the whole trip, whichever stop this is (M9b §1.2).
+                Button { showImportBooking = true } label: { Label("Import Booking…", systemImage: "envelope.open") }
+                    .accessibilityIdentifier("trip-import-booking")
+                #endif
             }
             if access.canShape {
                 if TripTree.canAddChild(to: node, in: lists) {
@@ -381,6 +407,11 @@ private struct TripNodeContent: View {
                 }
                 .accessibilityIdentifier("trip-mute")
             }
+            #if canImport(UIKit)
+            // The whole trip, whichever stop this is, for every role: export only reads (M9b §2.1).
+            Button { exportScope = .trip } label: { Label("Export to Calendar", systemImage: "calendar.badge.plus") }
+                .accessibilityIdentifier("trip-export-calendar")
+            #endif
             if access.canShape {
                 if !node.isStop, children.isEmpty {
                     Button { turnBack() } label: { Label("Turn Back into a List", systemImage: "list.bullet") }

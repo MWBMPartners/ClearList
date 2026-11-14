@@ -26,6 +26,7 @@ struct TripDayView: View {
                 Color.clear
             }
         }
+        .modifier(FollowsDeviceZone())
         .countsAsPushedInDetail()
     }
 }
@@ -38,6 +39,8 @@ private struct TripDayContent: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var day = ""
+    @State private var editingStop = false
+    @State private var exportScope: TripCalendar.Scope?
     @State private var detailItem: ListItem?
     @State private var tapGate = RowTapGate()
 
@@ -66,6 +69,8 @@ private struct TripDayContent: View {
                 }
             }
             .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
+            .sheet(isPresented: $editingStop) { StopDetailsSheet(mode: .edit(node: stop), lists: lists) { _ in } }
+            .tripCalendarExport($exportScope, root: root, lists: lists)
             .onAppear { if day.isEmpty { day = initialDay } }
             .modifier(TripChannelSubscription(node: stop, readOnly: readOnly))
             .background(Theme.current.canvas.ignoresSafeArea())
@@ -84,7 +89,8 @@ private struct TripDayContent: View {
     }
 
     private func page(_ day: String) -> some View {
-        DayPage(stop: stop, lists: lists, day: day, isCurrent: day == current, access: access, tapGate: tapGate) { detailItem = $0 }
+        DayPage(stop: stop, lists: lists, day: day, isCurrent: day == current, access: access, tapGate: tapGate,
+                editPlace: { editingStop = true }) { detailItem = $0 }
     }
 
     @ToolbarContentBuilder
@@ -101,6 +107,13 @@ private struct TripDayContent: View {
         if TripFeatures.dayMap {
             Button {} label: { BarIcon("Map", systemImage: "map") }
                 .accessibilityIdentifier("day-map")
+        }
+        if !readOnly {
+            Button { exportScope = .day(node: stop.id, day: current) } label: {
+                BarIcon("Export Day to Calendar", systemImage: "calendar.badge.plus")
+            }
+            .accessibilityLabel("Export Day to Calendar")
+            .accessibilityIdentifier("day-export-calendar")
         }
         Button { step(-1) } label: { BarIcon("Previous Day", systemImage: "chevron.left").flipsForRightToLeftLayoutDirection(true) }
             .disabled((index ?? 0) == 0)
@@ -128,9 +141,12 @@ private struct DayPage: View {
     let isCurrent: Bool
     let access: TripAccess
     let tapGate: RowTapGate
+    /// The zone-less note's "Add a Place": opens the stop's details.
+    let editPlace: () -> Void
     let open: (ListItem) -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.deviceZone) private var deviceZone
     @ScaledMetric(relativeTo: .caption) private var railWidth: CGFloat = 56
 
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
@@ -146,6 +162,11 @@ private struct DayPage: View {
         let gapTo = Dictionary(TravelGaps.pairs(plans.map(TripPlanEdits.travelPlan)).map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
         let byID = Dictionary(plans.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
         List {
+            if let banner = zoneBanner {
+                TripZoneNoteView(banner: banner, onAddPlace: editPlace)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
             if TripTime.localDate(Date(), zone: zone) == day {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone)
                     .listRowSeparator(.hidden)
@@ -202,6 +223,13 @@ private struct DayPage: View {
         .accessibilityIdentifier("day-page-\(day)")
     }
 
+    /// The zone note, the first row above "Now and next".
+    private var zoneBanner: TripZoneBanner? {
+        TripZoneText.banner(stopZone: zone, hasZone: TripTree.hasZone(of: stop, in: lists),
+                            timedPlanCount: TripPlanEdits.plans(of: stop).filter { $0.startAt != nil }.count,
+                            deviceZone: deviceZone, days: TripTree.days(of: stop, in: lists), now: Date(), canEdit: access.canEdit)
+    }
+
     /// A card dropped on another takes its place: the moved plan ends up at that index (§7.3).
     private func reorder(_ payloads: [String], before offset: Int, in plans: [ListItem]) -> Bool {
         guard access.canEdit, let id = payloads.compactMap(PlanDrag.plan(in:)).first,
@@ -215,6 +243,7 @@ private struct DayPage: View {
 // MARK: - Rows
 
 struct PlanRailRow: View {
+    @Environment(\.deviceZone) private var deviceZone
     let item: ListItem
     let zone: TimeZone
     let accent: Color
@@ -238,7 +267,7 @@ struct PlanRailRow: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    if let mine = TripText.yourTime(start, stopZone: zone, deviceZone: .current) {
+                    if let mine = TripText.yourTime(start, stopZone: zone, deviceZone: deviceZone) {
                         Text(mine).appFont(size: 11).foregroundStyle(theme.textTertiary)
                     }
                 }

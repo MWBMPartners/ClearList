@@ -165,6 +165,53 @@ struct SupabaseBillResponse: Decodable {
     }
 }
 
+/// parse-receipt's `mode: "booking"` reply (M9b §1.6). `booking` is nil from a server before booking mode, which
+/// answers with a grocery `receipt` instead (`bookingResponse` then throws `BookingImportError.unavailable`).
+struct SupabaseBookingResponse: Decodable {
+    struct Booking: Decodable {
+        var entries: [BookingEntry]
+        var truncated: Bool
+
+        private struct Lossy: Decodable {
+            let entry: BookingEntry?
+            init(from decoder: Decoder) throws { entry = try? BookingEntry(from: decoder) }
+        }
+
+        private enum Keys: String, CodingKey { case entries, truncated }
+
+        /// An entry that doesn't decode is skipped rather than failing the scan.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            entries = try c.decode([Lossy].self, forKey: .entries).compactMap(\.entry)
+            truncated = (try? c.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
+        }
+
+        init(entries: [BookingEntry], truncated: Bool = false) {
+            self.entries = entries
+            self.truncated = truncated
+        }
+    }
+
+    let booking:            Booking?
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let resetsAt:           String?
+
+    init(booking: Booking?, freeScansRemaining: Int? = nil, freeScansPerMonth: Int? = nil, resetsAt: String? = nil) {
+        self.booking = booking
+        self.freeScansRemaining = freeScansRemaining
+        self.freeScansPerMonth = freeScansPerMonth
+        self.resetsAt = resetsAt
+    }
+
+    var balance: ScanBalance? {
+        guard let freeScansRemaining else { return nil }
+        return ScanBalance(remaining: freeScansRemaining,
+                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
+                           resetsAt: SupabaseTimestamp.parse(resetsAt))
+    }
+}
+
 /// A scanned bill in integer minor units of `currency` (the server's `parseBillJson`). A line that doesn't
 /// decode is skipped rather than failing the scan; `BillScanService.draft(from:hint:)` bounds the rest.
 struct SupabaseBill: Decodable {
@@ -1057,6 +1104,57 @@ final class SupabaseManager: ObservableObject {
             throw SupabaseError.decodingFailed(error.localizedDescription)
         }
         guard response.bill != nil else { throw BillScanError.unavailable }
+        return response
+    }
+
+    /// Reads a booking (parse-receipt `mode: "booking"`, M9b §1.4): one of the same monthly AI scans, given back by
+    /// the server on any failure. `body` is `bookingScanBody`. Throws as `parseReceipt` does, and
+    /// `BookingImportError.unavailable` when the server has no booking mode yet.
+    func parseBooking(_ body: [String: Any]) async throws -> SupabaseBookingResponse {
+        let reply = try await edgeFunction("parse-receipt", body: body, timeout: 90)
+        return try Self.bookingResponse(status: reply.status, data: reply.data)
+    }
+
+    /// §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}`. An absent
+    /// value is left out, never `null`; nothing else (no `ocrText`, `currencyHint` or `mimeType`) is sent.
+    /// `locale` is language-REGION of `locale` when both exist; the trip dates go together or not at all.
+    nonisolated static func bookingScanBody(source: BookingScanSource, today: String, locale: Locale,
+                                            trip: (start: String, end: String)?) -> [String: Any] {
+        var body: [String: Any] = ["mode": "booking", "today": today]
+        switch source {
+        case .text(let text): body["text"] = text
+        case .imageBase64(let image): body["imageBase64"] = image
+        case .pdfBase64(let pdf): body["pdfBase64"] = pdf
+        }
+        if let language = locale.language.languageCode?.identifier, let region = locale.region?.identifier,
+           !language.isEmpty, !region.isEmpty {
+            body["locale"] = "\(language)-\(region)"
+        }
+        if let trip {
+            body["tripStart"] = trip.start
+            body["tripEnd"] = trip.end
+        }
+        return body
+    }
+
+    /// `billResponse`'s mapping (402 `scan_limit`, 429, other statuses), for a booking; 422 `Unsupported mode`
+    /// and a 200 without a `booking` (an older server's grocery `receipt`) are `BookingImportError.unavailable`.
+    static func bookingResponse(status: Int, data: Data) throws -> SupabaseBookingResponse {
+        let decoder = JSONDecoder()
+        if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
+        let message = { (fallback: String) in
+            (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
+        }
+        if status == 429 { throw SupabaseError.rateLimited(message("Too many scan attempts. Try again later.")) }
+        if status == 422, message("") == BookingImportError.unsupportedModeMessage { throw BookingImportError.unavailable }
+        guard status == 200 else { throw SupabaseError.httpError(statusCode: status, message: message("HTTP \(status)")) }
+        let response: SupabaseBookingResponse
+        do {
+            response = try decoder.decode(SupabaseBookingResponse.self, from: data)
+        } catch {
+            throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+        guard response.booking != nil else { throw BookingImportError.unavailable }
         return response
     }
 

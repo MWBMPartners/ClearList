@@ -730,7 +730,15 @@ internal fun ListDetailScreen(
             if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
             // The weather under the event card (iOS `WeatherStrip`, ViewsListDetailView.swift:423-425).
             state.weather?.let { weather ->
-                WeatherStrip(weather, listAccent(content.list), tokens.darkMode, actions.loadWeather, actions.openLink) {
+                WeatherStrip(
+                    weather,
+                    listAccent(content.list),
+                    tokens.darkMode,
+                    actions.loadWeather,
+                    actions.openLink,
+                    deviceZone = LocalZone.current(),
+                    now = LocalNow.current(),
+                ) {
                     weatherDay = it.date
                 }
             }

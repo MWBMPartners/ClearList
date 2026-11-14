@@ -6,6 +6,8 @@
 //  trip for the UI tests, so they never reach the network: "Spring tour" with a London stop (three days) and a
 //  Paris stop (two days), plans across the days and two ideas. Days count from today, so the tests read ids
 //  (`day-header-<date>`) from the same helper. `-ClearlistGallery trip` opens the trip on launch (seeding it too).
+//  `-clearlist.uiTestSeedTripZone <zone id>` puts the London stop in that zone (a far-away stop for the zone note);
+//  `-clearlist.uiTestSeedTripZone none` gives its place no zone at all (the zone-less note).
 //
 //  `-clearlist.uiTestSeedVotes YES` (with the trip seed; M9c §A8.2) makes the trip a shared one for the account "uitest-me"
 //  (role editor; `viewer` gives a viewer), adds a third idea to the London stop and seeds `SharedVotes` in memory (no
@@ -30,6 +32,18 @@ enum UITestTripSeed {
         UserDefaults.standard.bool(forKey: launchKey) || StyleGallery.screen == "trip"
     }
 
+    /// `-clearlist.uiTestSeedTripZone`: a zone id, "none", or nil for London's own.
+    static var zoneOverride: String? { UserDefaults.standard.string(forKey: "clearlist.uiTestSeedTripZone") }
+
+    /// The places of the travel seeds (`-clearlist.uiTestSeedTravel`): the museum, then lunch, the Tower; dinner, then the show.
+    static let museum = TravelPoint(lat: 51.5194, lng: -0.127)
+    static let dishoom = TravelPoint(lat: 51.5128, lng: -0.1269)
+    static let tower = TravelPoint(lat: 51.5081, lng: -0.0759)
+    static let padella = TravelPoint(lat: 51.5055, lng: -0.091)
+    static let palace = TravelPoint(lat: 51.5133, lng: -0.1318)
+    /// The gaps those seeds draw on a default (walking) trip: the key's pairs.
+    static let travelPairs: [(TravelPoint, TravelPoint)] = [(museum, dishoom), (dishoom, tower), (padella, palace)]
+
     /// The tests derive the same days from "today" in London.
     static let londonDays = 3
     static let parisDays = 2
@@ -50,12 +64,19 @@ enum UITestTripSeed {
             for member in TripTreeEdits.subtree(of: old, in: existing) { context.delete(member) }
         }
         try? context.save()
+        let londonZoneID: String? = switch zoneOverride {
+        case "none": nil
+        case let id?: id
+        default: "Europe/London"
+        }
         let london = Place(name: "London", address: "England, United Kingdom", latitude: 51.5074, longitude: -0.1278,
-                           appleMapsID: nil, timeZoneID: "Europe/London")
+                           appleMapsID: nil, timeZoneID: londonZoneID)
         let paris = Place(name: "Paris", address: "France", latitude: 48.8566, longitude: 2.3522,
                           appleMapsID: nil, timeZoneID: "Europe/Paris")
         let zone = TimeZone(identifier: "Europe/London") ?? .current
         let today = TripTime.localDate(Date(), zone: zone)
+        // The London stop's plans are written in the stop's zone (the phone's when it has none).
+        let stopZone = londonZoneID.flatMap(TimeZone.init(identifier:)) ?? .autoupdatingCurrent
         func dayAt(_ offset: Int) -> String { TripTime.addingDays(firstDayOffset + offset, to: today) ?? today }
 
         let root = ClearList(name: tripName, emoji: "🧭", listType: .general, accentColorHex: "#2DD4BF")
@@ -74,7 +95,7 @@ enum UITestTripSeed {
         if let stopParis { lists.append(stopParis) }
 
         func plan(_ name: String, in stop: ClearList?, day: String?, minute: Int?, duration: Int?, zone: TimeZone, order: Int,
-                  place: Place? = nil, ref: String? = nil, cost: Int? = nil, crossedOut: Bool = false) {
+                  place: Place? = nil, ref: String? = nil, cost: Int? = nil, crossedOut: Bool = false, mode: String? = nil) {
             guard let stop else { return }
             let item = ListItem(name: name, emoji: "", category: .other, sortOrder: order)
             item.dayDate = day
@@ -82,41 +103,45 @@ enum UITestTripSeed {
             item.durationMinutes = duration
             item.place = place
             item.bookingRef = ref
+            item.travelModeToNext = mode
             if crossedOut { item.setCrossedOut(true, by: nil) }
             if let cost { item.costMinor = cost; item.currency = "GBP" }
             context.insert(item)
             stop.items.append(item)
         }
         let paZone = TimeZone(identifier: "Europe/Paris") ?? zone
-        plan("British Museum", in: stopLondon, day: dayAt(0), minute: 630, duration: 90, zone: zone, order: 0,
+        plan("British Museum", in: stopLondon, day: dayAt(0), minute: 630, duration: 90, zone: stopZone, order: 0,
              place: Place(name: "British Museum", address: "Great Russell Street", latitude: 51.5194, longitude: -0.127,
                           appleMapsID: nil, timeZoneID: "Europe/London"), ref: "ABC123", cost: 2400)
         // `-clearlist.uiTestSeedTravel stub` gives more plans places, so the travel gaps (M6) have something to join.
         let travel = UITestTravelSeed.isOn
-        func spot(_ name: String, _ lat: Double, _ lng: Double) -> Place? {
-            travel ? Place(name: name, address: "London", latitude: lat, longitude: lng, appleMapsID: nil, timeZoneID: "Europe/London") : nil
+        func spot(_ name: String, _ point: TravelPoint) -> Place? {
+            travel ? Place(name: name, address: "London", latitude: point.lat, longitude: point.lng, appleMapsID: nil,
+                           timeZoneID: "Europe/London") : nil
         }
-        plan("Lunch at Dishoom", in: stopLondon, day: dayAt(0), minute: 780, duration: 60, zone: zone, order: 1,
-             place: spot("Dishoom Covent Garden", 51.5128, -0.1269))
-        plan("Tower of London", in: stopLondon, day: dayAt(0), minute: 900, duration: 120, zone: zone, order: 2,
-             place: spot("Tower of London", 51.5081, -0.0759))
+        // `-clearlist.uiTestSeedTravel none`: lunch "ends elsewhere", so no gap follows it.
+        let noneAfterLunch = UITestTravelSeed.isNone
+        plan("Lunch at Dishoom", in: stopLondon, day: dayAt(0), minute: 780, duration: 60, zone: stopZone, order: 1,
+             place: spot("Dishoom Covent Garden", UITestTripSeed.dishoom), mode: noneAfterLunch ? TravelMode.noGap : nil)
+        plan("Tower of London", in: stopLondon, day: dayAt(0), minute: 900, duration: 120, zone: stopZone, order: 2,
+             place: spot("Tower of London", UITestTripSeed.tower))
         if travel {
             // Crossed out between lunch and the Tower: the gap joins the two plans on either side of it.
-            plan("Hyde Park picnic", in: stopLondon, day: dayAt(0), minute: 840, duration: 60, zone: zone, order: 3,
-                 place: spot("Hyde Park", 51.5073, -0.1657), crossedOut: true)
+            plan("Hyde Park picnic", in: stopLondon, day: dayAt(0), minute: 840, duration: 60, zone: stopZone, order: 3,
+                 place: spot("Hyde Park", TravelPoint(lat: 51.5073, lng: -0.1657)), crossedOut: true)
         }
-        plan("West End show", in: stopLondon, day: dayAt(1), minute: 1170, duration: 150, zone: zone, order: 0,
-             place: spot("Palace Theatre", 51.5133, -0.1318))
+        plan("West End show", in: stopLondon, day: dayAt(1), minute: 1170, duration: 150, zone: stopZone, order: 0,
+             place: spot("Palace Theatre", UITestTripSeed.palace))
         if travel {
-            plan("Dinner at Padella", in: stopLondon, day: dayAt(1), minute: 1080, duration: 60, zone: zone, order: 1,
-                 place: spot("Padella Borough Market", 51.5055, -0.091))
+            plan("Dinner at Padella", in: stopLondon, day: dayAt(1), minute: 1080, duration: 60, zone: stopZone, order: 1,
+                 place: spot("Padella Borough Market", UITestTripSeed.padella))
         }
-        plan("Borough Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 0)
-        plan("Thames walk", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 1)
+        plan("Borough Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 0)
+        plan("Thames walk", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 1)
         if votesRole != nil {
-            plan("Camden Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 2)
+            plan("Camden Market", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 2)
             // Crossed out with three votes: no button, and it counts as no votes in the order.
-            plan("Old idea", in: stopLondon, day: nil, minute: nil, duration: nil, zone: zone, order: 3, crossedOut: true)
+            plan("Old idea", in: stopLondon, day: nil, minute: nil, duration: nil, zone: stopZone, order: 3, crossedOut: true)
         }
         plan("Eiffel Tower", in: stopParis, day: dayAt(londonDays), minute: 660, duration: 120, zone: paZone, order: 0)
         for list in lists { list.markAsUpdated() }

@@ -1,10 +1,12 @@
 package com.mwbm.clearlist.feature.trip
 
 import android.content.Context
+import android.net.Uri
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BillBannerStore
@@ -26,10 +28,14 @@ import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
+import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripZoneText
 import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -39,13 +45,18 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.feature.analytics.ExportFiles
+import com.mwbm.clearlist.feature.analytics.ExportedFile
 import com.mwbm.clearlist.feature.listdetail.BillPick
 import com.mwbm.clearlist.feature.listdetail.ListBillsSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -64,8 +75,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -89,9 +102,27 @@ class TripViewModelRoomTest {
         opened.forEach { it.close() }
     }
 
+    /** The export folder, in memory: what was written, by name. */
+    private class FakeExportFiles(
+        var failing: Boolean = false,
+    ) : ExportFiles {
+        val written = LinkedHashMap<String, ByteArray>()
+
+        override suspend fun write(
+            name: String,
+            bytes: ByteArray,
+            mimeType: String,
+        ): ExportedFile {
+            if (failing) throw IOException("the folder can't be made")
+            written[name] = bytes
+            return ExportedFile(Uri.parse("content://test.exports/exports/$name"), mimeType, name)
+        }
+    }
+
     private class Trip(
         val vm: TripViewModel,
         val store: RoomListStore,
+        val files: FakeExportFiles,
         val bills: FakeTripBills,
         val votes: FakeTripVotes,
         val personal: RoomBillStore,
@@ -110,6 +141,9 @@ class TripViewModelRoomTest {
     /** The seeded trip on Room; [shared] makes it a shared trip this account has that role on. */
     private suspend fun TestScope.trip(
         settings: InMemoryAppSettings = InMemoryAppSettings(),
+        deviceZone: DeviceZone = DeviceZone { TripGallery.LONDON },
+        zoneChanges: DeviceZoneChanges = DeviceZoneChanges { emptyFlow() },
+        files: FakeExportFiles = FakeExportFiles(),
         shared: ShareRole? = null,
         body: suspend Trip.() -> Unit,
     ) {
@@ -179,11 +213,14 @@ class TripViewModelRoomTest {
                 settings,
                 auth,
                 Clock.fixed(now, ZoneOffset.UTC),
+                deviceZone,
+                zoneChanges,
+                files,
                 bills,
                 votes,
             )
         runCurrent()
-        Trip(vm, store, bills, votes, personal, backend).body()
+        Trip(vm, store, files, bills, votes, personal, backend).body()
     }
 
     private fun sharing(
@@ -261,6 +298,33 @@ class TripViewModelRoomTest {
             }
         }
 
+    /**
+     * The details save that Import Booking's trip dates share (`TripDetails.save`, M9b T11): a new name and a place in another zone
+     * keep the days and every plan's wall-clock time, so a 10:00 plan is 10:00 in Tokyo; nothing moves to Ideas, so no Undo.
+     */
+    @Test
+    fun `a new name and a place in another zone keep the days and the plans' wall-clock times`() =
+        runTest {
+            trip {
+                settle()
+                val days = state.days(state.list(london.id)!!)
+                val timed = plans(london.id).filter { it.startAt != null }
+                assertTrue(timed.isNotEmpty())
+                val clock = timed.associate { it.id to TripTime.minuteOfDay(it.startAt!!, TripGallery.LONDON) }
+                val tokyo = Place("Tokyo", "Japan", 35.6762, 139.6503, null, "Asia/Tokyo")
+                vm.saveStop(london.id, StopForm("Tokyo", tokyo, days.first(), days.last()))
+                settle()
+                val stop = state.list(london.id)!!
+                assertEquals("Tokyo", stop.name)
+                assertEquals("Asia/Tokyo", state.zone(stop).id)
+                assertEquals(days, state.days(stop))
+                for (plan in plans(london.id).filter { it.id in clock }) {
+                    assertEquals(plan.name, clock[plan.id], TripTime.minuteOfDay(plan.startAt!!, ZoneId.of("Asia/Tokyo")))
+                }
+                assertNull(state.undo)
+            }
+        }
+
     @Test
     fun `the add bar parses a timed plan into the day`() =
         runTest {
@@ -307,6 +371,51 @@ class TripViewModelRoomTest {
                 vm.moveOut(rome.id)
                 settle()
                 assertNull(state.lists.firstOrNull { it.name == "Rome" })
+            }
+        }
+
+    // The phone's zone (M9b §3.3)
+
+    /** The UTC bug: the injected clock is `Clock.systemUTC()`'s kind, so its zone is UTC; the screens read the phone's. */
+    @Test
+    fun `the device zone is the system's, not the clock's`() =
+        runTest {
+            trip(deviceZone = DeviceZone { TripGallery.LONDON }) {
+                settle()
+                assertEquals(TripGallery.LONDON, state.deviceZone)
+                // A trip with no place reads in the phone's zone: its days are London's dates, not UTC's.
+                assertEquals(TripGallery.LONDON, state.zone(state.root!!))
+                assertEquals(TripGallery.TODAY, TripTime.localDate(state.now, state.deviceZone))
+            }
+            // 05:21 UTC on the 12th is still the evening of the 11th in Los Angeles: the clock's zone (UTC) would say the 12th.
+            trip(deviceZone = DeviceZone { ZoneId.of("America/Los_Angeles") }) {
+                settle()
+                assertEquals("America/Los_Angeles", state.deviceZone.id)
+                assertEquals("America/Los_Angeles", state.zone(state.root!!).id)
+                assertEquals("2026-11-11", TripTime.localDate(state.now, state.deviceZone))
+            }
+        }
+
+    @Test
+    fun `a time-zone change re-reads the hint`() =
+        runTest {
+            var phone: ZoneId = TripGallery.LONDON
+            val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+            trip(deviceZone = DeviceZone { phone }, zoneChanges = DeviceZoneChanges { changes }) {
+                settle()
+                assertEquals(TripGallery.LONDON, state.deviceZone)
+                // Paris, a day before its first, reads at noon of that day: one hour ahead of London, then six hours behind New York.
+                val before = TripZoneText.note(state.zone(paris), state.deviceZone, state.days(paris), state.now)
+                assertEquals("Paris time (GMT+1) · 1 h ahead of you", before)
+                phone = ZoneId.of("America/New_York")
+                assertEquals("nothing changes until the system says so", TripGallery.LONDON, state.deviceZone)
+                changes.tryEmit(Unit)
+                settle()
+                assertEquals("America/New_York", state.deviceZone.id)
+                assertEquals(
+                    "Paris time (GMT+1) · 6 h ahead of you",
+                    TripZoneText.note(state.zone(paris), state.deviceZone, state.days(paris), state.now),
+                )
             }
         }
 
@@ -375,6 +484,60 @@ class TripViewModelRoomTest {
                         .of(root.id)
                         .count,
                 )
+            }
+        }
+
+    // Calendar export (M9b §2)
+
+    @Test
+    fun `exporting the trip writes its calendar file in the cache`() =
+        runTest {
+            trip {
+                settle()
+                val outcome = vm.exportCalendar(TripCalendar.Scope.Trip) as TripCalendarShare.Outcome.File
+                assertEquals("Spring tour.ics", outcome.file.name)
+                val text = String(files.written.getValue("Spring tour.ics"), Charsets.UTF_8)
+                assertTrue(text.startsWith("BEGIN:VCALENDAR\r\n"))
+                assertTrue(text.contains("SUMMARY:British Museum"))
+                assertTrue("the stops come first", text.indexOf("SUMMARY:London") < text.indexOf("SUMMARY:British Museum"))
+                assertFalse("an Idea is not exported", text.contains("SUMMARY:Thames walk"))
+            }
+        }
+
+    @Test
+    fun `exporting a day writes only that stop's plans on it`() =
+        runTest {
+            trip {
+                settle()
+                val outcome = vm.exportCalendar(TripCalendar.Scope.Day(london.id, TripGallery.day(1))) as TripCalendarShare.Outcome.File
+                assertEquals("Spring tour - Day 2.ics", outcome.file.name)
+                val text = String(files.written.getValue("Spring tour - Day 2.ics"), Charsets.UTF_8)
+                assertTrue(text.contains("SUMMARY:West End show"))
+                assertFalse(text.contains("SUMMARY:British Museum"))
+                assertFalse("no stop banner in a day file", text.contains("SUMMARY:London"))
+            }
+        }
+
+    @Test
+    fun `exporting nothing writes no file`() =
+        runTest {
+            trip {
+                settle()
+                // The Paris stop's second day has no plans.
+                assertEquals(
+                    TripCalendarShare.Outcome.Nothing,
+                    vm.exportCalendar(TripCalendar.Scope.Day(paris.id, TripGallery.day(4))),
+                )
+                assertTrue(files.written.isEmpty())
+            }
+        }
+
+    @Test
+    fun `a failed write is a failure`() =
+        runTest {
+            trip(files = FakeExportFiles(failing = true)) {
+                settle()
+                assertEquals(TripCalendarShare.Outcome.Failed, vm.exportCalendar(TripCalendar.Scope.Trip))
             }
         }
 

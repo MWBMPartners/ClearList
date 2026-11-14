@@ -350,7 +350,15 @@ private fun ItemDetailContent(
         LinkSection(item.link, state.linkPreview, state.linkPicture, accent, readOnly, actions.setLink)
         if (state.isPlan) {
             // A plan has a day, a time, a place, a booking and a cost instead of an amount and an aisle (iOS :99-108).
-            PlanDetailsSection(item, state, accent, readOnly, actions.plan, onFindPlace)
+            PlanDetailsSection(
+                item,
+                state,
+                accent,
+                readOnly,
+                actions.plan,
+                onFindPlace,
+                LocalItemDetailZone.current ?: ZoneId.systemDefault(),
+            )
         } else {
             DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
             state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
@@ -693,7 +701,7 @@ private fun DueByRow(
     locale: Locale,
     actions: ItemDetailActions,
 ) {
-    val zone = LocalItemDetailZone.current
+    val zone = LocalItemDetailZone.current ?: ZoneId.systemDefault()
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     var picking by remember { mutableStateOf<DuePart?>(null) }
     LabelValueRow(Modifier.fillMaxWidth(), lineHeight = DUE_BY_HEIGHT, label = { RowLabel(stringResource(R.string.item_due_by)) }) {
@@ -1121,8 +1129,11 @@ private data class CaretView(
 
 // Info (iOS `metadataSection`, :554-582)
 
-/** The zone Info's dates are read in; fixed in screenshots. */
-internal val LocalItemDetailZone: ProvidableCompositionLocal<ZoneId> = staticCompositionLocalOf { ZoneId.systemDefault() }
+/**
+ * The zone Info's dates and a plan's zone footer are read in; fixed in screenshots and tests. Not provided, the phone's zone is read
+ * each time (a static default would be read once and miss a change of the system's zone).
+ */
+internal val LocalItemDetailZone: ProvidableCompositionLocal<ZoneId?> = staticCompositionLocalOf { null }
 
 /** Created, Collected (once it is) and Added by (on a shared list), 13 in tertiary and secondary. */
 @Composable
@@ -1130,7 +1141,7 @@ private fun InfoSection(
     item: ListItem,
     locale: Locale,
 ) {
-    val zone = LocalItemDetailZone.current
+    val zone = LocalItemDetailZone.current ?: ZoneId.systemDefault()
     Section(stringResource(R.string.item_info)) {
         Card(Arrangement.spacedBy(8.dp)) {
             InfoRow(stringResource(R.string.item_created), ItemDetail.infoDate(item.createdAt, zone, locale))

@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.shopping
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -151,6 +152,7 @@ public class ShoppingModeViewModel
         aisleMemory: AisleMemoryStore,
         private val alerts: ListAlerts,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
         activities: ShoppingActivityService,
         private val location: LocationService,
     ) : ViewModel() {
@@ -404,7 +406,7 @@ public class ShoppingModeViewModel
             viewModelScope.launch {
                 // Crossed-out items aren't part of the trip (iOS `itemCount: list.countedCount`, ViewsShoppingModeView.swift:430).
                 val itemCount = items.value.count { !it.isCrossedOut }
-                finisher.finish(listOf(list), sequence, itemCount = itemCount, zone = clock.zone, locale = locale)
+                finisher.finish(listOf(list), sequence, itemCount = itemCount, zone = deviceZone.current(), locale = locale)
                 if (location.offersToSaveStore()) {
                     session.update { it.copy(savingStore = true) }
                 } else {

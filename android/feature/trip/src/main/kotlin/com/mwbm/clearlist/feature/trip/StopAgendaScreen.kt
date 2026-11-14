@@ -45,6 +45,7 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,8 +72,11 @@ import com.mwbm.clearlist.core.featureslogic.TripAddBar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.openLink
+import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -150,6 +154,7 @@ internal fun StopAgenda(
     val zone = state.zone(node)
     val accent = ClearlistTheme.tokens.listBaseColor(node.accentColorHex)
     val weather = state.weather(node)
+    val context = LocalContext.current
     // The ideas board's votes (M9c §A6; iOS `StopAgendaView.showsVotes`, `agenda`): a shared trip's Idea cards, by votes first.
     val showsVotes = state.showsVotes(node)
     val tallies = if (showsVotes) state.votes.tallies(node.id) else null
@@ -217,6 +222,10 @@ internal fun StopAgenda(
                 select,
                 onOpenDay,
             ) { payloads, day -> actions.drop(node.id, payloads, day) }
+        }
+        // The zone note (or the zone-less note) under the day strip; also on a stop without days (M9b §3.4).
+        state.zoneBanner(node, LocalTripNow.current())?.let { banner ->
+            TripZoneNote(banner, { nodeActions.editStop(node) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
         LazyColumn(
             Modifier
@@ -292,6 +301,27 @@ internal fun StopAgenda(
                                 style = appText(13f, ClearlistTheme.colors.textSecondary),
                             )
                         }
+                }
+            }
+            // Apple's mark and "Other data sources" under the days whose weather the chips and headers show: WeatherKit's attribution
+            // rule is wherever its data is shown (iOS `WeatherAttributionRow(attribution:).padding(.top, 8)`,
+            // ViewsStopAgendaView.swift:264-265; M9b T11).
+            val weatherUi = state.weatherUi(node)
+            weatherUi?.forecast?.attribution?.takeIf { weather.isNotEmpty() }?.let { attribution ->
+                item(key = "weather-attribution") {
+                    Box(Modifier.padding(top = 8.dp)) {
+                        WeatherAttributionRow(attribution, weatherUi.mark(ClearlistTheme.tokens.darkMode)) { context.openLink(it) }
+                    }
+                }
+            }
+            // "Updated 14:05" when the forecast the day chips show is no longer fresh (iOS `StopWeather.updated`, M9b T7a).
+            weatherUi?.updated?.takeIf { weather.isNotEmpty() }?.let { updated ->
+                item(key = "weather-updated") {
+                    BasicText(
+                        WeatherText.updated(updated, state.now, state.deviceZone),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("weather-updated"),
+                        style = appText(13f, ClearlistTheme.colors.textTertiary),
+                    )
                 }
             }
             item(key = "end") { Spacer(Modifier.height(8.dp)) }

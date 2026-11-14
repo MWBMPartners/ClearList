@@ -15,8 +15,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -210,6 +212,16 @@ public class SupabaseRpc(
     }
 
     /**
+     * Reads a booking (`parse-receipt` `mode: "booking"`, M9b design §1.4; iOS `parseBooking`): one of the same monthly AI
+     * scans as a receipt, which the server gives back on any failure. [body] is [bookingScanBody]. Throws as [parseReceipt]
+     * does, and [BookingImportError.Unavailable] when the server has no booking mode yet.
+     */
+    public suspend fun parseBooking(body: JsonObject): BookingResponse {
+        val reply = edgeFunction("parse-receipt", body, RECEIPT_TIMEOUT)
+        return bookingResponse(reply.status, reply.body)
+    }
+
+    /**
      * Asks `list-notify` to announce a shared bill to its other members (kind `bill`, M7 §4.1; iOS `notifyBill`,
      * ServicesSupabaseManager.swift:1087-1093): `{listId, kind: "bill", billId}`, lowercase, 20 s. The raw reply comes back;
      * the bill outbox reads it. The server sends it once per bill, for its creator only.
@@ -367,6 +379,69 @@ public class SupabaseRpc(
                 } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
             val bill = (json["bill"] as? JsonObject)?.let(SupabaseBill::from) ?: throw BillScanError.Unavailable()
             return BillResponse(bill, ScanBalance.from(json))
+        }
+
+        /**
+         * §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}` (iOS
+         * `bookingScanBody`). An absent value is left out, never `null` (the server answers `<key> must be a string` to a
+         * null source); nothing else (`ocrText`, `currencyHint`, `mimeType`) is sent. [locale] is its language-REGION when it
+         * has both; the trip's days go together or not at all.
+         */
+        public fun bookingScanBody(
+            source: BookingScanSource,
+            today: String,
+            locale: Locale,
+            tripStart: String?,
+            tripEnd: String?,
+        ): JsonObject =
+            buildJsonObject {
+                put("mode", "booking")
+                when (source) {
+                    is BookingScanSource.Text -> put("text", source.text)
+                    is BookingScanSource.Image -> put("imageBase64", source.base64)
+                    is BookingScanSource.Pdf -> put("pdfBase64", source.base64)
+                }
+                put("today", today)
+                bookingLocale(locale)?.let { put("locale", it) }
+                if (tripStart != null && tripEnd != null) {
+                    put("tripStart", tripStart)
+                    put("tripEnd", tripEnd)
+                }
+            }
+
+        /**
+         * The request's `locale`: language-REGION, null without both (iOS `locale.language.languageCode` and `locale.region`). The
+         * language comes from the language tag, not `Locale.language`: on ART that keeps the old ISO codes (`iw`, `in`, `ji`), where
+         * iOS and the JDK say `he`, `id` and `yi`, so a phone in Hebrew would send `iw-IL` (M9b T11; pinned on a device by
+         * `:compat:device`).
+         */
+        internal fun bookingLocale(locale: Locale): String? {
+            if (locale.language.isEmpty() || locale.country.isEmpty()) return null
+            return locale.toLanguageTag().substringBefore('-') + "-" + locale.country
+        }
+
+        /**
+         * [billResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a booking (iOS `bookingResponse`); a 422
+         * `Unsupported mode` and a 200 without a `booking` (an older server's grocery `receipt`) are
+         * [BookingImportError.Unavailable].
+         */
+        public fun bookingResponse(
+            status: Int,
+            body: String,
+        ): BookingResponse {
+            ScanLimitError.from(status, body)?.let { throw it }
+            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
+            if (status == 422 && messageOr(body, "") == BookingImportError.UNSUPPORTED_MODE) throw BookingImportError.Unavailable()
+            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
+            val json =
+                try {
+                    SyncJson.parseToJsonElement(body) as? JsonObject
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
+                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val booking = json["booking"] as? JsonObject ?: throw BookingImportError.Unavailable()
+            val truncated = (booking["truncated"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: false
+            return BookingResponse(booking["entries"], truncated, ScanBalance.from(json))
         }
 
         private fun messageOr(

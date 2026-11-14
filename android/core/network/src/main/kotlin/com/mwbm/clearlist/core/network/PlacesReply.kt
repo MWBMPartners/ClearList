@@ -115,6 +115,20 @@ public object PlacesReply {
         }
 
     /**
+     * `{"op":"geocode","q","lang"}`: a free-text query resolved to its places (M9b design §1.8, a booking's airport or hotel;
+     * `places` takes `q` or `completion`, never both). [q] is already trimmed, its spaces folded, 2-100 scalars.
+     */
+    public fun geocodeQueryBody(
+        q: String,
+        language: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("op", "geocode")
+            put("q", q)
+            put("lang", language)
+        }
+
+    /**
      * `{"op":"eta","from":{lat,lng},"to":[{lat,lng}…],"mode":"walk","departAt":"…Z"}`: up to 10 destinations from one origin.
      * [departAt] is whole-second UTC `Z` (the server accepts now - 1 day … now + 366 days) or null to leave it out.
      */
