@@ -468,6 +468,8 @@ struct DayStrip: View {
                               onSelect: { onSelect(.all) }, onDrop: { _ in false }, onTarget: { _ in })
                         .id("all")
                 }
+                // Every chip takes the tallest chip's height (content centred), at any text size.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
@@ -532,9 +534,10 @@ struct StripChip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(minWidth: 44, minHeight: 44)
+        .frame(maxHeight: .infinity)
         .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .fixedSize()
+        .fixedSize(horizontal: true, vertical: false)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .dropDestination(for: String.self) { items, _ in canDrop ? onDrop(items) : false } isTargeted: { onTarget($0) }
@@ -584,9 +587,10 @@ struct DayChip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(minWidth: 44, minHeight: 44)
+        .frame(maxHeight: .infinity)
         .background(isSelected ? accent : (isTargeted ? accent.opacity(0.3) : accent.opacity(0.1)),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .fixedSize()
+        .fixedSize(horizontal: true, vertical: false)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onLongPressGesture(minimumDuration: 0.4, perform: onOpen)
