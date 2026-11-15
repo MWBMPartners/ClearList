@@ -285,6 +285,8 @@ struct ItemDetailSheet: View {
                             .font(.app(size: 16, weight: .semibold))
                             .foregroundStyle(accentColor)
                             .frame(width: 32, height: 32)
+                            // 6 pt all round makes the tap target 44 × 44 (the HIG minimum) without a bigger glyph.
+                            .padding(6)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
