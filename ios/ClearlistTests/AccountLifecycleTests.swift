@@ -205,6 +205,12 @@ import Testing
     let user: String
     var tokenReplies: [TokenReply] = []
     var holdsTokens = false
+    /// The email a session reply's user carries (none when nil).
+    var email: String?
+    /// A REST path's reply status and body (IOS-T30), instead of 200 with no rows.
+    var restReplies: [String: (status: Int, json: Any)] = [:]
+    /// Every request, in order.
+    private(set) var requests: [URLRequest] = []
     /// The refresh token each token request sent (`grant_type=refresh_token` only).
     private(set) var refreshes: [String] = []
     /// The Authorization header of each REST request.
@@ -222,9 +228,11 @@ import Testing
 
     func handle(_ request: URLRequest) async throws -> (Data, URLResponse) {
         let url = request.url!
+        requests.append(request)
         guard url.path == "/auth/v1/token" else {
             bearers.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
-            return Self.reply(200, [[String: Any]]())
+            let rest = restReplies[url.path] ?? (200, [[String: Any]]())
+            return Self.reply(rest.status, rest.json)
         }
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
         refreshes.append(url.query == "grant_type=refresh_token" ? body?["refresh_token"] ?? "-" : "not a refresh")
@@ -232,7 +240,7 @@ import Testing
         switch tokenReplies.isEmpty ? .status(500) : tokenReplies.removeFirst() {
         case .session(let access, let refresh):
             return Self.reply(200, ["access_token": access, "refresh_token": refresh, "expires_in": 3600,
-                                    "token_type": "bearer", "user": ["id": user]])
+                                    "token_type": "bearer", "user": email.map { ["id": user, "email": $0] } ?? ["id": user]])
         case .status(let status):
             return Self.reply(status, ["error": "invalid_grant", "error_description": "Invalid Refresh Token: Already Used"])
         case .offline(let code):
@@ -377,5 +385,142 @@ import Testing
             #expect(state.session == nil && state.deletionAttempt == nil)
             #expect(server.refreshes == ["refresh-0"])
         }
+    }
+}
+
+// MARK: - IOS-T30: the profile's name (the same scripted transport)
+
+/// A request's JSON body, compared as a dictionary.
+@MainActor private func sameBody(_ request: URLRequest?, _ expected: [String: Any]) -> Bool {
+    request?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? NSDictionary }?.isEqual(to: expected) ?? false
+}
+
+/// "METHOD /path?query" of a request.
+@MainActor private func line(_ request: URLRequest) -> String {
+    "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")" + (request.url?.query.map { "?\($0)" } ?? "")
+}
+
+@MainActor
+@Suite(.serialized) struct ProfileNameTests {
+    private let user = "00000000-0000-4000-8000-0000000000ab"
+    private static let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"   // 7 scalars, 1 character
+
+    private func signedIn(_ server: AuthServer) -> SupabaseManager {
+        SupabaseManager(transport: { try await server.handle($0) },
+                        session: SupabaseSession(accessToken: "token-0", refreshToken: "refresh-0",
+                                                 expiresAt: Date().addingTimeInterval(3600), userId: user))
+    }
+
+    private func name(_ given: String?, _ family: String? = nil) -> PersonNameComponents {
+        var parts = PersonNameComponents()
+        parts.givenName = given
+        parts.familyName = family
+        return parts
+    }
+
+    /// Signing in with Apple exchanges Apple's token, then upserts the profile (merging into the row the sign-up
+    /// trigger made) with the name Apple shared and the email: the given and family names joined by a space, spaces
+    /// and tabs trimmed from the ends (inner ones kept), and cut to 200 Unicode scalars at a character boundary, so an
+    /// emoji that would cross the limit goes whole. The display-name prompt is offered the whole trimmed name; nothing
+    /// is cached as the display name yet.
+    @Test func profileUpsertSendsBoundedName() async throws {
+        try await keepingTheStoredSession {
+            let server = AuthServer(user: user)
+            server.email = "ann@example.com"
+            server.tokenReplies = [.session(access: "token-1", refresh: "refresh-1")]
+            let manager = signedIn(server)
+            let tail = "Lee" + String(repeating: "e", count: 190) + Self.family + "Z"
+
+            let session = try await manager.signInWithApple(identityToken: "apple-jwt", rawNonce: "nonce-1",
+                                                            fullName: name(" \tAnn", tail))
+
+            #expect(session.accessToken == "token-1" && manager.session?.accessToken == "token-1" && manager.accountScope == user)
+            #expect(server.requests.map(line) == ["POST /auth/v1/token?grant_type=id_token", "POST /rest/v1/clearlist_profiles"])
+            guard server.requests.count == 2 else { return }
+            let token = server.requests[0], profile = server.requests[1]
+            #expect(sameBody(token, ["provider": "apple", "id_token": "apple-jwt", "nonce": "nonce-1"]))
+            #expect(token.value(forHTTPHeaderField: "Authorization") == nil)
+            let bounded = "Ann Lee" + String(repeating: "e", count: 190)
+            #expect(bounded.unicodeScalars.count == 197)
+            #expect(sameBody(profile, ["id": user, "display_name": bounded, "email": "ann@example.com"]))
+            #expect(profile.value(forHTTPHeaderField: "Prefer") == "resolution=merge-duplicates,return=minimal")
+            #expect(profile.value(forHTTPHeaderField: "Authorization") == "Bearer token-1")
+            #expect(manager.appleProvidedName == "Ann " + tail)
+            #expect(manager.cachedDisplayName == nil)
+            #expect(storedAuthState()?.session?.accessToken == "token-1")
+        }
+    }
+
+    /// No name from Apple (a later sign-in), or one of only spaces: the profile upsert carries the id alone (and the
+    /// email only when Apple gives one), so the name the profile has is kept. A failed upsert isn't retried and
+    /// doesn't fail the sign-in.
+    @Test func profileWithoutANameSendsNoneAndItsFailureIsNotFatal() async throws {
+        try await keepingTheStoredSession {
+            let server = AuthServer(user: user)
+            server.tokenReplies = [.session(access: "token-1", refresh: "refresh-1"), .session(access: "token-2", refresh: "refresh-2"),
+                                   .session(access: "token-3", refresh: "refresh-3")]
+            let manager = signedIn(server)
+
+            try await manager.signInWithApple(identityToken: "jwt-1", rawNonce: "n-1", fullName: nil)
+            try await manager.signInWithApple(identityToken: "jwt-2", rawNonce: "n-2", fullName: name("   "))
+            #expect(manager.appleProvidedName == nil)
+            server.restReplies["/rest/v1/clearlist_profiles"] = (500, ["message": "unavailable"])
+            let session = try await manager.signInWithApple(identityToken: "jwt-3", rawNonce: "n-3", fullName: name("Bo"))
+
+            let profiles = server.requests.filter { $0.url?.path == "/rest/v1/clearlist_profiles" }
+            #expect(profiles.count == 3)
+            guard profiles.count == 3 else { return }
+            #expect(sameBody(profiles[0], ["id": user]) && sameBody(profiles[1], ["id": user]))
+            #expect(sameBody(profiles[2], ["id": user, "display_name": "Bo"]))
+            #expect(session.accessToken == "token-3" && manager.session?.accessToken == "token-3" && manager.appleProvidedName == "Bo")
+        }
+    }
+
+    /// Setting the name: trimmed of spaces and newlines, then sent alone to `set_display_name` (which renames the
+    /// profile and every membership row) and cached, so it's read back without a request. A name that's blank or
+    /// longer than 60 Unicode scalars (Postgres `length`, not characters) is refused in plain words before any
+    /// request; the server's own `INVALID_NAME` reads the same, any other failure is passed on, and the cached name
+    /// stays.
+    @Test func displayNameIsTrimmedAndCheckedBeforeSending() async throws {
+        let server = AuthServer(user: user)
+        let manager = signedIn(server)
+
+        try await manager.setDisplayName("  Ann Lee \n")
+        #expect(server.requests.map(line) == ["POST /rest/v1/rpc/set_display_name"])
+        #expect(sameBody(server.requests.first, ["p_name": "Ann Lee"]))
+        #expect(server.requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer token-0")
+        #expect(manager.cachedDisplayName == "Ann Lee")
+        #expect(await manager.loadMyDisplayName() == "Ann Lee" && server.requests.count == 1)
+
+        let accented = String(repeating: "e\u{301}", count: 30)                  // 30 characters, 60 scalars
+        for refused in ["  \n\t ", accented + "e\u{301}"] {
+            do {
+                try await manager.setDisplayName(refused)
+                Issue.record("\(refused.unicodeScalars.count) scalars were sent")
+            } catch SupabaseError.invalidInput(let message) {
+                #expect(message == "Your name must be 1 to 60 characters long.")
+            }
+        }
+        #expect(server.requests.count == 1 && manager.cachedDisplayName == "Ann Lee")
+
+        try await manager.setDisplayName(accented)
+        let sent = server.requests.last?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }?["p_name"]
+        #expect(sent?.unicodeScalars.count == 60 && manager.cachedDisplayName?.unicodeScalars.count == 60)
+
+        server.restReplies["/rest/v1/rpc/set_display_name"] = (400, ["code": "P0001", "message": "INVALID_NAME"])
+        do {
+            try await manager.setDisplayName("Zed")
+            Issue.record("A refused name was kept")
+        } catch SupabaseError.invalidInput(let message) {
+            #expect(message == SupabaseManager.displayNameRule)
+        }
+        server.restReplies["/rest/v1/rpc/set_display_name"] = (503, ["message": "unavailable"])
+        do {
+            try await manager.setDisplayName("Zed")
+            Issue.record("A failed save was kept")
+        } catch SupabaseError.httpError(let status, _) {
+            #expect(status == 503)
+        }
+        #expect(server.requests.count == 4 && manager.cachedDisplayName?.unicodeScalars.count == 60)
     }
 }
