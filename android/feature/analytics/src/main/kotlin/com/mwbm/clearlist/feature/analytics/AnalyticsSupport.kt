@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +45,7 @@ import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
@@ -166,10 +166,6 @@ internal class Money(
     /** `asCurrencyWhole`: "£42". */
     fun whole(value: Double): String = CurrencyFormat.asCurrencyWhole(value, code, locale)
 }
-
-@Composable
-@ReadOnlyComposable
-internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
 
 /** Remembered, so the charts' `remember(money)` keys hold across recompositions. */
 @Composable

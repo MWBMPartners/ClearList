@@ -28,13 +28,13 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.currentLocale
+import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 // The cards above Home's lists (ViewsHomeView.swift:444-626). Each is the style's card, padded 12, inset 16 from the
 // screen's edges. (iOS's receipt-detected card, Find Receipts in Photos, is iPhone-only: PLAN §6.3.)
@@ -42,7 +42,7 @@ import java.time.format.FormatStyle
 /** `Date.formatted(date: .abbreviated, time: .omitted)`: the medium date in the person's language ("28 Oct 2026"). */
 @Composable
 private fun abbreviatedDate(instant: Instant): String =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(currentLocale()).format(instant.atZone(ZoneId.systemDefault()))
+    rememberMediumDate(currentLocale()).format(instant.atZone(ZoneId.systemDefault()))
 
 /** The card's frame: [content] padded 12 on the style's card, inset 16 sideways and [vertical] above and below. */
 @Composable

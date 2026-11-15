@@ -81,13 +81,12 @@ import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetStat
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
+import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import kotlinx.coroutines.launch
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.UUID
 
 /** iOS has no identifiers on the sheet; these are the tags tests find its parts by. */
@@ -267,7 +266,7 @@ private fun ReceiptPicker(
 ) {
     val form = state.form
     val locale = LocalLocale.current.platformLocale
-    val dates = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    val dates = rememberMediumDate(locale)
     LazyRow(
         Modifier.fillMaxWidth().testTag(BuyAgainTags.PICKER),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
