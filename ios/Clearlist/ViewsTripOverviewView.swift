@@ -84,9 +84,14 @@ struct TripOverviewView: View {
 
     // MARK: Plans in no stop
 
+    /// The plans in no stop in the order they show: sort order, ties broken by id.
+    static func sortedPlans(_ plans: [ListItem]) -> [ListItem] {
+        plans.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+    }
+
     @ViewBuilder
     private var notInAStop: some View {
-        let plans = TripPlanEdits.plans(of: node).sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        let plans = Self.sortedPlans(TripPlanEdits.plans(of: node))
         if !plans.isEmpty {
             let ops = TripPlanOps(context: modelContext, stop: node, lists: lists)
             Text("Not in a Stop")

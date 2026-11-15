@@ -101,8 +101,11 @@ struct HomeView: View {
     private var storedArchivedLists: [ClearList]
     /// Stops are filed in the archive by convention but never listed there (§3.3); orphaned ones are.
     @Query private var everyList: [ClearList]
-    private var archivedLists: [ClearList] {
-        TripTree.archiveShown(storedArchivedLists.filter(isShown), allLists: everyList).filter(isShown)
+    private var archivedLists: [ClearList] { Self.archived(stored: storedArchivedLists, all: everyList, isShown: isShown) }
+
+    /// What the archive lists, newest first: the archived top-level lists and every orphan, less those not shown.
+    static func archived(stored: [ClearList], all: [ClearList], isShown: (ClearList) -> Bool) -> [ClearList] {
+        TripTree.archiveShown(stored.filter(isShown), allLists: all).filter(isShown)
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 

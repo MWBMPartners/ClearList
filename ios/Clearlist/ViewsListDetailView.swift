@@ -235,12 +235,10 @@ struct ListDetailView: View {
     }
 
     /// `personFilter`, unless the person it names no longer has anything.
-    private var activeFilter: PersonFilter {
-        guard case .person(let key) = personFilter, !list.items.contains(where: { $0.assigneeKey == key }) else {
-            return personFilter
-        }
-        return .everyone
-    }
+    private var activeFilter: PersonFilter { personFilter.active(in: list.items) }
+
+    /// The links the items carry, whose previews the screen primes.
+    static func links(of items: [ListItem]) -> Set<String> { Set(items.compactMap(\.link)) }
 
     /// Aisle sections in the list's store order (manual, then learned, then default).
     private func groupByCategory(_ items: [ListItem]) -> [(category: AisleCategory, items: [ListItem])] {
@@ -518,8 +516,8 @@ struct ListDetailView: View {
         }
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
         .linkPresenter($linkTarget)
-        .task(id: Set(list.items.compactMap(\.link))) {
-            await LinkPreviews.shared.prime(Set(list.items.compactMap(\.link)))
+        .task(id: Self.links(of: list.items)) {
+            await LinkPreviews.shared.prime(Self.links(of: list.items))
         }
         .sheet(item: $detailItem, onDismiss: { renameItemID = nil }) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
