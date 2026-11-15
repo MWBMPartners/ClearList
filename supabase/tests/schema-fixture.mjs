@@ -16,9 +16,11 @@ export const patch = version => pendingPatches.find(p => p.version === version).
 
 export const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-/** A fresh database: platform stand-ins, the snapshot, then every pending patch not in [skip]. */
-export async function baseDb({ skip = [] } = {}) {
-  const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });
+const extensions = { pgcrypto, pg_trgm };
+
+/** Builds the database from nothing: platform stand-ins, the snapshot, then every pending patch not in [skip]. */
+export async function buildDb({ skip = [] } = {}) {
+  const db = new PGlite({ extensions });
   // Platform auth/storage stand-ins only. All public application DDL, policies,
   // grants, views, triggers and functions below are the unmodified live dump.
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
@@ -37,8 +39,25 @@ export async function baseDb({ skip = [] } = {}) {
     CREATE POLICY "test storage own" ON storage.objects FOR SELECT TO authenticated USING(owner_id = auth.uid()::text);
   `);
   await db.exec(snapshot);
-  await db.exec("SET search_path = public, extensions; SET row_security = on;");
+  await db.exec(SESSION);
   for (const { version, sql } of pendingPatches) if (!skip.includes(version)) await db.exec(sql);
+  return db;
+}
+
+// Session settings are not part of a dumped data directory, so every database sets them.
+const SESSION = "SET search_path = public, extensions; SET row_security = on;";
+// One migrated database per [skip] set, built and dumped once per test file; each baseDb is a clone of it.
+const dumps = new Map();
+const dumpOf = skip => {
+  const key = pendingPatches.filter(p => !skip.includes(p.version)).map(p => p.version).join();
+  if (!dumps.has(key)) dumps.set(key, buildDb({ skip }).then(async db => { const dump = await db.dumpDataDir("none"); await db.close(); return dump; }));
+  return dumps.get(key);
+};
+
+/** A fresh database (a clone of the migrated one): platform stand-ins, the snapshot, then every pending patch not in [skip]. */
+export async function baseDb({ skip = [] } = {}) {
+  const db = new PGlite({ loadDataDir: await dumpOf(skip), extensions });
+  await db.exec(SESSION);
 
   /** Acts as [uid] (null: no user) in [role], as PostgREST sets a request's JWT claims. */
   const asUser = async (uid, role = "authenticated") => {
@@ -51,5 +70,18 @@ export async function baseDb({ skip = [] } = {}) {
     await db.exec("RESET ROLE");
     await db.exec("SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false)");
   };
-  return { db, asUser, admin };
+  /** As [uid] (null: anon), as PostgREST runs a request; the rows. */
+  const as = async (uid, sql, params = []) => {
+    await asUser(uid, uid === null ? "anon" : "authenticated");
+    try { return (await db.query(sql, params)).rows; } finally { await admin(); }
+  };
+  /** As the service role (the Edge functions); the rows. */
+  const service = async (sql, params = []) => {
+    await asUser(null, "service_role");
+    try { return (await db.query(sql, params)).rows; } finally { await admin(); }
+  };
+  /** A SQLSTATE, message and hint matcher for assert.rejects. */
+  const refusal = (code, message, hint) => e => e.code === code && (message === undefined || (message instanceof RegExp ? message.test(e.message) : e.message === message))
+    && (hint === undefined || e.hint === hint);
+  return { db, asUser, admin, as, service, refusal };
 }
