@@ -54,7 +54,14 @@ class TravelLeaveByTickTest {
         harness.travelClock.ms = 6 * 3_600_000L + 14 * 60_000L + 30_000L // 08:00 + 6 h 14 min 30 s = 14:14:30
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            TripFrame { TripScreen(harness.state, harness.actions, onBack = {}, initialRoutes = listOf(TripRoute.Day(london.id, TripGallery.day(0)))) }
+            TripFrame {
+                TripScreen(
+                    harness.state,
+                    harness.actions,
+                    onBack = {},
+                    initialRoutes = listOf(TripRoute.Day(london.id, TripGallery.day(0))),
+                )
+            }
         }
         compose.onNodeWithTag("trip-day").assertExists()
         waitForTower()

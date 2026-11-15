@@ -236,6 +236,7 @@ internal class TripHarness(
     val wants = mutableListOf<String>()
     var defaultTravelMode by mutableStateOf(TravelMode.WALK)
     private var travelRevision by mutableStateOf(0)
+
     /** The stub store's clock: a test moves it to move "now" for the gap rows. */
     val travelClock = TravelStub.Clock()
     private val travelStore: TravelEtaStore? = if (withTravel) TravelStub.store(travelClock) else null
