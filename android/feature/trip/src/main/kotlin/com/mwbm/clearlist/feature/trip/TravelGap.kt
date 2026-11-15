@@ -134,7 +134,8 @@ internal fun TravelGapRow(
     val minutes = eta?.seconds?.let(TravelMath::minutes)
     // "Leave by" moves with the clock: the row reads it again each minute while it is on screen.
     val tripNow = LocalTripNow.current
-    val clock: () -> Instant = store?.let { { it.now } } ?: tripNow
+    // Stable across recompositions, so the ticker below isn't cancelled and relaunched by each one.
+    val clock: () -> Instant = remember(store, tripNow) { store?.let { { it.now } } ?: tripNow }
     val now by produceState(clock(), clock) {
         while (true) {
             value = clock()

@@ -8,7 +8,6 @@ import com.mwbm.clearlist.core.data.OptimiseUndo
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.TravelEtaStore
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
-import com.mwbm.clearlist.core.featureslogic.TimedPlan
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripDayLink
@@ -210,13 +209,38 @@ public data class TripState(
 
     public fun items(id: UUID): List<ListItem> = items[id].orEmpty()
 
-    public fun children(id: UUID): List<ClearList> = TripTree.children(id, lists)
+    // The tree's answers are read by every row of every recomposition, from one immutable state: worked out once, on first read.
+    // A node that isn't the one held under its id (an edited copy) is worked out afresh, as the tree would.
+    private val index: Map<UUID, ClearList> by lazy(LazyThreadSafetyMode.PUBLICATION) { TripTree.index(lists) }
 
-    public fun days(node: ClearList): List<String> = TripTree.days(node, lists, deviceZone)
+    private val childrenByParent: Map<UUID, List<ClearList>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        lists
+            .filter { it.parentListId != null && it.parentListId != it.id }
+            .groupBy { it.parentListId!! }
+            .mapValues { (parent, group) -> TripTree.children(parent, group) }
+    }
 
-    public fun tripDays(): List<String> = TripTree.tripDays(rootId, lists, deviceZone)
+    private val zones: Map<UUID, ZoneId> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        index.mapValues { (_, node) -> TripTree.zone(node, index, deviceZone) }
+    }
 
-    public fun zone(node: ClearList): ZoneId = TripTree.zone(node, lists, deviceZone)
+    private val daysById: Map<UUID, List<String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        index.mapValues { (_, node) -> TripTree.days(node, index, deviceZone) }
+    }
+
+    private val tripDaysCache: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        TripTime.tripDays(TripTree.tree(rootId, lists).map(::days))
+    }
+
+    public fun children(id: UUID): List<ClearList> = childrenByParent[id].orEmpty()
+
+    public fun days(node: ClearList): List<String> =
+        if (index[node.id] === node) daysById.getValue(node.id) else TripTree.days(node, index, deviceZone)
+
+    public fun tripDays(): List<String> = tripDaysCache
+
+    public fun zone(node: ClearList): ZoneId =
+        if (index[node.id] === node) zones.getValue(node.id) else TripTree.zone(node, index, deviceZone)
 
     /** Who may do what (iOS `TripNodeContent.access`, ViewsTripRootView.swift:166-169). */
     public val access: TripAccess
@@ -283,11 +307,6 @@ public data class TripState(
     /** The plans of [node] with a time on its first trip day, for the countdown (iOS `TripHeader`, :134-137). */
     public fun startsOnFirstDay(first: String?): List<Instant> =
         TripTree.tree(rootId, lists).flatMap { list -> items(list.id).filter { it.dayDate == first }.mapNotNull { it.startAt } }
-
-    public fun timedPlans(
-        stop: ClearList,
-        day: String,
-    ): List<TimedPlan> = TripPlanEdits.plans(items(stop.id), day).map(TripPlanEdits::timedPlan)
 
     public companion object {
         internal const val CARD_WEATHER_DAYS: Int = 4
