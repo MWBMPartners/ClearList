@@ -25,7 +25,8 @@ dependencies {
     testImplementation(libs.androidx.work.testing)
     // A row's tick over the real Room store and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
 }
 
 // WidgetSourcesTest reads the iOS widget it ports (this repository's ios/), so a change there reruns it.

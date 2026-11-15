@@ -28,7 +28,8 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(project(":core:catalog"))
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
 }
 
 // TripSourcesTest reads the Swift the trip screens' words and identifiers come from: a change there reruns it.

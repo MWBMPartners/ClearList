@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.core.database
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.FakeBackend
@@ -14,6 +12,7 @@ import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.AisleMemory
 import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
@@ -105,11 +104,7 @@ class ShoppingTripTest {
     /** Signed in as account A over what [seed] stored; the engine configured offline, then online with the name loaded. */
     private suspend fun TestScope.start(seed: suspend RoomListStore.() -> Unit = {}): App {
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         RoomListStore(db).seed()
         val auth =

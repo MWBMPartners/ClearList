@@ -23,7 +23,6 @@ dependencies {
     implementation(libs.androidx.camera.compose)
     // On-device barcode reading (PLAN §2.2), as iOS reads codes with AVFoundation; the model is bundled.
     implementation(libs.mlkit.barcode.scanning)
-    testImplementation(testFixtures(project(":core:data")))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     // Draws the barcodes the device test reads.

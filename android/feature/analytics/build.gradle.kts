@@ -19,6 +19,8 @@ dependencies {
     testImplementation(libs.turbine)
     // The view models over the real Room stores.
     testImplementation(project(":core:database"))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
 }
 
 // ReceiptSplitSourcesTest and BillReceiptsSourcesTest read the Swift views their words come from (this repository's ios/): a change there reruns them.

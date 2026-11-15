@@ -21,7 +21,8 @@ dependencies {
     testImplementation(libs.turbine)
     // The bill stores over a real in-memory Room, as the screens use them.
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
 }
 
 // BillSourcesTest reads the Swift views the bill screens' words and identifiers come from: a change there reruns it.

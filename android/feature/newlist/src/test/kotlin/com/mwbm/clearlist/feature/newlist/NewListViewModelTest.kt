@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.newlist
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.catalog.ListKind
@@ -11,12 +9,14 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomRecentReceipts
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -52,7 +52,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
 
 /**
  * New List's view model over the real Room store, repository and sync engine (against the engine's scripted
@@ -81,13 +80,11 @@ class NewListViewModelTest {
     private val accountA = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     private val accountB = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     private fun kind(id: String): ListKind = ListKind.all.first { it.id == id }
 
     private val party =
         ClearList(
-            id = id(1),
+            id = testId(1),
             name = "Party basics",
             emoji = "🎉",
             listType = ListType.GENERAL,
@@ -95,18 +92,26 @@ class NewListViewModelTest {
             accentColorHex = "#AF52DE",
         )
     private val weekly =
-        ClearList(id = id(2), name = "Weekly", emoji = "🛒", listType = ListType.GROCERY, isTemplate = true, budget = 60.0, createdAt = t0)
+        ClearList(
+            id = testId(2),
+            name = "Weekly",
+            emoji = "🛒",
+            listType = ListType.GROCERY,
+            isTemplate = true,
+            budget = 60.0,
+            createdAt = t0,
+        )
     private val theirs =
         ClearList(
-            id = id(3),
+            id = testId(3),
             name = "Another account's",
             isTemplate = true,
             isSharedRemotely = true,
             sharedAccountScope = accountB,
             shareRole = ShareRole.EDITOR,
         )
-    private val milk = ListItem(id = id(10), name = "Milk", sortOrder = 0, isChecked = true, checkedAt = t0, createdAt = t0)
-    private val bread = ListItem(id = id(11), name = "Bread", sortOrder = 1, createdAt = t0)
+    private val milk = ListItem(id = testId(10), name = "Milk", sortOrder = 0, isChecked = true, checkedAt = t0, createdAt = t0)
+    private val bread = ListItem(id = testId(11), name = "Bread", sortOrder = 1, createdAt = t0)
 
     private class Sheet(
         val vm: NewListViewModel,
@@ -127,11 +132,7 @@ class NewListViewModelTest {
     ): Sheet {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.seed()
@@ -160,7 +161,13 @@ class NewListViewModelTest {
         n: Int,
         total: Double,
         minutesAgo: Long,
-    ) = Receipt(id = id(100 + n), storeName = "Shop $n", receiptDate = now.minusSeconds(minutesAgo * 60), total = total, createdAt = now)
+    ) = Receipt(
+        id = testId(100 + n),
+        storeName = "Shop $n",
+        receiptDate = now.minusSeconds(minutesAgo * 60),
+        total = total,
+        createdAt = now,
+    )
 
     @Test
     fun `the sheet opens on Settings' default list type, in its kind's colour or Settings' accent`() =
@@ -219,8 +226,8 @@ class NewListViewModelTest {
                     insertList(weekly, listOf(milk, bread))
                     insertList(party)
                     insertList(theirs)
-                    insertList(ClearList(id = id(4), name = "Archived", isTemplate = true, isArchived = true))
-                    insertList(ClearList(id = id(5), name = "A list", listType = ListType.GROCERY))
+                    insertList(ClearList(id = testId(4), name = "Archived", isTemplate = true, isArchived = true))
+                    insertList(ClearList(id = testId(5), name = "A list", listType = ListType.GROCERY))
                 }
             assertEquals(listOf("Party basics" to 0, "Weekly" to 2), sheet.state.templates.map { it.list.name to it.itemCount })
             assertNull(sheet.state.chosenTemplate)

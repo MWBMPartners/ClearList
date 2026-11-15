@@ -23,7 +23,8 @@ dependencies {
     testImplementation(libs.turbine)
     // The view model over the real Room store and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
 }
 
 // PlanSourcesTest and LinkSourcesTest read the Swift views their words come from (this repository's ios/): a change there reruns them.

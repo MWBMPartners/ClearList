@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -43,11 +44,9 @@ import java.util.UUID
 object ShoppingSamples {
     val NOW: Instant = Instant.parse("2026-10-28T09:41:00Z")
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     val groceries =
         ClearList(
-            id = id(1),
+            id = testId(1),
             name = "Groceries",
             listType = ListType.GROCERY,
             emoji = "🛒",
@@ -67,7 +66,7 @@ object ShoppingSamples {
         ).mapIndexed { index, (name, category) ->
             val checked = name != "Milk"
             ListItem(
-                id = id(10 + index),
+                id = testId(10 + index),
                 name = name,
                 category = category,
                 sortOrder = index,
@@ -93,10 +92,25 @@ object ShoppingSamples {
     /** A bigger shop with chosen emoji, notes and amounts across three aisles (no iOS reference). */
     val emojiItems: List<ListItem> =
         listOf(
-            ListItem(id = id(30), name = "Bananas", emoji = "🍌", category = AisleCategory.PRODUCE, quantity = 6.0, sortOrder = 0),
-            ListItem(id = id(31), name = "Spinach", emoji = "🥬", category = AisleCategory.PRODUCE, notes = "Baby leaves", sortOrder = 1),
-            ListItem(id = id(32), name = "Sourdough", emoji = "🍞", category = AisleCategory.BAKERY, sortOrder = 2),
-            ListItem(id = id(33), name = "Milk", emoji = "🥛", category = AisleCategory.DAIRY, quantity = 2.0, unit = "L", sortOrder = 3),
+            ListItem(id = testId(30), name = "Bananas", emoji = "🍌", category = AisleCategory.PRODUCE, quantity = 6.0, sortOrder = 0),
+            ListItem(
+                id = testId(31),
+                name = "Spinach",
+                emoji = "🥬",
+                category = AisleCategory.PRODUCE,
+                notes = "Baby leaves",
+                sortOrder = 1,
+            ),
+            ListItem(id = testId(32), name = "Sourdough", emoji = "🍞", category = AisleCategory.BAKERY, sortOrder = 2),
+            ListItem(
+                id = testId(33),
+                name = "Milk",
+                emoji = "🥛",
+                category = AisleCategory.DAIRY,
+                quantity = 2.0,
+                unit = "L",
+                sortOrder = 3,
+            ),
         )
     val emojiRemembered: Map<String, String> = mapOf("bananas" to "🍌", "spinach" to "🥬", "sourdough" to "🍞", "milk" to "🥛")
 
@@ -135,7 +149,7 @@ object ShoppingSamples {
     /** What tools/ios_gallery_combined.patch adds: a second grocery list, Party, with Milk, Crisps and Lemonade. */
     val party =
         ClearList(
-            id = id(2),
+            id = testId(2),
             name = "Party",
             listType = ListType.GROCERY,
             emoji = "🎉",
@@ -150,7 +164,7 @@ object ShoppingSamples {
             (name, category),
             ->
             ListItem(
-                id = id(20 + index),
+                id = testId(20 + index),
                 name = name,
                 category = category,
                 sortOrder = index,

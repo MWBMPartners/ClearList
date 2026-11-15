@@ -14,7 +14,6 @@ import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresBinding
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -73,15 +72,10 @@ class SharedListSyncEngineTreeTest {
     ): SharedListSyncEngine {
         val sockets =
             RealtimeSocketFactory { _, _, _ ->
-                object : RealtimeSocket {
-                    override fun send(text: String): Boolean {
-                        val frame = Json.parseToJsonElement(text).jsonObject
-                        if (frame.getValue("event").jsonPrimitive.content == "phx_join") joins += frame
-                        return true
-                    }
-
-                    override fun close(code: Int) = Unit
-                }
+                RecordingRealtimeSocket(onSend = { text ->
+                    val frame = Json.parseToJsonElement(text).jsonObject
+                    if (frame.getValue("event").jsonPrimitive.content == "phx_join") joins += frame
+                })
             }
         val realtime = RealtimeClient(backgroundScope, sockets, "https://example.invalid", "anon") { "jwt" }
         val engine =

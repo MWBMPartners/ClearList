@@ -19,6 +19,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.SuggestionBank
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.designsystem.component.SheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.AddPanel
@@ -38,7 +39,6 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import java.time.Instant
-import java.util.UUID
 
 /**
  * The lists the iOS style gallery seeds (ios/Clearlist/UtilitiesStyleGallery.swift), as the iOS reference captures in
@@ -52,8 +52,6 @@ object Gallery {
     /** Where the iOS captures were taken: due dates read in London. */
     val ZONE: java.time.ZoneId = java.time.ZoneId.of("Europe/London")
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     /** Items are numbered in the order the gallery adds them; each was added a minute after the one before. */
     private fun items(
         minutesAgo: Long,
@@ -65,7 +63,7 @@ object Gallery {
         rows.mapIndexed { index, (name, category) ->
             val created = NOW.minusSeconds((minutesAgo + rows.size - index) * 60)
             ListItem(
-                id = id(firstId + index),
+                id = testId(firstId + index),
                 name = name,
                 emoji = emoji[name].orEmpty(),
                 category = category,
@@ -79,7 +77,7 @@ object Gallery {
 
     val groceries =
         ClearList(
-            id = id(1),
+            id = testId(1),
             name = "Groceries",
             listType = ListType.GROCERY,
             emoji = "🛒",
@@ -111,7 +109,7 @@ object Gallery {
 
     val loml =
         ClearList(
-            id = id(2),
+            id = testId(2),
             name = "Things to do with the LOML",
             listType = ListType.TODO,
             emoji = "❤️",
@@ -252,7 +250,7 @@ object Gallery {
      */
     val example =
         ClearList(
-            id = id(3),
+            id = testId(3),
             name = "Example",
             listType = ListType.GENERAL,
             emoji = "💼",
@@ -260,8 +258,8 @@ object Gallery {
             createdAt = NOW,
             updatedAt = NOW.minusSeconds(60L * 24 * 180 * 60),
         )
-    val sam = HouseholdMember(id = id(60), name = "Sam", colorHex = "#FF6B6B", createdAt = NOW.minusSeconds(120))
-    val jo = HouseholdMember(id = id(61), name = "Jo", colorHex = "#2DD4BF", createdAt = NOW.minusSeconds(60))
+    val sam = HouseholdMember(id = testId(60), name = "Sam", colorHex = "#FF6B6B", createdAt = NOW.minusSeconds(120))
+    val jo = HouseholdMember(id = testId(61), name = "Jo", colorHex = "#2DD4BF", createdAt = NOW.minusSeconds(60))
     val household: List<HouseholdMember> = listOf(sam, jo)
     val exampleItems: List<ListItem> =
         items(
@@ -373,7 +371,7 @@ object Gallery {
         groceryItems +
             RecipeImport
                 .ingredientItems(pesto, setOf(0, 2, 3), nextSortOrder = groceryItems.size, remembered = emptyMap(), now = NOW)
-                .mapIndexed { index, item -> item.copy(id = id(70 + index)) }
+                .mapIndexed { index, item -> item.copy(id = testId(70 + index)) }
 
     /** The screen's state for [list] and [items], as the view model builds it. */
     fun state(
