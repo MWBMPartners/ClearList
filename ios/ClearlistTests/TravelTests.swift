@@ -309,6 +309,7 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
         let r = request()
         store.want(slot: "s", r)
         await store.settle()
+        TravelCache.flushAll() // the write waits a second for the rest of a burst; backgrounding writes it at once
         let file = directory.appendingPathComponent("travel-eta-v1.json")
         #expect(FileManager.default.fileExists(atPath: file.path))
         #if !targetEnvironment(simulator)
@@ -407,6 +408,7 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
         let r = request()
         first.want(slot: "s", r)
         await first.settle()
+        TravelCache.flushAll() // as when the app goes to the background
         let stub = StubETA()
         let second = store(stub, clock, cache: TravelCache(directory: directory))
         #expect(second.value(for: r)?.seconds == 840)
