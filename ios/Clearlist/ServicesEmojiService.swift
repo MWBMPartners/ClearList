@@ -43,7 +43,11 @@ struct EmojiMatchingService {
     /// else (from `minimumPrefixLength` characters) the best prefix match.
     static func bestMatch(for name: String) -> (emoji: String, category: AisleCategory)? {
         let key = key(for: name)
-        let entry = exactIndex[key] ?? rankedMatches(for: key, minimumPrefixLength: minimumPrefixLength).first
+        if let exact = exactIndex[key] { return (exact.emoji, exact.category) }
+        // A miss rules out the first two tiers (the index holds every name and keyword), so the best match is the
+        // first name prefix in database order, else the first keyword prefix (`rankedMatches`' third and fourth tiers).
+        guard !key.isEmpty, key.count >= minimumPrefixLength else { return nil }
+        let entry = database.first { $0.key.hasPrefix(key) } ?? database.first { $0.keywords.contains { $0.hasPrefix(key) } }
         return entry.map { ($0.emoji, $0.category) }
     }
 

@@ -67,6 +67,12 @@ enum PersonFilter: Hashable {
     case person(String)
     case nobody
 
+    /// The filter a screen applies: this one, unless it names a person none of `items` is given to any more.
+    func active(in items: [ListItem]) -> PersonFilter {
+        guard case .person(let key) = self, !items.contains(where: { $0.assigneeKey == key }) else { return self }
+        return .everyone
+    }
+
     func includes(_ item: ListItem) -> Bool {
         switch self {
         case .everyone: return true

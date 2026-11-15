@@ -312,7 +312,11 @@ private struct TripNodeContent: View {
     }
 
     var body: some View {
-        Group {
+        // The node's stops and the lists its bills cover, each a walk over every list: once per render, for the screen
+        // and the toolbar.
+        let children = self.children
+        let billScope = self.billScope
+        return Group {
             if children.isEmpty {
                 StopAgendaView(node: node, lists: lists, access: access, actions: actions, readOnly: readOnly)
             } else {
@@ -326,7 +330,7 @@ private struct TripNodeContent: View {
         .modifier(BalanceSheets(scope: .trip(rootID: node.treeRootID), expenseList: node,
                                 routeListIDs: node.isSharedRemotely && !readOnly ? TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id) : [],
                                 showBalances: $showTripBalances, showExpense: $showTripExpense))
-        .toolbar { toolbar }
+        .toolbar { toolbar(children: children, billScope: billScope) }
         .overlay(alignment: .bottom) {
             if let undo {
                 TripUndoToast(message: undo.message) {
@@ -413,16 +417,16 @@ private struct TripNodeContent: View {
     // MARK: Toolbar
 
     @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
+    private func toolbar(children: [ClearList], billScope: [ClearList]) -> some ToolbarContent {
         #if canImport(UIKit)
-        ToolbarItemGroup(placement: .topBarTrailing) { buttons }
+        ToolbarItemGroup(placement: .topBarTrailing) { buttons(children: children, billScope: billScope) }
         #else
-        ToolbarItemGroup(placement: .automatic) { buttons }
+        ToolbarItemGroup(placement: .automatic) { buttons(children: children, billScope: billScope) }
         #endif
     }
 
     @ViewBuilder
-    private var buttons: some View {
+    private func buttons(children: [ClearList], billScope: [ClearList]) -> some View {
         if reordering {
             Button("Done") { withAnimation { reordering = false } }
                 .accessibilityIdentifier("trip-reorder-done")
@@ -430,11 +434,11 @@ private struct TripNodeContent: View {
             Button { showShare = true } label: { BarIcon("Share", systemImage: "person.badge.plus") }
                 .accessibilityLabel("Share")
                 .accessibilityIdentifier("trip-share")
-            moreMenu
+            moreMenu(children: children, billScope: billScope)
         }
     }
 
-    private var moreMenu: some View {
+    private func moreMenu(children: [ClearList], billScope: [ClearList]) -> some View {
         Menu {
             if access.canEdit {
                 Button { sheet = .editStop(node.id) } label: {
@@ -457,7 +461,7 @@ private struct TripNodeContent: View {
                     }
                 }
             }
-            billItems
+            billItems(billScope: billScope)
             Toggle(isOn: $shiftLater) { Label("Shift Later Plans", systemImage: "arrow.right.to.line") }
             if root.isSharedRemotely {
                 Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
@@ -501,7 +505,7 @@ private struct TripNodeContent: View {
                             sharedCanCreate: SharedBills.shared.canCreate(listID: node.id))
     }
 
-    private var billCount: Int {
+    private func billCount(scope billScope: [ClearList]) -> Int {
         TripBills.count(scope: billScope, isShared: node.isSharedRemotely, sharedBills: { SharedBills.shared.bills(listID: $0) },
                         personalListIDs: localBills.map(\.listID))
     }
@@ -515,9 +519,9 @@ private struct TripNodeContent: View {
 
     /// "Scan Bill" (onto this node) and "Bills (n)" (this node's and its stops'), as a list's More menu has them.
     @ViewBuilder
-    private var billItems: some View {
+    private func billItems(billScope: [ClearList]) -> some View {
         let scan = billScanShown
-        let count = billCount
+        let count = billCount(scope: billScope)
         let expense = scan && (node.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true)
         let balances = !readOnly && (count > 0 || hasSettlements)
         if scan || count > 0 || balances {
@@ -652,15 +656,17 @@ private struct TripNodeBills: ViewModifier {
     private var scope: [ClearList] { TripBills.scope(of: node, in: lists) }
     private var isShared: Bool { node.isSharedRemotely && !readOnly }
 
-    private var billToPick: BillSnapshot? {
+    private func billToPick(in scope: [ClearList]) -> BillSnapshot? {
         guard isShared else { return nil }
         return TripBills.billToPick(scope: scope, bills: { SharedBills.shared.bills(listID: $0) },
                                     myUserID: SupabaseManager.shared.currentUserId, dismissed: dismissedBanners)
     }
 
     func body(content: Content) -> some View {
-        content
-            .safeAreaInset(edge: .top, spacing: 0) { banner }
+        // The node and what's below it, walked once per render for the banner, the sheets and the subscription.
+        let scope = self.scope
+        return content
+            .safeAreaInset(edge: .top, spacing: 0) { banner(scope) }
             .modifier(BillSheets(list: node, billsScope: .trip(node: node, scope: scope), showScanner: $showScanner,
                                  showBills: $showBills, openBill: $openBill, pendingBill: $pendingBill, onDismiss: {}))
             .navigationDestination(item: $pushedNode) { id in
@@ -674,8 +680,8 @@ private struct TripNodeBills: ViewModifier {
             .task(id: "\(openBillID)|\(isShowing)") { await openRequestedBill() }
     }
 
-    @ViewBuilder private var banner: some View {
-        if let bill = billToPick {
+    @ViewBuilder private func banner(_ scope: [ClearList]) -> some View {
+        if let bill = billToPick(in: scope) {
             BillPickBanner(bill: bill, accent: Theme.current.listBaseColor(node.accentColorHex)) {
                 openBill = BillRef(id: bill.id, listID: bill.listID, isShared: true)
             } onDismiss: {

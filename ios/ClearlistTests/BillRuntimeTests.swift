@@ -420,7 +420,7 @@ private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
         bills = store.bills(listID: listID)
         settlements = store.settlements(listID: listID)
         recurrences = store.recurrences(listID: listID)
-        declined = store.declinedByList[listID]
+        declined = store.heldDeclined(listID: listID)
     }
 }
 
@@ -600,7 +600,9 @@ private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
     }
 
     /// A burst's list forgotten (the user left it), or the account changed, before the burst has passed: nothing of it
-    /// comes back when the burst would have been told.
+    /// comes back when the burst would have been told, and nothing of it waits to be rebuilt or told. (`rebuild`'s guard
+    /// alone keeps a forgotten list's values out; the waiting sets are what these checks pin, through `listsAwaitingRebuild`
+    /// and a screen's redraws.)
     @Test func aListForgottenOrAnAccountChangedMidBurstStaysGone() async throws {
         let device = BillDevice()
         defer { device.remove() }
@@ -609,15 +611,55 @@ private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
         await device.bills.refresh(listIDs: [list])
         let (bill, _, burst) = samsBill(on: list, server: device.server, me: device.me)
         for change in burst { device.bills.apply(change) }
+        #expect(device.bills.listsAwaitingRebuild == [list], "The burst's rows wait for their rebuild")
         device.bills.forget(listIDs: [list])
+        #expect(device.bills.listsAwaitingRebuild.isEmpty, "A forgotten list waits for nothing")
         await device.bills.settle()
-        #expect(device.bills.bill(id: bill) == nil && device.bills.billsByList[list] == nil && device.bills.settlementsByList[list] == nil)
+        #expect(device.bills.bill(id: bill) == nil && device.bills.bills(listID: list).isEmpty && device.bills.settlements(listID: list).isEmpty)
         await device.bills.refresh(listIDs: [list])
         #expect(device.bills.bill(id: bill) != nil)
         let (other, _, more) = samsBill(on: list, server: device.server, me: device.me)
-        for change in more { device.bills.apply(change) }
+        for change in more.prefix(20) { device.bills.apply(change) }
+        _ = device.bills.bills(listID: list)   // a read mid-burst rebuilds the list silently: its change is left to tell
+        for change in more.dropFirst(20) { device.bills.apply(change) }
+        #expect(device.bills.listsAwaitingRebuild == [list])
         device.bills.resetForAccountTransition()
+        #expect(device.bills.listsAwaitingRebuild.isEmpty, "The old account's rows wait for nothing")
+        let screen = Redraws { _ = device.bills.bills(listID: list) }
         await device.bills.settle()
-        #expect(device.bills.billsByList.isEmpty && device.bills.settlementsByList.isEmpty && device.bills.bill(id: other) == nil)
+        screen.check()
+        #expect(screen.count == 0, "What the old account changed is not told to the next one's screens")
+        #expect(device.bills.bills(listID: list).isEmpty && device.bills.settlements(listID: list).isEmpty && device.bills.bill(id: other) == nil)
+    }
+
+    /// A grouped payment's Remove, confirmed within the burst's 50 ms of the recipient's confirming row, judges the rows
+    /// as they are now: `payment(of:)` catches up first (else `canRemove` judges the pending ones, and the take-back
+    /// queues a tombstone the server refuses).
+    @Test func aPaymentReadMidBurstIsWhatItsRowsSay() async throws {
+        let device = BillDevice()
+        device.server.hasBalances = true
+        device.role = "editor"
+        defer { device.remove() }
+        await device.start()
+        let list = UUID(), group = UUID()
+        // I recorded a settle-up with two rows to Sam; it waits for Sam, and I can cancel it.
+        let first = device.server.putSettlement(list: list, from: device.me, to: samUser, amount: 1000, status: "pending",
+                                                createdBy: device.me, group: group)
+        let second = device.server.putSettlement(list: list, from: device.me, to: samUser, amount: 500, currency: "EUR", status: "pending",
+                                                 createdBy: device.me, group: group)
+        await device.bills.refresh(listIDs: [list])
+        let row = try #require(device.bills.settlements(listID: list).first { $0.id == first })
+        #expect(device.bills.payment(of: row).count == 2 && device.bills.canRemove(device.bills.payment(of: row)), "Mine to cancel while it's pending")
+        // Sam confirms both: the confirming rows arrive, and the Remove is confirmed before the burst has passed.
+        for id in [first, second] {
+            device.server.changeSettlement(id) { $0["status"] = "confirmed"; $0["confirmed_by"] = samUser }
+            let stored = try #require(device.server.row("bill_settlements", lower(id)))
+            device.bills.apply(RealtimePostgresChange(kind: .update, table: "bill_settlements", record: stored, oldRecord: [:]))
+        }
+        let rows = device.bills.payment(of: row)
+        #expect(rows.count == 2 && rows.allSatisfy { $0.status == .confirmed && $0.confirmedBy == samUser },
+                "The confirmed rows, not the pending ones the screen last drew")
+        #expect(!device.bills.canRemove(rows), "Sam's to remove now, not mine")
+        await device.bills.settle()
     }
 }

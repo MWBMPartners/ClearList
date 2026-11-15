@@ -44,7 +44,7 @@ extension HouseholdMember {
     static func ensureSingleCurrentUser(in context: ModelContext) throws {
         let currentUsers = try context.fetch(FetchDescriptor<HouseholdMember>(
             predicate: #Predicate { $0.isCurrentUser == true }
-        )).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        )).sorted { $0.createdAt != $1.createdAt ? $0.createdAt < $1.createdAt : $0.id.sortsBefore($1.id) }
 
         guard let survivor = currentUsers.first else {
             context.insert(HouseholdMember(name: "You", isCurrentUser: true))

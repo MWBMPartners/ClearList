@@ -101,8 +101,11 @@ struct HomeView: View {
     private var storedArchivedLists: [ClearList]
     /// Stops are filed in the archive by convention but never listed there (§3.3); orphaned ones are.
     @Query private var everyList: [ClearList]
-    private var archivedLists: [ClearList] {
-        TripTree.archiveShown(storedArchivedLists.filter(isShown), allLists: everyList).filter(isShown)
+    private var archivedLists: [ClearList] { Self.archived(stored: storedArchivedLists, all: everyList, isShown: isShown) }
+
+    /// What the archive lists, newest first: the archived top-level lists and every orphan, less those not shown.
+    static func archived(stored: [ClearList], all: [ClearList], isShown: (ClearList) -> Bool) -> [ClearList] {
+        TripTree.archiveShown(stored.filter(isShown), allLists: all).filter(isShown)
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
@@ -121,7 +124,7 @@ struct HomeView: View {
     @State private var dismissedNudgeIDs: Set<String> = []
 
     /// Non-permanent, non-archived lists that have been at 100% for 30+ minutes.
-    private var completionNudgeLists: [ClearList] {
+    private func completionNudgeLists(in lists: [ClearList]) -> [ClearList] {
         let threshold: TimeInterval = 30 * 60 // 30 minutes
         let now = Date()
         return lists.filter { list in
@@ -262,8 +265,14 @@ struct HomeView: View {
 
     private var homeScreen: some View {
         let theme = Theme.current
-        let sections = HomeListSections(pinned: pinnedLists, regular: regularLists,
+        // The lists as this render sees them, worked out once: each is a filter over every list (the archive also a
+        // tree walk and a sort), and the screen's pieces below all read them.
+        let pinned = pinnedLists, regular = regularLists
+        let lists = pinned + regular
+        let archivedCount = archivedLists.count
+        let sections = HomeListSections(pinned: pinned, regular: regular,
                                         templates: templateLists, query: searchText)
+        let firstGroceryList = Self.firstGroceryList(in: lists)
         return VStack(spacing: 0) {
             #if canImport(UIKit)
             if autoDetectReceipts && receiptDetector.showBanner {
@@ -284,7 +293,7 @@ struct HomeView: View {
             }
 
             // Auto-archive nudge: one card per completed list, up to 2
-            ForEach(completionNudgeLists.prefix(2), id: \.persistentModelID) { list in
+            ForEach(completionNudgeLists(in: lists).prefix(2), id: \.persistentModelID) { list in
                 completionNudgeCard(for: list)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -294,7 +303,7 @@ struct HomeView: View {
                     .frame(maxHeight: .infinity)
                     .transition(.opacity)
             } else {
-                listContent(sections, theme)
+                listContent(sections, lists, firstGroceryList, theme)
             }
         }
         .styledCanvas()
@@ -304,12 +313,12 @@ struct HomeView: View {
             bottomBar(theme, hasLists: sections.hasAnyLists)
         }
         // Outside the bottom bar, so the rail runs the full height of the screen.
-        .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme) }
+        .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme, archivedCount: archivedCount) }
         .navigationTitle("Lists")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
         #endif
-        .toolbar { homeToolbar(theme) }
+        .toolbar { homeToolbar(theme, archivedCount: archivedCount) }
         .styleTabBarVisibility()
         #if DEBUG
         .task {
@@ -389,10 +398,10 @@ struct HomeView: View {
 
     // MARK: Toolbar
 
-    private var archiveLabel: String { "Archived lists (\(archivedLists.count))" }
+    private func archiveLabel(_ count: Int) -> String { "Archived lists (\(count))" }
 
     @ToolbarContentBuilder
-    private func homeToolbar(_ theme: Theme) -> some ToolbarContent {
+    private func homeToolbar(_ theme: Theme, archivedCount: Int) -> some ToolbarContent {
         #if canImport(UIKit)
         if theme.style != .native {
             // The screen draws its own title; the bar keeps "Lists" for the back button.
@@ -409,8 +418,8 @@ struct HomeView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         if theme.style == .native {
-            if !archivedLists.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme) }
+            if archivedCount > 0 {
+                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
         } else if listsBarPlacement == .bottom {
@@ -422,8 +431,8 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            if !archivedLists.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme) }
+            if archivedCount > 0 {
+                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
                     .sharedBackgroundVisibility(.hidden)
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
@@ -431,20 +440,20 @@ struct HomeView: View {
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
-        if !archivedLists.isEmpty {
-            ToolbarItem(placement: .automatic) { archiveButton(theme) }
+        if archivedCount > 0 {
+            ToolbarItem(placement: .automatic) { archiveButton(theme, archivedCount: archivedCount) }
         }
         #endif
     }
 
     /// Lists' header buttons in the style's rail, in the navigation bar's order.
     @ViewBuilder
-    private func listsRailHeader(_ theme: Theme) -> some View {
+    private func listsRailHeader(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .compact {
             StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
-        if !archivedLists.isEmpty { archiveButton(theme) }
+        if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
     }
 
@@ -460,13 +469,13 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func archiveButton(_ theme: Theme) -> some View {
+    private func archiveButton(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .native {
             Button { showArchive = true } label: { BarIcon("Archived Lists", systemImage: "archivebox") }
                 .tint(theme.accent)
-                .accessibilityLabel(archiveLabel)
+                .accessibilityLabel(archiveLabel(archivedCount))
         } else {
-            StyleIconButton(systemName: "archivebox", label: archiveLabel, badge: theme.style == .compact) {
+            StyleIconButton(systemName: "archivebox", label: archiveLabel(archivedCount), badge: theme.style == .compact) {
                 showArchive = true
             }
         }
@@ -630,7 +639,9 @@ struct HomeView: View {
     }
 
     /// Where Buy Again adds items; read-only shared lists can't take them.
-    private var firstGroceryList: ClearList? {
+    private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists) }
+
+    private static func firstGroceryList(in lists: [ClearList]) -> ClearList? {
         let writable = lists.filter { !$0.isSharedViewer }
         return writable.first { $0.listType == .grocery } ?? writable.first
     }
@@ -816,7 +827,7 @@ struct HomeView: View {
     }
 
     /// Items still to get across the open lists, and how many lists.
-    private var openTotals: (remaining: Int, lists: Int) {
+    private func openTotals(in lists: [ClearList]) -> (remaining: Int, lists: Int) {
         (lists.reduce(0) { $0 + $1.uncheckedCount }, lists.count)
     }
 
@@ -824,8 +835,8 @@ struct HomeView: View {
     /// title, Ledger's big count, Tint's title, Soft's greeting and summary
     /// card, Compact's quick-add field.
     @ViewBuilder
-    private func homeHeader(_ theme: Theme) -> some View {
-        let totals = openTotals
+    private func homeHeader(_ theme: Theme, lists: [ClearList], firstGroceryList: ClearList?) -> some View {
+        let totals = openTotals(in: lists)
         let listWord = totals.lists == 1 ? "list" : "lists"
         let itemWord = totals.remaining == 1 ? "item" : "items"
         Group {
@@ -903,7 +914,8 @@ struct HomeView: View {
 
     // MARK: List Content
 
-    private func listContent(_ sections: HomeListSections, _ theme: Theme) -> some View {
+    private func listContent(_ sections: HomeListSections, _ lists: [ClearList], _ firstGroceryList: ClearList?,
+                             _ theme: Theme) -> some View {
         Group {
             if !searchText.isEmpty && sections.isEmpty {
                 VStack(spacing: 14) {
@@ -928,13 +940,13 @@ struct HomeView: View {
                     : nil
                 List {
                     if searchText.isEmpty {
-                        Section { homeHeader(theme) }
+                        Section { homeHeader(theme, lists: lists, firstGroceryList: firstGroceryList) }
                             .listSectionSeparator(.hidden)
                     }
 
                     if !sections.pinned.isEmpty {
                         listSection("Pinned", detail: theme.style == .compact && searchText.isEmpty
-                                        ? "\(openTotals.remaining) open" : nil, theme: theme) {
+                                        ? "\(openTotals(in: lists).remaining) open" : nil, theme: theme) {
                             if theme.style == .soft {
                                 softPinnedGrid(sections.pinned)
                             } else {
