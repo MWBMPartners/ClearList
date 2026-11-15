@@ -1,15 +1,14 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DateFormats
 import com.mwbm.clearlist.core.model.ItemUnit
 import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.floor
@@ -210,11 +209,11 @@ public object ItemDetail {
                 .withZone(zone)
                 .format(at)
         val timePattern =
-            DateTimeFormatterBuilder
-                .getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale)
+            DateFormats
+                .shortTimePattern(locale)
                 .replace("HH", "H")
                 .replace("hh", "h")
-        val time = DateTimeFormatter.ofPattern(timePattern, locale).withZone(zone).format(at)
+        val time = DateFormats.formatter(timePattern, locale).withZone(zone).format(at)
         return "$date at $time"
     }
 }

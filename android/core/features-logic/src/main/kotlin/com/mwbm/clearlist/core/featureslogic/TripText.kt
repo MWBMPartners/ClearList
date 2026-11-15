@@ -1,10 +1,10 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.DateFormats
 import com.mwbm.clearlist.core.common.MinorUnits
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
@@ -22,7 +22,7 @@ public object TripText {
         pattern: String,
     ): String {
         val date = TripTime.parseDay(day) ?: return day
-        return DateTimeFormatter.ofPattern(pattern, locale).format(date)
+        return DateFormats.formatter(pattern, locale).format(date)
     }
 
     /** "Sun 2 Jun" (day headers); iOS `headerDate`. */
