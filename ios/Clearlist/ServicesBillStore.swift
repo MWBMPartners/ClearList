@@ -652,8 +652,21 @@ final class LocalBillStore: BillStore {
 
     func settlements(listID: UUID?) -> [BillSettlementSnapshot] {
         _ = revision
-        let descriptor = FetchDescriptor<BillSettlement>(sortBy: [SortDescriptor(\BillSettlement.createdAt, order: .reverse)])
-        return ((try? context.fetch(descriptor)) ?? []).filter { $0.listID == listID }.map { $0.snapshot() }
+        let descriptor = FetchDescriptor<BillSettlement>(predicate: Self.settlements(of: listID),
+                                                         sortBy: [SortDescriptor(\BillSettlement.createdAt, order: .reverse)])
+        return ((try? context.fetch(descriptor)) ?? []).map { $0.snapshot() }
+    }
+
+    /// How many payments `settlements(listID:)` has, counted by the store.
+    func settlementCount(listID: UUID?) -> Int {
+        _ = revision
+        return (try? context.fetchCount(FetchDescriptor<BillSettlement>(predicate: Self.settlements(of: listID)))) ?? 0
+    }
+
+    /// The payments of `listID`, or (nil) of no list.
+    private static func settlements(of listID: UUID?) -> Predicate<BillSettlement> {
+        guard let listID else { return #Predicate<BillSettlement> { $0.listID == nil } }
+        return #Predicate<BillSettlement> { $0.listID == listID }
     }
 
     // MARK: M8: settle up and quick expenses (docs/plans/designs/M8-balances.md §2.6, §6)

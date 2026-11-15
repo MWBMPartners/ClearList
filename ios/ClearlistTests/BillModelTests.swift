@@ -422,10 +422,13 @@ import Testing
                 "nil is the payments of no list, not every payment")
         #expect(unlisted.map(\.amountMinor) == [500, 500, 100] && unlisted == everyUnlisted)
         #expect(store.settlements(listID: empty).isEmpty && store.settlements(listID: flat).count == 5 && store.settlements(listID: nil).count == 3)
+        // Counted (B5: where only a count is needed) as they're listed.
+        #expect(([flat, trip, empty, nil] as [UUID?]).map { store.settlementCount(listID: $0) } == [5, 1, 0, 3])
         // Taken back and restored, a list's payment is its list's again.
         let group = shownFlat.filter { flatGroup.contains($0.id) }
         try store.remove(settlements: [group[0]])
         #expect(store.settlements(listID: flat).map(\.amountMinor) == [600, 200] && store.settlements(listID: nil).count == 3)
+        #expect(store.settlementCount(listID: flat) == 2 && store.settlementCount(listID: nil) == 3)
         try store.restore(settlements: group)
         let restored = try everyThenFiltered(flat)
         #expect(store.settlements(listID: flat) == restored && store.settlements(listID: flat).count == 5)

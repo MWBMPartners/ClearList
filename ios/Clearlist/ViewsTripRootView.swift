@@ -510,7 +510,7 @@ private struct TripNodeContent: View {
     private var hasSettlements: Bool {
         let ids = Set(TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id))
         if node.isSharedRemotely { return ids.contains { !SharedBills.shared.settlements(listID: $0).isEmpty } }
-        return LocalBillStore(context: modelContext).settlements(listID: node.treeRootID).count > 0
+        return LocalBillStore(context: modelContext).settlementCount(listID: node.treeRootID) > 0
     }
 
     /// "Scan Bill" (onto this node) and "Bills (n)" (this node's and its stops'), as a list's More menu has them.

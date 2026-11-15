@@ -1348,7 +1348,7 @@ struct ListDetailView: View {
     private func refreshPersonalBillCount() {
         let id = list.id
         personalBillCount = (try? modelContext.fetchCount(FetchDescriptor<Bill>(predicate: #Predicate { $0.listID == id }))) ?? 0
-        personalSettlementCount = LocalBillStore(context: modelContext).settlements(listID: id).count
+        personalSettlementCount = LocalBillStore(context: modelContext).settlementCount(listID: id)
     }
 
     /// The newest open bill of this shared list that the device's user is on and has picked nothing of.
