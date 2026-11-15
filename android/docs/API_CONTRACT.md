@@ -902,7 +902,7 @@ Content-Type: application/json
 {"imageBase64":"<standard base64 JPEG>","mimeType":"image/jpeg"}
 ```
 - `mimeType` is ignored by the server.
-- Server validation (`validation.ts:32-77`):
+- Server validation (`validation.ts:29-67`):
   - `imageBase64` must start with `/9j/` (i.e. be a JPEG), have a length that is a multiple of 4, match `[A-Za-z0-9+/]+={0,2}`, and be ≤ 6,900,000 characters.
   - `ocrText` (≤ 20,000 characters) is an alternative input.
   - The total body must be ≤ ~7 MB.
@@ -922,7 +922,7 @@ Server-side limits:
 - `storeName`: ≤ 200 characters (default `"Unknown Store"`)
 - `paymentMethod`: ≤ 100 characters
 - money: |x| ≤ 9,999,999
-- quantity: an integer 1–10,000 (`validation.ts:79-122`)
+- quantity: an integer 1–10,000 (`validation.ts:79-112`)
 
 Errors and how iOS handles them (`ServicesSupabaseManager.swift:736-749`, `ServicesScanAllowance.swift:70-88`, `handler.ts:101-113`):
 
