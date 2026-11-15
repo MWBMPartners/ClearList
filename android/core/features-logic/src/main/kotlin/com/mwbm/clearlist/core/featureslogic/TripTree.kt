@@ -115,8 +115,14 @@ public object TripTree {
         node: ClearList,
         lists: List<ClearList>,
         fallback: ZoneId = ZoneId.systemDefault(),
+    ): ZoneId = zone(node, index(lists), fallback)
+
+    /** [zone] over lists already indexed by [index], for a caller that reads many nodes of the same lists. */
+    public fun zone(
+        node: ClearList,
+        byId: Map<UUID, ClearList>,
+        fallback: ZoneId = ZoneId.systemDefault(),
     ): ZoneId {
-        val byId = index(lists)
         var current: ClearList? = node
         repeat(TripLayout.MAX_DEPTH) {
             val list = current ?: return fallback
@@ -156,7 +162,14 @@ public object TripTree {
         node: ClearList,
         lists: List<ClearList>,
         fallback: ZoneId = ZoneId.systemDefault(),
-    ): List<String> = TripTime.days(node.eventDate, EventRange.effectiveEnd(node) ?: node.eventDate, zone(node, lists, fallback))
+    ): List<String> = days(node, index(lists), fallback)
+
+    /** [days] over lists already indexed by [index]. */
+    public fun days(
+        node: ClearList,
+        byId: Map<UUID, ClearList>,
+        fallback: ZoneId = ZoneId.systemDefault(),
+    ): List<String> = TripTime.days(node.eventDate, EventRange.effectiveEnd(node) ?: node.eventDate, zone(node, byId, fallback))
 
     /** The trip's days: the union of every node's (a trip without stops: the root's own; :197-200). */
     public fun tripDays(
