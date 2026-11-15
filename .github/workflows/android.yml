@@ -9,6 +9,7 @@ on:
     types: [labeled, synchronize]
     paths:
       - 'android/**'
+      - 'ios/ClearlistTests/**'
       - '.github/workflows/android.yml'
 
 permissions:
