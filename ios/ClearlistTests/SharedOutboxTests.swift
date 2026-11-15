@@ -829,4 +829,228 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
         await billProbe.value
         #expect(bills.bills.isAvailable == true)
     }
+
+    // MARK: The runner's lines review 3 found unpinned (S1, S2, N2)
+
+    /// Network trouble backed off to 4 s, then an account transition: the next account's first trouble waits 1 s again,
+    /// in both stores, not 8 s (`OutboxRunner.reset()`'s `failures = 0`).
+    @Test func anAccountTransitionStartsTheBackoffAgainAtOneSecond() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        device.server.offline = true
+        try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        await device.bills.flush()
+        await device.bills.flush()
+        #expect(device.clock.delays == [1, 2, 4])
+        device.bills.resetForAccountTransition()
+        device.server.offline = false
+        await device.start()
+        #expect(device.bills.isAvailable == true && device.bills.outbox.isEmpty)
+        device.server.offline = true
+        var draft = BillDraft(currency: "GBP", source: .manual)
+        draft.lines = [BillDraft.Line(name: "Dal", quantity: 1, totalMinor: 895)]
+        _ = try device.bills.create(draft: draft, listID: UUID(), people: [.me], payer: .me, mode: .onePaid)
+        await device.bills.settle()
+        #expect(device.clock.delays == [1, 2, 4, 1], "The next account's first trouble waits a second")
+
+        let votes = VoteDevice()
+        defer { votes.remove() }
+        await votes.start()
+        let stop = UUID()
+        votes.server.offline = true
+        votes.votes.setVote(true, itemID: UUID(), listID: stop)
+        await votes.votes.settle()
+        await votes.votes.flush()
+        await votes.votes.flush()
+        #expect(votes.clock.delays == [1, 2, 4])
+        votes.votes.resetForAccountTransition()
+        votes.server.offline = false
+        await votes.start()
+        #expect(votes.votes.isAvailable == true && votes.votes.outbox.isEmpty)
+        votes.server.offline = true
+        votes.votes.setVote(true, itemID: UUID(), listID: stop)
+        await votes.votes.settle()
+        #expect(votes.clock.delays == [1, 2, 4, 1], "The next account's first trouble waits a second")
+    }
+
+    /// The old account's send is still waiting for its reply when the transition commits: the next account's first change
+    /// starts a run of its own at once, instead of joining the old account's cancelled one and sending nothing until it
+    /// ends (`OutboxRunner.reset()`'s `flushTask = nil`).
+    @Test func aSendHeldAcrossAnAccountTransitionDoesntHoldTheNextAccountsSends() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        let server = device.server
+        let gate = RequestGate()
+        let held = TestBox(false)
+        server.intercept = { request in
+            guard !held.value, request.url?.path == "/rest/v1/bill_claims" else { return nil }
+            held.value = true
+            await gate.hold()
+            return server.respond(request)
+        }
+        try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: me, bill: bill.id)
+        await gate.untilHolding()
+        device.bills.resetForAccountTransition()
+        // Not `settle()`: it would wait for a run still holding the old one.
+        await device.bills.probeIfNeeded()
+        #expect(device.bills.isAvailable == true)
+        server.clearLog()
+        var draft = BillDraft(currency: "GBP", source: .manual)
+        draft.lines = [BillDraft.Line(name: "Dal", quantity: 1, totalMinor: 895)]
+        _ = try device.bills.create(draft: draft, listID: UUID(), people: [.me], payer: .me, mode: .onePaid)
+        for _ in 0..<10_000 where !summary(server.writes).contains("POST bills") { await Task.yield() }
+        #expect(gate.isHolding, "The old account's send is still waiting for its reply")
+        #expect(summary(server.writes).first == "POST bills", "The next account's run started at once")
+        gate.release()
+        for _ in 0..<2_000 where !device.bills.outbox.isEmpty {
+            await Task.yield()
+            await device.bills.settle()
+        }
+        #expect(device.bills.outbox.isEmpty)
+    }
+
+    /// Three network errors back off to 4 s; then a refusal, an answer of the server's: the next trouble starts again at a
+    /// second, not 8 s, in both stores (`runner.resetBackoff()` on `.refused`; the bills' `.answered` is in
+    /// `SharedBillsBalancesTests`).
+    @Test func aRefusalStartsTheBackoffAgainAtOneSecond() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let bill = try await device.createBill(on: UUID())
+        let me = try #require(device.bills.myParticipantID(in: bill))
+        let server = device.server
+        server.offline = true
+        try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        await device.bills.flush()
+        await device.bills.flush()
+        #expect(device.clock.delays == [1, 2, 4])
+        server.offline = false
+        server.intercept = { request in
+            request.url?.path == "/rest/v1/bill_claims"
+                ? stub(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bill_claims\""]) : nil
+        }
+        await device.bills.flush()
+        await device.bills.settle()
+        #expect(device.bills.outbox.isEmpty && device.bills.lastError != nil && device.clock.delays == [1, 2, 4], "Refused: dropped, explained")
+        server.intercept = nil
+        server.offline = true
+        try device.bills.setClaim(parts: unit, line: bill.lines[1].id, participant: me, bill: bill.id)
+        await device.bills.settle()
+        #expect(device.clock.delays == [1, 2, 4, 1], "The next trouble waits a second")
+
+        let votes = VoteDevice()
+        defer { votes.remove() }
+        await votes.start()
+        let stop = UUID(), plan = UUID()
+        votes.server.offline = true
+        votes.votes.setVote(true, itemID: plan, listID: stop)
+        await votes.votes.settle()
+        await votes.votes.flush()
+        await votes.votes.flush()
+        #expect(votes.clock.delays == [1, 2, 4])
+        votes.server.offline = false
+        let voteServer = votes.server
+        voteServer.intercept = { request in
+            request.url?.path == VoteWire.rpcPath ? voteServer.reply(403, ["code": "42501", "message": "Only members can vote"]) : nil
+        }
+        await votes.votes.flush()
+        await votes.votes.settle()
+        #expect(votes.votes.outbox.isEmpty && votes.clock.delays == [1, 2, 4], "Refused: dropped")
+        voteServer.intercept = nil
+        voteServer.offline = true
+        votes.votes.setVote(true, itemID: plan, listID: stop)
+        await votes.votes.settle()
+        #expect(votes.clock.delays == [1, 2, 4, 1], "The next trouble waits a second")
+    }
+
+    /// A pull launched for a screen (`open`) is reading when the store is suspended: it's called off, so the rows it was
+    /// reading aren't shown; opened again, they are (`OutboxRunner.suspend()` cancels the launched work).
+    @Test func suspendCallsOffAPullUnderWay() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID(), bill = UUID()
+        device.server.put("bills", ["id": lower(bill), "list_id": lower(list), "merchant": "Dishoom", "currency": "GBP", "status": "open",
+                                    "mode": "one_paid", "source": "manual", "created_by": samUser])
+        let gate = RequestGate()
+        let held = TestBox(false)
+        device.server.intercept = { request in
+            guard !held.value, request.url?.path == "/rest/v1/bills", request.url?.query?.contains("list_id=eq.\(lower(list))") == true else {
+                return nil
+            }
+            held.value = true
+            await gate.hold()
+            return nil   // then the server answers
+        }
+        device.bills.open(listID: list)
+        await gate.untilHolding()
+        device.bills.suspend()
+        gate.release()
+        for _ in 0..<1_000 { await Task.yield() }
+        try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<1_000 { await Task.yield() }
+        await device.bills.settle()
+        #expect(device.bills.bill(id: bill) == nil && !device.bills.hasPulled(listID: list), "Called off: what it read isn't shown")
+        device.bills.open(listID: list)
+        await device.bills.settle()
+        #expect(device.bills.bill(id: bill)?.merchant == "Dishoom" && device.bills.hasPulled(listID: list), "Opened again, it's pulled")
+    }
+
+    /// A retry wakes while a run launched separately is waiting for its reply: it waits for that run, then runs once more
+    /// of its own (`flushAfterCurrent`), which sends what the run left after network trouble. (Joining the run, as
+    /// `flush()` does, would leave the outbox to the next retry.)
+    @Test func aRetryWaitsForTheRunUnderWayThenRunsAgain() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        let parked = ParkedSleep()
+        let clock = device.clock
+        let bills = SharedBills(supabase: device.manager, cacheDirectory: device.cacheDirectory, outboxURL: device.outboxURL,
+                                sleep: { await parked.sleep($0) }, now: { clock.now }, calendar: BillClock.calendar)
+        bills.listRole = { _ in "owner" }
+        await bills.probeIfNeeded()
+        await bills.settle()
+        let server = device.server
+        server.offline = true
+        var draft = BillDraft(currency: "GBP", source: .manual)
+        draft.lines = [BillDraft.Line(name: "Dal", quantity: 1, totalMinor: 895)]
+        _ = try bills.create(draft: draft, listID: UUID(), people: [.me], payer: .me, mode: .onePaid)
+        await bills.settle()
+        await parked.untilParked()
+        #expect(parked.delays == [1] && parked.waiting == 1, "A retry waits out its second")
+        // A run of its own (a reconnect's) reaches the server, which answers 503 once it lets the reply go.
+        server.offline = false
+        server.clearLog()
+        let gate = RequestGate()
+        let held = TestBox(false)
+        server.intercept = { request in
+            guard !held.value, request.url?.path == "/rest/v1/bills" else { return nil }
+            held.value = true
+            await gate.hold()
+            return stub(503, ["message": "unavailable"])
+        }
+        let run = Task { await bills.flush() }
+        await gate.untilHolding()
+        parked.wakeAll()
+        for _ in 0..<200 { await Task.yield() }
+        #expect(summary(server.writes) == ["POST bills"], "The woken retry waits for the run under way")
+        gate.release()
+        await run.value
+        for _ in 0..<2_000 where !bills.outbox.isEmpty {
+            await Task.yield()
+            await bills.settle()
+        }
+        #expect(bills.outbox.isEmpty, "The retry's own run sent what the 503 left")
+        #expect(summary(server.writes) == ["POST bills", "POST bills", "POST bill_participants", "POST bill_lines", "PATCH bills"])
+        #expect(parked.delays == [1, 2], "The 503 backed off once more, as before")
+        bills.suspend()
+        for _ in 0..<100 where parked.waiting > 0 { await Task.yield() }
+    }
 }
