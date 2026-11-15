@@ -509,19 +509,27 @@ The owner reinstated M9.11 on 14 November, with link previews showing the price 
   | Arrow takes its line's colour, as iOS (T4 fix) | `05277a4e` |
   | Captures: link captures show the price, new price-check captures (T4) | `6bd884ac` |
 
-- **Tests (from the builders' notes):**
-  - Backend: `node --test` 444/444 on the final state; `deno check */index.ts` exit 0 (10 entry points).
-  - iOS unit: 1486 tests in 181 suites passed at T1 (20 new); 1495 passed at T2 (9 more `LinkPriceTests`).
-  - iOS UI: the 3 new tests pass, and the `ClearlistUITests` class passed. **Not run: `CrossOutUITests` (3)**, paused
-    for the F1 gate. Run it before the gate.
-  - Android: T3's focused tests green; T4's full `./gradlew check --continue` BUILD SUCCESSFUL, 657 suites, 7503
-    tests, 0 failures, 0 errors, 0 skipped (7m17s). The earlier full run at T3 had two failures, one a 10 s Compose
-    timeout under load (`VoiceInputFlowTest`, passes alone) and one the pin T4 flipped (`LinkSourcesTest`).
-  - Mutants: backend 18, 16 killed (2 equivalent: a column-level REVOKE under the table-wide grant, and `DEFAULT NULL`);
-    iOS 21/21; Android 22/22 after one added test (the rate-limit re-check during an in-flight load).
+- **Adversarial review (T5, 15 November; notes `m9e-review.md`), four commits:**
+  - `12e4d3f6` fix(ios): "Checked at" uses the shared `TripText.time` (it was the locale's short style, "0:17"), the
+    result is announced whole through `LinkPriceText.announcement`, the doubled full stop is gone, the arrow colours
+    follow design §5.3 (accent for a drop, warningText for a rise), and the add bar's late task moved to
+    `ListDetailView.applyLatePreview` with a new test.
+  - `c083c27f` fix(android): the same time, announcement and arrow fixes on Android; `price-check-down` re-recorded (arrow box only).
+  - `7b4e6811` fix(android): the price block uses `TextDirection.Content` (the RTL capture showed a leading full stop); new `price-check-first` font-2 and RTL captures.
+  - `c67bad95` test(ios): the captures raise the sheet to full height and bring Check Price Now on screen;
+    `link-card-price` asserts the baseline line and no button (signed out).
+- **Tests (final, from the review):**
+  - Backend: `node --test` 444/444; `deno check */index.ts` exit 0.
+  - iOS unit: 1497 tests in 181 suites passed. Release build OK, with no DEBUG stub strings in the binary.
+  - iOS UI on ui-2: `ClearlistUITests` 19/19; `CrossOutUITests` 3/3 (first run on this branch);
+    `StylesAndKindsUITests` 8/10. The two notes-above-keyboard tests fail on the Pro Max only, as at base `4853a246`.
+  - Android: `./gradlew check` 7508 tests, 0 failures, 0 errors, 0 skipped (4m 15s, at `c67bad95`).
+  - Mutants (review): the Android late price dropped and the committed-link guard bypassed were both killed; the iOS
+    `.shortened` formatter was killed by the "00:17" pin. Earlier backend, iOS and Android mutant runs (T1, T3) stand.
 - **Screenshots re-recorded (deliberate, the card shows its price again, design §5.1):** the five `link` captures
-  (compact, ledger, native, soft, tint; light). **New:** `price-check-down` and `price-check-first` (five styles each).
-  Not yet checked on a device.
+  (compact, ledger, native, soft, tint; light). `price-check-down` (new at T4, five styles) re-recorded in compact, native, soft and
+  tint (only the arrow's box changed). `price-check-first` (new at T4, five styles) gained native-light-font-2 and
+  native-light-rtl. Not yet checked on a device.
 - **Deviations from the design (the builders' notes):**
   - iOS `ServicesSharedListSyncEngine.swift:2603`: the echo hash includes the baseline. Not in the design's file list. Without
     it, a baseline saved on an item last written by a pull never pushes. Test: `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed`.
@@ -535,7 +543,7 @@ The owner reinstated M9.11 on 14 November, with link previews showing the price 
   - Room version 9 (`MIGRATION_8_9`); the migration name keeps `20261107200100`, which still sorts last on every branch
     (decision P11).
   - Debug launch flag for the iOS UI tests: `-clearlist.uiTestLinkPriceReplies` (iOS only, `ServicesLinkPreviewService.swift:710`).
-- **Gate:** pending. Not run: the adversarial review (T5), the iOS `CrossOutUITests`, and the device checks in the
+- **Gate:** pending. Not run: the device checks in the
   design's §13 step 6 (a price check on a JSON-LD retailer page on both platforms, and a second member seeing the same
   item).
 - **Owner steps (before any build of this release ships):**

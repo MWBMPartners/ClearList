@@ -376,9 +376,11 @@ Viewers and read-only sheets see the same block (§5.5). The block is hidden whi
 ### 5.3 Result texts
 
 Amounts are `MinorUnits.text(_, code:)`; dates `Date.FormatStyle(date: .abbreviated, time: .omitted)` ("3 Oct 2026"),
-times `Date.FormatStyle(date: .omitted, time: .shortened)` ("14:05"), both in the device's zone and locale (Android
-`DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)` and `ofLocalizedTime(FormatStyle.SHORT)`; the tests pin
-en-GB). A pure `LinkPriceText` (iOS `UtilitiesLinkPrice.swift`; Android `core/features-logic`) builds every string.
+times through the app's shared `TripText.time` (the weather strip's style, "14:05", "00:17"), in the device's zone and
+locale: iOS `LinkPriceText.time` = `TripText.time(_:zone:locale:)`; Android `TripText.time(at, zone, locale, use24Hour)`
+with `DateFormat.is24HourFormat(context)`, as Item Details' due time (*updated after the T5 review, 15 November*: the
+locale's short style had given "0:17" in en-GB, and the 14:05 pins could not tell the two apart). Dates stay
+`MEDIUM` (`ofLocalizedDate`); the tests pin en-GB and 12/24 h. A pure `LinkPriceText` (iOS `UtilitiesLinkPrice.swift`; Android `core/features-logic`) builds every string.
 
 | Answer | First line (15 pt semibold) | Second line (13 pt) |
 |---|---|---|
@@ -424,7 +426,10 @@ item, even when the refreshed preview has a new title: the card shows the new ti
 ### 5.7 Accessibility
 
 When a check finishes, the result's text is announced (iOS `AccessibilityNotification.Announcement`; Android
-`liveRegion = LiveRegionMode.Polite` on the result block). The button's label is the text shown. The arrows are
+`liveRegion = LiveRegionMode.Polite` on the result block). *Updated after the T5 review, 15 November:* the announcement
+is `LinkPriceText.announcement`, the same text on both platforms and the same words the result shows, including
+"Checked at …" (a live region can't announce less than its node says); Android's content description uses the same helper.
+The joiner drops a part's own full stop before the next sentence, so "page." never doubles. The button's label is the text shown. The arrows are
 decorative (`accessibilityHidden`; Android `contentDescription = null`). Dynamic Type and font scale 2.0: the block
 stacks and wraps; Android adds a screenshot at 2.0.
 
