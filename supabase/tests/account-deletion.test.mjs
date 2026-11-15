@@ -42,6 +42,7 @@ async function harness(options = {}) {
       events.push("exchange");
       assert.equal(init.body.get("code"), "fresh-code");
       const clientSecret = init.body.get("client_secret");
+      if (options.config?.clientSecret && !options.config.privateKey) { assert.equal(clientSecret, options.config.clientSecret); return Response.json({ id_token: exchangedToken, refresh_token: "test-refresh-token" }); }
       const [head, payload, signature] = clientSecret.split(".");
       assert.equal(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, ec.publicKey, Buffer.from(signature, "base64url"), new TextEncoder().encode(`${head}.${payload}`)), true);
       assert.equal(JSON.parse(Buffer.from(payload, "base64url")).sub, config.clientID);
@@ -54,7 +55,7 @@ async function harness(options = {}) {
     }
     throw new Error("Unexpected endpoint");
   };
-  const handler = createDeletionHandler(store, config, fetcher);
+  const handler = createDeletionHandler(store, options.config ?? config, fetcher);
   const request = (overrides = {}, bearer = "original-session") => new Request("https://example.test/delete-account", {
     method: "POST", headers: { Authorization: `Bearer ${bearer}` },
     body: JSON.stringify({ authorizationCode: "fresh-code", identityToken, nonce, ...overrides }),
@@ -358,4 +359,60 @@ test("an account deletion clears the person's payment handles and releases their
     // The templates stay with the list (paused until a manager gives them a payer and whole shares).
     assert.equal((await f.db.query("SELECT count(*)::int AS n FROM bill_recurrences WHERE list_id=$1", [L])).rows[0].n, 2);
   } finally { await f.db.close(); }
+});
+
+// BE-T05: the static client secret (ROLLOUT.md) is used only for the client it names, and only with time left.
+const staticSecret = claims => `${encode({ alg: "ES256" })}.${encode({ iss: "TESTTEAM", aud: "https://appleid.apple.com", sub: config.clientID, exp: Math.floor(Date.now() / 1000) + 3600, ...claims })}.sig`;
+const staticConfig = clientSecret => ({ clientID: config.clientID, clientSecret });
+
+test("a static Apple client secret with the right sub, aud and over a minute left is sent as it is", async () => {
+  const secret = staticSecret({ exp: Math.floor(Date.now() / 1000) + 120 });
+  const h = await harness({ config: staticConfig(secret) });
+  assert.equal((await h.handler(h.request())).status, 200);
+  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
+});
+
+test("a static Apple client secret for another client, audience, or with 60 s or less left is a 500 before the code is exchanged", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const bad = [{ sub: "com.other.app" }, { aud: "https://attacker.test" }, { exp: now + 30 }, { exp: now - 5 }, { exp: now + 3600.5 }, { exp: "9999999999" }, { exp: undefined }];
+  for (const claims of bad) {
+    const h = await harness({ config: staticConfig(staticSecret(claims)) });
+    const res = await h.handler(h.request());
+    assert.equal(res.status, 500, JSON.stringify(claims));
+    assert.deepEqual(await res.json(), { error: "Account deletion is not configured. Please contact support.", retryWithFreshAppleAuthorization: true });
+    assert.deepEqual(h.events, ["user"], JSON.stringify(claims));
+    assert.equal(h.rows.size, 0);
+  }
+});
+
+test("a malformed static Apple client secret is a 500 before the code is exchanged", async () => {
+  for (const secret of ["not-a-jwt", "a.!!!.c", `a.${Buffer.from("[]").toString("base64url")}.c`, `a.${Buffer.from("not json").toString("base64url")}.c`]) {
+    const h = await harness({ config: staticConfig(secret) });
+    assert.equal((await h.handler(h.request())).status, 500, secret);
+    assert.deepEqual(h.events, ["user"], secret);
+  }
+});
+
+test("a signing key wins over a static secret, so the secret's claims are not read", async () => {
+  const h = await harness({ config: { ...config, clientSecret: "not-a-jwt" } });
+  assert.equal((await h.handler(h.request())).status, 200);
+});
+
+// BE-T06: delete-account reads the header with its own regex and caps the token, both before any store call.
+test("delete-account: a lowercase scheme, no token, extra words, odd spacing or a 16,385-char token is 401 with { error } before any store call", async () => {
+  const h = await harness();
+  const call = auth => h.handler(new Request("https://example.test/delete-account", {
+    method: "POST", headers: auth === undefined ? {} : { Authorization: auth },
+    body: JSON.stringify({ authorizationCode: "fresh-code", identityToken: "x", nonce }),
+  }));
+  const long = "a".repeat(16_385);
+  for (const auth of [undefined, "bearer original-session", "Bearer ", "Bearer", "Bearer  original-session", "Bearer a b", "Basic original-session", `Bearer ${long}`]) {
+    const res = await call(auth);
+    assert.equal(res.status, 401, String(auth).slice(0, 30));
+    assert.deepEqual(await res.json(), { error: "Sign in to delete your account." });
+  }
+  assert.deepEqual(h.events, []);
+  // The boundary: 16,384 characters pass the cap, so the store is asked and refuses the unknown token.
+  assert.equal((await call(`Bearer ${"a".repeat(16_384)}`)).status, 401);
+  assert.deepEqual(h.events, ["user"]);
 });

@@ -928,3 +928,103 @@ test("owner membership bootstrap: merge-duplicates is RLS-rejected; plain insert
     assert.equal((await db.query("SELECT count(*)::int AS n FROM list_shares WHERE user_id=$1", [stranger])).rows[0].n, 0);
   } finally { await db.close(); }
 });
+
+// BE-T03: recipes are the author's until public; what others can read and write is only that.
+test("recipes: private recipes, others' imports and ingredients are invisible; only authors write", async () => {
+  const { db, as, service } = await fixture();
+  try {
+    const [priv, pub, gone] = [id(31), id(32), id(33)];
+    await service(`INSERT INTO recipes(id,author_id,title,is_public,deleted_at) VALUES
+      ('${priv}','${owner}','Private stew',false,NULL), ('${pub}','${owner}','Public soup',true,NULL), ('${gone}','${owner}','Deleted pie',true,now())`);
+    await service(`INSERT INTO recipe_ingredients(id,recipe_id,name,normalized_name) VALUES
+      ('${id(41)}','${priv}','Beef','beef'), ('${id(42)}','${pub}','Leeks','leek'), ('${id(43)}','${gone}','Apples','apple')`);
+    await service(`INSERT INTO recipe_imports(id,recipe_id,user_id) VALUES ('${id(51)}','${pub}','${owner}'), ('${id(52)}','${pub}','${stranger}')`);
+    const titles = uid => as(uid, "SELECT title FROM recipes ORDER BY title").then(rows => rows.map(r => r.title));
+    const ingredients = uid => as(uid, "SELECT name FROM recipe_ingredients ORDER BY name").then(rows => rows.map(r => r.name));
+    // The author sees all three; anyone else, signed in or not, sees only the live public one.
+    assert.deepEqual(await titles(owner), ["Deleted pie", "Private stew", "Public soup"]);
+    assert.deepEqual(await ingredients(owner), ["Apples", "Beef", "Leeks"]);
+    for (const uid of [stranger, editor, null]) {
+      assert.deepEqual(await titles(uid), ["Public soup"], String(uid));
+      assert.deepEqual(await ingredients(uid), ["Leeks"], String(uid));
+    }
+    // Imports belong to the person who made them, public recipe or not.
+    assert.deepEqual((await as(owner, "SELECT id FROM recipe_imports")).map(r => r.id), [id(51)]);
+    assert.deepEqual((await as(stranger, "SELECT id FROM recipe_imports")).map(r => r.id), [id(52)]);
+    assert.deepEqual(await as(editor, "SELECT id FROM recipe_imports"), []);
+    assert.deepEqual(await as(null, "SELECT id FROM recipe_imports"), []);
+    // Only the author writes a recipe or its ingredients.
+    assert.deepEqual(await as(stranger, "UPDATE recipes SET title='Hijacked' WHERE id=$1 RETURNING id", [pub]), []);
+    assert.deepEqual(await as(stranger, "DELETE FROM recipes WHERE id=$1 RETURNING id", [pub]), []);
+    await assert.rejects(as(stranger, "INSERT INTO recipes(author_id,title) VALUES($1,'Forged')", [owner]), { code: "42501" });
+    await assert.rejects(as(stranger, "INSERT INTO recipe_ingredients(recipe_id,name,normalized_name) VALUES($1,'Poison','poison')", [pub]), { code: "42501" });
+    assert.deepEqual(await as(stranger, "UPDATE recipe_ingredients SET name='Poison' WHERE recipe_id=$1 RETURNING id", [pub]), []);
+    assert.deepEqual(await as(stranger, "DELETE FROM recipe_ingredients WHERE recipe_id=$1 RETURNING id", [pub]), []);
+    // The author can't hand a recipe to someone else, and writes their own.
+    await assert.rejects(as(owner, "UPDATE recipes SET author_id=$1 WHERE id=$2", [stranger, pub]), { code: "42501" });
+    assert.equal((await as(owner, "UPDATE recipes SET title='Leek soup' WHERE id=$1 RETURNING id", [pub])).length, 1);
+    assert.equal((await as(owner, "INSERT INTO recipe_ingredients(recipe_id,name,normalized_name) VALUES($1,'Stock','stock') RETURNING id", [pub])).length, 1);
+    const left = await service("SELECT (SELECT count(*) FROM recipes)::int AS recipes, (SELECT count(*) FROM recipe_ingredients)::int AS ingredients");
+    assert.deepEqual(left, [{ recipes: 3, ingredients: 4 }]);
+    assert.equal((await service("SELECT title FROM recipes WHERE id=$1", [pub]))[0].title, "Leek soup");
+  } finally { await db.close(); }
+});
+
+test("recipe imports: a person records only their own, and can't reassign or move another's", async () => {
+  const { db, as, service } = await fixture();
+  try {
+    const pub = id(32);
+    await service(`INSERT INTO recipes(id,author_id,title,is_public) VALUES ('${pub}','${owner}','Public soup',true)`);
+    await assert.rejects(as(stranger, "INSERT INTO recipe_imports(recipe_id,user_id) VALUES($1,$2)", [pub, owner]), { code: "42501" });
+    const [mine] = await as(stranger, "INSERT INTO recipe_imports(recipe_id,user_id) VALUES($1,$2) RETURNING id", [pub, stranger]);
+    await assert.rejects(as(stranger, "UPDATE recipe_imports SET user_id=$1 WHERE id=$2", [owner, mine.id]), { code: "42501" });
+    assert.deepEqual(await as(owner, "UPDATE recipe_imports SET list_id=NULL WHERE id=$1 RETURNING id", [mine.id]), []);
+    assert.deepEqual(await as(owner, "DELETE FROM recipe_imports WHERE id=$1 RETURNING id", [mine.id]), []);
+    assert.equal((await as(stranger, "DELETE FROM recipe_imports WHERE id=$1 RETURNING id", [mine.id])).length, 1);
+  } finally { await db.close(); }
+});
+
+// BE-T04: what an editor can change on an item, and what the stamp trigger keeps theirs to.
+test("items: an editor can't move an item into a list they only view or don't belong to, change its user_id, or forge last_modified_by", async () => {
+  const { db, as, service } = await fixture();
+  try {
+    const [viewList, foreignList, editList] = [id(11), id(12), id(13)];
+    // The stranger owns two lists (the editor only views one, and isn't on the other); the owner has a second list the editor edits.
+    await service(`INSERT INTO grocery_lists(id,user_id,name) VALUES ('${viewList}','${stranger}','Viewed'),('${foreignList}','${stranger}','Foreign'),('${editList}','${owner}','Also edited')`);
+    await service(`INSERT INTO list_shares(list_id,user_id,role) VALUES ('${viewList}','${stranger}','owner'),('${viewList}','${editor}','viewer'),('${foreignList}','${stranger}','owner'),('${editList}','${owner}','owner'),('${editList}','${editor}','editor')`);
+    const where = () => service("SELECT list_id FROM list_items WHERE id=$1", [item]).then(rows => rows[0].list_id);
+    for (const target of [viewList, foreignList]) {
+      await assert.rejects(as(editor, "UPDATE list_items SET list_id=$1 WHERE id=$2", [target, item]), { code: "42501" }, target);
+      assert.equal(await where(), list);
+    }
+    // A list that doesn't exist is as refused as one they can't write to.
+    await assert.rejects(as(editor, "UPDATE list_items SET list_id=$1 WHERE id=$2", [id(99), item]), e => e.code === "42501" || e.code === "23503");
+    assert.equal(await where(), list);
+    // A viewer can't move it anywhere, and a stranger sees nothing to move.
+    assert.deepEqual(await as(viewer, "UPDATE list_items SET list_id=$1 WHERE id=$2 RETURNING id", [list, item]), []);
+    assert.deepEqual(await as(stranger, "UPDATE list_items SET list_id=$1 WHERE id=$2 RETURNING id", [foreignList, item]), []);
+    // The other list the editor can write to is a legal destination.
+    assert.equal((await as(editor, "UPDATE list_items SET list_id=$1 WHERE id=$2 RETURNING id", [editList, item])).length, 1);
+    assert.equal(await where(), editList);
+    assert.equal((await as(editor, "UPDATE list_items SET list_id=$1 WHERE id=$2 RETURNING id", [list, item])).length, 1);
+
+    // Authorship: user_id stays the creator's, last_modified_by is the caller's, and the version counts the edits.
+    const before = (await service("SELECT version, user_id, last_modified_at FROM list_items WHERE id=$1", [item]))[0];
+    const [row] = await as(editor, "UPDATE list_items SET name='Oat milk', user_id=$1, last_modified_by=$1, version=99 WHERE id=$2 RETURNING user_id, last_modified_by, version, last_modified_at", [stranger, item]);
+    assert.equal(row.user_id, owner);
+    assert.equal(row.last_modified_by, editor);
+    assert.equal(row.version, before.version + 1);
+    assert.ok(row.last_modified_at >= before.last_modified_at);
+    // The owner editing it afterwards is stamped as the owner.
+    const [again] = await as(owner, "UPDATE list_items SET name='Milk', last_modified_by=$1 WHERE id=$2 RETURNING last_modified_by, user_id, version", [editor, item]);
+    assert.deepEqual([again.last_modified_by, again.user_id, again.version], [owner, owner, before.version + 2]);
+    // An insert: the creator must be the caller, and last_modified_by is stamped whatever the row says.
+    await assert.rejects(as(editor, "INSERT INTO list_items(list_id,user_id,name) VALUES($1,$2,'Forged')", [list, owner]), { code: "42501" });
+    await assert.rejects(as(editor, "INSERT INTO list_items(list_id,user_id,name) VALUES($1,$2,'Elsewhere')", [foreignList, editor]), { code: "42501" });
+    const [made] = await as(editor, "INSERT INTO list_items(list_id,user_id,name,last_modified_by) VALUES($1,$2,'Bread',$3) RETURNING user_id, last_modified_by", [list, editor, owner]);
+    assert.deepEqual(made, { user_id: editor, last_modified_by: editor });
+    // The service role (account deletion's handover) is the one writer that may set both.
+    const [handed] = await service("UPDATE list_items SET user_id=$1, last_modified_by=$1 WHERE id=$2 RETURNING user_id, last_modified_by", [viewer, item]);
+    assert.deepEqual(handed, { user_id: viewer, last_modified_by: viewer });
+  } finally { await db.close(); }
+});

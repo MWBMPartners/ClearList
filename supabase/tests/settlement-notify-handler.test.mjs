@@ -141,3 +141,17 @@ test("other kinds' payloads are unchanged by the settlement kind", async () => {
   const fcm = h.pushes.find(p => p.url.includes("fcm.googleapis.com"));
   assert.deepEqual(fcm.body.message.data, { listID: list });
 });
+
+// BE-T07: moneyText's doc comment claims exact digits up to 2 x 10^10 minor units (20 rows of 10^9).
+test("moneyText prints every digit at 2 x 10^10 minor units for exponents 0, 2, 3 and 4", () => {
+  const max = 20_000_000_000;
+  assert.equal(moneyText(max, "GBP"), "£200,000,000.00");
+  assert.equal(moneyText(max + 1, "GBP"), "£200,000,000.01");
+  assert.equal(moneyText(max - 1, "GBP"), "£199,999,999.99");
+  assert.equal(moneyText(max + 1, "JPY"), "JP¥20,000,000,001");
+  assert.equal(moneyText(max - 1, "JPY"), "JP¥19,999,999,999");
+  assert.equal(moneyText(max + 1, "KWD"), "KWD\u00a020,000,000.001");
+  assert.equal(moneyText(max - 1, "KWD"), "KWD\u00a019,999,999.999");
+  assert.equal(moneyText(max + 1, "CLF"), "CLF\u00a02,000,000.0001");
+  assert.equal(moneyText(max - 1, "CLF"), "CLF\u00a01,999,999.9999");
+});

@@ -286,3 +286,40 @@ test("bill scans: every failure gives the scan back", async () => {
     assert.equal((await f.balance(alice)).freeScansRemaining, 1);
   } finally { await f.db.close(); }
 });
+
+// BE-T10: charge and refund integrity rests on one WHERE clause: the reservation, its user, the endpoint and PENDING.
+test("finish: another user's reservation, a non-parse-receipt row, a finished or a missing one changes nothing and returns false", async () => {
+  const f = await scanFixture();
+  const { reserve, finish } = scans(f);
+  const row = reservationId => f.db.query("SELECT user_id, endpoint, success, error_code, model, input_tokens, output_tokens, latency_ms FROM clearlist_api_usage WHERE id=$1", [reservationId]).then(r => r.rows[0]);
+  const outcome = (q, uid, success) => f.call("clearlist_finish_receipt_scan", {
+    p_reservation: q.reservation_id, p_user: uid, p_success: success, p_error_code: "OTHER", p_model: "other-model", p_input_tokens: 7, p_output_tokens: 8, p_latency_ms: 9,
+  });
+  try {
+    const mine = await reserve(alice);
+    const pendingRow = { user_id: alice, endpoint: "parse-receipt", success: true, error_code: "PENDING", model: null, input_tokens: null, output_tokens: null, latency_ms: null };
+    assert.deepEqual(await row(mine.reservation_id), pendingRow);
+    // Another account's outcome, success or failure, leaves the reservation pending and charged.
+    for (const success of [true, false]) assert.equal(await outcome(mine, bob, success), false);
+    assert.deepEqual(await row(mine.reservation_id), pendingRow);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 3);
+    // A pending row of another endpoint is not a scan's to finish, even for its own user.
+    const [{ id: other }] = (await f.db.query("INSERT INTO clearlist_api_usage(user_id,endpoint,success,error_code) VALUES ($1,'link-preview',true,'PENDING') RETURNING id", [alice])).rows;
+    assert.equal(await outcome({ reservation_id: other }, alice, false), false);
+    assert.deepEqual(await row(other), { ...pendingRow, endpoint: "link-preview" });
+    // A reservation that does not exist, or a row already finished (a failure released its slot), is not touched.
+    assert.equal(await outcome({ reservation_id: "00000000-0000-4000-8000-0000000000ff" }, alice, true), false);
+    const released = await reserve(bob);
+    assert.equal(await finish(released, bob, false, "REFUSAL"), true);
+    const after = await row(released.reservation_id);
+    assert.deepEqual(after, { user_id: bob, endpoint: "parse-receipt", success: false, error_code: "REFUSAL", model: null, input_tokens: 0, output_tokens: 0, latency_ms: 0 });
+    assert.equal(await outcome(released, bob, true), false);
+    assert.deepEqual(await row(released.reservation_id), after);
+    assert.equal((await f.balance(bob)).freeScansRemaining, 4);
+    // The owner can still finish theirs, once, and the usage is what they sent.
+    assert.equal(await outcome(mine, alice, true), true);
+    assert.deepEqual(await row(mine.reservation_id), { ...pendingRow, error_code: null, model: "other-model", input_tokens: 7, output_tokens: 8, latency_ms: 9 });
+    assert.equal(await outcome(mine, alice, false), false);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 3);
+  } finally { await f.db.close(); }
+});
