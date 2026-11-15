@@ -362,15 +362,20 @@ enum BillWire {
             bill.updatedAt = date(row["updated_at"])
             bill.lines = BillSnapshot.sortedLines(lines[id] ?? [])
             bill.participants = (people[id] ?? []).sorted {
-                ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased())
+                $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id)
             }
             let lineIDs = Set(bill.lines.map(\.id)), personIDs = Set(bill.participants.map(\.id))
             bill.claims = (claims[id] ?? []).filter { lineIDs.contains($0.lineID) && personIDs.contains($0.participantID) }
-                .sorted { ($0.lineID.uuidString, $0.participantID.uuidString) < ($1.lineID.uuidString, $1.participantID.uuidString) }
+                .sorted { $0.lineID != $1.lineID ? $0.lineID.sortsBefore($1.lineID) : $0.participantID.sortsBefore($1.participantID) }
             bill.hadNone = Set((marks[id] ?? []).filter { lineIDs.contains($0.lineID) && personIDs.contains($0.participantID) })
             bills.append(bill)
         }
-        return bills.sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
+        return bills.sorted { newer(($0.createdAt ?? .distantFuture, $0.id), than: ($1.createdAt ?? .distantFuture, $1.id)) }
+    }
+
+    /// Newest first, as `(time, id.uuidString) > …` sorts: the later time, then the id string that sorts last.
+    private static func newer(_ first: (Date, UUID), than second: (Date, UUID)) -> Bool {
+        first.0 != second.0 ? first.0 > second.0 : second.1.sortsBefore(first.1)
     }
 
     /// A participant row's kind: the server's stamp, else (an optimistic row) a member when it has a user.
@@ -391,7 +396,7 @@ enum BillWire {
     /// this build doesn't know: pending), `confirmed_*`, `declined_at` and list-notify's marks.
     static func settlements(_ tables: BillTables) -> [BillSettlementSnapshot] {
         tables.rows("bill_settlements").filter { !isTombstone($0) }.compactMap(settlement)
-            .sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
+            .sorted { newer(($0.createdAt ?? .distantFuture, $0.id), than: ($1.createdAt ?? .distantFuture, $1.id)) }
     }
 
     /// Payments their recipient declined ("I haven't received it": tombstoned with `declined_at`) on or
@@ -400,7 +405,7 @@ enum BillWire {
         tables.rows("bill_settlements").compactMap { row -> BillSettlementSnapshot? in
             guard isTombstone(row), let declined = date(row["declined_at"]), declined >= since else { return nil }
             return settlement(row)
-        }.sorted { ($0.declinedAt ?? .distantPast, $0.id.uuidString) > ($1.declinedAt ?? .distantPast, $1.id.uuidString) }
+        }.sorted { newer(($0.declinedAt ?? .distantPast, $0.id), than: ($1.declinedAt ?? .distantPast, $1.id)) }
     }
 
     /// One `bill_settlements` row, or nil when it can't be read.
@@ -450,7 +455,7 @@ enum BillWire {
                                       nextIndex: index,
                                       nextDue: string(row["next_due"]) ?? RecurrenceDates.date(anchor: anchor, repeats: repeats, index: index) ?? anchor,
                                       lastBillID: uuid(row["last_bill_id"]), updatedAt: date(row["updated_at"]))
-        }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
+        }.sorted { $0.name != $1.name ? $0.name < $1.name : $0.id.sortsBefore($1.id) }
     }
 
     /// The status the server will store a new settlement row with (§3.5.1), for the optimistic copy: pending
@@ -760,7 +765,7 @@ final class SharedBills: BillStore {
     func payment(of settlement: BillSettlementSnapshot) -> [BillSettlementSnapshot] {
         guard let group = settlement.groupID, let listID = settlement.listID, let tables = shown[listID] else { return [settlement] }
         let rows = tables.rows("bill_settlements").filter { BillWire.uuid($0["group_id"]) == group }.compactMap(BillWire.settlement)
-        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased() }
+        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.sortsBefore($1.id) }
     }
 
     /// The live pending payments on `listIDs` that the device's user is to confirm, one row per payment
@@ -768,7 +773,10 @@ final class SharedBills: BillStore {
     func toConfirm(listIDs: [UUID]) -> [BillSettlementSnapshot] {
         var seen: Set<UUID> = []
         return listIDs.flatMap { settlements(listID: $0) }.filter(canAnswer)
-            .sorted { ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString) }
+            .sorted {
+                let (first, second) = ($0.createdAt ?? .distantPast, $1.createdAt ?? .distantPast)
+                return first != second ? first < second : $0.id.sortsBefore($1.id)
+            }
             .filter { seen.insert($0.groupID ?? $0.id).inserted }
     }
 
@@ -2162,7 +2170,7 @@ final class SharedBills: BillStore {
         let wanted = Array(Set(listIDs)).filter { id in mark.map { (pullStarts[id] ?? Int.min) <= $0 } ?? true }
         let busy = wanted.filter { pullsRunning[$0] != nil }
         pullsOwed.formUnion(busy)
-        let ids = wanted.filter { pullsRunning[$0] == nil }.sorted { $0.uuidString < $1.uuidString }
+        let ids = wanted.filter { pullsRunning[$0] == nil }.sorted { $0.sortsBefore($1) }
         guard !ids.isEmpty else { return }
         let token = UUID()
         pullCount += 1
@@ -2262,7 +2270,7 @@ final class SharedBills: BillStore {
         var pulls: [UUID] = []
         var passed: [UUID] = []
         defer { for id in pulls where lease == supabase.accountLease { requestPull(id) } }
-        for listID in Set(listIDs).sorted(by: { $0.uuidString < $1.uuidString }) where ["owner", "editor"].contains(listRole(listID)) {
+        for listID in Set(listIDs).sorted(by: { $0.sortsBefore($1) }) where ["owner", "editor"].contains(listRole(listID)) {
             guard materializing.insert(listID).inserted else {
                 materializeOwed.insert(listID)
                 continue

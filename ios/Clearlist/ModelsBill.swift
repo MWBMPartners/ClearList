@@ -141,7 +141,7 @@ extension Bill {
                               position: $0.position)
         })
         bill.participants = (storedParticipants ?? [])
-            .sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
+            .sorted { $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id) }
             .map { BillSnapshot.Participant(id: $0.id, kind: $0.isMe ? .me : .guest, name: $0.isMe ? nil : $0.guestName,
                                             position: $0.position) }
         let current = Self.currentClaims(storedClaims ?? [], lines: Set(bill.lines.map(\.id)), people: Set(bill.participants.map(\.id)))
@@ -262,6 +262,10 @@ extension Bill {
             guard let line = record.lineID, let person = record.participantID else { return nil }
             self.init(lineID: line, participantID: person)
         }
+        /// By line, then participant, as their id strings sort.
+        func precedes(_ other: ClaimPair) -> Bool {
+            lineID != other.lineID ? lineID.sortsBefore(other.lineID) : participantID.sortsBefore(other.participantID)
+        }
     }
 
     /// The claim record that counts for each pair: parts > 0 or a mark (no parts, `hadNone`), a known line
@@ -272,14 +276,15 @@ extension Bill {
         for record in records where record.parts > 0 || (record.parts == 0 && record.hadNone) {
             guard let pair = ClaimPair(record), lines.contains(pair.lineID), people.contains(pair.participantID) else { continue }
             if let current = best[pair] {
-                let newer = (record.updatedAt, record.parts, record.id.uuidString) > (current.updatedAt, current.parts, current.id.uuidString)
+                let newer = record.updatedAt != current.updatedAt ? record.updatedAt > current.updatedAt
+                    : record.parts != current.parts ? record.parts > current.parts : current.id.sortsBefore(record.id)
                 if newer { best[pair] = record }
             } else {
                 best[pair] = record
             }
         }
-        return best.values.sorted { ($0.lineID?.uuidString ?? "", $0.participantID?.uuidString ?? "")
-            < ($1.lineID?.uuidString ?? "", $1.participantID?.uuidString ?? "") }
+        // Every record kept has its pair's line and participant: ordered by the pair.
+        return best.sorted { $0.key.precedes($1.key) }.map(\.value)
     }
 }
 

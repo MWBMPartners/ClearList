@@ -67,7 +67,7 @@ nonisolated enum PaymentRows {
         return rows.sorted { first, second in
             if first.role != second.role { return first.role.order < second.role.order }
             if first.date != second.date { return (first.date ?? .distantPast) > (second.date ?? .distantPast) }
-            return first.id.uuidString.lowercased() < second.id.uuidString.lowercased()
+            return first.id.sortsBefore(second.id)
         }
     }
 
@@ -75,7 +75,7 @@ nonisolated enum PaymentRows {
     static func group(_ settlements: [BillSettlementSnapshot]) -> [[BillSettlementSnapshot]] {
         var order: [UUID] = []
         var byKey: [UUID: [BillSettlementSnapshot]] = [:]
-        for settlement in settlements.sorted(by: { $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased() }) {
+        for settlement in settlements.sorted(by: { $0.id.sortsBefore($1.id) }) {
             let key = settlement.groupID ?? settlement.id
             if byKey[key] == nil { order.append(key) }
             byKey[key, default: []].append(settlement)
@@ -163,7 +163,7 @@ nonisolated enum BalanceHistory {
     static func payment(of settlement: BillSettlementSnapshot, in all: [BillSettlementSnapshot]) -> [BillSettlementSnapshot] {
         guard let group = settlement.groupID else { return [settlement] }
         let rows = all.filter { $0.groupID == group }
-        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased() }
+        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.sortsBefore($1.id) }
     }
 }
 

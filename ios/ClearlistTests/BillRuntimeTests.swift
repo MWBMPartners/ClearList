@@ -102,6 +102,32 @@ private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
 
 @MainActor
 @Suite struct BillOrderTests {
+    /// The key the bills sorts break their ties with (`UUID.sortsBefore`): one id sorts before another exactly when its
+    /// string does, upper case or lower, which is also how `PartyKey.precedes` orders the lower-case strings: every hex
+    /// digit at every place against every other, the crafted ids and 300 at random, both ways round.
+    @Test func idsSortByTheirBytesAsTheirStringsDo() {
+        var mismatches: [String] = []
+        func compare(_ ids: [UUID]) {
+            for a in ids {
+                for b in ids {
+                    let upper = a.uuidString < b.uuidString, lowered = lower(a) < lower(b), utf8 = PartyKey.precedes(lower(a), lower(b))
+                    if a.sortsBefore(b) != upper || upper != lowered || lowered != utf8 { mismatches.append("\(a) \(b)") }
+                }
+            }
+        }
+        let zero = Array("00000000-0000-0000-0000-000000000000")
+        for place in zero.indices where zero[place] != "-" {
+            compare(Array("0123456789abcdefABCDEF").map { digit in
+                var text = zero
+                text[place] = digit
+                return UUID(uuidString: String(text))!
+            })
+        }
+        compare(crafted + (0..<300).map { _ in UUID() })
+        #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
+        #expect(!crafted[0].sortsBefore(crafted[0]) && crafted[1].sortsBefore(crafted[0]), "Strict, and 9 before A")
+    }
+
     /// A shared list's rows into snapshots: bills newest first (none as newest), each bill's places by position and lines
     /// in step order, claims by line then place, payments newest first, declined ones by when, templates by name; ties
     /// on the first key by id, whatever the case the row wrote it in.

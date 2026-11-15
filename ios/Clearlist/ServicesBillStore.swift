@@ -387,12 +387,12 @@ nonisolated enum BillRules {
             let new = BillSnapshot.Participant(id: id, kind: person.kind, name: person.name, position: position)
             ids[person.key] = new.id
             return new
-        }.sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
+        }.sorted { $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id) }
         let lineID = updated.lines[0].id
         updated.claims = zip(split, parts).compactMap { person, parts in
             guard parts > 0, let id = ids[person.key] else { return nil }
             return BillMath.Claim(lineID: lineID, participantID: id, parts: parts)
-        }.sorted { ($0.lineID.uuidString, $0.participantID.uuidString) < ($1.lineID.uuidString, $1.participantID.uuidString) }
+        }.sorted { $0.lineID != $1.lineID ? $0.lineID.sortsBefore($1.lineID) : $0.participantID.sortsBefore($1.participantID) }
         updated.payerParticipantID = ids[payer.key]
         return updated
     }

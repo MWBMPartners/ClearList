@@ -87,7 +87,7 @@ struct BillNames {
     func ordered(_ bill: BillSnapshot) -> [BillSnapshot.Participant] {
         bill.participants.sorted { a, b in
             if isMe(a) != isMe(b) { return isMe(a) }
-            return (a.position, a.id.uuidString) < (b.position, b.id.uuidString)
+            return a.position != b.position ? a.position < b.position : a.id.sortsBefore(b.id)
         }
     }
 }
@@ -199,7 +199,7 @@ extension BillText {
         var total = "Total \(money(result.total, currency, locale))"
         if bill.mode == .onePaid, let payer = bill.payer { total += " · paid by \(names.name(payer))" }
         var rows: [String] = []
-        for person in bill.participants.sorted(by: { ($0.position, $0.id.uuidString) < ($1.position, $1.id.uuidString) }) {
+        for person in bill.participants.sorted(by: { $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id) }) {
             let amount = result.shares[person.id]?.total ?? 0
             var row = "\(names.name(person)) \(money(amount, currency, locale))"
             if bill.mode == .payAtTable, let cash = BillMath.cashSuggestion(amount, step: cashStep(currency)) {
