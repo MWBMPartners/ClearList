@@ -1,57 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bob, fcmToken, id, list, token } from "./scan-fixture.mjs";
-import { createNotifyHandler, message, settlementBody, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
+import { message, settlementBody, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
 import { moneyText } from "../functions/_shared/money.ts";
-import { resetProviderToken } from "../functions/list-notify/apns.ts";
-import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
+import { android, iphone, notifyHarness } from "./notify-fixtures.mjs";
 
 // list-notify kind "settlement" through the real handler with a stubbed store and stubbed APNs/FCM: no network.
 // Which step to announce, who hears it, mute, once per step and the one-a-minute throttle are decided by
 // clearlist_prepare_settlement_notification (SQL; settlement-notify.test.mjs).
 
 const settlement = id(70);
-async function keys() {
-  const pem = async pair => {
-    const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-    return `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
-  };
-  const ec = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
-    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-  return {
-    apns: { teamID: "TEAM123456", keyID: "KEY1234567", bundleID: "com.mwbm.Clearlist", privateKey: await pem(ec) },
-    fcm: { projectID: "clearlist-test", clientEmail: "push@clearlist-test.iam.gserviceaccount.com", privateKey: await pem(rsa) },
-  };
-}
-
 const notice = fields => ({ id: settlement, event: "pending", amount_minor: 2340, currency: "GBP", converted: false, payer: null, ...fields });
 const sendResult = (fields, devices = []) => ({
   status: "send", actor: "Alex", list: { name: "Flat 4", emoji: "🏠", type: "general" },
   settlement: notice(fields), batches: [{ count: 1, names: [], all_done: false, note: null, devices }],
 });
-const iphone = { token: token("a"), environment: "production", platform: "apns" };
-const android = { token: fcmToken("b"), environment: "production", platform: "fcm" };
-
-async function harness(result) {
-  resetProviderToken(); resetFcmAccessToken();
-  const h = { calls: [], pushes: [], result };
-  const store = {
-    async user(jwt) { return jwt === "bob-session" ? { id: bob } : null; },
-    async prepare() { return h.items ?? assert.fail("an item batch was prepared"); },
-    async prepareBill() { return assert.fail("a bill was prepared"); },
-    async prepareSettlement(...args) { h.calls.push(args); return h.result; },
-    async forget() {},
-  };
-  h.handler = createNotifyHandler(store, await keys(), async (url, init) => {
-    const body = init.body.startsWith("{") ? JSON.parse(init.body) : init.body;
-    h.pushes.push({ url, init, body });
-    return url.includes("oauth2") ? Response.json({ access_token: "fcm-token", expires_in: 3600 }) : new Response(null, { status: 200 });
-  });
-  h.post = body => h.handler(new Request("https://example.test/list-notify", {
-    method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify(body) }));
-  return h;
-}
+const harness = result => notifyHarness(result, h => ({
+  async prepare() { return h.items ?? assert.fail("an item batch was prepared"); },
+  async prepareBill() { return assert.fail("a bill was prepared"); },
+  async prepareSettlement(...args) { h.calls.push(args); return h.result; },
+}));
 
 test("money is written with the currency's ISO exponent, in British English", () => {
   assert.equal(moneyText(2340, "GBP"), "£23.40");
