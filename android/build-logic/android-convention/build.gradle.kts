@@ -31,6 +31,11 @@ gradlePlugin {
             id = "clearlist.android.library"
             implementationClass = "AndroidLibraryConventionPlugin"
         }
+        // A screen module: library, compose, hilt and roborazzi, with the dependencies every screen shares.
+        register("androidFeature") {
+            id = "clearlist.android.feature"
+            implementationClass = "AndroidFeatureConventionPlugin"
+        }
         register("androidCompose") {
             id = "clearlist.android.compose"
             implementationClass = "AndroidComposeConventionPlugin"
