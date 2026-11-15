@@ -683,7 +683,7 @@ extension SharedBillsTests {
         #expect(names(server.writes) == ["POST rpc/clearlist_decline_settlement", "POST /functions/v1/list-notify"])
         let declined = try #require(server.row("bill_settlements", lowered(single)))
         #expect(declined["declined_at"] is String && declined["deleted_at"] is String && declined["status"] as? String == "pending")
-        #expect(device.bills.declinedByList[list]?.map(\.id) == [single])
+        #expect(device.bills.heldDeclined(listID: list).map(\.id) == [single])
         #expect(device.bills.declined(listID: list).isEmpty, "Only its payer and recorder are told")
         // Someone else's to answer can't be.
         let notMine = server.putSettlement(list: list, from: device.me, to: sam, amount: 50, status: "pending", createdBy: device.me)
@@ -1056,7 +1056,7 @@ extension SharedBillsTests {
         device.restart()
         await device.start()
         await device.bills.refresh(listIDs: [list])
-        #expect(device.bills.declined(listID: list).isEmpty && device.bills.declinedByList[list]?.count == 2)
+        #expect(device.bills.declined(listID: list).isEmpty && device.bills.heldDeclined(listID: list).count == 2)
         // Another account's dismissals aren't read.
         let file = device.directory.appendingPathComponent("bill-dismissed.json")
         var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
@@ -1371,7 +1371,7 @@ extension SharedBillsTests {
                                                    declined: yesterday)
         device.server.putSettlement(list: list, from: alex, to: sam, amount: 300, status: "pending", createdBy: alex, declined: yesterday)
         await device.bills.refresh(listIDs: [list])
-        #expect(device.bills.declinedByList[list]?.count == 2)
+        #expect(device.bills.heldDeclined(listID: list).count == 2)
         #expect(device.bills.declined(listID: list).map(\.id) == [recorded], "Its recorder is told, as its payer would be")
         let who = BalanceNames(myKey: PartyKey.member(device.me), members: [sam: "Sam", alex: "Alex"])
         let rows = PaymentRows.rows(live: [], declined: device.bills.declined(listID: list), me: device.me, names: who,
@@ -1470,7 +1470,7 @@ extension SharedBillsTests {
         PaymentPromptMemory.markAsked(asked)
         #expect(PaymentPromptMemory.next(from: [asked]) == nil)
         device.bills.resetForAccountTransition()
-        #expect(device.bills.balancesAvailable == nil && device.bills.recurrencesByList.isEmpty && device.bills.declinedByList.isEmpty)
+        #expect(device.bills.balancesAvailable == nil && device.bills.recurrences(listID: list).isEmpty && device.bills.heldDeclined(listID: list).isEmpty)
         #expect(device.bills.dismissedDeclined.isEmpty && device.bills.lastPulled.isEmpty)
         #expect(PaymentPromptMemory.next(from: [asked])?.id == asked.id, "Asked again in the next account's session")
         // The engine forgets co-members' payment links with the account, and a list's when the user leaves it; and the

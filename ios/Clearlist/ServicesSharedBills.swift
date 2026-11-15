@@ -617,12 +617,13 @@ final class SharedBills: BillStore {
     private(set) var isAvailable: Bool?
     // A list's bills, settlements, templates and declined payments: kept out of automatic observation. A screen reads
     // them through `bills(listID:)` and the rest (`read`), and `rebuild` tells it of a change only when the list's value
-    // changed: at once for this phone's changes and a pull's, once a realtime burst has passed for the server's rows.
+    // changed: at once for this phone's changes and a pull's, and for the server's rows at most every 50 ms of a realtime
+    // burst (`realtimeBurst`). The dictionaries are private so that nothing reads them without the catch-up.
 
     /// Each list's bills, newest first, with this device's unsent changes.
-    @ObservationIgnored private(set) var billsByList: [UUID: [BillSnapshot]] = [:]
+    @ObservationIgnored private var billsByList: [UUID: [BillSnapshot]] = [:]
     /// Each list's settlements (M8 builds their UI).
-    @ObservationIgnored private(set) var settlementsByList: [UUID: [BillSettlementSnapshot]] = [:]
+    @ObservationIgnored private var settlementsByList: [UUID: [BillSettlementSnapshot]] = [:]
     /// The outbox's latest refusal, explained.
     private(set) var lastError: BillSyncError?
     /// Whether the server has M8's balances (`20261107170000`; the second probe, §8.1): nil until it answers.
@@ -633,9 +634,9 @@ final class SharedBills: BillStore {
     /// it answers. Grocery splits and "I didn't have any" wait for it to be true; marks already held still show.
     private(set) var extrasAvailable: Bool?
     /// Each list's live recurring templates (M8 §7), by name.
-    @ObservationIgnored private(set) var recurrencesByList: [UUID: [RecurrenceSnapshot]] = [:]
+    @ObservationIgnored private var recurrencesByList: [UUID: [RecurrenceSnapshot]] = [:]
     /// Each list's payments declined in the last 30 days (§8.2), newest first.
-    @ObservationIgnored private(set) var declinedByList: [UUID: [BillSettlementSnapshot]] = [:]
+    @ObservationIgnored private var declinedByList: [UUID: [BillSettlementSnapshot]] = [:]
     /// A payment to confirm instead of recording it again (§9.10), set after the refusal's pull.
     private(set) var confirmRequest: SettlementPromptRequest?
     /// Declined payments this account dismissed on this device ("Dismiss", §9.3).
@@ -691,7 +692,9 @@ final class SharedBills: BillStore {
     @ObservationIgnored private var burstTask: Task<Void, Never>?
     /// How long a realtime burst's rows are gathered before its lists are rebuilt and their screens told. A bill made on
     /// another phone arrives as about 65 rows, and the realtime client hands over one frame per main-actor turn, so the
-    /// rows of one burst never share a turn; they come a few milliseconds apart.
+    /// rows of one burst never share a turn; they come a few milliseconds apart. It is a throttle, not a debounce: the
+    /// timer starts at a burst's first row and later rows don't extend it, so rows that keep arriving for longer are
+    /// rebuilt and told at most once every 50 ms.
     static let realtimeBurst: Duration = .milliseconds(50)
 
     private convenience init() {
@@ -2116,8 +2119,9 @@ final class SharedBills: BillStore {
         }
     }
 
-    /// A realtime row's list: rebuilt once its burst has passed (or sooner, when it's read), so a bill made elsewhere
-    /// rebuilds its list and tells its screens once, not once per row.
+    /// A realtime row's list: rebuilt when `realtimeBurst` has passed since the burst's first row (or sooner, when it's
+    /// read), so a bill made elsewhere rebuilds its list and tells its screens once, not once per row; a burst that lasts
+    /// longer does so at most every 50 ms.
     private func rebuildAfterBurst(_ listID: UUID) {
         stale.insert(listID)
         guard burstTask == nil else { return }
@@ -2566,6 +2570,15 @@ final class SharedBills: BillStore {
     /// Waits until every launched pull, send and probe has finished and the screens have been told of a realtime burst
     /// (tests). A retry waiting out its backoff isn't waited for.
     func settle() async { await runner.settle { burstTask } }
+
+    #if DEBUG
+    /// What a list's held declined payments are, dismissed ones included (a test's reader; `declined(listID:)` keeps only
+    /// the device's user's own, undismissed).
+    func heldDeclined(listID: UUID) -> [BillSettlementSnapshot] { read(\.declinedByList)[listID] ?? [] }
+
+    /// The lists whose realtime rows are waiting for a rebuild (a test's reader).
+    var listsAwaitingRebuild: Set<UUID> { stale }
+    #endif
 }
 
 // MARK: - Grocery splits: the offer (M9d §1.2)
