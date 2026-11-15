@@ -3,6 +3,7 @@ import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
 import { BOOKING_KINDS } from "./booking.ts";
 import { RequestValidationError } from "./validation.ts";
+import { base64Of, epochDay, isObject, modelJson } from "../_shared/json.ts";
 
 export interface BookingBody {
   mode: "booking"; text?: string; imageBase64?: string; pdfBase64?: string; today: string;
@@ -20,16 +21,6 @@ const HIDDEN = /[\u034F\u17B4\u17B5\u180B-\u180D\u180F\uFE00-\uFE0E\u{1BCA0}-\u{
 // The design 1.3 device removal set (TAB and LF stay), applied to text on the server too.
 const DEVICE_HIDDEN =
   /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu;
-
-export const object = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
-/** A real Gregorian YYYY-MM-DD as epoch days, else null. */
-export function epochDay(value: unknown): number | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? parsed.getTime() / 86_400_000 : null;
-}
 
 /** Everything here happens before any reservation. [body] already has mode "booking". */
 export function validateBookingBody(body: Record<string, unknown>): BookingBody {
@@ -49,15 +40,15 @@ export function validateBookingBody(body: Record<string, unknown>): BookingBody 
     if (text.length < MIN_TEXT_CHARS) throw new RequestValidationError(422, "Booking text is too short.");
   }
   if (imageBase64 !== undefined) {
-    // The receipt image rules, copied from validation.ts (grocery and bill) so that file stays untouched.
+    // The receipt image rules (grocery and bill share them through base64Of).
     if (raw.image!.length > MAX_IMAGE_CHARS) throw new RequestValidationError(413, "Booking photo is too large.");
-    if (!imageBase64.startsWith("/9j/") || imageBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    if (!base64Of(imageBase64, "/9j/")) {
       throw new RequestValidationError(422, "Booking photo must be a base64-encoded JPEG.");
     }
   }
   if (pdfBase64 !== undefined) {
     if (raw.pdf!.length > MAX_PDF_CHARS) throw new RequestValidationError(413, "Booking PDF is too large.");
-    if (!pdfBase64.startsWith("JVBERi0") || pdfBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
+    if (!base64Of(pdfBase64, "JVBERi0")) {
       throw new RequestValidationError(422, "Booking file must be a base64-encoded PDF.");
     }
   }
@@ -157,7 +148,7 @@ function zone(value: unknown): string | null {
 }
 
 function place(value: unknown): BookingPlace | null {
-  if (!object(value)) return null;
+  if (!isObject(value)) return null;
   const city = clean(value.city, 100);
   const name = clean(value.name, 200) ?? city;
   if (!name) return null;
@@ -189,14 +180,13 @@ function price(amount: unknown, currencyValue: unknown): { costMinor: number; cu
 
 /** [today] is the validated request date (YYYY-MM-DD). */
 export function parseBookingJson(raw: string, today: string): ParsedBooking {
-  if (typeof raw !== "string" || raw.length > MAX_RAW_CHARS) throw new Error("Invalid booking response");
-  const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-  if (!object(dict) || !Array.isArray(dict.entries)) throw new Error("Invalid booking entries");
+  const dict = modelJson(raw, MAX_RAW_CHARS, "Invalid booking response");
+  if (!isObject(dict) || !Array.isArray(dict.entries)) throw new Error("Invalid booking entries");
   const todayDay = epochDay(today)!;
 
   const entries: BookingEntry[] = [];
   for (const item of dict.entries) {
-    if (!object(item)) throw new Error("Invalid booking entry");
+    if (!isObject(item)) throw new Error("Invalid booking entry");
     const kind = String(item.kind).toLowerCase();
     const number = clean(item.number, 20);
     const start = endpoint(item.startDate, item.startTime, item.startPlace, todayDay);

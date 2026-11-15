@@ -4,6 +4,7 @@ import {
 } from "../_shared/http.ts";
 import { AppleCache, type AppleStore, BREAKER_MAX, BREAKER_MIN, pause, pausedFor, unavailable } from "../_shared/apple.ts";
 import { fetchLatest, FxError, type Latest } from "./frankfurter.ts";
+import { isObject } from "../_shared/json.ts";
 
 /** The user-free shared cache rows and the per-account limit RPC (clearlist_reserve_fx_call). */
 export interface FxStore extends Pick<AppleStore, "user" | "cacheGet" | "cachePut"> {
@@ -34,10 +35,10 @@ interface Stored extends Latest { fetchedAt: number }
 
 /** A cached value of the right shape, within the 30-day retention (the row may outlive it by minutes). */
 function stored(v: unknown, now: number): Stored | null {
-  if (v === null || typeof v !== "object") return null;
-  const s = v as Record<string, unknown>;
+  if (!isObject(v)) return null;
+  const s = v;
   if (typeof s.date !== "string" || typeof s.fetchedAt !== "number" || !Number.isFinite(s.fetchedAt)) return null;
-  if (s.rates === null || typeof s.rates !== "object" || Array.isArray(s.rates)) return null;
+  if (!isObject(s.rates)) return null;
   if (now - s.fetchedAt >= RETAIN * 1000) return null;
   return s as unknown as Stored;
 }

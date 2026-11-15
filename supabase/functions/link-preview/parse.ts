@@ -1,7 +1,9 @@
 /** Reads a page's title, picture, price and icon candidates (docs/plans/designs/M1-links.md §3.4). Pure. */
 
 import { normalizeLink } from "./address.ts";
-import { decimalToMinor, exponent, knownCurrency, NO_MINOR_UNIT } from "../_shared/money.ts";
+import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
+import { cutCodePoints } from "../_shared/notice-text.ts";
+import { isObject } from "../_shared/json.ts";
 
 export { exponent };
 
@@ -55,9 +57,8 @@ function decimalText(value: string): string | null {
 }
 
 export function minorUnits(value: unknown, currency: unknown): Price | null {
-  if (typeof currency !== "string") return null;
-  const code = currency.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(code) || NO_MINOR_UNIT.has(code) || !knownCurrency(code)) return null;
+  const code = validCurrency(currency);
+  if (!code) return null;
   let text: string | null;
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value < 0) return null;
@@ -177,20 +178,6 @@ function resolveURL(value: unknown, base: string): string | null {
   try { return normalizeLink(new URL(value.trim(), base).href, false); } catch { return null; }
 }
 
-function cutTitle(text: string): string {
-  const cps = Array.from(text);
-  if (cps.length <= MAX_TITLE_CODE_POINTS) return text;
-  let out = "";
-  let count = 0;
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
-    const n = Array.from(segment).length;
-    if (count + n > MAX_TITLE_CODE_POINTS) break;
-    out += segment;
-    count += n;
-  }
-  return out;
-}
-
 function stripSiteName(title: string, site: string | undefined): string {
   if (!site) return title;
   const lower = title.toLowerCase();
@@ -206,7 +193,6 @@ function stripSiteName(title: string, site: string | undefined): string {
 
 // ── JSON-LD ──────────────────────────────────────────────────────────────
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function typeNames(node: Json): string[] {
   const raw = node["@type"];
@@ -313,7 +299,7 @@ export function parsePreview(fullHtml: string, pageURL: string): PagePreview {
   let title: string | undefined;
   for (const t of titles) {
     if (!t) continue;
-    const cut = cutTitle(stripSiteName(t, meta.get("og:site_name")));
+    const cut = cutCodePoints(stripSiteName(t, meta.get("og:site_name")), MAX_TITLE_CODE_POINTS);
     if (cut) { title = cut; break; }
   }
 

@@ -1,5 +1,7 @@
 /** Response helpers shared by the ClearList Edge functions. */
 
+import { isObject } from "./json.ts";
+
 // Bearer-token APIs (no cookies), so a wildcard origin exposes nothing extra.
 export const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -104,7 +106,7 @@ export interface Reservation {
 
 /** A reservation RPC's reply, validated; anything else throws. [budget] is whether budget_exhausted is a reason. */
 export function reservation(value: unknown, budget = true): Reservation {
-  const q = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const q: Record<string, unknown> = isObject(value) ? value : {};
   if (q.allowed === true) return { allowed: true, reason: null, retry_after: null };
   const reason = q.reason === "rate_limited" || q.reason === "account_unavailable" || (budget && q.reason === "budget_exhausted")
     ? q.reason : null;
