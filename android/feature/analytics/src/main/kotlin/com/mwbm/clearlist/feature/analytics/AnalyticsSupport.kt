@@ -92,7 +92,6 @@ internal object AnalyticsTags {
     fun chart(name: String): String = "chart-$name"
 }
 
-
 /** [symbol], or [fallback] where the design system draws no Android icon for it (`apple.logo`: Apple's licence). */
 internal fun drawnSymbol(
     symbol: String,

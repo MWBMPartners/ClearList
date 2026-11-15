@@ -85,7 +85,6 @@ internal fun SheetBackButton(
     }
 }
 
-
 /**
  * iOS 26's bar ([com.mwbm.clearlist.core.designsystem.component.SheetBar]): content 66 below the sheet's top, the
  * title and Done 37 down (settings-*.png, as share-*.png).

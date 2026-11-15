@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.feature.trip
 
-import com.mwbm.clearlist.core.designsystem.component.Symbol
-import com.mwbm.clearlist.core.designsystem.component.appText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

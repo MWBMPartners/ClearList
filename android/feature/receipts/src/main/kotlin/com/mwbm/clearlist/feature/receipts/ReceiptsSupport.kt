@@ -28,7 +28,6 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 /** The receipt scanner's accent (iOS `Color(hex: "#2DD4BF")`, teal; inventory §2.19). */
 internal val ScannerAccent = Color(0xFF2DD4BF)
 
-
 /**
  * UIKit's label colours (SwiftUI `.primary`, `.secondary`, `.tertiary`), which the scanner's text is drawn in whatever
  * the style, as iOS sets them (ViewsReceiptScannerView.swift).

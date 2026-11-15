@@ -10,7 +10,6 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import java.time.Instant
 
-
 /** Digits that keep their width (iOS `.monospacedDigit()`). */
 @Composable
 @ReadOnlyComposable

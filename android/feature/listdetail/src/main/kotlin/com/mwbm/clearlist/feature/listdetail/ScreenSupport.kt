@@ -27,7 +27,6 @@ import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.time.ZoneId
 
-
 /** `Font.app(size:weight:)` in [color], with SwiftUI `tracking` in sp. */
 @Composable
 @ReadOnlyComposable

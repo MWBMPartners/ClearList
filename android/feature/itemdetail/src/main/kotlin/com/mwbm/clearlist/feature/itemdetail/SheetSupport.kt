@@ -40,4 +40,3 @@ private class SheetViewModelStoreOwner(
     override val defaultViewModelCreationExtras: CreationExtras
         get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }
-

@@ -41,8 +41,7 @@ import java.time.ZoneId
 
 /** `Date.formatted(date: .abbreviated, time: .omitted)`: the medium date in the person's language ("28 Oct 2026"). */
 @Composable
-private fun abbreviatedDate(instant: Instant): String =
-    rememberMediumDate(currentLocale()).format(instant.atZone(ZoneId.systemDefault()))
+private fun abbreviatedDate(instant: Instant): String = rememberMediumDate(currentLocale()).format(instant.atZone(ZoneId.systemDefault()))
 
 /** The card's frame: [content] padded 12 on the style's card, inset 16 sideways and [vertical] above and below. */
 @Composable
