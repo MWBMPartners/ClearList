@@ -544,15 +544,15 @@ theChosenCurrencyCountsAsACurrencyMarker = N iOS Find Receipts in Photos (Receip
 theStopOpensItsVotesOnlyOnASharedTripsLiveScreen = P TripViewModelRoomTest › a stop opens its votes when it appears
 ## IntentPerform
 aToggleOnAListThatCannotBeChangedDoesNothing = P ShoppingNotificationTest › a tap for another account, or on a view-only list, changes nothing
-## BillRuntime
-aBurstRebuildsItsListOnceAndTellsTheScreensOnce = G money | parity defect, held back (AP1): SharedBills.apply rebuilds the list and tells the screens on every row (68 emissions for iOS's 71-row burst); iOS rebuilds once after the burst
-aListReadMidBurstIsWhatItsRowsSay = G money | parity defect, held back (AP1): a read mid-burst is right on Android, but the screens are told per row, where iOS tells them once after the burst
 # AP1 end
 # PAR: the Android parity batch. The parity defects AP1 and AP2 held back are ported under their iOS names, each with the fix
 # that makes it pass, so they need no line here and their G lines are gone:
 #   BillEditorForm.theScanFallbackIsThePlainServerMessage (BillEditorFormTest).
 #   CompanionInbox.aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen (CompanionInboxPortTest; it held the import, link and
 #   recipe halves as aListIsMarkedUpdatedWhenItemsAreAddedByImportLinkAndRecipe).
+#   BillRuntime.aBurstRebuildsItsListOnceAndTellsTheScreensOnce, aListReadMidBurstIsWhatItsRowsSay and
+#   aPaymentReadMidBurstIsWhatItsRowsSay (BillRuntimePortTest). aListForgottenOrAnAccountChangedMidBurstStaysGone was ported
+#   again from its current iOS text (the lists waiting for their rebuild, and no screen told for the old account).
 # PAR end
 """
 

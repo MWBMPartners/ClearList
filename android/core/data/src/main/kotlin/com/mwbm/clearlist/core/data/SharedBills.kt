@@ -73,6 +73,7 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 
@@ -1098,10 +1099,15 @@ public class SharedBills(
     private val available = MutableStateFlow<Boolean?>(null)
     private val balances = MutableStateFlow<Boolean?>(null)
     private val extras = MutableStateFlow<Boolean?>(null)
-    private val billsState = MutableStateFlow<Map<UUID, List<BillSnapshot>>>(emptyMap())
-    private val settlementsState = MutableStateFlow<Map<UUID, List<BillSettlementSnapshot>>>(emptyMap())
-    private val recurrencesState = MutableStateFlow<Map<UUID, List<RecurrenceSnapshot>>>(emptyMap())
-    private val declinedState = MutableStateFlow<Map<UUID, List<BillSettlementSnapshot>>>(emptyMap())
+
+    // A list's bills, settlements, templates and declined payments (iOS :619-638). A read goes through [read], which rebuilds
+    // the lists realtime rows changed first; the screens are told of a change only when the list's value changed: at once for
+    // this phone's changes and a pull's, and for the server's rows at most every [REALTIME_BURST] of a realtime burst. The
+    // values are private so that nothing reads them without the catch-up.
+    private val billValues = ListValues<List<BillSnapshot>>()
+    private val settlementValues = ListValues<List<BillSettlementSnapshot>>()
+    private val recurrenceValues = ListValues<List<RecurrenceSnapshot>>()
+    private val declinedValues = ListValues<List<BillSettlementSnapshot>>()
     private val dismissedState = MutableStateFlow<Set<UUID>>(emptySet())
     private val pulledState = MutableStateFlow<Map<UUID, Instant>>(emptyMap())
     private val promptState = MutableStateFlow<SettlementPromptRequest?>(null)
@@ -1114,11 +1120,14 @@ public class SharedBills(
     /** Whether the server has bills: null until the probe answers (or after an inconclusive one). */
     public val isAvailable: StateFlow<Boolean?> = available.asStateFlow()
 
-    /** Each list's bills, newest first, with this device's unsent changes. */
-    public val billsByList: StateFlow<Map<UUID, List<BillSnapshot>>> = billsState.asStateFlow()
+    /**
+     * Each list's bills, newest first, with this device's unsent changes, as the screens are told them: a realtime burst's rows
+     * once the burst has passed. A list's bills now are [billsNow].
+     */
+    public val billsByList: Flow<Map<UUID, List<BillSnapshot>>> = billValues.told
 
-    /** Each list's settlements (M8 builds their UI). */
-    public val settlementsByList: StateFlow<Map<UUID, List<BillSettlementSnapshot>>> = settlementsState.asStateFlow()
+    /** Each list's settlements (M8 builds their UI), told as [billsByList] is; now: [settlements]. */
+    public val settlementsByList: Flow<Map<UUID, List<BillSettlementSnapshot>>> = settlementValues.told
 
     /**
      * Whether the server has M8's balances (`20261107170000`; the second probe, §8.1): null until it answers. While it isn't
@@ -1133,11 +1142,14 @@ public class SharedBills(
      */
     public val extrasAvailable: StateFlow<Boolean?> = extras.asStateFlow()
 
-    /** Each list's live recurring templates (M8 §7), by name. */
-    public val recurrencesByList: StateFlow<Map<UUID, List<RecurrenceSnapshot>>> = recurrencesState.asStateFlow()
+    /** Each list's live recurring templates (M8 §7), by name, told as [billsByList] is; now: [recurrences]. */
+    public val recurrencesByList: Flow<Map<UUID, List<RecurrenceSnapshot>>> = recurrenceValues.told
 
-    /** Each list's payments declined in the last 30 days (§8.2), newest first: [declined] is the part to tell this user. */
-    public val declinedByList: StateFlow<Map<UUID, List<BillSettlementSnapshot>>> = declinedState.asStateFlow()
+    /**
+     * Each list's payments declined in the last 30 days (§8.2), newest first, told as [billsByList] is: [declined] is the part
+     * to tell this user, now.
+     */
+    public val declinedByList: Flow<Map<UUID, List<BillSettlementSnapshot>>> = declinedValues.told
 
     /** Declined payments this account dismissed on this device ("Dismiss", §9.3). */
     public val dismissedDeclined: StateFlow<Set<UUID>> = dismissedState.asStateFlow()
@@ -1199,6 +1211,10 @@ public class SharedBills(
     private val materializing = HashSet<UUID>()
     private val materializeOwed = HashSet<UUID>()
 
+    /** Lists realtime rows changed since their last rebuild ([rebuildAfterBurst]; iOS `stale`). */
+    private val stale = LinkedHashSet<UUID>()
+    private var burstJob: Job? = null
+
     init {
         loadOutbox()
         loadDismissed()
@@ -1212,23 +1228,25 @@ public class SharedBills(
 
     // Reading
 
-    override fun observeBills(listId: UUID): Flow<List<BillSnapshot>> = billsState.map { it[listId].orEmpty() }.distinctUntilChanged()
+    override fun observeBills(listId: UUID): Flow<List<BillSnapshot>> = billValues.told.map { it[listId].orEmpty() }.distinctUntilChanged()
 
     override fun observeBill(id: UUID): Flow<BillSnapshot?> =
-        billsState.map { lists -> lists.values.firstNotNullOfOrNull { bills -> bills.firstOrNull { it.id == id } } }.distinctUntilChanged()
+        billValues.told
+            .map { lists -> lists.values.firstNotNullOfOrNull { bills -> bills.firstOrNull { it.id == id } } }
+            .distinctUntilChanged()
 
     override suspend fun bills(listId: UUID): List<BillSnapshot> = billsNow(listId)
 
     override suspend fun bill(id: UUID): BillSnapshot? = billNow(id)
 
     /** The list's bills now (iOS `bills(listID:)`). */
-    public fun billsNow(listId: UUID): List<BillSnapshot> = billsState.value[listId].orEmpty()
+    public fun billsNow(listId: UUID): List<BillSnapshot> = read(billValues)[listId].orEmpty()
 
     /** A bill now, from any list (iOS `bill(id:)`). */
     public fun billNow(id: UUID): BillSnapshot? =
-        billsState.value.values.firstNotNullOfOrNull { bills -> bills.firstOrNull { it.id == id } }
+        read(billValues).all.values.firstNotNullOfOrNull { bills -> bills.firstOrNull { it.id == id } }
 
-    public fun settlements(listId: UUID): List<BillSettlementSnapshot> = settlementsState.value[listId].orEmpty()
+    public fun settlements(listId: UUID): List<BillSettlementSnapshot> = read(settlementValues)[listId].orEmpty()
 
     /** Whether the device's user can start bills on the list: its owners and editors ("Scan Bill"; iOS `canCreate`, :552-555). */
     public suspend fun canCreate(listId: UUID): Boolean =
@@ -1646,10 +1664,10 @@ public class SharedBills(
     /** `BillStore`'s: shared settlements always have a list; none for no list. */
     override suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot> = listId?.let { settlements(it) }.orEmpty()
 
-    public fun recurrences(listId: UUID): List<RecurrenceSnapshot> = recurrencesState.value[listId].orEmpty()
+    public fun recurrences(listId: UUID): List<RecurrenceSnapshot> = read(recurrenceValues)[listId].orEmpty()
 
     public fun recurrence(id: UUID): RecurrenceSnapshot? =
-        recurrencesState.value.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } }
+        read(recurrenceValues).all.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } }
 
     /**
      * The declined payments of the last 30 days that the device's user paid or recorded and hasn't dismissed (the payer and the
@@ -1657,7 +1675,7 @@ public class SharedBills(
      */
     public fun declined(listId: UUID): List<BillSettlementSnapshot> {
         val me = me ?: return emptyList()
-        return declinedState.value[listId].orEmpty().filter { settlement ->
+        return read(declinedValues)[listId].orEmpty().filter { settlement ->
             settlement.id !in dismissedState.value &&
                 (BillSettlementSnapshot.userId(settlement.from) == me || settlement.createdBy == me)
         }
@@ -1666,10 +1684,14 @@ public class SharedBills(
     /** Whether a pull of the list's bills succeeded this session (else they're what this phone last saw). */
     public fun hasPulled(listId: UUID): Boolean = listId in pulledState.value
 
-    /** Every row held of the payment [settlement] is part of (its group's, live or taken back, by id), or itself. */
+    /**
+     * Every row held of the payment [settlement] is part of (its group's, live or taken back, by id), or itself: as its rows are
+     * now, a realtime burst's included (iOS `payment(of:)` catches up first, so a Remove confirmed mid-burst judges them).
+     */
     public fun payment(settlement: BillSettlementSnapshot): List<BillSettlementSnapshot> {
         val group = settlement.groupId ?: return listOf(settlement)
         val listId = settlement.listId ?: return listOf(settlement)
+        catchUp()
         val tables = shown[listId] ?: return listOf(settlement)
         val rows =
             tables
@@ -2829,7 +2851,8 @@ public class SharedBills(
                 hinted != null
             ) {
                 val list =
-                    settlementsState.value.entries
+                    read(settlementValues)
+                        .all.entries
                         .firstOrNull { entry -> entry.value.any { it.id == hinted } }
                         ?.key ?: op.listId
                 promptState.value = SettlementPromptRequest(list, hinted)
@@ -2872,18 +2895,107 @@ public class SharedBills(
         error.value = BillSyncError(op.listId, op.billId, reason.message.orEmpty())
     }
 
-    /** Recomputes a list's bills and settlements: its server rows with the unsent ops on top (iOS `rebuild`, :1303-1312). */
-    private fun rebuild(listId: UUID) {
+    /**
+     * Recomputes a list's bills, settlements, templates and declined payments: its server rows with the unsent ops on top (iOS
+     * `rebuild(_:tell:)`, ServicesSharedBills.swift:2093-2107). A value is set only when the list's value changed, and the
+     * screens are told at once, or with [tell] false (a list realtime rows changed, caught up) when the burst has passed.
+     */
+    private fun rebuild(
+        listId: UUID,
+        tell: Boolean = true,
+    ) {
+        stale -= listId
         val pending = ops.filter { it.listId == listId }
-        if (serverRows[listId] == null && pending.isEmpty() && billsState.value[listId] == null) return
+        if (serverRows[listId] == null && pending.isEmpty() && billValues[listId] == null) return
         val tables = serverRows[listId]?.copy() ?: BillTables()
         val time = now()
         for (op in pending) apply(op, tables, me, time, balances.value)
         shown[listId] = tables
-        billsState.value = billsState.value + (listId to BillWire.snapshots(tables))
-        settlementsState.value = settlementsState.value + (listId to BillWire.settlements(tables))
-        recurrencesState.value = recurrencesState.value + (listId to BillWire.recurrences(tables))
-        declinedState.value = declinedState.value + (listId to BillWire.declinedSettlements(tables, time.minus(DECLINED_WINDOW)))
+        billValues.set(listId, BillWire.snapshots(tables), tell)
+        settlementValues.set(listId, BillWire.settlements(tables), tell)
+        recurrenceValues.set(listId, BillWire.recurrences(tables), tell)
+        declinedValues.set(listId, BillWire.declinedSettlements(tables, time.minus(DECLINED_WINDOW)), tell)
+    }
+
+    /**
+     * A realtime row's list: rebuilt when [REALTIME_BURST] has passed since the burst's first row (or sooner, when it's read), so
+     * a bill made elsewhere rebuilds its list and tells its screens once, not once per row; a burst that lasts longer does so at
+     * most every [REALTIME_BURST] (a throttle, not a debounce: later rows don't put it off; iOS `rebuildAfterBurst`, :2122-2135).
+     * Its own job, not one of [tasks]: an account transition's [suspend] must not leave the rows it marked untold.
+     */
+    private fun rebuildAfterBurst(listId: UUID) {
+        stale += listId
+        if (burstJob?.isActive == true) return
+        burstJob =
+            scope.launch {
+                delay(REALTIME_BURST)
+                burstJob = null
+                catchUp()
+                for (values in allValues) values.tellUntold()
+            }
+    }
+
+    /** The lists realtime rows changed, rebuilt without telling the screens yet (iOS `catchUp`). */
+    private fun catchUp() {
+        if (stale.isEmpty()) return
+        for (listId in stale.toList()) rebuild(listId, tell = false)
+    }
+
+    /** One of the four values as it is now (iOS `read(_:)`): the lists realtime rows changed are rebuilt first. */
+    private fun <V> read(values: ListValues<V>): ListValues<V> {
+        catchUp()
+        return values
+    }
+
+    private val allValues: List<ListValues<*>> get() = listOf(billValues, settlementValues, recurrenceValues, declinedValues)
+
+    /**
+     * One of the values a rebuild sets per list: [all] holds each list's value now and [told] what the screens were last told
+     * (iOS keeps the dictionary out of observation and tells by hand: `set`, `tellUntold`).
+     */
+    private class ListValues<V> {
+        private val held = HashMap<UUID, V>()
+        private val state = MutableStateFlow<Map<UUID, V>>(emptyMap())
+        private var untold = false
+
+        val told: StateFlow<Map<UUID, V>> = state.asStateFlow()
+
+        val all: Map<UUID, V> get() = held
+
+        operator fun get(listId: UUID): V? = held[listId]
+
+        /** The list's value, when it changed: told now, or remembered for [tellUntold]. */
+        fun set(
+            listId: UUID,
+            value: V,
+            tell: Boolean,
+        ) {
+            if (held[listId] == value) return
+            held[listId] = value
+            if (tell) tell() else untold = true
+        }
+
+        /** Tells the screens of what a burst's rebuilds changed. */
+        fun tellUntold() {
+            if (untold) tell()
+        }
+
+        /** The lists forgotten, told at once. */
+        fun remove(ids: Set<UUID>) {
+            held.keys.removeAll(ids)
+            tell()
+        }
+
+        /** Everything gone (an account transition), told at once. */
+        fun clear() {
+            held.clear()
+            tell()
+        }
+
+        private fun tell() {
+            untold = false
+            state.value = held.toMap()
+        }
     }
 
     // Availability (M7 §7.1)
@@ -3164,7 +3276,8 @@ public class SharedBills(
      * `updated_at`, whoever wrote it; a row the stamp can't order is applied and the list pulled). A tombstone or a claim of
      * 0 is held like any row and hides it. A DELETE (account deletion's cascade) carries only the key and removes the row
      * wherever it's held. Rows of a list that isn't loaded wait for its pull; rows during a pull are also replayed after it
-     * (iOS `apply(_:)`, :1489-1516).
+     * (iOS `apply(_:)`, ServicesSharedBills.swift:2441-2463). The server rows change at once; the list is rebuilt, and its
+     * screens told, when the realtime burst has passed ([rebuildAfterBurst]), and any read before then catches up first.
      */
     public fun apply(change: RealtimePostgresChange) {
         if (change.table !in BillTables.ALL_NAMES) return
@@ -3174,7 +3287,7 @@ public class SharedBills(
             for ((listId, tables) in serverRows.entries.toList()) {
                 if (tables.row(change.table, key) == null) continue
                 tables.remove(key, change.table)
-                rebuild(listId)
+                rebuildAfterBurst(listId)
             }
             return
         }
@@ -3184,7 +3297,7 @@ public class SharedBills(
         pullBuffers[listId]?.add(change)
         if (serverRows[listId] == null) return
         if (applyServerRow(change.record, change.table, listId)) requestPull(listId)
-        rebuild(listId)
+        rebuildAfterBurst(listId)
     }
 
     /**
@@ -3246,16 +3359,18 @@ public class SharedBills(
         probeJob = null
         available.value = null
         serverRows.clear()
-        billsState.value = emptyMap()
-        settlementsState.value = emptyMap()
+        billValues.clear()
+        settlementValues.clear()
+        // The old account's realtime rows wait for no rebuild, and nothing of them is told.
+        stale.clear()
         error.value = null
         // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
         promptMemory.reset()
         balances.value = null
         // M9d's extras probe, with the bills probe (§1.6.3).
         extras.value = null
-        recurrencesState.value = emptyMap()
-        declinedState.value = emptyMap()
+        recurrenceValues.clear()
+        declinedValues.clear()
         promptState.value = null
         dismissedState.value = emptySet()
         pulledState.value = emptyMap()
@@ -3295,10 +3410,8 @@ public class SharedBills(
             shown.remove(id)
             cache.remove(id)
         }
-        billsState.value = billsState.value - ids
-        settlementsState.value = settlementsState.value - ids
-        recurrencesState.value = recurrencesState.value - ids
-        declinedState.value = declinedState.value - ids
+        stale -= ids
+        for (values in allValues) values.remove(ids)
         pulledState.value = pulledState.value - ids
         if (promptState.value?.listId in ids) promptState.value = null
         pullsOwed -= ids
@@ -3333,16 +3446,25 @@ public class SharedBills(
         job.start()
     }
 
-    /** Waits until every launched pull, send, retry and probe has finished (tests; iOS `settle`, :1610-1621). */
+    /**
+     * Waits until every launched pull, send, retry and probe has finished and the screens have been told of a realtime burst
+     * (tests; iOS `settle`, ServicesSharedBills.swift:2570-2572).
+     */
     internal suspend fun settle() {
         repeat(SETTLE_ROUNDS) {
             val next =
                 tasks.values.firstOrNull { !it.isCompleted }
-                    ?: listOfNotNull(flushJob, retryJob, probeJob).firstOrNull { !it.isCompleted }
+                    ?: listOfNotNull(flushJob, retryJob, probeJob, burstJob).firstOrNull { !it.isCompleted }
                     ?: return
             next.join()
         }
     }
+
+    /** What a list's held declined payments are, dismissed ones included, now (a test's reader; iOS `heldDeclined(listID:)`). */
+    internal fun heldDeclined(listId: UUID): List<BillSettlementSnapshot>? = read(declinedValues)[listId]
+
+    /** The lists whose realtime rows are waiting for a rebuild (a test's reader; iOS `listsAwaitingRebuild`). */
+    internal val listsAwaitingRebuild: Set<UUID> get() = stale.toSet()
 
     /** A call whose failure (offline, the account changed) reads as no answer; this coroutine's own cancellation still ends it. */
     private suspend fun <T> attempt(call: suspend () -> T): T? =
@@ -3360,6 +3482,13 @@ public class SharedBills(
 
         /** Declined payments are shown for this long (§8.2), and pulled for as long. */
         private val DECLINED_WINDOW: java.time.Duration = java.time.Duration.ofDays(30)
+
+        /**
+         * How long a realtime burst's rows are gathered before their lists are rebuilt and their screens told (iOS
+         * `realtimeBurst`, :693-698). A bill made on another phone arrives as about 65 rows a few milliseconds apart; the timer
+         * starts at a burst's first row, and rows that keep coming for longer are rebuilt and told at most this often.
+         */
+        internal val REALTIME_BURST: Duration = 50.milliseconds
 
         /** At most this many bills per template per pull (a year of monthly rent after a long absence)... */
         public const val RECURRING_PER_PULL: Int = 12
