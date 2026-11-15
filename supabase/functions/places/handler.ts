@@ -1,10 +1,10 @@
 import { authenticate } from "../_shared/auth.ts";
-import { json, postHandler } from "../_shared/http.ts";
+import { fail, json, postHandler, readObject, requestLanguage } from "../_shared/http.ts";
 import {
-  AppleCache, type AppleStore, cacheKeyer, type CacheKeyer, fail, invalid, pause, pausedFor, readObject, REFUSED_TTL,
-  requestLanguage, reserveCall, retryAfterSeconds, round, unavailable,
+  AppleCache, AppleError, type AppleStore, cacheKeyer, type CacheKeyer, invalid, pause, pausedFor, REFUSED_TTL, reserveCall,
+  retryAfterSeconds, round, unavailable,
 } from "../_shared/apple.ts";
-import { MAPS_HOST, MapsError, type MapsConfig, mapsJson, toEta, toPlace, toSuggestion } from "./maps.ts";
+import { MAPS_HOST, type MapsConfig, mapsJson, toEta, toPlace, toSuggestion } from "./maps.ts";
 
 /** `cacheKey` keys the shared cache; index.ts passes one keyed with the deployment's secret. This default has none,
  *  so it fails every request that reaches the cache (500) rather than key it guessably. */
@@ -199,7 +199,7 @@ export function createPlacesHandler(store: AppleStore, fetcher: typeof fetch, co
     try {
       reply = call.map(await mapsJson(fetcher, config, call.path, now, signal, retryAfterSeconds));
     } catch (error) {
-      if (error instanceof MapsError) {
+      if (error instanceof AppleError) {
         if (error.kind === "refused") {
           await pause(cache, REFUSED_KEY, REFUSED_TTL, now);
           return unconfigured(REFUSED_TTL);

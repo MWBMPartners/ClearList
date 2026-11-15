@@ -1,13 +1,13 @@
 import { authenticate } from "../_shared/auth.ts";
-import { json, postHandler } from "../_shared/http.ts";
+import { fail, json, postHandler, readObject, requestLanguage } from "../_shared/http.ts";
 import {
-  AppleCache, type AppleStore, cacheKeyer, type CacheKeyer, fail, invalid, MAX_COST, pause, pausedFor, readObject,
-  REFUSED_TTL, requestLanguage, reserveCall, retryAfterSeconds, round, unavailable,
+  AppleCache, AppleError, type AppleStore, cacheKeyer, type CacheKeyer, invalid, MAX_COST, pause, pausedFor, REFUSED_TTL,
+  reserveCall, retryAfterSeconds, round, unavailable,
 } from "../_shared/apple.ts";
 import { addDays, isDate, isTimeZone, localDate, timeZoneAt } from "../_shared/timezone.ts";
 import {
   type Attribution, FALLBACK_ATTRIBUTION, fetchAttribution, fetchForecast, fetchHistory, type Forecast, type HistoryDay,
-  WeatherError, type WeatherConfig,
+  type WeatherConfig,
 } from "./weatherkit.ts";
 import { sampleDates, type Sample, typicalDay, windows } from "./typical.ts";
 
@@ -72,7 +72,7 @@ export function createWeatherHandler(store: AppleStore, fetcher: typeof fetch, c
 
   /** Pauses every account's calls after Apple's 429 or refusal and gives the reply for it; null for other errors. */
   async function stopFor(error: unknown, now: number): Promise<Response | null> {
-    if (!(error instanceof WeatherError)) return null;
+    if (!(error instanceof AppleError)) return null;
     if (error.kind === "quota") {
       await pause(cache, QUOTA_KEY, error.retryAfter, now);
       return busy(error.retryAfter);
@@ -254,7 +254,7 @@ export function createWeatherHandler(store: AppleStore, fetcher: typeof fetch, c
                     puts.push({ key: dayKey.get(d)!, value: day, ttl: DAY_TTL });
                   }
                 } catch (error) {
-                  if (error instanceof WeatherError && error.kind !== "failed") {
+                  if (error instanceof AppleError && error.kind !== "failed") {
                     if (!stopper.signal.aborted) { stop.error = error; stopper.abort(); }
                   } else if (!stopper.signal.aborted) {
                     console.error("Weather history window failed");

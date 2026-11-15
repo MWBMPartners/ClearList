@@ -1,7 +1,8 @@
 /** WeatherKit REST: developer token, calls, and reductions of Apple's days and hours to ours. */
 
-import { signES256 } from "../_shared/jwt.ts";
-import { BREAKER_DEFAULT, round } from "../_shared/apple.ts";
+import { signES256, tokenCache } from "../_shared/jwt.ts";
+import { abandon, AppleError, round } from "../_shared/apple.ts";
+import { isObject } from "../_shared/json.ts";
 import { addDays, localDate, startOfLocalDay } from "../_shared/timezone.ts";
 
 export interface WeatherConfig {
@@ -14,36 +15,18 @@ export interface WeatherConfig {
 
 export const WEATHER_HOST = "https://weatherkit.apple.com";
 
-/** Why a WeatherKit call failed. */
-export class WeatherError extends Error {
-  kind: "refused" | "quota" | "failed";
-  retryAfter: number;
-  constructor(kind: "refused" | "quota" | "failed", retryAfter = BREAKER_DEFAULT) {
-    super(`WeatherKit ${kind}`);
-    this.kind = kind;
-    this.retryAfter = retryAfter;
-  }
-}
-
-let cached: { key: string; issuedAt: number; jwt: string } | null = null;
+const tokens = tokenCache();
 
 /** The developer token (header and claims exactly as Apple lists them), reused for 50 minutes of its hour. */
-export async function weatherToken(config: WeatherConfig, now = Math.floor(Date.now() / 1000)): Promise<string> {
-  const key = `${config.teamID}:${config.keyID}:${config.serviceID}`;
-  if (cached && cached.key === key && now - cached.issuedAt < 50 * 60) return cached.jwt;
-  const jwt = await signES256(
+export const weatherToken = (config: WeatherConfig, now = Math.floor(Date.now() / 1000)): Promise<string> =>
+  tokens.token(`${config.teamID}:${config.keyID}:${config.serviceID}`, now, () => signES256(
     { alg: "ES256", kid: config.keyID, id: `${config.teamID}.${config.serviceID}` },
     { iss: config.teamID, iat: now, exp: now + 3600, sub: config.serviceID },
     config.privateKey,
-  );
-  cached = { key, issuedAt: now, jwt };
-  return jwt;
-}
+  ));
 
 /** Tests only: forget the cached developer token. */
-export function resetWeatherToken(): void {
-  cached = null;
-}
+export const resetWeatherToken = tokens.reset;
 
 /** GET [url] with the developer token. A 401/403 drops the token, re-signs and retries once; a second refusal throws
  *  "refused". 429 throws "quota" with [retryAfter]'s seconds. Returns the parsed JSON. Nothing is sent once [signal]
@@ -57,29 +40,21 @@ async function weatherJson(fetcher: typeof fetch, config: WeatherConfig, url: st
     if (res.status === 401 || res.status === 403) {
       await res.body?.cancel();
       // Unless another call has already re-signed it.
-      if (cached?.jwt === token) cached = null;
+      tokens.drop(token);
       continue;
     }
-    if (res.status === 429) {
-      const seconds = retryAfter(res);
-      await res.body?.cancel();
-      throw new WeatherError("quota", seconds);
-    }
-    if (!res.ok) {
-      await res.body?.cancel();
-      throw new WeatherError("failed");
-    }
+    if (res.status === 429) return abandon(res, new AppleError("quota", retryAfter(res)));
+    if (!res.ok) return abandon(res, new AppleError("failed"));
     try {
       return await res.json();
     } catch {
-      throw new WeatherError("failed");
+      throw new AppleError("failed");
     }
   }
   console.error("WeatherKit refused the key");
-  throw new WeatherError("refused");
+  throw new AppleError("refused");
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const CODE = /^[A-Za-z]{1,40}$/;
 const code = (v: unknown) => typeof v === "string" && CODE.test(v) ? v : "Unknown";

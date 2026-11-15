@@ -69,6 +69,59 @@ export async function readJson(req: Request, maxBytes: number): Promise<unknown>
   catch { throw new BodyError(false); }
 }
 
+/** `{ error, code, ...extra }` JSON with [status]. */
+export const fail = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) =>
+  json({ error: message, code, ...extra }, status);
+
+/** The JSON object body, or the 400/413 to answer with. [unreadable] is the 400 for a read that fails for any reason
+ *  but [BodyError]; [notObject] is the 400 for a body that isn't an object. */
+export async function readObject(req: Request, maxBytes: number, unreadable = "Could not read request",
+  notObject = "Expected a JSON object"): Promise<Record<string, unknown> | Response> {
+  let body: unknown;
+  try {
+    body = await readJson(req, maxBytes);
+  } catch (e) {
+    if (e instanceof BodyError) return e.tooLarge ? fail(413, "body_too_large", e.message) : fail(400, "invalid_body", e.message);
+    return fail(400, "invalid_body", unreadable);
+  }
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return fail(400, "invalid_body", notObject);
+  return body as Record<string, unknown>;
+}
+
+export const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$/;
+export const DEFAULT_LANGUAGE = "en-GB";
+
+export const requestLanguage = (value: unknown): string =>
+  typeof value === "string" && LANGUAGE.test(value) ? value : DEFAULT_LANGUAGE;
+
+/** A reservation RPC's reply. budget_exhausted is the global daily budget of the product (every account): only the
+ *  Apple reservation can say it. */
+export interface Reservation {
+  allowed: boolean;
+  reason: "rate_limited" | "account_unavailable" | "budget_exhausted" | null;
+  retry_after: number | null;
+}
+
+/** A reservation RPC's reply, validated; anything else throws. [budget] is whether budget_exhausted is a reason. */
+export function reservation(value: unknown, budget = true): Reservation {
+  const q = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (q.allowed === true) return { allowed: true, reason: null, retry_after: null };
+  const reason = q.reason === "rate_limited" || q.reason === "account_unavailable" || (budget && q.reason === "budget_exhausted")
+    ? q.reason : null;
+  if (q.allowed !== false || !reason) throw new Error("Invalid reservation");
+  const retry = typeof q.retry_after === "number" && Number.isSafeInteger(q.retry_after) && q.retry_after > 0 ? q.retry_after : null;
+  if (reason !== "account_unavailable" && retry === null) throw new Error("Invalid reservation");
+  return { allowed: false, reason, retry_after: retry };
+}
+
+/** The 403 or 429 for a refused [q] (not budget_exhausted); [tooMany] is the 429's text. */
+export function refusal(q: Reservation, tooMany: string): Response {
+  if (q.reason === "account_unavailable") return fail(403, "account_unavailable", "Account unavailable");
+  const res = fail(429, "rate_limited", tooMany, { retryAfter: q.retry_after });
+  if (q.retry_after !== null) res.headers.set("Retry-After", String(q.retry_after));
+  return res;
+}
+
 /** Handler for a retired endpoint: never reads credentials or the body and never calls out. */
 export function retired(message: string): (req: Request) => Response {
   return () => json({ error: message }, 410);
