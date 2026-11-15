@@ -1775,26 +1775,38 @@ struct ListDetailView: View {
             let itemID = item.id
             Task {
                 let late = await LinkPreviews.shared.load(link).value
-                // The list may be gone, left or no longer editable since.
-                guard LinkItemNaming.mayApplyLateName(listAvailable: ListViewSafety.isAvailable(list, in: modelContext),
-                                                      isViewer: list.isSharedViewer),
-                      let item = list.items.first(where: { $0.id == itemID }),
-                      ListViewSafety.isAvailable(item, in: modelContext),
-                      case let edits = LinkPriceRules.lateEdits(
-                          current: item.name, host: host, itemLink: item.link, link: link, preview: late,
-                          fetchedAt: LinkPreviews.shared.fetchedAt(link), now: Date(), existing: item.linkPriceBaseline,
-                          isEditable: true),
-                      edits.name != nil || edits.baseline != nil
+                // One write, one push.
+                guard let item = Self.applyLatePreview(late, fetchedAt: LinkPreviews.shared.fetchedAt(link), link: link,
+                                                       host: host, toItem: itemID, in: list, context: modelContext)
                 else { return }
-                // One write, one push: the late name and the late price are independent (a rename the person made
-                // leaves no late name, and the price is still saved).
-                if let name = edits.name { item.name = name }
-                if let baseline = edits.baseline { item.linkPriceBaseline = baseline }
-                list.markAsUpdated()
                 if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
             }
         }
         return true
+    }
+
+    /// The add bar's late task once the link's preview came (M9e §2.4 rule 1, F1): the late name (only while the item
+    /// is still named after the host) and the late price, independently, in one write. The item it changed, or nil
+    /// when the list is gone, left or view-only now, the item is gone, or there was nothing to write; the caller
+    /// pushes it.
+    @discardableResult
+    static func applyLatePreview(_ late: LinkPreview?, fetchedAt: Date?, link: String, host: String, toItem itemID: UUID,
+                                 in list: ClearList, context: ModelContext, now: Date = Date()) -> ListItem? {
+        guard LinkItemNaming.mayApplyLateName(listAvailable: ListViewSafety.isAvailable(list, in: context),
+                                              isViewer: list.isSharedViewer),
+              let item = list.items.first(where: { $0.id == itemID }),
+              ListViewSafety.isAvailable(item, in: context),
+              case let edits = LinkPriceRules.lateEdits(
+                  current: item.name, host: host, itemLink: item.link, link: link, preview: late, fetchedAt: fetchedAt,
+                  now: now, existing: item.linkPriceBaseline, isEditable: true),
+              edits.name != nil || edits.baseline != nil
+        else { return nil }
+        // The late name and the late price are independent: a rename the person made leaves no late name, and the
+        // price is still saved.
+        if let name = edits.name { item.name = name }
+        if let baseline = edits.baseline { item.linkPriceBaseline = baseline }
+        list.markAsUpdated()
+        return item
     }
 
     /// Offers to rename the item just named from its link; a newer toast replaces it.

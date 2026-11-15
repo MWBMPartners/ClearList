@@ -567,6 +567,51 @@ private func temporaryDirectory() throws -> URL {
         #expect(edits.baseline == baselineB)
     }
 
+    /// The add bar's late task itself (`ListDetailView.applyLatePreview`), over a real list: the late name and the late
+    /// price independently, in one write, never on a viewer's list.
+    @Test func theAddBarsLatePreviewSavesThePriceWithOrWithoutTheName() throws {
+        let container = try ModelContainer(
+            for: ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        let list = ClearList(name: "Kitchen")
+        context.insert(list)
+        let host = "johnlewis.com"
+        func added() throws -> ListItem {
+            try #require(ListDetailView.insertItem(named: host, into: list, link: johnLewis, smartSuggestions: false,
+                                                   learnsCustomItem: false, in: context))
+        }
+        func late(_ preview: LinkPreview?, to item: ListItem, in list: ClearList) -> ListItem? {
+            ListDetailView.applyLatePreview(preview, fetchedAt: addedAt, link: johnLewis, host: host, toItem: item.id, in: list,
+                                            context: context, now: addedAt)
+        }
+        // Still named after the host: renamed from the title, and the price saved, in the one write.
+        let named = try added()
+        #expect(late(casserole(gbp(23900)), to: named, in: list) === named)
+        #expect(named.name == "Le Creuset Casserole")
+        #expect(named.linkPriceBaseline == baselineB)
+        // Renamed by the person inside the 3 s (F1): the name they chose stays, and the price is still saved.
+        let renamed = try added()
+        renamed.name = "Mum's casserole"
+        #expect(late(casserole(gbp(23900)), to: renamed, in: list) === renamed)
+        #expect(renamed.name == "Mum's casserole")
+        #expect(renamed.linkPriceBaseline == baselineB)
+        // Nothing left to write: no preview, or a price already saved for the link and a name chosen.
+        #expect(late(nil, to: renamed, in: list) == nil)
+        #expect(late(casserole(gbp(19900)), to: renamed, in: list) == nil)
+        #expect(renamed.linkPriceBaseline == baselineB)
+        // A list that became view-only since: nothing at all.
+        let viewing = ClearList(name: "Shared kitchen")
+        context.insert(viewing)
+        let theirs = try #require(ListDetailView.insertItem(named: host, into: viewing, link: johnLewis, smartSuggestions: false,
+                                                            learnsCustomItem: false, in: context))
+        viewing.isSharedRemotely = true
+        viewing.shareRole = "viewer"
+        #expect(late(casserole(gbp(23900)), to: theirs, in: viewing) == nil)
+        #expect(theirs.name == host && theirs.linkPriceBaseline == nil)
+        _ = container
+    }
+
     @Test func changingOrRemovingTheLinkClearsTheBaseline() throws {
         #expect(LinkPriceRules.baselineAfterLinkChange(from: johnLewis, to: mug, existing: baselineB) == nil)
         #expect(LinkPriceRules.baselineAfterLinkChange(from: johnLewis, to: nil, existing: baselineB) == nil)
@@ -646,6 +691,17 @@ private func temporaryDirectory() throws -> URL {
         }
         #expect(LinkPriceText.baselineLine(baselineB, locale: gb, timeZone: .gmt) == "Price when added: £239.00 on 3 Oct 2026")
         #expect(LinkPriceText.checkedAt(checked, locale: gb, timeZone: .gmt) == "Checked at 14:05")
+        // Times are the app's (`TripText.time`, as the weather strip's "Updated 14:05"): "00:17" in en-GB, where the
+        // locale's short style writes "0:17"; 12 or 24 hour as the locale has it.
+        let afterMidnight = addedAt.addingTimeInterval(14 * 3600 + 36 * 60)   // 00:17 UTC on 4 Oct
+        #expect(LinkPriceText.checkedAt(afterMidnight, locale: gb, timeZone: .gmt) == "Checked at 00:17")
+        for id in ["en_GB", "en_US", "de_DE", "ja_JP", "ar_SA"] {
+            let locale = Locale(identifier: id)
+            #expect(LinkPriceText.time(afterMidnight, locale: locale, timeZone: .gmt)
+                    == TripText.time(afterMidnight, zone: .gmt, locale: locale), "\(id)")
+        }
+        let tokyo = TimeZone(identifier: "Asia/Tokyo") ?? .gmt
+        #expect(LinkPriceText.checkedAt(checked, locale: gb, timeZone: tokyo) == "Checked at 23:05")
         #expect(lines(.lower(by: 4000, was: baselineB), gbp(19900))
                 == .init(first: "Now £199.00", second: "£40.00 less than when added", mark: .down))
         #expect(lines(.higher(by: 1200, was: baselineB), gbp(25100))
@@ -661,6 +717,17 @@ private func temporaryDirectory() throws -> URL {
                 == .init(first: "No price found on the page.", second: "It was £239.00 when added on 3 Oct 2026.", mark: nil))
         #expect(lines(.noPrice(was: nil), nil) == .init(first: "No price found on the page.", second: nil, mark: nil))
         #expect(lines(.lower(by: 4000, was: baselineB), gbp(19900)).spoken == "Now £199.00. £40.00 less than when added")
+        // The announcement is the result's whole text, as Android's live region reads it.
+        #expect(LinkPriceText.announcement(lines(.lower(by: 4000, was: baselineB), gbp(19900)), checkedAt: checked, locale: gb,
+                                           timeZone: .gmt)
+                == "Now £199.00. £40.00 less than when added. Checked at 14:05")
+        // A sentence that ends with a full stop isn't given a second one.
+        #expect(LinkPriceText.announcement(lines(.noPrice(was: nil), nil), checkedAt: checked, locale: gb, timeZone: .gmt)
+                == "No price found on the page. Checked at 14:05")
+        #expect(lines(.noPrice(was: baselineB), nil).spoken
+                == "No price found on the page. It was £239.00 when added on 3 Oct 2026.")
+        #expect(LinkPriceText.announcement(lines(.firstPrice, gbp(19900)), checkedAt: checked, locale: gb, timeZone: .gmt)
+                == "Now £199.00. Saved as the starting price. Checked at 14:05")
         // Failures.
         let now = addedAt
         #expect(LinkPriceText.failure(.unavailable, now: now) == "Couldn't check the price. Try again later.")

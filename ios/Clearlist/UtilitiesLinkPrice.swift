@@ -128,8 +128,8 @@ nonisolated enum LinkPriceCheck {
 // MARK: - Texts (§5.3, §5.4, §6)
 
 /// Every string the price block shows, built away from the views so they're unit-tested. Amounts are
-/// `MinorUnits.text`, dates and times the device's (the tests pin en-GB). Android ports the same strings by name
-/// (`item_link_price_*`).
+/// `MinorUnits.text`, dates the device's, times the app's (`TripText.time`, as the weather strip's "Updated 14:05"); the
+/// tests pin en-GB. Android ports the same strings by name (`item_link_price_*`).
 nonisolated enum LinkPriceText {
     /// The arrow that repeats a result's meaning; the words carry it, so it is decorative.
     enum Mark: Equatable, Sendable {
@@ -143,16 +143,26 @@ nonisolated enum LinkPriceText {
         var second: String?
         var mark: Mark?
 
-        /// What VoiceOver announces when the check finishes.
-        var spoken: String { [first, second].compactMap { $0 }.joined(separator: ". ") }
+        /// The lines read aloud as sentences (`announcement` adds when the page was checked).
+        var spoken: String { LinkPriceText.sentences([first, second].compactMap { $0 }) }
+    }
+
+    /// `parts` read as sentences, joined with ". ": a part that already ends with a full stop ("No price found on the
+    /// page.") doesn't get a second one before the next.
+    static func sentences(_ parts: [String]) -> String {
+        parts.enumerated()
+            .map { index, part in index < parts.count - 1 && part.hasSuffix(".") ? String(part.dropLast()) : part }
+            .joined(separator: ". ")
     }
 
     static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: timeZone))
     }
 
+    /// "14:05": the app's times (`TripText.time`, hour and minute, 12 or 24 hour from the locale), never the locale's
+    /// short style, which writes "0:17" in en-GB where the rest of the app writes "00:17".
     static func time(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
+        TripText.time(date, zone: timeZone, locale: locale)
     }
 
     /// `Price when added: £239.00 on 3 Oct 2026`
@@ -164,6 +174,13 @@ nonisolated enum LinkPriceText {
     /// `Checked at 14:05`
     static func checkedAt(_ at: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         "Checked at \(time(at, locale: locale, timeZone: timeZone))"
+    }
+
+    /// What VoiceOver announces when a check finds a page (§5.7): the result's text as its combined element reads it,
+    /// `Checked at` included. Android's result node says the same (its content description, a polite live region).
+    static func announcement(_ lines: Lines, checkedAt at: Date, locale: Locale = .current,
+                             timeZone: TimeZone = .current) -> String {
+        sentences([lines.first, lines.second, checkedAt(at, locale: locale, timeZone: timeZone)].compactMap { $0 })
     }
 
     /// The two lines of a price that was found (§5.3). `startingPriceSaved` is true for the presentation in which

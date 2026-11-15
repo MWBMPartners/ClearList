@@ -256,7 +256,9 @@ struct ItemLinkSection: View {
                 if let second = lines.second {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if let mark = lines.mark {
+                            // A drop's arrow in the accent, a rise's in the warning colour with its words (§5.3).
                             Image(systemName: mark == .down ? "arrow.down" : "arrow.up")
+                                .foregroundStyle(mark == .down ? accentColor : Color.warningText)
                                 .accessibilityHidden(true)
                         }
                         Text(second)
@@ -342,7 +344,7 @@ struct ItemLinkSection: View {
                     isEditable: !isReadOnly,
                     startingPriceSaved: savedStartingPriceAt != nil && savedStartingPriceAt == LinkPreviews.shared.lastCheck(link)?.at
                 )
-                AccessibilityNotification.Announcement(lines.spoken).post()
+                AccessibilityNotification.Announcement(LinkPriceText.announcement(lines, checkedAt: fetchedAt)).post()
             case .coolingDown, .signedOut:
                 break
             default:
