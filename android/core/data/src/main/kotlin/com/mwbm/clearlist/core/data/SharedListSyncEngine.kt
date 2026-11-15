@@ -1622,9 +1622,6 @@ public class SharedListSyncEngine(
         return if (root.isSharedRemotely && root.parentListId == null) root else list
     }
 
-    /** [channelRoot]'s id: read [members], [onlineUserIds], [shoppers] and [activity] with it. */
-    public suspend fun channelRootId(listId: UUID): UUID = store.list(listId, accountScope)?.let { channelRoot(it).id } ?: listId
-
     /**
      * Nothing opens while an account deletion is pending, at start-up too (iOS `openChannel`'s guard, :297). [votesMark] is the
      * vote pull mark the channel's catch-up goes by ([SharedVotes.pullMark]: now, unless [subscribe] took it).

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.AtomicFiles
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.network.WeatherMarkFetcher
@@ -119,14 +120,7 @@ public class WeatherCache(
         bytes: ByteArray,
     ): Boolean =
         try {
-            directory.mkdirs()
-            val temporary = File.createTempFile(target.name, ".tmp", directory)
-            try {
-                temporary.writeBytes(bytes)
-                temporary.renameTo(target)
-            } finally {
-                temporary.delete()
-            }
+            AtomicFiles.write(target, bytes)
         } catch (_: IOException) {
             false
         }

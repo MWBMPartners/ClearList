@@ -148,6 +148,24 @@ class BillEditorViewModelTest {
         }
 
     @Test
+    fun `a saved bill can't be saved twice`() =
+        runTest {
+            val vm = newEditor(env())
+            vm.edit { it.copy(merchant = "Dishoom") }
+            vm.save()
+            runCurrent()
+            val saved = checkNotNull(vm.state.value.saved)
+            assertFalse("Save Bill is off once the bill is saved", vm.state.value.canSave)
+            // A second tap (or one while the sheet slides away) does nothing, and the editor never resets `saved`.
+            vm.edit { it.copy(merchant = "Changed") }
+            vm.save()
+            runCurrent()
+            assertEquals(saved, vm.state.value.saved)
+            assertFalse(vm.state.value.canSave)
+            assertEquals("Dishoom", room.store.bill(saved.id)?.merchant)
+        }
+
+    @Test
     fun `taking someone with claims off asks first and a guest never saved just goes`() =
         runTest {
             val env = env()

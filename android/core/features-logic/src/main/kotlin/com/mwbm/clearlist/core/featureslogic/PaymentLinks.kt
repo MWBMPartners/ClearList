@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.catalog.graphemes
 import com.mwbm.clearlist.core.common.MinorUnits
+import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import java.math.BigInteger
 
@@ -30,7 +31,7 @@ public enum class PaymentProvider(
         if (!handle.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }) return false
         return when (this) {
             MONZO ->
-                handle.length in 2..40 && handle.first() != '-' && handle.last() != '-'
+                handle.length in 2..ServerBounds.PAYMENT_HANDLE_LENGTH && handle.first() != '-' && handle.last() != '-'
             PAYPAL -> handle.length in 1..20 && '-' !in handle
             REVOLUT -> handle.length in 3..32 && '-' !in handle
         }

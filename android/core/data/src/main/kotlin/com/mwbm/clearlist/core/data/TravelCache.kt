@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.AtomicFiles
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -97,13 +98,7 @@ public class TravelCache(
                 }
             }
         try {
-            target.parentFile?.mkdirs()
-            val temporary = File(target.parentFile, "$FILE_NAME.tmp")
-            temporary.writeText(json.toString())
-            if (!temporary.renameTo(target)) {
-                target.delete()
-                temporary.renameTo(target)
-            }
+            AtomicFiles.write(target, json.toString().toByteArray(Charsets.UTF_8), uniqueTemporary = false, retryAfterDelete = true)
         } catch (_: IOException) {
             // A cache: the next answer writes it again.
         }

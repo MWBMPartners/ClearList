@@ -169,7 +169,7 @@ public data class QuickExpense(
 
     public companion object {
         /** The editor's share steps (`ServerBounds.expenseMaxShares`). */
-        public const val MAX_SHARES: Long = 99
+        public const val MAX_SHARES: Long = ServerBounds.EXPENSE_MAX_SHARES
     }
 }
 

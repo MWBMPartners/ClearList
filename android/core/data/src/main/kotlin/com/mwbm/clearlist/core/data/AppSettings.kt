@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.featureslogic.ShiftLaterPlans
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -217,7 +218,7 @@ public class AppSetting<T> private constructor(
          * Settings ▸ Trips ▸ Shift Later Plans: a time change moves later plans of the day that would overlap (holiday plan
          * M5, design §7; iOS `TripPlanEdits.key`, ServicesTripPlanEdits.swift:16; ViewsSettingsView.swift:33).
          */
-        public val SHIFT_LATER_PLANS: AppSetting<Boolean> = bool("clearlist.trip.shiftLaterPlans", true)
+        public val SHIFT_LATER_PLANS: AppSetting<Boolean> = bool(ShiftLaterPlans.KEY, true)
 
         /**
          * Settings ▸ Lists ▸ Default Travel Mode: Walk, Drive or Transit, for a gap whose earlier plan sets none (holiday plan M6;

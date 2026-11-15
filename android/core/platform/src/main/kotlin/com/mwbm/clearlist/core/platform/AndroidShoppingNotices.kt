@@ -44,7 +44,6 @@ public class AndroidShoppingNotices(
 
     override fun isEnabled(): Boolean {
         if (!ClearlistNotifications.canPost(context)) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
         ClearlistNotifications.createChannels(context)
         return manager?.getNotificationChannel(ClearlistNotifications.SHOPPING)?.importance != NotificationManager.IMPORTANCE_NONE
     }
