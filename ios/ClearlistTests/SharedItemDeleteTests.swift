@@ -741,3 +741,24 @@ extension TreeDevice {
         #expect(device.list(rome.id)?.parentListID == root.id)
     }
 }
+
+/// `QueuedItemIDs` (IOS-E05): the upsert queue keeps the order it's stored in, an older store's duplicates included,
+/// and looks ids up, adds and removes them as a set does.
+@MainActor
+@Suite struct QueuedItemIDsTests {
+    @Test func keepsItsOrderWithASetsLookups() {
+        var queue = QueuedItemIDs(["C", "A", "C", "D"])
+        #expect(queue.ordered == ["C", "A", "C", "D"] && queue.contains("C") && !queue.contains("B"))
+        queue.append("A")
+        queue.append("B")
+        #expect(queue.ordered == ["C", "A", "C", "D", "B"])
+        queue.remove("C")
+        queue.remove("X")
+        #expect(queue.ordered == ["A", "D", "B"] && !queue.contains("C"))
+        queue.remove(["D", "Y"])
+        queue.remove(Set<String>())
+        #expect(queue.ordered == ["A", "B"] && !queue.contains("D") && queue.contains("B"))
+        queue.append("C")
+        #expect(queue.ordered == ["A", "B", "C"] && QueuedItemIDs().ordered.isEmpty)
+    }
+}

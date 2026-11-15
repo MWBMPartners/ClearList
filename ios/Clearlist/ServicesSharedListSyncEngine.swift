@@ -160,7 +160,7 @@ final class SharedListSyncEngine: ObservableObject {
         recentlyChangedItemIDs = []
         lastAppliedRemoteHash = [:]; serverFields = [:]; remotelyDeletedIDs = []
         identifierIndex = [:]; pendingPushItemIDs = []; pendingPushListIDs = []
-        queuedDeletes = []; queuedUpsertItemIDs = []
+        queuedDeletes = []; queuedUpsertItemIDs = QueuedItemIDs()
         itemJournal = OfflineItemJournal(); listMetadataJournal = ListMetadataJournal()
         itemPushCoordinator = SerialItemPushCoordinator()
         deletesInFlight = []; metadataPushesInFlight = []
@@ -187,7 +187,7 @@ final class SharedListSyncEngine: ObservableObject {
             context.delete(marker)
         }
         try context.save()
-        queuedDeletes = []; queuedUpsertItemIDs = []
+        queuedDeletes = []; queuedUpsertItemIDs = QueuedItemIDs()
         itemJournal = OfflineItemJournal(); listMetadataJournal = ListMetadataJournal()
         pendingPushItemIDs = []; pendingPushListIDs = []
         listDeleteQueue = ListDeleteQueue(); treeOf = [:]; sharedRootIDs = []
@@ -261,8 +261,12 @@ final class SharedListSyncEngine: ObservableObject {
         let itemID: String
         let listID: String
     }
-    private var queuedDeletes: [QueuedDelete] = []
-    private var queuedUpsertItemIDs: [String] = []
+    private var queuedDeletes: [QueuedDelete] = [] {
+        didSet { deletingItemIDs = Set(queuedDeletes.map(\.itemID)) }
+    }
+    /// The items `queuedDeletes` holds: looked up per item (a pulled row, a seeded baseline), changed seldom.
+    private var deletingItemIDs: Set<String> = []
+    private var queuedUpsertItemIDs = QueuedItemIDs()
     private var itemJournal = OfflineItemJournal()
     private var itemPushCoordinator = SerialItemPushCoordinator()
     private var deletesInFlight: Set<String> = []
@@ -1023,9 +1027,7 @@ final class SharedListSyncEngine: ObservableObject {
         identifierIndex.removeValue(forKey: item.persistentModelID)
         lastAppliedRemoteHash.removeValue(forKey: item.id)
         remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
-        itemJournal.remove(itemID: item.id)
-        queuedUpsertItemIDs.removeAll { $0 == item.id.uuidString }
-        enqueueDelete(delete)
+        enqueueDelete(delete)   // also drops the item's unsent edit
         persistQueues()
 
         launch { [self] in
@@ -1316,7 +1318,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Whether edits to `listID`'s items are still on their way to the server.
     func hasUnsentItems(in listID: UUID) -> Bool {
-        queuedUpsertItemIDs.contains { itemJournal.entries[$0]?.listID == listID }
+        queuedUpsertItemIDs.ordered.contains { itemJournal.entries[$0]?.listID == listID }
     }
 
     private func sendQueuedItem(_ itemID: UUID) async {
@@ -1343,7 +1345,7 @@ final class SharedListSyncEngine: ObservableObject {
                 guard self.isCurrentOperation else { return }
                 self.itemJournal.acknowledge(itemID: itemID, sent: entry)
                 if self.itemJournal.entries[itemID.uuidString] == nil {
-                    self.queuedUpsertItemIDs.removeAll { $0 == itemID.uuidString }
+                    self.queuedUpsertItemIDs.remove(itemID.uuidString)
                 }
                 if let item = self.fetchItem(itemID), SyncedItemFields(item) == entry.fields {
                     self.lastAppliedRemoteHash[itemID] = self.contentHash(of: item)
@@ -1602,9 +1604,10 @@ final class SharedListSyncEngine: ObservableObject {
                                  prefetched: PrefetchedItems? = nil) {
         guard let context, let itemID = UUID(uuidString: remote.id) else { return }
         let listID = list.id
+        let key = itemID.uuidString
 
         // A local delete waiting to be sent wins over any remote edit.
-        if queuedDeletes.contains(where: { $0.itemID == itemID.uuidString }) { return }
+        if deletingItemIDs.contains(key) { return }
 
         let existing: ListItem?
         if let known = prefetched?.take(itemID) { existing = known } else { existing = fetchItem(itemID) }
@@ -1613,7 +1616,7 @@ final class SharedListSyncEngine: ObservableObject {
         if remote.deletedAt != nil {
             serverFields.removeValue(forKey: itemID)
             itemJournal.remove(itemID: itemID)
-            queuedUpsertItemIDs.removeAll { $0 == itemID.uuidString }
+            queuedUpsertItemIDs.remove(key)
             schedulePersist()
             if let item = existing {
                 remotelyDeletedIDs.insert(itemID)
@@ -1636,7 +1639,7 @@ final class SharedListSyncEngine: ObservableObject {
         ItemAttribution.receive(remote, into: item, isNew: existing == nil)
 
         let incoming = SyncedItemFields(remote, fallback: item)
-        let isQueued = queuedUpsertItemIDs.contains(itemID.uuidString)
+        let isQueued = queuedUpsertItemIDs.contains(key)
         let hasUnsentEdits = isQueued || (serverFields[itemID].map { SyncedItemFields(item) != $0 } ?? false)
         let merged: SyncedItemFields
         if let pending = itemJournal.merge(remote: incoming, itemID: itemID) {
@@ -2179,7 +2182,7 @@ final class SharedListSyncEngine: ObservableObject {
     private func enqueueDelete(_ delete: QueuedDelete) {
         if let itemID = UUID(uuidString: delete.itemID), let listID = UUID(uuidString: delete.listID) {
             itemJournal.recordDeletion(itemID: itemID, listID: listID)
-            queuedUpsertItemIDs.removeAll { $0 == delete.itemID }
+            queuedUpsertItemIDs.remove(delete.itemID)
             pendingPushItemIDs.remove(itemID)
             serverFields.removeValue(forKey: itemID)
         }
@@ -2227,9 +2230,7 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     private func enqueueUpsert(_ itemID: UUID) {
-        if !queuedUpsertItemIDs.contains(itemID.uuidString) {
-            queuedUpsertItemIDs.append(itemID.uuidString)
-        }
+        queuedUpsertItemIDs.append(itemID.uuidString)
     }
 
     private func flushQueues() async {
@@ -2252,11 +2253,11 @@ final class SharedListSyncEngine: ObservableObject {
                 await sendQueuedDelete(delete)
             }
 
-            for idString in queuedUpsertItemIDs {
+            for idString in queuedUpsertItemIDs.ordered {
                 guard isCurrentOperation else { return }
                 guard queuedUpsertItemIDs.contains(idString), let itemID = UUID(uuidString: idString) else { continue }
                 guard let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else {
-                    queuedUpsertItemIDs.removeAll { $0 == idString }
+                    queuedUpsertItemIDs.remove(idString)
                     itemJournal.remove(itemID: itemID)
                     continue
                 }
@@ -2298,7 +2299,7 @@ final class SharedListSyncEngine: ObservableObject {
     private func writeQueues() {
         guard isCurrentOperation else { return }
         persist(queuedDeletes, forKey: deletesQueueKey)
-        UserDefaults.standard.set(queuedUpsertItemIDs, forKey: upsertsQueueKey)
+        UserDefaults.standard.set(queuedUpsertItemIDs.ordered, forKey: upsertsQueueKey)
         persist(itemJournal, forKey: itemJournalKey)
         persist(listMetadataJournal, forKey: listMetadataJournalKey)
         persist(listDeleteQueue, forKey: listDeletesQueueKey)
@@ -2338,21 +2339,21 @@ final class SharedListSyncEngine: ObservableObject {
            let deletes = try? Self.jsonDecoder.decode([QueuedDelete].self, from: data) {
             queuedDeletes = deletes
         }
-        queuedUpsertItemIDs = defaults.stringArray(forKey: upsertsQueueKey) ?? []
+        queuedUpsertItemIDs = QueuedItemIDs(defaults.stringArray(forKey: upsertsQueueKey) ?? [])
         if let data = defaults.data(forKey: itemJournalKey),
            let journal = try? Self.jsonDecoder.decode(OfflineItemJournal.self, from: data) {
             itemJournal = journal
             for (itemID, listID) in journal.deletions {
                 let delete = QueuedDelete(itemID: itemID, listID: listID.uuidString)
                 if !queuedDeletes.contains(delete) { queuedDeletes.append(delete) }
-                queuedUpsertItemIDs.removeAll { $0 == itemID }
+                queuedUpsertItemIDs.remove(itemID)
             }
             for (key, baseline) in journal.acknowledged {
                 if let itemID = UUID(uuidString: key) { serverFields[itemID] = baseline.fields }
             }
             for (idString, entry) in journal.entries {
                 guard let itemID = UUID(uuidString: idString),
-                      !queuedDeletes.contains(where: { $0.itemID == idString }),
+                      !deletingItemIDs.contains(idString),
                       let list = fetchList(entry.listID), list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { continue }
                 let item: ListItem
                 if let existing = fetchItem(itemID) {
@@ -2365,7 +2366,7 @@ final class SharedListSyncEngine: ObservableObject {
                 }
                 entry.fields.apply(to: item)
                 serverFields[itemID] = entry.baseline
-                if !queuedUpsertItemIDs.contains(idString) { queuedUpsertItemIDs.append(idString) }
+                queuedUpsertItemIDs.append(idString)
             }
         }
     }
@@ -2474,8 +2475,8 @@ final class SharedListSyncEngine: ObservableObject {
         var requiresFullPull = false
         for item in list.items {
             let fields = SyncedItemFields(item)
-            let pending = queuedUpsertItemIDs.contains(item.id.uuidString)
-                || queuedDeletes.contains { $0.itemID == item.id.uuidString }
+            let key = item.id.uuidString
+            let pending = queuedUpsertItemIDs.contains(key) || deletingItemIDs.contains(key)
             if itemJournal.seedMissingBaseline(fields, itemID: item.id, listID: listID,
                                                hasLegacyPendingEdit: pending) {
                 serverFields[item.id] = fields
@@ -2519,7 +2520,7 @@ final class SharedListSyncEngine: ObservableObject {
         queuedDeletes.removeAll { $0.listID == listID.uuidString }
         let items = fetchList(listID)?.items ?? []
         let queued = Set(items.map(\.id.uuidString) + itemJournal.entries.filter { $0.value.listID == listID }.map(\.key))
-        queuedUpsertItemIDs.removeAll { queued.contains($0) }
+        queuedUpsertItemIDs.remove(queued)
         for item in items { serverFields.removeValue(forKey: item.id) }
         itemJournal.remove(listID: listID)
         schedulePersist()
@@ -2796,6 +2797,35 @@ enum SharedListModelLifetime {
     static func require(_ list: ClearList, in context: ModelContext, id: UUID? = nil) throws {
         guard list.modelContext === context, !list.isDeleted else { throw CancellationError() }
         if let id, list.id != id { throw CancellationError() }
+    }
+}
+
+/// Item ids in the order they were queued (stored as that array), with a set beside them: looking an id up, or
+/// adding or removing one that isn't queued, doesn't walk the queue.
+struct QueuedItemIDs {
+    private(set) var ordered: [String]
+    private var members: Set<String>
+
+    init(_ ordered: [String] = []) {
+        self.ordered = ordered
+        members = Set(ordered)
+    }
+
+    func contains(_ id: String) -> Bool { members.contains(id) }
+
+    /// Queues `id` last, unless it's queued already.
+    mutating func append(_ id: String) {
+        if members.insert(id).inserted { ordered.append(id) }
+    }
+
+    mutating func remove(_ id: String) {
+        if members.remove(id) != nil { ordered.removeAll { $0 == id } }
+    }
+
+    mutating func remove(_ ids: Set<String>) {
+        guard !members.isDisjoint(with: ids) else { return }
+        ordered.removeAll(where: ids.contains)
+        members.subtract(ids)
     }
 }
 
