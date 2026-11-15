@@ -523,19 +523,13 @@ final class SharedVotes {
     /// `{"v":1,"scope","fetchedAt","rows":[row]}`: the server's raw rows, never the unsent votes.
     private func writeCache(_ listID: UUID) {
         guard let rows = serverRows[listID], scope != "guest", !isSeeded else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "fetchedAt": Int(now().timeIntervalSince1970),
-                                     "rows": rows.sorted { $0.key < $1.key }.map(\.value)]
-        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        try? data.write(to: cacheURL(listID), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "fetchedAt": Int(now().timeIntervalSince1970),
+                              "rows": rows.sorted { $0.key < $1.key }.map(\.value)], to: cacheURL(listID))
     }
 
     /// This account's cached rows of a list; another account's file, or another version's, is never read.
     private func loadCache(_ listID: UUID) -> [String: [String: Any]]? {
-        guard let data = try? Data(contentsOf: cacheURL(listID)),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest",
-              let rows = object["rows"] as? [[String: Any]] else { return nil }
+        guard scope != "guest", let rows = ScopedJSONFile.read(cacheURL(listID), scope: scope)?["rows"] as? [[String: Any]] else { return nil }
         var held: [String: [String: Any]] = [:]
         for row in rows where VoteWire.isRow(row) && BillWire.uuid(row["list_id"]) == listID {
             if let key = VoteWire.key(row) { held[key] = row }
@@ -594,17 +588,12 @@ final class SharedVotes {
     /// `{"v":1,"scope":"<user id>","ops":[…]}`, written atomically after each change.
     private func persistOutbox() {
         guard scope != "guest", !isSeeded else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "ops": outbox.map(\.json)]
-        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: outboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "ops": outbox.map(\.json)], to: outboxURL)
     }
 
     /// The signed-in account's outbox from disk; another account's, or another version's, is discarded.
     private func loadOutbox() {
-        guard let data = try? Data(contentsOf: outboxURL),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest" else { return }
+        guard scope != "guest", let object = ScopedJSONFile.read(outboxURL, scope: scope) else { return }
         outbox = (object["ops"] as? [[String: Any]] ?? []).compactMap(VoteOp.init(json:))
     }
 

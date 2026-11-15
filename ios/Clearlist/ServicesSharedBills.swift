@@ -2387,17 +2387,11 @@ final class SharedBills: BillStore {
     /// `{"v":1,"scope","fetchedAt","rows":{table: [row]}}`: the server's rows, never the unsent ops.
     private func writeCache(_ listID: UUID) {
         guard let tables = serverRows[listID], scope != "guest" else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "fetchedAt": Int(now().timeIntervalSince1970), "rows": tables.json]
-        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        try? data.write(to: cacheURL(listID), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "fetchedAt": Int(now().timeIntervalSince1970), "rows": tables.json], to: cacheURL(listID))
     }
 
     private func loadCache(_ listID: UUID) -> BillTables? {
-        guard let data = try? Data(contentsOf: cacheURL(listID)),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope,
-              let rows = object["rows"] as? [String: Any] else { return nil }
+        guard let rows = ScopedJSONFile.read(cacheURL(listID), scope: scope)?["rows"] as? [String: Any] else { return nil }
         return BillTables(json: rows)
     }
 
@@ -2452,33 +2446,23 @@ final class SharedBills: BillStore {
     /// `{"v":1,"scope":"<user id>","ops":[…]}`, written atomically after each change.
     private func persistOutbox() {
         guard scope != "guest" else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "ops": outbox.map(\.json)]
-        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: outboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "ops": outbox.map(\.json)], to: outboxURL)
     }
 
     /// `{"v":1,"scope":"<user id>","ids":[…]}`: the declined payments this account dismissed here.
     private func persistDismissed() {
         guard scope != "guest" else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "ids": dismissedDeclined.map(lowerID).sorted()]
-        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: dismissedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: dismissedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "ids": dismissedDeclined.map(lowerID).sorted()], to: dismissedURL)
     }
 
     private func loadDismissed() {
-        guard let data = try? Data(contentsOf: dismissedURL),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest" else { return }
+        guard scope != "guest", let object = ScopedJSONFile.read(dismissedURL, scope: scope) else { return }
         dismissedDeclined = Set((object["ids"] as? [String] ?? []).compactMap(UUID.init(uuidString:)))
     }
 
     /// The signed-in account's outbox from disk; another account's is ignored.
     private func loadOutbox() {
-        guard let data = try? Data(contentsOf: outboxURL),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest" else { return }
+        guard scope != "guest", let object = ScopedJSONFile.read(outboxURL, scope: scope) else { return }
         outbox = (object["ops"] as? [[String: Any]] ?? []).compactMap(BillOp.init(json:))
         for op in outbox where op.kind == .notify { if let bill = op.billID { announced.insert(bill) } }
     }
