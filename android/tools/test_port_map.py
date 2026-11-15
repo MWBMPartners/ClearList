@@ -551,6 +551,8 @@ aListReadMidBurstIsWhatItsRowsSay = G money | parity defect, held back (AP1): a 
 # PAR: the Android parity batch. The parity defects AP1 and AP2 held back are ported under their iOS names, each with the fix
 # that makes it pass, so they need no line here and their G lines are gone:
 #   BillEditorForm.theScanFallbackIsThePlainServerMessage (BillEditorFormTest).
+#   CompanionInbox.aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen (CompanionInboxPortTest; it held the import, link and
+#   recipe halves as aListIsMarkedUpdatedWhenItemsAreAddedByImportLinkAndRecipe).
 # PAR end
 """
 
@@ -562,7 +564,6 @@ settleWaitsForAProbeOnlyInTheVotes = N the iOS bills' test-only settle skips a p
 ## CompanionInbox
 importKeepsAnAmountItCameWithAndAnImportedItemIsNotMergedWithADuplicate = P CompanionInboxPortTest › anImportedItemIsNotMergedWithADuplicate
 anImportThatCameWithAnAmountKeepsItEvenWhenSomethingIsRemembered = N Android's share target, deep link and intents send names only, so no item arrives with an amount of its own: ListAdd picks it (the remembered one, else the default); the duplicate half of the case above is ported
-aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen = G data loss | parity defect, held back (docs in run-notes simplify-ap2-notes.md): ListRepository.add moves a list's updatedAt even when nothing is added; the add paths are in CompanionInboxPortTest
 ## ListViewSafety
 aRowHandedADeletedListDrawsNothing = N SwiftData model lifetime: a deleted model can't load its stored enum, so a row handed one must draw nothing; Android rows draw immutable snapshots read from Room, never a detached model (as retainedEditorRejectsDeletedModelsBeforeAndAfterSave)
 ## ReceiptHistory

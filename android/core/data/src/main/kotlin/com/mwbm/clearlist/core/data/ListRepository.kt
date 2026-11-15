@@ -351,7 +351,8 @@ public class ListRepository(
      * Adds the items [make] builds from the list and its items as stored now (so new sort orders follow the last
      * one). With [announce] each is sent at once with "added" in a shared list's feed (the add bar, chips, Buy
      * Again, recipes); without, each is sent like any edit and the feed says nothing (a link's items: iOS inserts
-     * them and only its save observer sends them). Nothing on a view-only copy.
+     * them and only its save observer sends them). Nothing on a view-only copy; when [make] builds nothing, the list
+     * stays as it was, in its place in Home order.
      */
     public suspend fun addItems(
         list: ClearList,
@@ -385,6 +386,9 @@ public class ListRepository(
                     val added = make(current, items()).map { it.asStored(current) }
                     added.forEach { saveItem(it) }
                     recipe?.let { saveRecipe(it) }
+                    // The list moves in Home order only when something was added: iOS marks it updated as each item is added
+                    // (`ClearList.addItem`).
+                    if (added.isEmpty()) return@edit null
                     current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
                 } ?: return@localEdit emptyList()
             for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
