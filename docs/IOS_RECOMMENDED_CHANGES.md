@@ -46,6 +46,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 1.36 | The shared bills' cache reader is the only one of the five shared-store readers without a guest-scope check (`ServicesSharedBills.swift` `loadCache`). None is ever written (`writeCache` refuses guest), so nothing reads one today. | Add the same guest check as the other readers. | Not checked (to confirm) | simplify run, iOS B2 review |
 | 1.37 | Item price history with one purchase says "over 1 purchases" (`AppIntentsGetItemPriceHistoryIntent.swift:33`). This one is missing from 1.10's list. | "over 1 purchase", in the same change as 1.10. | Same as iOS (word for word) | simplify run, iOS TB8 |
 | 1.38 | Read Grocery List on a list whose items are all checked off says "Your grocery list is empty. Nothing left to get!" (`AppIntentsReadGroceryListIntent.swift`): the list isn't empty. | Say everything's done ("All done: nothing left to get!") rather than empty. | Same as iOS (word for word) | simplify run, iOS TB8 |
+| 1.39 | After an account switch, the old account's cancelled shared-bill or vote send can still finish and clear the new account's in-flight op, and start its backoff at 2 s (`ServicesOutbox.swift`, the outbox runner's send completion). Related to 1.26 and 1.35. | Ignore a send's completion when the account or runner generation it started under has changed. | Not checked (to confirm) | simplify run, iOS B5 |
 
 ## 2. Better behaviour Android already has (bring iOS in line)
 
