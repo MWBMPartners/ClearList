@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.trip
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.DeviceZone
@@ -17,6 +15,7 @@ import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.BookingTarget
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
@@ -181,11 +180,7 @@ class BookingImportRoomTest {
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         // A shared booking looks at every list the person sees, which are the account's own (backed up under its scope).

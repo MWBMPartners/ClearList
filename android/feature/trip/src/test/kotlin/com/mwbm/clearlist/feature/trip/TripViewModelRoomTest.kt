@@ -2,8 +2,6 @@ package com.mwbm.clearlist.feature.trip
 
 import android.content.Context
 import android.net.Uri
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.DeviceZone
@@ -23,6 +21,7 @@ import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomBillStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMode
 import com.mwbm.clearlist.core.featureslogic.BillPerson
@@ -152,11 +151,7 @@ class TripViewModelRoomTest {
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         for (list in seeded.lists) store.insertList(sharing(list, shared), seeded.items.getValue(list.id))

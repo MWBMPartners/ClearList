@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.featureslogic.ShiftLaterPlans
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -8,10 +9,6 @@ import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 
 /**
  * The app's settings and remembered choices (iOS `@AppStorage` / `UserDefaults`
@@ -221,7 +218,7 @@ public class AppSetting<T> private constructor(
          * Settings ▸ Trips ▸ Shift Later Plans: a time change moves later plans of the day that would overlap (holiday plan
          * M5, design §7; iOS `TripPlanEdits.key`, ServicesTripPlanEdits.swift:16; ViewsSettingsView.swift:33).
          */
-        public val SHIFT_LATER_PLANS: AppSetting<Boolean> = bool("clearlist.trip.shiftLaterPlans", true)
+        public val SHIFT_LATER_PLANS: AppSetting<Boolean> = bool(ShiftLaterPlans.KEY, true)
 
         /**
          * Settings ▸ Lists ▸ Default Travel Mode: Walk, Drive or Transit, for a gap whose earlier plan sets none (holiday plan M6;
@@ -336,34 +333,5 @@ public class AppSetting<T> private constructor(
             fromRaw: (String) -> E?,
             raw: (E) -> String,
         ) = AppSetting(key, default, true, { (it as? String)?.let(fromRaw) }, { StoredValue.Text(raw(it)) })
-    }
-}
-
-/** [AppSettings] in memory, for tests and previews. Values are kept as [StoredValue]s, so they read back as the app's store would. */
-public class InMemoryAppSettings : AppSettings {
-    private val values = MutableStateFlow<Map<String, Any>>(emptyMap())
-
-    override fun <T> get(setting: AppSetting<T>): T = setting.decode(values.value[setting.key])
-
-    override fun <T> flow(setting: AppSetting<T>): Flow<T> = values.map { setting.decode(it[setting.key]) }.distinctUntilChanged()
-
-    override suspend fun <T> set(
-        setting: AppSetting<T>,
-        value: T,
-    ) {
-        val stored = setting.encode(value)?.value
-        values.update { if (stored == null) it - setting.key else it + (setting.key to stored) }
-    }
-
-    override suspend fun remove(setting: AppSetting<*>) {
-        values.update { it - setting.key }
-    }
-
-    /** Stores [raw] exactly, of any type: what a damaged or older file could hold. */
-    public fun putRaw(
-        key: String,
-        raw: Any,
-    ) {
-        values.update { it + (key to raw) }
     }
 }

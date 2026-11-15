@@ -656,42 +656,6 @@ final class LocalBillStore: BillStore {
         return ((try? context.fetch(descriptor)) ?? []).filter { $0.listID == listID }.map { $0.snapshot() }
     }
 
-    /// Records who paid whom; a party is `.me` or a guest by name (bounded). Amounts are at least 1.
-    @discardableResult
-    func addSettlement(from: BillSettlementSnapshot.Party, to: BillSettlementSnapshot.Party, amountMinor: Int64,
-                       currency: String, listID: UUID?, billID: UUID?, settledAt: Date? = nil) throws -> UUID {
-        guard (1...ServerBounds.billMaxMinor).contains(amountMinor), from != to else { throw BillStoreError.tooLarge }
-        let record = BillSettlement()
-        func set(_ party: BillSettlementSnapshot.Party, isMe: inout Bool, name: inout String?) throws {
-            switch party {
-            case .me: isMe = true
-            case .guest(let guest): name = BillRules.guestName(guest)
-            case .former: break
-            case .member: throw BillStoreError.forbidden
-            }
-        }
-        try set(from, isMe: &record.fromIsMe, name: &record.fromName)
-        try set(to, isMe: &record.toIsMe, name: &record.toName)
-        record.amountMinor = Int(amountMinor)
-        record.currency = BillDraft.validCurrency(currency) ?? "GBP"
-        record.listID = listID
-        record.billID = billID
-        record.settledAt = settledAt
-        record.createdAt = now()
-        context.insert(record)
-        try save()
-        return record.id
-    }
-
-    /// Deletes the payment `id` is part of: the row and the rest of its group, as `remove(settlements:)` does (M8
-    /// milestone review: a group is one payment, never taken back in part).
-    func deleteSettlement(_ id: UUID) throws {
-        let all = (try? context.fetch(FetchDescriptor<BillSettlement>())) ?? []
-        let group = all.first { $0.id == id }?.groupID
-        for record in all where record.id == id || (group != nil && record.groupID == group) { context.delete(record) }
-        try save()
-    }
-
     // MARK: M8: settle up and quick expenses (docs/plans/designs/M8-balances.md §2.6, §6)
 
     /// Records a plan on a personal scope (`listID` nil: unlisted personal bills): one settlement per row,

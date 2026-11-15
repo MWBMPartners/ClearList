@@ -1,54 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bob, fcmToken, id, list, token } from "./scan-fixture.mjs";
-import { createNotifyHandler, message, noticeMerchant, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
-import { resetProviderToken } from "../functions/list-notify/apns.ts";
-import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
+import { message, noticeMerchant, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
+import { android, iphone, notifyHarness } from "./notify-fixtures.mjs";
 
 // list-notify kind "bill" through the real handler with a stubbed store and stubbed APNs/FCM: no network.
 // Who hears a bill, mute, dedupe and the one-a-minute throttle are decided by
 // clearlist_prepare_bill_notification (SQL; bill-notify.test.mjs).
 
 const bill = id(60);
-async function keys() {
-  const pem = async pair => {
-    const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-    return `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
-  };
-  const ec = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
-    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-  return {
-    apns: { teamID: "TEAM123456", keyID: "KEY1234567", bundleID: "com.mwbm.Clearlist", privateKey: await pem(ec) },
-    fcm: { projectID: "clearlist-test", clientEmail: "push@clearlist-test.iam.gserviceaccount.com", privateKey: await pem(rsa) },
-  };
-}
-
 const sendResult = (source, merchant, devices) => ({
   status: "send", actor: "Sam", list: { name: "Curry night", emoji: "🍛", type: "bills" },
   bill: { id: bill, merchant, source }, batches: [{ count: 0, names: [], all_done: false, devices }],
 });
-const iphone = { token: token("a"), environment: "production", platform: "apns" };
-const android = { token: fcmToken("b"), environment: "production", platform: "fcm" };
-
-async function harness(result) {
-  resetProviderToken(); resetFcmAccessToken();
-  const h = { calls: [], pushes: [], result };
-  const store = {
-    async user(jwt) { return jwt === "bob-session" ? { id: bob } : null; },
-    async prepare() { return h.items ?? assert.fail("an item batch was prepared"); },
-    async prepareBill(...args) { h.calls.push(args); return h.result; },
-    async forget() {},
-  };
-  h.handler = createNotifyHandler(store, await keys(), async (url, init) => {
-    const body = init.body.startsWith("{") ? JSON.parse(init.body) : init.body;
-    h.pushes.push({ url, init, body });
-    return url.includes("oauth2") ? Response.json({ access_token: "fcm-token", expires_in: 3600 }) : new Response(null, { status: 200 });
-  });
-  h.post = body => h.handler(new Request("https://example.test/list-notify", {
-    method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify(body) }));
-  return h;
-}
+const harness = result => notifyHarness(result, h => ({
+  async prepare() { return h.items ?? assert.fail("an item batch was prepared"); },
+  async prepareBill(...args) { h.calls.push(args); return h.result; },
+}));
 
 test("wording: scanned or added, with or without a merchant; merchants are bounded", () => {
   const send = merchant => source => sendResult(source, merchant, []);

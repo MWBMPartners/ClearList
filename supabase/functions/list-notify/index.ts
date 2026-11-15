@@ -38,6 +38,7 @@
  * A service without its secrets is skipped; its devices get nothing.
  */
 
+import { configured } from "../_shared/apple.ts";
 import { serviceAdapter } from "../_shared/supabase.ts";
 import { createNotifyHandler, supabaseNotifyStore } from "./handler.ts";
 
@@ -45,6 +46,5 @@ const env = (name: string) => Deno.env.get(name) ?? "";
 const apns = { teamID: env("APNS_TEAM_ID"), keyID: env("APNS_KEY_ID"), privateKey: env("APNS_PRIVATE_KEY"),
                bundleID: env("APNS_BUNDLE_ID") };
 const fcm = { projectID: env("FCM_PROJECT_ID"), clientEmail: env("FCM_CLIENT_EMAIL"), privateKey: env("FCM_PRIVATE_KEY") };
-const configured = <T extends object>(config: T) => Object.values(config).every(Boolean) ? config : null;
 
 Deno.serve(createNotifyHandler(supabaseNotifyStore(serviceAdapter), { apns: configured(apns), fcm: configured(fcm) }));

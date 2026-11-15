@@ -1,6 +1,7 @@
 /** Validates and converts Claude's bill JSON to integer minor units (docs/plans/designs/M7-bills.md §3.4). */
 import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
+import { epochDay, isObject, modelJson } from "../_shared/json.ts";
 
 export type BillErrorCode = "NO_LINES" | "TOO_LARGE";
 export class BillParseError extends Error {
@@ -23,9 +24,6 @@ const MAX_RAW_CHARS = 100_000;
 const MAX_TEXT = 200;
 // bills_bill_date_range starts at 1970-01-01 (the four-digit pattern stops at 9999).
 const MIN_YEAR = 1970;
-
-const object = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Minor units of a finite number, half up beyond the exponent; null when it isn't a number. */
 function toMinor(value: unknown, e: number): number | null {
@@ -56,16 +54,9 @@ function shown(value: unknown, e: number): number | null {
 /** Cleaned, cut to the table's 200 code points at a grapheme boundary, trimmed again. */
 const bounded = (raw: string): string => cutCodePoints(cleanText(raw), MAX_TEXT).trim();
 
-function realDate(value: unknown): string | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < MIN_YEAR) return null;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
-}
-
 export function parseBillJson(raw: string, hint?: string): ParsedBill {
-  if (typeof raw !== "string" || raw.length > MAX_RAW_CHARS) throw new Error("Invalid bill response");
-  const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-  if (!object(dict) || !Array.isArray(dict.lines)) throw new Error("Invalid bill lines");
+  const dict = modelJson(raw, MAX_RAW_CHARS, "Invalid bill response");
+  if (!isObject(dict) || !Array.isArray(dict.lines)) throw new Error("Invalid bill lines");
 
   const fromBill = validCurrency(dict.currency);
   const currency = fromBill ?? validCurrency(hint) ?? "GBP";
@@ -74,7 +65,7 @@ export function parseBillJson(raw: string, hint?: string): ParsedBill {
   let discount = 0;
   const lines: BillLine[] = [];
   for (const item of dict.lines) {
-    if (!object(item)) throw new Error("Invalid bill line");
+    if (!isObject(item)) throw new Error("Invalid bill line");
     if (typeof item.totalPrice !== "number" || !Number.isFinite(item.totalPrice)) throw new Error("Invalid bill amount");
     const total = toMinor(item.totalPrice, e)!;
     if (item.totalPrice < 0) { discount += total; continue; }   // a stray negative line is a discount
@@ -104,7 +95,7 @@ export function parseBillJson(raw: string, hint?: string): ParsedBill {
 
   const merchant = typeof dict.merchant === "string" ? bounded(dict.merchant) || null : null;
   return {
-    merchant, date: realDate(dict.date), currency, currencyFromReceipt: fromBill !== null, lines,
+    merchant, date: epochDay(dict.date, MIN_YEAR) === null ? null : dict.date as string, currency, currencyFromReceipt: fromBill !== null, lines,
     subtotalMinor: shown(dict.subtotal, e), serviceMinor, tipMinor,
     taxMinor: taxIncluded ? null : tax, taxIncludedMinor: taxIncluded ? tax : null,
     discountMinor: discount > 0 ? discount : null, totalMinor: shown(dict.total, e),

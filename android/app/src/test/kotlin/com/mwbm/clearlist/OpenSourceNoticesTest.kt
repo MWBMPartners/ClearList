@@ -48,8 +48,7 @@ class OpenSourceNoticesTest {
             "androidx.room3:room3-runtime",
             // ML Kit, the OCR line.
             "com.google.mlkit:text-recognition",
-            // The JVM modules' own: the network client, the sync engine's coroutines, serialization.
-            "io.ktor:ktor-client-core",
+            // The JVM modules' own: the network client's OkHttp, the sync engine's coroutines, serialization.
             "com.squareup.okhttp3:okhttp",
             "org.jetbrains.kotlinx:kotlinx-coroutines-core",
             "org.jetbrains.kotlinx:kotlinx-serialization-json",
@@ -96,7 +95,6 @@ class OpenSourceNoticesTest {
                 // MapLibre Native and its gestures library, BSD 2-Clause (the Day map, M9a).
                 "org.maplibre.gl:android-sdk-opengl",
                 "org.maplibre.gl:maplibre-android-gestures",
-                "org.slf4j:slf4j-api",
             ),
             ownNotices.toSet(),
         )

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.database
 
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -24,7 +25,7 @@ object Fixtures {
     const val AWKWARD_MONEY = 0.1 + 0.2
     const val LARGE_MONEY = 9_999_999.99
 
-    fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    fun id(n: Int): UUID = testId(n)
 
     /** A list with every field set away from its default. */
     fun fullList(

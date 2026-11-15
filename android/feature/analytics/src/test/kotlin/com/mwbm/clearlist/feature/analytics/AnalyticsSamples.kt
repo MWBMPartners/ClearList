@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
@@ -32,7 +33,6 @@ import com.mwbm.clearlist.core.model.NutritionCache
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
-import java.util.UUID
 
 /**
  * The receipts iOS's UI-test seed makes (`UITestReceiptSeed`, ServicesReceiptMaintenance.swift:87-171), as the iOS
@@ -54,8 +54,6 @@ internal object AnalyticsSamples {
     private const val DAY = 86_400L
     private const val EGGS = 5
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     private fun lines(
         receipt: Int,
         rows: List<Triple<String, AisleCategory, Pair<Int, Double>>>,
@@ -63,7 +61,7 @@ internal object AnalyticsSamples {
         rows.mapIndexed { index, (name, category, amount) ->
             val (quantity, price) = amount
             ReceiptItem(
-                id = id(receipt * 100 + index),
+                id = testId(receipt * 100 + index),
                 name = name,
                 normalizedName = name.lowercase(),
                 emoji = category.emoji,
@@ -83,7 +81,7 @@ internal object AnalyticsSamples {
 
     val superstore: Receipt =
         Receipt(
-            id = id(1),
+            id = testId(1),
             storeName = "UI Test Superstore",
             storeAddress = "1 High Street, London",
             receiptDate = now.minusSeconds(DAY),
@@ -126,7 +124,7 @@ internal object AnalyticsSamples {
 
     val cornerShop: Receipt =
         Receipt(
-            id = id(2),
+            id = testId(2),
             storeName = "UI Test Corner Shop 🛒",
             receiptDate = now.minusSeconds(40 * DAY),
             total = 3.20,
@@ -139,7 +137,7 @@ internal object AnalyticsSamples {
         )
 
     val emptyReceipt: Receipt =
-        Receipt(id = id(3), storeName = "UI Test Empty Receipt", receiptDate = now.minusSeconds(3 * DAY), total = 0.0, createdAt = now)
+        Receipt(id = testId(3), storeName = "UI Test Empty Receipt", receiptDate = now.minusSeconds(3 * DAY), total = 0.0, createdAt = now)
 
     /** Newest first, as the store gives them. */
     val receipts: List<Receipt> = listOf(superstore, emptyReceipt, cornerShop)
@@ -148,7 +146,7 @@ internal object AnalyticsSamples {
     val nutrition: Map<String, NutritionCache> =
         listOf(
             NutritionCache(
-                id(901),
+                testId(901),
                 "semi skimmed milk 4 pints",
                 caloriesPer100g = 250.0,
                 proteinPer100g = 3.6,
@@ -159,7 +157,7 @@ internal object AnalyticsSamples {
                 fetchedAt = now,
             ),
             NutritionCache(
-                id(902),
+                testId(902),
                 "wholemeal bread 800g",
                 caloriesPer100g = 250.0,
                 proteinPer100g = 9.0,
@@ -170,7 +168,7 @@ internal object AnalyticsSamples {
                 fetchedAt = now,
             ),
             NutritionCache(
-                id(903),
+                testId(903),
                 "salted butter 250g",
                 caloriesPer100g = 250.0,
                 proteinPer100g = 0.6,
@@ -192,7 +190,7 @@ internal object AnalyticsSamples {
      */
     val clubcard: LoyaltyCard =
         LoyaltyCard(
-            id(50),
+            testId(50),
             "Tesco Clubcard",
             "Tesco",
             accentColorHex = "#00539F",
@@ -203,8 +201,19 @@ internal object AnalyticsSamples {
                     90 * DAY,
                 ),
         )
-    val you: HouseholdMember = HouseholdMember(id(60), "You", "🧑", "#2DD4BF", isCurrentUser = true, createdAt = now.minusSeconds(90 * DAY))
-    val sam: HouseholdMember = HouseholdMember(id(61), "Sam", "👩", "#FF6B6B", createdAt = now.minusSeconds(80 * DAY))
+    val you: HouseholdMember =
+        HouseholdMember(
+            testId(60),
+            "You",
+            "🧑",
+            "#2DD4BF",
+            isCurrentUser = true,
+            createdAt =
+                now.minusSeconds(
+                    90 * DAY,
+                ),
+        )
+    val sam: HouseholdMember = HouseholdMember(testId(61), "Sam", "👩", "#FF6B6B", createdAt = now.minusSeconds(80 * DAY))
 
     val richInputs: AnalyticsInputs
         get() {
@@ -214,7 +223,7 @@ internal object AnalyticsSamples {
                     emptyReceipt.copy(householdMemberId = sam.id),
                     cornerShop.copy(loyaltyCardId = clubcard.id, householdMemberId = sam.id),
                     Receipt(
-                        id = id(4),
+                        id = testId(4),
                         storeName = "UI Test Superstore",
                         receiptDate = now.minusSeconds(15 * DAY),
                         total = 18.40,
@@ -234,7 +243,7 @@ internal object AnalyticsSamples {
             val ticks =
                 listOf(1L, 8L, 15L, 22L).map { days ->
                     PurchaseRecord(
-                        id(700 + days.toInt()),
+                        testId(700 + days.toInt()),
                         "semi skimmed milk",
                         1.0,
                         "each",
@@ -245,7 +254,7 @@ internal object AnalyticsSamples {
                 } +
                     listOf(1L, 15L).map { days ->
                         PurchaseRecord(
-                            id(800 + days.toInt()),
+                            testId(800 + days.toInt()),
                             "wholemeal bread",
                             1.0,
                             "each",

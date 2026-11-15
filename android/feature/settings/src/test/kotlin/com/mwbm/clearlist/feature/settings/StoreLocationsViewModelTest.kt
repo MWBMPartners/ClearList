@@ -5,8 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -20,6 +18,7 @@ import com.mwbm.clearlist.core.data.RecordingStoreArrivalNotices
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomStoreLocationStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.LocationAccess
 import com.mwbm.clearlist.core.featureslogic.LocationProblem
 import com.mwbm.clearlist.core.featureslogic.LocationRequest
@@ -67,11 +66,7 @@ class StoreLocationsViewModelTest {
     private val scheduler = TestCoroutineScheduler()
     private val now = Instant.parse("2026-10-30T12:00:00Z")
     private val db: ClearlistDatabase by lazy {
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .setQueryCoroutineContext(StandardTestDispatcher(scheduler))
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(scheduler))
     }
     private val stores by lazy { RoomStoreLocationStore(db) }
     private val lists by lazy { RoomListStore(db) }

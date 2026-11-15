@@ -13,8 +13,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Reads iOS's bill stores (ios/Clearlist/ServicesBillStore.swift, ServicesSharedBills.swift, ServicesBillScanService.swift
- * and the bounds in ServicesSharedListItemMerge.swift, in this repository) and checks Android's against them (holiday plan
+ * Reads iOS's bill stores (ios/Clearlist/ServicesBillStore.swift, ServicesSharedBills.swift, ServicesBillScanService.swift,
+ * the outbox runner in ServicesOutbox.swift and the bounds in ServicesSharedListItemMerge.swift, in this repository) and checks Android's against them (holiday plan
  * M7): every refusal's words and the guard messages that tell them apart, the bounds, the outbox's backoff, Prefer
  * headers and the announcement's wait, its file and the cache's folder. A change there fails this test until Android follows it. Runs on the JDK only (`JvmTests.buildOnly`).
  */
@@ -120,7 +120,10 @@ class IosBillSourcesTest {
 
     @Test
     fun `the outbox, cache and announcement follow iOS's timings and files`() {
-        assertTrue("let delays: [Double] = [1, 2, 4, 8, 16, 30]" in shared)
+        // The backoff is the outbox runner's (ServicesOutbox.swift, shared with the votes since the B2 simplification),
+        // which the bill store's send loop backs off through.
+        assertTrue("let delays: [Double] = [1, 2, 4, 8, 16, 30]" in swift("ServicesOutbox.swift"))
+        assertTrue("runner.backOff()" in shared)
         assertTrue("min(max(Double(BillWire.int64(object?[\"retryAfter\"]) ?? 60), 1), 120)" in shared)
         assertTrue("case 401, 408, 425, 429, 500...599: return .later" in shared)
         // The availability probe: a primary-key lookup that matches nothing (M7 backend review S2).

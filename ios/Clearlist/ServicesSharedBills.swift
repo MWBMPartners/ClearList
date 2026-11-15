@@ -643,7 +643,7 @@ final class SharedBills: BillStore {
     @ObservationIgnored private let supabase: SupabaseManager
     @ObservationIgnored private let cacheDirectory: URL
     @ObservationIgnored private let outboxURL: URL
-    @ObservationIgnored private let sleep: (Double) async -> Bool
+    @ObservationIgnored private let runner: OutboxRunner
     @ObservationIgnored private let now: () -> Date
     /// The device's calendar: a template is due on the device's own date (§2.8).
     @ObservationIgnored private let calendar: Calendar
@@ -662,9 +662,6 @@ final class SharedBills: BillStore {
     /// Unsent writes, oldest first (persisted).
     @ObservationIgnored private(set) var outbox: [BillOp] = []
     @ObservationIgnored private var inFlightOpID: UUID?
-    @ObservationIgnored private var flushTask: Task<Void, Never>?
-    @ObservationIgnored private var retryTask: Task<Void, Never>?
-    @ObservationIgnored private var failures = 0
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     /// Realtime changes and accepted writes' rows that arrived while each list's pull ran, replayed after it.
     @ObservationIgnored private var pullBuffers: [UUID: [RealtimePostgresChange]] = [:]
@@ -678,7 +675,6 @@ final class SharedBills: BillStore {
     @ObservationIgnored private var pullStarts: [UUID: Int] = [:]
     /// Bills this session asked list-notify to announce.
     @ObservationIgnored private var announced: Set<UUID> = []
-    @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
 
     private convenience init() {
         let files = FileManager.default
@@ -695,10 +691,11 @@ final class SharedBills: BillStore {
         self.supabase = supabase
         self.cacheDirectory = cacheDirectory
         self.outboxURL = outboxURL
-        self.sleep = sleep
+        runner = OutboxRunner(supabase: supabase, sleep: sleep)
         self.now = now
         self.calendar = calendar
         dismissedURL = outboxURL.deletingLastPathComponent().appendingPathComponent("bill-dismissed.json")
+        runner.run = { [weak self] in await self?.runFlush() }
         loadOutbox()
         loadDismissed()
     }
@@ -1115,47 +1112,6 @@ final class SharedBills: BillStore {
         tombstone("bills", rowID: lowerID(id), listID: listID, billID: id)
     }
 
-    // MARK: Settlements (M8 builds the UI)
-
-    /// Records who paid whom on a list (`listID`: the list, or a trip's root). `.me` is this account.
-    @discardableResult
-    func addSettlement(from: BillSettlementSnapshot.Party, to: BillSettlementSnapshot.Party, amountMinor: Int64,
-                       currency: String, listID: UUID, billID: UUID?, settledAt: Date? = nil) throws -> UUID {
-        guard isAvailable == true, let me else { throw BillStoreError.unavailable }
-        guard isMember(listID) else { throw BillStoreError.forbidden }
-        guard (1...ServerBounds.billMaxMinor).contains(amountMinor) else { throw BillStoreError.tooLarge }
-        let id = UUID()
-        var row: [String: Any] = ["id": lowerID(id), "list_id": lowerID(listID), "amount_minor": amountMinor,
-                                  "currency": BillDraft.validCurrency(currency) ?? "GBP"]
-        func set(_ party: BillSettlementSnapshot.Party, _ side: String) throws {
-            switch party {
-            case .me: row["\(side)_user_id"] = me
-            case .member(let user): row["\(side)_user_id"] = user.lowercased()
-            case .guest(let name):
-                guard let bounded = BillRules.guestName(name) else { throw BillStoreError.notFound }
-                row["\(side)_guest"] = bounded
-            case .former: throw BillStoreError.forbidden
-            }
-        }
-        try set(from, "from")
-        try set(to, "to")
-        if let billID { row["bill_id"] = lowerID(billID) }
-        if let settledAt { row["settled_at"] = SupabaseTimestamp.string(from: settledAt) }
-        enqueue(BillOp(kind: .insert, table: "bill_settlements", rowID: lowerID(id), listID: listID, billID: billID, body: row))
-        changed(listID)
-        return id
-    }
-
-    /// Marks a settlement settled (or not, with nil): M7's call, kept for its wire test. No screen calls it; an M8
-    /// server keeps `settled_at` after insert. (M7's one-row delete went in the M8 milestone review: a payment is taken
-    /// back whole, by its group, through `remove(settlements:)`.)
-    func setSettled(_ id: UUID, at date: Date?, listID: UUID) throws {
-        guard settlements(listID: listID).contains(where: { $0.id == id }) else { throw BillStoreError.notFound }
-        enqueue(BillOp(kind: .patch, table: "bill_settlements", rowID: lowerID(id), listID: listID, billID: nil,
-                       body: ["settled_at": date.map { SupabaseTimestamp.string(from: $0) as Any } ?? NSNull()]))
-        changed(listID)
-    }
-
     // MARK: Settle up (M8 §2.6, §3.5, §8.4)
 
     /// Records a plan on a shared list (a trip's on its root): one row `{id, list_id, amount_minor, currency,
@@ -1316,7 +1272,8 @@ final class SharedBills: BillStore {
     /// Edits a template (its managers): only the changed columns, the payer's two together. A template's
     /// schedule (`repeats`, `anchor_date`) is never edited in place (a moved anchor would back-fill or skip
     /// bills: BACKEND_REVIEW residual risk 6): the template is replaced, the old one deleted and a new one
-    /// made, whose id is returned. Bills already made stay.
+    /// made, whose id is returned. Bills already made stay. A pause stops new bills; resuming skips the dates that
+    /// passed meanwhile (the server moves on).
     @discardableResult
     func updateRecurrence(_ draft: RecurrenceDraft, id: UUID) throws -> UUID {
         guard balancesAvailable == true else { throw BillStoreError.unavailable }
@@ -1355,16 +1312,6 @@ final class SharedBills: BillStore {
         enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: listID, billID: nil, body: patch))
         changed(listID)
         return id
-    }
-
-    /// Pause stops new bills; resuming skips the dates that passed meanwhile (the server moves on).
-    func setPaused(_ paused: Bool, recurrence id: UUID) throws {
-        guard balancesAvailable == true else { throw BillStoreError.unavailable }
-        guard let current = recurrence(id: id), canManage(current) else { throw BillStoreError.recurrenceForbidden }
-        guard current.paused != paused else { return }
-        enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: current.listID, billID: nil,
-                       body: ["paused": paused]))
-        changed(current.listID)
     }
 
     /// A tombstone: no more bills; the ones made stay.
@@ -1511,7 +1458,7 @@ final class SharedBills: BillStore {
     private func changed(_ listID: UUID) {
         persistOutbox()
         rebuild(listID)
-        launch { [weak self] in await self?.flush() }
+        runner.launch { [weak self] in await self?.flush() }
     }
 
     // MARK: Announcing (M7 §4.3)
@@ -1532,7 +1479,7 @@ final class SharedBills: BillStore {
         announced.insert(id)
         outbox.append(BillOp(kind: .notify, table: "bills", rowID: lowerID(id), listID: listID, billID: id, body: [String: Any]()))
         persistOutbox()
-        launch { [weak self] in await self?.flush() }
+        runner.launch { [weak self] in await self?.flush() }
     }
 
     // MARK: Outbox: queueing and coalescing (M7 §7.3)
@@ -1622,22 +1569,7 @@ final class SharedBills: BillStore {
 
     /// Sends the outbox in order, one op at a time, while signed in; network trouble backs off (1, 2, 4,
     /// 8, 16, 30 s, then 30 s) and is also retried on reconnect and foreground.
-    func flush() async {
-        if let flushTask { return await flushTask.value }
-        // The run clears itself before it ends, so whoever awaits it next can start another.
-        let task = Task { [weak self] in
-            await self?.runFlush()
-            self?.flushTask = nil
-        }
-        flushTask = task
-        await task.value
-    }
-
-    /// A timer's flush: after the run that set it (which may still be ending), a run of its own.
-    private func flushAfterCurrent() async {
-        if let flushTask { await flushTask.value }
-        await flush()
-    }
+    func flush() async { await runner.flush() }
 
     private enum Sent {
         /// Accepted; the rows the write returned (`return=representation`; none for an ignored duplicate).
@@ -1669,55 +1601,29 @@ final class SharedBills: BillStore {
             guard lease == supabase.accountLease else { return }
             switch sent {
             case .accepted(let rows):
-                failures = 0
+                runner.resetBackoff()
                 accept(op, rows: rows)
             case .later:
-                failures += 1
-                scheduleRetry()
+                runner.backOff()
                 return
             case .refused(let code, let message, let hint):
-                failures = 0
+                runner.resetBackoff()
                 await refuse(op, code: code, message: message, hint: hint)
                 guard lease == supabase.accountLease else { return }
             case .rewritten:
                 continue
             case .answered(let status, let rows):
-                failures = 0
+                runner.resetBackoff()
                 await answered(op, status: status, rows: rows)
                 guard lease == supabase.accountLease else { return }
             }
         }
     }
 
-    private func scheduleRetry() {
-        let delays: [Double] = [1, 2, 4, 8, 16, 30]
-        let delay = delays[min(max(failures - 1, 0), delays.count - 1)]
-        retryTask?.cancel()
-        retryTask = Task { [weak self] in
-            guard let self, await self.sleep(delay), !Task.isCancelled else { return }
-            self.retryTask = nil
-            await self.flushAfterCurrent()
-        }
-    }
-
     /// A notify waiting out its 429 sends once its time comes.
     private func wakeForDeferredNotify() {
         guard let next = outbox.compactMap(\.notBefore).min() else { return }
-        let delay = max(0, next.timeIntervalSince(now()))
-        retryTask?.cancel()
-        retryTask = Task { [weak self] in
-            guard let self, await self.sleep(delay), !Task.isCancelled else { return }
-            self.retryTask = nil
-            await self.flushAfterCurrent()
-        }
-    }
-
-    /// One REST request, refreshing the session once on a 401.
-    private func request(_ path: String, method: String, body: Any? = nil, prefer: String? = nil) async throws -> (status: Int, data: Data) {
-        let reply = try await supabase.billRequest(path: path, method: method, body: body, prefer: prefer)
-        guard reply.status == 401 else { return reply }
-        _ = try await supabase.refreshSession()
-        return try await supabase.billRequest(path: path, method: method, body: body, prefer: prefer)
+        runner.retry(after: max(0, next.timeIntervalSince(now())))
     }
 
     /// What a reply means for the op (M7 §7.3's table); an accepted reply carries the rows it returned.
@@ -1736,7 +1642,7 @@ final class SharedBills: BillStore {
         do {
             switch op.kind {
             case .insert:
-                let reply = try await request("/rest/v1/\(op.table)", method: "POST", body: op.body,
+                let reply = try await runner.request("/rest/v1/\(op.table)", method: "POST", body: op.body,
                                               prefer: "resolution=ignore-duplicates,return=representation")
                 return Self.classify(reply.status, reply.data)
             case .insertMany:
@@ -1744,7 +1650,7 @@ final class SharedBills: BillStore {
                 // A payment's rows go in one request (the server refuses a group written by two, M8 §3.5.5).
                 let groups = op.table == "bill_settlements" ? [op.rows] : SupabaseManager.columnGroups(op.rows)
                 for group in groups {
-                    let reply = try await request("/rest/v1/\(op.table)", method: "POST", body: group,
+                    let reply = try await runner.request("/rest/v1/\(op.table)", method: "POST", body: group,
                                                   prefer: "resolution=ignore-duplicates,return=representation")
                     let outcome = Self.classify(reply.status, reply.data)
                     if case let .refused(code, _, _) = outcome, code == "23505", op.table == "bill_participants" {
@@ -1757,12 +1663,12 @@ final class SharedBills: BillStore {
             case .patch:
                 // A group's rows by its id, in one request (M8 §3.5.4: a payment is taken back whole).
                 let column = op.byGroup ? "group_id" : "id"
-                let reply = try await request("/rest/v1/\(op.table)?\(column)=eq.\(op.rowID)", method: "PATCH", body: op.body,
+                let reply = try await runner.request("/rest/v1/\(op.table)?\(column)=eq.\(op.rowID)", method: "PATCH", body: op.body,
                                               prefer: "return=representation")
                 guard case let .accepted(rows) = Self.classify(reply.status, reply.data) else { return Self.classify(reply.status, reply.data) }
                 return rows.isEmpty ? .refused(code: nil, message: nil, hint: nil) : .accepted(rows)   // no row: RLS refused it
             case .claim:
-                let reply = try await request("/rest/v1/bill_claims?on_conflict=line_id,participant_id", method: "POST", body: op.body,
+                let reply = try await runner.request("/rest/v1/bill_claims?on_conflict=line_id,participant_id", method: "POST", body: op.body,
                                               prefer: "resolution=merge-duplicates,return=representation")
                 return Self.classify(reply.status, reply.data)
             case .notify:
@@ -1781,7 +1687,7 @@ final class SharedBills: BillStore {
     private func sendAnswer(_ op: BillOp) async throws -> Sent {
         let confirm = (op.body as? [String: Any])?["confirm"] as? Bool ?? false
         let name = confirm ? "clearlist_confirm_settlement" : "clearlist_decline_settlement"
-        let reply = try await request("/rest/v1/rpc/\(name)", method: "POST", body: ["p_settlement": op.rowID])
+        let reply = try await runner.request("/rest/v1/rpc/\(name)", method: "POST", body: ["p_settlement": op.rowID])
         guard (200..<300).contains(reply.status) else { return Self.classify(reply.status, reply.data) }
         let object = (try? JSONSerialization.jsonObject(with: reply.data)) as? [String: Any]
         return .answered(status: object?["status"] as? String ?? "", rows: object?["rows"] as? [[String: Any]] ?? [])
@@ -1869,7 +1775,7 @@ final class SharedBills: BillStore {
     /// instead of this device's, in the snapshot and every later op; a place that was removed comes back.
     private func remapDuplicateMembers(_ op: BillOp) async throws -> Sent {
         guard let billID = op.billID else { return .refused(code: "23505", message: nil, hint: nil) }
-        let reply = try await request("/rest/v1/bill_participants?bill_id=eq.\(lowerID(billID))&select=id,user_id,deleted_at",
+        let reply = try await runner.request("/rest/v1/bill_participants?bill_id=eq.\(lowerID(billID))&select=id,user_id,deleted_at",
                                       method: "GET")
         guard (200..<300).contains(reply.status) else { return Self.classify(reply.status, reply.data) }
         let rows = (try? JSONSerialization.jsonObject(with: reply.data)) as? [[String: Any]] ?? []
@@ -2204,7 +2110,7 @@ final class SharedBills: BillStore {
         guard isAvailable == true, lease == supabase.accountLease, !hadBills || (!hadBalances && balancesAvailable == true) else { return }
         for listID in Set(outbox.map(\.listID)) { rebuild(listID) }
         onAvailable?()
-        launch { [weak self] in await self?.flush() }
+        runner.launch { [weak self] in await self?.flush() }
     }
 
     // MARK: Pull and cache (M7 §7.1)
@@ -2226,7 +2132,7 @@ final class SharedBills: BillStore {
             rebuild(listID)
         }
         let mark = pullMark()
-        launch { [weak self] in
+        runner.launch { [weak self] in
             guard let self else { return }
             await self.probeIfNeeded()
             await self.refresh(listIDs: ids, unlessPulledAfter: mark)
@@ -2240,7 +2146,7 @@ final class SharedBills: BillStore {
     /// The list's rows the stamp couldn't order: one pull, launched once however many rows ask.
     private func requestPull(_ listID: UUID) {
         guard pullsRequested.insert(listID).inserted else { return }
-        launch { [weak self] in
+        runner.launch { [weak self] in
             guard let self else { return }
             self.pullsRequested.remove(listID)
             await self.refresh(listIDs: [listID])
@@ -2319,7 +2225,7 @@ final class SharedBills: BillStore {
         }
         // After every successful pull, the recurring bills that are due (§7).
         if balances, !succeeded.isEmpty, lease == supabase.accountLease {
-            launch { [weak self] in await self?.materializeDue(listIDs: succeeded) }
+            runner.launch { [weak self] in await self?.materializeDue(listIDs: succeeded) }
         }
         let again = pullsOwed.intersection(mine)
         pullsOwed.subtract(again)
@@ -2372,7 +2278,7 @@ final class SharedBills: BillStore {
                 while made < Self.recurringPerPull, recurringAsks[template.id, default: 0] < Self.recurringPerSession,
                       RecurrenceDates.isDue(nextDue: nextDue, today: today) {
                     recurringAsks[template.id, default: 0] += 1
-                    guard let reply = try? await request("/rest/v1/rpc/clearlist_add_recurring_bill", method: "POST",
+                    guard let reply = try? await runner.request("/rest/v1/rpc/clearlist_add_recurring_bill", method: "POST",
                                                          body: ["p_recurrence": lowerID(template.id), "p_index": index]),
                           lease == supabase.accountLease else { return }
                     guard (200..<300).contains(reply.status) else {
@@ -2397,7 +2303,7 @@ final class SharedBills: BillStore {
         }
         let again = materializeOwed.intersection(passed)
         materializeOwed.subtract(again)
-        if !again.isEmpty { launch { [weak self] in await self?.materializeDue(listIDs: Array(again)) } }
+        if !again.isEmpty { runner.launch { [weak self] in await self?.materializeDue(listIDs: Array(again)) } }
     }
 
     /// Every matching row of `table`, in keyset pages ordered by id (claims by line, then participant).
@@ -2437,17 +2343,11 @@ final class SharedBills: BillStore {
     /// `{"v":1,"scope","fetchedAt","rows":{table: [row]}}`: the server's rows, never the unsent ops.
     private func writeCache(_ listID: UUID) {
         guard let tables = serverRows[listID], scope != "guest" else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "fetchedAt": Int(now().timeIntervalSince1970), "rows": tables.json]
-        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        try? data.write(to: cacheURL(listID), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "fetchedAt": Int(now().timeIntervalSince1970), "rows": tables.json], to: cacheURL(listID))
     }
 
     private func loadCache(_ listID: UUID) -> BillTables? {
-        guard let data = try? Data(contentsOf: cacheURL(listID)),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope,
-              let rows = object["rows"] as? [String: Any] else { return nil }
+        guard let rows = ScopedJSONFile.read(cacheURL(listID), scope: scope)?["rows"] as? [String: Any] else { return nil }
         return BillTables(json: rows)
     }
 
@@ -2502,33 +2402,23 @@ final class SharedBills: BillStore {
     /// `{"v":1,"scope":"<user id>","ops":[…]}`, written atomically after each change.
     private func persistOutbox() {
         guard scope != "guest" else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "ops": outbox.map(\.json)]
-        guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: outboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "ops": outbox.map(\.json)], to: outboxURL)
     }
 
     /// `{"v":1,"scope":"<user id>","ids":[…]}`: the declined payments this account dismissed here.
     private func persistDismissed() {
         guard scope != "guest" else { return }
-        let object: [String: Any] = ["v": 1, "scope": scope, "ids": dismissedDeclined.map(lowerID).sorted()]
-        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
-        try? FileManager.default.createDirectory(at: dismissedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: dismissedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ScopedJSONFile.write(["v": 1, "scope": scope, "ids": dismissedDeclined.map(lowerID).sorted()], to: dismissedURL)
     }
 
     private func loadDismissed() {
-        guard let data = try? Data(contentsOf: dismissedURL),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest" else { return }
+        guard scope != "guest", let object = ScopedJSONFile.read(dismissedURL, scope: scope) else { return }
         dismissedDeclined = Set((object["ids"] as? [String] ?? []).compactMap(UUID.init(uuidString:)))
     }
 
     /// The signed-in account's outbox from disk; another account's is ignored.
     private func loadOutbox() {
-        guard let data = try? Data(contentsOf: outboxURL),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              BillWire.int64(object["v"]) == 1, object["scope"] as? String == scope, scope != "guest" else { return }
+        guard scope != "guest", let object = ScopedJSONFile.read(outboxURL, scope: scope) else { return }
         outbox = (object["ops"] as? [[String: Any]] ?? []).compactMap(BillOp.init(json:))
         for op in outbox where op.kind == .notify { if let bill = op.billID { announced.insert(bill) } }
     }
@@ -2536,22 +2426,16 @@ final class SharedBills: BillStore {
     // MARK: Account lifecycle (SYNC_SPEC §2.12)
 
     /// Stops sending (an account transition is starting).
-    func suspend() {
-        retryTask?.cancel(); retryTask = nil
-        flushTask?.cancel()
-        for task in tasks.values { task.cancel() }
-        tasks = [:]
-    }
+    func suspend() { runner.suspend() }
 
     /// Sign-out or an account switch: the cache and the outbox go (they're other people's financial
     /// details), and nothing of the old account stays in memory.
     func resetForAccountTransition() {
-        suspend()
-        flushTask = nil
+        runner.reset()
         probeTask?.cancel(); probeTask = nil
         isAvailable = nil
         serverRows = [:]; billsByList = [:]; settlementsByList = [:]; lastError = nil
-        outbox = []; inFlightOpID = nil; failures = 0; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
+        outbox = []; inFlightOpID = nil; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
         pullsRequested = []; pullStarts = [:]; announced = []
         // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
         balancesAvailable = nil; recurrencesByList = [:]; declinedByList = [:]; confirmRequest = nil
@@ -2595,26 +2479,8 @@ final class SharedBills: BillStore {
     /// Clears the toast's error once it's shown.
     func clearError(_ error: BillSyncError) { if lastError == error { lastError = nil } }
 
-    private func launch(_ work: @escaping @MainActor () async -> Void) {
-        let id = UUID()
-        tasks[id] = Task { [weak self] in
-            await work()
-            self?.tasks[id] = nil
-        }
-    }
-
-    /// Waits until every launched pull, send and probe has finished (tests).
-    func settle() async {
-        for _ in 0..<1_000 {
-            if let task = tasks.values.first {
-                await task.value
-            } else if let flushTask {
-                await flushTask.value
-            } else {
-                return
-            }
-        }
-    }
+    /// Waits until every launched pull, send and probe has finished (tests). A retry waiting out its backoff isn't waited for.
+    func settle() async { await runner.settle() }
 }
 
 // MARK: - Grocery splits: the offer (M9d §1.2)
@@ -2623,25 +2489,18 @@ extension GrocerySplit {
     /// Whether to offer splitting a grocery receipt on `target` (the receipt's list as check-off finds it,
     /// `ReceiptCheckOff.targetList`): a shared list that isn't a template, on a server with the bill extras, where
     /// the device's user can start bills (owners and editors), and the draft has a line with something to owe.
-    /// Personal lists, viewers, signed-out users and older servers get no offer.
-    @MainActor static func canOffer(target: ClearList?, draft: Draft) -> Bool {
-        canOffer(target: target, draft: draft, bills: SharedBills.shared)
-    }
-
-    /// `canOffer(target:draft:)` against `bills` (tests).
-    @MainActor static func canOffer(target: ClearList?, draft: Draft, bills: SharedBills) -> Bool {
+    /// Personal lists, viewers, signed-out users and older servers get no offer. `bills`: the store (nil: the shared
+    /// one; tests pass their own; not a `.shared` default, which this nonisolated type's arguments can't read).
+    @MainActor static func canOffer(target: ClearList?, draft: Draft, bills: SharedBills? = nil) -> Bool {
+        let bills = bills ?? .shared
         guard let target, target.isSharedRemotely, !target.isTemplate else { return false }
         return bills.canSplitReceipts(listID: target.id) && draft.bill.lines.contains { $0.totalMinor > 0 }
     }
 
     /// The live bill already splitting `receiptID` on `list` (after `open(listID:)`'s pull), which the offer then
-    /// opens instead of a second split ("This receipt is already split.").
-    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?) -> BillSnapshot? {
-        existingSplit(receiptID: receiptID, in: list, bills: SharedBills.shared)
-    }
-
-    /// `existingSplit(receiptID:in:)` against `bills` (tests).
-    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?, bills: SharedBills) -> BillSnapshot? {
+    /// opens instead of a second split ("This receipt is already split."). `bills`: as `canOffer`'s.
+    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?, bills: SharedBills? = nil) -> BillSnapshot? {
+        let bills = bills ?? .shared
         guard let list, list.isSharedRemotely else { return nil }
         return bills.split(receiptID: receiptID, listID: list.id)
     }

@@ -1,5 +1,7 @@
 /** The Frankfurter (ECB reference rates) call and its parser. No SDK imports. */
 
+import { isObject } from "../_shared/json.ts";
+
 export const FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest";
 /** The most upstream body read (bytes). */
 export const MAX_BODY = 64 * 1024;
@@ -54,13 +56,13 @@ const decimal = (v: number) => {
  * left (EUR not counted) is a failure, so a reply whose rates changed shape never replaces the last good ones.
  */
 export function parseLatest(body: unknown, now: number): Latest | null {
-  if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-  const b = body as Record<string, unknown>;
+  if (!isObject(body)) return null;
+  const b = body;
   if (b.base !== "EUR" || !validDate(b.date, now)) return null;
   const raw = b.rates;
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!isObject(raw)) return null;
   const rates: Record<string, string> = {};
-  for (const [code, v] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [code, v] of Object.entries(raw)) {
     if (!CODE.test(code) || code === "EUR") continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v < 1e-6 || v >= 1e9) continue;
     const text = decimal(v);

@@ -1,7 +1,9 @@
-/** The reserved-scan flow shared by the bill and booking modes (docs/plans/designs/M7-bills.md 3.4, M9b 1.7): scan's reservation, finish and refund structure, parameterised by the mode's request, parser and messages. */
+/** The reserved-scan flow shared by the grocery, bill and booking modes (docs/plans/designs/M7-bills.md 3.4, M9b 1.7): the reservation, finish and refund structure, parameterised by the mode's request, parser and messages. */
 import type { ReceiptStore, ScanQuota } from "./handler.ts";
 import { ANTHROPIC_URL, MODEL, readReply, type ProviderReply } from "./anthropic.ts";
 import { error as jsonError, json } from "../_shared/http.ts";
+
+export const UNEXPECTED_FORMAT = "Receipt parsing returned an unexpected format. Please try a clearer photo.";
 
 export interface ModeMessages {
   network: string;
@@ -19,7 +21,9 @@ export interface ModeSpec<B> {
   /** The reply's validated payload; throws when the output is unusable. */
   parse(text: string, body: B): unknown;
   /** The reply's key for the payload. */
-  replyKey: "bill" | "booking";
+  replyKey: "receipt" | "bill" | "booking";
+  /** Fields written right after the payload, before the allowance (grocery's older-build counters). */
+  extra?(q: ScanQuota): Record<string, unknown>;
   messages: ModeMessages;
   /** A parse error the mode treats as a 422 rather than a bad reply: [status, message, errorCode]. */
   parseErrors(error: unknown): [number, string, string] | null;
@@ -99,6 +103,7 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
     await finish(true, null, reply);
     return json({
       [spec.replyKey]: payload,
+      ...spec.extra?.(q),
       freeScansRemaining: q.free_remaining,
       freeScansPerMonth: q.free_per_month,
       resetsAt: q.resets_at,

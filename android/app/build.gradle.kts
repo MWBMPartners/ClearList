@@ -34,9 +34,6 @@ licensee {
     allowUrl("https://developers.google.com/ml-kit/terms") {
         because("ML Kit text recognition, on the device: the ML Kit Terms of Service, linked from Credits")
     }
-    allowUrl("https://opensource.org/license/mit") {
-        because("SLF4J's MIT licence, named by its URL; its notice is bundled")
-    }
     bundleAndroidAsset.set(true)
     androidAssetReportPath.set("licenses/libraries.json")
 }

@@ -358,32 +358,47 @@ import Testing
     }
 
     @Test func personalSettlementsAreRecordedWithoutUI() throws {
+        // Through the screens' calls (`record`, `remove`, `restore`; M7's `addSettlement` and `deleteSettlement` went in
+        // the B1 simplification): a guest's name is trimmed, and a payment below a penny, in a currency not written as
+        // the server's code or from someone to themselves isn't recorded.
         let store = LocalBillStore(context: context)
         let bill = try makeBill(store)
-        let id = try store.addSettlement(from: .guest(name: " Sam "), to: .me, amountMinor: 1710, currency: "gbp",
-                                         listID: nil, billID: bill.id)
+        let row = SettlementPlan.Row(from: .guest(name: " Sam "), to: .me, amountMinor: 1710, currency: "GBP")
+        let ids = try store.record(SettlementPlan(rows: [row], groupID: nil, paid: nil), listID: nil)
         let settlement = try #require(store.settlements(listID: nil).first)
-        #expect(settlement.id == id && settlement.from == .guest(name: "Sam") && settlement.to == .me)
-        #expect(settlement.amountMinor == 1710 && settlement.currency == "GBP" && settlement.billID == bill.id)
-        #expect(throws: BillStoreError.tooLarge) {
-            try store.addSettlement(from: .me, to: .guest(name: "Jo"), amountMinor: 0, currency: "GBP", listID: nil, billID: nil)
+        #expect(ids == [settlement.id] && settlement.from == .guest(name: "Sam") && settlement.to == .me)
+        #expect(settlement.amountMinor == 1710 && settlement.currency == "GBP" && settlement.billID == nil && settlement.groupID == nil)
+        func one(_ from: BillSettlementSnapshot.Party, _ to: BillSettlementSnapshot.Party, _ amount: Int64, _ currency: String) -> SettlementPlan {
+            SettlementPlan(rows: [SettlementPlan.Row(from: from, to: to, amountMinor: amount, currency: currency)], groupID: nil, paid: nil)
         }
-        try store.deleteSettlement(id)
+        #expect(throws: BillStoreError.paymentTooLarge) { try store.record(one(.me, .guest(name: "Jo"), 0, "GBP"), listID: nil) }
+        #expect(throws: BillStoreError.paymentRefused) { try store.record(one(.me, .guest(name: "Jo"), 1710, "gbp"), listID: nil) }
+        #expect(throws: BillStoreError.paymentRefused) { try store.record(one(.me, .me, 100, "GBP"), listID: nil) }
+        #expect(throws: BillStoreError.paymentRefused) { try store.record(one(.guest(name: "Jo"), .guest(name: " Jo "), 100, "GBP"), listID: nil) }
+        #expect(store.settlements(listID: nil).count == 1, "Nothing written for a refused plan")
+        try store.remove(settlements: [settlement])
         #expect(store.settlements(listID: nil).isEmpty)
+        // A payment's bill, when it has one, is kept and read back (the Undo writes the rows back as they were).
+        var linked = settlement
+        linked.billID = bill.id
+        try store.restore(settlements: [linked])
+        #expect(store.settlements(listID: nil).map(\.billID) == [bill.id])
     }
 
     @Test func aPersonalPaymentIsDeletedWhole() throws {
-        // The M8 milestone review: M7's one-row delete takes back the whole payment its row is part of, as
-        // `remove(settlements:)` does; a single payment beside it stays.
+        // The M8 milestone review: taking back one row of a payment takes back the whole payment (`remove(settlements:)`,
+        // by its group); a single payment beside it stays.
         let store = LocalBillStore(context: context)
         let list = UUID()
         let converted = SettlementPlan(rows: [SettlementPlan.Row(from: .me, to: .guest(name: "Sam"), amountMinor: 2340, currency: "GBP"),
                                               SettlementPlan.Row(from: .guest(name: "Sam"), to: .me, amountMinor: 1000, currency: "EUR")],
                                        groupID: UUID(), paid: SettlementPlan.Paid(minor: 1504, currency: "GBP", fxDate: "2026-11-12"))
         let ids = try store.record(converted, listID: list)
-        let single = try store.addSettlement(from: .guest(name: "Jo"), to: .me, amountMinor: 500, currency: "GBP", listID: list, billID: nil)
-        try store.deleteSettlement(ids[1])
-        #expect(store.settlements(listID: list).map(\.id) == [single])
+        let single = try store.record(SettlementPlan(rows: [SettlementPlan.Row(from: .guest(name: "Jo"), to: .me, amountMinor: 500, currency: "GBP")],
+                                                     groupID: nil, paid: nil), listID: list)
+        let second = try #require(store.settlements(listID: list).first { $0.id == ids[1] })
+        try store.remove(settlements: [second])
+        #expect(store.settlements(listID: list).map(\.id) == single)
     }
 
     @Test func settlementGroupFieldsRoundTripThroughSwiftData() throws {

@@ -1,41 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
+import { allowedQuota, receiptHarness } from "./receipt-harness.mjs";
 import { RECEIPT_SCHEMA } from "../functions/parse-receipt/anthropic.ts";
 import { receiptText, reply } from "./receipt-replies.mjs";
 
 // The actual Edge handler with a recording store and stubbed fetch: no real
 // credentials, database, or paid requests.
-const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 3,
-  free_per_month: 4, used: 1, resets_at: "2026-11-01T00:00:00Z" };
-
-function harness() {
-  const h = { reservations: 0, outcomes: [], requests: [], quota: allowed, providerBody: null, provider: null, failFinish: false, failReserve: false };
-  const store = {
-    async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
-    async reserve(userID) {
-      assert.equal(userID, "test-user");
-      h.reservations++;
-      if (h.failReserve) throw new Error("database unavailable");
-      return h.quota;
-    },
-    async finish(reservationID, userID, outcome) {
-      assert.equal(reservationID, "reservation");
-      assert.equal(userID, "test-user");
-      h.outcomes.push(outcome);
-      if (h.failFinish) throw new Error("database unavailable");
-    },
-  };
-  const fetcher = async (url, init) => {
-    h.requests.push({ url, init, body: JSON.parse(init.body) });
-    return h.provider ? h.provider() : Response.json(h.providerBody);
-  };
-  h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, fetcher);
-  h.request = (body, token = "test") => new Request("https://example.test", {
-    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body),
-  });
-  return h;
-}
+const allowed = allowedQuota();
+const harness = receiptHarness;
 
 test("Edge wiring rejects invalid input before reservation and invalid provider output before success", async () => {
   const h = harness();

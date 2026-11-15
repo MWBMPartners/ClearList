@@ -73,14 +73,23 @@ extension Place {
     }
 }
 
-extension ClearList {
+/// The six flat `place_*` fields a list and a plan item both store.
+protocol PlaceFields: AnyObject {
+    var placeName: String? { get set }
+    var placeAddress: String? { get set }
+    var placeLatitude: Double? { get set }
+    var placeLongitude: Double? { get set }
+    var placeMapsID: String? { get set }
+    var placeTimeZoneID: String? { get set }
+}
+
+extension PlaceFields {
     /// The stored place (raw), nil unless name and both coordinates are set. The setter writes only what changes;
     /// nil clears all six fields.
     var place: Place? {
         get {
-            guard let name = placeName, let latitude = placeLatitude, let longitude = placeLongitude else { return nil }
-            return Place(name: name, address: placeAddress, latitude: latitude, longitude: longitude,
-                         appleMapsID: placeMapsID, timeZoneID: placeTimeZoneID)
+            Place.complete(name: placeName, address: placeAddress, latitude: placeLatitude, longitude: placeLongitude,
+                           appleMapsID: placeMapsID, timeZoneID: placeTimeZoneID)
         }
         set {
             if placeName != newValue?.name { placeName = newValue?.name }
@@ -91,7 +100,9 @@ extension ClearList {
             if placeTimeZoneID != newValue?.timeZoneID { placeTimeZoneID = newValue?.timeZoneID }
         }
     }
+}
 
+extension ClearList: PlaceFields {
     /// The place the app uses: bounded, and only while `eventPlace` still names it (an older build may have
     /// edited or cleared the text, which leaves stale place fields behind). The comparison is by Unicode
     /// scalar, as the server's trigger compares text (`IS DISTINCT FROM`): no trimming, case folding or

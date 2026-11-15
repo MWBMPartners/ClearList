@@ -1,14 +1,15 @@
 import { authenticate } from "../_shared/auth.ts";
-import { error as jsonError, json, postHandler } from "../_shared/http.ts";
 import {
-  AppleCache, type AppleStore, BREAKER_MAX, BREAKER_MIN, fail, pause, pausedFor, readObject, type Reservation,
-  reservation, unavailable,
-} from "../_shared/apple.ts";
+  error as jsonError, fail, json, postHandler, readObject, refusal, type Reservation, reservation,
+} from "../_shared/http.ts";
+import { AppleCache, type AppleStore, BREAKER_MAX, BREAKER_MIN, pause, pausedFor, unavailable } from "../_shared/apple.ts";
 import { fetchLatest, FxError, type Latest } from "./frankfurter.ts";
+import { isObject } from "../_shared/json.ts";
 
 /** The user-free shared cache rows and the per-account limit RPC (clearlist_reserve_fx_call). */
 export interface FxStore extends Pick<AppleStore, "user" | "cacheGet" | "cachePut"> {
-  reserve(userID: string): Promise<Reservation>;
+  /** The RPC's reply, unvalidated. */
+  reserve(userID: string): Promise<unknown>;
 }
 
 export const DEFAULT_FX_OPTIONS: { upstreamTimeoutMs: number; now: () => number } = {
@@ -34,10 +35,10 @@ interface Stored extends Latest { fetchedAt: number }
 
 /** A cached value of the right shape, within the 30-day retention (the row may outlive it by minutes). */
 function stored(v: unknown, now: number): Stored | null {
-  if (v === null || typeof v !== "object") return null;
-  const s = v as Record<string, unknown>;
+  if (!isObject(v)) return null;
+  const s = v;
   if (typeof s.date !== "string" || typeof s.fetchedAt !== "number" || !Number.isFinite(s.fetchedAt)) return null;
-  if (s.rates === null || typeof s.rates !== "object" || Array.isArray(s.rates)) return null;
+  if (!isObject(s.rates)) return null;
   if (now - s.fetchedAt >= RETAIN * 1000) return null;
   return s as unknown as Stored;
 }
@@ -68,12 +69,7 @@ export function createFxHandler(store: FxStore, fetcher: typeof fetch, options: 
       console.error("FX reservation failed");
       return jsonError(500, "Could not check rate limit");
     }
-    if (!q.allowed) {
-      if (q.reason === "account_unavailable") return fail(403, "account_unavailable", "Account unavailable");
-      const res = fail(429, "rate_limited", "Too many requests. Please try again later.", { retryAfter: q.retry_after });
-      if (q.retry_after !== null) res.headers.set("Retry-After", String(q.retry_after));
-      return res;
-    }
+    if (!q.allowed) return refusal(q, "Too many requests. Please try again later.");
 
     const got = await cache.get([LATEST_KEY, PAUSE_KEY], now);
     const latest = stored(got.get(LATEST_KEY), now);

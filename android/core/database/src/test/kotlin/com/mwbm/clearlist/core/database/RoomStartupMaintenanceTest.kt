@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.core.database
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.catalog.ProductName
@@ -21,6 +19,7 @@ import com.mwbm.clearlist.core.database.entity.ReceiptItemEntity
 import com.mwbm.clearlist.core.database.entity.TrackedBasketEntity
 import com.mwbm.clearlist.core.database.entity.TrackedBasketItemEntity
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -80,11 +79,7 @@ class RoomStartupMaintenanceTest {
 
     private fun TestScope.launch(signedIn: Boolean = false): Launch {
         val db =
-            Room
-                .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val offline = HttpTransport { _, _ -> throw IllegalStateException("no network in this test") }
         val session = if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, ACCOUNT_A.uppercase()) else null

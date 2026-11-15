@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.AtomicFiles
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
@@ -1065,18 +1066,7 @@ internal fun writeAtomically(
     text: String,
 ) {
     try {
-        val directory = target.absoluteFile.parentFile ?: return
-        directory.mkdirs()
-        val temporary = File.createTempFile(target.name, ".tmp", directory)
-        try {
-            temporary.writeText(text, Charsets.UTF_8)
-            if (!temporary.renameTo(target)) {
-                target.delete()
-                temporary.renameTo(target)
-            }
-        } finally {
-            temporary.delete()
-        }
+        AtomicFiles.write(target, text.toByteArray(Charsets.UTF_8), retryAfterDelete = true)
     } catch (_: IOException) {
         // A full or read-only disk: what's in memory still goes; the next change writes again.
     }

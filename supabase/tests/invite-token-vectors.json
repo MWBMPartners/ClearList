@@ -1,0 +1,23 @@
+{
+  "comment": "Invite-token vectors shared by supabase/tests/edge-entrypoints.test.mjs (the join Edge redirect) and web/src/lib/public-pages.test.ts (the invite page). Both must accept and refuse exactly these. Leading or trailing spaces are not here: the Edge function trims, the page does not.",
+  "accepted": [
+    "abc123",
+    "abc_DEF-123",
+    "A",
+    "0",
+    "_-_",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "refused": [
+    "",
+    "a b",
+    "<script>",
+    "a.b",
+    "a/b",
+    "a+b",
+    "javascript:alert(1)",
+    "x&next=https://evil.test",
+    "tök",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ]
+}

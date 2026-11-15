@@ -4,7 +4,6 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -14,8 +13,6 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -399,29 +396,7 @@ class SharedListSyncEngineOutboundTest {
         runTest {
             val notified = mutableListOf<ListAlertKind>()
             val host =
-                object : ListAlertsHost {
-                    override val isAuthenticated = true
-                    override val accountScope = "user-a"
-
-                    override suspend fun notifyList(
-                        listId: UUID,
-                        kind: ListAlertKind,
-                        itemIds: List<UUID>,
-                    ): NotifyReply {
-                        notified += kind
-                        return NotifyReply(200, "{}")
-                    }
-
-                    override suspend fun registerPushDevice(
-                        token: String,
-                        environment: String,
-                        platform: PushPlatform,
-                    ) = Unit
-
-                    override suspend fun unregisterPushDevice(token: String) = Unit
-
-                    override fun hasUnsentItems(listId: UUID) = false
-                }
+                RecordingListAlertsHost(scope = { "user-a" }, onNotify = { _, kind, _ -> notified += kind })
             val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
             val crossedEggs = eggs.withCrossedOut(true, "Sam", Instant.parse("2026-11-07T09:00:00Z"))
             store.put(list, milk, crossedEggs)
@@ -441,26 +416,7 @@ class SharedListSyncEngineOutboundTest {
     fun `ticks, hand-offs and notes on someone else's item are reported to the alert batcher`() =
         runTest {
             val host =
-                object : ListAlertsHost {
-                    override val isAuthenticated = true
-                    override val accountScope = "user-a"
-
-                    override suspend fun notifyList(
-                        listId: UUID,
-                        kind: ListAlertKind,
-                        itemIds: List<UUID>,
-                    ) = NotifyReply(200, "{}")
-
-                    override suspend fun registerPushDevice(
-                        token: String,
-                        environment: String,
-                        platform: PushPlatform,
-                    ) = Unit
-
-                    override suspend fun unregisterPushDevice(token: String) = Unit
-
-                    override fun hasUnsentItems(listId: UUID) = true
-                }
+                RecordingListAlertsHost(scope = { "user-a" }, unsent = { true })
             val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
             store.put(list, milk)
             val engine = configured(alerts = alerts)
@@ -485,26 +441,7 @@ class SharedListSyncEngineOutboundTest {
     fun `my own claims and blank notes don't alert anyone`() =
         runTest {
             val host =
-                object : ListAlertsHost {
-                    override val isAuthenticated = true
-                    override val accountScope = "user-a"
-
-                    override suspend fun notifyList(
-                        listId: UUID,
-                        kind: ListAlertKind,
-                        itemIds: List<UUID>,
-                    ) = NotifyReply(200, "{}")
-
-                    override suspend fun registerPushDevice(
-                        token: String,
-                        environment: String,
-                        platform: PushPlatform,
-                    ) = Unit
-
-                    override suspend fun unregisterPushDevice(token: String) = Unit
-
-                    override fun hasUnsentItems(listId: UUID) = true
-                }
+                RecordingListAlertsHost(scope = { "user-a" }, unsent = { true })
             val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
             store.put(list, milk)
             val engine = configured(alerts = alerts)

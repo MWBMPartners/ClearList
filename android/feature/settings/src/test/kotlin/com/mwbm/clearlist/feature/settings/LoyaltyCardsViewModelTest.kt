@@ -5,8 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -16,6 +14,7 @@ import com.mwbm.clearlist.core.database.RoomAnalyticsStore
 import com.mwbm.clearlist.core.database.RoomLoyaltyCardStore
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.LoyaltyCardForm
 import com.mwbm.clearlist.core.model.LoyaltyCard
 import kotlinx.coroutines.Dispatchers
@@ -58,11 +57,7 @@ class LoyaltyCardsViewModelTest {
     private val defaultLocale = Locale.getDefault()
 
     private val db: ClearlistDatabase by lazy {
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .setQueryCoroutineContext(StandardTestDispatcher(scheduler))
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(scheduler))
     }
     private val store by lazy { RoomLoyaltyCardStore(db) }
     private val viewModels = ViewModelStore()

@@ -1,17 +1,13 @@
 // Shared harness for the places and weather handler tests: a recording AppleStore, a P-256 test key, JWT
 // verification, and request helpers. Nothing here reaches a network.
 import assert from "node:assert/strict";
+import { ecKey } from "./test-keys.mjs";
 import { cacheKeyer } from "../functions/_shared/apple.ts";
 
 export const allowed = { allowed: true, reason: null, retry_after: null };
 
 /** A P-256 key pair: the private half as PKCS#8 PEM (what the secrets hold), the public half to verify with. */
-export async function testKey() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----`;
-  return { pem, publicKey: pair.publicKey };
-}
+export const testKey = () => ecKey();
 
 /** Header, claims and signature check of a compact ES256 JWT. */
 export async function verifyJwt(jwt, publicKey) {

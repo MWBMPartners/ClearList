@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import coil3.ImageLoader
 import coil3.request.allowHardware
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
@@ -25,7 +26,6 @@ import com.mwbm.clearlist.core.model.ShareRole
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.ZoneId
-import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
 
 /**
@@ -43,11 +43,9 @@ object ItemGallery {
     val TODAY_AT_EIGHT: Instant = Instant.parse("2026-10-28T08:00:00Z")
     val TONIGHT: Instant = Instant.parse("2026-10-28T19:30:00Z")
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     val loml =
         ClearList(
-            id = id(2),
+            id = testId(2),
             name = "Things to do with the LOML",
             listType = ListType.TODO,
             emoji = "❤️",
@@ -57,11 +55,11 @@ object ItemGallery {
         )
 
     /** The gallery adds it first of eight, a minute apart, 47 minutes before the capture. */
-    val play = ListItem(id = id(20), name = "The play that goes wrong", sortOrder = 0, createdAt = NOW.minusSeconds((47 + 8) * 60L))
+    val play = ListItem(id = testId(20), name = "The play that goes wrong", sortOrder = 0, createdAt = NOW.minusSeconds((47 + 8) * 60L))
 
     val groceries =
         ClearList(
-            id = id(1),
+            id = testId(1),
             name = "Groceries",
             listType = ListType.GROCERY,
             emoji = "🛒",
@@ -76,7 +74,7 @@ object ItemGallery {
     /** iOS's own preview item (ViewsItemDetailSheet.swift:649-661), on a shared list: added by Aleesha, collected. */
     val cheese =
         ListItem(
-            id = id(30),
+            id = testId(30),
             name = "Cheddar Cheese",
             emoji = "🧀",
             quantity = 2.0,
@@ -111,7 +109,7 @@ object ItemGallery {
      */
     val example =
         ClearList(
-            id = id(3),
+            id = testId(3),
             name = "Example",
             listType = ListType.GENERAL,
             emoji = "💼",
@@ -121,7 +119,7 @@ object ItemGallery {
         )
     val cake =
         ListItem(
-            id = id(71),
+            id = testId(71),
             name = "Order the cake",
             category = AisleCategory.BAKERY,
             sortOrder = 1,

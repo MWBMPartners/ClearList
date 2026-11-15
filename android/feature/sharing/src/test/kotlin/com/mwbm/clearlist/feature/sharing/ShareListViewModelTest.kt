@@ -1,17 +1,17 @@
 package com.mwbm.clearlist.feature.sharing
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
@@ -49,7 +49,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
-import java.util.UUID
 
 /**
  * Share List's view model over the real Room store and sync engine (J1d's flows), against the engine's scripted server,
@@ -68,9 +67,7 @@ class ShareListViewModelTest {
     private val account = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     private val t0 = Instant.parse("2026-10-28T09:00:00Z")
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
-    private val party = ClearList(id = id(1), name = "Party", listType = ListType.GENERAL, createdAt = t0, updatedAt = t0)
+    private val party = ClearList(id = testId(1), name = "Party", listType = ListType.GENERAL, createdAt = t0, updatedAt = t0)
     private val owned =
         party.copy(
             isSharedRemotely = true,
@@ -85,8 +82,8 @@ class ShareListViewModelTest {
             shareRole = ShareRole.EDITOR,
             shareOwnerId = "owner",
         )
-    private val milk = ListItem(id = id(10), name = "Milk", createdAt = t0)
-    private val cake = ListItem(id = id(11), name = "Cake", createdAt = t0)
+    private val milk = ListItem(id = testId(10), name = "Milk", createdAt = t0)
+    private val cake = ListItem(id = testId(11), name = "Cake", createdAt = t0)
     private val me = ListShareMember("m-1", party.id.toString(), account, "owner", "Sam")
     private val alex = ListShareMember("m-2", party.id.toString(), "00000000-0000-4000-8000-0000000000bb", "editor", "Alex")
     private val invite = ShareInvite("inv-1", party.id.toString(), "editor", "2026-11-04T09:00:00+00:00")
@@ -112,11 +109,7 @@ class ShareListViewModelTest {
     ): Sheet {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.insertList(list, items)

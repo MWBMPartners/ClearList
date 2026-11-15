@@ -1,31 +1,16 @@
-import { BodyError, json, postHandler, readJson, error as jsonError } from "../_shared/http.ts";
+import {
+  error as jsonError, fail, json, postHandler, readObject, refusal, type Reservation, requestLanguage, reservation,
+} from "../_shared/http.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { displayHost, normalizeLink } from "./address.ts";
 import { FetchError, safeFetch, type Net } from "./fetch.ts";
 import { iconFits } from "./icon.ts";
 import { parsePreview, type Price } from "./parse.ts";
 
-/** clearlist_reserve_link_preview result (see 20261107120000_item_links). */
-export interface Reservation {
-  allowed: boolean;
-  reason: "rate_limited" | "account_unavailable" | null;
-  retry_after: number | null;
-}
-
 // Structural dependency boundary, as in parse-receipt: tests run the handler without SDK imports.
 export interface LinkPreviewStore {
   user(jwt: string): Promise<{ id: string } | null>;
   reserve(userID: string): Promise<Reservation>;
-}
-
-function reservation(value: unknown): Reservation {
-  const q = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  if (q.allowed === true) return { allowed: true, reason: null, retry_after: null };
-  const reason = q.reason === "rate_limited" || q.reason === "account_unavailable" ? q.reason : null;
-  if (q.allowed !== false || !reason) throw new Error("Invalid link preview reservation");
-  const retry = typeof q.retry_after === "number" && Number.isSafeInteger(q.retry_after) && q.retry_after > 0 ? q.retry_after : null;
-  if (reason === "rate_limited" && retry === null) throw new Error("Invalid link preview reservation");
-  return { allowed: false, reason, retry_after: retry };
 }
 
 export function supabaseLinkPreviewStore(client: ServiceClient): LinkPreviewStore {
@@ -34,7 +19,7 @@ export function supabaseLinkPreviewStore(client: ServiceClient): LinkPreviewStor
     async reserve(userID) {
       const { data, error } = await client.rpc("clearlist_reserve_link_preview", { p_user: userID });
       if (error) throw new Error("Link preview reservation failed");
-      return reservation(data);
+      return reservation(data, false);
     },
   };
 }
@@ -44,12 +29,7 @@ export const DEFAULT_CONFIG = {
 };
 export type LinkPreviewConfig = typeof DEFAULT_CONFIG;
 
-const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$/;
-const DEFAULT_LANGUAGE = "en-GB";
 const ICON_MIN_REMAINING_MS = 1500;
-
-const fail = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) =>
-  json({ error: message, code, ...extra }, status);
 
 const FETCH_ERRORS: Record<string, [number, string]> = {
   fetch_failed: [502, "Couldn't open that link."],
@@ -89,22 +69,13 @@ export function createLinkPreviewHandler(store: LinkPreviewStore, net: Net, conf
     if (user instanceof Response) return user;
 
     // Validate before reserving: a bad link costs nothing and touches no network.
-    let body: unknown;
-    try {
-      body = await readJson(req, 4096);
-    } catch (error) {
-      if (error instanceof BodyError) {
-        return error.tooLarge ? fail(413, "body_too_large", error.message) : fail(400, "invalid_body", error.message);
-      }
-      return fail(400, "invalid_body", "Could not read link preview request");
-    }
-    if (body === null || typeof body !== "object" || Array.isArray(body) || typeof (body as Record<string, unknown>).url !== "string") {
-      return fail(400, "invalid_body", "Expected { url }");
-    }
+    const body = await readObject(req, 4096, "Could not read link preview request", "Expected { url }");
+    if (body instanceof Response) return body;
+    if (typeof body.url !== "string") return fail(400, "invalid_body", "Expected { url }");
     const { url, language: requested } = body as { url: string; language?: unknown };
     const link = normalizeLink(url, false);
     if (!link) return fail(422, "invalid_url", "That isn't a link we can preview.");
-    const language = typeof requested === "string" && LANGUAGE.test(requested) ? requested : DEFAULT_LANGUAGE;
+    const language = requestLanguage(requested);
 
     let q: Reservation;
     try {
@@ -113,12 +84,7 @@ export function createLinkPreviewHandler(store: LinkPreviewStore, net: Net, conf
       console.error("Link preview reservation failed");
       return jsonError(500, "Could not check rate limit");
     }
-    if (!q.allowed) {
-      if (q.reason === "account_unavailable") return fail(403, "account_unavailable", "Account unavailable");
-      const res = fail(429, "rate_limited", "Too many link previews. Please try again later.", { retryAfter: q.retry_after });
-      if (q.retry_after !== null) res.headers.set("Retry-After", String(q.retry_after));
-      return res;
-    }
+    if (!q.allowed) return refusal(q, "Too many link previews. Please try again later.");
 
     const started = Date.now();
     const signal = AbortSignal.timeout(config.deadlineMs);

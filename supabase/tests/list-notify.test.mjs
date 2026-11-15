@@ -5,6 +5,7 @@ import { createNotifyHandler, itemPhrase, message, supabaseNotifyStore } from ".
 import { resetProviderToken } from "../functions/list-notify/apns.ts";
 import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
 import { pemBytes } from "../functions/_shared/jwt.ts";
+import { ecKey, rsaKey } from "./test-keys.mjs";
 
 // Shared-list push (20261018120000) against the recovered live schema and
 // every pending migration, then the real list-notify handler with a stubbed
@@ -256,11 +257,7 @@ test("wording: the actor's name and the list's name are cleaned for every kind",
     { title: `${family} Holiday`, body: `${persian} is at the shop. Add anything you need now.` });
 });
 
-async function testKey() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-  return { publicKey: pair.publicKey, pem: `-----BEGIN PRIVATE KEY-----\\n${pkcs8.match(/.{1,64}/g).join("\\n")}\\n-----END PRIVATE KEY-----` };
-}
+const testKey = () => ecKey({ escaped: true });
 
 function harness(config, result) {
   const h = { prepared: [], forgotten: [], pushes: [], result, apns: () => new Response(null, { status: 200 }) };
@@ -362,20 +359,12 @@ test("list-notify store adapter reads the SQL result and rejects malformed ones"
   } finally { await f.db.close(); }
 });
 
-async function rsaKey() {
-  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
-    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-  // As in a service-account JSON: real line breaks and a trailing one.
-  return { publicKey: pair.publicKey, pem: `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n` };
-}
-
 test("list-notify: Android devices go through FCM with a service-account token; iPhones still through APNs", async () => {
   resetProviderToken();
   resetFcmAccessToken();
   const tokenURL = "https://oauth2.googleapis.com/token";
   const decode = part => JSON.parse(Buffer.from(part, "base64url").toString());
-  const rsa = await rsaKey();
+  const rsa = await rsaKey({ trailing: true }); // as in a service-account JSON: real line breaks and a trailing one
   const apns = { teamID: "TEAM123456", keyID: "KEY1234567", privateKey: (await testKey()).pem, bundleID: "com.mwbm.Clearlist" };
   const fcm = { projectID: "clearlist-test", clientEmail: "push@clearlist-test.iam.gserviceaccount.com", privateKey: rsa.pem };
   const send = { status: "send", actor: "Bob", list: { name: "Party", emoji: "🎉", type: "grocery" }, batches: [

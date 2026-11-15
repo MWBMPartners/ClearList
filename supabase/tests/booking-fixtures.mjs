@@ -1,10 +1,8 @@
 // What Claude returns (structured output) for bookings, and request bodies. Not a test file itself.
 
-export const message = (payload, overrides = {}) => ({
-  id: "msg_booking", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "end_turn",
-  content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) }],
-  usage: { input_tokens: 2100, output_tokens: 500 }, ...overrides,
-});
+import { claudeMessage } from "./receipt-harness.mjs";
+
+export const message = (payload, overrides = {}) => claudeMessage(payload, { id: "msg_booking", usage: { input_tokens: 2100, output_tokens: 500 }, ...overrides });
 
 export const emptyPlace = { name: "", address: "", city: "", country: "", code: "", timeZone: "" };
 export const heathrow = { name: "London Heathrow Terminal 5", address: "", city: "London", country: "United Kingdom", code: "LHR", timeZone: "Europe/London" };

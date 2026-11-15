@@ -41,22 +41,9 @@ export async function tripFixture({ skip = [], trip = !skip.includes(TRIPS) } = 
         ('${pT}','${T1}','${owner}','Dinner at Da Enzo'),('${px}','${XS}','${other}','Prado');`);
   }
 
-  /** As [uid] (null: anon), as PostgREST runs a request; the rows. */
-  const as = async (uid, sql, params = []) => {
-    await f.asUser(uid, uid === null ? "anon" : "authenticated");
-    try { return (await f.db.query(sql, params)).rows; } finally { await f.admin(); }
-  };
-  /** As the service role (the Edge functions); the rows. */
-  const service = async (sql, params = []) => {
-    await f.asUser(null, "service_role");
-    try { return (await f.db.query(sql, params)).rows; } finally { await f.admin(); }
-  };
   const ids = rows => rows.map(r => r.id).sort();
   /** The ids [uid] can SELECT from [table]. */
-  const visible = async (uid, table, where = "true", params = []) => ids(await as(uid, `SELECT id FROM ${table} WHERE ${where}`, params));
+  const visible = async (uid, table, where = "true", params = []) => ids(await f.as(uid, `SELECT id FROM ${table} WHERE ${where}`, params));
   const row = async (table, rowID, columns = "*") => (await f.db.query(`SELECT ${columns} FROM ${table} WHERE id=$1`, [rowID])).rows[0];
-  /** A SQLSTATE, message and hint matcher for assert.rejects. */
-  const refusal = (code, message, hint) => e => e.code === code && (message === undefined || (message instanceof RegExp ? message.test(e.message) : e.message === message))
-    && (hint === undefined || e.hint === hint);
-  return { ...f, as, service, ids, visible, row, refusal };
+  return { ...f, ids, visible, row };
 }

@@ -37,7 +37,7 @@ values, commit credential files, or use the bootstrap to repair production.
 npm ci --prefix supabase/tests --ignore-scripts
 node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,list-notify,link-preview,places,weather,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/*/index.ts
 npm test --prefix web && npm run build --prefix web
 python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 # On a separately initialized empty local Supabase platform, set the localhost

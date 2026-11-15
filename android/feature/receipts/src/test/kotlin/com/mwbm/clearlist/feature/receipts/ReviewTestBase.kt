@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.receipts
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.data.FakeBackend
@@ -12,7 +10,10 @@ import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.ReceiptSaver
 import com.mwbm.clearlist.core.data.RecentMedianPrices
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAnalyticsStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -20,6 +21,7 @@ import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomReceiptStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
 import com.mwbm.clearlist.core.featureslogic.ParsedReceiptItem
@@ -38,14 +40,11 @@ import com.mwbm.clearlist.core.network.OffNutriments
 import com.mwbm.clearlist.core.network.OffProduct
 import com.mwbm.clearlist.core.network.OffSearchResult
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import com.mwbm.clearlist.core.sync.RemoteList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,7 +82,7 @@ abstract class ReviewTestBase {
     protected val foods: MutableMap<String, Double> = mutableMapOf()
     protected val asked: MutableList<String> = mutableListOf()
 
-    protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    protected fun id(n: Int): UUID = testId(n)
 
     private fun item(
         n: Int,
@@ -167,11 +166,7 @@ abstract class ReviewTestBase {
     ): Review {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         db.seed(store)
@@ -186,16 +181,12 @@ abstract class ReviewTestBase {
             RealtimeClient(
                 backgroundScope,
                 RealtimeSocketFactory { _, _, _ ->
-                    object : RealtimeSocket {
-                        override fun send(text: String): Boolean = true
-
-                        override fun close(code: Int) = Unit
-                    }
+                    RecordingRealtimeSocket()
                 },
                 "https://example.invalid",
                 "anon",
             ) { auth.currentAccessToken }
-        val alerts = ListAlerts(InMemoryPreferenceStore(), Alerts, backgroundScope)
+        val alerts = ListAlerts(InMemoryPreferenceStore(), RecordingListAlertsHost(), backgroundScope)
         val engine =
             SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts, realtime)
         backend.offline = true
@@ -236,28 +227,6 @@ abstract class ReviewTestBase {
             ).apply { zone = { ReviewSamples.london } }
         runCurrent()
         return Review(vm, db, store, purchases, engine)
-    }
-
-    /** Pushes and alerts go nowhere. */
-    private object Alerts : ListAlertsHost {
-        override val isAuthenticated: Boolean = true
-        override val accountScope: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
-
-        override suspend fun notifyList(
-            listId: UUID,
-            kind: com.mwbm.clearlist.core.model.ListAlertKind,
-            itemIds: List<UUID>,
-        ): NotifyReply = NotifyReply(200, "{}")
-
-        override suspend fun registerPushDevice(
-            token: String,
-            environment: String,
-            platform: com.mwbm.clearlist.core.model.PushPlatform,
-        ) = Unit
-
-        override suspend fun unregisterPushDevice(token: String) = Unit
-
-        override fun hasUnsentItems(listId: UUID): Boolean = false
     }
 }
 

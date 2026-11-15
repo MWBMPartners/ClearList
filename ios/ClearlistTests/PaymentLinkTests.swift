@@ -260,3 +260,60 @@ extension PaymentLinkTests {
         #expect(await oldLinks.set(.monzo, handle: "sam-smith") == .unavailable)
     }
 }
+
+// MARK: - Settings ▸ Payments (TB1 IOS-T05): the rule under the field, and what saving sends
+
+extension PaymentLinkTests {
+    /// The rule each field shows (`PaymentLinksSection.rule`) says what the provider takes: the lengths at its edges, and
+    /// hyphens only for Monzo (never at either end). A handle outside them is refused before anything is sent, so a
+    /// mistyped handle never becomes someone else's.
+    @Test func paymentHandleRuleSaysWhatEachProviderTakes() {
+        #expect(PaymentLinksSection.rule(.monzo) == "Use 2 to 40 letters, numbers or hyphens.")
+        #expect(PaymentLinksSection.rule(.paypal) == "Use up to 20 letters or numbers.")
+        #expect(PaymentLinksSection.rule(.revolut) == "Use 3 to 32 letters or numbers.")
+        let rules: [(PaymentProvider, ClosedRange<Int>, hyphens: Bool)] = [(.monzo, 2...40, true), (.paypal, 1...20, false),
+                                                                            (.revolut, 3...32, false)]
+        for (provider, lengths, hyphens) in rules {
+            for length in [lengths.lowerBound - 1, lengths.lowerBound, lengths.upperBound, lengths.upperBound + 1] where length > 0 {
+                let handle = String(repeating: "a", count: length)
+                #expect(provider.isValid(handle) == lengths.contains(length), "\(provider) \(length)")
+                let expected: PaymentLinks.Normalised = lengths.contains(length) ? .handle(handle) : .invalid
+                #expect(PaymentLinks.normalise(provider, handle) == expected,
+                        "\(provider) \(length)")
+            }
+            #expect(provider.isValid("a1b2c3"), "\(provider): letters and numbers")
+            #expect(provider.isValid("ab-cd") == hyphens, "\(provider): a hyphen inside")
+            for handle in ["-abc", "abc-", "ab_cd", "ab.cd", "ab cd", "abç"] { #expect(!provider.isValid(handle), "\(provider) \(handle)") }
+        }
+    }
+
+    /// Saving (`PaymentLinksService.set`, what the field's commit calls): trimmed, lowercased and cut to the handle, at
+    /// each provider's shortest; anything the rule refuses is `.invalid` with nothing sent and nothing changed.
+    @Test func paymentHandleTrimsAndRejectsInvalid() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.server.hasBalances = true
+        await device.start()
+        let links = PaymentLinksService(supabase: device.manager, balancesAvailable: { true })
+        await links.loadMine()
+        #expect(links.mineState == .loaded && links.mine.isEmpty)
+        device.server.clearLog()
+        let refused: [(PaymentProvider, String)] = [(.monzo, "a"), (.monzo, "-sam"), (.monzo, String(repeating: "a", count: 41)),
+                                                    (.paypal, "sam-smith"), (.paypal, String(repeating: "a", count: 21)),
+                                                    (.revolut, "ab"), (.revolut, " https://revolut.me/ab "), (.revolut, "monzo.me/sam123")]
+        for (provider, typed) in refused {
+            #expect(await links.set(provider, handle: typed) == .invalid, "\(provider) \(typed)")
+        }
+        #expect(device.server.writes.isEmpty && links.mine.isEmpty)
+        let saved: [(PaymentProvider, String, String)] = [(.monzo, "  @SA ", "sa"), (.paypal, "\thttps://www.PayPal.me/A?x=1\n", "a"),
+                                                          (.revolut, "Revolut.me/ABC", "abc")]
+        for (provider, typed, handle) in saved {
+            device.server.clearLog()
+            #expect(await links.set(provider, handle: typed) == .saved, "\(provider) \(typed)")
+            #expect(device.server.writes.count == 1)
+            #expect((device.server.writes.first?.body as? NSDictionary) == ["pay_\(provider.rawValue)": handle])
+            #expect(links.mine[provider] == handle && device.server.profile["pay_\(provider.rawValue)"] as? String == handle)
+        }
+        #expect(links.mine == PaymentHandles(monzo: "sa", paypal: "a", revolut: "abc"))
+    }
+}

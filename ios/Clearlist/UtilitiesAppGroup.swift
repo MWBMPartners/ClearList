@@ -1147,8 +1147,12 @@ enum AppGroupService {
         }
     }
 
+    /// Tests point the queues at a folder of their own; nil (always, in the app) means the App Group container.
+    nonisolated(unsafe) static var inboxDirectoryForTesting: URL?
+
     private static var inbox: AppGroupInbox {
         get throws {
+            if let directory = inboxDirectoryForTesting { return AppGroupInbox(directory: directory) }
             guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.identifier)
             else { throw AppGroupInboxError.unavailable }
             return AppGroupInbox(directory: container.appendingPathComponent("MutationInbox", isDirectory: true))

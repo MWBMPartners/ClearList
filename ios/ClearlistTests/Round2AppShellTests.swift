@@ -240,15 +240,15 @@ private func addItem(_ name: String, to list: ClearList, checkedAt: Date? = nil,
         let lists = [viewer, todo, groceries]
         for list in lists { context.insert(list) }
 
-        let primary = ContentView.primaryWritableList(in: lists, preferredID: "")
+        let primary = CompanionInboxApplier.primaryWritableList(in: lists, preferredID: "")
         #expect(primary === groceries)
-        #expect(ContentView.importDestination(listID: todo.id.uuidString.lowercased(), in: lists, fallback: primary) === todo)
-        #expect(ContentView.importDestination(listID: viewer.id.uuidString, in: lists, fallback: primary) === groceries)
-        #expect(ContentView.importDestination(listID: UUID().uuidString, in: lists, fallback: primary) === groceries)
+        #expect(CompanionInboxApplier.importDestination(listID: todo.id.uuidString.lowercased(), in: lists, fallback: primary) === todo)
+        #expect(CompanionInboxApplier.importDestination(listID: viewer.id.uuidString, in: lists, fallback: primary) === groceries)
+        #expect(CompanionInboxApplier.importDestination(listID: UUID().uuidString, in: lists, fallback: primary) === groceries)
         // With no grocery list, any writable list; with none at all, it stays queued.
-        #expect(ContentView.primaryWritableList(in: [viewer, todo], preferredID: "") === todo)
-        #expect(ContentView.importDestination(listID: UUID().uuidString, in: [viewer], fallback:
-            ContentView.primaryWritableList(in: [viewer], preferredID: "")) == nil)
+        #expect(CompanionInboxApplier.primaryWritableList(in: [viewer, todo], preferredID: "") === todo)
+        #expect(CompanionInboxApplier.importDestination(listID: UUID().uuidString, in: [viewer], fallback:
+            CompanionInboxApplier.primaryWritableList(in: [viewer], preferredID: "")) == nil)
         _ = container
     }
 
