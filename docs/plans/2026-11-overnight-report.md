@@ -546,11 +546,66 @@ The owner reinstated M9.11 on 14 November, with link previews showing the price 
   3. Room needs nothing: version 9 migrates on the device.
   4. Review the privacy sentence (`web/src/pages/Legal.tsx`, commented out) and the Play Data Safety draft (PLAY_DATA_SAFETY §9 D-o).
 
+### F1. The owner's first round of UI feedback: done, pushed (a733db49)
+The owner reviewed the 61 iPhone screenshots on 14 November.
+- **Verdicts:** 57 good, 2 unmarked, and 2 change requests.
+- **Their choices** (AskUserQuestion): "Ideas and All as chips" and "Rename prompt + clearer field".
+- **Design:** `docs/plans/designs/F1-owner-ui-feedback.md` (`05720bbf`).
+
+**Stop screen, day by day:**
+- **What changed:** the strip is Ideas · days · All. A stop opens on today, in the stop's zone, or else on its first day, and shows only that day.
+  - Ideas shows only the ideas. The Ideas chip is a drop target that moves plans back to Ideas.
+  - All is the old continuous agenda.
+  - The add bar follows the chip. The chips all have the same height.
+- **iOS:** `6f2c8ad4`, `8ab277c5`.
+- **Android:** `f39479f7`, `d3cdd3e4`, `54f98a19`.
+
+**Renaming a link item:**
+- **What changed:** after a link is added, a "Named from the link · Rename" toast shows for 6 s, or 15 s with a screen reader on.
+  - Item Details has a pencil beside the name, with a 44-point tap target on iOS.
+  - The row's long-press menu has Rename.
+  - Rename opens the name focused with all of it selected.
+- **iOS:** `f31472fa`, `b0655810`, `4853a246`.
+- **Android:** `fba0859e`, `b109f1a2`, `5881add5`.
+
+**Review** (`run-notes/f1-review.md`): `a67442d8`, `c894c5d8`, `836f9f4b`, `8d20cce1` (Android), `10d3ee1f` (iOS).
+- **High:** on Android, the chosen view was lost under a pushed Day screen.
+- **Medium:**
+  - The RTL placeholder was cut to "Add a plan to 15".
+  - The iOS strip didn't scroll to the opening chip.
+  - The iOS cross-fade shared the column's height.
+- **Captures:** the Android Ideas, All and votes captures had recorded the day view. That was the test clock: a semantics click needs `waitForIdle` before a stopped clock advances. TalkBack itself works, and `testEachChipsClickActionShowsItsView` now proves it.
+- **Found by me:** two parts of one agent's amend had landed on another agent's commit. I split them back into one commit per platform.
+
+**Crash found by the gate:** `7e390c1d`, `3d86a4b8`.
+- **What happened:** SwiftData asserts when a view reads `ClearList.listType` on a list whose deletion was saved before that enum was ever read. A Lists row (`ListMarker`) drawn in the frame before Lists drops the list crashed.
+- **How it surfaced:** the receipt-split seed hit it. Real users can hit it too, though rarely:
+  - `removeCloudKitDuplicates` on every reconcile;
+  - `removeDeletedAccountData`;
+  - an iCloud import of a delete.
+- **The fix:** the rows and `HomeView.isShown` check `ListViewSafety.isAvailable` first. A unit test reproduces the fatal on the old code.
+
+**Gates:**
+- **The first, at `4853a246`:** Android passed, deno OK, backend 441/441, website 13/13 plus the build. iOS ran 1466 unit tests with the Release and Watch builds, and 92 UI tests passed. The only red was that crash.
+- **The re-gate, at `3d86a4b8`:** Android passed. iOS ran 1467 unit tests, 94 UI tests passed with 0 failures, and the Release and Watch builds passed.
+
+**Follow-ups (low, not fixed):**
+- On iOS, a late page title can replace the name while a rename is open but nothing has been typed yet.
+- The voice "Added N items" toast doesn't hide the link toast.
+- The All chip's content sits about 2 px high.
+- The rename focus waits are fixed delays: 800 ms on iOS, 400 ms on Android.
+- Two `StylesAndKindsUITests` keyboard tests fail on the Pro Max simulator, with or without F1. They pass on the gate's Pro.
+- `TripTreeReader` and `ListViewSafety.uniqueByID` filter on `!isDeleted`, which misses a saved deletion.
+
 ### Screenshots re-recorded
 Every re-record was checked by the conductor, old against new, before it was accepted.
 - **35 Android Settings captures** (`77dca483`): the new Leave Reminders row.
 - **The icon sheet**, re-recorded per merge (owner-approved): 268 → 270 → 275 → 276 → 277 symbols.
 - **The M9b and M9a Day-screen sets** above.
+- **F1, Android:** the stop-agenda captures in 5 styles, light and dark, with their font-2, RTL, zone, votes and weather variants.
+  - These now show the day view; the Ideas and All captures are new.
+  - Also: the Item Details captures with the pencil, and the RTL travel captures with the full add-bar placeholder.
+  - Each was checked with shotdiff, and the changed boxes sit below the toolbar.
 
 ### Older note: M5 backend first (d9cf7714)
 - **Access model:** access to a stop comes from its trip root through one helper. The policies' answers for
