@@ -10,11 +10,15 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
+import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -24,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 
 /**
  * Item Details in each style, light and dark, with the iOS style gallery's item, for review beside the iOS captures
@@ -127,7 +132,7 @@ class ItemDetailStatesScreenshotTest(
             ItemDetailSheet(cheese.copy(photo = ItemGallery.photo()), ItemDetailActions(), {})
         }
 
-    /** The Link section with a preview card (picture and title; the page's price is deliberately not shown), at the large detent (holiday plan M1; no iOS capture). */
+    /** The Link section with a preview card (picture, title and price, M9e §5.1), at the large detent (holiday plan M1; no iOS capture). */
     @Test
     fun link() =
         compose.captureItem("link", style, dark = false) {
@@ -143,6 +148,46 @@ class ItemDetailStatesScreenshotTest(
                             ),
                         linkPicture = LinkPicture(ItemGallery.photo().jpeg),
                     )
+            ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
+        }
+
+    private val kettleLink = "https://www.johnlewis.com/kettle/p1"
+    private val kettleAdded = Instant.parse("2026-10-03T09:41:00Z")
+
+    private fun priceCheck(
+        baseline: LinkPriceBaseline,
+        now: Long,
+        comparison: LinkPriceCheck.Comparison,
+        saved: Boolean,
+    ): ItemDetailState {
+        val preview = LinkPreview(title = "Le Creuset Signature Stainless Steel Kettle", price = LinkPreview.Price(now, "GBP"))
+        val record = LinkPriceCheckRecord(ItemGallery.NOW, LinkPriceFetch.Preview(preview, ItemGallery.NOW), startsCooldown = true)
+        return ItemGallery
+            .state(
+                ItemGallery.groceries,
+                ItemGallery.cheese.copy(link = kettleLink, linkPrice = baseline),
+                remembered = mapOf("cheddar cheese" to "🧀"),
+            ).copy(
+                linkPreview = preview,
+                linkPrice = LinkPriceUi(baseline, record, comparison, saved, checking = false, coolingDownUntil = null, canCheck = true),
+            )
+    }
+
+    /** The price block after Check Price Now found a drop: Now, the amount less, the arrow, Checked at, and the button (M9e §5.2-§5.3; iOS `price-check-down`). */
+    @Test
+    fun priceCheckDown() =
+        compose.captureItem("price-check-down", style, dark = false) {
+            val baseline = LinkPriceBaseline(24_999, "GBP", kettleAdded, LinkPriceBaseline.key(kettleLink))
+            val state = priceCheck(baseline, 19_999, LinkPriceCheck.Comparison.Lower(5_000, baseline), saved = false)
+            ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
+        }
+
+    /** The first check of an item that had no starting price: the price is saved and the result says so (iOS `price-check-first`). */
+    @Test
+    fun priceCheckFirst() =
+        compose.captureItem("price-check-first", style, dark = false) {
+            val baseline = LinkPriceBaseline(24_999, "GBP", ItemGallery.NOW, LinkPriceBaseline.key(kettleLink))
+            val state = priceCheck(baseline, 24_999, LinkPriceCheck.Comparison.Same(baseline), saved = true)
             ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
         }
 
