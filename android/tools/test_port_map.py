@@ -491,8 +491,6 @@ aBill401RefreshesTheSessionOnceAndSendsAgain = G sync | a 401 on a bill refreshe
 aVote401RefreshesTheSessionOnceAndSendsAgain = G sync | a 401 on a vote refreshes the session once and sends again
 suspendStopsABillRunAndDropsTheReplyUnderWay = G sync | suspend stops a bill run and drops the reply under way
 suspendStopsAVoteRunAndDropsTheReplyUnderWay = G sync | suspend stops a vote run and drops the reply under way
-suspendCallsOffAWaitingRetryAndSettleWaitsOnlyForTheVotes = G sync | suspend calls off a waiting retry; settle waits only for the votes
-settleWaitsForAProbeOnlyInTheVotes = G sync | settle waits for a probe only in the votes
 anAccountTransitionStartsTheBackoffAgainAtOneSecond = G sync | an account transition restarts the backoff at one second
 aSendHeldAcrossAnAccountTransitionDoesntHoldTheNextAccountsSends = G sync | a send held across an account transition doesn't hold the next account's sends
 aRefusalStartsTheBackoffAgainAtOneSecond = G sync | a refusal restarts the backoff at one second
@@ -557,6 +555,14 @@ updatedAtOnlyWhenStale = P WeatherStoreTest › updated at is given only when st
 ## WeatherView
 theTimeZoneCreditNamesOpenStreetMapAndItsLicence = G other | the time-zone credit names OpenStreetMap and its licence
 """
+
+# AP2: ports under another name and cases not applicable (sync, data loss, dates, other). Appended to MANUAL below.
+MANUAL_AP2 = """
+## SharedOutbox
+suspendCallsOffAWaitingRetryAndSettleWaitsOnlyForTheVotes = P SharedOutboxPortTest › suspendCallsOffAWaitingRetryInBothStores
+settleWaitsForAProbeOnlyInTheVotes = N the iOS bills' test-only settle skips a probe under way and the votes' waits for it; Android's internal test-only settle waits for every launched job (probe and retry) in both stores, so the bills half has no counterpart
+"""
+MANUAL += MANUAL_AP2
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

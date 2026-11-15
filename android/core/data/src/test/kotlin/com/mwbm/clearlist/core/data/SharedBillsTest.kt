@@ -2594,7 +2594,13 @@ class SharedBillsTest {
         val me: String get() = server.userId
 
         /** A fresh store on the same files: the app launched again. */
-        fun makeBills(): SharedBills =
+        fun makeBills(
+            sleep: suspend (Duration) -> Boolean = { wait: Duration ->
+                clock.delays += wait.toDouble(DurationUnit.SECONDS)
+                clock.now = clock.now.plus(wait.toJavaDuration())
+                clock.retries
+            },
+        ): SharedBills =
             SharedBills(
                 auth,
                 rest,
@@ -2602,11 +2608,7 @@ class SharedBillsTest {
                 test.backgroundScope,
                 BillOutbox(outboxFile),
                 BillCache(cacheDirectory),
-                sleep = { wait: Duration ->
-                    clock.delays += wait.toDouble(DurationUnit.SECONDS)
-                    clock.now = clock.now.plus(wait.toJavaDuration())
-                    clock.retries
-                },
+                sleep = sleep,
                 now = { clock.now },
                 deviceZone = { zone },
             ).also { it.listRole = { role } }
@@ -2673,6 +2675,7 @@ class SharedBillsTest {
             val prefer: String?,
             val body: JsonElement?,
             val timeout: Duration,
+            val authorization: String? = null,
         )
 
         /** The probe's answer: true has the tables, false is a server without the migration, null is a 503. */
@@ -2783,7 +2786,16 @@ class SharedBillsTest {
         ): HttpResponse {
             val text = request.body?.let { body -> Buffer().also { body.writeTo(it) }.readUtf8() }.orEmpty()
             val body = text.takeIf { it.isNotEmpty() }?.let(Json::parseToJsonElement)
-            val sent = Sent(request.method, request.url.encodedPath, request.url.query.orEmpty(), request.header("Prefer"), body, timeout)
+            val sent =
+                Sent(
+                    request.method,
+                    request.url.encodedPath,
+                    request.url.query.orEmpty(),
+                    request.header("Prefer"),
+                    body,
+                    timeout,
+                    request.header("Authorization"),
+                )
             log += sent
             if (offline) throw IOException("The Internet connection appears to be offline.")
             intercept?.invoke(sent)?.let { return it }
