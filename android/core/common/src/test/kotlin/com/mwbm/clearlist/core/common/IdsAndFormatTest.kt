@@ -47,4 +47,15 @@ class IdsAndFormatTest {
         QuantityFormat.number(Double.POSITIVE_INFINITY, uk)
         QuantityFormat.number(1e300, uk)
     }
+
+    @Test
+    fun `quantities keep each locale's marks when locales alternate`() {
+        repeat(3) {
+            assertEquals("1,234.5", QuantityFormat.number(1234.5, Locale.UK))
+            assertEquals("1.234,5", QuantityFormat.number(1234.5, Locale.GERMANY))
+            assertEquals("1\u202F234,5", QuantityFormat.number(1234.5, Locale.FRANCE).replace('\u00A0', '\u202F'))
+            assertEquals("0.5", QuantityFormat.number(0.5, Locale.US))
+            assertEquals("0,5", QuantityFormat.number(0.5, Locale.GERMANY))
+        }
+    }
 }

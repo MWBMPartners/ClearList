@@ -142,4 +142,40 @@ class CurrencyFormatTest {
         assertEquals(1.0, CurrencyFormat.sum(List(10) { 0.1 }))
         assertEquals(25.35, CurrencyFormat.sum(listOf(19.99, 5.01, 0.35)))
     }
+
+    /** iOS `value.formatted(.currency(code:).precision(.fractionLength(n)))`: a minus sign on -0 and on amounts that round to zero. */
+    @Test
+    fun `negative zero, NaN and infinity format as iOS does, and whole amounts have no decimals`() {
+        val us = Locale.US
+        assertEquals("-£0.00", gbp(-0.0))
+        assertEquals("-£0", gbp(-0.0, 0))
+        assertEquals("£0.00", gbp(0.0))
+        assertEquals("£0", gbp(0.0, 0))
+        assertEquals("-£0.00", gbp(-0.001))
+        assertEquals("-£0", gbp(-0.001, 0))
+        // NaN is left out: iOS writes "£NaN" and Android "NaN" (a known difference, see the B6 notes).
+        assertEquals("£\u221E", gbp(Double.POSITIVE_INFINITY))
+        assertEquals("-£\u221E", gbp(Double.NEGATIVE_INFINITY))
+        assertEquals("-£\u221E", gbp(Double.NEGATIVE_INFINITY, 0))
+        assertEquals("-$0.00", CurrencyFormat.string(-0.0, 2, "USD", us))
+        assertEquals("$\u221E", CurrencyFormat.string(Double.POSITIVE_INFINITY, 2, "USD", us))
+        assertEquals("-0,00\u00A0€", CurrencyFormat.string(-0.0, 2, "EUR", germany))
+        assertEquals("-\u221E\u00A0€", CurrencyFormat.string(Double.NEGATIVE_INFINITY, 2, "EUR", germany))
+        // The whole-amount form keeps the grouping separator and writes no decimals.
+        assertEquals("£1,234", CurrencyFormat.asCurrencyWhole(1234.5, "GBP", uk))
+        assertEquals("1.234\u00A0€", CurrencyFormat.asCurrencyWhole(1234.5, "EUR", germany))
+        assertEquals("$1,234", CurrencyFormat.asCurrencyWhole(1234.5, "USD", us))
+        assertEquals("-£0", CurrencyFormat.asCurrencyWhole(-0.0, "GBP", uk))
+    }
+
+    @Test
+    fun `money text is the same when locales, codes and digits alternate`() {
+        repeat(3) {
+            assertEquals("£1,234.50", CurrencyFormat.string(1234.5, 2, "GBP", uk))
+            assertEquals("1.234,50\u00A0€", CurrencyFormat.string(1234.5, 2, "EUR", germany))
+            assertEquals("£1,234", CurrencyFormat.string(1234.5, 0, "GBP", uk))
+            assertEquals("\u00A51,235", CurrencyFormat.asCurrency(1235.0, "JPY", Locale.US))
+            assertEquals("£1,234.500", CurrencyFormat.string(1234.5, 3, "GBP", uk))
+        }
+    }
 }
