@@ -190,3 +190,192 @@ import Testing
     }
 
 }
+
+// MARK: - IOS-T19: refreshing the session (a manager with a scripted transport)
+
+/// The token endpoint and REST as a refresh meets them: the token endpoint's replies in order (a session, a refusal
+/// status, or a network error; held until `release()` when `holdsTokens`), and what each request carried.
+@MainActor private final class AuthServer {
+    enum TokenReply {
+        case session(access: String, refresh: String)
+        case status(Int)
+        case offline(URLError.Code)
+    }
+
+    let user: String
+    var tokenReplies: [TokenReply] = []
+    var holdsTokens = false
+    /// The refresh token each token request sent (`grant_type=refresh_token` only).
+    private(set) var refreshes: [String] = []
+    /// The Authorization header of each REST request.
+    private(set) var bearers: [String] = []
+    private var held: [CheckedContinuation<Void, Never>] = []
+    var isHolding: Bool { !held.isEmpty }
+
+    init(user: String) { self.user = user }
+
+    func release() {
+        let waiting = held
+        held = []
+        for continuation in waiting { continuation.resume() }
+    }
+
+    func handle(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let url = request.url!
+        guard url.path == "/auth/v1/token" else {
+            bearers.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
+            return Self.reply(200, [[String: Any]]())
+        }
+        let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        refreshes.append(url.query == "grant_type=refresh_token" ? body?["refresh_token"] ?? "-" : "not a refresh")
+        if holdsTokens { await withCheckedContinuation { held.append($0) } }
+        switch tokenReplies.isEmpty ? .status(500) : tokenReplies.removeFirst() {
+        case .session(let access, let refresh):
+            return Self.reply(200, ["access_token": access, "refresh_token": refresh, "expires_in": 3600,
+                                    "token_type": "bearer", "user": ["id": user]])
+        case .status(let status):
+            return Self.reply(status, ["error": "invalid_grant", "error_description": "Invalid Refresh Token: Already Used"])
+        case .offline(let code):
+            throw URLError(code)
+        }
+    }
+
+    private static func reply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
+        ((try? JSONSerialization.data(withJSONObject: json)) ?? Data(),
+         HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
+@MainActor private final class Counter { var value = 0 }
+
+/// The Keychain item a refresh or a sign-out writes (`supabaseSession`), put back as it was after the test.
+@MainActor private func keepingTheStoredSession(_ body: @MainActor () async throws -> Void) async rethrows {
+    let account = "supabaseSession"
+    let stored = KeychainService.get(account: account)
+    defer { KeychainService.set(stored, forAccount: account) }
+    try await body()
+}
+
+/// The auth state the manager stored in the Keychain.
+@MainActor private func storedAuthState() -> PersistedAuthState? {
+    KeychainService.get(account: "supabaseSession").flatMap { Data(base64Encoded: $0) }
+        .flatMap { try? JSONDecoder().decode(PersistedAuthState.self, from: $0) }
+}
+
+@MainActor
+@Suite(.serialized) struct SessionRefreshTests {
+    private let user = "00000000-0000-4000-8000-0000000000aa"
+
+    /// A manager signed in as `user` whose access token lapses in `seconds` (inside the minute: refreshed on use).
+    private func signedIn(_ server: AuthServer, expiresIn seconds: TimeInterval = 30) -> SupabaseManager {
+        SupabaseManager(transport: { try await server.handle($0) },
+                        session: SupabaseSession(accessToken: "token-0", refreshToken: "refresh-0",
+                                                 expiresAt: Date().addingTimeInterval(seconds), userId: user))
+    }
+
+    /// A token in its last minute is refreshed before a request goes. Callers arriving meanwhile wait for the same
+    /// refresh (one token request: Supabase rotates the refresh token, so a second would be refused), every request
+    /// carries the new token, and the new session is stored in the Keychain and announced once. The account stays.
+    @Test func concurrentCallersShareOneRefreshAndItIsStored() async throws {
+        try await keepingTheStoredSession {
+            let server = AuthServer(user: user)
+            server.tokenReplies = [.session(access: "token-1", refresh: "refresh-1")]
+            server.holdsTokens = true
+            let manager = signedIn(server)
+            let lease = manager.accountLease
+            let announced = Counter()
+            let observer = NotificationCenter.default.addObserver(forName: .supabaseSessionRefreshed, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated { announced.value += 1 }
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+
+            let first = Task { try await manager.fetchMyShares() }
+            for _ in 0..<10_000 where !server.isHolding { await Task.yield() }
+            let second = Task { try await manager.fetchMyShares() }
+            let third = Task { await manager.refreshIfNeeded() }
+            for _ in 0..<500 { await Task.yield() }
+            #expect(server.refreshes == ["refresh-0"] && server.bearers.isEmpty)
+            server.release()
+            _ = try await first.value
+            _ = try await second.value
+            let token = await third.value
+            #expect(token == "token-1")
+            #expect(server.refreshes == ["refresh-0"] && server.bearers == ["Bearer token-1", "Bearer token-1"])
+            #expect(manager.session?.accessToken == "token-1" && manager.session?.refreshToken == "refresh-1")
+            #expect(manager.accountLease == lease && announced.value == 1)
+            let stored = try #require(storedAuthState())
+            #expect(stored.session?.accessToken == "token-1" && stored.session?.refreshToken == "refresh-1")
+            #expect(stored.session?.userId == user && stored.deletionAttempt == nil)
+
+            _ = try await manager.fetchMyShares()
+            #expect(server.refreshes.count == 1 && server.bearers.last == "Bearer token-1")
+        }
+    }
+
+    /// A refresh that fails for the network (and its one immediate retry) or for the server keeps the session for
+    /// the next try, and stores nothing. A refusal that lands after an account change (here a new generation of the
+    /// same account) isn't this session's: it's dropped, and nothing is signed out.
+    @Test func refreshFailureKeepsSessionUnlessRejected() async {
+        await keepingTheStoredSession {
+            let stored = KeychainService.get(account: "supabaseSession")
+            let server = AuthServer(user: user)
+            let manager = signedIn(server)
+            server.tokenReplies = [.offline(.networkConnectionLost), .offline(.timedOut)]
+            await #expect(throws: URLError.self) { try await manager.refreshSession() }
+            #expect(server.refreshes == ["refresh-0", "refresh-0"])
+            server.tokenReplies = [.status(503)]
+            await #expect(throws: SupabaseError.self) { try await manager.refreshSession() }
+            #expect(server.refreshes.count == 3)
+            #expect(manager.isAuthenticated && manager.session?.accessToken == "token-0" && manager.accountScope == user)
+            #expect(KeychainService.get(account: "supabaseSession") == stored)
+
+            server.tokenReplies = [.status(400)]
+            server.holdsTokens = true
+            let late = Task { try await manager.refreshSession() }
+            for _ in 0..<10_000 where !server.isHolding { await Task.yield() }
+            manager.startNewAccountGenerationForTesting()
+            server.release()
+            await #expect(throws: CancellationError.self) { try await late.value }
+            #expect(manager.isAuthenticated && manager.session?.refreshToken == "refresh-0")
+            #expect(KeychainService.get(account: "supabaseSession") == stored)
+        }
+    }
+
+    /// The server refuses the refresh token itself (revoked, or already rotated elsewhere): this account is signed
+    /// out (no session, the signed-out state stored) instead of retrying forever, and the refusal is passed on.
+    /// Signing out deactivates the companions' account, so it runs on a sandboxed App Group (`IntentSandbox`) with
+    /// the keys it clears put back; it also resets the app's shared sync engine, idle in the signed-out test host.
+    @Test func aRefusedRefreshTokenSignsOut() async throws {
+        try #require(!SupabaseManager.shared.isAuthenticated, "the test host is signed out")
+        let sandbox = try IntentSandbox()
+        let shared = try #require(UserDefaults(suiteName: AppGroup.identifier))
+        let groupKeys = ["clearlist.tripNowNext"]
+        let standardKeys = ["clearlist.openBillID", AlertRoute.openSettlementKey]
+        let savedGroup = groupKeys.map { shared.object(forKey: $0) }
+        let savedStandard = standardKeys.map { UserDefaults.standard.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(groupKeys, savedGroup) {
+                if let value { shared.set(value, forKey: key) } else { shared.removeObject(forKey: key) }
+            }
+            for (key, value) in zip(standardKeys, savedStandard) {
+                if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            }
+            sandbox.restore()
+        }
+        try await keepingTheStoredSession {
+            let server = AuthServer(user: user)
+            let manager = signedIn(server)
+            server.tokenReplies = [.status(400)]
+            do {
+                try await manager.refreshSession()
+                Issue.record("A refused refresh token was accepted")
+            } catch SupabaseError.httpError(let status, _) {
+                #expect(status == 400)
+            }
+            #expect(!manager.isAuthenticated && manager.session == nil && manager.accountScope == "guest")
+            let state = try #require(storedAuthState())
+            #expect(state.session == nil && state.deletionAttempt == nil)
+            #expect(server.refreshes == ["refresh-0"])
+        }
+    }
+}
