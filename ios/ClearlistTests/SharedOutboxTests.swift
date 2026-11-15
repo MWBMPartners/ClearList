@@ -1053,4 +1053,14 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
         bills.suspend()
         for _ in 0..<100 where parked.waiting > 0 { await Task.yield() }
     }
+
+    /// Every file the two stores write (both outboxes and caches, the dismissed payments) is written atomically and kept
+    /// readable once the device has been unlocked after a restart: one option for all five, which the simulator can't
+    /// report, so its value is pinned here.
+    @Test func theStoresFilesAreWrittenAtomicallyAndProtectedUntilFirstUnlock() {
+        #expect(ScopedJSONFile.writeOptions == [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        for other: Data.WritingOptions in [.noFileProtection, .completeFileProtection, .completeFileProtectionUnlessOpen] {
+            #expect(ScopedJSONFile.writeOptions != [.atomic, other], "Not another protection class")
+        }
+    }
 }
