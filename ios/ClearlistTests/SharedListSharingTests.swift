@@ -247,10 +247,11 @@ extension TreeServer {
         #expect(device.server.log.contains("PATCH /rest/v1/list_shares?list_id=eq.\(listID.uuidString)&user_id=eq.\(me)"))
         #expect(same(writes[2].body, ["display_name": "Sam"]))
 
-        let items = try #require(writes[3].body as? [[String: Any]])
-        #expect(items.map { $0["id"] as? String } == [milk.id.uuidString, cake.id.uuidString])
+        let items = try #require(writes[3].body as? [[String: Any]])   // in the list's (unordered) item order
+        let addedBy = Dictionary(items.map { ($0["id"] as? String ?? "?", $0["added_by"] as? String ?? "-") },
+                                 uniquingKeysWith: { first, _ in first })
+        #expect(items.count == 2 && addedBy == [milk.id.uuidString: "Sam", cake.id.uuidString: "Grandma"])
         #expect(items.allSatisfy { $0["list_id"] as? String == listID.uuidString && $0["user_id"] as? String == me })
-        #expect(items.map { $0["added_by"] as? String } == ["Sam", "Grandma"])
 
         let sent = try #require(writes[4].body as? [String: Any])
         #expect(Set(sent.keys) == ["list_id", "invited_by", "role", "token", "expires_at"])
@@ -498,8 +499,12 @@ extension TreeServer {
         #expect(viewerLink.joinURLString != nil)
         #expect(try await device.engine.refreshInvites(for: list).map(\.id) == [viewerLink.id])
 
+        // The holder's view of the same server: the list and its owner's membership are there, so only the revocation
+        // stands between the link and a join.
         let holder = try TreeDevice()
         defer { TreeDevice.removeDefaults(scope: holder.scope) }
+        holder.server.put(list.id, name: "Party", parent: nil, root: nil, owner: device.scope, layout: nil)
+        holder.server.members[lower(list.id)] = [device.membership("m-me", user: device.scope, role: "owner", name: "Sam", of: list.id)]
         holder.server.answersSharing(invites: invites)
         try await holder.start()
         do {
