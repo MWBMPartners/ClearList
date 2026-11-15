@@ -57,13 +57,7 @@ class HomeFitTest {
 
     private fun archive(direction: LayoutDirection) =
         show(direction) {
-            HomeFrame(
-                HomeSamples.state(seed = archived()),
-                HomeActions(),
-                iPhoneSafeArea = false,
-                archiveShown = true,
-                onArchiveClosed = {},
-            )
+            ArchiveSheet(HomeSamples.state(seed = archived()), HomeActions(), onDismiss = {})
         }
 
     private fun archived() =
