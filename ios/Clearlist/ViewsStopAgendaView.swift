@@ -187,8 +187,12 @@ struct StopAgendaView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 4)
             }
-            agenda(weather)
-                .accessibilityIdentifier("stop-agenda")
+            // The views cross-fade over each other: in the column itself the outgoing one would keep its own slot during the
+            // transition, so the two would share the height for a moment.
+            ZStack {
+                agenda(weather)
+                    .accessibilityIdentifier("stop-agenda")
+            }
         }
         .onAppear { if selection == nil { selection = current } }
         .onChange(of: days) { _, _ in selection = current }
@@ -473,18 +477,23 @@ struct DayStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            // The screen can open on a later day (today, mid-trip), whose chip may be off the strip's edge.
+            .onAppear { proxy.scrollTo(Self.chipID(selection), anchor: .center) }
             .onChange(of: selection) { _, new in
-                let id: String
-                switch new {
-                case .ideas: id = "ideas"
-                case .all: id = "all"
-                case .day(let day): id = day
-                }
+                let id = Self.chipID(new)
                 if reduceMotion { proxy.scrollTo(id, anchor: .center) } else { withAnimation { proxy.scrollTo(id, anchor: .center) } }
             }
         }
         .background(Theme.current.canvas)
         .accessibilityIdentifier("day-strip")
+    }
+
+    private static func chipID(_ selection: StopAgendaSelection) -> String {
+        switch selection {
+        case .ideas: "ideas"
+        case .all: "all"
+        case .day(let day): day
+        }
     }
 }
 

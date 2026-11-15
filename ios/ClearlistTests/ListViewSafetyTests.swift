@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import Clearlist
 
@@ -30,6 +31,43 @@ import Testing
         #expect(!ListViewSafety.isAvailable(list, in: context))
         try context.save()
         #expect(!ListViewSafety.isAvailable(list, in: context))
+    }
+
+    /// Something other than the user's own delete (sync collapsing a duplicate, iCloud, a launch seed) can delete and
+    /// save a list while Lists still has its row, so for a frame the row is handed a detached list. Its type is a
+    /// stored enum, which SwiftData loads only when it's read, and once the list is detached it can't load it: reading
+    /// it is a fatal error (the F1 gate's crash, in `ListMarker`). The marker and the row draw nothing for such a list,
+    /// in every style; an available list still draws.
+    @Test(arguments: AppStyle.allCases) func aRowHandedADeletedListDrawsNothing(style: AppStyle) throws {
+        let store = StyleStore.shared
+        let original = store.style
+        defer { store.style = original }
+        store.style = style
+        let container = try ModelContainer(for: ClearList.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let writer = ModelContext(container)
+        writer.insert(ClearList(name: "Groceries", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759"))
+        writer.insert(ClearList(name: "Split shop", emoji: "🛍️", listType: .grocery, accentColorHex: "#34C759"))
+        try writer.save()
+        // Lists' context, holding the lists as its query fetched them: nothing has read their type yet.
+        let context = ModelContext(container)
+        let lists = try context.fetch(FetchDescriptor<ClearList>())
+        let kept = try #require(lists.first { $0.name == "Groceries" })
+        let gone = try #require(lists.first { $0.name == "Split shop" })
+        func drawnWidth(_ view: some View) -> Int {
+            let renderer = ImageRenderer(content: view.fixedSize().modelContext(context))
+            renderer.scale = 1
+            return renderer.cgImage?.width ?? 0
+        }
+        // Ledger draws no marker at all.
+        if style != .ledger { #expect(drawnWidth(ListMarker(list: kept)) > 0, "An available list's marker draws") }
+        #expect(drawnWidth(HomeListRow(list: kept)) > 0, "An available list's row draws")
+
+        context.delete(gone)
+        try context.save()
+        #expect(!ListViewSafety.isAvailable(gone, in: context))
+        #expect(drawnWidth(ListMarker(list: gone)) == 0, "The detached list's marker draws nothing")
+        #expect(drawnWidth(HomeListRow(list: gone)) == 0, "The detached list's row draws nothing")
     }
 
     @Test func undoOrphanRemainsUsableUntilActuallyDeleted() throws {

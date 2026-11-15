@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.trip
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -218,9 +219,14 @@ private fun ComposeContentTestRule.capture(
             else -> null
         }
     if (chip != null) {
-        // The chip's click action, not a touch: a touch leaves a ripple that differs from run to run.
+        // The chip's click action, not a touch: a touch leaves a ripple that differs from run to run. The action's state write
+        // reaches the recomposer only once the snapshot's changes are sent, which advancing the stopped clock never does (a
+        // touch's injection does), so waitForIdle comes first; without it the capture keeps the day the stop opened on.
         onNodeWithTag(chip).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
         mainClock.advanceTimeBy(CAPTURE_MILLIS)
+        // The capture shows the view it is named for, or fails.
+        onNodeWithTag(chip).assertIsSelected()
     }
     captureRoot("src/test/screenshots/${shot.screen}$suffix/${style.raw}-${if (dark) "dark" else "light"}.png")
 }

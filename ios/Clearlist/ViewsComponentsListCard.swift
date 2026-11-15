@@ -5,6 +5,7 @@
 //  Created by Xavi Manasse on 24/02/2026.
 //
 
+import SwiftData
 import SwiftUI
 
 // MARK: - Home List Row
@@ -27,8 +28,15 @@ struct HomeListRow: View {
     /// their row background (see HomeRowChrome); Soft's cards and Compact's
     /// quick-add highlight need to know here.
     var isSelected = false
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
+        // A list sync or iCloud deleted can reach its row for a frame before Lists drops it; a saved deletion leaves
+        // it unreadable (see ListMarker), so the row draws nothing.
+        if ListViewSafety.isAvailable(list, in: modelContext) { row }
+    }
+
+    @ViewBuilder private var row: some View {
         // Counts walk every item, so derive them once per render.
         let theme = Theme.current
         let colors = theme.listColors(list.accentColorHex)

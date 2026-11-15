@@ -79,6 +79,42 @@ final class TripUITests: XCTestCase {
         capture("stop-all", app: app)
     }
 
+    /// Pushing a day's timeline and coming back keeps the view (All, then a day other than the opening one), but each
+    /// visit to the stop opens day by day again.
+    @MainActor
+    func testTheViewIsKeptAcrossAPushedDayButNotBetweenVisits() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        app.showStopAll()
+        let openFirst = app.buttons["day-open-\(day(0))"]
+        XCTAssertTrue(openFirst.waitForExistence(timeout: 10))
+        openFirst.tap()
+        XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "trip-day").exists }, "Back on the stop")
+        XCTAssertTrue(element(app, "day-chip-all").isSelected, "All is kept under the pushed day")
+        XCTAssertTrue(element(app, "stop-ideas").exists, "The continuous agenda is still shown")
+
+        element(app, "day-chip-\(day(2))").tap()
+        let openThird = app.buttons["day-open-\(day(2))"]
+        XCTAssertTrue(openThird.waitForExistence(timeout: 5))
+        openThird.tap()
+        XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "trip-day").exists }, "Back on the stop")
+        XCTAssertTrue(element(app, "day-chip-\(day(2))").isSelected, "The third day is kept under the pushed day")
+        XCTAssertTrue(element(app, "day-header-\(day(2))").exists)
+        XCTAssertFalse(element(app, "day-header-\(day(0))").exists)
+
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
+        let london = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
+        XCTAssertTrue(london.waitForExistence(timeout: 5))
+        london.tap()
+        XCTAssertTrue(element(app, "day-header-\(day(0))").waitForExistence(timeout: 10), "A new visit opens on the first day")
+        XCTAssertTrue(element(app, "day-chip-\(day(0))").isSelected)
+    }
+
     /// In All, scrolling by hand moves the add bar to the day under the header, exactly, and All stays selected. The text
     /// is large so the agenda is longer than the screen on every phone.
     @MainActor
