@@ -95,12 +95,21 @@ class SharingPolicyPortTest {
         override suspend fun fetchShareInvites(listId: UUID): List<ShareInvite> {
             log += "GET share_invites"
             if (roleOf(me, listId) != "owner") return emptyList()
-            return invites.rows.filter { it.invite.listId == listId.toString() && it.usedBy == null && !it.revoked }.map { it.invite }.reversed()
+            return invites.rows
+                .filter { it.invite.listId == listId.toString() && it.usedBy == null && !it.revoked }
+                .map { it.invite }
+                .reversed()
         }
 
         override suspend fun revokeShareInvite(inviteId: String) {
             log += "PATCH share_invites?id=eq.$inviteId"
-            invites.rows.filter { it.invite.id == inviteId }.forEach { if (roleOf(me, UUID.fromString(it.invite.listId)) == "owner") it.revoked = true }
+            invites.rows.filter { it.invite.id == inviteId }.forEach {
+                if (roleOf(me, UUID.fromString(it.invite.listId)) ==
+                    "owner"
+                ) {
+                    it.revoked = true
+                }
+            }
         }
 
         override suspend fun acceptInvite(token: String): AcceptInviteResult {
@@ -110,6 +119,7 @@ class SharingPolicyPortTest {
             if (row.usedBy != null) return AcceptInviteResult(error = "This invite has already been used")
             val list = UUID.fromString(row.invite.listId)
             val remote = inner.remoteLists[list] ?: return AcceptInviteResult(error = "This list no longer exists")
+
             fun reply(
                 role: String,
                 already: Boolean,
@@ -187,7 +197,18 @@ class SharingPolicyPortTest {
         val auth = AuthClient(SupabaseConfig("https://example.invalid", "anon"), offline, InMemorySessionStore(session), backgroundScope)
         val server = SharingServer(backend, invites, user)
         val realtime =
-            RealtimeClient(backgroundScope, RealtimeSocketFactory { _, _, _ -> RecordingRealtimeSocket() }, "https://example.invalid", "anon") { "jwt" }
+            RealtimeClient(
+                backgroundScope,
+                RealtimeSocketFactory {
+                    _,
+                    _,
+                    _,
+                    ->
+                    RecordingRealtimeSocket()
+                },
+                "https://example.invalid",
+                "anon",
+            ) { "jwt" }
         val engine = SharedListSyncEngine(auth, server, store, prefs, backgroundScope, realtime = realtime)
         engine.configure()
         runCurrent()
@@ -214,12 +235,23 @@ class SharingPolicyPortTest {
         name: String,
         role: ShareRole,
         owner: String,
-    ) = ClearList(name = name, emoji = "🧭", accentColorHex = "#2DD4BF", isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = role, shareOwnerId = owner)
+    ) = ClearList(
+        name = name,
+        emoji = "🧭",
+        accentColorHex = "#2DD4BF",
+        isSharedRemotely = true,
+        sharedAccountScope = "user-a",
+        shareRole = role,
+        shareOwnerId = owner,
+    )
 
     private fun roles(
         server: SharedListBackend,
         list: UUID,
-    ) = (server as SharingServer).inner.members.filter { it.listId == list.toString() }.map { "${it.id}:${it.role}" }
+    ) = (server as SharingServer)
+        .inner.members
+        .filter { it.listId == list.toString() }
+        .map { "${it.id}:${it.role}" }
 
     /** A viewer of someone else's list can't hand out links: the server refuses, the refusal is passed on, nothing is kept, and the links can't be read either. */
     @Test
@@ -230,7 +262,8 @@ class SharingPolicyPortTest {
                 device { store, backend ->
                     store.put(list)
                     backend.remoteLists[list.id] = remote(list, olive)
-                    backend.members = listOf(member("m-olive", list.id, olive, "owner", "Olive"), member("m-me", list.id, "user-a", "viewer", "Sam"))
+                    backend.members =
+                        listOf(member("m-olive", list.id, olive, "owner", "Olive"), member("m-me", list.id, "user-a", "viewer", "Sam"))
                 }
 
             val error = assertFailsWith<SupabaseError.Http> { d.engine.createInvite(list.id, InviteRole.EDITOR) }
@@ -283,7 +316,9 @@ class SharingPolicyPortTest {
             val joined = d.engine.joinList("editor-link")
             runCurrent()
 
-            fun copies() = d.store.lists.values.filter { it.id == listId }
+            fun copies() =
+                d.store.lists.values
+                    .filter { it.id == listId }
 
             assertEquals(listId, joined)
             assertEquals(1, copies().size)
@@ -297,7 +332,13 @@ class SharingPolicyPortTest {
             assertEquals(olive, copy.shareOwnerId)
             assertEquals("user-a", copy.sharedAccountScope)
             assertFalse(copy.isArchived)
-            assertEquals(setOf(bread.id, jam.id), d.store.items.values.filter { it.first == listId }.map { it.second.id }.toSet())
+            assertEquals(
+                setOf(bread.id, jam.id),
+                d.store.items.values
+                    .filter { it.first == listId }
+                    .map { it.second.id }
+                    .toSet(),
+            )
             assertEquals(1, d.server.log.count { it == "POST rpc/accept_invite" })
             assertEquals(1, d.backend.pulls.size)
             assertEquals(listOf("m-olive:owner", "m-user-a:editor"), roles(d.server, listId))
@@ -316,7 +357,11 @@ class SharingPolicyPortTest {
             runCurrent()
             assertEquals(1, copies().size)
             assertEquals(ShareRole.EDITOR, copies().single().shareRole)
-            assertEquals(2, d.store.items.values.count { it.first == listId })
+            assertEquals(
+                2,
+                d.store.items.values
+                    .count { it.first == listId },
+            )
             assertEquals(listOf("m-olive:owner", "m-user-a:editor"), roles(d.server, listId))
         }
 
@@ -337,14 +382,22 @@ class SharingPolicyPortTest {
                         )
                 }
             d.engine.refreshMembers(list.id)
-            val victim = d.engine.members.value.getValue(list.id).first { it.userId == ann }
+            val victim =
+                d.engine.members.value
+                    .getValue(list.id)
+                    .first { it.userId == ann }
             d.server.log.clear()
 
             d.engine.removeMember(victim, list.id)
 
             assertEquals(listOf("DELETE list_shares $ann", "GET list_shares"), d.server.log)
             assertEquals(listOf("m-me:owner", "m-ben:viewer"), roles(d.server, list.id))
-            assertEquals(listOf("m-me", "m-ben"), d.engine.members.value.getValue(list.id).map { it.id })
+            assertEquals(
+                listOf("m-me", "m-ben"),
+                d.engine.members.value
+                    .getValue(list.id)
+                    .map { it.id },
+            )
             val kept = d.store.lists.getValue(list.id)
             assertTrue(kept.isSharedRemotely)
             assertEquals(ShareRole.OWNER, kept.shareRole)
@@ -367,15 +420,28 @@ class SharingPolicyPortTest {
                         )
                 }
             d.engine.refreshMembers(list.id)
-            val target = d.engine.members.value.getValue(list.id).first { it.userId == ben }
+            val target =
+                d.engine.members.value
+                    .getValue(list.id)
+                    .first { it.userId == ben }
             d.server.log.clear()
 
             d.engine.updateRole(target, InviteRole.EDITOR, list.id)
 
             assertEquals(listOf("PATCH list_shares $ben editor", "GET list_shares"), d.server.log)
             assertEquals(listOf("m-me:owner", "m-ann:editor", "m-ben:editor"), roles(d.server, list.id))
-            assertEquals(listOf("owner", "editor", "editor"), d.engine.members.value.getValue(list.id).map { it.role })
-            assertEquals(ShareRole.OWNER, d.store.lists.getValue(list.id).shareRole)
+            assertEquals(
+                listOf("owner", "editor", "editor"),
+                d.engine.members.value
+                    .getValue(list.id)
+                    .map { it.role },
+            )
+            assertEquals(
+                ShareRole.OWNER,
+                d.store.lists
+                    .getValue(list.id)
+                    .shareRole,
+            )
         }
 
     /** An editor's removal or role change of another member reaches the server, whose policies let only the owner do either: nothing changes, nothing is thrown. */
@@ -395,7 +461,10 @@ class SharingPolicyPortTest {
                         )
                 }
             d.engine.refreshMembers(list.id)
-            val target = d.engine.members.value.getValue(list.id).first { it.userId == ann }
+            val target =
+                d.engine.members.value
+                    .getValue(list.id)
+                    .first { it.userId == ann }
             d.server.log.clear()
 
             d.engine.removeMember(target, list.id)
@@ -406,8 +475,18 @@ class SharingPolicyPortTest {
                 d.server.log,
             )
             assertEquals(listOf("m-olive:owner", "m-me:editor", "m-ann:editor"), roles(d.server, list.id))
-            assertEquals(listOf("m-olive", "m-me", "m-ann"), d.engine.members.value.getValue(list.id).map { it.id })
-            assertEquals(listOf("owner", "editor", "editor"), d.engine.members.value.getValue(list.id).map { it.role })
+            assertEquals(
+                listOf("m-olive", "m-me", "m-ann"),
+                d.engine.members.value
+                    .getValue(list.id)
+                    .map { it.id },
+            )
+            assertEquals(
+                listOf("owner", "editor", "editor"),
+                d.engine.members.value
+                    .getValue(list.id)
+                    .map { it.role },
+            )
             val kept = d.store.lists.getValue(list.id)
             assertTrue(kept.isSharedRemotely)
             assertEquals(ShareRole.EDITOR, kept.shareRole)
@@ -418,10 +497,24 @@ class SharingPolicyPortTest {
     @Test
     fun aStopsSharingIsItsTrips() =
         runTest {
-            val root = ClearList(name = "Italy", layout = TripLayout.ITINERARY, isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.OWNER, shareOwnerId = "user-a")
+            val root =
+                ClearList(
+                    name = "Italy",
+                    layout = TripLayout.ITINERARY,
+                    isSharedRemotely = true,
+                    sharedAccountScope = "user-a",
+                    shareRole = ShareRole.OWNER,
+                    shareOwnerId = "user-a",
+                )
             val rome =
                 com.mwbm.clearlist.core.featureslogic.TripTreeEdits.inheritSharing(
-                    ClearList(name = "Rome", layout = TripLayout.ITINERARY, parentListId = root.id, rootListId = root.id, sortOrderInParent = 0),
+                    ClearList(
+                        name = "Rome",
+                        layout = TripLayout.ITINERARY,
+                        parentListId = root.id,
+                        rootListId = root.id,
+                        sortOrderInParent = 0,
+                    ),
                     root,
                 )
             val d =
@@ -429,7 +522,8 @@ class SharingPolicyPortTest {
                     store.put(root)
                     store.put(rome)
                     backend.remoteLists[root.id] = remote(root, "user-a")
-                    backend.members = listOf(member("m-me", root.id, "user-a", "owner", "Sam"), member("m-ann", root.id, ann, "editor", "Ann"))
+                    backend.members =
+                        listOf(member("m-me", root.id, "user-a", "owner", "Sam"), member("m-ann", root.id, ann, "editor", "Ann"))
                 }
             val target = ListShareMember("m-ann", root.id.toString(), ann, "editor", "Ann")
 
@@ -439,7 +533,12 @@ class SharingPolicyPortTest {
             d.engine.removeMember(target, rome.id)
 
             assertEquals(root.id.toString(), link.listId)
-            assertEquals(root.id.toString(), invites.rows.single().invite.listId)
+            assertEquals(
+                root.id.toString(),
+                invites.rows
+                    .single()
+                    .invite.listId,
+            )
             assertEquals(1, d.server.log.count { it == "PATCH list_shares $ann viewer" })
             assertEquals(1, d.server.log.count { it == "DELETE list_shares $ann" })
             assertEquals(listOf("m-me:owner"), roles(d.server, root.id))

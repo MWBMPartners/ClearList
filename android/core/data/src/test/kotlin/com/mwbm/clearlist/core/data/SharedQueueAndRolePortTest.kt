@@ -25,7 +25,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +42,13 @@ class SharedQueueAndRolePortTest {
     private val backend = FakeBackend()
     private val owner = "00000000-0000-0000-0000-0000000000a1"
     private val list =
-        ClearList(name = "Weekly shop", isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR, shareOwnerId = owner)
+        ClearList(
+            name = "Weekly shop",
+            isSharedRemotely = true,
+            sharedAccountScope = "user-a",
+            shareRole = ShareRole.EDITOR,
+            shareOwnerId = owner,
+        )
 
     private fun TestScope.auth(): AuthClient {
         val session = SupabaseSession("access", "refresh", 4_102_444_800, "USER-A")

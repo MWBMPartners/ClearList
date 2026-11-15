@@ -46,7 +46,13 @@ class ProfileNamePortTest {
     private fun reply(
         code: Int,
         body: String = "",
-    ) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
+    ) = server.enqueue(
+        MockResponse
+            .Builder()
+            .code(code)
+            .body(body)
+            .build(),
+    )
 
     private fun RecordedRequest.json(): JsonElement = Json.parseToJsonElement(body!!.utf8())
 
@@ -99,7 +105,13 @@ class ProfileNamePortTest {
             assertEquals(197, scalars(bounded))
             assertEquals("PATCH", fill.method)
             assertEquals("/rest/v1/clearlist_profiles?id=eq.9f1c6a3e-0000-4000-8000-000000000001&display_name=is.null", fill.target)
-            assertEquals(bounded, fill.json().jsonObject["display_name"]!!.jsonPrimitive.content)
+            assertEquals(
+                bounded,
+                fill
+                    .json()
+                    .jsonObject["display_name"]!!
+                    .jsonPrimitive.content,
+            )
             assertEquals("Ann $tail", client.providedName)
             assertEquals(3, server.requestCount)
         }
@@ -134,7 +146,14 @@ class ProfileNamePortTest {
             // The name fills only after the third sign-in, once: no write retries the failed upsert.
             val fills = requests.filter { it.method == "PATCH" }
             assertEquals(1, fills.size)
-            assertEquals("Bo", fills.single().json().jsonObject["display_name"]!!.jsonPrimitive.content)
+            assertEquals(
+                "Bo",
+                fills
+                    .single()
+                    .json()
+                    .jsonObject["display_name"]!!
+                    .jsonPrimitive.content,
+            )
             assertEquals(7, requests.size)
             assertEquals("token-3", session.accessToken)
             assertEquals("token-3", client.currentAccessToken)
@@ -167,14 +186,20 @@ class ProfileNamePortTest {
 
             val accented = "é".repeat(30) // 30 characters, 60 scalars
             for (refused in listOf("  \n\t ", accented + "é")) {
-                val error = assertFailsWith<SupabaseError.InvalidInput>("${scalars(refused)} scalars were sent") { rest.setDisplayName(refused) }
+                val error =
+                    assertFailsWith<SupabaseError.InvalidInput>("${scalars(refused)} scalars were sent") { rest.setDisplayName(refused) }
                 assertEquals("Your name must be 1 to 60 characters long.", error.message)
             }
             assertEquals(1, server.requestCount)
 
             reply(204)
             assertEquals(accented, rest.setDisplayName(accented))
-            val sent = server.takeRequest().json().jsonObject["p_name"]!!.jsonPrimitive.content
+            val sent =
+                server
+                    .takeRequest()
+                    .json()
+                    .jsonObject["p_name"]!!
+                    .jsonPrimitive.content
             assertEquals(60, scalars(sent))
 
             reply(400, """{"code":"P0001","message":"INVALID_NAME"}""")

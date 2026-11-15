@@ -21,11 +21,21 @@ class ViewsRuntimePortTest {
      */
     private val crafted: List<UUID> =
         listOf(
-            "00000000-0000-4000-8000-00000000000A", "00000000-0000-4000-8000-000000000009", "00000000-0000-4000-8000-00000000000b",
-            "A0000000-0000-4000-8000-000000000000", "90000000-0000-4000-8000-000000000000", "b0000000-0000-4000-8000-000000000000",
-            "0000000a-0000-4000-8000-000000000000", "00000009-0000-4000-8000-000000000000", "00000000-a000-4000-8000-000000000000",
-            "00000000-9000-4000-8000-000000000000", "00000000-0000-4000-F000-000000000000", "00000000-0000-4000-8000-F00000000000",
-            "00000000-0000-4000-8000-100000000000", "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF", "ffffffff-ffff-4fff-bfff-fffffffffffe",
+            "00000000-0000-4000-8000-00000000000A",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-00000000000b",
+            "A0000000-0000-4000-8000-000000000000",
+            "90000000-0000-4000-8000-000000000000",
+            "b0000000-0000-4000-8000-000000000000",
+            "0000000a-0000-4000-8000-000000000000",
+            "00000009-0000-4000-8000-000000000000",
+            "00000000-a000-4000-8000-000000000000",
+            "00000000-9000-4000-8000-000000000000",
+            "00000000-0000-4000-F000-000000000000",
+            "00000000-0000-4000-8000-F00000000000",
+            "00000000-0000-4000-8000-100000000000",
+            "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF",
+            "ffffffff-ffff-4fff-bfff-fffffffffffe",
             "00000000-0000-0000-0000-000000000000",
         ).map(UUID::fromString) + List(24) { UUID.randomUUID() }
 
@@ -99,7 +109,11 @@ class ViewsRuntimePortTest {
         assertEquals(PersonFilter.Nobody, PersonFilter.active(PersonFilter.Nobody, items))
         assertEquals(PersonFilter.Nobody, PersonFilter.active(PersonFilter.Nobody, emptyList()))
         assertEquals(PersonFilter.Person(sam), PersonFilter.active(PersonFilter.Person(sam), items))
-        assertEquals(PersonFilter.Everyone, PersonFilter.active(PersonFilter.Person("someone-else"), items), "Nobody has anything of theirs")
+        assertEquals(
+            PersonFilter.Everyone,
+            PersonFilter.active(PersonFilter.Person("someone-else"), items),
+            "Nobody has anything of theirs",
+        )
         assertEquals(PersonFilter.Everyone, PersonFilter.active(PersonFilter.Person(sam), listOf(loose)))
         assertEquals(PersonFilter.Everyone, PersonFilter.active(PersonFilter.Person(sam), emptyList()))
         // What it keeps, through the filter.

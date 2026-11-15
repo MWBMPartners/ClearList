@@ -233,7 +233,11 @@ class RealtimeFramePortTest {
             val first = socket
             first.reply("ok", first.joinRef())
             advanceTimeBy(25_001)
-            val beat = first.last("heartbeat").getValue("ref").jsonPrimitive.content
+            val beat =
+                first
+                    .last("heartbeat")
+                    .getValue("ref")
+                    .jsonPrimitive.content
             // A reply to some other push doesn't answer it; its own ref does.
             first.receive("""{"topic":"phoenix","event":"phx_reply","ref":"999","payload":{"status":"ok"}}""")
             first.receive("""{"topic":"phoenix","event":"phx_reply","ref":"$beat","payload":{"status":"ok"}}""")

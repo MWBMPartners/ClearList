@@ -33,11 +33,21 @@ class PlanOrderPortTest {
     /** Ids whose strings first differ at a digit against a letter, at the start, at the end and beside a dash. */
     private val crafted: List<UUID> =
         listOf(
-            "00000000-0000-4000-8000-00000000000A", "00000000-0000-4000-8000-000000000009", "00000000-0000-4000-8000-00000000000b",
-            "A0000000-0000-4000-8000-000000000000", "90000000-0000-4000-8000-000000000000", "b0000000-0000-4000-8000-000000000000",
-            "0000000a-0000-4000-8000-000000000000", "00000009-0000-4000-8000-000000000000", "00000000-a000-4000-8000-000000000000",
-            "00000000-9000-4000-8000-000000000000", "00000000-0000-4000-F000-000000000000", "00000000-0000-4000-8000-F00000000000",
-            "00000000-0000-4000-8000-100000000000", "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF", "ffffffff-ffff-4fff-bfff-fffffffffffe",
+            "00000000-0000-4000-8000-00000000000A",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-00000000000b",
+            "A0000000-0000-4000-8000-000000000000",
+            "90000000-0000-4000-8000-000000000000",
+            "b0000000-0000-4000-8000-000000000000",
+            "0000000a-0000-4000-8000-000000000000",
+            "00000009-0000-4000-8000-000000000000",
+            "00000000-a000-4000-8000-000000000000",
+            "00000000-9000-4000-8000-000000000000",
+            "00000000-0000-4000-F000-000000000000",
+            "00000000-0000-4000-8000-F00000000000",
+            "00000000-0000-4000-8000-100000000000",
+            "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF",
+            "ffffffff-ffff-4fff-bfff-fffffffffffe",
             "00000000-0000-0000-0000-000000000000",
         ).map(UUID::fromString)
 
@@ -57,8 +67,12 @@ class PlanOrderPortTest {
                 compose
                     .onAllNodes(hasText("Plan ", substring = true))
                     .fetchSemanticsNodes()
-                    .map { node -> node.layoutInfo.coordinates.positionInRoot().y to node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") }
-                    .filter { it.second?.startsWith("Plan ") == true }
+                    .map { node ->
+                        node.layoutInfo.coordinates
+                            .positionInRoot()
+                            .y to
+                            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("")
+                    }.filter { it.second?.startsWith("Plan ") == true }
                     .distinctBy { it.second }
                     .sortedBy { it.first }
                     .map { it.second }
