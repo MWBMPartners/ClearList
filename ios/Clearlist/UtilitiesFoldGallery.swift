@@ -12,6 +12,9 @@
 //    receiptsplit                   a read receipt to review on a shared list ("Split shop", account Alex, editor; Sam
 //                                   and Jo are its other members), so Save Receipt offers the grocery split (M9.9) with no
 //                                   server: SharedBills and the engine's members are seeded in memory
+//    sharesheet                     the share sheet of a shared list the account owns ("Team shop", account Alex; Sam an
+//                                   editor, Jo a viewer; two invite links) with no server: the engine's members, links and
+//                                   the sheet's account are seeded in memory (simplify run TB4, IOS-T29)
 //    recipeurl, reciperead          recipe import: the link, and a recipe read
 //    foldlab                        the raw arrangement and reserved regions
 //  The photos "read" are drawn here, so text recognition runs for real.
@@ -24,7 +27,7 @@ import SwiftData
 enum FoldGallery {
     static let screens: Set<String> = [
         "trip", "triptogether", "tripdone", "barcodescan", "barcodefound", "receiptscan", "receiptread",
-        "listscan", "listread", "recipeurl", "reciperead", "foldlab", "receiptsplit",
+        "listscan", "listread", "recipeurl", "reciperead", "foldlab", "receiptsplit", "sharesheet",
     ]
     static let tripName = "Big shop"
 
@@ -111,6 +114,41 @@ enum FoldGallery {
     }
 
     static let splitReceiptStore = "Split Shop Tesco"
+
+    static let teamShopName = "Team shop"
+    /// The share sheet's two links: an editor link made on this phone (its token is kept here, so it can be sent) and a
+    /// view-only one made on another device (no token here).
+    static let teamEditorLinkID = "00000000-0000-4000-8000-0000000000e1"
+    static let teamViewerLinkID = "00000000-0000-4000-8000-0000000000e2"
+
+    /// A shared list the device's user (Alex) owns, for the share sheet's UI test: Sam (an editor) and Jo (a viewer) are
+    /// on it, with two live links. Members, links and the sheet's account are seeded in the engine, in memory.
+    @MainActor static func teamShop(in context: ModelContext) -> ClearList {
+        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        for old in existing where old.name == teamShopName { context.delete(old) }
+        let list = ClearList(name: teamShopName, emoji: "🧺", listType: .grocery, accentColorHex: "#34C759")
+        list.isSharedRemotely = true
+        list.sharedAccountScope = UITestTripSeed.votesAccountScope
+        list.shareRole = "owner"
+        list.shareOwnerId = splitMe
+        list.isPermanent = true
+        context.insert(list)
+        try? context.save()
+        let id = list.id.uuidString
+        SharedListSyncEngine.shared.seedMembersForUITests([
+            ListShareMember(id: "t1", listId: id, userId: splitMe, role: "owner", displayName: "Alex"),
+            ListShareMember(id: "t2", listId: id, userId: splitSam, role: "editor", displayName: "Sam"),
+            ListShareMember(id: "t3", listId: id, userId: splitJo, role: "viewer", displayName: "Jo"),
+        ], of: list.id)
+        let expires = SupabaseTimestamp.string(from: Date().addingTimeInterval(7 * 24 * 3600))
+        InviteTokenStore.save("0123456789abcdef0123456789abcdef", forInvite: teamEditorLinkID)
+        InviteTokenStore.remove(forInvite: teamViewerLinkID)
+        SharedListSyncEngine.shared.seedInvitesForUITests([
+            ShareInvite(id: teamEditorLinkID, listId: id, role: "editor", expiresAt: expires),
+            ShareInvite(id: teamViewerLinkID, listId: id, role: "viewer", expiresAt: expires),
+        ], of: list.id, me: splitMe)
+        return list
+    }
 
     /// What the review shows for `receiptsplit`: milk, eggs and bread, £7.80.
     static var splitReceipt: ParsedReceipt {
@@ -217,6 +255,7 @@ struct FoldGalleryModifier: ViewModifier {
     @State private var together: CombinedShoppingSession?
     @State private var photo: UIImage?
     @State private var splitShop: ClearList?
+    @State private var teamShop: ClearList?
 
     func body(content: Content) -> some View {
         content
@@ -231,6 +270,7 @@ struct FoldGalleryModifier: ViewModifier {
                 }
                 if screen == "receiptread" { photo = FoldGallery.receiptPhoto }
                 if screen == "receiptsplit" { splitShop = FoldGallery.splitShop(in: modelContext) }
+                if screen == "sharesheet" { teamShop = FoldGallery.teamShop(in: modelContext) }
                 if screen == "listread" { photo = FoldGallery.listPhoto }
                 page = GalleryPage(id: screen)
             }
@@ -270,6 +310,8 @@ struct FoldGalleryModifier: ViewModifier {
                     ReceiptReviewView(parsed: FoldGallery.splitReceipt, accentColor: Color(hex: "#2DD4BF"), targetList: splitShop)
                 }
             }
+        case "sharesheet":
+            if let teamShop { ShareListSheet(list: teamShop) }
         case "listscan", "listread":
             OCRScanSheet(accentColor: Theme.current.accent, onAdd: { _ in }, initialImage: photo)
         case "recipeurl", "reciperead":

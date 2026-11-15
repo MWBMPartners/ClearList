@@ -424,6 +424,20 @@ final class SharedListSyncEngine: ObservableObject {
     #if DEBUG
     /// UI tests only (`-ClearlistGallery receiptsplit`): `members` stand in for `listID`'s members, with no server.
     func seedMembersForUITests(_ members: [ListShareMember], of listID: UUID) { membersByList[listID] = members }
+
+    /// UI tests only (`-ClearlistGallery sharesheet`): `invites` stand in for `listID`'s invite links and `me` for the
+    /// signed-in account on its share sheet, with no server. Reading the links gives these; revoking one drops it
+    /// (and its token) here only.
+    func seedInvitesForUITests(_ invites: [ShareInvite], of listID: UUID, me: String) {
+        uiTestInvites[listID] = invites
+        uiTestAccounts[listID] = me.lowercased()
+    }
+
+    /// The account that stands in for the signed-in one on `listID`'s share sheet (`seedInvitesForUITests`).
+    func uiTestAccount(of listID: UUID) -> String? { uiTestAccounts[listID] }
+
+    private var uiTestInvites: [UUID: [ShareInvite]] = [:]
+    private var uiTestAccounts: [UUID: String] = [:]
     #endif
 
     // MARK: - Alerts (mute)
@@ -929,6 +943,9 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     func refreshInvites(for list: ClearList) async throws -> [ShareInvite] {
+        #if DEBUG
+        if let seeded = uiTestInvites[list.id] { return seeded }
+        #endif
         return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try requireAvailableList(list)
             guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
@@ -937,6 +954,13 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     func revokeInvite(_ invite: ShareInvite) async throws {
+        #if DEBUG
+        if let listID = UUID(uuidString: invite.listId), uiTestInvites[listID] != nil {
+            uiTestInvites[listID]?.removeAll { $0.id == invite.id }
+            InviteTokenStore.remove(forInvite: invite.id)
+            return
+        }
+        #endif
         return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
             try await supabase.revokeShareInvite(id: invite.id)
