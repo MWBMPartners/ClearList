@@ -310,8 +310,7 @@ public class RoomBillStore(
 
     // Settlements
 
-    override suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot> =
-        dao.settlements().filter { it.listId == listId }.map { it.snapshot() }
+    override suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot> = dao.settlements(listId).map { it.snapshot() }
 
     override suspend fun addSettlement(
         from: BillSettlementSnapshot.Party,

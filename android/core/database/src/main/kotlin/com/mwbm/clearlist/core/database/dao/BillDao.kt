@@ -103,6 +103,10 @@ public interface BillDao {
     @Query("SELECT * FROM bill_settlements ORDER BY createdAt DESC")
     public suspend fun settlements(): List<BillSettlementEntity>
 
+    /** The settlements recorded on [listId] (`IS` matches the unlisted ones for null), newest first. */
+    @Query("SELECT * FROM bill_settlements WHERE listId IS :listId ORDER BY createdAt DESC")
+    public suspend fun settlements(listId: UUID?): List<BillSettlementEntity>
+
     /** Every settlement, newest first, again after every change to them, whoever wrote it (M8 milestone review). */
     @Query("SELECT * FROM bill_settlements ORDER BY createdAt DESC")
     public fun observeSettlements(): Flow<List<BillSettlementEntity>>

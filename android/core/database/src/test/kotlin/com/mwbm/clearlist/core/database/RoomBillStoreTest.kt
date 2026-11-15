@@ -534,6 +534,7 @@ class RoomBillStoreTest : DatabaseTest() {
             val store = store
             val a = UUID.randomUUID()
             val b = UUID.randomUUID()
+
             suspend fun add(
                 amount: Long,
                 list: UUID?,

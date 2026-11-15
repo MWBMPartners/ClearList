@@ -15,6 +15,17 @@ import java.util.UUID
  */
 internal const val VISIBLE_TO_SCOPE: String = "(lists.isSharedRemotely = 0 OR (:scope != 'guest' AND lists.accountScope = :scope))"
 
+/** The lists [ClearListDao.observeScheduledLists] returns (qualified, so [ListItemDao.observeScheduledListItems] joins on the same rule). */
+internal const val IS_SCHEDULED_LIST: String =
+    "lists.isArchived = 0 AND lists.parentListId IS NULL AND (lists.recurrenceFrequency != 0 OR lists.reminderEnabled = 1)"
+
+/** The lists [ClearListDao.observeTripLists] returns: live trip roots and the lists below them. Expects `:scope`. */
+internal const val IS_LIVE_TRIP_LIST: String =
+    "((lists.layout = 'itinerary' AND lists.parentListId IS NULL AND lists.isArchived = 0 AND lists.isTemplate = 0) " +
+        "OR lists.rootListId IN (SELECT roots.id FROM lists AS roots WHERE roots.layout = 'itinerary' " +
+        "AND roots.parentListId IS NULL AND roots.isArchived = 0 AND roots.isTemplate = 0 " +
+        "AND (roots.isSharedRemotely = 0 OR (:scope != 'guest' AND roots.accountScope = :scope))))"
+
 /** Lists, keyed by `(accountScope, id)`. Saving an existing list updates it in place, so its items stay. */
 @Dao
 public interface ClearListDao {
@@ -83,8 +94,7 @@ public interface ClearListDao {
      * what their own notices are armed for.
      */
     @Query(
-        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND parentListId IS NULL " +
-            "AND (recurrenceFrequency != 0 OR reminderEnabled = 1)",
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND $IS_SCHEDULED_LIST",
     )
     public fun observeScheduledLists(scope: String): Flow<List<ClearListEntity>>
 
@@ -118,10 +128,7 @@ public interface ClearListDao {
      * and every list whose `rootListId` is one of them (a stop is archived by convention, so it isn't filtered by that).
      */
     @Query(
-        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND ((layout = 'itinerary' AND parentListId IS NULL AND isArchived = 0 " +
-            "AND isTemplate = 0) OR rootListId IN (SELECT roots.id FROM lists AS roots WHERE roots.layout = 'itinerary' " +
-            "AND roots.parentListId IS NULL AND roots.isArchived = 0 AND roots.isTemplate = 0 " +
-            "AND (roots.isSharedRemotely = 0 OR (:scope != 'guest' AND roots.accountScope = :scope))))",
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND $IS_LIVE_TRIP_LIST",
     )
     public fun observeTripLists(scope: String): Flow<List<ClearListEntity>>
 

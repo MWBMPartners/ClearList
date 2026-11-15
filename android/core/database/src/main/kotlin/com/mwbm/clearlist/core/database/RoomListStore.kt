@@ -69,11 +69,10 @@ public class RoomListStore(
         itemDao.observeTreeItems(rootId, scope).map { rows -> rows.groupBy({ it.listId }, { it.toDomain() }) }
 
     override fun tripTrees(scope: String): Flow<List<TripTreeRows>> =
-        combine(listDao.observeTripLists(scope), itemDao.observeVisibleItems(scope)) { rows, itemRows ->
+        combine(listDao.observeTripLists(scope), itemDao.observeTripTreeItems(scope)) { rows, itemRows ->
             val lists = rows.map { it.toDomain() }
-            val keys = lists.mapTo(HashSet()) { it.key }
-            // Only the trips' plans are converted (this re-runs on every list or item write).
-            val items = itemRows.filter { it.listKey in keys }.groupBy({ it.listId }, { it.toDomain() })
+            // The trips' plans only: the query joins them, so a write elsewhere converts nothing.
+            val items = itemRows.groupBy({ it.listId }, { it.toDomain() })
             lists.filter { it.rootListId == null }.map { root ->
                 val own = lists.filter { it.id == root.id || it.rootListId == root.id }
                 TripTreeRows(own, own.associate { it.id to items[it.id].orEmpty() })
@@ -90,11 +89,10 @@ public class RoomListStore(
         }
 
     override fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>> =
-        combine(listDao.observeScheduledLists(scope), itemDao.observeVisibleItems(scope)) { rows, itemRows ->
+        combine(listDao.observeScheduledLists(scope), itemDao.observeScheduledListItems(scope)) { rows, itemRows ->
             val lists = rows.map { it.toDomain() }
-            // Only the scheduled lists' items are converted (this re-runs on every list or item write).
-            val keys = lists.mapTo(HashSet()) { it.key }
-            val items = itemRows.filter { it.listKey in keys }.groupBy({ it.listKey }, { it.toDomain() })
+            // The scheduled lists' items only: the query joins them, so a write elsewhere converts nothing.
+            val items = itemRows.groupBy({ it.listKey }, { it.toDomain() })
             lists.map { list -> list to items[list.key].orEmpty() }
         }
 

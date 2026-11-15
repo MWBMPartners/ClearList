@@ -74,7 +74,10 @@ class RoomObserversTest : DatabaseTest() {
             val archived = list("Archived weekly", scheduled = true, archived = true)
             val template = list("Template weekly", scheduled = true, template = true)
             val below = list("Below", scheduled = true, parent = weekly)
-            store.insertList(weekly, listOf(item("w2", order = 1), item("w1", order = 0), item("w1b", order = 0, createdAt = T0.plusSeconds(1))))
+            store.insertList(
+                weekly,
+                listOf(item("w2", order = 1), item("w1", order = 0), item("w1b", order = 0, createdAt = T0.plusSeconds(1))),
+            )
             store.insertList(remind, listOf(item("r1")))
             store.insertList(plain, listOf(item("p1"), item("p2", order = 1)))
             store.insertList(archived, listOf(item("a1")))
@@ -104,7 +107,8 @@ class RoomObserversTest : DatabaseTest() {
             store.insertList(ours, listOf(item("o")))
             store.insertList(theirs, listOf(item("t")))
 
-            suspend fun seen(scope: String) = store.scheduledLists(scope).first().associate { (l, items) -> l.name to items.map { it.name } }
+            suspend fun seen(scope: String) =
+                store.scheduledLists(scope).first().associate { (l, items) -> l.name to items.map { it.name } }
             assertEquals(mapOf("Mine" to listOf("m")), seen(ClearList.GUEST_SCOPE))
             assertEquals(mapOf("Mine" to listOf("m"), "Ours" to listOf("o")), seen(ACCOUNT_A))
             assertEquals(mapOf("Mine" to listOf("m"), "Theirs" to listOf("t")), seen(ACCOUNT_B))
@@ -197,12 +201,31 @@ class RoomObserversTest : DatabaseTest() {
                 store.insertList(liveStop, listOf(museum, item("lunch", order = 1)))
                 var latest = first
                 val between = mutableListOf<List<TripTreeRows>>()
-                while (latest.single().items.getValue(liveStop.id).size < 2) {
+                while (latest
+                        .single()
+                        .items
+                        .getValue(liveStop.id)
+                        .size < 2
+                ) {
                     latest = awaitItem()
-                    if (latest.single().items.getValue(liveStop.id).size < 2) between += latest
+                    if (latest
+                            .single()
+                            .items
+                            .getValue(liveStop.id)
+                            .size < 2
+                    ) {
+                        between += latest
+                    }
                 }
                 assertTrue(between.all { it == first })
-                assertEquals(listOf("museum", "lunch"), latest.single().items.getValue(liveStop.id).map { it.name })
+                assertEquals(
+                    listOf("museum", "lunch"),
+                    latest
+                        .single()
+                        .items
+                        .getValue(liveStop.id)
+                        .map { it.name },
+                )
                 cancelAndIgnoreRemainingEvents()
             }
         }
