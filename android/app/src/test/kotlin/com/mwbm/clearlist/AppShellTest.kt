@@ -34,6 +34,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -255,6 +258,39 @@ class AppShellTest {
         waitFor { homeLists().isEmpty() }
         // Home follows the store: the row and the Undo bar are gone.
         waitFor { compose.onAllNodesWithTag(undo).fetchSemanticsNodes().isEmpty() && !homeShows("Groceries") }
+    }
+
+    /**
+     * iOS `ListDeletionUndo`'s scene-phase handler (ViewsComponentsListDeletionUndo.swift:116-118) on the app's wiring:
+     * the process leaving the foreground (the real `ProcessLifecycleOwner`, driven by the test) ends the Undo
+     * window at once, so a deletion can't outlive the app. The window is 6 s; the list is gone well inside it.
+     */
+    @Test
+    fun `leaving the app ends the list's Undo window`() {
+        localOnly()
+        // Robolectric doesn't run androidx.startup, so nothing feeds the process lifecycle from the Activities: the test
+        // does, on the real ProcessLifecycleOwner the shell's effect watches.
+        val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        if (process.currentState == Lifecycle.State.INITIALIZED) process.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        if (process.currentState == Lifecycle.State.CREATED) process.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        if (process.currentState == Lifecycle.State.STARTED) process.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        launch()
+        waitFor { homeShows("Groceries") }
+        compose.onNodeWithTag("list-Groceries").performTouchInput {
+            swipeLeft(startX = right - 10f, endX = right - 10f - 120.dp.toPx())
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("list-Groceries").performTouchInput { click(centerRight.copy(x = right - 10f)) }
+        waitFor { compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().isNotEmpty() && !homeShows("Groceries") }
+        // A second into the window the list is still stored.
+        MainLooper.idleFor(Duration.ofSeconds(1))
+        assertEquals(1, homeLists().size)
+
+        // The app leaves the foreground.
+        process.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        process.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        MainLooper.idleFor(Duration.ofSeconds(1))
+        waitFor { homeLists().isEmpty() }
     }
 
     /** Part of iOS ClearlistUITests `testArchivedListOpensReadOnlyThenRestoresAndDeletes`: archiving from the long-press menu. */
