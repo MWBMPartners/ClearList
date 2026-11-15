@@ -100,7 +100,8 @@ public class ListReminders(
     ): ListNotifications.DueReminder? {
         val at =
             when (trigger) {
-                is ListNotifications.Trigger.Repeating -> trigger.time.nextAfter(now, zone)
+                // iOS's repeating trigger: in a month without its day of the month, the 1st after it at its time.
+                is ListNotifications.Trigger.Repeating -> trigger.time.nextTriggerAfter(now, zone)
                 // iOS's one-time trigger matches the date's year to minute: it fires as that minute starts, and not at
                 // all once the minute has begun.
                 is ListNotifications.Trigger.Once ->

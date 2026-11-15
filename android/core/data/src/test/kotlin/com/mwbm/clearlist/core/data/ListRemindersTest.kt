@@ -139,6 +139,28 @@ class ListRemindersTest {
             assertEquals(Instant.parse("2026-11-09T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(packing.id)).at)
         }
 
+    /**
+     * A monthly list on the 31st, after a month without one: its notices come on the 1st at their own times, as iOS's repeating
+     * `UNCalendarNotificationTrigger` fires them (it keeps the time of day), not a month later. The reset itself is at
+     * midnight that day (SchedulesTest).
+     */
+    @Test
+    fun `notices on the 31st come on the 1st at their times after a month without one`() =
+        runTest {
+            val rent = packing.copy(recurrence = RecurrenceFrequency.MONTHLY, recurrenceWeekday = null, recurrenceDay = 31)
+            store("guest", rent to listOf(passport))
+            val reminders = reminders()
+            reminders.refresh()
+            // Saturday 31 October, 08:00 and 07:30 in London (GMT).
+            assertEquals(Instant.parse("2026-10-31T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(rent.id)).at)
+            assertEquals(Instant.parse("2026-10-31T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(rent.id)).at)
+            advanceTimeBy(Instant.parse("2026-10-31T08:00:00Z").toEpochMilli() - t0.toEpochMilli())
+            reminders.refresh()
+            // November has no 31st: Tuesday 1 December, at 08:00 and 07:30.
+            assertEquals(Instant.parse("2026-12-01T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(rent.id)).at)
+            assertEquals(Instant.parse("2026-12-01T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(rent.id)).at)
+        }
+
     @Test
     fun `following the lists, the last item ticked cancels the reminder, unticking re-arms it, archiving cancels both`() =
         runTest {
