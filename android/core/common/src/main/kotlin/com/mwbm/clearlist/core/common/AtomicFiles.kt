@@ -23,14 +23,19 @@ public object AtomicFiles {
         val directory = target.absoluteFile.parentFile ?: return false
         directory.mkdirs()
         val temporary = if (uniqueTemporary) File.createTempFile(target.name, ".tmp", directory) else File(directory, target.name + ".tmp")
+        var moved = false
         try {
             temporary.writeBytes(bytes)
-            if (temporary.renameTo(target)) return true
-            if (!retryAfterDelete) return false
-            target.delete()
-            return temporary.renameTo(target)
+            moved = temporary.renameTo(target)
+            if (!moved && retryAfterDelete) {
+                target.delete()
+                moved = temporary.renameTo(target)
+            }
+            return moved
         } finally {
-            temporary.delete()
+            // Only a temporary file that wasn't moved is ours to delete: after a rename, a fixed `<name>.tmp` may already
+            // be another writer's.
+            if (!moved) temporary.delete()
         }
     }
 }
