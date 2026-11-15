@@ -53,6 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ListIcon
 import com.mwbm.clearlist.core.common.LinkUrl
@@ -260,16 +263,22 @@ internal data class RowLook(
 
 /**
  * The screen's clock ([LocalNow]) read at each new minute: what makes "Added 5 min. ago" and "Overdue" move on while
- * nothing else changes. A clock that stands still (the screenshots') never moves it.
+ * nothing else changes. A clock that stands still (the screenshots') never moves it. The wait stops while the screen
+ * is stopped (and `delay` doesn't count deep sleep), so each start reads the clock again before waiting: a list left
+ * open while the phone slept is right as soon as it shows (review 5), as CountdownPill does.
  */
 @Composable
 private fun rememberMinute(): Instant {
     val clock = LocalNow.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val first = remember(clock) { clock() }
-    val minute by produceState(first, clock) {
-        while (true) {
-            delay(MINUTE_MILLIS - clock().toEpochMilli() % MINUTE_MILLIS)
+    val minute by produceState(first, clock, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             value = clock()
+            while (true) {
+                delay(MINUTE_MILLIS - clock().toEpochMilli() % MINUTE_MILLIS)
+                value = clock()
+            }
         }
     }
     return minute
