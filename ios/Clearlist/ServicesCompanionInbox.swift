@@ -90,27 +90,13 @@ final class CompanionInboxApplier {
             if list.id != UUID(uuidString: entry.listID) { redirectedCount += entry.items.count }
             context.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
             completed.insert(envelope.id)
-            var sortOrder = list.nextSortOrder
-            for imp in entry.items {
+            Self.append(entry.items.map { imp in
                 // An import without its own amount gets the remembered one, as typed adds do.
                 let amount = imp.quantity == 1 && imp.unit == "each"
                     ? ListDetailView.defaultAmount(for: imp.name, smartSuggestions: smartSuggestions, in: context)
                     : (quantity: imp.quantity, unit: imp.unit)
-                let resolved = CustomEmojiService.listItemStyle(imp.name, in: context)
-                let item = ListItem(
-                    name:         imp.name,
-                    emoji:        resolved.emoji,
-                    quantity:     amount.quantity,
-                    unit:         amount.unit,
-                    category:     resolved.category,
-                    recipeSource: entry.recipeSource,
-                    sortOrder:    sortOrder
-                )
-                sortOrder += 1
-                item.list = list
-                context.insert(item)
-            }
-            list.markAsUpdated()
+                return Self.draft(imp.name, quantity: amount.quantity, unit: amount.unit, recipeSource: entry.recipeSource, in: context)
+            }, to: list, in: context)
         }
         if commit() {
             acknowledge(completed) { try queues.imports.clear($0, accountScope) }
@@ -207,19 +193,69 @@ final class CompanionInboxApplier {
             AccountDataMigration.bindNewPersonalList(list)
             context.insert(list)
 
-            for (index, itemName) in entry.itemNames.enumerated() {
-                let resolved = CustomEmojiService.listItemStyle(itemName, in: context)
-                let item = ListItem(
-                    name:      itemName,
-                    emoji:     resolved.emoji,
-                    category:  resolved.category,
-                    sortOrder: index
-                )
-                item.list = list
-                context.insert(item)
-            }
+            Self.append(entry.itemNames.map { Self.draft($0, in: context) }, to: list, in: context, markUpdated: false)
         }
         if commit() { acknowledge(Set(queue.map(\.id))) { try queues.createList.clear($0, accountScope) } }
+    }
+
+    // MARK: - Adding items
+
+    /// An item about to be added: its name, the saved or catalogue emoji and aisle, and its amount.
+    struct NewItem {
+        let name: String
+        var emoji = ""
+        var category: AisleCategory = .other
+        var quantity = 1.0
+        var unit = "each"
+        var recipeSource: String?
+    }
+
+    /// `name` with the emoji and aisle the app gives it everywhere else.
+    static func draft(_ name: String, quantity: Double = 1, unit: String = "each", recipeSource: String? = nil,
+                      in context: ModelContext) -> NewItem {
+        let style = CustomEmojiService.listItemStyle(name, in: context)
+        return NewItem(name: name, emoji: style.emoji, category: style.category, quantity: quantity, unit: unit, recipeSource: recipeSource)
+    }
+
+    /// Adds `items` after the list's last one, in order. A new list passes `markUpdated: false`.
+    static func append(_ items: [NewItem], to list: ClearList, in context: ModelContext, markUpdated: Bool = true) {
+        var sortOrder = list.nextSortOrder
+        for new in items {
+            let item = ListItem(
+                name:         new.name,
+                emoji:        new.emoji,
+                quantity:     new.quantity,
+                unit:         new.unit,
+                category:     new.category,
+                recipeSource: new.recipeSource,
+                sortOrder:    sortOrder
+            )
+            sortOrder += 1
+            item.list = list
+            context.insert(item)
+        }
+        if markUpdated { list.markAsUpdated() }
+    }
+
+    /// `clearlist://addItems?listId=…&items=a,b&recipe=…`: the named items go to that list while it is visible
+    /// to this account and writable. Names are trimmed and blanks dropped.
+    static func addLinkedItems(listID: String, itemsParam: String, recipe: String?, accountScope: String, in context: ModelContext) {
+        let allLists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard let list = allLists.first(where: { $0.id.uuidString == listID && $0.isVisible(in: accountScope) && !$0.isSharedViewer }) else { return }
+        let names = itemsParam
+            .components(separatedBy: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        append(names.map { draft($0, recipeSource: recipe, in: context) }, to: list, in: context)
+    }
+
+    /// A shared recipe's ingredients, with their own amounts, go to `list`.
+    static func addIngredients(_ ingredients: [SharedRecipeIngredient], recipeTitle: String, to list: ClearList, in context: ModelContext) {
+        append(ingredients.map { ingredient in
+            let style = ContentView.itemStyle(for: ingredient, in: context)
+            return NewItem(name: ingredient.name, emoji: style.emoji, category: style.category,
+                           quantity: ingredient.quantity ?? 1, unit: ingredient.unit ?? "each", recipeSource: recipeTitle)
+        }, to: list, in: context)
     }
 
     // MARK: - Exactly-once markers

@@ -433,3 +433,73 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
         #expect(f.itemCount == 1)
     }
 }
+
+// MARK: - Deep links that add items (clearlist://addItems, clearlist://recipe)
+
+@MainActor
+@Suite struct DeepLinkAddItemsTests {
+    @Test func addItemsTrimsDropsBlanksKeepsOrderAndStampsTheRecipe() throws {
+        let f = try Fixture()
+        let list = f.list("Groceries", type: .grocery)
+        f.item("Bread", in: list, sortOrder: 2)
+
+        CompanionInboxApplier.addLinkedItems(listID: list.id.uuidString, itemsParam: " Milk, ,Eggs ,,Jam",
+                                             recipe: "Pancakes", accountScope: "alice", in: f.context)
+
+        #expect(f.names(in: list) == ["Bread", "Milk", "Eggs", "Jam"])
+        #expect(list.orderedItems.map(\.sortOrder) == [2, 3, 4, 5])
+        #expect(list.orderedItems.map(\.recipeSource) == [nil, "Pancakes", "Pancakes", "Pancakes"])
+    }
+
+    @Test func addItemsSkipsViewOnlyAndBlanks() throws {
+        let f = try Fixture()
+        let viewer = f.list("Shared", viewer: true)
+        let archivedStillWritable = f.list("Old", archived: true)
+
+        CompanionInboxApplier.addLinkedItems(listID: viewer.id.uuidString, itemsParam: "Milk", recipe: nil, accountScope: "alice", in: f.context)
+        CompanionInboxApplier.addLinkedItems(listID: UUID().uuidString, itemsParam: "Milk", recipe: nil, accountScope: "alice", in: f.context)
+        CompanionInboxApplier.addLinkedItems(listID: archivedStillWritable.id.uuidString, itemsParam: " , ,", recipe: nil, accountScope: "alice", in: f.context)
+
+        #expect(f.itemCount == 0)
+    }
+
+    @Test func addItemsToAListSharedWithAnotherAccountIsIgnored() throws {
+        let f = try Fixture()
+        let theirs = f.list("Theirs")
+        theirs.isSharedRemotely = true
+        theirs.sharedAccountScope = "bob"
+        CompanionInboxApplier.addLinkedItems(listID: theirs.id.uuidString, itemsParam: "Milk", recipe: nil, accountScope: "alice", in: f.context)
+        #expect(f.itemCount == 0)
+    }
+
+    @Test func recipeGoesToPrimaryWritable() throws {
+        let f = try Fixture()
+        f.list("To do")
+        let viewer = f.list("Shared", type: .grocery, viewer: true)
+        let groceries = f.list("Groceries", type: .grocery)
+        let lists = CompanionInboxApplier.activeLists(in: f.context, accountScope: "alice")
+        let target = try #require(CompanionInboxApplier.primaryWritableList(in: lists, preferredID: ""))
+        #expect(target === groceries && target !== viewer)
+
+        let ingredients = [
+            SharedRecipeIngredient(id: "1", name: "Flour", normalizedName: "flour", emoji: nil, quantity: 250, unit: "g",
+                                   groceryCategory: "baking", isOptional: false, sortOrder: 0),
+            SharedRecipeIngredient(id: "2", name: "Eggs", normalizedName: "egg", emoji: nil, quantity: nil, unit: nil,
+                                   groceryCategory: "dairy", isOptional: false, sortOrder: 1),
+        ]
+        CompanionInboxApplier.addIngredients(ingredients, recipeTitle: "Pancakes", to: target, in: f.context)
+
+        #expect(f.names(in: groceries) == ["Flour", "Eggs"])
+        let added = groceries.orderedItems
+        #expect(added.map(\.quantity) == [250, 1] && added.map(\.unit) == ["g", "each"])
+        #expect(added.map(\.recipeSource) == ["Pancakes", "Pancakes"])
+        #expect(added[1].category == .dairy)
+    }
+
+    @Test func recipeWithNoWritableListHasNowhereToGo() throws {
+        let f = try Fixture()
+        f.list("Shared", type: .grocery, viewer: true)
+        let lists = CompanionInboxApplier.activeLists(in: f.context, accountScope: "alice")
+        #expect(CompanionInboxApplier.primaryWritableList(in: lists, preferredID: "") == nil)
+    }
+}

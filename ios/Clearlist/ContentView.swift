@@ -584,29 +584,9 @@ struct ContentView: View {
             let itemsParam = params["items"],  !itemsParam.isEmpty
         else { return }
 
-        let recipe   = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
-        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        guard let list = allLists.first(where: { $0.id.uuidString == listId && $0.isVisible(in: accountScope) && !$0.isSharedViewer }) else { return }
-
-        var sortOrder = list.nextSortOrder
-        itemsParam
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .forEach { name in
-                let resolved = CustomEmojiService.listItemStyle(name, in: modelContext)
-                let item = ListItem(
-                    name:         name,
-                    emoji:        resolved.emoji,
-                    category:     resolved.category,
-                    recipeSource: recipe,
-                    sortOrder:    sortOrder
-                )
-                sortOrder += 1
-                item.list = list
-                modelContext.insert(item)
-            }
-        list.markAsUpdated()
+        let recipe = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
+        CompanionInboxApplier.addLinkedItems(listID: listId, itemsParam: itemsParam, recipe: recipe,
+                                             accountScope: accountScope, in: modelContext)
     }
 
     /// `clearlist://list?id=UUID` — tapping a widget opens the specific list.
@@ -640,23 +620,7 @@ struct ContentView: View {
                 }
                 let listID = list.id.uuidString
 
-                var sortOrder = list.nextSortOrder
-                for ingredient in ingredients {
-                    let style = Self.itemStyle(for: ingredient, in: modelContext)
-                    let item = ListItem(
-                        name:         ingredient.name,
-                        emoji:        style.emoji,
-                        quantity:     ingredient.quantity ?? 1,
-                        unit:         ingredient.unit ?? "each",
-                        category:     style.category,
-                        recipeSource: recipe.title,
-                        sortOrder:    sortOrder
-                    )
-                    sortOrder += 1
-                    item.list = list
-                    modelContext.insert(item)
-                }
-                list.markAsUpdated()
+                CompanionInboxApplier.addIngredients(ingredients, recipeTitle: recipe.title, to: list, in: modelContext)
                 openListID = listID
 
                 // Logging the import is best-effort and needn't hold up the list.
