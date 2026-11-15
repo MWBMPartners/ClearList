@@ -495,9 +495,10 @@ private fun LinkPriceResult(
                         null -> labels.secondary
                     }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The arrow takes the line's colour, as iOS's HStack gives both one foreground style (:259-266).
                     when (lines.mark) {
-                        LinkPriceText.Mark.DOWN -> Symbol("arrow.down", 13f, tokens.colors.accent)
-                        LinkPriceText.Mark.UP -> Symbol("arrow.up", 13f, WarningText.color())
+                        LinkPriceText.Mark.DOWN -> Symbol("arrow.down", 13f, color)
+                        LinkPriceText.Mark.UP -> Symbol("arrow.up", 13f, color)
                         null -> Unit
                     }
                     BasicText(second, style = appText(13f, color))
