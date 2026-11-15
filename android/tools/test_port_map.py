@@ -536,7 +536,6 @@ updatedAtOnlyWhenStale = P WeatherStoreTest › updated at is given only when st
 ## BillEditorForm
 saveBillIsOffOnceTheBillIsSaved = P BillReviewFixesTest › a tap on Save Bill after the bill was saved makes no second bill
 theTotalCardOfThePayerReadsInTheThirdPersonForSomeoneElse = P BillSentencesTest › owe lines follow the payer
-theScanFallbackIsThePlainServerMessage = G money | parity defect, held back (AP1): BillScanner.fallbackMessage gives "Supabase error 422: ..." for a refusal; iOS shows the server's plain message
 ## Cycle1ShoppingReceipt
 receiptHeuristicNeedsKeywordsAndCurrency = N iOS Find Receipts in Photos (ReceiptPhotoDetector): iPhone-only by owner decision, 2026-11-06 (PLAN section 6.3; PLAY_DATA_SAFETY section 8.2); Android reads no photo library and has no detector
 ## Round2Shopping
@@ -549,6 +548,10 @@ aToggleOnAListThatCannotBeChangedDoesNothing = P ShoppingNotificationTest › a 
 aBurstRebuildsItsListOnceAndTellsTheScreensOnce = G money | parity defect, held back (AP1): SharedBills.apply rebuilds the list and tells the screens on every row (68 emissions for iOS's 71-row burst); iOS rebuilds once after the burst
 aListReadMidBurstIsWhatItsRowsSay = G money | parity defect, held back (AP1): a read mid-burst is right on Android, but the screens are told per row, where iOS tells them once after the burst
 # AP1 end
+# PAR: the Android parity batch. The parity defects AP1 and AP2 held back are ported under their iOS names, each with the fix
+# that makes it pass, so they need no line here and their G lines are gone:
+#   BillEditorForm.theScanFallbackIsThePlainServerMessage (BillEditorFormTest).
+# PAR end
 """
 
 # AP2: ports under another name and cases not applicable (sync, data loss, dates, other). Appended to MANUAL below.
