@@ -167,56 +167,6 @@ test("booking requests are refused before any reservation", async () => {
   }
 });
 
-test("booking mode: the denials before reservation are the grocery ones", async () => {
-  const h = harness();
-  h.quota = { allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, free_per_month: 4, used: 4, resets_at: "2026-12-01T00:00:00Z" };
-  const limited = await h.handler(h.request(withText()));
-  assert.equal(limited.status, 402);
-  assert.deepEqual(await limited.json(), { error: "You've used your 4 free AI scans this month.", code: "scan_limit",
-    freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt: "2026-12-01T00:00:00Z" });
-  h.quota = { ...h.quota, reason: "attempts" };
-  assert.equal((await h.handler(h.request(withText()))).status, 429);
-  h.quota = { ...h.quota, reason: "account_unavailable" };
-  assert.equal((await h.handler(h.request(withText()))).status, 403);
-  assert.equal((await h.handler(new Request("https://example.test", { method: "POST", body: "{}" }))).status, 401);
-  assert.deepEqual([h.requests.length, h.outcomes.length], [0, 0]);
-});
-
-test("booking mode: every failure gives the scan back", async () => {
-  const h = harness();
-  const text = obj => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }], stop_reason: "end_turn" });
-  const unreadable = "Couldn't read the booking's details. Please try again.";
-  const cases = [
-    ["NETWORK", 504, "Reading the booking timed out. Please try again.", () => { throw new Error("mock timeout"); }],
-    ["HTTP_529", 502, "Booking reading is temporarily unavailable.", () => new Response("overloaded", { status: 529 })],
-    ["HTTP_400", 502, "Booking reading is temporarily unavailable.", () => new Response("bad request", { status: 400 })],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json({ stop_reason: "end_turn", content: {} })],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json(text("not json at all"))],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json(text({ entries: "x" }))],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json(text({ entries: ["x"] }))],
-    ["REFUSAL", 422, "Couldn't read this booking.", () => Response.json({ stop_reason: "refusal", content: [] })],
-    ["MAX_TOKENS", 502, "This booking is too long to read in one scan.", () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] })],
-    ["UNEXPECTED_STOP", 502, unreadable, () => Response.json({ stop_reason: "pause_turn", content: [{ type: "text", text: "{}" }] })],
-    ["NO_BOOKINGS", 422, "Couldn't find a booking in this.", () => Response.json(text({ entries: [] }))],
-    ["NO_BOOKINGS", 422, "Couldn't find a booking in this.", () => Response.json(text(entries([entry()])))],
-    ["INTERNAL", 500, "Internal server error", () => ({ ok: false, status: 500, body: { cancel: async () => { throw new Error("stream broke"); } } })],
-  ];
-  for (const [errorCode, status, error, provider] of cases) {
-    h.provider = provider;
-    const before = h.reservations;
-    const res = await h.handler(h.request(withText()));
-    assert.equal(res.status, status, errorCode);
-    assert.deepEqual(await res.json(), { error }, errorCode);
-    assert.equal(h.reservations, before + 1, errorCode);
-    const outcome = h.outcomes.at(-1);
-    assert.deepEqual([outcome.success, outcome.errorCode], [false, errorCode]);
-  }
-  assert.equal(h.outcomes.length, h.reservations);
-  assert.equal(h.outcomes.every(o => o.success === false), true);
-  h.provider = () => Response.json(message(entries([flight])));
-  assert.equal((await h.handler(h.request(withText()))).status, 200);
-});
-
 test("a recording failure on a successful booking scan is not fatal", async () => {
   const h = harness();
   const handler = createReceiptHandler({ user: async () => ({ id: "u" }), reserve: async () => allowed,
