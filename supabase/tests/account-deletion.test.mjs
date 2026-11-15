@@ -397,3 +397,22 @@ test("a signing key wins over a static secret, so the secret's claims are not re
   const h = await harness({ config: { ...config, clientSecret: "not-a-jwt" } });
   assert.equal((await h.handler(h.request())).status, 200);
 });
+
+// BE-T06: delete-account reads the header with its own regex and caps the token, both before any store call.
+test("delete-account: a lowercase scheme, no token, extra words, odd spacing or a 16,385-char token is 401 with { error } before any store call", async () => {
+  const h = await harness();
+  const call = auth => h.handler(new Request("https://example.test/delete-account", {
+    method: "POST", headers: auth === undefined ? {} : { Authorization: auth },
+    body: JSON.stringify({ authorizationCode: "fresh-code", identityToken: "x", nonce }),
+  }));
+  const long = "a".repeat(16_385);
+  for (const auth of [undefined, "bearer original-session", "Bearer ", "Bearer", "Bearer  original-session", "Bearer a b", "Basic original-session", `Bearer ${long}`]) {
+    const res = await call(auth);
+    assert.equal(res.status, 401, String(auth).slice(0, 30));
+    assert.deepEqual(await res.json(), { error: "Sign in to delete your account." });
+  }
+  assert.deepEqual(h.events, []);
+  // The boundary: 16,384 characters pass the cap, so the store is asked and refuses the unknown token.
+  assert.equal((await call(`Bearer ${"a".repeat(16_384)}`)).status, 401);
+  assert.deepEqual(h.events, ["user"]);
+});

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { authenticate, jwtUser } from "../functions/_shared/auth.ts";
 import { readJson, readObject, refusal, requestLanguage, reservation } from "../functions/_shared/http.ts";
 
 const post = (body, headers = {}) => new Request("https://edge.test/x", { method: "POST", body, headers });
@@ -88,4 +89,76 @@ test("refusal: 403 for an unavailable account, else 429 with its text, retryAfte
   const open = refusal({ allowed: false, reason: "rate_limited", retry_after: null }, "Too many.");
   assert.deepEqual(await body(open), { status: 429, json: { error: "Too many.", code: "rate_limited", retryAfter: null } });
   assert.equal(open.headers.get("Retry-After"), null);
+});
+
+// BE-T06: the bearer header, as the shared parser reads it (startsWith "Bearer " and slice) and as delete-account does (a regex).
+const withAuth = value => new Request("https://edge.test/x", { method: "POST", headers: value === undefined ? {} : { Authorization: value } });
+const probe = (known = "tok") => { const seen = []; return { seen, user: async jwt => { seen.push(jwt); return jwt === known ? { id: "u1" } : null; } }; };
+
+test("authenticate: only an exact 'Bearer ' prefix reaches the store, and the 401 text says which refusal", async () => {
+  const p = probe();
+  assert.deepEqual(await authenticate(withAuth("Bearer tok"), p.user), { id: "u1" });
+  for (const header of [undefined, "", "bearer tok", "BEARER tok", "Bearer", "Bearer ", "Basic tok", "tok", " Bearer tok"]) {
+    const res = await authenticate(withAuth(header), p.user);
+    assert.deepEqual(await body(res), { status: 401, json: { error: "Missing or malformed Authorization header" } }, String(header));
+  }
+  assert.deepEqual(p.seen, ["tok"]);
+});
+
+test("authenticate: an unknown token is 401 with { error } only; a long or oddly spaced one is handed to the store as it is", async () => {
+  const p = probe();
+  const res = await authenticate(withAuth("Bearer nope"), p.user);
+  assert.deepEqual(await body(res), { status: 401, json: { error: "Invalid or expired JWT" } });
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  const long = "a".repeat(16_385);
+  assert.equal((await authenticate(withAuth(`Bearer ${long}`), p.user)).status, 401);
+  assert.equal((await authenticate(withAuth("Bearer  tok"), p.user)).status, 401);
+  assert.deepEqual(p.seen, ["nope", long, " tok"]);
+});
+
+test("jwtUser: an Auth error or no user is null, else only the id", async () => {
+  const get = (data, error) => ({ getUser: async () => ({ data, error }), rpc: async () => ({ data: null, error: null }) });
+  assert.deepEqual(await jwtUser(get({ user: { id: "u1", email: "a@b.c" } }, null), "t"), { id: "u1" });
+  assert.equal(await jwtUser(get({ user: { id: "u1" } }, new Error("x")), "t"), null);
+  assert.equal(await jwtUser(get({ user: null }, null), "t"), null);
+  assert.equal(await jwtUser(get(null, null), "t"), null);
+});
+
+// BE-T13: the streaming decoder, and the cap at its boundary, read directly.
+const stream = (...chunks) => new Request("https://edge.test/x", {
+  method: "POST", duplex: "half",
+  body: new ReadableStream({ start(c) { for (const chunk of chunks) c.enqueue(chunk); c.close(); } }),
+});
+const bytes = text => new TextEncoder().encode(text);
+
+test("readJson: a multi-byte character split across chunks decodes whole", async () => {
+  const all = bytes('{"p":"é€😀"}');
+  for (let cut = 1; cut < all.length; cut++) {
+    assert.deepEqual(await readJson(stream(all.slice(0, cut), all.slice(cut)), 256), { p: "é€😀" }, `cut at ${cut}`);
+  }
+  const single = [...all].map(b => Uint8Array.of(b));
+  assert.deepEqual(await readJson(stream(...single), 256), { p: "é€😀" });
+});
+
+test("readJson: exactly maxBytes passes and maxBytes + 1 is too large, however the bytes are chunked", async () => {
+  const exact = bytes(sized(100));
+  const over = bytes(sized(101));
+  assert.equal((await readJson(stream(exact), 100)).p.length, 92);
+  assert.equal((await readJson(stream(exact.slice(0, 60), exact.slice(60)), 100)).p.length, 92);
+  await assert.rejects(readJson(stream(over), 100), { message: "Request body too large", tooLarge: true });
+  await assert.rejects(readJson(stream(over.slice(0, 100), over.slice(100)), 100), { tooLarge: true });
+  await assert.rejects(readJson(stream(exact, Uint8Array.of(32)), 100), { tooLarge: true });
+});
+
+test("readJson: a truncated multi-byte character is invalid JSON, not a crash", async () => {
+  const cut = bytes('{"p":"é"}');
+  await assert.rejects(readJson(stream(cut.slice(0, 7)), 256), { message: "Invalid JSON body", tooLarge: false });
+});
+
+test("readJson: a cancelled over-size read stops reading the source", async () => {
+  let cancelled = false, pulls = 0;
+  const source = new ReadableStream({ pull(c) { pulls++; c.enqueue(bytes("a".repeat(100))); }, cancel() { cancelled = true; } });
+  await assert.rejects(readJson(new Request("https://edge.test/x", { method: "POST", body: source, duplex: "half" }), 250), { tooLarge: true });
+  assert.equal(cancelled, true);
+  assert.ok(pulls < 10, `pulled ${pulls} times`);
 });
