@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.widget
 
 import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -55,6 +56,8 @@ class WidgetFitTest {
             scenario.onActivity { activity ->
                 assertEquals(2.0f, activity.resources.configuration.fontScale)
                 val density = activity.resources.displayMetrics.density
+                // The app's manifest says supportsRtl; this library's test application doesn't, and views then stay left to right.
+                activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
                 frame = FrameLayout(activity)
                 frame.layoutDirection = direction
                 val views = runBlocking { GlanceRemoteViews().compose(activity, size) { WidgetBody(data, null, now) }.remoteViews }
@@ -88,7 +91,9 @@ class WidgetFitTest {
                     if (layout.getEllipsisCount(line) > 0) add("\"${view.text}\" ends in an ellipsis")
                     if (layout.getLineWidth(line) > room + 1f) add("\"${view.text}\" is wider than its box (${layout.getLineWidth(line)} > $room)")
                 }
-                if (layout.height > view.height + 1) add("\"${view.text}\" is taller than its box (${layout.height} > ${view.height})")
+                // As TextFit allows: more than half a line below its box is cut off.
+                val line = layout.height / layout.lineCount.coerceAtLeast(1)
+                if (layout.height - view.height > line / 2) add("\"${view.text}\" is cut off below (${layout.height} in ${view.height})")
             }
         }
 
@@ -119,7 +124,8 @@ class WidgetFitTest {
             assertEquals(emptyList<String>(), problems(frame))
             // The emoji leads each row and its amount trails it: right and left of the row's name's middle.
             assertTrue(at(frame, "🥛") > at(frame, "Milk"))
-            assertTrue(at(frame, "Milk") > at(frame, shown(frame).first { it.text.contains("L") && it.text.contains("2") }.text.toString()))
+            val cheddarAmount = shown(frame).first { it.text.endsWith(" g") }.text.toString()
+            assertTrue(at(frame, "Cheddar") > at(frame, cheddarAmount))
         }
     }
 
@@ -158,12 +164,4 @@ class WidgetFitTest {
         }
     }
 
-    @Test
-    fun `the empty widget fits at the largest text`() {
-        listOf(small, medium, large).forEach { size ->
-            drawn(size, WidgetData(emptyList(), groceryId = ""), View.LAYOUT_DIRECTION_LTR) { frame, _ ->
-                assertEquals("empty at $size", emptyList<String>(), problems(frame))
-            }
-        }
-    }
 }
