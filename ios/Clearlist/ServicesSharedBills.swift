@@ -1115,47 +1115,6 @@ final class SharedBills: BillStore {
         tombstone("bills", rowID: lowerID(id), listID: listID, billID: id)
     }
 
-    // MARK: Settlements (M8 builds the UI)
-
-    /// Records who paid whom on a list (`listID`: the list, or a trip's root). `.me` is this account.
-    @discardableResult
-    func addSettlement(from: BillSettlementSnapshot.Party, to: BillSettlementSnapshot.Party, amountMinor: Int64,
-                       currency: String, listID: UUID, billID: UUID?, settledAt: Date? = nil) throws -> UUID {
-        guard isAvailable == true, let me else { throw BillStoreError.unavailable }
-        guard isMember(listID) else { throw BillStoreError.forbidden }
-        guard (1...ServerBounds.billMaxMinor).contains(amountMinor) else { throw BillStoreError.tooLarge }
-        let id = UUID()
-        var row: [String: Any] = ["id": lowerID(id), "list_id": lowerID(listID), "amount_minor": amountMinor,
-                                  "currency": BillDraft.validCurrency(currency) ?? "GBP"]
-        func set(_ party: BillSettlementSnapshot.Party, _ side: String) throws {
-            switch party {
-            case .me: row["\(side)_user_id"] = me
-            case .member(let user): row["\(side)_user_id"] = user.lowercased()
-            case .guest(let name):
-                guard let bounded = BillRules.guestName(name) else { throw BillStoreError.notFound }
-                row["\(side)_guest"] = bounded
-            case .former: throw BillStoreError.forbidden
-            }
-        }
-        try set(from, "from")
-        try set(to, "to")
-        if let billID { row["bill_id"] = lowerID(billID) }
-        if let settledAt { row["settled_at"] = SupabaseTimestamp.string(from: settledAt) }
-        enqueue(BillOp(kind: .insert, table: "bill_settlements", rowID: lowerID(id), listID: listID, billID: billID, body: row))
-        changed(listID)
-        return id
-    }
-
-    /// Marks a settlement settled (or not, with nil): M7's call, kept for its wire test. No screen calls it; an M8
-    /// server keeps `settled_at` after insert. (M7's one-row delete went in the M8 milestone review: a payment is taken
-    /// back whole, by its group, through `remove(settlements:)`.)
-    func setSettled(_ id: UUID, at date: Date?, listID: UUID) throws {
-        guard settlements(listID: listID).contains(where: { $0.id == id }) else { throw BillStoreError.notFound }
-        enqueue(BillOp(kind: .patch, table: "bill_settlements", rowID: lowerID(id), listID: listID, billID: nil,
-                       body: ["settled_at": date.map { SupabaseTimestamp.string(from: $0) as Any } ?? NSNull()]))
-        changed(listID)
-    }
-
     // MARK: Settle up (M8 §2.6, §3.5, §8.4)
 
     /// Records a plan on a shared list (a trip's on its root): one row `{id, list_id, amount_minor, currency,
@@ -1316,7 +1275,8 @@ final class SharedBills: BillStore {
     /// Edits a template (its managers): only the changed columns, the payer's two together. A template's
     /// schedule (`repeats`, `anchor_date`) is never edited in place (a moved anchor would back-fill or skip
     /// bills: BACKEND_REVIEW residual risk 6): the template is replaced, the old one deleted and a new one
-    /// made, whose id is returned. Bills already made stay.
+    /// made, whose id is returned. Bills already made stay. A pause stops new bills; resuming skips the dates that
+    /// passed meanwhile (the server moves on).
     @discardableResult
     func updateRecurrence(_ draft: RecurrenceDraft, id: UUID) throws -> UUID {
         guard balancesAvailable == true else { throw BillStoreError.unavailable }
@@ -1355,16 +1315,6 @@ final class SharedBills: BillStore {
         enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: listID, billID: nil, body: patch))
         changed(listID)
         return id
-    }
-
-    /// Pause stops new bills; resuming skips the dates that passed meanwhile (the server moves on).
-    func setPaused(_ paused: Bool, recurrence id: UUID) throws {
-        guard balancesAvailable == true else { throw BillStoreError.unavailable }
-        guard let current = recurrence(id: id), canManage(current) else { throw BillStoreError.recurrenceForbidden }
-        guard current.paused != paused else { return }
-        enqueue(BillOp(kind: .patch, table: BillTables.recurrences, rowID: lowerID(id), listID: current.listID, billID: nil,
-                       body: ["paused": paused]))
-        changed(current.listID)
     }
 
     /// A tombstone: no more bills; the ones made stay.
