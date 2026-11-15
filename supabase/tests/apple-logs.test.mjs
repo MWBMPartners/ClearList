@@ -5,6 +5,11 @@ import { createPlacesHandler } from "../functions/places/handler.ts";
 import { resetMapsToken } from "../functions/places/maps.ts";
 import { createWeatherHandler } from "../functions/weather/handler.ts";
 import { resetWeatherToken } from "../functions/weather/weatherkit.ts";
+import { createFxHandler } from "../functions/fx/handler.ts";
+import { createLinkPreviewHandler } from "../functions/link-preview/handler.ts";
+import { createNotifyHandler } from "../functions/list-notify/handler.ts";
+import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
+import { createDeletionHandler } from "../functions/delete-account/handler.ts";
 import { hang, makeStore, post, reply, testKey, testKeys } from "./apple-fixtures.mjs";
 
 // The places and weather functions log codes only: whatever fails (a fetch that throws an error naming its URL and
@@ -130,4 +135,61 @@ test("weather logs carry no coordinate, zone, token, URL or user, whatever fails
     }
   }
   assert.ok(logged >= 20, `the failures were logged (${logged} lines)`);
+});
+
+// BE-T18: the same rule for every other handler. A store that fails with a message naming a user, a token and a URL
+// must reach the log as a fixed line (the crash path logs the error's class name only) and the reply as a fixed text.
+const SECRET_TEXT = `user-1 ${TOKEN} https://example.test/x?q=${QUERY} ${LAT},${LNG}`;
+const boom = () => { throw new RangeError(SECRET_TEXT); };
+const leakyStore = (more = {}) => ({ user: async () => ({ id: "user-1" }), ...more });
+const post_ = (body, auth = "Bearer session") => new Request("https://edge.test/fn", { method: "POST", headers: { Authorization: auth }, body: JSON.stringify(body) });
+const notLeaked = async (res, lines, what) => {
+  const text = JSON.stringify(await res.json());
+  for (const line of [...lines, text]) for (const forbidden of ["user-1", TOKEN, "example.test", QUERY, "12.34", "RangeError: "]) assert.ok(!line.includes(forbidden), `${what}: "${forbidden}" in ${line}`);
+};
+const never = () => assert.fail("no network");
+const link = { async resolve() { return never(); }, async connect() { return never(); } };
+const crashes = {
+  fx: () => createFxHandler({ user: boom, reserve: boom, cacheGet: boom, cachePut: boom }, never),
+  "link-preview": () => createLinkPreviewHandler({ user: boom, reserve: boom }, link),
+  "list-notify": () => createNotifyHandler({ user: boom, prepare: boom, prepareBill: boom, prepareSettlement: boom, forget: boom }, { apns: null, fcm: null }, never),
+  "parse-receipt": () => createReceiptHandler({ user: boom, reserve: boom, finish: boom }, { anthropicKey: "k" }, never),
+  "delete-account": () => createDeletionHandler({ user: boom, find: boom, remember: boom, finish: boom, signOut: boom, removeStorage: boom, handOverSharedItems: boom, releaseBills: boom, deleteUser: boom },
+    { clientID: "c", teamID: "t", keyID: "k", privateKey: "p" }, never),
+};
+const deletion = { authorizationCode: "code", identityToken: "id-token", nonce: "n".repeat(20) };
+
+for (const [name, build] of Object.entries(crashes)) {
+  test(`${name}: a crash logs only the error's name and answers 500 without it`, async () => {
+    const handler = build();
+    const request = name === "delete-account" ? post_(deletion) : name === "link-preview" ? post_({ url: "https://example.com/a" }) : post_({});
+    let res;
+    const lines = await logsOf(async () => { res = await handler(request); });
+    if (name === "delete-account") {
+      // Its own catch: a fixed line and a fixed reply.
+      assert.deepEqual(lines, ["Account deletion phase failed; retry with the same proof or reauthorize."]);
+      assert.equal(res.status, 500);
+    } else {
+      assert.deepEqual(lines, ["Unhandled error: RangeError"]);
+      assert.deepEqual([res.status, await res.clone().json()], [500, { error: "Internal server error" }]);
+    }
+    await notLeaked(res, lines, name);
+  });
+}
+
+test("a failing reservation or batch logs a fixed line, never the store's message", async () => {
+  const cases = {
+    fx: [() => createFxHandler({ ...leakyStore(), reserve: boom, cacheGet: boom, cachePut: boom }, never), {}, ["FX reservation failed"]],
+    "link-preview": [() => createLinkPreviewHandler(leakyStore({ reserve: boom }), link), { url: "https://example.com/a" }, ["Link preview reservation failed"]],
+    "parse-receipt": [() => createReceiptHandler(leakyStore({ reserve: boom, finish: boom }), { anthropicKey: "k" }, never), { ocrText: "Milk 1.75" }, ["Scan reservation failed"]],
+    "list-notify": [() => createNotifyHandler(leakyStore({ prepare: boom, forget: boom }), { apns: { teamID: "t" }, fcm: null }, never),
+      { listId: "00000000-0000-4000-8000-000000000010", kind: "collected", itemIds: ["00000000-0000-4000-8000-000000000020"] }, ["Notification batch failed"]],
+  };
+  for (const [name, [build, body, expected]] of Object.entries(cases)) {
+    let res;
+    const lines = await logsOf(async () => { res = await build()(post_(body)); });
+    assert.equal(res.status, 500, name);
+    assert.deepEqual(lines, expected, name);
+    await notLeaked(res, lines, name);
+  }
 });
