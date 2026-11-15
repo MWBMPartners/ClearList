@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -15,8 +14,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -114,7 +111,12 @@ class TripDeletionTest {
             trips.deleteTrip(root)
 
             assertTrue("softDeleteList" in backend.calls, backend.calls.toString())
-            assertTrue(store.lists.isEmpty(), store.lists.values.map { it.name }.toString())
+            assertTrue(
+                store.lists.isEmpty(),
+                store.lists.values
+                    .map { it.name }
+                    .toString(),
+            )
             assertTrue(store.items.isEmpty())
         }
 }

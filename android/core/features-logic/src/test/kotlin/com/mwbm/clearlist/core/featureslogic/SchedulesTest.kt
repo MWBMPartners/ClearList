@@ -140,7 +140,15 @@ class SchedulesTest {
     @Test
     fun `a reset on the 31st skips months without one`() {
         assertEquals(
-            listOf("2026-01-31", "2026-03-31", "2026-05-31", "2026-07-31", "2026-08-31", "2026-10-31", "2026-12-31").map { utc("${it}T09:00:00Z") },
+            listOf(
+                "2026-01-31",
+                "2026-03-31",
+                "2026-05-31",
+                "2026-07-31",
+                "2026-08-31",
+                "2026-10-31",
+                "2026-12-31",
+            ).map { utc("${it}T09:00:00Z") },
             resets(monthly(31), "2026-01-01T00:00:00Z", 7),
         )
         // Strictly after: at the 31 Jan reset itself, the next one is 31 Mar.

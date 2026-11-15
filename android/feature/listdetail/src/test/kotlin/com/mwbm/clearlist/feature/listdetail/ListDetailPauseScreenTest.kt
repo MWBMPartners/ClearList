@@ -76,7 +76,11 @@ class ListDetailPauseScreenTest : ViewModelTestBase() {
             runCurrent()
 
             assertNull(screen.vm.state.value.pendingDelete)
-            val stored = screen.store.items(screen.content.list.key).map { it.name }.sorted()
+            val stored =
+                screen.store
+                    .items(screen.content.list.key)
+                    .map { it.name }
+                    .sorted()
             assertEquals(listOf("Sourdough", "butter"), stored)
             assertFalse(screen.vm.addPanel.value.isRecording)
         }

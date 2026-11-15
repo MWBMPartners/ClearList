@@ -9,8 +9,8 @@ import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.LeaveAlarm
-import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.data.NowNextNotices
+import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.platform.AndroidNowNext
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -105,8 +105,16 @@ class NowNextReceiverTest {
         assertEquals(plan.id, posted.tag)
         assertEquals(7, posted.id)
         assertEquals("trip_leave", posted.notification.channelId)
-        assertTrue(posted.notification.extras.getString(NotificationCompat.EXTRA_TITLE)!!.startsWith("Leave in "))
-        assertTrue(posted.notification.extras.getString(NotificationCompat.EXTRA_TITLE)!!.endsWith(" min for Tower of London"))
+        assertTrue(
+            posted.notification.extras
+                .getString(NotificationCompat.EXTRA_TITLE)!!
+                .startsWith("Leave in "),
+        )
+        assertTrue(
+            posted.notification.extras
+                .getString(NotificationCompat.EXTRA_TITLE)!!
+                .endsWith(" min for Tower of London"),
+        )
         assertEquals("14 min walking · starts 11:00", posted.notification.extras.getString(NotificationCompat.EXTRA_TEXT))
         // The tap opens the plan's day in the app.
         val tap = shadowOf(posted.notification.contentIntent).savedIntent
