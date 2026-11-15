@@ -288,7 +288,7 @@ nonisolated enum BillMath {
 
     /// Lines in step order: position, then the id's lowercase string.
     static func stepOrder(_ lines: [Line]) -> [Line] {
-        lines.sorted { ($0.position, idString($0.id)) < ($1.position, idString($1.id)) }
+        lines.sorted { $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id) }
     }
 
     private static func idString(_ id: UUID) -> String { id.uuidString.lowercased() }
@@ -725,7 +725,16 @@ nonisolated struct BillSnapshot: Hashable, Sendable, Identifiable {
 
     /// Lines in step order (`BillMath.stepOrder`): position, then the id's lowercase string.
     static func sortedLines(_ lines: [Line]) -> [Line] {
-        lines.sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
+        lines.sorted { $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id) }
+    }
+}
+
+extension UUID {
+    /// Whether this id sorts before `other` as their `uuidString`s do, upper or lower case alike (a hex digit sorts the
+    /// same way in either, the digits before the letters, and the dashes fall in the same places), without building
+    /// either string: their 16 bytes in order, the first most significant. The bills' sorts break their ties with it.
+    nonisolated func sortsBefore(_ other: UUID) -> Bool {
+        withUnsafeBytes(of: uuid) { mine in withUnsafeBytes(of: other.uuid) { theirs in mine.lexicographicallyPrecedes(theirs) } }
     }
 }
 

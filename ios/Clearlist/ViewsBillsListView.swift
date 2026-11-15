@@ -384,7 +384,7 @@ enum BillBannerStore {
     /// Stores `ids`: the ones already remembered keep their order, new ones count as the newest dismissals.
     static func save(_ ids: Set<UUID>, _ defaults: UserDefaults = .standard) {
         let known = ordered(defaults).filter(ids.contains)
-        let fresh = ids.subtracting(known).sorted { $0.uuidString < $1.uuidString }
+        let fresh = ids.subtracting(known).sorted { $0.sortsBefore($1) }
         defaults.set((known + fresh).suffix(limit).map(\.uuidString), forKey: key)
     }
 }

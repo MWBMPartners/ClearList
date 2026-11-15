@@ -263,7 +263,7 @@ nonisolated enum BalanceMath {
         }
         ledger.pending = pending.map { payment in
             var payment = payment
-            payment.settlementIDs.sort { PartyKey.precedes($0.uuidString.lowercased(), $1.uuidString.lowercased()) }
+            payment.settlementIDs.sort { $0.sortsBefore($1) }
             return payment
         }.sorted { first, second in
             if first.currency != second.currency { return PartyKey.precedes(first.currency, second.currency) }
@@ -287,20 +287,20 @@ nonisolated enum BalanceMath {
     private static func billPrecedes(_ first: BillSnapshot, _ second: BillSnapshot) -> Bool {
         let (a, b) = (first.createdAt ?? .distantPast, second.createdAt ?? .distantPast)
         if a != b { return a < b }
-        return PartyKey.precedes(first.id.uuidString.lowercased(), second.id.uuidString.lowercased())
+        return first.id.sortsBefore(second.id)
     }
 
     private static func settlementPrecedes(_ first: BillSettlementSnapshot, _ second: BillSettlementSnapshot) -> Bool {
         let (a, b) = (first.createdAt ?? .distantPast, second.createdAt ?? .distantPast)
         if a != b { return a < b }
-        return PartyKey.precedes(first.id.uuidString.lowercased(), second.id.uuidString.lowercased())
+        return first.id.sortsBefore(second.id)
     }
 
     /// The bill's people by position, then id, each id once.
     private static func uniquePeople(_ bill: BillSnapshot) -> [BillSnapshot.Participant] {
         var seen: Set<UUID> = []
         return bill.participants
-            .sorted { ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased()) }
+            .sorted { $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id) }
             .filter { seen.insert($0.id).inserted }
     }
 
@@ -476,7 +476,7 @@ nonisolated enum BalanceMath {
             if a != b { return a > b }
             let (c, d) = (first.createdAt ?? .distantPast, second.createdAt ?? .distantPast)
             if c != d { return c > d }
-            return PartyKey.precedes(first.id.uuidString.lowercased(), second.id.uuidString.lowercased())
+            return first.id.sortsBefore(second.id)
         }
     }
 }

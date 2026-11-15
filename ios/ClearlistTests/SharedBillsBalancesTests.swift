@@ -762,6 +762,39 @@ extension SharedBillsTests {
         #expect(device.bills.outbox.isEmpty && server.row("bill_settlements", lowered(id))?["status"] as? String == "confirmed")
     }
 
+    /// Three 5xx back an answer off to 4 s; then the RPC answers (`already`: nothing more is sent, so no later success
+    /// resets it): the next trouble starts again at a second, not 8 s (`runner.resetBackoff()` on `.answered`, review 3 S1).
+    @Test func anAnswersReplyStartsTheBackoffAgainAtOneSecond() async throws {
+        let device = await balancesDevice()
+        defer { device.remove() }
+        let list = UUID()
+        let server = device.server
+        func waiting(_ amount: Int64) async throws -> BillSettlementSnapshot {
+            let id = server.putSettlement(list: list, from: sam, to: device.me, amount: amount, status: "pending", createdBy: sam)
+            await device.bills.refresh(listIDs: [list])
+            return try #require(device.bills.settlements(listID: list).first { $0.id == id })
+        }
+        let first = try await waiting(100)
+        let path = "/rest/v1/rpc/clearlist_confirm_settlement"
+        server.scripted[path] = [(503, ["message": "unavailable"]), (503, ["message": "unavailable"]), (503, ["message": "unavailable"]),
+                                 (200, ["status": "already", "rows": [[String: Any]]()])]
+        server.clearLog()
+        try device.bills.confirm(settlement: first)
+        await device.bills.settle()
+        await device.bills.flush()
+        await device.bills.flush()
+        #expect(device.clock.delays == [1, 2, 4] && device.bills.outbox.map(\.kind) == [.answer])
+        await device.bills.flush()
+        await device.bills.settle()
+        #expect(names(server.writes) == Array(repeating: "POST rpc/clearlist_confirm_settlement", count: 4), "Answered; nothing else sent")
+        #expect(device.bills.outbox.isEmpty && device.bills.lastError == nil && device.clock.delays == [1, 2, 4])
+        let second = try await waiting(200)
+        server.offline = true
+        try device.bills.confirm(settlement: second)
+        await device.bills.settle()
+        #expect(device.clock.delays == [1, 2, 4, 1], "The next trouble waits a second")
+    }
+
     @Test func waitingForYouToConfirmOpensThePromptForTheHintedRow() async throws {
         let device = await balancesDevice()
         defer { device.remove() }
