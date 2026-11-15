@@ -280,12 +280,12 @@ private struct WidgetEmptyStateView: View {
 
 /// Deep link URL for tapping the widget — opens the specific list in the app.
 private func listURL(_ s: WidgetListSnapshot) -> URL {
-    URL(string: "clearlist://list?id=\(s.id)") ?? URL(string: "clearlist://")!
+    s.deepLink
 }
 
 /// The list's event date while its countdown still shows (until the celebration ends).
 private func liveEvent(_ s: WidgetListSnapshot, at now: Date) -> Date? {
-    s.eventDate.flatMap { EventPhase(date: $0, now: now) == .over ? nil : $0 }
+    s.liveEvent(at: now)
 }
 
 /// Accent color from the list's hex string.
