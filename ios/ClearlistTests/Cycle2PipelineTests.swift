@@ -205,7 +205,7 @@ import Testing
         context.insert(AppliedInboxOperation(operationID: batch[1], accountScope: "bob"))
         for _ in 0..<50 { context.insert(AppliedInboxOperation(operationID: UUID(), accountScope: "alice")) }
         try context.save()
-        let markers = try ContentView.appliedInboxMarkers(for: batch + [UUID()], accountScope: "alice", in: context)
+        let markers = try CompanionInboxApplier.appliedInboxMarkers(for: batch + [UUID()], accountScope: "alice", in: context)
         #expect(markers.map(\.operationID) == [batch[0]])
     }
 
