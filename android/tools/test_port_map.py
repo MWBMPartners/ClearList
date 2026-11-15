@@ -586,6 +586,33 @@ theTimeZoneCreditNamesOpenStreetMapAndItsLicence = P CreditsTest › testSetting
 """
 MANUAL += MANUAL_AP2
 
+# AP3: ports under another name and cases not applicable (the remaining iOS tests). Appended to MANUAL below.
+MANUAL_AP3 = """
+## AccountLifecycle
+aRefusedRefreshTokenSignsOut = P AuthClientTest › a revoked refresh token signs out
+## AppGroupInbox
+widgetSnapshotRoundTripsAndOtherScopeReadsEmpty = N appgroup
+## Cycle1Realtime
+presenceDiffAddsAndRemoves = G other | held back, left to the parity batch (docs/IOS_RECOMMENDED_CHANGES.md 1.40, the presence per-key bug): not ported until that is fixed
+## BillRuntime
+aPaymentReadMidBurstIsWhatItsRowsSay = G money | held back, left to the parity batch with the other two burst cases (shared bills burst coalescing): not ported until that is fixed
+## Cycle1SyncEngine
+duplicatesCollapseAndForceFullPullForAnHour = N iOS SharedCopyDeduplicator repairs duplicate copies of one shared list that CloudKit mirroring brought from two devices; Room keeps one row per (scope, id), so two copies of a list cannot exist (the same reason as duplicateListsMergeIntoTheEarliestWithItemsReparentedAndDeduped)
+## Round2Companion
+watchToggleMessagesAreReadWithTheirOrder = P WatchMessagesTest › a tick is written with iOS's keys and read back
+otherScopeToggleRejectedWithItsID = P WatchCompanionTest › a tick for another account is refused in iOS's words, and nothing is applied
+duplicateOperationAcknowledgedNotReapplied = P WatchCompanionTest › redelivered watch toggle is reported and never queued twice
+## SharedListSharing
+shareUploadsRowsAndMintsInvite = P SharedListSyncEngineSharingTest › sharing uploads the list, the owner membership and every item, then hands back an invite
+## TripTreeEngine
+activityEventPrependsAndCapsAtFifty = P SharedListSyncEngineRealtimeTest › the activity feed reads newest first, keeps fifty, and skips actions it doesn't know
+shareDeleteForAnotherListIsIgnored = P SharedListSyncEngineRealtimeTest › member changes refresh the list, and removing us archives a read-only copy
+ownRootEchoIsSuppressed = P SharedListSyncEngineRealtimeTest › a remote list change merges, our own echo is ignored, and a deleted list revokes this copy
+## ViewsRuntime
+theLinkSetIsTheItemsLinks = N iOS keys a SwiftUI .task(id:) by this set (ListDetailView.links(of:)); Android collects the distinct set of links inside the list view model's flow (ListDetailViewModel) and primes the disk cache with it, a call with nothing to observe unless the cache is injected, which the view model's constructor does not allow
+"""
+MANUAL += MANUAL_AP3
+
 
 # --- parsing ----------------------------------------------------------------------------------------------------------
 def tokens(name):
