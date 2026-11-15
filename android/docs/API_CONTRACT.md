@@ -1246,42 +1246,42 @@ Notifications delivered:
 
 ### 3.14 Edge function `link-preview`
 
-`verify_jwt = true` (`supabase/config.toml`, `[functions.link-preview]`). Source: `supabase/functions/link-preview/*`. `index.ts:31` registers the handler, which is `handler.ts:85-161`. The network code is in `fetch.ts` and `address.ts`. It fetches the page for an item's link and returns its title, picture, price and favicon. It stores and logs no URL.
+`verify_jwt = true` (`supabase/config.toml`, `[functions.link-preview]`). Source: `supabase/functions/link-preview/*`. `index.ts:31` registers the handler, which is `handler.ts:66-129`. The network code is in `fetch.ts` and `address.ts`. It fetches the page for an item's link and returns its title, picture, price and favicon. It stores and logs no URL.
 
 Request (`POST {URL}/functions/v1/link-preview`, with `Authorization: Bearer <access_token>` and `Content-Type: application/json`):
 ```json
 {"url":"https://www.example.com/p/123","language":"en-GB"}
 ```
-- The body is at most 4096 bytes (`handler.ts:93`).
-- `url` must pass the link rules (`docs/plans/designs/M1-links.md` §2) with no scheme added (`handler.ts:104`). A link that fails gets 422 before any reservation or network call.
-- `language` is optional. It must match `^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$` (`handler.ts:46`), or `en-GB` is used. It is sent to the page as `Accept-Language: <language>,en;q=0.5` (`fetch.ts:270`).
+- The body is at most 4096 bytes (`handler.ts:72`).
+- `url` must pass the link rules (`docs/plans/designs/M1-links.md` §2) with no scheme added (`handler.ts:76`). A link that fails gets 422 before any reservation or network call.
+- `language` is optional. It must match `^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$` (`_shared/http.ts:91-95`), or `en-GB` is used. It is sent to the page as `Accept-Language: <language>,en;q=0.5` (`fetch.ts:270`).
 
-Success (200, `handler.ts:147-151`):
+Success (200, `handler.ts:114-118`):
 ```json
 {"title":"Le Creuset Signature Cast Iron Casserole, 24cm",
  "imageURL":"https://media.example/p/123.jpg",
  "price":{"amountMinor":23900,"currency":"GBP"},
  "icon":{"mimeType":"image/png","base64":"iVBORw0…"}}
 ```
-- `title` is always a non-empty string. When the page has none, the host of the final URL is used (`handler.ts:129`).
+- `title` is always a non-empty string. When the page has none, the host of the final URL is used (`handler.ts:96`).
 - `imageURL`, `price` and `icon` are left out when absent. The price rules are in the design, §3.4.
-- `icon` is the favicon, at most 32 KiB decoded (`handler.ts:42`). Its MIME type comes from its first bytes: `image/png`, `image/x-icon`, `image/gif`, `image/jpeg` or `image/webp` (`handler.ts:61-69`). SVG and anything else is skipped. An icon whose header (PNG IHDR, GIF logical screen, JPEG start-of-frame, WebP VP8/VP8L/VP8X, the largest ICO entry) is unreadable or declares more than 256 px on a side is dropped (`link-preview/icon.ts`), so a small file can't decode to tens of megabytes; clients decode it at the size they draw it.
+- `icon` is the favicon, at most 32 KiB decoded (`handler.ts:28`). Its MIME type comes from its first bytes: `image/png`, `image/x-icon`, `image/gif`, `image/jpeg` or `image/webp` (`handler.ts:42-50`). SVG and anything else is skipped. An icon whose header (PNG IHDR, GIF logical screen, JPEG start-of-frame, WebP VP8/VP8L/VP8X, the largest ICO entry) is unreadable or declares more than 256 px on a side is dropped (`link-preview/icon.ts`), so a small file can't decode to tens of megabytes; clients decode it at the size they draw it.
 
 Errors are `{"error":<message>,"code":<code>}`. 401 has `{"error"}` only. The shared `postHandler` answers OPTIONS with 204, other methods with 405, and a crash with 500 (`_shared/http.ts:28-39`).
 
 | Status | code | When |
 |---|---|---|
-| 400 | `invalid_body` | not JSON, not an object, or `url` missing or not a string (`handler.ts:96,101`) |
-| 413 | `body_too_large` | body over 4096 bytes (`handler.ts:96`) |
+| 400 | `invalid_body` | not JSON, not an object, or `url` missing or not a string (`handler.ts:72,74`) |
+| 413 | `body_too_large` | body over 4096 bytes (`handler.ts:72`) |
 | 401 | — | missing or invalid JWT (`_shared/auth.ts:21-22`) |
-| 422 | `invalid_url` | `url` fails the link rules. No reservation is taken (`handler.ts:105`). |
-| 403 | `account_unavailable` | the reservation says the account is unavailable (`handler.ts:116`) |
-| 429 | `rate_limited` | over the limit. Body has `retryAfter` (seconds), and the response has a `Retry-After` header (`handler.ts:117-118`) |
-| 500 | — | the reservation RPC failed: `{"error":"Could not check rate limit"}` (`handler.ts:111-113`) |
+| 422 | `invalid_url` | `url` fails the link rules. No reservation is taken (`handler.ts:77`). |
+| 403 | `account_unavailable` | the reservation says the account is unavailable (`_shared/http.ts:119`) |
+| 429 | `rate_limited` | over the limit. Body has `retryAfter` (seconds), and the response has a `Retry-After` header (`_shared/http.ts:120-122`) |
+| 500 | — | the reservation RPC failed: `{"error":"Could not check rate limit"}` (`handler.ts:83-85`) |
 | 502 | `fetch_failed` | no DNS answer, any address not public, refused redirect, more than 5 redirects, connect or TLS failure, status other than 200, malformed HTTP, unsupported encoding |
-| 504 | `timeout` | the 8 s deadline (`handler.ts:41-42,158`) |
-| 422 | `not_html` | the page isn't HTML (`handler.ts:53-58`) |
-| 422 | `too_large` | the page is over 5 MiB after decompression (`handler.ts:57`) |
+| 504 | `timeout` | the 8 s deadline (`handler.ts:28,125`) |
+| 422 | `not_html` | the page isn't HTML (`handler.ts:34-38`) |
+| 422 | `too_large` | the page is over 5 MiB after decompression (`handler.ts:38`) |
 | 422 | `no_preview` | no title, image or price on the page (`handler.ts:128`) |
 
 **Rate limit.** Every request that passes validation counts, before any DNS lookup, so every request that can touch the network is counted. The limit is 60 per rolling hour and 300 per rolling 24 hours per account (`20261107120000_item_links.sql:37-74`, §2.9).
@@ -1291,7 +1291,7 @@ Errors are `{"error":<message>,"code":<code>}`. 401 has `{"error"}` only. The sh
 - The name is resolved first. If any address is not public, the answer is `fetch_failed` before any connection (`fetch.ts:249`). The ranges are the same as Android's `PublicAddress`, listed in the design §3.3.
 - The connection goes to the vetted address, with TLS checked against the hostname. DNS can't change the address between the check and the connection.
 - A blocked address and an unresolvable name give the same `fetch_failed`, so the function can't be used to probe internal names. Only error codes are logged.
-- The request sends no cookies or credentials. The deadline is 8 s (`handler.ts:41`). The page is capped at 5 MiB, and the favicon is fetched only when at least 1.5 s of the deadline remain: the first icon candidate, then `/favicon.ico`, at most 2 fetches (`handler.ts:132-145`).
+- The request sends no cookies or credentials. The deadline is 8 s (`handler.ts:28`). The page is capped at 5 MiB, and the favicon is fetched only when at least 1.5 s of the deadline remain: the first icon candidate, then `/favicon.ico`, at most 2 fetches (`handler.ts:98-112`).
 
 **Clients.** iOS calls it with a 12 s timeout and `Locale.current.identifier(.bcp47)` (`ServicesSupabaseManager.swift:813-818`, `ServicesLinkPreviewService.swift:201-212`). Android: `SupabaseRpc.linkPreview(url, language)` (`core/network/…/SupabaseRpc.kt:136-154`, `LINK_PREVIEW_TIMEOUT` 12 s) with `Locale.getDefault().toLanguageTag()` (`app/…/di/LinkPreviewModule.kt`). Both read the reply the same way (iOS `LinkPreviews.outcome`; Android `LinkPreviewReply.outcome`, `core/network/…/LinkPreviewReply.kt:94-156`): a 200 is validated field by field (title non-empty after trimming the link set S, `imageURL` through the link rules, the price 1…9 999 999 999 with `^[A-Z]{3}$`, the icon one of the five types and at most 32 KiB of padded base64), a bad field is dropped and a reply with no title is unavailable; a 429 with a numeric `retryAfter` asks to wait; anything else, or a thrown call, is unavailable or offline. Backoffs (iOS `LinkPreviews.resolve`, `ServicesLinkPreviewService.swift:321-340`; Android `LinkPreviews.resolve`, `core/data/…/LinkPreviews.kt:112-143`): `rate_limited` holds **every** link for max(`retryAfter`, 60 s), as the limit is per account; unavailable holds that link for 1 hour and offline for 5 minutes. Signed out, nothing is asked. Previews are cached on the device only, one JSON file per link named by the link's SHA-256 (`{"v":1,"link","fetchedAt","preview"}`, at most 300, fresh for 7 days; iOS `Library/Caches/link-previews`, Android `cacheDir/link-previews`, `core/data/…/LinkPreviewCache.kt`). The preview's picture is loaded on the device from `imageURL`, https and public addresses only, every redirect re-checked, at most 2 MiB, never SVG (iOS `LinkImageLoader`; Android `LinkImageFetcher`, `core/network/…/LinkImageFetcher.kt`).
 
