@@ -106,9 +106,12 @@ struct HomeView: View {
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    /// This account's lists, less any being deleted (see `ListDeleter`).
+    /// This account's lists, less any being deleted (see `ListDeleter`) or already deleted by sync or iCloud: checked
+    /// first, as a list a saved deletion detached can't load the type nothing had read yet (a fatal error). A row
+    /// `List` builds lazily from the lists it last had can still get such a list for a frame; `HomeListRow` and
+    /// `ListMarker` draw nothing for it (the rows keep one view per list, so `List` stays lazy).
     private func isShown(_ list: ClearList) -> Bool {
-        list.isVisibleToCurrentAccount && !deleter.isHidden(list)
+        isAvailable(list) && list.isVisibleToCurrentAccount && !deleter.isHidden(list)
     }
 
     /// The receipt whose Buy Again card was dismissed; a newer receipt shows it again.
@@ -620,10 +623,10 @@ struct HomeView: View {
 
     // MARK: Buy Again
 
-    /// The newest receipt, if it's from the last 30 days.
+    /// The newest receipt, if it's from the last 30 days (and not one a saved deletion detached).
     private var recentReceipt: Receipt? {
         let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .distantPast
-        return latestReceipts.first { $0.receiptDate >= cutoff }
+        return latestReceipts.first { ListViewSafety.isAvailable($0, in: modelContext) && $0.receiptDate >= cutoff }
     }
 
     /// Where Buy Again adds items; read-only shared lists can't take them.
