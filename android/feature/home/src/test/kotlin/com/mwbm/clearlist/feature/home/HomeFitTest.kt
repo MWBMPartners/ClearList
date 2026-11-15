@@ -74,7 +74,13 @@ class HomeFitTest {
     ) {
         val bounds = compose.onNode(hasText(text, substring = true) and hasClickAction()).getBoundsInRoot()
         val centre = (bounds.left + bounds.right) / 2
-        if (direction == LayoutDirection.Rtl) assertTrue("$text at $centre", centre > 201.dp) else assertTrue("$text at $centre", centre < 201.dp)
+        if (direction ==
+            LayoutDirection.Rtl
+        ) {
+            assertTrue("$text at $centre", centre > 201.dp)
+        } else {
+            assertTrue("$text at $centre", centre < 201.dp)
+        }
     }
 
     private fun assertButtonsMirror(direction: LayoutDirection) =

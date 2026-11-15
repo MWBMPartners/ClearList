@@ -65,7 +65,10 @@ class WidgetFitTest {
                     views.apply(activity, frame),
                     FrameLayout.LayoutParams((size.width.value * density).toInt(), (size.height.value * density).toInt()),
                 )
-                activity.setContentView(frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                activity.setContentView(
+                    frame,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
             }
             MainLooper.idle()
             scenario.onActivity { activity -> check(frame, activity) }
@@ -89,7 +92,11 @@ class WidgetFitTest {
             buildList {
                 for (line in 0 until layout.lineCount) {
                     if (layout.getEllipsisCount(line) > 0) add("\"${view.text}\" ends in an ellipsis")
-                    if (layout.getLineWidth(line) > room + 1f) add("\"${view.text}\" is wider than its box (${layout.getLineWidth(line)} > $room)")
+                    if (layout.getLineWidth(line) >
+                        room + 1f
+                    ) {
+                        add("\"${view.text}\" is wider than its box (${layout.getLineWidth(line)} > $room)")
+                    }
                 }
                 // As TextFit allows: more than half a line below its box is cut off.
                 val line = layout.height / layout.lineCount.coerceAtLeast(1)
@@ -163,5 +170,4 @@ class WidgetFitTest {
             }
         }
     }
-
 }

@@ -58,13 +58,18 @@ class ShoppingRowSemanticsTest {
         compose.waitForIdle()
     }
 
-    private val hasCustomActions = SemanticsMatcher("has custom actions") { it.config.getOrNull(SemanticsActions.CustomActions).orEmpty().isNotEmpty() }
+    private val hasCustomActions =
+        SemanticsMatcher("has custom actions") {
+            it.config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+                .isNotEmpty()
+        }
 
     /** The row's one element: what its name's merged node reads, in order, and whether it is selected. */
     private fun row(name: String): SemanticsNode = compose.onNode(hasText(name, substring = true) and hasCustomActions).fetchSemanticsNode()
 
-    private fun SemanticsNode.words(): List<String> =
-        config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+    private fun SemanticsNode.words(): List<String> = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
 
     private fun SemanticsNode.actions(): List<String> = config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 

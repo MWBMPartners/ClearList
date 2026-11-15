@@ -57,7 +57,8 @@ class ReceiptsFitTest {
         state: ReceiptReviewState,
         direction: LayoutDirection,
     ) = show(direction) {
-        val scanned = ReceiptScannerState(phase = ScanPhase.REVIEW, parsed = ReviewSamples.tesco, aiFallbackMessage = state.aiFallbackMessage)
+        val scanned =
+            ReceiptScannerState(phase = ScanPhase.REVIEW, parsed = ReviewSamples.tesco, aiFallbackMessage = state.aiFallbackMessage)
         ReceiptScannerSheet(scanned, ReceiptScannerActions(), true, null, { _, _ -> ReceiptReviewScreen(state, ReceiptReviewActions()) }) {}
     }
 

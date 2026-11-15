@@ -61,10 +61,12 @@ class SettingsPagesFitTest {
     fun `the add store prompt fits at the largest text`() = fits { WithPrompts(CenteredPrompts) { AddStorePrompt("", {}, {}, {}) } }
 
     @Test
-    fun `the location disclosure fits at the largest text`() = fits { WithPrompts(CenteredPrompts) { BackgroundLocationDisclosure(StoreLocationsActions()) } }
+    fun `the location disclosure fits at the largest text`() =
+        fits {
+            WithPrompts(CenteredPrompts) { BackgroundLocationDisclosure(StoreLocationsActions()) }
+        }
 
     @Test
     fun `the location problem prompt fits at the largest text`() =
         fits { WithPrompts(CenteredPrompts) { LocationProblemPrompt(LocationProblem.DENIED, StoreLocationsActions()) } }
-
 }

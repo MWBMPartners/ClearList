@@ -2,7 +2,6 @@ package com.mwbm.clearlist.testing.screenshot
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.unit.LayoutDirection
 
 /**
@@ -19,5 +18,4 @@ public fun leadsBefore(
     direction: LayoutDirection,
     leading: SemanticsNodeInteraction,
     trailing: SemanticsNodeInteraction,
-): Boolean =
-    if (direction == LayoutDirection.Rtl) leading.centreX() > trailing.centreX() else leading.centreX() < trailing.centreX()
+): Boolean = if (direction == LayoutDirection.Rtl) leading.centreX() > trailing.centreX() else leading.centreX() < trailing.centreX()

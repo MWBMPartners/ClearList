@@ -61,9 +61,16 @@ class ShareListFitTest {
     private fun assertFits() = assertEquals(emptyList<String>(), TextFit.problems(compose, compose.density))
 
     // Pseudo-locale text wraps each word in bidi marks, so the labels are found by their words.
-    private fun invite() = compose.onNode(hasContentDescription("invite", substring = true) and hasContentDescription("Editor", substring = true) and !hasContentDescription("Send", substring = true))
+    private fun invite() =
+        compose.onNode(
+            hasContentDescription("invite", substring = true) and hasContentDescription("Editor", substring = true) and
+                !hasContentDescription("Send", substring = true),
+        )
 
-    private fun send() = compose.onNode(hasContentDescription("Send", substring = true) and hasContentDescription("editor", substring = true))
+    private fun send() =
+        compose.onNode(
+            hasContentDescription("Send", substring = true) and hasContentDescription("editor", substring = true),
+        )
 
     @Test
     @Config(qualifiers = "ar-rXB-$RTL_SIZE")
