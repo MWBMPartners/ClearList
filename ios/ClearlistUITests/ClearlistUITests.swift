@@ -944,4 +944,80 @@ final class ClearlistUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+
+    // MARK: The share sheet (simplify run TB4, IOS-T29)
+
+    /// The share sheet of a shared list this account owns, with no server (`-ClearlistGallery sharesheet`: "Team shop"
+    /// seeded in memory; the device's account is Alex, the owner; Sam is an editor and Jo a viewer; an editor link made
+    /// on this phone and a view-only one made on another device). Both links are listed, and only the one made here
+    /// can be sent. Swiping the editor link and tapping Revoke removes it, and the other link stays. The members are
+    /// listed with their roles, and only the others can be managed.
+    @MainActor
+    func testShareSheetListsMembersAndRevokesInvite() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
+                               "-ClearlistGallery", "sharesheet", "-ClearlistStyle", "native"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Shared List"].waitForExistence(timeout: 30), "The seeded list's share sheet opens")
+        XCTAssertFalse(app.staticTexts["Sign in to share lists"].exists, "It opens as the seeded account, signed in")
+
+        let editorLink = labelled("Editor invite link", in: app)
+        let viewerLink = labelled("View-only invite link", in: app)
+        XCTAssertTrue(editorLink.waitForExistence(timeout: 10), "The editor link is listed")
+        XCTAssertTrue((editorLink.value as? String)?.hasPrefix("Single use · expires") == true, "\(String(describing: editorLink.value))")
+        XCTAssertTrue(app.buttons["Send editor invite link"].exists, "The link made here can be sent")
+        XCTAssertTrue(viewerLink.exists, "The view-only link is listed")
+        XCTAssertEqual(viewerLink.value as? String, "Created on another device · revoke and make a new one here")
+        XCTAssertFalse(app.buttons["Send view-only invite link"].exists, "A link made elsewhere can't be sent from here")
+        capture("Share sheet: two links", app: app)
+
+        XCTAssertTrue(app.waitUntilSettledInView(editorLink), "The editor link is on screen")
+        editorLink.swipeLeft()
+        let revoke = app.buttons["Revoke"].firstMatch
+        XCTAssertTrue(revoke.waitForExistence(timeout: 5), "Swiping a link offers Revoke")
+        revoke.tap()
+        XCTAssertTrue(waitForShareSheet(timeout: 10) { !editorLink.exists }, "The revoked link is gone")
+        XCTAssertTrue(viewerLink.exists, "The other link stays")
+        XCTAssertFalse(app.buttons["Send editor invite link"].exists)
+        XCTAssertFalse(app.alerts["Sharing Error"].exists, "Revoking didn't fail")
+        capture("Share sheet: the editor link revoked", app: app)
+
+        let jo = labelled("Jo, Viewer", in: app)
+        revealShareRow(jo, in: app)
+        XCTAssertTrue(labelled("Alex (You), Owner", in: app).exists, "The owner is this account")
+        XCTAssertTrue(labelled("Sam, Editor", in: app).exists)
+        XCTAssertTrue(app.buttons["Manage Sam"].exists && app.buttons["Manage Jo"].exists, "The other members can be managed")
+        XCTAssertEqual(app.buttons["Manage Sam"].value as? String, "Editor")
+        XCTAssertEqual(app.buttons["Manage Jo"].value as? String, "Viewer")
+        XCTAssertFalse(app.buttons["Manage Alex"].exists, "The owner doesn't manage themselves")
+        capture("Share sheet: members", app: app)
+    }
+
+    /// The element whose accessibility label is `label` (each share sheet row reads as one element).
+    @MainActor
+    private func labelled(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// Swipes up (opening the sheet to its large height, then scrolling) until `target` is on screen. Never down: at
+    /// the top of a sheet's content that would close it.
+    @MainActor
+    private func revealShareRow(_ target: XCUIElement, in app: XCUIApplication) {
+        let height = app.windows.firstMatch.frame.height
+        for _ in 0..<6 {
+            if target.exists, target.isHittable, target.frame.midY < height * 0.8 { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
+    }
+
+    @MainActor
+    private func waitForShareSheet(timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return condition()
+    }
 }
