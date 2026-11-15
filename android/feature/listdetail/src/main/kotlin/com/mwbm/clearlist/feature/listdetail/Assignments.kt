@@ -61,20 +61,20 @@ import com.mwbm.clearlist.core.model.ListType
 @Composable
 internal fun assignEntries(
     item: ListItem,
-    rows: ItemRows,
+    content: RowsContent,
     onAssign: (AssignablePerson?) -> Unit,
     onSomeoneElse: () -> Unit,
 ): List<MenuEntry> {
     val current = item.assigneeKey
-    val me = rows.people.firstOrNull { it.isMe }
-    val claim = stringResource(if (rows.listType == ListType.TODO) R.string.assign_me_do else R.string.assign_me_get)
+    val me = content.people.firstOrNull { it.isMe }
+    val claim = stringResource(if (content.listType == ListType.TODO) R.string.assign_me_do else R.string.assign_me_get)
     val giveTo = stringResource(R.string.assign_give_to)
     val someoneElse = stringResource(R.string.assign_someone_else)
     val nobody = stringResource(R.string.assign_nobody)
     return buildList {
         if (me != null && current != me.id) add(MenuEntry(claim, "hand.raised.fill") { onAssign(me) })
         add(MenuEntry(giveTo, null, divided = isNotEmpty(), header = true))
-        rows.people.filter { !it.isMe }.forEach { person ->
+        content.people.filter { !it.isMe }.forEach { person ->
             add(MenuEntry(person.name, if (current == person.id) "checkmark" else null) { onAssign(person) })
         }
         add(MenuEntry(someoneElse, "person.badge.plus", onClick = onSomeoneElse))
@@ -91,7 +91,7 @@ internal fun assignEntries(
 internal fun AssignButton(
     item: ListItem,
     assignee: AssignablePerson?,
-    rows: ItemRows,
+    content: RowsContent,
     onAssign: (AssignablePerson?) -> Unit,
     onSomeoneElse: () -> Unit,
 ) {
@@ -129,7 +129,7 @@ internal fun AssignButton(
                 ) { Symbol("person.badge.plus", 13f, colors.textSecondary, scales = false) }
             }
         }
-        ContextMenu(open, onDismiss = { open = false }, entries = assignEntries(item, rows, onAssign, onSomeoneElse))
+        ContextMenu(open, onDismiss = { open = false }, entries = assignEntries(item, content, onAssign, onSomeoneElse))
     }
 }
 

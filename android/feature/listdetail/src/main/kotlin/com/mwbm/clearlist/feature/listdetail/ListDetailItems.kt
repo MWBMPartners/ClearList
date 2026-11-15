@@ -165,13 +165,13 @@ internal sealed interface ListEntry {
 }
 
 /**
- * What every item row reads of the list, its own item apart: rows take this and their [RowLook], never the screen's
- * whole state or content, nor the list itself (a tick moves on its `updatedAt`), so a toast, a keystroke in Find a Place
- * or the weather leaves them as they are, and an item that changes draws its own row again, not the others. Made from
- * the content, whose people list is never changed.
+ * The list's content as its item rows read it, their own items apart: rows take this and their [RowLook], never the
+ * screen's whole state or [ListDetailContent], nor the list itself (a tick moves on its `updatedAt`), so a toast, a
+ * keystroke in Find a Place or the weather leaves them as they are, and an item that changes draws its own row again,
+ * not the others. Made from the content, whose people list is never changed.
  */
 @Immutable
-internal data class ItemRows(
+internal data class RowsContent(
     /** The list's colour: the checkboxes. */
     val accentColorHex: String,
     /** A shared list: "Added 5 min ago", who collected it. */
@@ -180,8 +180,8 @@ internal data class ItemRows(
     val listType: ListType,
     /** What the rows sit on ([rowsBackground]). */
     val background: Color,
-    /** Ticking, swipes and the menus' writes ([ListDetailContent.canEditItems]). */
-    val canEdit: Boolean,
+    /** A view-only copy ([ListDetailContent.isReadOnly]): no ticking, swipes or writes from the menus. */
+    val isReadOnly: Boolean,
     /** Everyone the menus give items to, the user first (the [ListDetailContent.roster]'s people). */
     val people: List<AssignablePerson>,
     val offersAssigning: Boolean,
@@ -200,13 +200,13 @@ internal data class ItemRows(
             background: Color,
             locale: Locale,
             use24Hour: Boolean,
-        ): ItemRows =
-            ItemRows(
+        ): RowsContent =
+            RowsContent(
                 accentColorHex = content.list.accentColorHex,
                 isShared = content.list.isSharedRemotely,
                 listType = content.list.listType,
                 background = background,
-                canEdit = content.canEditItems,
+                isReadOnly = content.isReadOnly,
                 people = content.roster.people,
                 offersAssigning = content.roster.offersAssigning,
                 showsControls = content.roster.showsControls,
@@ -268,7 +268,7 @@ internal fun ItemsList(
     val locale = LocalConfiguration.current.locales[0]
     // Read as the list draws, so a change of the 24-hour setting shows with the screen's next change, as it did per row.
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
-    val rows = ItemRows.of(content, state, rowsBackground(content.list), locale, use24Hour)
+    val rowsContent = RowsContent.of(content, state, rowsBackground(content.list), locale, use24Hour)
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         for (entry in entries) {
             item(entry.key, contentType = entry::class) {
@@ -279,11 +279,11 @@ internal fun ItemsList(
                         TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                     is ListEntry.Item -> {
                         val look = RowLook.of(entry.item, content, state)
-                        ItemEntry(entry.item, entry.position, rows, look, actions, onSomeoneElse, animated)
+                        ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
                     }
                     is ListEntry.Reorder -> {
                         val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
-                        ReorderableSection(entry.section, rows, { RowLook.of(it, content, state) }, actions, viewport, animated)
+                        ReorderableSection(entry.section, rowsContent, { RowLook.of(it, content, state) }, actions, viewport, animated)
                     }
                     is ListEntry.CollectedTitle ->
                         TitleChrome(animated, touchable = true) {
@@ -402,7 +402,7 @@ private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
 private fun ItemEntry(
     item: ListItem,
     position: RowPosition,
-    rows: ItemRows,
+    content: RowsContent,
     look: RowLook,
     actions: ListDetailActions,
     onSomeoneElse: (ListItem) -> Unit,
@@ -411,9 +411,9 @@ private fun ItemEntry(
     val tokens = ClearlistTheme.tokens
     val system = tokens.system
     val haptics = rememberClearlistHaptics()
-    val canEdit = rows.canEdit
+    val canEdit = !content.isReadOnly
     // Edit mode moves rows; the Collected group's rows don't swipe meanwhile either.
-    val swipes = canEdit && !rows.isReordering
+    val swipes = canEdit && !content.isReordering
     val collect = stringResource(if (item.isChecked) R.string.swipe_restore else R.string.swipe_collect)
     val toggle = {
         haptics(ClearlistHaptic.MEDIUM)
@@ -461,9 +461,9 @@ private fun ItemEntry(
     val assignMenu =
         if (assigning &&
             canEdit &&
-            rows.offersAssigning
+            content.offersAssigning
         ) {
-            assignEntries(item, rows, assign, someoneElse)
+            assignEntries(item, content, assign, someoneElse)
         } else {
             emptyList()
         }
@@ -474,7 +474,7 @@ private fun ItemEntry(
             buildList {
                 actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
                 // Rename, right after View Details, on every item of a list that isn't view-only (ViewsListDetailView.swift:984-988).
-                actions.onRenameItem?.takeIf { canEdit }?.let { rename ->
+                actions.onRenameItem?.takeIf { !content.isReadOnly }?.let { rename ->
                     add(MenuEntry(stringResource(R.string.menu_rename), "pencil") { rename(item) })
                 }
                 if (canEdit) {
@@ -490,7 +490,7 @@ private fun ItemEntry(
                     add(MenuEntry(crossOutLabel, if (item.isCrossedOut) "arrow.uturn.backward" else "strikethrough", onClick = crossOut))
                 }
                 openLink?.let { open -> add(MenuEntry(openLinkLabel, "safari") { open() }) }
-                if (canEdit && rows.offersAssigning && !item.isCrossedOut) {
+                if (canEdit && content.offersAssigning && !item.isCrossedOut) {
                     add(MenuEntry(whosGettingIt, "person.crop.circle") { assigning = true })
                 }
                 delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true, onClick = it)) }
@@ -501,7 +501,7 @@ private fun ItemEntry(
     // Double Tap mode: only an unchecked item an editor can change, outside edit mode, waits for a second tap (iOS `usesDoubleTap`,
     // ViewsListDetailView.swift:1551); anything else opens at once.
     val doubleTapCrossesOut =
-        open != null && canCrossOut && rows.crossOutGesture == CrossOutGesture.DOUBLE_TAP && !rows.isReordering
+        open != null && canCrossOut && content.crossOutGesture == CrossOutGesture.DOUBLE_TAP && !content.isReordering
     // One block of TalkBack actions, Cross Out / Restore then Open Link (iOS `CrossOutRowAccessibility`).
     val accessibilityActions =
         buildList {
@@ -521,14 +521,14 @@ private fun ItemEntry(
             onDoubleClick = crossOut.takeIf { doubleTapCrossesOut },
             stateDescription = crossedOutState,
         ) {
-            RowChrome(position, rows.background, look.emoji) {
-                ItemRowFor(item, rows, look, onToggle = { if (canEdit) actions.toggle(item.id) }, labelledByRow = open != null) {
+            RowChrome(position, content.background, look.emoji) {
+                ItemRowFor(item, content, look, onToggle = { if (canEdit) actions.toggle(item.id) }, labelledByRow = open != null) {
                     if (canEdit &&
-                        rows.showsControls &&
+                        content.showsControls &&
                         !item.isChecked &&
                         !item.isCrossedOut
                     ) {
-                        AssignButton(item, look.assignee, rows, assign, someoneElse)
+                        AssignButton(item, look.assignee, content, assign, someoneElse)
                     }
                 }
             }
@@ -552,7 +552,7 @@ private fun ItemEntry(
 @Composable
 internal fun ItemRowFor(
     item: ListItem,
-    rows: ItemRows,
+    content: RowsContent,
     look: RowLook,
     onToggle: () -> Unit,
     labelledByRow: Boolean = false,
@@ -561,12 +561,12 @@ internal fun ItemRowFor(
     val style = ClearlistTheme.style
     val now = LocalNow.current()
     val assignee = look.assignee
-    val locale = rows.locale
+    val locale = content.locale
     val zone = LocalZone.current()
     val due = item.dueDate
     // "Added 5 min ago" shows only on a shared list (ItemSecondLine), so only a shared list's rows format it.
     val addedText =
-        if (rows.isShared) {
+        if (content.isShared) {
             val relative =
                 DateUtils
                     .getRelativeTimeSpanString(
@@ -588,7 +588,7 @@ internal fun ItemRowFor(
     ItemRow(
         name = item.name,
         isChecked = item.isChecked,
-        listColorHex = rows.accentColorHex,
+        listColorHex = content.accentColorHex,
         onToggle = onToggle,
         emoji = look.emoji,
         quantityText = QuantityFormat.text(item.quantity, item.unit, locale),
@@ -598,17 +598,17 @@ internal fun ItemRowFor(
                 style,
                 item.isChecked,
                 assignee = assignee,
-                dueText = due?.let { DueText.text(it, now, zone, locale, rows.use24Hour) },
+                dueText = due?.let { DueText.text(it, now, zone, locale, content.use24Hour) },
                 isOverdue = due != null && due < now,
                 notes = item.notes,
                 recipeSource = item.recipeSource,
                 checkedBy = item.checkedBy,
-                isShared = rows.isShared,
+                isShared = content.isShared,
                 addedText = addedText,
                 isCrossedOut = item.isCrossedOut,
                 crossedOutBy = item.crossedOutBy,
             ),
-        compactMeta = ItemRowText.compactMeta(rows.isShared, item.isChecked, item.addedBy, item.createdAt, now),
+        compactMeta = ItemRowText.compactMeta(content.isShared, item.isChecked, item.addedBy, item.createdAt, now),
         isMine = assignee?.isMe == true,
         isCrossedOut = item.isCrossedOut,
         isNewFromCollaborator = look.isNew,
@@ -680,7 +680,7 @@ internal fun RowChrome(
 @Composable
 private fun ReorderableSection(
     section: ItemSection,
-    rows: ItemRows,
+    content: RowsContent,
     look: (ListItem) -> RowLook,
     actions: ListDetailActions,
     viewport: ReorderViewport,
@@ -694,8 +694,8 @@ private fun ReorderableSection(
     ) { index, position, handle ->
         val item = section.items[index]
         val rowLook = look(item)
-        RowChrome(RowPosition.of(position, section.items.size), rows.background, rowLook.emoji) {
-            ItemRowFor(item, rows, rowLook, onToggle = { actions.toggle(item.id) }) { handle(item.name) }
+        RowChrome(RowPosition.of(position, section.items.size), content.background, rowLook.emoji) {
+            ItemRowFor(item, content, rowLook, onToggle = { actions.toggle(item.id) }) { handle(item.name) }
         }
     }
 }
