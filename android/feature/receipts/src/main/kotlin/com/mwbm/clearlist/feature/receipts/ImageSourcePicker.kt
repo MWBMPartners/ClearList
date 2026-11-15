@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 
 /**
  * The "where's the photo?" screen the receipt scanner and Scan List share (iOS `ImageSourcePicker`,

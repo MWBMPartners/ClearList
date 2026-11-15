@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.ItemDetail

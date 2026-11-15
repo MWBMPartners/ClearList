@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.DayMapPin
 import com.mwbm.clearlist.core.featureslogic.SchematicFit
 import kotlin.math.roundToInt

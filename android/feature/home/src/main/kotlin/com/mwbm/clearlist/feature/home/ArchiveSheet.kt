@@ -84,12 +84,16 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.featureslogic.ArchivedEntry
 import com.mwbm.clearlist.core.featureslogic.ArchivedListDetail
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
@@ -99,8 +103,6 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.launch
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 // The Archive sheet (iOS `ArchivedListsView`, ViewsArchivedListsView.swift) and the read-only view it pushes (iOS
 // `ArchivedListDetailView`, ViewsArchivedListDetailView.swift), measured against docs/ios-reference/components/archive-*.
@@ -370,6 +372,7 @@ private fun ArchivedListContent(
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
     val locale = currentLocale()
+    val dates = rememberMediumDate(locale)
     val density = LocalDensity.current
     // Loaded once, as the iOS view's `.task` does: the learned route for the list's store and the person's emoji.
     var learned by remember(list.key) { mutableStateOf<LearnedStoreLayout?>(null) }
@@ -424,9 +427,7 @@ private fun ArchivedListContent(
                         BasicText(
                             stringResource(
                                 R.string.archive_archived,
-                                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(
-                                    list.updatedAt.atZone(ZoneId.systemDefault()),
-                                ),
+                                dates.format(list.updatedAt.atZone(ZoneId.systemDefault())),
                             ),
                             style = appText(13f, colors.textSecondary),
                         )

@@ -73,6 +73,7 @@ import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
 import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics

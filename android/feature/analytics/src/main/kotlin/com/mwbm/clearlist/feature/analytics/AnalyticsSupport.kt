@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,13 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.ChartInterval
@@ -93,39 +92,11 @@ internal object AnalyticsTags {
     fun chart(name: String): String = "chart-$name"
 }
 
-/**
- * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
- * four fifths of their box, so the box is 1.25 × the point size, as the design system draws them, and follows the
- * font scale.
- */
-@Composable
-internal fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
-    val size: Dp = with(LocalDensity.current) { (pointSize * SYMBOL_BOX).sp.toDp() }
-    SymbolIcon(symbol, contentDescription, tint, modifier, size)
-}
-
-private const val SYMBOL_BOX = 1.25f
-
 /** [symbol], or [fallback] where the design system draws no Android icon for it (`apple.logo`: Apple's licence). */
 internal fun drawnSymbol(
     symbol: String,
     fallback: String,
 ): String = if (ClearlistIcons.forSymbol(symbol) != null) symbol else fallback
-
-/** `Font.app(size:weight:)` in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    size: Float,
-    color: Color,
-    weight: FontWeight = FontWeight.Normal,
-): TextStyle = AppFont.app(size, weight).copy(color = color)
 
 /** `Font.app(size:weight:)` with `.monospacedDigit()`: the style's typeface with tabular figures. */
 @Composable
@@ -194,10 +165,6 @@ internal class Money(
     /** `asCurrencyWhole`: "£42". */
     fun whole(value: Double): String = CurrencyFormat.asCurrencyWhole(value, code, locale)
 }
-
-@Composable
-@ReadOnlyComposable
-internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
 
 /** Remembered, so the charts' `remember(money)` keys hold across recompositions. */
 @Composable

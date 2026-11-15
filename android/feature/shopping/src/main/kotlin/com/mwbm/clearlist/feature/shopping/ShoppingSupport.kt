@@ -33,28 +33,10 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
-import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.model.ClearList
-
-/**
- * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
- * four fifths of their box, so the box is 1.25 × the point size, as the design system draws them; it follows the
- * font scale as the text beside it does.
- */
-@Composable
-internal fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
-    SymbolIcon(symbol, contentDescription, tint, modifier, symbolBox(pointSize))
-}
 
 /** A list's icon (its kind's, else its emoji's, else its type's; iOS `ListIcon.symbol`) at [pointSize] in [tint]. */
 @Composable
@@ -76,24 +58,6 @@ internal fun ListSymbol(
 private fun symbolBox(pointSize: Float): Dp = with(LocalDensity.current) { (pointSize * SYMBOL_BOX).sp.toDp() }
 
 private const val SYMBOL_BOX = 1.25f
-
-/** `Font.app(size:weight:)` in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    size: Float,
-    color: Color,
-    weight: FontWeight = FontWeight.Normal,
-): TextStyle = AppFont.app(size, weight).copy(color = color)
-
-/** `Font.app(_:weight:)`: a SwiftUI text style at the size the current style sets it, in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    textStyle: AppTextStyle,
-    color: Color,
-    weight: FontWeight? = null,
-): TextStyle = AppFont.app(textStyle, weight).copy(color = color)
 
 /** SwiftUI `.monospacedDigit()`: tabular digits in the style's typeface. */
 @Composable
