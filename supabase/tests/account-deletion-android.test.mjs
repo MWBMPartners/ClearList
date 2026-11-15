@@ -2,30 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDeletionHandler } from "../functions/delete-account/handler.ts";
 import { sha256 } from "../functions/delete-account/apple.ts";
+import { ec, jwk, signToken } from "./deletion-fixtures.mjs";
 
 // Android accounts (owner request, 27 October 2026): a Google-only account
 // proves itself with a fresh Google identity token; an Apple account signed in
 // on Android proves itself through the Apple Services ID, revoked with that
 // client. The iPhone request is covered by account-deletion.test.mjs.
 
-const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-const jwk = { ...await crypto.subtle.exportKey("jwk", rsa.publicKey), kid: "test-key", alg: "RS256" };
-const ec = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const webClient = "1234-web.apps.googleusercontent.com";
 const config = {
   clientID: "com.example.test", servicesID: "com.example.test.signin", teamID: "TESTTEAM", keyID: "TESTKEY",
-  privateKey: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", ec.privateKey)).toString("base64")}\n-----END PRIVATE KEY-----`, // gitleaks:allow -- ephemeral test key generated at runtime
+  privateKey: ec.pem,
   googleClientIDs: [webClient],
 };
 const nonce = "fresh-android-nonce-with-entropy";
 const userID = "00000000-0000-4000-8000-000000000002";
-const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 async function signed(claims) {
   const now = Math.floor(Date.now() / 1000);
-  const input = `${encode({ alg: "RS256", kid: "test-key" })}.${encode({ iat: now, exp: now + 300, nonce: await sha256(nonce), ...claims })}`;
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", rsa.privateKey, new TextEncoder().encode(input));
-  return `${input}.${Buffer.from(sig).toString("base64url")}`;
+  return signToken({ iat: now, exp: now + 300, nonce: await sha256(nonce), ...claims });
 }
 const google = (claims = {}) => signed({ iss: "https://accounts.google.com", aud: webClient, sub: "google-subject", ...claims });
 const apple = (claims = {}) => signed({ iss: "https://appleid.apple.com", aud: config.servicesID, sub: "apple-subject", ...claims });
