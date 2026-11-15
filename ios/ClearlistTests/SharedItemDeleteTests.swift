@@ -551,7 +551,8 @@ extension TreeDevice {
             "PATCH /rest/v1/list_items?id=eq.\(ids.c.uuidString)&deleted_at=is.null&select=id",
         ])
         #expect(device.server.itemPatches.last.map { $0 as NSDictionary } == ["name": "C2"])
-        #expect(device.item(ids.a) == nil && device.item(ids.c)?.name == "C2")
+        #expect(device.item(ids.a) == nil && device.item(ids.b) == nil && device.item(ids.d) == nil)
+        #expect(device.item(ids.c)?.name == "C2")
         #expect(storedDeletes().isEmpty && storedUpserts().isEmpty && journalDeletions().isEmpty)
     }
 
