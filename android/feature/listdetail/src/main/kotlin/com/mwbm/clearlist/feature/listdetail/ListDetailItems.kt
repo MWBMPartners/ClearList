@@ -30,6 +30,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +87,8 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.sync.ItemAttribution
+import kotlinx.coroutines.delay
+import java.time.Instant
 import java.util.Locale
 import com.mwbm.clearlist.core.designsystem.R as DesignR
 
@@ -231,12 +234,18 @@ internal data class RowLook(
     val isNew: Boolean,
     /** Its link's cached favicon. */
     val linkIcon: LinkPreview.Icon?,
+    /**
+     * The list's minute ([rememberMinute]) for an open row whose words read the clock: its age on a shared list, its due
+     * date ("Overdue" once passed). Each new minute draws it again, and it reads the time afresh; null for the others.
+     */
+    val minute: Instant?,
 ) {
     companion object {
         fun of(
             item: ListItem,
             content: ListDetailContent,
             state: ListDetailState,
+            minute: Instant,
         ): RowLook =
             RowLook(
                 emoji = ItemEmoji.shown(item.emoji, item.name, state.rememberedEmoji),
@@ -244,8 +253,26 @@ internal data class RowLook(
                 hasPhoto = item.id in state.itemIdsWithPhotos,
                 isNew = item.id in state.recentlyChanged,
                 linkIcon = item.link?.let { state.linkPreviews[it] }?.icon,
+                minute = minute.takeIf { !item.isChecked && (content.list.isSharedRemotely || item.dueDate != null) },
             )
     }
+}
+
+/**
+ * The screen's clock ([LocalNow]) read at each new minute: what makes "Added 5 min. ago" and "Overdue" move on while
+ * nothing else changes. A clock that stands still (the screenshots') never moves it.
+ */
+@Composable
+private fun rememberMinute(): Instant {
+    val clock = LocalNow.current
+    val first = remember(clock) { clock() }
+    val minute by produceState(first, clock) {
+        while (true) {
+            delay(MINUTE_MILLIS - clock().toEpochMilli() % MINUTE_MILLIS)
+            value = clock()
+        }
+    }
+    return minute
 }
 
 /**
@@ -269,6 +296,7 @@ internal fun ItemsList(
     // Read as the list draws, so a change of the 24-hour setting shows with the screen's next change, as it did per row.
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val rowsContent = RowsContent.of(content, state, rowsBackground(content.list), locale, use24Hour)
+    val minute = rememberMinute()
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         for (entry in entries) {
             item(entry.key, contentType = entry::class) {
@@ -278,12 +306,13 @@ internal fun ItemsList(
                     is ListEntry.SectionTitle ->
                         TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                     is ListEntry.Item -> {
-                        val look = RowLook.of(entry.item, content, state)
+                        val look = RowLook.of(entry.item, content, state, minute)
                         ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
                     }
                     is ListEntry.Reorder -> {
                         val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
-                        ReorderableSection(entry.section, rowsContent, { RowLook.of(it, content, state) }, actions, viewport, animated)
+                        val look = { item: ListItem -> RowLook.of(item, content, state, minute) }
+                        ReorderableSection(entry.section, rowsContent, look, actions, viewport, animated)
                     }
                     is ListEntry.CollectedTitle ->
                         TitleChrome(animated, touchable = true) {
@@ -749,3 +778,5 @@ internal val LIST_ROW_MIN_HEIGHT = 52.dp
 
 /** UIKit's separator: one pixel at 3×. */
 private val HAIRLINE = (1f / 3f).dp
+
+private const val MINUTE_MILLIS = 60_000L

@@ -21,12 +21,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
- * Which item rows are drawn again as the list screen's state changes (AND-E01). Each row asks [LocalNow] for the time
- * once as it composes (for its ages and due dates), so counting the asks counts the rows composed. Groceries, its
- * Collected group open: Milk, then Sourdough, Bananas and Eggs, all on screen.
+ * Which item rows are drawn again as the list screen's state changes (AND-E01). Each row asks [LocalZone] for the
+ * phone's zone once as it composes (for its due dates), so counting the asks counts the rows composed; the clock stands
+ * still. Groceries, its Collected group open: Milk, then Sourdough, Bananas and Eggs, all on screen.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w402dp-h874dp")
@@ -40,17 +41,17 @@ class ItemRowRecompositionTest {
     /** Made once, as the screen's route remembers its actions. */
     private val actions = ListDetailActions()
 
-    /** The rows' clock, counting each ask. */
-    private val clock: () -> Instant = {
+    /** The rows' zone, counting each ask. */
+    private val zone: () -> ZoneId = {
         composed++
-        Gallery.NOW
+        ZoneOffset.UTC
     }
 
     @Before
     fun show() {
         compose.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
-                CompositionLocalProvider(LocalNow provides clock) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }, LocalZone provides zone) {
                     ListDetailScreen(state, actions)
                 }
             }
