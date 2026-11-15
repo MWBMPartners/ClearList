@@ -278,17 +278,11 @@ struct ShareView: View {
 
         // Seed items from the page title — split on commas / newlines as a heuristic.
         // Seeded even for travel text so "Switch to Item Import" has something to edit.
-        let seed = pageTitle.isEmpty ? (pageURL?.lastPathComponent.replacingOccurrences(of: "-", with: " ") ?? "") : pageTitle
+        let seed = ShareSeed.text(pageTitle: pageTitle, pageURL: pageURL)
         detectTravelBooking(from: seed)
 
         // Capped: a long article must not become thousands of rows in a memory-limited extension.
-        let split = Array(seed
-            .components(separatedBy: CharacterSet(charactersIn: ",\n"))
-            .lazy
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .prefix(Self.maxSeededItems))
-            .map { String($0.prefix(Self.maxSeededNameLength)) }
+        let split = ShareSeed.names(from: seed, maxItems: Self.maxSeededItems, maxNameLength: Self.maxSeededNameLength)
 
         if split.count > 1 {
             items = split.map { EditableItem(name: $0) }
