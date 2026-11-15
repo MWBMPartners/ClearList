@@ -3,21 +3,14 @@ import test from "node:test";
 import { createDeletionHandler, supabaseDeletionStore } from "../functions/delete-account/handler.ts";
 import { DeletionError, sha256, verifyAppleToken } from "../functions/delete-account/apple.ts";
 import { editor, id, other, owner, p1, pR, pT, R, S1, T1, TREE, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
+import { ec, encode, jwk, signToken } from "./deletion-fixtures.mjs";
 import { billFixture, editor2, L } from "./bills-fixture.mjs";
 
-const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-const jwk = { ...await crypto.subtle.exportKey("jwk", rsa.publicKey), kid: "test-key", alg: "RS256" };
-const ec = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const config = { clientID: "com.example.test", teamID: "TESTTEAM", keyID: "TESTKEY", privateKey: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", ec.privateKey)).toString("base64")}\n-----END PRIVATE KEY-----` }; // gitleaks:allow -- ephemeral test key generated at runtime
+const config = { clientID: "com.example.test", teamID: "TESTTEAM", keyID: "TESTKEY", privateKey: ec.pem };
 const nonce = "fresh-test-nonce-with-entropy";
-const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 async function token(overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const head = encode({ alg: "RS256", kid: "test-key" });
-  const body = encode({ iss: "https://appleid.apple.com", aud: config.clientID, iat: now, exp: now + 300, sub: "apple-subject", nonce: await sha256(nonce), ...overrides });
-  const input = `${head}.${body}`;
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", rsa.privateKey, new TextEncoder().encode(input));
-  return `${input}.${Buffer.from(sig).toString("base64url")}`;
+  return signToken({ iss: "https://appleid.apple.com", aud: config.clientID, iat: now, exp: now + 300, sub: "apple-subject", nonce: await sha256(nonce), ...overrides });
 }
 
 async function harness(options = {}) {
