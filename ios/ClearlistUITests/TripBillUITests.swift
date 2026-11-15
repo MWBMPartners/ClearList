@@ -220,20 +220,10 @@ final class TripBillUITests: XCTestCase {
         save.tap()
     }
 
-    /// Scrolls the screen up until `target` is on it (a lazily built row isn't there until it is near).
+    /// Brings `target` on screen with held drags (see `XCUIApplication.reveal`).
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        let height = app.windows.firstMatch.frame.height
-        for attempt in 0..<16 {
-            if target.exists, target.isHittable {
-                if target.frame.midY < 170 { app.swipeDown() } else if target.frame.midY > height * 0.8 { app.swipeUp() } else { return }
-            } else if attempt < 8 {
-                app.swipeUp()
-            } else {
-                app.swipeDown()
-            }
-        }
-        XCTAssertTrue(target.exists, "\(target) can be reached")
+        app.reveal(target)
     }
 
     @MainActor
