@@ -450,7 +450,11 @@ public object BookingTripContext {
         today: String,
     ): UUID? {
         val dates = entries.flatMap { listOf(it.start?.date, it.end?.date) }.filterNotNull()
-        val scored = trips.map { Triple(it.id, dates.count { date -> date in it.days.toSet() }, it.days.firstOrNull().orEmpty()) }
+        val scored =
+            trips.map { trip ->
+                val days = trip.days.toSet()
+                Triple(trip.id, dates.count { date -> date in days }, trip.days.firstOrNull().orEmpty())
+            }
         val best = scored.maxOfOrNull { it.second } ?: return null
         if (best <= 0) return null
         val tied = scored.filter { it.second == best }
