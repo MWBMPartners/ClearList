@@ -190,6 +190,12 @@ struct ListDetailView: View {
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
     @State private var templateToast: String?
+    /// The link item the "Named from the link" toast offers to rename (the last one added).
+    @State private var linkToastItem: ListItem?
+    @State private var linkToastTask: Task<Void, Never>?
+    /// The item Item Details opens for renaming (name focused and selected).
+    @State private var renameItemID: UUID?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var templateToastTask: Task<Void, Never>?
     @State private var templateStart: TemplateStartRequest?
     /// HomeView opens the list named here (used to open a list started from this template).
@@ -515,12 +521,12 @@ struct ListDetailView: View {
         .task(id: Set(list.items.compactMap(\.link))) {
             await LinkPreviews.shared.prime(Set(list.items.compactMap(\.link)))
         }
-        .sheet(item: $detailItem) { item in
+        .sheet(item: $detailItem, onDismiss: { renameItemID = nil }) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
                 let everyone = people
                 let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
                 ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
-                                onAssign: { assign(item, to: $0) })
+                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id })
             }
         }
         .sheet(isPresented: $showQuickAddMore) {
@@ -582,6 +588,7 @@ struct ListDetailView: View {
         }
         .onDisappear {
             isOnScreen = false
+            hideLinkToast()
             tapGate.cancel()
             commitPendingDelete()
             if let id = subscribedListID {
@@ -972,6 +979,11 @@ struct ListDetailView: View {
         .contextMenu {
             Button { detailItem = item } label: {
                 Label("View Details", systemImage: "info.circle")
+            }
+            if !isReadOnlyShare {
+                Button { rename(item) } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
             }
             if !isReadOnlyShare {
                 Button {
@@ -1398,6 +1410,7 @@ struct ListDetailView: View {
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
+        hideLinkToast()
         withAnimation { templateToast = message }
         // A newer toast restarts the timer rather than being cut short by the old one.
         templateToastTask?.cancel()
@@ -1513,6 +1526,7 @@ struct ListDetailView: View {
         .background { Self.screenBackground(for: list).ignoresSafeArea(edges: .bottom) }
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: addBarFocused)
         .animation(.easeInOut(duration: 0.2), value: showUndoToast)
+        .animation(.easeInOut(duration: 0.2), value: linkToastItem?.id)
         .animation(.easeInOut(duration: 0.2), value: showVoiceConfirmation)
     }
 
@@ -1558,6 +1572,14 @@ struct ListDetailView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+
+        // Link toast (the item it names may have been deleted since)
+        if let item = ListViewSafety.available(linkToastItem, in: modelContext), !showUndoToast {
+            LinkNamedToast(onRename: { rename(item) })
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
 
         if let templateToast {
@@ -1741,6 +1763,7 @@ struct ListDetailView: View {
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
+        showLinkToast(for: item)
         if preview == nil {
             let itemID = item.id
             Task {
@@ -1759,6 +1782,36 @@ struct ListDetailView: View {
             }
         }
         return true
+    }
+
+    /// Offers to rename the item just named from its link; a newer toast replaces it.
+    private func showLinkToast(for item: ListItem) {
+        commitPendingDelete()          // the newest toast wins
+        templateToastTask?.cancel()
+        templateToast = nil
+        withAnimation { linkToastItem = item }
+        AccessibilityNotification.Announcement(LinkItemNaming.toastText).post()
+        linkToastTask?.cancel()
+        let seconds = LinkItemNaming.toastSeconds(voiceOver: voiceOverEnabled)
+        linkToastTask = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            hideLinkToast()
+        }
+    }
+
+    private func hideLinkToast() {
+        linkToastTask?.cancel()
+        linkToastTask = nil
+        if linkToastItem != nil { withAnimation { linkToastItem = nil } }
+    }
+
+    /// Opens Item Details for the item with its name focused and selected.
+    private func rename(_ item: ListItem) {
+        guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        hideLinkToast()
+        renameItemID = item.id
+        detailItem = item
     }
 
     /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
@@ -1924,6 +1977,7 @@ struct ListDetailView: View {
     private func deleteWithUndo(_ item: ListItem) {
         guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         commitPendingDelete()          // commit any previous pending delete
+        hideLinkToast()                // the newest toast wins
         #if canImport(UIKit)
         HapticFeedback.notification(.warning)
         #endif
@@ -3194,6 +3248,35 @@ private struct UndoToast: View {
         .padding(.vertical, 10)
         .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.bottom, 4)
+    }
+}
+
+// MARK: - Link Named Toast
+
+/// "Named from the link" with a Rename button, in the undo toast's style.
+private struct LinkNamedToast: View {
+    let onRename: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(LinkItemNaming.toastText)
+                .font(.app(size: 14))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button("Rename", action: onRename)
+                .font(.app(size: 14, weight: .semibold))
+                .foregroundStyle(.blue)
+                .accessibilityIdentifier("link-toast-rename")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("link-toast")
     }
 }
 

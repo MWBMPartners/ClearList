@@ -55,6 +55,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -128,6 +131,7 @@ import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -186,6 +190,11 @@ public fun ItemDetailSheet(
     planPlacePicker: @Composable (initialQuery: String, onPicked: (Place) -> Unit, onBack: () -> Unit) -> Unit = { _, _, _ -> },
     /** The item shows but can't be changed (iOS `forceReadOnly`: a trip the person can't edit, an archived one). */
     forceReadOnly: Boolean = false,
+    /**
+     * Opens with the name focused and all of it selected, so typing replaces it (iOS `startsRenaming`: Rename from the list's
+     * long-press menu or the link toast, ViewsItemDetailSheet.swift:26, :207).
+     */
+    startsRenaming: Boolean = false,
 ) {
     viewModel.forceReadOnly = forceReadOnly
     val loaded by viewModel.state.collectAsStateWithLifecycle()
@@ -226,7 +235,7 @@ public fun ItemDetailSheet(
             )
         }
     if (state.loaded) {
-        ItemDetailSheet(state, actions, onDismiss, planPlacePicker = { query, onBack ->
+        ItemDetailSheet(state, actions, onDismiss, startsRenaming = startsRenaming, planPlacePicker = { query, onBack ->
             planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack)
         })
     }
@@ -244,6 +253,7 @@ internal fun ItemDetailSheet(
     initialDetent: SheetDetent = SheetDetent.Medium,
     initialEmojiPicker: Boolean = false,
     initialDeleteConfirm: Boolean = false,
+    startsRenaming: Boolean = false,
     planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
@@ -297,6 +307,7 @@ internal fun ItemDetailSheet(
                     onPickEmoji = { picking = true },
                     onDelete = { confirmingDelete = true },
                     onFindPlace = { placeQuery = it },
+                    startsRenaming = startsRenaming,
                 )
             }
         }
@@ -331,6 +342,7 @@ private fun ItemDetailContent(
     onPickEmoji: () -> Unit,
     onDelete: () -> Unit,
     onFindPlace: (String) -> Unit,
+    startsRenaming: Boolean,
 ) {
     val readOnly = state.isReadOnly
     val locale = LocalConfiguration.current.locales[0]
@@ -344,7 +356,7 @@ private fun ItemDetailContent(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName)
+        Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName, startsRenaming)
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
         // Not disabled for a view-only copy, which can still open and copy a link (iOS :100-102).
         LinkSection(item.link, state.linkPreview, state.linkPicture, accent, readOnly, actions.setLink)
@@ -379,6 +391,7 @@ private fun Header(
     readOnly: Boolean,
     onPickEmoji: () -> Unit,
     onNameChange: (String) -> Unit,
+    startsRenaming: Boolean,
 ) {
     val tokens = ClearlistTheme.tokens
     val label = stringResource(if (emoji == null) R.string.item_add_emoji else R.string.item_change_emoji)
@@ -416,54 +429,91 @@ private fun Header(
                     .background(tokens.colors.surface, CircleShape),
             ) { Symbol(if (emoji == null) "plus.circle.fill" else "pencil.circle.fill", 20f, accent) }
         }
-        NameField(item.name, readOnly, onNameChange)
+        NameField(item.name, readOnly, accent, startsRenaming, onNameChange)
     }
 }
 
 /**
- * The name (iOS `TextField("Item name")`, 24 bold, centred): stored as it's typed. While it's being edited the field
- * keeps what's typed; otherwise it follows the stored name, as a collaborator may rename the item meanwhile.
+ * The name (iOS `TextField("Item name")`, 24 bold, centred) with a pencil right after it (ViewsItemDetailSheet.swift:265-282):
+ * stored as it's typed. While it's being edited the field keeps what's typed; otherwise it follows the stored name, as a
+ * collaborator may rename the item meanwhile. The field is as wide as its text (up to the row), so the name and the pencil
+ * sit together, centred. The pencil (`item-name-edit`, "Rename"; none when view-only) focuses the name and selects all of
+ * it; [startsRenaming] does the same once the sheet has settled (iOS `beginRenaming`, :290-300).
  */
 @Composable
 private fun NameField(
     stored: String,
     readOnly: Boolean,
+    accent: Color,
+    startsRenaming: Boolean,
     onChange: (String) -> Unit,
 ) {
     val labels = systemLabels()
     val focus = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
     var value by remember { mutableStateOf(TextFieldValue(stored, TextRange(stored.length))) }
     var focused by remember { mutableStateOf(false) }
+    var renames by remember { mutableIntStateOf(0) }
     LaunchedEffect(stored) { if (!focused && value.text != stored) value = TextFieldValue(stored, TextRange(stored.length)) }
-    BasicTextField(
-        value,
-        { new ->
-            val changed = new.text != value.text
-            value = new
-            if (changed) onChange(new.text)
-        },
-        Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-        enabled = !readOnly,
-        textStyle = appText(24f, labels.primary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions =
-            androidx.compose.foundation.text
-                .KeyboardActions(onDone = { focus.clearFocus() }),
-        cursorBrush = SolidColor(ClearlistTheme.colors.accent),
-        decorationBox = { field ->
-            Box(contentAlignment = Alignment.Center) {
-                if (value.text.isEmpty()) {
-                    BasicText(
-                        stringResource(R.string.item_name_placeholder),
-                        style = appText(24f, ClearlistTheme.tokens.system.placeholder, FontWeight.Bold).copy(textAlign = TextAlign.Center),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+    LaunchedEffect(Unit) {
+        if (startsRenaming) {
+            delay(SHEET_SETTLE_MILLIS)
+            renames++
+        }
+    }
+    LaunchedEffect(renames) {
+        if (renames > 0 && !readOnly) {
+            focusRequester.requestFocus()
+            value = value.copy(selection = TextRange(0, value.text.length))
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            value,
+            { new ->
+                val changed = new.text != value.text
+                value = new
+                if (changed) onChange(new.text)
+            },
+            Modifier.weight(1f, fill = false).focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
+            enabled = !readOnly,
+            textStyle = appText(24f, labels.primary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions =
+                androidx.compose.foundation.text
+                    .KeyboardActions(onDone = { focus.clearFocus() }),
+            cursorBrush = SolidColor(ClearlistTheme.colors.accent),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.Center) {
+                    if (value.text.isEmpty()) {
+                        BasicText(
+                            stringResource(R.string.item_name_placeholder),
+                            style =
+                                appText(
+                                    24f,
+                                    ClearlistTheme.tokens.system.placeholder,
+                                    FontWeight.Bold,
+                                ).copy(textAlign = TextAlign.Center),
+                        )
+                    }
+                    field()
                 }
-                field()
-            }
-        },
-    )
+            },
+        )
+        if (!readOnly) {
+            val rename = stringResource(R.string.item_rename)
+            Box(
+                Modifier
+                    .padding(start = 8.dp)
+                    .size(32.dp)
+                    .testTag(ITEM_NAME_EDIT_TAG)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { renames++ }
+                    .semantics { contentDescription = rename },
+                contentAlignment = Alignment.Center,
+            ) { Symbol("pencil", 16f, accent) }
+        }
+    }
 }
 
 // Photo (iOS `photoSection`, :238-293)
@@ -1307,6 +1357,12 @@ private val ITEM_BAR_CENTRE = 37.dp
 
 /** iOS's accessibility identifier for the emoji tile. */
 internal const val ITEM_EMOJI_TAG: String = "item-emoji"
+
+/** The pencil beside the name (iOS `item-name-edit`, ViewsItemDetailSheet.swift:281). */
+internal const val ITEM_NAME_EDIT_TAG: String = "item-name-edit"
+
+/** How long the sheet gets to settle before a rename request focuses the name (iOS waits 800 ms, :205). */
+private const val SHEET_SETTLE_MILLIS = 400L
 
 /** iOS's accessibility identifier for the Due switch. */
 internal const val ITEM_DUE_TOGGLE_TAG: String = "item-due-toggle"

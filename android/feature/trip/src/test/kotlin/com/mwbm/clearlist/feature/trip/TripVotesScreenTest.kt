@@ -50,6 +50,9 @@ class TripVotesScreenTest {
         val london = h.lists.first { it.name == TripSeed.LONDON_NAME }
         compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").performClick()
         compose.onNodeWithTag("stop-agenda").assertExists()
+        // The stop opens on a day; the ideas board is the Ideas chip (iOS TripVotesUITests.openLondon, `showStopIdeas`).
+        compose.onNodeWithTag("day-chip-ideas").performClick()
+        compose.waitForIdle()
     }
 
     private fun id(
@@ -265,6 +268,10 @@ class TripVotesScreenTest {
         val (h, seed) = harness()
         show(h)
         val scheduled = seed.item("British Museum")
+        // The scheduled card is on its day, one chip away from the Ideas `show` opens on.
+        compose.onNodeWithTag("day-chip-${TripGallery.day(0)}").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("plan-${scheduled.id.toString().lowercase()}").assertExists()
         assertNull(nodeOrNull("plan-vote-${scheduled.id.toString().lowercase()}"))
         compose.onNodeWithTag("day-open-${TripGallery.day(0)}").performClick()
         compose.onNodeWithTag("trip-day").assertExists()

@@ -377,6 +377,10 @@ private fun ItemEntry(
         } else {
             buildList {
                 actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
+                // Rename, right after View Details, on every item of a list that isn't view-only (ViewsListDetailView.swift:984-988).
+                actions.onRenameItem?.takeIf { !content.isReadOnly }?.let { rename ->
+                    add(MenuEntry(stringResource(R.string.menu_rename), "pencil") { rename(item) })
+                }
                 if (canEdit) {
                     add(
                         MenuEntry(

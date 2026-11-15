@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -24,9 +25,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -34,6 +38,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,6 +47,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.core.app.ActivityOptionsCompat
 import androidx.emoji2.emojipicker.EmojiPickerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -129,6 +135,7 @@ class ItemDetailSheetTest {
     private fun show(
         detent: SheetDetent = SheetDetent.Large,
         picker: EmojiPicker = emojiPicker,
+        startsRenaming: Boolean = false,
     ) {
         compose.setContent {
             view = LocalView.current
@@ -140,7 +147,7 @@ class ItemDetailSheetTest {
                     LocalItemDetailZone provides ItemGallery.ZONE,
                     LocalPhotoImageLoader provides ItemGallery.immediateLoader(LocalContext.current),
                 ) {
-                    ItemDetailSheet(state, actions, onDismiss = { closed++ }, initialDetent = detent)
+                    ItemDetailSheet(state, actions, onDismiss = { closed++ }, initialDetent = detent, startsRenaming = startsRenaming)
                 }
             }
         }
@@ -244,6 +251,62 @@ class ItemDetailSheetTest {
         field(0).performTextReplacement("")
         compose.onNodeWithText("Item name").assertIsDisplayed()
         assertEquals(listOf("name Cinema", "name "), calls)
+    }
+
+    private fun selection(length: Int) = SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(0, length))
+
+    /** iOS `ClearlistUITests.testThePencilBesideTheNameFocusesAndSelectsIt` (F1): `item-name-edit`, "Rename". */
+    @Test
+    fun testThePencilBesideTheNameFocusesAndSelectsIt() {
+        show()
+        val pencil = compose.onNodeWithTag(ITEM_NAME_EDIT_TAG)
+        pencil
+            .assertContentDescriptionEquals("Rename")
+            .assert(hasRole(Role.Button))
+            .assertIsDisplayed()
+            .performClick()
+        compose.waitForIdle()
+        val name = compose.onNode(hasSetTextAction() and hasText("The play that goes wrong"))
+        name.assertIsFocused().assert(selection("The play that goes wrong".length))
+        // Typing replaces the whole name.
+        name.performTextInput("Cinema")
+        assertEquals(listOf("name Cinema"), calls)
+    }
+
+    /** The name and its pencil sit together, centred: the pencil is just right of the name, not at the row's far edge. */
+    @Test
+    fun `the pencil sits right after the name, the pair centred`() {
+        show()
+        val density = compose.density.density
+        val row = compose.onNodeWithTag(ITEM_EMOJI_TAG).fetchSemanticsNode().boundsInRoot
+        val name = compose.onNode(hasSetTextAction() and hasText("The play that goes wrong")).fetchSemanticsNode().boundsInRoot
+        val pencil = compose.onNodeWithTag(ITEM_NAME_EDIT_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("the pencil follows the name closely: ${pencil.left} vs ${name.right}", pencil.left - name.right < 24f * density)
+        val centre = (name.left + pencil.right) / 2f
+        assertEquals("the pair is centred under the emoji", row.center.x, centre, 2f * density)
+    }
+
+    /** The sheet opens for rename (Rename from the list): the name focused and all of it selected. */
+    @Test
+    fun `opening for rename focuses the name and selects all of it`() {
+        show(startsRenaming = true)
+        val name = compose.onNode(hasSetTextAction() and hasText("The play that goes wrong"))
+        name.assertIsFocused().assert(selection("The play that goes wrong".length))
+    }
+
+    @Test
+    fun `an ordinary opening leaves the name unfocused`() {
+        show()
+        compose.onNode(hasSetTextAction() and hasText("The play that goes wrong")).assertIsNotFocused()
+    }
+
+    /** iOS hides the pencil when the item is read-only (ViewsItemDetailSheet.swift:270). */
+    @Test
+    fun `a view-only copy has no pencil`() {
+        state = ItemGallery.state(ItemGallery.groceries.copy(shareRole = ShareRole.VIEWER), ItemGallery.cheese)
+        show()
+        assertTrue(compose.onAllNodesWithTag(ITEM_NAME_EDIT_TAG).fetchSemanticsNodes().isEmpty())
+        gone("Rename")
     }
 
     // Details

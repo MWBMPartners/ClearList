@@ -28,6 +28,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
+import java.util.UUID
 
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
@@ -409,6 +410,24 @@ class ListDetailStatesScreenshotTest(
             "undo",
             Gallery.state(Gallery.groceries, Gallery.groceryItems.drop(1), pendingDelete = Gallery.groceryItems.first()),
         )
+
+    /**
+     * Just after a link was added (F1; iOS capture `link-toast`): the new item, named after the link's site (signed out, as the iOS
+     * capture is, no page title) with its link chip, and "Named from the link" with Rename above the add bar.
+     */
+    @Test
+    fun linkToast() {
+        val added =
+            Gallery.groceryItems.first().copy(
+                id = UUID.fromString("00000000-0000-4000-8000-000000000060"),
+                name = "example.com",
+                category = com.mwbm.clearlist.core.model.AisleCategory.OTHER,
+                link = "https://www.example.com/kettle",
+                sortOrder = Gallery.groceryItems.size,
+                createdAt = Gallery.NOW,
+            )
+        capture("link-toast", Gallery.state(Gallery.groceries, Gallery.groceryItems + added).copy(linkToastItem = added))
+    }
 
     /** A pasted list in Bulk Add, one item left out. */
     @Test

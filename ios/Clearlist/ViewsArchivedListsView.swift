@@ -97,12 +97,15 @@ struct ArchivedListsView: View {
                 openedList = list
             } label: {
                 HStack(spacing: 12) {
-                    // Icon badge — muted to signal archived state
-                    Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
-                        .font(.app(size: 20, weight: .semibold))
-                        .foregroundStyle(accentColor.opacity(0.8))
-                        .frame(width: 48, height: 48)
-                        .background(accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    // Icon badge — muted to signal archived state. As on Lists (`ListMarker`), a row built after sync
+                    // or iCloud deleted its list draws none: a saved deletion leaves its type unloadable.
+                    if ListViewSafety.isAvailable(list, in: modelContext) {
+                        Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+                            .font(.app(size: 20, weight: .semibold))
+                            .foregroundStyle(accentColor.opacity(0.8))
+                            .frame(width: 48, height: 48)
+                            .background(accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(list.name)

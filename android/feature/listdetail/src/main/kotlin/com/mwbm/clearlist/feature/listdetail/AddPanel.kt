@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,10 +23,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ripple
@@ -40,9 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +103,7 @@ internal fun BottomBar(
     content: ListDetailContent,
     pendingDelete: ListItem?,
     toast: ListToast?,
+    linkToast: ListItem?,
     panel: AddPanelState,
     input: AddBarInput,
     actions: ListDetailActions,
@@ -158,6 +165,13 @@ internal fun BottomBar(
         ToastVisibility(pendingDelete != null) {
             val item = Latest(pendingDelete) ?: return@ToastVisibility
             UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+        }
+        ToastVisibility(linkToast != null) {
+            val item = Latest(linkToast) ?: return@ToastVisibility
+            LinkNamedToast(
+                onRename = { actions.onRenameItem?.invoke(item) },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
         }
         ToastMessage(toast)
         AddItemBar(
@@ -402,5 +416,43 @@ private fun ToastMessage(toast: ListToast?) {
                 ListToast.Kind.CHORES_DONE -> stringResource(R.string.chores_done, shown.personName.orEmpty())
             }
         MessageToast(message, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    }
+}
+
+/**
+ * "Named from the link" with a Rename button, in the undo toast's style (iOS `LinkNamedToast`, ViewsListDetailView.swift:3256-3280;
+ * `link-toast` and `link-toast-rename`). The text is announced as the toast arrives (a polite live region).
+ */
+@Composable
+private fun LinkNamedToast(
+    onRename: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    Row(
+        modifier
+            .padding(bottom = 4.dp)
+            .fillMaxWidth()
+            .background(colors.surface, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("link-toast"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            stringResource(R.string.link_toast),
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = appText(14f, colors.textSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(16.dp))
+        BasicText(
+            stringResource(R.string.link_toast_rename),
+            Modifier
+                .testTag("link-toast-rename")
+                .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onRename),
+            style = appText(14f, tokens.system.blue, FontWeight.SemiBold),
+        )
     }
 }

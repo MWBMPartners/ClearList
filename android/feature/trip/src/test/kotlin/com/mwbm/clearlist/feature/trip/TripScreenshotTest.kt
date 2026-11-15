@@ -1,7 +1,11 @@
 package com.mwbm.clearlist.feature.trip
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -21,7 +25,13 @@ private enum class Shot(
     val screen: String,
 ) {
     OVERVIEW("trip-overview"),
+
+    /** The stop opens day by day (F1 §1): Day 1 of the seeded stop. */
     AGENDA("stop-agenda"),
+
+    /** The Ideas chip's view and the All chip's continuous agenda (F1 §1.2). */
+    IDEAS("stop-agenda-ideas"),
+    ALL("stop-agenda-all"),
     DAY("trip-day"),
     EMPTY("trip-empty"),
 
@@ -49,6 +59,12 @@ class TripScreenshotTest(
 
     @Test
     fun agenda() = compose.capture(Shot.AGENDA, style, dark)
+
+    @Test
+    fun agendaIdeas() = compose.capture(Shot.IDEAS, style, dark)
+
+    @Test
+    fun agendaAll() = compose.capture(Shot.ALL, style, dark)
 
     @Test
     fun day() = compose.capture(Shot.DAY, style, dark)
@@ -79,6 +95,12 @@ class TripLargeTextScreenshotTest(
 
     @Test
     fun agendaAtFontScale2() = compose.capture(Shot.AGENDA, style, dark, "-font-2")
+
+    @Test
+    fun agendaIdeasAtFontScale2() = compose.capture(Shot.IDEAS, style, dark, "-font-2")
+
+    @Test
+    fun agendaAllAtFontScale2() = compose.capture(Shot.ALL, style, dark, "-font-2")
 
     @Test
     fun dayAtFontScale2() = compose.capture(Shot.DAY, style, dark, "-font-2")
@@ -179,7 +201,7 @@ private fun ComposeContentTestRule.capture(
     val london = harness.lists.firstOrNull { it.name == TripSeed.LONDON_NAME }
     val routes =
         when (shot) {
-            Shot.AGENDA, Shot.VOTES -> listOf(TripRoute.Node(checkNotNull(london).id))
+            Shot.AGENDA, Shot.IDEAS, Shot.ALL, Shot.VOTES -> listOf(TripRoute.Node(checkNotNull(london).id))
             Shot.DAY -> listOf(TripRoute.Day(checkNotNull(london).id, TripGallery.day(0)))
             else -> emptyList()
         }
@@ -189,6 +211,23 @@ private fun ComposeContentTestRule.capture(
         TripFrame(style, dark, rtl) { TripScreen(harness.state, harness.actions, onBack = {}, initialRoutes = routes) }
     }
     mainClock.advanceTimeBy(CAPTURE_MILLIS)
+    // The stop opens on a day; the Ideas and All views (and the votes board, which is the Ideas) are one chip tap away.
+    val chip =
+        when (shot) {
+            Shot.IDEAS, Shot.VOTES -> "day-chip-ideas"
+            Shot.ALL -> "day-chip-all"
+            else -> null
+        }
+    if (chip != null) {
+        // The chip's click action, not a touch: a touch leaves a ripple that differs from run to run. The action's state write
+        // reaches the recomposer only once the snapshot's changes are sent, which advancing the stopped clock never does (a
+        // touch's injection does), so waitForIdle comes first; without it the capture keeps the day the stop opened on.
+        onNodeWithTag(chip).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        mainClock.advanceTimeBy(CAPTURE_MILLIS)
+        // The capture shows the view it is named for, or fails.
+        onNodeWithTag(chip).assertIsSelected()
+    }
     captureRoot("src/test/screenshots/${shot.screen}$suffix/${style.raw}-${if (dark) "dark" else "light"}.png")
 }
 

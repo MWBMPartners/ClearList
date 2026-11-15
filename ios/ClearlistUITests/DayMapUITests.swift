@@ -41,6 +41,7 @@ final class DayMapUITests: XCTestCase {
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", stopName)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
+        app.showStopDay("\(day(offset))")
         let open = app.buttons["day-open-\(day(offset))"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()

@@ -176,6 +176,7 @@ final class TripVotesUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         card.tap()
         XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 30))
+        app.showStopIdeas()
     }
 
     @MainActor

@@ -40,6 +40,7 @@ final class NowNextUITests: XCTestCase {
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
+        app.showStopDay("\(day)")
         let open = app.buttons["day-open-\(day)"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
