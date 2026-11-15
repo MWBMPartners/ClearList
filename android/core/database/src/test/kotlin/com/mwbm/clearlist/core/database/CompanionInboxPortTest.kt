@@ -38,8 +38,8 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
-import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -67,7 +67,6 @@ import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
 
 /**
  * iOS `CompanionInboxTests` and `IntentPerformTests` (ClearlistTests) for what an import, a link or an intent must never lose or
@@ -189,7 +188,11 @@ class CompanionInboxPortTest {
         runTest {
             val groceries = list(1, "Groceries", ListType.GROCERY)
             val todo = list(2, "To do")
-            val w = world { insertList(groceries, emptyList()); insertList(todo, emptyList()) }
+            val w =
+                world {
+                    insertList(groceries, emptyList())
+                    insertList(todo, emptyList())
+                }
             val result = w.shares.addItems(todo.id.toString(), w.auth.accountScope, listOf("Call"), null)
             assertTrue("Added, not Redirected: $result", result is ShareResult.Added)
             assertEquals(listOf("Call"), w.names(todo))
@@ -229,8 +232,19 @@ class CompanionInboxPortTest {
             w.api.createList("Trip", "general", listOf("Milk"))
             w.links.addItems(DeepLink.AddItems(groceries.id.toString(), listOf("milk"), null))
 
-            val trip = w.store.activeLists(w.auth.accountScope).first().first { it.name == "Trip" }
-            assertEquals("Import and link", listOf("🐄", "🐄"), w.store.items(groceries.key).sortedBy { it.sortOrder }.map { it.emoji })
+            val trip =
+                w.store
+                    .activeLists(w.auth.accountScope)
+                    .first()
+                    .first { it.name == "Trip" }
+            assertEquals(
+                "Import and link",
+                listOf("🐄", "🐄"),
+                w.store
+                    .items(groceries.key)
+                    .sortedBy { it.sortOrder }
+                    .map { it.emoji },
+            )
             assertEquals("Create list", listOf("🐄"), w.store.items(trip.key).map { it.emoji })
         }
 
@@ -239,7 +253,11 @@ class CompanionInboxPortTest {
         runTest {
             val target = list(1, "Groceries", ListType.GROCERY)
             val other = list(2, "To do")
-            val w = world { insertList(target, emptyList()); insertList(other, emptyList()) }
+            val w =
+                world {
+                    insertList(target, emptyList())
+                    insertList(other, emptyList())
+                }
             val long = T0
             w.shares.addItems(target.id.toString(), w.auth.accountScope, listOf("Milk"), null)
             assertTrue("An import moves the list in Home order", w.list(target)!!.updatedAt > long)
@@ -275,7 +293,17 @@ class CompanionInboxPortTest {
             val london = ZoneId.of("Europe/London")
             val paris = Place("Paris", "France", 48.85, 2.35, null, "Europe/Paris")
             val made = w.repository.createList(ClearList(name = "Direct", layout = TripLayout.ITINERARY, createdAt = T0, updatedAt = T0))
-            TripDetails.save(w.repository, made, "Direct", paris, "2026-06-02", "2026-06-04", listOf(made), mapOf(made.id to emptyList()), london)
+            TripDetails.save(
+                w.repository,
+                made,
+                "Direct",
+                paris,
+                "2026-06-02",
+                "2026-06-04",
+                listOf(made),
+                mapOf(made.id to emptyList()),
+                london,
+            )
             val direct = w.store.copies(made.id).single()
             val lutetia = BookingPlace("Hôtel Lutetia", null, "Paris", "France", null, "Europe/Paris")
             val review =
@@ -323,7 +351,12 @@ class CompanionInboxPortTest {
                 fail("wrote")
             } catch (_: AppGroupInboxError.AccountChanged) {
             }
-            assertFalse(w.store.items(groceries.key).single().isChecked)
+            assertFalse(
+                w.store
+                    .items(groceries.key)
+                    .single()
+                    .isChecked,
+            )
         }
 
     /**
@@ -341,7 +374,12 @@ class CompanionInboxPortTest {
 
             // The API remembers the account that was active when the intent started.
             w.api.createList("Before", "general", emptyList())
-            assertNotNull(w.store.activeLists(w.auth.accountScope).first().firstOrNull { it.name == "Before" })
+            assertNotNull(
+                w.store
+                    .activeLists(w.auth.accountScope)
+                    .first()
+                    .firstOrNull { it.name == "Before" },
+            )
 
             // Another account becomes active before the writes land.
             w.auth.signOut()
@@ -358,8 +396,18 @@ class CompanionInboxPortTest {
 
             // Nothing reached the lists read for the first account, and what was written before the switch is kept.
             assertEquals(listOf("Milk"), w.names(groceries))
-            assertFalse(w.store.items(groceries.key).single().isChecked)
-            assertNotNull(w.store.activeLists(ACCOUNT_A).first().firstOrNull { it.name == "Before" })
+            assertFalse(
+                w.store
+                    .items(groceries.key)
+                    .single()
+                    .isChecked,
+            )
+            assertNotNull(
+                w.store
+                    .activeLists(ACCOUNT_A)
+                    .first()
+                    .firstOrNull { it.name == "Before" },
+            )
         }
 
     /** The rule behind Android's late rename: the write goes to the list as stored now, so a gone or read-only list is never renamed. */
@@ -380,6 +428,7 @@ class CompanionInboxPortTest {
             val link = "https://www.example.com/kettle"
             val kettle = item(10, "example.com").copy(link = link)
             val w = world { insertList(shared, listOf(kettle)) }
+
             fun rename(stored: ListItem) = stored.copy(name = "Kettle 1.7L")
 
             // An available list the person can edit takes the name.
@@ -388,7 +437,13 @@ class CompanionInboxPortTest {
             // Demoted to a viewer within the load's window (the editor's copy of the list is the stale one).
             w.store.insertList(shared.copy(shareRole = ShareRole.VIEWER), w.store.items(shared.key).map { it.copy(name = "example.com") })
             assertNull(w.repository.editItem(shared, kettle.id, ::rename))
-            assertEquals("example.com", w.store.items(shared.key).single().name)
+            assertEquals(
+                "example.com",
+                w.store
+                    .items(shared.key)
+                    .single()
+                    .name,
+            )
 
             // Deleted meanwhile.
             val gone = shared.copy(id = id(2))

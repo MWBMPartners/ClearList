@@ -21,8 +21,19 @@ class StoredEnumRawValuesTest {
             missing(
                 AisleCategory.entries.map { it.raw },
                 listOf(
-                    "produce", "meatSeafood", "dairy", "bakery", "cannedPantry", "frozen", "beverages",
-                    "snacks", "spicesCondiments", "household", "cleaning", "healthPharmacy", "other",
+                    "produce",
+                    "meatSeafood",
+                    "dairy",
+                    "bakery",
+                    "cannedPantry",
+                    "frozen",
+                    "beverages",
+                    "snacks",
+                    "spicesCondiments",
+                    "household",
+                    "cleaning",
+                    "healthPharmacy",
+                    "other",
                 ),
             ).isEmpty(),
         )

@@ -65,7 +65,11 @@ class DatesPortTest {
         val b = ListItem(name = "B", sortOrder = 7, dayDate = day, startAt = at(day, 720), durationMinutes = 60)
         // The order of B moved (a gap closes): only B is written.
         val normalised = TripPlanEdits.normalize(listOf(a, b), day)
-        assertEquals(fractional, normalised.first { it.id == a.id }.startAt, "an unchanged plan isn't rewritten (nor truncated to whole seconds)")
+        assertEquals(
+            fractional,
+            normalised.first { it.id == a.id }.startAt,
+            "an unchanged plan isn't rewritten (nor truncated to whole seconds)",
+        )
         assertEquals(1, normalised.first { it.id == b.id }.sortOrder)
         assertEquals(at(day, 720), normalised.first { it.id == b.id }.startAt)
 

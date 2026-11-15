@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.TravelBudget
-import com.mwbm.clearlist.core.featureslogic.TravelKey
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TravelRequest
@@ -11,13 +10,11 @@ import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneOffset
@@ -95,7 +92,6 @@ class TravelStorePortTest {
             )
     }
 
-
     @Test
     fun aRequestTakenBackBeforeItsDwellIsNeverFetched() =
         runTest {
@@ -107,9 +103,22 @@ class TravelStorePortTest {
             f.store.unwant("s", a) // its row scrolled off
             f.store.unwant("t", request(3, TravelMode.WALK, null)) // some other request: slot t keeps b
             f.store.settle()
-            val first = f.places.bodies.single().getValue("to").jsonArray
+            val first =
+                f.places.bodies
+                    .single()
+                    .getValue("to")
+                    .jsonArray
             assertEquals(1, first.size, "Only b is fetched")
-            assertEquals(51.52, first.single().jsonObject.getValue("lat").jsonPrimitive.content.toDouble(), 1e-9)
+            assertEquals(
+                51.52,
+                first
+                    .single()
+                    .jsonObject
+                    .getValue("lat")
+                    .jsonPrimitive.content
+                    .toDouble(),
+                1e-9,
+            )
             // A slot that has since asked for something else is not emptied by the old row's goodbye.
             f.store.want("u", a)
             f.store.want("u", request(4, TravelMode.DRIVE))

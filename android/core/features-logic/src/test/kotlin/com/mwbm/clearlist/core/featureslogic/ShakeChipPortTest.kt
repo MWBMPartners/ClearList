@@ -9,7 +9,11 @@ import kotlin.test.assertNull
 class ShakeChipPortTest {
     @Test
     fun shakeChipForAClearedListAddsNothing() {
-        var sheet = ShakeSuggest.Sheet(PurchaseHistory.commonlyForgotten.map { ShakeSuggest.Suggestion(it.first, it.second, it.third) }, false)
+        var sheet =
+            ShakeSuggest.Sheet(
+                PurchaseHistory.commonlyForgotten.map { ShakeSuggest.Suggestion(it.first, it.second, it.third) },
+                false,
+            )
         val first = sheet.suggestions.first()
         val (marked, added) = assertNotNull(sheet.markingAdded(0))
         assertEquals(first.name, added.name)

@@ -19,7 +19,12 @@ class BookingRowTextPortTest {
 
     @Test
     fun aDraftWithoutADayReadsNoDate() {
-        val draft = BookingGallery.review().drafts.first().copy(dayDate = null)
+        val draft =
+            BookingGallery
+                .review()
+                .drafts
+                .first()
+                .copy(dayDate = null)
         assertTrue(BookingRowText.detailLine(resources, draft, Locale.UK).startsWith("No date"))
         assertEquals(
             "London · Ideas",

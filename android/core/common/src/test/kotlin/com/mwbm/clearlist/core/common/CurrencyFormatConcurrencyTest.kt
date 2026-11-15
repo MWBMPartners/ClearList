@@ -19,7 +19,9 @@ class CurrencyFormatConcurrencyTest {
         val threads = 8
         val pool = Executors.newFixedThreadPool(threads)
         val ready = CountDownLatch(threads)
-        val failures = java.util.concurrent.atomic.AtomicInteger()
+        val failures =
+            java.util.concurrent.atomic
+                .AtomicInteger()
         repeat(threads) { worker ->
             pool.execute {
                 ready.countDown()

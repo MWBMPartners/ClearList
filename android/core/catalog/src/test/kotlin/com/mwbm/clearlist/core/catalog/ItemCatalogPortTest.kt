@@ -11,8 +11,24 @@ class ItemCatalogPortTest {
     fun exactIndexAgreesWithTheRankedSearch() {
         val queries =
             listOf(
-                "pepper", "Pepper", "oil", "pants", "Milk", "eggs", "egg", "Chips", "crisps", "champagne",
-                "carrot", "bana", "chick", "toothp", "Vacuum", "wine", "tea", "Soft Drinks",
+                "pepper",
+                "Pepper",
+                "oil",
+                "pants",
+                "Milk",
+                "eggs",
+                "egg",
+                "Chips",
+                "crisps",
+                "champagne",
+                "carrot",
+                "bana",
+                "chick",
+                "toothp",
+                "Vacuum",
+                "wine",
+                "tea",
+                "Soft Drinks",
             )
         for (query in queries) {
             val ranked = ItemCatalog.suggestions(query, limit = 1).firstOrNull()

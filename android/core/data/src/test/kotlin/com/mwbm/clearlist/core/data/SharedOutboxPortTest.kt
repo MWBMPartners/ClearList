@@ -112,7 +112,12 @@ class SharedOutboxPortTest {
     }
 
     private suspend fun BillDevice.draftBill(list: UUID = UUID.randomUUID()) {
-        val draft = BillDraft(currency = "GBP", source = BillSource.MANUAL, lines = listOf(BillDraft.Line(name = "Dal", quantity = 1, totalMinor = 895)))
+        val draft =
+            BillDraft(
+                currency = "GBP",
+                source = BillSource.MANUAL,
+                lines = listOf(BillDraft.Line(name = "Dal", quantity = 1, totalMinor = 895)),
+            )
         bills.create(draft, list, listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
     }
 
@@ -143,16 +148,28 @@ class SharedOutboxPortTest {
                 val bill = UUID.randomUUID()
                 val declined = UUID.randomUUID()
                 val op =
-                    """{"id":"${lower(UUID.randomUUID())}","kind":"notify","table":"bills","rowID":"${lower(bill)}","listID":"${lower(list)}","billID":"${lower(bill)}","body":{},"attempts":0}"""
+                    """{"id":"${lower(
+                        UUID.randomUUID(),
+                    )}","kind":"notify","table":"bills","rowID":"${lower(
+                        bill,
+                    )}","listID":"${lower(list)}","billID":"${lower(bill)}","body":{},"attempts":0}"""
                 val dismissed = File(device.directory, BillDismissed.FILE_NAME)
                 val cacheFile = File(device.cacheDirectory, "${lower(list)}.json")
                 val row =
-                    """{"id":"${lower(bill)}","list_id":"${lower(list)}","merchant":"Dishoom","currency":"GBP","status":"open","mode":"one_paid","source":"manual","created_by":"guest","updated_at":"2026-11-12T10:00:01.123456+00:00","deleted_at":null}"""
+                    """{"id":"${lower(
+                        bill,
+                    )}","list_id":"${lower(
+                        list,
+                    )}","merchant":"Dishoom","currency":"GBP","status":"open","mode":"one_paid","source":"manual","created_by":"guest","updated_at":"2026-11-12T10:00:01.123456+00:00","deleted_at":null}"""
                 file("""{"v":1,"scope":"guest","ops":[$op]}""", device.outboxFile)
                 file("""{"v":1,"scope":"guest","ids":["${lower(declined)}"]}""", dismissed)
                 file("""{"v":1,"scope":"guest","fetchedAt":1794480000,"rows":{"bills":[$row]}}""", cacheFile)
                 device.restart()
-                assertTrue(device.bills.outbox.isEmpty() && device.bills.dismissedDeclined.value.isEmpty())
+                assertTrue(
+                    device.bills.outbox.isEmpty() &&
+                        device.bills.dismissedDeclined.value
+                            .isEmpty(),
+                )
                 device.start()
                 assertEquals(true, device.bills.isAvailable.value)
                 device.server.offline = true
@@ -178,7 +195,11 @@ class SharedOutboxPortTest {
                 val plan = UUID.randomUUID()
                 val vote = """{"id":"${lower(UUID.randomUUID())}","listID":"${lower(stop)}","itemID":"${lower(plan)}","voted":true}"""
                 val voteRow =
-                    """{"id":"${lower(UUID.randomUUID())}","item_id":"${lower(plan)}","list_id":"${lower(stop)}","user_id":"$SAM","voted":true,"updated_at":"2026-11-13T07:00:01.123456+00:00"}"""
+                    """{"id":"${lower(
+                        UUID.randomUUID(),
+                    )}","item_id":"${lower(
+                        plan,
+                    )}","list_id":"${lower(stop)}","user_id":"$SAM","voted":true,"updated_at":"2026-11-13T07:00:01.123456+00:00"}"""
                 file("""{"v":1,"scope":"guest","ops":[$vote]}""", votes.outboxFile)
                 file("""{"v":1,"scope":"guest","fetchedAt":1794480000,"rows":[$voteRow]}""", votes.cacheFile(stop))
                 votes.server.offline = true
@@ -215,13 +236,24 @@ class SharedOutboxPortTest {
                 val settlement = lower(UUID.randomUUID())
                 val group = lower(UUID.randomUUID())
                 val l = lower(list)
-                val text =
-                    """{"v":1,"scope":"${device.me}","ops":[""" +
-                        """{"id":"${lower(UUID.randomUUID())}","kind":"answer","table":"bill_settlements","rowID":"$settlement","listID":"$l","billID":null,"body":{"settlementID":"$settlement","confirm":true},"attempts":"3"},""" +
-                        """{"id":"${lower(UUID.randomUUID())}","kind":"teleport","table":"bills","rowID":"$settlement","listID":"$l","body":{},"attempts":0},""" +
-                        """{"id":"${lower(UUID.randomUUID())}","kind":"patch","table":"bill_settlements","rowID":"$group","listID":"$l","billID":null,"body":{"deleted_at":null},"attempts":0,"byGroup":true},""" +
-                        """{"id":"${lower(UUID.randomUUID())}","kind":"patch","table":"bills","rowID":"$settlement","listID":"$l","body":"not a row","attempts":0}""" +
-                        "]}"
+
+                fun op(
+                    kind: String,
+                    table: String,
+                    row: String,
+                    body: String,
+                    attempts: String,
+                    extra: String = "",
+                ) = """{"id":"${lower(UUID.randomUUID())}","kind":"$kind","table":"$table","rowID":"$row","listID":"$l",""" +
+                    """"billID":null,"body":$body,"attempts":$attempts$extra}"""
+                val ops =
+                    listOf(
+                        op("answer", "bill_settlements", settlement, """{"settlementID":"$settlement","confirm":true}""", "\"3\""),
+                        op("teleport", "bills", settlement, "{}", "0"),
+                        op("patch", "bill_settlements", group, """{"deleted_at":null}""", "0", ""","byGroup":true"""),
+                        op("patch", "bills", settlement, "\"not a row\"", "0"),
+                    )
+                val text = """{"v":1,"scope":"${device.me}","ops":[${ops.joinToString(",")}]}"""
                 file(text, device.outboxFile)
                 device.restart()
                 val outbox = device.bills.outbox
@@ -273,7 +305,13 @@ class SharedOutboxPortTest {
                 assertEquals(listOf(1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0), device.clock.delays, "Backs off, then every 30 s")
                 assertEquals(List(8) { "POST bill_claims" }, summary(server.writes))
                 assertTrue(device.bills.outbox.isEmpty())
-                assertEquals(UNIT, server.row("bill_claims", "${lower(bill.lines[0].id)}:${lower(me)}")?.let { (it["parts"] as JsonPrimitive).content.toLong() }, "Landed")
+                assertEquals(
+                    UNIT,
+                    server.row("bill_claims", "${lower(bill.lines[0].id)}:${lower(me)}")?.let {
+                        (it["parts"] as JsonPrimitive).content.toLong()
+                    },
+                    "Landed",
+                )
 
                 // Accepted: the next trouble starts again at a second.
                 device.clock.retries = false
@@ -561,7 +599,9 @@ class SharedOutboxPortTest {
                 device.votes.settle()
                 assertEquals(listOf("POST ${VoteRows.RPC_PATH}", "POST /auth/v1/token", "POST ${VoteRows.RPC_PATH}"), sent())
                 assertTrue(
-                    bearers == listOf("Bearer token", "Bearer token-1") && device.votes.outbox.size == 1 && device.clock.delays == listOf(1.0, 2.0),
+                    bearers == listOf("Bearer token", "Bearer token-1") &&
+                        device.votes.outbox.size == 1 &&
+                        device.clock.delays == listOf(1.0, 2.0),
                 )
 
                 votes = ArrayDeque(listOf(401))
@@ -715,7 +755,10 @@ class SharedOutboxPortTest {
                 parked.wakeAll()
                 repeat(2_000) { if (bills.outbox.isNotEmpty()) yield() }
                 assertTrue(bills.outbox.isEmpty())
-                assertEquals(listOf("POST bills", "POST bill_participants", "POST bill_lines", "PATCH bills"), summary(device.server.writes))
+                assertEquals(
+                    listOf("POST bills", "POST bill_participants", "POST bill_lines", "PATCH bills"),
+                    summary(device.server.writes),
+                )
                 bills.suspend()
 
                 val votesParked = ParkedSleep()
@@ -931,7 +974,15 @@ class SharedOutboxPortTest {
                         "mode" to "pay_at_table",
                     ),
                 )
-                device.server.put("bill_participants", obj("id" to lower(myPlace), "bill_id" to b, "user_id" to device.me, "kind" to "member"))
+                device.server.put(
+                    "bill_participants",
+                    obj(
+                        "id" to lower(myPlace),
+                        "bill_id" to b,
+                        "user_id" to device.me,
+                        "kind" to "member",
+                    ),
+                )
                 // A page and one: 501 lines of £1.00, every one all mine.
                 val pageSize = 500
                 val lines = mutableListOf<String>()
@@ -940,9 +991,24 @@ class SharedOutboxPortTest {
                     lines += line
                     device.server.put(
                         "bill_lines",
-                        obj("id" to line, "bill_id" to b, "name" to "Item $index", "quantity" to 1, "total_minor" to 100, "position" to index),
+                        obj(
+                            "id" to line,
+                            "bill_id" to b,
+                            "name" to "Item $index",
+                            "quantity" to 1,
+                            "total_minor" to 100,
+                            "position" to index,
+                        ),
                     )
-                    device.server.put("bill_claims", obj("line_id" to line, "participant_id" to lower(myPlace), "bill_id" to b, "parts" to UNIT))
+                    device.server.put(
+                        "bill_claims",
+                        obj(
+                            "line_id" to line,
+                            "participant_id" to lower(myPlace),
+                            "bill_id" to b,
+                            "parts" to UNIT,
+                        ),
+                    )
                 }
                 lines.sort()
                 val server = device.server
@@ -992,14 +1058,28 @@ class SharedOutboxPortTest {
                 // doesn't ask 2,000 times) and fails, so the bill stays as it was: not 500 lines, not a half-read 502.
                 server.put(
                     "bill_lines",
-                    obj("id" to lower(UUID.randomUUID()), "bill_id" to b, "name" to "Late", "quantity" to 1, "total_minor" to 100, "position" to 501),
+                    obj(
+                        "id" to lower(UUID.randomUUID()),
+                        "bill_id" to b,
+                        "name" to "Late",
+                        "quantity" to 1,
+                        "total_minor" to 100,
+                        "position" to 501,
+                    ),
                 )
                 stuck = true
                 server.clearLog()
                 device.bills.refresh(listOf(list))
                 assertEquals(2, pulls("bill_lines").size, "The second page repeats the first's cursor: no third request")
                 val kept = assertNotNull(device.bills.billNow(bill))
-                assertTrue(kept.lines.size == 501 && kept.result?.total == 50_100L && kept.result?.shares?.get(myPlace)?.total == 50_100L)
+                assertTrue(
+                    kept.lines.size == 501 &&
+                        kept.result?.total == 50_100L &&
+                        kept.result
+                            ?.shares
+                            ?.get(myPlace)
+                            ?.total == 50_100L,
+                )
 
                 // A store that never pulled shows nothing from a failed pull, and caches nothing.
                 fresh.role = ShareRole.EDITOR
@@ -1011,8 +1091,25 @@ class SharedOutboxPortTest {
                 // Paged properly again, the pull reads all 502.
                 stuck = false
                 device.bills.refresh(listOf(list))
-                assertTrue(device.bills.billNow(bill)?.result?.total == 50_200L && device.bills.billNow(bill)?.lines?.size == 502)
-                assertEquals(100L, device.bills.billNow(bill)?.result?.unclaimed?.total, "The late line has no claim")
+                assertTrue(
+                    device.bills
+                        .billNow(bill)
+                        ?.result
+                        ?.total == 50_200L &&
+                        device.bills
+                            .billNow(bill)
+                            ?.lines
+                            ?.size == 502,
+                )
+                assertEquals(
+                    100L,
+                    device.bills
+                        .billNow(bill)
+                        ?.result
+                        ?.unclaimed
+                        ?.total,
+                    "The late line has no claim",
+                )
             } finally {
                 device.remove()
                 fresh.remove()
@@ -1032,7 +1129,16 @@ class SharedOutboxPortTest {
             params.putIfAbsent(pair[0], pair.getOrElse(1) { "" })
         }
         val filter = params["list_id"].orEmpty()
-        val lists = if (filter.startsWith("eq.")) setOf(filter.drop(3)) else filter.drop(4).dropLast(1).split(',').toSet()
+        val lists =
+            if (filter.startsWith("eq.")) {
+                setOf(filter.drop(3))
+            } else {
+                filter
+                    .drop(4)
+                    .dropLast(1)
+                    .split(',')
+                    .toSet()
+            }
         val claims = table == "bill_claims"
 
         fun key(row: JsonObject): Pair<String, String> =
@@ -1054,7 +1160,12 @@ class SharedOutboxPortTest {
     }
 
     private suspend fun BillDevice.draftBillOn(store: SharedBills) {
-        val draft = BillDraft(currency = "GBP", source = BillSource.MANUAL, lines = listOf(BillDraft.Line(name = "Dal", quantity = 1, totalMinor = 895)))
+        val draft =
+            BillDraft(
+                currency = "GBP",
+                source = BillSource.MANUAL,
+                lines = listOf(BillDraft.Line(name = "Dal", quantity = 1, totalMinor = 895)),
+            )
         store.create(draft, UUID.randomUUID(), listOf(BillPerson.Me), BillPerson.Me, BillMode.ONE_PAID)
     }
 }
