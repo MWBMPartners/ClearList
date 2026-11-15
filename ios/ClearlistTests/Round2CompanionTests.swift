@@ -221,3 +221,104 @@ import Testing
         #expect(TravelParsing.isTravelText("Flight BA117"))
     }
 }
+
+// MARK: - IOS-T18: the phone's side of a Watch tick (`WatchConnectivityService.toggle(in:)` and `accept`)
+
+/// On a sandboxed App Group (`IntentSandbox`, IntentPerformTests.swift: a temp inbox, "alice" active, the shared
+/// defaults put back after); no Watch session.
+@MainActor
+@Suite(.serialized) struct WatchToggleReceiptTests {
+    private var milk: WidgetListSnapshot { IntentSandbox.list("Groceries", items: [IntentSandbox.item("Milk")]) }
+
+    private func tick(_ checked: Bool = true) -> ToggleQueueItem {
+        ToggleQueueItem(listID: "id-Groceries", itemID: "i-Milk", targetChecked: checked,
+                        requestedAt: Date(timeIntervalSince1970: 1_790_000_000))
+    }
+
+    private var milkIsChecked: Bool? { AppGroupService.readWidgetData().first?.items.first?.isChecked }
+
+    /// A Watch "toggle" message: its list, item, state, time and per-Watch order, its operation id as sent and as a
+    /// UUID, and its account. A missing or non-finite time is now; a missing field or an id that isn't a UUID drops it.
+    @Test func watchToggleMessagesAreReadWithTheirOrder() throws {
+        let operation = UUID()
+        let message: [String: Any] = ["type": "toggle", "listID": "id-Groceries", "itemID": "i-Milk", "isChecked": true,
+                                      "accountScope": "alice", "operationID": operation.uuidString,
+                                      "requestedAt": 1_790_000_000.5, "sourceID": "watch-1", "sourceSequence": NSNumber(value: 7)]
+        let read = try #require(WatchConnectivityService.toggle(in: message))
+        #expect(read.operation == operation.uuidString && read.operationID == operation && read.scope == "alice")
+        #expect(read.toggle.listID == "id-Groceries" && read.toggle.itemID == "i-Milk" && read.toggle.targetChecked)
+        #expect(read.toggle.requestedAt == Date(timeIntervalSince1970: 1_790_000_000.5))
+        #expect(read.toggle.sourceID == "watch-1" && read.toggle.sourceSequence == 7)
+
+        var untimed = message
+        untimed["requestedAt"] = Double.nan
+        untimed.removeValue(forKey: "sourceID")
+        untimed.removeValue(forKey: "sourceSequence")
+        let before = Date()
+        let now = try #require(WatchConnectivityService.toggle(in: untimed))
+        #expect(now.toggle.requestedAt >= before && now.toggle.sourceID == nil && now.toggle.sourceSequence == nil)
+
+        for key in ["listID", "itemID", "isChecked", "accountScope", "operationID"] {
+            var missing = message
+            missing.removeValue(forKey: key)
+            #expect(WatchConnectivityService.toggle(in: missing) == nil, "without \(key)")
+        }
+        var notUUID = message
+        notUUID["operationID"] = "op-1"
+        var notBool = message
+        notBool["isChecked"] = "yes"
+        #expect(WatchConnectivityService.toggle(in: notUUID) == nil && WatchConnectivityService.toggle(in: notBool) == nil)
+    }
+
+    /// A tick for an account the phone isn't on (or with none on) can never be accepted: refused with the Watch's
+    /// operation id and account, so the Watch drops that one, and nothing is queued or shown.
+    @Test func otherScopeToggleRejectedWithItsID() throws {
+        let sandbox = try IntentSandbox()
+        defer { sandbox.restore() }
+        sandbox.store([milk])
+        let operation = UUID()
+        let refused = WatchConnectivityService.accept(tick(), operation: operation.uuidString, operationID: operation, scope: "bob")
+        // Logged: docs/IOS_RECOMMENDED_CHANGES.md 1.23 (the phone shows these words, which are worded for the Watch).
+        let text = "Your Clearlist account changed. Reopen this action and try again."
+        #expect(refused.failure == text)
+        #expect(refused.reply as NSDictionary == ["type": "queueRejected", "message": text, "operationID": operation.uuidString,
+                                                   "accountScope": "bob"])
+        #expect(try AppGroupService.readToggleQueue(accountScope: IntentSandbox.scope).isEmpty)
+        #expect(milkIsChecked == false)
+
+        try AppGroupInbox(directory: sandbox.directory).deactivate()
+        let signedOut = WatchConnectivityService.accept(tick(), operation: operation.uuidString, operationID: operation,
+                                                        scope: IntentSandbox.scope)
+        #expect(signedOut.failure == text && signedOut.reply["type"] as? String == "queueRejected")
+        #expect(signedOut.reply["accountScope"] as? String == IntentSandbox.scope)
+    }
+
+    /// The Watch keeps a tick until it hears back, so the same operation can arrive again: every copy is
+    /// acknowledged (so it stops resending), but it's queued once and shown once. Here the phone unticked Milk in
+    /// between; the late copy doesn't tick it again. Once the phone has applied the tick, a copy is still acknowledged
+    /// and still not queued.
+    @Test func duplicateOperationAcknowledgedNotReapplied() throws {
+        let sandbox = try IntentSandbox()
+        defer { sandbox.restore() }
+        let scope = IntentSandbox.scope
+        sandbox.store([milk])
+        let operation = UUID()
+        let accepted: NSDictionary = ["type": "queueAccepted", "operationID": operation.uuidString, "accountScope": scope]
+
+        let first = WatchConnectivityService.accept(tick(), operation: operation.uuidString, operationID: operation, scope: scope)
+        #expect(first.failure == nil && first.reply as NSDictionary == accepted)
+        #expect(try AppGroupService.readToggleQueue(accountScope: scope).map(\.id) == [operation])
+        #expect(milkIsChecked == true)
+
+        sandbox.store([milk])
+        let again = WatchConnectivityService.accept(tick(), operation: operation.uuidString, operationID: operation, scope: scope)
+        #expect(again.failure == nil && again.reply as NSDictionary == accepted)
+        #expect(try AppGroupService.readToggleQueue(accountScope: scope).map(\.id) == [operation])
+        #expect(milkIsChecked == false)
+
+        try AppGroupService.clearToggleQueue(processedIDs: [operation], accountScope: scope)
+        let late = WatchConnectivityService.accept(tick(), operation: operation.uuidString, operationID: operation, scope: scope)
+        #expect(late.failure == nil && late.reply as NSDictionary == accepted)
+        #expect(try AppGroupService.readToggleQueue(accountScope: scope).isEmpty && milkIsChecked == false)
+    }
+}
