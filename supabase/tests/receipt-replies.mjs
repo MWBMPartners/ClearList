@@ -1,4 +1,5 @@
 // Anthropic Messages replies for the parse-receipt tests. Not a test file itself.
+import { claudeMessage } from "./receipt-harness.mjs";
 
 /** A receipt that passes parse-receipt's validation. */
 export const goodReceipt = { storeName: "Shop", date: "2026-10-16", paymentMethod: null, subtotal: null, tax: null, total: 1.75,
@@ -6,8 +7,4 @@ export const goodReceipt = { storeName: "Shop", date: "2026-10-16", paymentMetho
 export const receiptText = JSON.stringify(goodReceipt);
 
 /** A finished structured-output reply carrying [goodReceipt]; [overrides] replace its top-level fields. */
-export const reply = (overrides = {}) => ({
-  id: "msg_test", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "end_turn",
-  content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: receiptText }],
-  usage: { input_tokens: 1200, output_tokens: 300 }, ...overrides,
-});
+export const reply = (overrides = {}) => claudeMessage(receiptText, overrides);

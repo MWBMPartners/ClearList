@@ -2,27 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
 import { BOOKING_SCHEMA, BOOKING_PARSING_PROMPT, BOOKING_DOCUMENT_CONTEXT } from "../functions/parse-receipt/booking.ts";
+import { allowedQuota, receiptHarness } from "./receipt-harness.mjs";
 import { message, entries, entry, flight, emailText, injectionEmail, pdfB64, jpegB64 } from "./booking-fixtures.mjs";
 
 // parse-receipt booking mode through the real handler with a recording store and a stubbed Anthropic: no network.
-const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 2, free_per_month: 4, used: 2, resets_at: "2026-12-01T00:00:00Z" };
-
-function harness() {
-  const h = { reservations: 0, outcomes: [], requests: [], counts: [], quota: allowed, provider: () => Response.json(message(entries([flight]))),
-    counter: () => Response.json({ input_tokens: 9000 }) };
-  const store = {
-    async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
-    async reserve() { h.reservations++; return h.quota; },
-    async finish(reservationID, userID, outcome) { h.outcomes.push(outcome); },
-  };
-  h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, async (url, init) => {
-    if (url.endsWith("/count_tokens")) { h.counts.push({ url, init, body: JSON.parse(init.body) }); return h.counter(); }
-    h.requests.push({ url, init, body: JSON.parse(init.body) });
-    return h.provider();
-  });
-  h.request = body => new Request("https://example.test", { method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify(body) });
-  return h;
-}
+const allowed = allowedQuota({ free_remaining: 2, used: 2, resets_at: "2026-12-01T00:00:00Z" });
+const harness = () => receiptHarness({ quota: allowed, provider: () => Response.json(message(entries([flight]))) });
 const base = { mode: "booking", today: "2026-11-12" };
 const withText = (extra = {}) => ({ ...base, text: emailText, ...extra });
 

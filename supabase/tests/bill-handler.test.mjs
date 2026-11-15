@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
+import { receiptHarness } from "./receipt-harness.mjs";
 import { BILL_SCHEMA } from "../functions/parse-receipt/bill.ts";
 import { reply } from "./receipt-replies.mjs";
 import { GROCERY_IMAGE_REQUEST, GROCERY_OCR_REQUEST, GROCERY_REPLY, BILL_IMAGE_REQUEST, BILL_OCR_REQUEST, BILL_REPLY,
@@ -8,23 +8,7 @@ import { GROCERY_IMAGE_REQUEST, GROCERY_OCR_REQUEST, GROCERY_REPLY, BILL_IMAGE_R
 import { billReply, dishoom, bill, line } from "./bill-fixtures.mjs";
 
 // parse-receipt through the real handler with a recording store and a stubbed Anthropic: no network.
-const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 3,
-  free_per_month: 4, used: 1, resets_at: "2026-11-01T00:00:00Z" };
-
-function harness() {
-  const h = { reservations: 0, outcomes: [], requests: [], quota: allowed, providerBody: null, provider: null };
-  const store = {
-    async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
-    async reserve() { h.reservations++; return h.quota; },
-    async finish(reservationID, userID, outcome) { h.outcomes.push(outcome); },
-  };
-  h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, async (url, init) => {
-    h.requests.push({ url, init, body: JSON.parse(init.body) });
-    return h.provider ? h.provider() : Response.json(h.providerBody);
-  });
-  h.request = body => new Request("https://example.test", { method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify(body) });
-  return h;
-}
+const harness = receiptHarness;
 const img = "/9j/AA==";
 
 test("grocery requests and replies are byte-for-byte unchanged without a mode", async () => {
