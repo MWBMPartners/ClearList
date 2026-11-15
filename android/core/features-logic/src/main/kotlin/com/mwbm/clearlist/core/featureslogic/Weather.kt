@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
+import com.mwbm.clearlist.core.common.DateFormats
 import com.mwbm.clearlist.core.common.LocalDay
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.ClearList
@@ -17,7 +18,6 @@ import kotlinx.serialization.json.put
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
@@ -235,7 +235,7 @@ public object WeatherText {
         pattern: String,
     ): String {
         val date = LocalDay.parse(day) ?: return day
-        return DateTimeFormatter.ofPattern(pattern, locale).format(date)
+        return DateFormats.formatter(pattern, locale).format(date)
     }
 }
 

@@ -1,12 +1,9 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.DateFormats
 import com.mwbm.clearlist.core.common.SwiftText
 import java.time.DateTimeException
 import java.time.LocalDate
-import java.time.chrono.IsoChronology
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
 
@@ -257,8 +254,8 @@ public object BillDates {
         locale: Locale = Locale.getDefault(),
     ): String? =
         date(stored)?.let {
-            val long = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.LONG, null, IsoChronology.INSTANCE, locale)
-            DateTimeFormatter.ofPattern(long.replace("MMMM", "MMM"), locale).format(it)
+            val long = DateFormats.longDatePattern(locale)
+            DateFormats.formatter(long.replace("MMMM", "MMM"), locale).format(it)
         }
 }
 

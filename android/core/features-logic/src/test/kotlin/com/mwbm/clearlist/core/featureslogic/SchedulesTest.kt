@@ -337,6 +337,33 @@ class SchedulesTest {
     }
 
     @Test
+    fun `due text is the same with cached formatters in every locale`() {
+        val now = utc("2026-10-20T12:00:00Z")
+        val evening = utc("2026-10-20T18:00:00Z")
+        val far = utc("2026-11-05T18:00:00Z")
+        val nbsp = { text: String -> text.replace('\u202F', ' ').replace('\u00A0', ' ') }
+        val berlin = ZoneId.of("Europe/Berlin")
+        repeat(3) {
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.UK))
+            assertEquals("Due today, 6:00 PM", nbsp(DueText.text(evening, now, gmt, Locale.US)))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.GERMANY))
+            assertEquals("Due today, 6:00 pm", nbsp(DueText.text(evening, now, gmt, Locale.UK, use24Hour = false)))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.US, use24Hour = true))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.GERMANY, use24Hour = true))
+            assertEquals("Due 5 Nov", DueText.text(far, now, gmt, Locale.UK))
+            assertEquals("Due Nov 5", DueText.text(far, now, gmt, Locale.US))
+            assertEquals("Due Fri, 18:00", DueText.text(utc("2026-10-23T18:00:00Z"), now, gmt, Locale.UK))
+            assertEquals("Due Fri, 18:00", DueText.text(utc("2026-10-23T18:00:00Z"), now, gmt, Locale.US, use24Hour = true))
+            // A time-zone change moves the clock and nothing else.
+            assertEquals("Due today, 20:00", DueText.text(evening, now, berlin, Locale.UK))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.UK))
+            assertEquals("18:00", DueText.time(evening, gmt, Locale.UK))
+            assertEquals("6:00 PM", nbsp(DueText.time(evening, gmt, Locale.US)))
+            assertEquals("6:00 pm", nbsp(DueText.time(evening, gmt, Locale.GERMANY, use24Hour = false)).lowercase())
+        }
+    }
+
+    @Test
     fun `a due reminder fires at the start of its minute, and not once that minute has begun`() {
         val party = ClearList(name = "Party", emoji = "🎉")
         val now = utc("2026-10-20T12:00:10Z")
