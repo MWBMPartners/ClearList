@@ -352,8 +352,26 @@ private data class Read(
     val items: List<ListItem>,
     /** The copy [items] were read for: until they are, the list isn't shown (it would read as empty). */
     val itemsKey: ListKey?,
-    val photos: Set<UUID>,
     val pending: ListItem?,
+)
+
+/**
+ * What the list's content is made of: the list and its rows as read, the sort and filter chosen, the store's learned
+ * route and the people. A toast, a link preview, the weather or a keystroke in Find a Place changes none of it.
+ */
+private data class ContentInputs(
+    val read: Read,
+    val sortOrder: ItemSortOrder,
+    val filter: PersonFilter,
+    val learned: LearnedStoreLayout?,
+    val people: People,
+)
+
+/** The content [inputs] made (null until the list's items are read, and once it has gone), and the user's name it used. */
+private class Shown(
+    val inputs: ContentInputs,
+    val myName: String?,
+    val content: ListDetailContent?,
 )
 
 /** The add panel's own state, before the chips are worked out. */
@@ -606,12 +624,48 @@ public class ListDetailViewModel
                 )
             }
 
+        /**
+         * The list's content, made again only when what it's made of changes ([ContentInputs]): the screen's other
+         * changes (a toast, a preview, the weather, a keystroke in Find a Place) keep the same content, so its rows
+         * stay as they are.
+         */
+        private val shown: StateFlow<Shown?> =
+            combine(combine(list, items, itemsKey, undo.pending, ::Read), choices, learned, people) { read, chosen, route, everyone ->
+                ContentInputs(read, chosen.sortOrder, chosen.filter, route, everyone)
+            }.distinctUntilChanged()
+                .map { inputs -> engine.myDisplayNameIfLoaded.let { name -> Shown(inputs, name, content(inputs, name)) } }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+        /** The screen's content for [inputs] and the user's [myName]: none until the list's items are read, and once it has gone. */
+        private fun content(
+            inputs: ContentInputs,
+            myName: String?,
+        ): ListDetailContent? {
+            val read = inputs.read
+            val current = read.stored?.list
+            // A list whose items haven't been read yet isn't drawn: it would flash "empty", with a template's Start
+            // List off, before its items arrive.
+            if (current == null || read.itemsKey != current.key) return null
+            val everyone = inputs.people
+            return ListDetailContent.of(
+                current,
+                read.items.filter { item -> item.id != read.pending?.id },
+                inputs.sortOrder,
+                inputs.filter,
+                inputs.learned,
+                everyone.members.takeIf { current.isSharedRemotely }.orEmpty(),
+                everyone.household,
+                myUserId,
+                myName,
+                everyone.shoppers,
+            )
+        }
+
         public val state: StateFlow<ListDetailState> =
             combine(
-                combine(list, items, itemsKey, photos, undo.pending, ::Read),
+                shown.filterNotNull(),
+                photos,
                 choices,
-                learned,
-                people,
                 combine(
                     combine(
                         engine.recentlyChangedItemIds,
@@ -636,41 +690,29 @@ public class ListDetailViewModel
                         canFindPlace = available,
                     )
                 },
-            ) { read, chosen, route, everyone, live ->
+            ) { made, photoIds, chosen, live ->
+                val read = made.inputs.read
                 val current = read.stored?.list
                 val pending = read.pending
-                // A list whose items haven't been read yet isn't drawn: it would flash "empty", with a template's Start
-                // List off, before its items arrive.
                 val itemsRead = current != null && read.itemsKey == current.key
+                // The engine learns the user's name without a flow to say so: read on each change, as it always was, a
+                // newer one makes the content again.
+                val myName = engine.myDisplayNameIfLoaded
                 ListDetailState(
                     loaded = read.stored != null && (current == null || itemsRead),
-                    content =
-                        current?.takeIf { itemsRead }?.let {
-                            ListDetailContent.of(
-                                it,
-                                read.items.filter { item -> item.id != pending?.id },
-                                chosen.sortOrder,
-                                chosen.filter,
-                                route,
-                                everyone.members.takeIf { _ -> it.isSharedRemotely }.orEmpty(),
-                                everyone.household,
-                                myUserId,
-                                engine.myDisplayNameIfLoaded,
-                                everyone.shoppers,
-                            )
-                        },
+                    content = if (myName == made.myName) made.content else content(made.inputs, myName),
                     isGone = read.stored != null && current == null,
                     isCollectedExpanded = chosen.isCollectedExpanded,
                     isReordering = chosen.isReordering && chosen.sortOrder == ItemSortOrder.CATEGORY && current?.isSharedViewer == false,
                     recentlyChanged = live.recentlyChanged,
-                    itemIdsWithPhotos = read.photos,
+                    itemIdsWithPhotos = photoIds,
                     currencyCode = live.currencyCode,
                     rememberedEmoji = live.rememberedEmoji,
                     pendingDelete = pending,
                     toast = live.toast,
                     linkToastItem =
                         live.linkToast?.takeIf { pending == null }?.let { id -> read.items.firstOrNull { it.id == id } },
-                    alertsMuted = everyone.alertsMuted,
+                    alertsMuted = made.inputs.people.alertsMuted,
                     eventReplies = live.event.replies,
                     eventReplyFailed = live.event.failed,
                     linkPreviews = live.linkPreviews,
@@ -684,10 +726,11 @@ public class ListDetailViewModel
         init {
             // A chores list cheers whoever has just finished every job given to them, whoever ticked the last one (iOS
             // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:278-282): from the list as first shown,
-            // so what was already done when the screen opened isn't cheered.
+            // so what was already done when the screen opened isn't cheered. Checked as the content changes, not on each
+            // toast or keystroke.
             viewModelScope.launch {
                 var finished: Set<String>? = null
-                state.mapNotNull { it.content }.collect { content ->
+                shown.mapNotNull { it?.content }.collect { content ->
                     val now = ChoresCelebration.finished(content)
                     val before = finished
                     finished = now
