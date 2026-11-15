@@ -22,6 +22,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// Travel times answered a moment ago are written before the app is suspended or ends.
+    func applicationDidEnterBackground(_ application: UIApplication) { TravelCache.flushAll() }
+    func applicationWillTerminate(_ application: UIApplication) { TravelCache.flushAll() }
+
     /// Shared-list alerts reach this device through this token.
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         ListAlerts.shared.didRegister(deviceToken: deviceToken)

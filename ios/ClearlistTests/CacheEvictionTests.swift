@@ -213,8 +213,8 @@ private func weatherEntry(_ n: Int, at seconds: Int) -> WeatherCache.Entry {
 
 // MARK: - Travel cache file
 
-/// Writes made by a burst of answers are on disk after this. (Today every `put` writes at once.)
-@MainActor private func flushed(_ cache: TravelCache) { }
+/// Writes made by a burst of answers are on disk after this: the app flushes when it goes to the background.
+@MainActor private func flushed(_ cache: TravelCache) { TravelCache.flushAll() }
 
 @MainActor
 @Suite struct TravelCacheFileTests {
