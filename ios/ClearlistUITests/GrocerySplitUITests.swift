@@ -172,20 +172,45 @@ final class GrocerySplitUITests: XCTestCase {
         return waitUntil(timeout: 5) { item.isHittable }
     }
 
-    /// Scrolls the screen up until `target` is on it.
+    /// Brings `target` on screen, below the bar and above the bottom fifth, by dragging the content towards it. A row the
+    /// screen has built is dragged by its distance from the middle (at most 40% of the screen a drag), so it arrives in
+    /// one or two drags; one not built yet (a lazy row far off) is looked for further down, then back up. Where the
+    /// content ends short of the band (the last drag didn't move the row), on screen is enough.
+    ///
+    /// Not `swipeUp()`/`swipeDown()`: a swipe flings the split editor ~665 pt, further than the band is tall (~530 pt on
+    /// a 6.3-inch phone), so Milk's row sat at midY 821 (below the band) after one swipe and 156 (above it) after the
+    /// next, and the old loop swiped back and forth, 16 times a row at 3–5 s a swipe, until the test's 3 minutes ran out.
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
         let height = app.windows.firstMatch.frame.height
-        for attempt in 0..<16 {
-            if target.exists, target.isHittable {
-                if target.frame.midY < 170 { app.swipeDown() } else if target.frame.midY > height * 0.8 { app.swipeUp() } else { return }
-            } else if attempt < 8 {
-                app.swipeUp()
-            } else {
-                app.swipeDown()
+        let band = 170...(height * 0.8)
+        let middle = (band.lowerBound + band.upperBound) / 2
+        let step = height * 0.4
+        var looked = 0
+        var lastY: CGFloat?
+        for _ in 0..<10 {
+            guard target.exists else {
+                drag(app, by: looked < 4 ? -step : step)
+                looked += 1
+                continue
             }
+            let y = target.frame.midY
+            let atContentEnd = lastY.map { abs($0 - y) < 2 } ?? false
+            if target.isHittable, band.contains(y) || atContentEnd { return }
+            lastY = y
+            drag(app, by: min(step, max(-step, middle - y)))
         }
-        XCTAssertTrue(target.exists, "\(target) can be reached")
+        XCTFail("\(target) isn't on screen after 10 drags (frame \(target.exists ? "\(target.frame)" : "none"))")
+    }
+
+    /// Drags the screen's content `distance` points (up when negative) and holds still before lifting, so it stops where
+    /// the finger does instead of flinging on. The drag runs down the left margin, beside the rows rather than on their
+    /// steppers, menus and pickers.
+    @MainActor
+    private func drag(_ app: XCUIApplication, by distance: CGFloat) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: distance < 0 ? 0.75 : 0.3))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)),
+                   withVelocity: .default, thenHoldForDuration: 0.3)
     }
 
     @MainActor
