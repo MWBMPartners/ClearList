@@ -1,4 +1,4 @@
-package com.mwbm.clearlist.screens
+package com.mwbm.clearlist.testing.screenshot
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
@@ -19,9 +19,9 @@ import androidx.compose.ui.unit.toSize
  * everything doubles. A line may wrap, or end in "…" where iOS also limits it to a line, but never lose letters, split a
  * word or run into its neighbour.
  */
-internal object TextFit {
+public object TextFit {
     /** Every text on screen (every window) that is cut off, splits a word or runs into the next. */
-    fun problems(
+    public fun problems(
         compose: SemanticsNodeInteractionsProvider,
         density: Density,
     ): List<String> {
@@ -40,7 +40,7 @@ internal object TextFit {
     private fun SemanticsNode.descendants(): List<SemanticsNode> = children.flatMap { listOf(it) + it.descendants() }
 
     /** What [node] laid out, if it is text. */
-    fun layout(node: SemanticsNode): TextLayoutResult? {
+    public fun layout(node: SemanticsNode): TextLayoutResult? {
         val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult) ?: return null
         val results = mutableListOf<TextLayoutResult>()
         action.action?.invoke(results)
@@ -53,7 +53,7 @@ internal object TextFit {
     ) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: layout.layoutInput.text.text
 
     /** Text cut off: a line wider than its box, more than half a line below it, or words lost past its last line with no "…". */
-    fun clipped(
+    public fun clipped(
         node: SemanticsNode,
         layout: TextLayoutResult,
     ): String? {
@@ -84,7 +84,7 @@ internal object TextFit {
      * A word split across two lines: its box is narrower than the word, as "Automatio / n" was in Settings ▸ AI &
      * Automation and "0.0 / 0" in Item Details' price at the largest font and display size.
      */
-    fun splitWord(
+    public fun splitWord(
         node: SemanticsNode,
         layout: TextLayoutResult,
     ): String? {
@@ -115,7 +115,7 @@ internal object TextFit {
      * ("CreatedNov 4, 2026", "Category📦 Other") once the two no longer fit side by side. Texts set beside another, with
      * the space or separator in their words (Ledger's "Suggested: ", an item's "· Due Fri"), are meant to touch.
      */
-    fun touching(
+    public fun touching(
         texts: List<Pair<SemanticsNode, TextLayoutResult>>,
         density: Density,
     ): List<String> {
