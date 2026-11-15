@@ -689,6 +689,12 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(card.label.contains("Kettle 1.7L"))
         XCTAssertTrue(card.label.contains("24.99"), "the preview's price is read out")
         XCTAssertTrue(app.staticTexts["£24.99"].exists, "the preview's price is shown")
+        // Signed out (no stubbed replies), nothing can be checked: the starting price shows without the button (§5.4).
+        let baseline = app.staticTexts["item-link-price-baseline"]
+        XCTAssertTrue(baseline.waitForExistence(timeout: 5))
+        XCTAssertTrue(baseline.label.hasPrefix("Price when added: £24.99 on "), baseline.label)
+        XCTAssertFalse(app.buttons["item-link-check-price"].exists, "signed out, the price can't be checked")
+        nudgeOnScreen(baseline, in: app)
         capture("link-card-price", app: app)
     }
 
@@ -729,6 +735,29 @@ final class ClearlistUITests: XCTestCase {
         while !element.isHittable, swipes < 4 { app.swipeUp(); swipes += 1 }
     }
 
+    /// Brings `element` wholly above the bottom edge, so a capture shows it with what is above it (a result pushes the
+    /// button down when it appears): a half-height Item Details first goes to full height, dragged by its title bar so
+    /// its content doesn't scroll (a short drag of the content only stretches the sheet, which snaps back), then the
+    /// content is dragged up a little at a time (no fling, bounded).
+    @MainActor
+    private func nudgeOnScreen(_ element: XCUIElement, in app: XCUIApplication) {
+        let bottom = app.windows.firstMatch.frame.maxY - 50
+        guard element.exists, element.frame.maxY > bottom else { return }
+        let bar = app.navigationBars["Item Details"]
+        if bar.exists {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.05)),
+                       withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        var drags = 0
+        while element.exists, element.frame.maxY > bottom, drags < 6 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+            drags += 1
+        }
+    }
+
     private func priceResult(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["item-link-price-result"].firstMatch
     }
@@ -753,6 +782,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(result.label.contains("Checked at "), result.label)
         XCTAssertFalse(app.buttons["item-link-check-price"].isEnabled, "the button waits out the cooldown")
         XCTAssertEqual(app.textFields["Item name"].value as? String, "Kettle 1.7L", "a check never renames the item")
+        nudgeOnScreen(app.buttons["item-link-check-price"], in: app)
         capture("price-check-down", app: app)
     }
 
@@ -770,6 +800,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         XCTAssertTrue(result.label.contains("Now £24.99"), result.label)
         XCTAssertTrue(result.label.contains("Saved as the starting price."), result.label)
+        nudgeOnScreen(app.buttons["item-link-check-price"], in: app)
         capture("price-check-first", app: app)
         app.barButton("Done", in: app.navigationBars["Item Details"]).tap()
         openKettleDetails(app)
