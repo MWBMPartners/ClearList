@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import Observation
 import SwiftData
 import Testing
 @testable import Clearlist
@@ -97,6 +98,33 @@ private enum Before {
 }
 
 private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
+
+/// Counts how often a screen reading `read` would be told to redraw: observed once, and again after each time it's told,
+/// as a redrawn screen reads again.
+@MainActor private final class Redraws {
+    private(set) var count = 0
+    private var told = false
+    private let read: @MainActor () -> Void
+
+    init(_ read: @escaping @MainActor () -> Void) {
+        self.read = read
+        observe()
+    }
+
+    private func observe() {
+        told = false
+        withObservationTracking { read() } onChange: { [weak self] in
+            MainActor.assumeIsolated { self?.told = true }
+        }
+    }
+
+    /// Counts a redraw when the screen was told since the last check, and observes again.
+    func check() {
+        guard told else { return }
+        count += 1
+        observe()
+    }
+}
 
 // MARK: - The order of every bills sort (IOS-E03)
 
@@ -470,5 +498,126 @@ private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
         #expect(shown.claims.count == 30 && shown.claims == Before.claims(shown.claims) && shown.payerParticipantID == places[0])
         #expect(afterBurst.settlements.count == 2 && afterBurst.settlements == Before.newestFirst(afterBurst.settlements))
         #expect(afterBurst.bills.map(\.id) == [bill])
+    }
+
+    /// The same burst on a store whose clock counts its reads (a rebuild reads it once, and nothing else in a realtime row's
+    /// path does): nothing is rebuilt while the rows arrive, and the list once after. A screen reading each dictionary is
+    /// told nothing while the rows arrive and once after, and only for what changed (the bills and the payments, not the
+    /// templates or the declined payments). The end state is still a pull's. Before B5: 71 rebuilds, and every screen told
+    /// 71 times.
+    @Test func aBurstRebuildsItsListOnceAndTellsTheScreensOnce() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        let clock = device.clock
+        let rebuilds = TestBox(0)
+        let bills = SharedBills(supabase: device.manager, cacheDirectory: device.cacheDirectory, outboxURL: device.outboxURL,
+                                sleep: { _ in false }, now: { rebuilds.value += 1; return clock.now }, calendar: BillClock.calendar)
+        bills.listRole = { _ in "owner" }
+        await bills.probeIfNeeded()
+        await bills.settle()
+        let list = UUID()
+        await bills.refresh(listIDs: [list])
+        let (first, _, burst) = samsBill(on: list, server: device.server, me: device.me)
+        rebuilds.value = 0
+        for change in burst { bills.apply(change) }
+        #expect(rebuilds.value == 0, "Nothing rebuilt while the rows arrive")
+        await bills.settle()
+        #expect(rebuilds.value == 1, "The list rebuilt once, after the burst")
+        #expect(bills.bill(id: first)?.lines.count == 30 && rebuilds.value == 1)
+
+        let screens = [Redraws { _ = bills.bills(listID: list) }, Redraws { _ = bills.settlements(listID: list) },
+                       Redraws { _ = bills.recurrences(listID: list) }, Redraws { _ = bills.declined(listID: list) }]
+        let (second, _, more) = samsBill(on: list, server: device.server, me: device.me)
+        for change in more {
+            bills.apply(change)
+            for screen in screens { screen.check() }
+        }
+        #expect(screens.map(\.count) == [0, 0, 0, 0], "No screen told while the rows arrive")
+        await bills.settle()
+        for screen in screens { screen.check() }
+        #expect(screens.map(\.count) == [1, 1, 0, 0], "Then once, for what changed: the bills and the payments")
+        let shown = Shown(bills, list)
+        #expect(Set(shown.bills.map(\.id)) == [first, second] && shown.settlements.count == 4)
+        await bills.refresh(listIDs: [list])
+        #expect(Shown(bills, list) == shown, "What the bursts left is what a pull of the same rows shows")
+    }
+
+    /// Read while its burst is still arriving, a list is already what its rows say (the store's own reads and a screen's
+    /// alike): only telling the screens waits.
+    @Test func aListReadMidBurstIsWhatItsRowsSay() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        await device.bills.refresh(listIDs: [list])
+        let (bill, places, burst) = samsBill(on: list, server: device.server, me: device.me)
+        let screen = Redraws { _ = device.bills.bills(listID: list) }
+        for (index, change) in burst.enumerated() {
+            device.bills.apply(change)
+            if index == 5 { #expect(device.bills.bill(id: bill)?.participants.count == 5 && device.bills.bill(id: bill)?.lines.isEmpty == true) }
+            if index == 36 { #expect(device.bills.bill(id: bill)?.payerParticipantID == places[0]) }
+        }
+        screen.check()
+        #expect(screen.count == 0 && device.bills.bill(id: bill)?.claims.count == 30)
+        await device.bills.settle()
+        screen.check()
+        #expect(screen.count == 1)
+    }
+
+    /// A row that changes nothing shown (a late, older copy) tells no screen; another member's claim tells only the bills'
+    /// screens (a dictionary is set only when the list's value in it changed); this phone's own change tells them at once.
+    @Test func onlyWhatChangedIsTold() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        let bill = try await device.createBill(on: list)
+        let bills = device.bills
+        let mine = try #require(bills.myParticipantID(in: bill))
+        let sams = try #require(bill.participants.first { $0.userID == samUser }).id
+        let screens = [Redraws { _ = bills.bills(listID: list) }, Redraws { _ = bills.settlements(listID: list) },
+                       Redraws { _ = bills.recurrences(listID: list) }, Redraws { _ = bills.declined(listID: list) }]
+        func check() { for screen in screens { screen.check() } }
+        var late = try #require(device.server.row("bills", lower(bill.id)))
+        late["merchant"] = "An older name"
+        late["updated_at"] = "2026-11-12T09:00:00.000000+00:00"
+        bills.apply(RealtimePostgresChange(kind: .update, table: "bills", record: late, oldRecord: [:]))
+        await bills.settle()
+        check()
+        #expect(screens.map(\.count) == [0, 0, 0, 0], "An older copy changes nothing")
+        device.server.put("bill_claims", ["line_id": lower(bill.lines[0].id), "participant_id": lower(sams), "bill_id": lower(bill.id),
+                                          "parts": unit])
+        bills.apply(RealtimePostgresChange(kind: .insert, table: "bill_claims",
+                                           record: try #require(device.server.row("bill_claims", "\(lower(bill.lines[0].id)):\(lower(sams))")),
+                                           oldRecord: [:]))
+        await bills.settle()
+        check()
+        #expect(screens.map(\.count) == [1, 0, 0, 0], "A claim changes the bills only")
+        try bills.setClaim(parts: unit, line: bill.lines[1].id, participant: mine, bill: bill.id)
+        check()
+        #expect(screens.map(\.count) == [2, 0, 0, 0], "This phone's change is told at once")
+        await bills.settle()
+    }
+
+    /// A burst's list forgotten (the user left it), or the account changed, before the burst has passed: nothing of it
+    /// comes back when the burst would have been told.
+    @Test func aListForgottenOrAnAccountChangedMidBurstStaysGone() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        await device.bills.refresh(listIDs: [list])
+        let (bill, _, burst) = samsBill(on: list, server: device.server, me: device.me)
+        for change in burst { device.bills.apply(change) }
+        device.bills.forget(listIDs: [list])
+        await device.bills.settle()
+        #expect(device.bills.bill(id: bill) == nil && device.bills.billsByList[list] == nil && device.bills.settlementsByList[list] == nil)
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.bill(id: bill) != nil)
+        let (other, _, more) = samsBill(on: list, server: device.server, me: device.me)
+        for change in more { device.bills.apply(change) }
+        device.bills.resetForAccountTransition()
+        await device.bills.settle()
+        #expect(device.bills.billsByList.isEmpty && device.bills.settlementsByList.isEmpty && device.bills.bill(id: other) == nil)
     }
 }
