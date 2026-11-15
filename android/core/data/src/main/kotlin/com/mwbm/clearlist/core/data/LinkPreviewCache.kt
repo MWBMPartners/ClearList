@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.AtomicFiles
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.network.LinkPreview
 import kotlinx.serialization.Serializable
@@ -98,15 +99,7 @@ public class LinkPreviewCache(
         limit: Int = MAX_ENTRIES,
     ) {
         try {
-            directory.mkdirs()
-            val target = file(entry.link)
-            val temporary = File.createTempFile(target.name, ".tmp", directory)
-            try {
-                temporary.writeText(json.encodeToString(Entry.serializer(), entry), Charsets.UTF_8)
-                if (!temporary.renameTo(target)) return
-            } finally {
-                temporary.delete()
-            }
+            if (!AtomicFiles.write(file(entry.link), json.encodeToString(Entry.serializer(), entry).toByteArray(Charsets.UTF_8))) return
         } catch (_: IOException) {
             return
         }

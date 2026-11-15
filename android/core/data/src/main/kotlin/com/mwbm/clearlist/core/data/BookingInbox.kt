@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.AtomicFiles
 import com.mwbm.clearlist.core.featureslogic.BookingInbox
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -149,12 +150,7 @@ public class BookingInboxStore(
         file: File,
         bytes: ByteArray,
     ) {
-        val temporary = File(file.parentFile, file.name + ".tmp")
-        temporary.writeBytes(bytes)
-        if (!temporary.renameTo(file)) {
-            temporary.delete()
-            throw IOException("Couldn't keep the shared booking")
-        }
+        if (!AtomicFiles.write(file, bytes, uniqueTemporary = false)) throw IOException("Couldn't keep the shared booking")
     }
 
     private fun delete(id: String) {
