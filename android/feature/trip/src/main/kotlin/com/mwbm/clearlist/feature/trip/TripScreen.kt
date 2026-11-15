@@ -51,6 +51,7 @@ import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime

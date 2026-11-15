@@ -55,6 +55,8 @@ import com.mwbm.clearlist.core.designsystem.component.ListMarker
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.featureslogic.ItemMatch

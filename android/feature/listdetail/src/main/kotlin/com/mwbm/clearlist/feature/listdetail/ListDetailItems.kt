@@ -66,6 +66,7 @@ import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics

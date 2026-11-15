@@ -36,6 +36,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ListMarker
 import com.mwbm.clearlist.core.designsystem.component.StyleProgressBar
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.ClearList

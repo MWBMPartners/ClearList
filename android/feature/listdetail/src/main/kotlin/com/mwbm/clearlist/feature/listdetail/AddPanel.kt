@@ -62,6 +62,7 @@ import com.mwbm.clearlist.core.designsystem.component.AddItemBar
 import com.mwbm.clearlist.core.designsystem.component.MessageToast
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.QuickAddChipsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoToast
 import com.mwbm.clearlist.core.designsystem.component.glassPill

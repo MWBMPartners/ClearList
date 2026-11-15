@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.data.BillBannerStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot

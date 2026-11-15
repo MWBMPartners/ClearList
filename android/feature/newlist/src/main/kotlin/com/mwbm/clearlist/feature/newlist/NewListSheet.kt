@@ -57,7 +57,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
@@ -65,7 +64,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
@@ -92,9 +90,9 @@ import com.mwbm.clearlist.core.designsystem.component.ListColourSwatches
 import com.mwbm.clearlist.core.designsystem.component.ListKindPicker
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.listKindTag
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -588,20 +586,6 @@ private fun rememberFieldText(formText: String): FieldText {
     return field
 }
 
-/** An SF Symbol at [pointSize] in [tint], drawn as the design system draws them (a box 1.25 × the point size). */
-@Composable
-private fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    scales: Boolean = true,
-) {
-    val box = pointSize * SYMBOL_BOX
-    val size: Dp = if (scales) with(LocalDensity.current) { box.sp.toDp() } else box.dp
-    SymbolIcon(symbol, contentDescription = null, tint = tint, modifier = modifier, size = size)
-}
-
 /** `Font.app(size:weight:)` in [color]. */
 @Composable
 @ReadOnlyComposable
@@ -626,6 +610,5 @@ internal fun sheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Colo
 @ReadOnlyComposable
 private fun separator(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99545458) else Color(0x4A3C3C43)
 
-private const val SYMBOL_BOX = 1.25f
 private val SIDE_PADDING = 20.dp
 private val BAR_BUTTON_HEIGHT = 44.dp

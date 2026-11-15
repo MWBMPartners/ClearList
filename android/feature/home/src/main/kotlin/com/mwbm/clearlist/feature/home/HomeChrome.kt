@@ -70,8 +70,9 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.tactile
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -105,25 +106,6 @@ internal fun symbolBox(
     val box = pointSize * 1.25f
     return if (scales) with(LocalDensity.current) { box.sp.toDp() } else box.dp
 }
-
-@Composable
-internal fun Symbol(
-    name: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    scales: Boolean = true,
-    contentDescription: String? = null,
-) = SymbolIcon(name, contentDescription, tint, modifier, symbolBox(pointSize, scales))
-
-/** `Font.app(size:weight:)` in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    size: Float,
-    color: Color,
-    weight: FontWeight = FontWeight.Normal,
-): TextStyle = AppFont.app(size, weight).copy(color = color)
 
 /** `Font.appNumber(size:weight:)` in [color]. */
 @Composable

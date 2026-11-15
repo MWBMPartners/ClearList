@@ -66,6 +66,8 @@ import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
 import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.platform.openLink

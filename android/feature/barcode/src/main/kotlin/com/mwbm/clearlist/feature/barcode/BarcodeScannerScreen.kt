@@ -59,7 +59,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -71,7 +70,7 @@ import com.mwbm.clearlist.core.data.BarcodeScanSession
 import com.mwbm.clearlist.core.designsystem.ClearlistColors
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import kotlin.math.min
@@ -346,16 +345,6 @@ private fun CameraUnavailable(
             }
         }
     }
-}
-
-/** An SF Symbol at [pointSize]: Material glyphs fill about four fifths of their box, so the box is 1.25 × the size. */
-@Composable
-private fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-) {
-    SymbolIcon(symbol, null, tint, Modifier, with(LocalDensity.current) { (pointSize * 1.25f).sp.toDp() })
 }
 
 @Composable

@@ -15,42 +15,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.TextToken
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.time.ZoneId
 
-/**
- * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
- * four fifths of their box, so the box is 1.25 × the point size, as the design system draws them. [scales]: it sits
- * in a line of text and follows the font scale.
- */
-@Composable
-internal fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    scales: Boolean = true,
-    contentDescription: String? = null,
-) {
-    val box = pointSize * SYMBOL_BOX
-    val size: Dp = if (scales) with(LocalDensity.current) { box.sp.toDp() } else box.dp
-    SymbolIcon(symbol, contentDescription, tint, modifier, size)
-}
-
-private const val SYMBOL_BOX = 1.25f
 
 /** `Font.app(size:weight:)` in [color], with SwiftUI `tracking` in sp. */
 @Composable
