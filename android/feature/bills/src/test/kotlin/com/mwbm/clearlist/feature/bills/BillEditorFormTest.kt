@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.bills
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.BillScanner
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.featureslogic.BillDates
 import com.mwbm.clearlist.core.featureslogic.BillDraft
@@ -8,6 +9,7 @@ import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillNames
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSplit
+import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.feature.bills.BillEditorForm.Person
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -508,4 +510,18 @@ class BillEditorFormTest {
             assertEquals(me, BillClaimTarget.resolve(UUID.randomUUID(), true, bill, me))
             assertEquals(me, BillClaimTarget.resolve(null, true, bill, me))
         }
+
+    /**
+     * When the AI read of a bill fails and OCR reads it instead, the scan screen shows the bill reader's refusal as the server
+     * wrote it (it is already written for people), not as "Supabase error 422: …"; an account being deleted still reads as
+     * its own sentence (iOS `BillScanService.fallbackMessage(for:)`).
+     */
+    @Test
+    fun `the scan fallback is the plain server message`() {
+        val plain = BillScanner.fallbackMessage(SupabaseError.Http(422, "This bill is too large to split."))
+        assertEquals("This bill is too large to split.", plain)
+        assertFalse(plain.startsWith("Supabase error"))
+        val locked = BillScanner.fallbackMessage(SupabaseError.Http(403, SupabaseError.ACCOUNT_UNAVAILABLE))
+        assertEquals(SupabaseError.ACCOUNT_UNAVAILABLE_MESSAGE, locked)
+    }
 }

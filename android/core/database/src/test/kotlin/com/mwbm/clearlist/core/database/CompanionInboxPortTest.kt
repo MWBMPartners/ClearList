@@ -248,8 +248,12 @@ class CompanionInboxPortTest {
             assertEquals("Create list", listOf("🐄"), w.store.items(trip.key).map { it.emoji })
         }
 
+    /**
+     * An import, a link and a recipe move the list they add to in Home order, and an add that adds nothing moves no list (iOS
+     * marks a list updated as each item is added: `ClearList.addItem`, and the companion's `append`).
+     */
     @Test
-    fun aListIsMarkedUpdatedWhenItemsAreAddedByImportLinkAndRecipe() =
+    fun aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen() =
         runTest {
             val target = list(1, "Groceries", ListType.GROCERY)
             val other = list(2, "To do")
@@ -283,6 +287,12 @@ class CompanionInboxPortTest {
             assertTrue("A recipe", w.list(target)!!.updatedAt > long)
 
             assertEquals("Still, after all three", long, w.list(other)!!.updatedAt)
+
+            // Nothing to add (iOS: nothing queued): no list moves.
+            w.store.insertList(target.copy(updatedAt = long), w.store.items(target.key))
+            w.shares.addItems(target.id.toString(), w.auth.accountScope, emptyList(), null)
+            assertEquals("An add that adds nothing", long, w.list(target)!!.updatedAt)
+            assertEquals(long, w.list(other)!!.updatedAt)
         }
 
     /** iOS `BookingImportTests.tripDatesProposalUsesTheStopDetailsSave`: a new trip made from a booking has exactly the dates and place a Stop Details save gives. */

@@ -7,15 +7,20 @@ import com.mwbm.clearlist.core.data.SharedBillsTest.Companion.lower
 import com.mwbm.clearlist.core.data.SharedBillsTest.Companion.obj
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.BillRows
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
@@ -27,6 +32,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -427,7 +433,7 @@ class BillRuntimePortTest {
     private fun shown(
         store: SharedBills,
         list: UUID,
-    ) = Shown(store.billsNow(list), store.settlements(list), store.recurrences(list), store.declinedByList.value[list])
+    ) = Shown(store.billsNow(list), store.settlements(list), store.recurrences(list), store.heldDeclined(list))
 
     /**
      * One bill made on another phone arrives as 71 rows; once they've all been applied, the list shows exactly what a pull of the
@@ -462,7 +468,116 @@ class BillRuntimePortTest {
             }
         }
 
-    /** A burst's list forgotten (the user left it), or the account changed, before the burst has passed: nothing of it comes back. */
+    /**
+     * Screens collecting [values], each told of a change as it's emitted (the value they start with isn't counted): iOS's
+     * `Redraws`, one per screen.
+     */
+    private class Screens(
+        test: TestScope,
+        values: List<Flow<*>>,
+    ) {
+        private val told = IntArray(values.size)
+        val counts: List<Int> get() = told.toList()
+
+        init {
+            for ((index, flow) in values.withIndex()) {
+                test.backgroundScope.launch(UnconfinedTestDispatcher(test.testScheduler)) { flow.drop(1).collect { told[index]++ } }
+            }
+        }
+    }
+
+    /**
+     * The same burst on a store whose clock counts its reads (a rebuild reads it once, and nothing else on a realtime row's path
+     * does): nothing is rebuilt while the rows arrive, and the list once after. A screen collecting each of the four values is
+     * told nothing while the rows arrive and once after, and only for what changed (the bills and the payments, not the
+     * templates or the declined payments). The end state is still a pull's.
+     */
+    @Test
+    fun `a burst rebuilds its list once and tells the screens once`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                val clock = device.clock
+                var rebuilds = 0
+                val bills =
+                    SharedBills(
+                        device.auth,
+                        device.rest,
+                        device.rpc,
+                        backgroundScope,
+                        BillOutbox(device.outboxFile),
+                        BillCache(device.cacheDirectory),
+                        sleep = { false },
+                        now = {
+                            rebuilds += 1
+                            clock.now
+                        },
+                    ).also { it.listRole = { ShareRole.OWNER } }
+                bills.probeIfNeeded()
+                bills.settle()
+                val list = UUID.randomUUID()
+                bills.refresh(listOf(list))
+                val first = samsBill(list, device.server, device.me)
+                rebuilds = 0
+                for (change in first.changes) bills.apply(change)
+                assertEquals(0, rebuilds, "Nothing rebuilt while the rows arrive")
+                bills.settle()
+                assertEquals(1, rebuilds, "The list rebuilt once, after the burst")
+                assertTrue(bills.billNow(first.bill)?.lines?.size == 30 && rebuilds == 1)
+
+                val screens =
+                    Screens(this, listOf(bills.billsByList, bills.settlementsByList, bills.recurrencesByList, bills.declinedByList))
+                val second = samsBill(list, device.server, device.me)
+                for (change in second.changes) bills.apply(change)
+                assertEquals(listOf(0, 0, 0, 0), screens.counts, "No screen told while the rows arrive")
+                bills.settle()
+                assertEquals(listOf(1, 1, 0, 0), screens.counts, "Then once, for what changed: the bills and the payments")
+                val shown = shown(bills, list)
+                assertTrue(shown.bills.map { it.id }.toSet() == setOf(first.bill, second.bill) && shown.settlements.size == 4)
+                bills.refresh(listOf(list))
+                assertEquals(shown, shown(bills, list), "What the bursts left is what a pull of the same rows shows")
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * Read while its burst is still arriving, a list is already what its rows say (the store's own reads and a screen's alike):
+     * only telling the screens waits.
+     */
+    @Test
+    fun `a list read mid burst is what its rows say`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                device.bills.refresh(listOf(list))
+                val burst = samsBill(list, device.server, device.me)
+                val screen = Screens(this, listOf(device.bills.billsByList))
+                for ((index, change) in burst.changes.withIndex()) {
+                    device.bills.apply(change)
+                    if (index == 5) {
+                        val bill = assertNotNull(device.bills.billNow(burst.bill))
+                        assertTrue(bill.participants.size == 5 && bill.lines.isEmpty())
+                    }
+                    if (index == 36) assertEquals(burst.places[0], device.bills.billNow(burst.bill)?.payerParticipantId)
+                }
+                val read = assertNotNull(device.bills.billNow(burst.bill))
+                assertEquals(30, read.claims.size)
+                assertEquals(listOf(0), screen.counts, "No screen told while the rows arrive")
+                device.bills.settle()
+                assertEquals(listOf(1), screen.counts)
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * A burst's list forgotten (the user left it), or the account changed, before the burst has passed: nothing of it comes back
+     * when the burst would have been told, and nothing of it waits to be rebuilt or told ([SharedBills.listsAwaitingRebuild]
+     * and a screen's tellings pin the waiting sets; the rebuild's guard alone keeps a forgotten list's values out).
+     */
     @Test
     fun `a list forgotten or an account changed mid burst stays gone`() =
         runTest {
@@ -473,26 +588,37 @@ class BillRuntimePortTest {
                 device.bills.refresh(listOf(list))
                 val burst = samsBill(list, device.server, device.me)
                 for (change in burst.changes) device.bills.apply(change)
+                assertEquals(setOf(list), device.bills.listsAwaitingRebuild, "The burst's rows wait for their rebuild")
                 device.bills.forget(listOf(list))
+                assertTrue(device.bills.listsAwaitingRebuild.isEmpty(), "A forgotten list waits for nothing")
                 device.bills.settle()
                 assertTrue(
                     device.bills.billNow(burst.bill) == null &&
-                        device.bills.billsByList.value[list] == null &&
-                        device.bills.settlementsByList.value[list] == null,
+                        device.bills.billsNow(list).isEmpty() &&
+                        device.bills.settlements(list).isEmpty(),
                 )
+                // Nor is any of it told.
+                assertTrue(device.bills.billsByList.first()[list] == null && device.bills.settlementsByList.first()[list] == null)
                 device.bills.refresh(listOf(list))
                 assertNotNull(device.bills.billNow(burst.bill))
                 val more = samsBill(list, device.server, device.me)
-                for (change in more.changes) device.bills.apply(change)
+                for (change in more.changes.take(20)) device.bills.apply(change)
+                device.bills.billsNow(list) // a read mid-burst rebuilds the list silently: its change is left to tell
+                for (change in more.changes.drop(20)) device.bills.apply(change)
+                assertEquals(setOf(list), device.bills.listsAwaitingRebuild)
                 device.bills.resetForAccountTransition()
+                assertTrue(device.bills.listsAwaitingRebuild.isEmpty(), "The old account's rows wait for nothing")
+                val screen = Screens(this, listOf(device.bills.billsByList))
                 device.bills.settle()
+                assertEquals(listOf(0), screen.counts, "What the old account changed is not told to the next one's screens")
                 assertTrue(
-                    device.bills.billsByList.value
-                        .isEmpty() &&
-                        device.bills.settlementsByList.value
-                            .isEmpty() &&
+                    device.bills.billsNow(list).isEmpty() &&
+                        device.bills.settlements(list).isEmpty() &&
                         device.bills.billNow(more.bill) == null,
                 )
+                val toldBills = device.bills.billsByList.first()
+                val toldSettlements = device.bills.settlementsByList.first()
+                assertTrue(toldBills.isEmpty() && toldSettlements.isEmpty())
             } finally {
                 device.remove()
             }
@@ -561,6 +687,72 @@ class BillRuntimePortTest {
                 store.setClaim(UNIT, bill.lines[1].id, mine, bill.id)
                 assertEquals(listOf(2, 0, 0, 0), counts(), "This phone's change is told at once")
                 store.settle()
+            } finally {
+                device.remove()
+            }
+        }
+
+    /**
+     * A grouped payment's Remove, confirmed within a burst's 50 ms of the recipient's confirming rows, judges the rows as they
+     * are now: [SharedBills.payment] catches up first (else [SharedBills.canRemove] judges the pending ones, and the take-back
+     * queues a tombstone the server refuses).
+     */
+    @Test
+    fun `a payment read mid burst is what its rows say`() =
+        runTest {
+            val device = BillDevice(this)
+            device.server.hasBalances = true
+            device.role = ShareRole.EDITOR
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val group = UUID.randomUUID()
+                // I recorded a settle-up with two rows to Sam; it waits for Sam, and I can cancel it.
+                val first =
+                    device.server.putSettlement(
+                        list,
+                        from = device.me,
+                        to = SAM,
+                        amount = 1000,
+                        status = "pending",
+                        createdBy = device.me,
+                        group = group,
+                    )
+                val second =
+                    device.server.putSettlement(
+                        list,
+                        from = device.me,
+                        to = SAM,
+                        amount = 500,
+                        currency = "EUR",
+                        status = "pending",
+                        createdBy = device.me,
+                        group = group,
+                    )
+                device.bills.refresh(listOf(list))
+                val row = assertNotNull(device.bills.settlements(list).firstOrNull { it.id == first })
+                assertTrue(
+                    device.bills.payment(row).size == 2 && device.bills.canRemove(device.bills.payment(row)),
+                    "Mine to cancel while it's pending",
+                )
+                // Sam confirms both: the confirming rows arrive, and the Remove is confirmed before the burst has passed.
+                for (id in listOf(first, second)) {
+                    device.server.changeSettlement(id) {
+                        it["status"] = JsonPrimitive("confirmed")
+                        it["confirmed_by"] = JsonPrimitive(SAM)
+                    }
+                    val stored = assertNotNull(device.server.row("bill_settlements", lower(id)))
+                    device.bills.apply(
+                        RealtimePostgresChange(RealtimePostgresChange.Kind.UPDATE, "bill_settlements", stored, JsonObject(emptyMap())),
+                    )
+                }
+                val rows = device.bills.payment(row)
+                assertTrue(
+                    rows.size == 2 && rows.all { it.status == BillSettlementStatus.CONFIRMED && it.confirmedBy == SAM },
+                    "The confirmed rows, not the pending ones the screen last drew",
+                )
+                assertFalse(device.bills.canRemove(rows), "Sam's to remove now, not mine")
+                device.bills.settle()
             } finally {
                 device.remove()
             }
