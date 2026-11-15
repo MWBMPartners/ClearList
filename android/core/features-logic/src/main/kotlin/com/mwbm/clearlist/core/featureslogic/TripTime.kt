@@ -1,6 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import java.time.DateTimeException
+import com.mwbm.clearlist.core.common.LocalDay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -135,13 +135,5 @@ public object TripTime {
     ): Instant? = instant(localDate(instant, from), minuteOfDay(instant, from), to)
 
     /** A real "yyyy-MM-dd" date; null otherwise (four, two and two ASCII digits, no sign). */
-    public fun parseDay(day: String): LocalDate? {
-        if (day.length != 10 || day[4] != '-' || day[7] != '-') return null
-        if (day.indices.any { it != 4 && it != 7 && day[it] !in '0'..'9' }) return null
-        return try {
-            LocalDate.of(day.substring(0, 4).toInt(), day.substring(5, 7).toInt(), day.substring(8, 10).toInt())
-        } catch (_: DateTimeException) {
-            null
-        }
-    }
+    public fun parseDay(day: String): LocalDate? = LocalDay.parse(day)
 }
