@@ -45,7 +45,7 @@ android/
 │  ├─ sync/         (JVM)       SyncedItemFields, three-way merge, OfflineItemJournal, ListMetadataJournal,
 │  │                            SerialItemPushCoordinator, SharedPullCursor, CoalescingRunner, ListSubscriberCounts,
 │  │                            SharedCopyDeduplicator (if needed), attribution, alert batching (ListAlerts)
-│  ├─ network/      (JVM)       Ktor client: auth (token, refresh coalescing), PostgREST calls exactly as API_CONTRACT §5,
+│  ├─ network/      (JVM)       OkHttp client: auth (token, refresh coalescing), PostgREST calls exactly as API_CONTRACT §5,
 │  │                            RPCs, Edge functions, Phoenix realtime client over OkHttp WebSocket (heartbeat, join_ref,
 │  │                            backoff 1-2-4-8-16-30), presence
 │  ├─ features-logic/ (JVM)     Packing generator, travel detection parser, recipe JSON-LD parser, receipt OCR parser,
@@ -89,7 +89,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
 | Navigation | Navigation Compose (type-safe routes) | Two tabs with independent back stacks, deep links |
 | Local DB | Room (KSP), WAL | Mirrors SwiftData models; Flow queries |
 | Prefs | DataStore Preferences, a file per account scope for sync state; secrets (session, invite tokens, the Anthropic key) sealed by Tink with a key in the Android Keystore, outside backups | iOS Keychain/UserDefaults equivalents |
-| Network | **Own thin client on Ktor (OkHttp engine) + kotlinx.serialization**, not supabase-kt | API_CONTRACT needs exact Prefer headers, keyset paging, raw timestamp strings and explicit nulls. iOS also hand-rolls this. A thin client is fully testable with MockWebServer. |
+| Network | **Own thin client on OkHttp + kotlinx.serialization**, not supabase-kt | API_CONTRACT needs exact Prefer headers, keyset paging, raw timestamp strings and explicit nulls. iOS also hand-rolls this. A thin client is fully testable with MockWebServer. |
 | Realtime | Own Phoenix v1 client on OkHttp WebSocket | Same reason; must reproduce join_ref handling, heartbeat and backoff exactly (SYNC_SPEC §2.7) |
 | Background | WorkManager (sync flush, periodic refresh, receipt scan, widget refresh); AlarmManager for exact reminders | |
 | Auth | Credential Manager + Google ID (`signInWithIdToken` Google), the only sign-in on Android | Owner decision 2026-11-06: no Sign in with Apple on Android (§6.3) |
