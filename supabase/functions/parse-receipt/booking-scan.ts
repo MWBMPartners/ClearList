@@ -1,9 +1,8 @@
 /** parse-receipt `mode: "booking"` (docs/plans/designs/M9b-bookings-ics-offline.md 1.6): the shared scan flow with the booking request and parser. */
-import type { ReceiptStore, ScanQuota } from "./handler.ts";
 import { bookingRequest } from "./booking.ts";
 import { COUNT_TOKENS_URL } from "./anthropic.ts";
 import { BookingParseError, parseBookingJson, type BookingBody } from "./booking-validation.ts";
-import { scanWithMode, type ModeSpec } from "./mode-scan.ts";
+import type { ModeSpec } from "./mode-scan.ts";
 
 const UNREADABLE = "Couldn't read the booking's details. Please try again.";
 
@@ -45,7 +44,3 @@ export const BOOKING_MODE: ModeSpec<BookingBody> = {
   preflight: pdfPreflight,
   readTimeoutIsNetwork: true,
 };
-
-/** Calls Claude for a reserved booking scan. Every path out records the outcome, and every failure gives the reserved scan back. */
-export const scanBooking = (store: ReceiptStore, userID: string, q: ScanQuota, body: BookingBody, apiKey: string,
-  fetcher: typeof fetch): Promise<Response> => scanWithMode(store, userID, q, body, apiKey, fetcher, BOOKING_MODE);

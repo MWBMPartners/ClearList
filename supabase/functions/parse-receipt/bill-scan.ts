@@ -1,11 +1,8 @@
-/** parse-receipt `mode: "bill"` (docs/plans/designs/M7-bills.md 3.4): the shared scan flow with the bill request and parser. */
-import type { ReceiptStore, ScanQuota } from "./handler.ts";
+/** parse-receipt `mode: "bill"` (docs/plans/designs/M7-bills.md 3.4): its request, parser and messages for the shared scan flow. */
 import { billRequest } from "./bill.ts";
 import { BillParseError, parseBillJson } from "./bill-validation.ts";
-import { scanWithMode, type ModeSpec } from "./mode-scan.ts";
+import { UNEXPECTED_FORMAT, type ModeSpec } from "./mode-scan.ts";
 import type { BillBody } from "./validation.ts";
-
-const UNEXPECTED_FORMAT = "Receipt parsing returned an unexpected format. Please try a clearer photo.";
 
 export const BILL_MODE: ModeSpec<BillBody> = {
   name: "bill",
@@ -25,7 +22,3 @@ export const BILL_MODE: ModeSpec<BillBody> = {
       : [422, "This bill is too large to split.", "TOO_LARGE"]
     : null,
 };
-
-/** Calls Claude for a reserved bill scan. Every path out records the outcome, and every failure gives the reserved scan back. */
-export const scanBill = (store: ReceiptStore, userID: string, q: ScanQuota, body: BillBody, apiKey: string,
-  fetcher: typeof fetch): Promise<Response> => scanWithMode(store, userID, q, body, apiKey, fetcher, BILL_MODE);
