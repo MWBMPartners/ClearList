@@ -136,7 +136,7 @@ final class SharedVotes {
     @ObservationIgnored private let supabase: SupabaseManager
     @ObservationIgnored private let cacheDirectory: URL
     @ObservationIgnored private let outboxURL: URL
-    @ObservationIgnored private let sleep: (Double) async -> Bool
+    @ObservationIgnored private let runner: OutboxRunner
     @ObservationIgnored private let now: () -> Date
 
     /// The server's rows per list, by "<item>|<user>" (pull, realtime, accepted writes), `voted = false` ones too.
@@ -144,9 +144,6 @@ final class SharedVotes {
     /// Unsent votes, oldest first (persisted): at most one waiting per plan, plus the one in flight.
     @ObservationIgnored private(set) var outbox: [VoteOp] = []
     @ObservationIgnored private var inFlightOpID: UUID?
-    @ObservationIgnored private var flushTask: Task<Void, Never>?
-    @ObservationIgnored private var retryTask: Task<Void, Never>?
-    @ObservationIgnored private var failures = 0
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     /// Realtime changes and accepted replies that arrived while each list's pull ran, replayed after it.
     @ObservationIgnored private var pullBuffers: [UUID: [RealtimePostgresChange]] = [:]
@@ -158,7 +155,6 @@ final class SharedVotes {
     /// Counts pulls as they start (`pullMark`); `pullStarts` is each list's latest.
     @ObservationIgnored private var pullCount = 0
     @ObservationIgnored private var pullStarts: [UUID: Int] = [:]
-    @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     /// UI tests only (`seedForUITests`): the account and role that stand in for the signed-in ones.
     @ObservationIgnored private var uiTestMe: String?
     @ObservationIgnored private var uiTestRole: String?
@@ -178,8 +174,9 @@ final class SharedVotes {
         self.supabase = supabase
         self.cacheDirectory = cacheDirectory
         self.outboxURL = outboxURL
-        self.sleep = sleep
+        runner = OutboxRunner(supabase: supabase, sleep: sleep)
         self.now = now
+        runner.run = { [weak self] in await self?.runFlush() }
         loadOutbox()
     }
 
@@ -237,14 +234,14 @@ final class SharedVotes {
         }
         persistOutbox()
         recompute(listID)
-        launch { [weak self] in await self?.flush() }
+        runner.launch { [weak self] in await self?.flush() }
     }
 
     /// The engine uploaded these plans: a vote waiting for one goes now.
     func plansReachedServer(_ itemIDs: [UUID]) {
         let ids = Set(itemIDs)
         guard outbox.contains(where: { ids.contains($0.itemID) }) else { return }
-        launch { [weak self] in await self?.flush() }
+        runner.launch { [weak self] in await self?.flush() }
     }
 
     // MARK: Outbox: sending
@@ -252,22 +249,7 @@ final class SharedVotes {
     /// Sends the outbox in order, one op at a time, skipping ops whose plan isn't on the server yet, while signed
     /// in and available; network trouble backs off (1, 2, 4, 8, 16, 30 s, then 30 s) and is also retried on
     /// reconnect and foreground.
-    func flush() async {
-        if let flushTask { return await flushTask.value }
-        // The run clears itself before it ends, so whoever awaits it next can start another.
-        let task = Task { [weak self] in
-            await self?.runFlush()
-            self?.flushTask = nil
-        }
-        flushTask = task
-        await task.value
-    }
-
-    /// A timer's flush: after the run that set it (which may still be ending), a run of its own.
-    private func flushAfterCurrent() async {
-        if let flushTask { await flushTask.value }
-        await flush()
-    }
+    func flush() async { await runner.flush() }
 
     private enum Sent {
         /// Accepted: the stored row the RPC returned (nil when it can't be read).
@@ -288,42 +270,22 @@ final class SharedVotes {
             guard lease == supabase.accountLease else { return }
             switch sent {
             case .accepted(let row):
-                failures = 0
+                runner.resetBackoff()
                 accept(op, row: row)
             case .later:
-                failures += 1
-                scheduleRetry()
+                runner.backOff()
                 return
             case .refused:
-                failures = 0
+                runner.resetBackoff()
                 await refuse(op)
                 guard lease == supabase.accountLease else { return }
             }
         }
     }
 
-    private func scheduleRetry() {
-        let delays: [Double] = [1, 2, 4, 8, 16, 30]
-        let delay = delays[min(max(failures - 1, 0), delays.count - 1)]
-        retryTask?.cancel()
-        retryTask = Task { [weak self] in
-            guard let self, await self.sleep(delay), !Task.isCancelled else { return }
-            self.retryTask = nil
-            await self.flushAfterCurrent()
-        }
-    }
-
-    /// One REST request, refreshing the session once on a 401.
-    private func request(_ path: String, method: String, body: Any? = nil) async throws -> (status: Int, data: Data) {
-        let reply = try await supabase.billRequest(path: path, method: method, body: body)
-        guard reply.status == 401 else { return reply }
-        _ = try await supabase.refreshSession()
-        return try await supabase.billRequest(path: path, method: method, body: body)
-    }
-
     private func send(_ op: VoteOp) async -> Sent {
         do {
-            let reply = try await request(VoteWire.rpcPath, method: "POST", body: VoteWire.body(op))
+            let reply = try await runner.request(VoteWire.rpcPath, method: "POST", body: VoteWire.body(op))
             switch reply.status {
             case 200..<300: return .accepted(VoteWire.row(reply.data))
             case 401, 408, 425, 429, 500...599: return .later
@@ -402,7 +364,7 @@ final class SharedVotes {
         guard isAvailable == true, lease == supabase.accountLease else { return }
         for listID in Set(outbox.map(\.listID)) { recompute(listID) }
         onAvailable?()
-        launch { [weak self] in await self?.flush() }
+        runner.launch { [weak self] in await self?.flush() }
     }
 
     // MARK: Pull and cache (§A4.3)
@@ -421,7 +383,7 @@ final class SharedVotes {
             recompute(listID)
         }
         let mark = pullMark()
-        launch { [weak self] in
+        runner.launch { [weak self] in
             guard let self else { return }
             await self.probeIfNeeded()
             await self.refresh(listIDs: ids, unlessPulledAfter: mark)
@@ -436,7 +398,7 @@ final class SharedVotes {
     /// for a list forgotten before it starts).
     private func requestPull(_ listID: UUID) {
         guard pullsRequested.insert(listID).inserted else { return }
-        launch { [weak self] in
+        runner.launch { [weak self] in
             guard let self, self.pullsRequested.remove(listID) != nil else { return }
             await self.refresh(listIDs: [listID])
         }
@@ -600,22 +562,16 @@ final class SharedVotes {
     // MARK: Account lifecycle (§A4.6)
 
     /// Stops sending (an account transition is starting).
-    func suspend() {
-        retryTask?.cancel(); retryTask = nil
-        flushTask?.cancel()
-        for task in tasks.values { task.cancel() }
-        tasks = [:]
-    }
+    func suspend() { runner.suspend() }
 
     /// Sign-out or an account switch: the cache and the outbox go, nothing of the old account stays in memory,
     /// and the next account probes again.
     func resetForAccountTransition() {
-        suspend()
-        flushTask = nil
+        runner.reset()
         probeTask?.cancel(); probeTask = nil
         isAvailable = nil
         serverRows = [:]; talliesByList = [:]; cachedListIDs = []
-        outbox = []; inFlightOpID = nil; failures = 0; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
+        outbox = []; inFlightOpID = nil; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
         pullsRequested = []; pullStarts = [:]
         uiTestMe = nil; uiTestRole = nil
         try? FileManager.default.removeItem(at: cacheDirectory)
@@ -666,30 +622,6 @@ final class SharedVotes {
     }
     #endif
 
-    private func launch(_ work: @escaping @MainActor () async -> Void) {
-        let id = UUID()
-        tasks[id] = Task { [weak self] in
-            await work()
-            self?.tasks[id] = nil
-        }
-    }
-
     /// Waits until every launched pull, send, retry and probe has finished (tests).
-    func settle() async {
-        for _ in 0..<1_000 {
-            if let task = tasks.values.first {
-                await task.value
-            } else if let flushTask {
-                await flushTask.value
-            } else if let retryTask {
-                await retryTask.value
-                // A retry the sleep called off ends without clearing itself.
-                if self.retryTask == retryTask { self.retryTask = nil }
-            } else if let probeTask {
-                await probeTask.value
-            } else {
-                return
-            }
-        }
-    }
+    func settle() async { await runner.settle(retries: true) { probeTask } }
 }
