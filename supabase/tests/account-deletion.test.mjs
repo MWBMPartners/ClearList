@@ -42,7 +42,7 @@ async function harness(options = {}) {
       events.push("exchange");
       assert.equal(init.body.get("code"), "fresh-code");
       const clientSecret = init.body.get("client_secret");
-      if (options.config?.clientSecret) { assert.equal(clientSecret, options.config.clientSecret); return Response.json({ id_token: exchangedToken, refresh_token: "test-refresh-token" }); }
+      if (options.config?.clientSecret && !options.config.privateKey) { assert.equal(clientSecret, options.config.clientSecret); return Response.json({ id_token: exchangedToken, refresh_token: "test-refresh-token" }); }
       const [head, payload, signature] = clientSecret.split(".");
       assert.equal(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, ec.publicKey, Buffer.from(signature, "base64url"), new TextEncoder().encode(`${head}.${payload}`)), true);
       assert.equal(JSON.parse(Buffer.from(payload, "base64url")).sub, config.clientID);
