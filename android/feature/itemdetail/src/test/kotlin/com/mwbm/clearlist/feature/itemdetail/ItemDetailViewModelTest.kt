@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
@@ -12,13 +13,17 @@ import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
+import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.HouseholdMember
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.ListShareMember
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -603,5 +608,215 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             runCurrent()
             assertEquals("Sam", sheet.stored()?.assignedTo)
             assertTrue(backend.requests().isEmpty())
+        }
+
+    // The link price check (holiday plan M9e §2.4, §2.6, §4, §5; iOS LinkPriceTests)
+
+    private val kettle = "https://example.com/kettle"
+    private val mug = "https://example.com/mug"
+
+    /** The design's baseline B: GBP 239.00 on [kettle], read at [t0]. */
+    private val kettleBaseline = LinkPriceBaseline(23_900, "GBP", t0, LinkPriceBaseline.key(kettle))
+    private val linked: ListItem get() = milk.copy(link = kettle)
+
+    private fun answers(
+        title: String = "Kettle",
+        minor: Long? = 19_900,
+        currency: String = "GBP",
+    ) {
+        linkFetch = { LinkPreviewOutcome.Preview(LinkPreview(title = title, price = minor?.let { LinkPreview.Price(it, currency) })) }
+    }
+
+    @Test
+    fun `committing a link saves its first price once the preview loads`() =
+        runTest {
+            answers(minor = 23_900)
+            val sheet = sheet()
+            sheet.vm.setLink(kettle)
+            runCurrent()
+            assertEquals(kettleBaseline.copy(at = now), sheet.stored()?.linkPrice)
+            // A page without a price saves none.
+            answers(minor = null)
+            sheet.vm.setLink(mug)
+            runCurrent()
+            assertNull(sheet.stored()?.linkPrice)
+        }
+
+    @Test
+    fun `passive views never write a baseline`() =
+        runTest {
+            // Opening Item Details loads the preview (with a price), but the link wasn't committed by this sheet: no write.
+            answers(minor = 23_900)
+            val sheet = sheet(item = linked)
+            runCurrent()
+            assertEquals(listOf(kettle), linkAsked)
+            assertEquals(
+                23_900L,
+                sheet.state.linkPreview
+                    ?.price
+                    ?.amountMinor,
+            )
+            assertNull(sheet.stored()?.linkPrice)
+            assertNull(sheet.state.linkPrice?.baseline)
+            // Nor does closing it, or a stale baseline on view: it is ignored and left as it is.
+            val stale = kettleBaseline.copy(key = LinkPriceBaseline.key(mug))
+            val old = sheet(item = linked.copy(linkPrice = stale))
+            runCurrent()
+            assertEquals(stale, old.stored()?.linkPrice)
+            assertNull(old.state.linkPrice?.baseline)
+        }
+
+    @Test
+    fun `changing or removing the link clears the baseline`() =
+        runTest {
+            val sheet = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            assertEquals(kettleBaseline, sheet.state.linkPrice?.baseline)
+            // The same link again changes nothing.
+            sheet.vm.setLink(kettle)
+            runCurrent()
+            assertEquals(kettleBaseline, sheet.stored()?.linkPrice)
+            // A different one clears it, in the same write as the link.
+            sheet.vm.setLink(mug)
+            runCurrent()
+            assertEquals(mug, sheet.stored()?.link)
+            assertNull(sheet.stored()?.linkPrice)
+
+            val removed = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            removed.vm.setLink(null)
+            runCurrent()
+            assertNull(removed.stored()?.link)
+            assertNull(removed.stored()?.linkPrice)
+        }
+
+    @Test
+    fun `renaming keeps the baseline`() =
+        runTest {
+            val sheet = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            sheet.vm.setName("Mum's kettle")
+            runCurrent()
+            assertEquals("Mum's kettle", sheet.stored()?.name)
+            assertEquals(kettleBaseline, sheet.stored()?.linkPrice)
+            assertEquals(kettleBaseline, sheet.state.linkPrice?.baseline)
+        }
+
+    @Test
+    fun `a check compares with the baseline and writes nothing`() =
+        runTest {
+            answers(minor = 19_900)
+            val sheet = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            sheet.vm.checkPrice()
+            runCurrent()
+            val ui = checkNotNull(sheet.state.linkPrice)
+            assertEquals(LinkPriceCheck.Comparison.Lower(4_000, kettleBaseline), ui.comparison)
+            assertFalse(ui.startingPriceSaved)
+            assertEquals(now.plusSeconds(60), ui.coolingDownUntil)
+            assertEquals(kettleBaseline, sheet.stored()?.linkPrice)
+            // Another currency is shown, never compared; the baseline stays.
+            val euro = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            answers(minor = 22_900, currency = "EUR")
+            euro.vm.checkPrice()
+            runCurrent()
+            assertEquals(LinkPriceCheck.Comparison.OtherCurrency(kettleBaseline), euro.state.linkPrice?.comparison)
+            assertEquals(kettleBaseline, euro.stored()?.linkPrice)
+        }
+
+    @Test
+    fun `a check saves the first price when none was saved`() =
+        runTest {
+            answers(minor = 19_900)
+            val sheet = sheet(item = linked)
+            assertNull(sheet.state.linkPrice?.baseline)
+            sheet.vm.checkPrice()
+            runCurrent()
+            val saved = LinkPriceBaseline(19_900, "GBP", now, LinkPriceBaseline.key(kettle))
+            assertEquals(saved, sheet.stored()?.linkPrice)
+            // In this presentation the result reads as the saved sentence; it compares as the same from then on.
+            val ui = checkNotNull(sheet.state.linkPrice)
+            assertEquals(LinkPriceCheck.Comparison.Same(saved), ui.comparison)
+            assertTrue(ui.startingPriceSaved)
+            // Reopened, the last check outlives the sheet and no longer says it saved anything.
+            sheet.close()
+            val reopened = sheet.open(milk.id)
+            runCurrent()
+            assertEquals(LinkPriceCheck.Comparison.Same(saved), reopened.state.linkPrice?.comparison)
+            assertFalse(reopened.state.linkPrice?.startingPriceSaved == true)
+        }
+
+    @Test
+    fun `viewers check but never save`() =
+        runTest {
+            answers(minor = 19_900)
+            val sheet = sheet(viewer, linked)
+            sheet.vm.checkPrice()
+            runCurrent()
+            // The check is an ordinary request, answered and shown…
+            assertEquals(kettle, linkAsked.last())
+            assertEquals(LinkPriceCheck.Comparison.FirstPrice, sheet.state.linkPrice?.comparison)
+            // …that writes nothing, and a viewer's commit never saves either.
+            assertNull(sheet.stored()?.linkPrice)
+            sheet.vm.setLink(mug)
+            runCurrent()
+            assertEquals(kettle, sheet.stored()?.link)
+            assertNull(sheet.stored()?.linkPrice)
+
+            // A sheet shown read-only (an archived trip's plan) on a list the person can edit: the same.
+            val archived = sheet(item = linked)
+            archived.vm.forceReadOnly = true
+            archived.vm.checkPrice()
+            runCurrent()
+            assertEquals(LinkPriceCheck.Comparison.FirstPrice, archived.state.linkPrice?.comparison)
+            assertNull(archived.stored()?.linkPrice)
+        }
+
+    @Test
+    fun `a check never renames the item`() =
+        runTest {
+            answers(title = "A brand new title", minor = 19_900)
+            val sheet = sheet(item = linked.copy(name = "Kettle"))
+            sheet.vm.checkPrice()
+            runCurrent()
+            assertEquals(19_900L, sheet.stored()?.linkPrice?.amountMinor)
+            assertEquals("Kettle", sheet.stored()?.name)
+            assertEquals("A brand new title", sheet.state.linkPreview?.title)
+        }
+
+    @Test
+    fun `the price block shows with a baseline or a way to check, and not otherwise`() =
+        runTest {
+            signedIn = false
+            val signedOut = sheet(item = linked)
+            assertNull(signedOut.state.linkPrice)
+            val withBaseline = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            assertEquals(false, withBaseline.state.linkPrice?.canCheck)
+            assertEquals(kettleBaseline, withBaseline.state.linkPrice?.baseline)
+            signedIn = true
+            assertNull(sheet().state.linkPrice)
+            assertEquals(true, sheet(item = linked).state.linkPrice?.canCheck)
+        }
+
+    @Test
+    fun `a failed check shows its answer and writes nothing`() =
+        runTest {
+            val sheet = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            // Unavailable (the default stub): a cooldown starts, no write.
+            sheet.vm.checkPrice()
+            runCurrent()
+            val record = checkNotNull(sheet.state.linkPrice?.record)
+            assertEquals(LinkPriceFetch.Unavailable, record.fetch)
+            assertEquals(now.plusSeconds(60), sheet.state.linkPrice?.coolingDownUntil)
+            assertNull(sheet.state.linkPrice?.comparison)
+            assertEquals(kettleBaseline, sheet.stored()?.linkPrice)
+            // Offline starts none.
+            val offline = sheet(item = linked.copy(linkPrice = kettleBaseline))
+            linkFetch = { LinkPreviewOutcome.Offline }
+            offline.vm.checkPrice()
+            runCurrent()
+            assertEquals(
+                LinkPriceFetch.Offline,
+                offline.state.linkPrice
+                    ?.record
+                    ?.fetch,
+            )
+            assertNull(offline.state.linkPrice?.coolingDownUntil)
         }
 }

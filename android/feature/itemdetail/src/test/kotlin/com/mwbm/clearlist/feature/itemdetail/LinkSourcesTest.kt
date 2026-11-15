@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -66,11 +65,75 @@ class LinkSourcesTest {
                 listOf("menu_open_link", screen, "Button(\"Open Link\", action: openLink)", "Open Link"),
                 listOf("menu_open_link", screen, "Label(\"Open Link\", systemImage: \"safari\")", "Open Link"),
                 listOf("add_bar_adding_link", screen, ".accessibilityLabel(\"Adding link\")", "Adding link"),
+                // The price check (M9e §6): the button and the busy label, in the Link section.
+                listOf(
+                    "item_link_check_price",
+                    section,
+                    "Label(\"Check Price Now\", systemImage: \"arrow.triangle.2.circlepath\")",
+                    "Check Price Now",
+                ),
+                listOf("item_link_checking_price", section, "Text(\"Checking price…\")", "Checking price…"),
             )
         for ((name, file, source, text) in table) {
             assertTrue("$name: `$source` isn't in $file", source in swift(file))
             assertEquals(name, text, strings[name])
         }
+    }
+
+    /** The price block's words are built in `LinkPriceText` (UtilitiesLinkPrice.swift), whose Swift is the source of each. */
+    @Test
+    fun `the price check strings are iOS's words`() {
+        val text = swift("UtilitiesLinkPrice.swift").substringAfter("enum LinkPriceText")
+        val table =
+            listOf(
+                listOf(
+                    "item_link_price_when_added",
+                    "\"Price when added: \\(MinorUnits.text(was.amountMinor, code: was.currency, locale: locale)) on \"",
+                    "Price when added: %1\$s on %2\$s",
+                ),
+                listOf("item_link_price_checked_at", "\"Checked at \\(time(at, locale: locale, timeZone: timeZone))\"", "Checked at %1\$s"),
+                listOf("item_link_price_now", "\"Now \\(money(\$0.amountMinor, \$0.currency))\"", "Now %1\$s"),
+                listOf("item_link_price_lower", "\"\\(money(by, was.currency)) less than when added\"", "%1\$s less than when added"),
+                listOf("item_link_price_higher", "\"\\(money(by, was.currency)) more than when added\"", "%1\$s more than when added"),
+                listOf("item_link_price_same", "\"Same as when added\"", "Same as when added"),
+                listOf("item_link_price_saved", "\"Saved as the starting price.\"", "Saved as the starting price."),
+                listOf(
+                    "item_link_price_no_baseline",
+                    "\"No starting price was saved for this link.\"",
+                    "No starting price was saved for this link.",
+                ),
+                listOf(
+                    "item_link_price_other_currency",
+                    "\"The price was in \\(was.currency) when added, so it can't be compared.\"",
+                    "The price was in %1\$s when added, so it can't be compared.",
+                ),
+                listOf("item_link_price_none", "\"No price found on the page.\"", "No price found on the page."),
+                listOf(
+                    "item_link_price_was",
+                    "when added on \\(date(\$0.at, locale: locale, timeZone: timeZone)).\"",
+                    "It was %1\$s when added on %2\$s.",
+                ),
+                listOf(
+                    "item_link_price_failed",
+                    "\"Couldn't check the price. Try again later.\"",
+                    "Couldn't check the price. Try again later.",
+                ),
+                listOf(
+                    "item_link_price_offline",
+                    "\"You're offline. Try again when you're connected.\"",
+                    "You're offline. Try again when you're connected.",
+                ),
+                listOf(
+                    "item_link_price_rate_limited",
+                    "\"Too many checks. Try again in \\(minutes(until: until, from: now)) min.\"",
+                    "Too many checks. Try again in %1\$d min.",
+                ),
+            )
+        for ((name, source, expected) in table) {
+            assertTrue("$name: `$source` isn't in LinkPriceText", source in text)
+            assertEquals(name, expected, strings[name])
+        }
+        assertTrue("It was \\(money(" in text)
     }
 
     @Test
@@ -86,6 +149,10 @@ class LinkSourcesTest {
                         "item-link-open",
                         "item-link-menu",
                         "item-link-preview",
+                        "item-link-check-price",
+                        "item-link-price-checking",
+                        "item-link-price-baseline",
+                        "item-link-price-result",
                     ),
                 row to listOf("item-link-\\(itemName)"),
                 screen to listOf("add-item-link-progress"),
@@ -117,7 +184,14 @@ class LinkSourcesTest {
         for (line in listOf("frame(height: 160)", "cornerRadius: 12", ".lineLimit(3)")) {
             assertTrue("`$line` isn't in LinkPreviewCard", line in card)
         }
-        assertFalse("the iOS preview card shows no price", "price" in card.lowercase())
+        // The card shows its price again (M9e §5.1): in the accent colour, semibold 15, after the title.
+        for (line in listOf(
+            "Text(MinorUnits.text(price.amountMinor, code: price.currency))",
+            ".font(.app(size: 15, weight: .semibold))",
+            ".foregroundStyle(accentColor)",
+        )) {
+            assertTrue("`$line` isn't in LinkPreviewCard", line in card)
+        }
         val linkSection = sectionSwift.substringBefore("struct LinkPreviewCard")
         for (line in listOf("frame(width: 20, height: 20)", "cornerRadius: 4", "Text(\"Link\")")) {
             assertTrue("`$line` isn't in ItemLinkSection", line in linkSection)
@@ -131,13 +205,127 @@ class LinkSourcesTest {
         for (line in listOf("height(160.dp)", "RoundedCornerShape(12.dp)", "maxLines = 3")) {
             assertTrue("`$line` isn't in the preview card", line in androidCard)
         }
-        assertFalse(
-            "the Android preview card shows no price",
-            "price" in androidCard.substringBefore("private fun LinkPictureView").lowercase(),
-        )
+        val androidCardBody = androidCard.substringBefore("private fun LinkPictureView")
+        for (line in listOf(
+            "MinorUnits.text(price.amountMinor, price.currency)",
+            "appText(15f, accent, FontWeight.SemiBold)",
+        )) {
+            assertTrue("`$line` isn't in the preview card", line in androidCardBody)
+        }
         val androidIcon = android.substringAfter("private fun LinkIcon").substringBefore("private fun LinkPreviewCard")
         for (line in listOf("size(20.dp)", "RoundedCornerShape(4.dp)", "rememberLinkIcon(icon?.base64, 20)")) {
             assertTrue("`$line` isn't in the link icon", line in androidIcon)
+        }
+    }
+
+    /**
+     * The price block (M9e §5.2-§5.4, §5.7): its metrics, colours and accessibility, each looked for in the Swift
+     * `ItemLinkSection` (before the preview card) and the Kotlin it is ported to.
+     */
+    @Test
+    fun `the price block is iOS's`() {
+        val linkSection = swift(section).substringBefore("struct LinkPreviewCard")
+        for (line in listOf(
+            "VStack(alignment: .leading, spacing: 8)",
+            ".font(.app(size: 15, weight: .semibold))",
+            ".font(.app(size: 13))",
+            "VStack(alignment: .leading, spacing: 4)",
+            "Image(systemName: mark == .down ? \"arrow.down\" : \"arrow.up\")",
+            ".accessibilityHidden(true)",
+            "lines.mark == .up ? Color.warningText",
+            "lines.mark == .down ? Theme.current.text : Color.secondary",
+            ".accessibilityElement(children: .combine)",
+            ".padding(.vertical, 14)",
+            "accentColor.opacity(0.08)",
+            "RoundedRectangle(cornerRadius: 12",
+            ".opacity(coolingDown ? 0.5 : 1)",
+            ".disabled(coolingDown)",
+            "AccessibilityNotification.Announcement(lines.spoken).post()",
+            "if !isEditing { priceBlock(link) }",
+            "if applying != nil || previews.canFetch {",
+        )) {
+            assertTrue("`$line` isn't in ItemLinkSection", line in linkSection)
+        }
+        val androidSection = kotlin("feature/itemdetail/src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/LinkSection.kt")
+        val block = androidSection.substringAfter("private fun LinkPriceBlock").substringBefore("private fun LinkPictureView")
+        for (line in listOf(
+            "Arrangement.spacedBy(8.dp)",
+            "appText(15f, labels.primary, FontWeight.SemiBold)",
+            "appText(13f, color)",
+            "Arrangement.spacedBy(4.dp)",
+            "Symbol(\"arrow.down\", 13f, tokens.colors.accent)",
+            "Symbol(\"arrow.up\", 13f, WarningText.color())",
+            "LinkPriceText.Mark.DOWN -> tokens.colors.text",
+            "semantics(mergeDescendants = true)",
+            "liveRegion = LiveRegionMode.Polite",
+            "padding(vertical = 14.dp)",
+            "accent.copy(alpha = 0.08f)",
+            "RoundedCornerShape(12.dp)",
+            "alpha(if (coolingDown) 0.5f else 1f)",
+            "enabled = !coolingDown",
+            "Symbol(\"arrow.triangle.2.circlepath\", 15f, accent)",
+            "if (price.canCheck)",
+        )) {
+            assertTrue("`$line` isn't in the Android price block", line in block)
+        }
+        assertTrue("the block is hidden while the link is edited", "if (linkPrice != null) LinkPriceBlock" in androidSection)
+        // The words' arithmetic: minutes rounded up to at least one, the spoken text joined with ". ", times and dates as the
+        // device writes them.
+        val iosText = swift("UtilitiesLinkPrice.swift").substringAfter("enum LinkPriceText")
+        for (line in listOf(
+            "max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))",
+            ".joined(separator: \". \")",
+            "Date.FormatStyle(date: .abbreviated, time: .omitted",
+            "Date.FormatStyle(date: .omitted, time: .shortened",
+        )) {
+            assertTrue("`$line` isn't in LinkPriceText", line in iosText)
+        }
+        val androidText = kotlin("feature/itemdetail/src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/LinkPriceText.kt")
+        for (line in listOf(
+            "maxOf(1, ceil(Duration.between(from, until).toMillis() / MILLIS_PER_MINUTE).toInt())",
+            "joinToString(\". \")",
+            "ofLocalizedDate(FormatStyle.MEDIUM)",
+            "ofLocalizedTime(FormatStyle.SHORT)",
+        )) {
+            assertTrue("`$line` isn't in LinkPriceText.kt", line in androidText)
+        }
+    }
+
+    /** Who writes a baseline, and when (M9e §2.4, §2.6): the helpers iOS's views call, and where each Android view model calls them. */
+    @Test
+    fun `the baseline writes are iOS's`() {
+        val sectionSwift = swift(section).substringBefore("struct LinkPreviewCard")
+        for (line in listOf(
+            "LinkPriceRules.baselineAfterLinkChange(from: link, to: nil, existing: baseline)",
+            "LinkPriceRules.baselineAfterLinkChange(from: link, to: normalized, existing: baseline)",
+            "LinkPriceRules.toSaveAfterCommit(",
+            "LinkPriceRules.toSave(price: preview.price,",
+            "if comparison == .firstPrice,",
+            "committedLink == link",
+        )) {
+            assertTrue("`$line` isn't in ItemLinkSection", line in sectionSwift + swift("UtilitiesLinkPrice.swift"))
+        }
+        assertTrue("baseline: editableBinding(\\.linkPriceBaseline)" in swift("ViewsItemDetailSheet.swift"))
+        val bar = swift(screen)
+        for (line in listOf(
+            "LinkPriceRules.toSave(price: preview?.price,",
+            "LinkPriceRules.lateEdits(",
+            "existing: nil, itemLink: link, isEditable: true",
+        )) {
+            assertTrue("`$line` isn't in ViewsListDetailView.swift", line in bar)
+        }
+        val details = kotlin("feature/itemdetail/src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/ItemDetailViewModel.kt")
+        for (line in listOf(
+            "LinkPriceRules.baselineAfterLinkChange(",
+            "LinkPriceRules.toSaveAfterCommit(",
+            ".toSave(",
+            "committedLink = link",
+        )) {
+            assertTrue("`$line` isn't in ItemDetailViewModel", line in details)
+        }
+        val list = kotlin("feature/listdetail/src/main/kotlin/com/mwbm/clearlist/feature/listdetail/ListDetailViewModel.kt")
+        for (line in listOf("LinkPriceRules.toSave(", "LinkPriceRules.lateEdits(", "existing = null,", "linkPrice = baseline")) {
+            assertTrue("`$line` isn't in ListDetailViewModel", line in list)
         }
     }
 

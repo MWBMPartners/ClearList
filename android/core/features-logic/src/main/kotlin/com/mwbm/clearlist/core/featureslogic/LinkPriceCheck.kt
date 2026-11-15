@@ -93,4 +93,63 @@ public object LinkPriceRules {
         if (fetchedAt == null || Duration.between(fetchedAt, now) >= FRESH_FOR) return null
         return LinkPriceBaseline.from(amountMinor, currency, link, fetchedAt)
     }
+
+    /**
+     * What the item's baseline becomes when its link goes from [old] to [new] (§2.4 rule 2, §2.6): cleared by any change of
+     * link (a different one, none), kept when the link is the same (iOS `baselineAfterLinkChange`, UtilitiesLinkPrice.swift:71).
+     */
+    public fun baselineAfterLinkChange(
+        old: String?,
+        new: String?,
+        existing: LinkPriceBaseline?,
+    ): LinkPriceBaseline? = if (old == new) existing else null
+
+    /**
+     * The Link section's save once its preview has loaded (§2.4 rule 2): only for a link this section committed
+     * ([committedLink] == [link]), never for one merely on view, so opening Item Details writes nothing (iOS
+     * `toSaveAfterCommit`, UtilitiesLinkPrice.swift:78).
+     */
+    public fun toSaveAfterCommit(
+        committedLink: String?,
+        amountMinor: Long?,
+        currency: String?,
+        link: String,
+        fetchedAt: Instant?,
+        now: Instant,
+        existing: LinkPriceBaseline?,
+        itemLink: String?,
+        isEditable: Boolean,
+    ): LinkPriceBaseline? {
+        if (committedLink != link) return null
+        return toSave(amountMinor, currency, link, fetchedAt, now, existing, itemLink, isEditable)
+    }
+
+    /** What a late preview changes: a new [name] and/or a [baseline] to save; both null when there is nothing to write. */
+    public data class LateEdits(
+        val name: String?,
+        val baseline: LinkPriceBaseline?,
+    )
+
+    /**
+     * The add bar's late task (§2.4 rule 1): a preview that came after the 3 s wait may rename the item (while it is still
+     * named after the host) and save its price, **independently**: a rename the person made (so no late name) no longer ends
+     * the task. The caller writes both in one save and pushes once (iOS `lateEdits`, UtilitiesLinkPrice.swift:90).
+     */
+    public fun lateEdits(
+        current: String,
+        host: String,
+        itemLink: String?,
+        link: String,
+        title: String?,
+        amountMinor: Long?,
+        currency: String?,
+        fetchedAt: Instant?,
+        now: Instant,
+        existing: LinkPriceBaseline?,
+        isEditable: Boolean,
+    ): LateEdits =
+        LateEdits(
+            LinkItemNaming.lateName(current, host, itemLink, link, title),
+            toSave(amountMinor, currency, link, fetchedAt, now, existing, itemLink, isEditable),
+        )
 }

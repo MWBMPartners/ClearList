@@ -10,8 +10,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,12 +30,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
+import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.LinkPreview
 import org.junit.Assert.assertEquals
@@ -40,6 +51,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Locale
 
 /**
  * Item Details' Link section on screen (ViewsItemLinkSection.swift): the add button, the editor with its error, a valid
@@ -55,7 +69,7 @@ class LinkSectionScreenTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val calls = mutableListOf<String>()
-    private val actions = ItemDetailActions(setLink = { calls += "link $it" })
+    private var actions = ItemDetailActions(setLink = { calls += "link $it" })
     private val kettle = "https://www.johnlewis.com/kettle/p123"
     private var state by mutableStateOf(ItemGallery.state(ItemGallery.loml, ItemGallery.play))
 
@@ -177,13 +191,13 @@ class LinkSectionScreenTest {
     }
 
     @Test
-    fun `the preview card shows the title and no price, and opens the page`() {
+    fun `the preview card shows the title and price, and opens the page`() {
         withLink(preview = LinkPreview(title = "Le Creuset Signature Kettle", price = LinkPreview.Price(23_900, "GBP")))
         show()
         tag("item-link-preview").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Le Creuset Signature Kettle").assertIsDisplayed()
-        compose.onNodeWithText("£239.00").assertDoesNotExist()
-        compose.onNodeWithText("239", substring = true).assertDoesNotExist()
+        // The price shows again (M9e §5.1, the owner's choice of 14 November), in the card's text.
+        compose.onNodeWithText("£239.00").assertIsDisplayed()
         tag("item-link-preview").performClick()
         assertEquals(Uri.parse(kettle), checkNotNull(shadowOf(app).nextStartedActivity).data)
     }
@@ -234,5 +248,218 @@ class LinkSectionScreenTest {
         compose.onNodeWithText("Edit Link").assertDoesNotExist()
         compose.onNodeWithText("Remove Link").assertDoesNotExist()
         assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    // The price block (M9e §5.2-§5.5; iOS testCheckPriceNowShowsTheDropSinceTheLinkWasAdded and ...SavesTheFirstPriceWhenNoneWasSaved)
+
+    private val added = Instant.parse("2026-10-03T09:41:00Z")
+    private val checked = Instant.parse("2026-11-15T14:05:00Z")
+    private val baseline = LinkPriceBaseline(23_900, "GBP", added, LinkPriceBaseline.key(kettle))
+
+    private fun price(minor: Long?) = minor?.let { LinkPreview.Price(it, "GBP") }
+
+    private fun record(
+        fetch: LinkPriceFetch,
+        cooldown: Boolean = fetch is LinkPriceFetch.Preview,
+    ) = LinkPriceCheckRecord(checked, fetch, cooldown)
+
+    private fun answered(minor: Long?) = record(LinkPriceFetch.Preview(LinkPreview(title = "Kettle", price = price(minor)), checked))
+
+    private fun block(
+        baseline: LinkPriceBaseline? = this.baseline,
+        record: LinkPriceCheckRecord? = null,
+        comparison: LinkPriceCheck.Comparison? = null,
+        saved: Boolean = false,
+        checking: Boolean = false,
+        canCheck: Boolean = true,
+        until: Instant? = null,
+    ) = LinkPriceUi(baseline, record, comparison, saved, checking, until, canCheck)
+
+    private fun withPrice(
+        ui: LinkPriceUi?,
+        list: ClearList = ItemGallery.loml,
+    ) {
+        state = ItemGallery.state(list, ItemGallery.play.copy(link = kettle)).copy(linkPrice = ui)
+        compose.waitForIdle()
+    }
+
+    private fun checkedLabel() = tag("item-link-price-result").fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+
+    @Test
+    fun `check price now shows the drop since the link was added`() {
+        actions = ItemDetailActions(checkPrice = { calls += "check" })
+        withPrice(block())
+        show()
+        // Before: the starting price line and the button.
+        tag("item-link-price-baseline").performScrollTo().assertTextEquals("Price when added: £239.00 on 3 Oct 2026")
+        tag("item-link-price-result").assertDoesNotExist()
+        tag("item-link-check-price")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(listOf("check"), calls)
+        // After: Now £199.00, £40.00 less, checked at 14:05 (London), as one node; the button waits out the cooldown.
+        val until = Instant.now().plusSeconds(60)
+        withPrice(block(record = answered(19_900), comparison = LinkPriceCheck.Comparison.Lower(4_000, baseline), until = until))
+        tag("item-link-price-baseline").assertDoesNotExist()
+        tag("item-link-price-result").performScrollTo().assertIsDisplayed()
+        for (line in listOf("Now £199.00", "£40.00 less than when added", "Checked at 14:05")) {
+            tag("item-link-price-result").assertTextContains(line)
+        }
+        assertEquals("Now £199.00. £40.00 less than when added. Checked at 14:05", checkedLabel())
+        tag("item-link-price-result").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        tag("item-link-check-price").assertIsNotEnabled()
+        // 61 s later the cooldown is over.
+        compose.mainClock.advanceTimeBy(61_000)
+        compose.waitForIdle()
+        tag("item-link-check-price").assertIsEnabled()
+    }
+
+    @Test
+    fun `check price now saves the first price when none was saved`() {
+        withPrice(block(baseline = null))
+        show()
+        tag("item-link-price-baseline").assertDoesNotExist()
+        tag("item-link-check-price").performScrollTo().assertIsDisplayed()
+        val saved = baseline.copy(amountMinor = 24_900)
+        withPrice(block(saved, answered(24_900), LinkPriceCheck.Comparison.Same(saved), saved = true))
+        tag("item-link-price-result").performScrollTo().assertTextContains("Now £249.00")
+        tag("item-link-price-result").assertTextContains("Saved as the starting price.")
+        // Reopened (no longer the presentation that saved it), the same record compares as the same.
+        withPrice(block(saved, answered(24_900), LinkPriceCheck.Comparison.Same(saved)))
+        tag("item-link-price-result").assertTextContains("Same as when added")
+    }
+
+    @Test
+    fun `each answer of a check reads as designed on screen`() {
+        withPrice(block(record = answered(25_100), comparison = LinkPriceCheck.Comparison.Higher(1_200, baseline)))
+        show()
+        tag("item-link-price-result").performScrollTo().assertTextContains("£12.00 more than when added")
+        val euro = LinkPreview.Price(22_900, "EUR")
+        val other = record(LinkPriceFetch.Preview(LinkPreview(title = "Kettle", price = euro), checked))
+        withPrice(block(record = other, comparison = LinkPriceCheck.Comparison.OtherCurrency(baseline)))
+        tag("item-link-price-result").assertTextContains("Now €229.00")
+        tag("item-link-price-result").assertTextContains("The price was in GBP when added, so it can't be compared.")
+        withPrice(block(record = answered(null), comparison = LinkPriceCheck.Comparison.NoPrice(baseline)))
+        tag("item-link-price-result").assertTextContains("No price found on the page.")
+        tag("item-link-price-result").assertTextContains("It was £239.00 when added on 3 Oct 2026.")
+        // A failure is one plain line with the same tag, and the button stays (or waits, after an unavailable page).
+        withPrice(block(record = record(LinkPriceFetch.Unavailable, cooldown = true), until = Instant.now().plusSeconds(60)))
+        tag("item-link-price-result").assertTextEquals("Couldn't check the price. Try again later.")
+        tag("item-link-check-price").assertIsNotEnabled()
+        withPrice(block(record = record(LinkPriceFetch.Offline)))
+        tag("item-link-price-result").assertTextEquals("You're offline. Try again when you're connected.")
+        tag("item-link-check-price").assertIsEnabled()
+        withPrice(block(record = record(LinkPriceFetch.RateLimited(checked.plusSeconds(121)))))
+        tag("item-link-price-result").assertTextEquals("Too many checks. Try again in 3 min.")
+        tag("item-link-check-price").assertIsEnabled()
+    }
+
+    @Test
+    fun `a viewer's check says no starting price was saved`() {
+        val viewing = ItemGallery.loml.copy(isSharedRemotely = true, shareRole = ShareRole.VIEWER)
+        withPrice(block(baseline = null, record = answered(19_900), comparison = LinkPriceCheck.Comparison.FirstPrice), viewing)
+        show()
+        tag("item-link-price-result").performScrollTo().assertTextContains("Now £199.00")
+        tag("item-link-price-result").assertTextContains("No starting price was saved for this link.")
+        // A viewer can check, as anyone can.
+        tag("item-link-check-price").assertIsEnabled()
+    }
+
+    @Test
+    fun `a running check shows Checking price and nothing to tap`() {
+        compose.mainClock.autoAdvance = false
+        withPrice(block(checking = true))
+        show()
+        // The spinner never settles, so time moves by hand.
+        compose.mainClock.advanceTimeBy(500)
+        tag("item-link-price-checking").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Checking price…").assertIsDisplayed()
+        tag("item-link-check-price").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the block shows only with a baseline or a way to check, and not while the link is edited`() {
+        // Signed out, with a baseline: just the line. Nothing to show: no block at all (the view model gives none).
+        withPrice(block(canCheck = false))
+        show()
+        tag("item-link-price-baseline").performScrollTo().assertIsDisplayed()
+        tag("item-link-check-price").assertDoesNotExist()
+        withPrice(null)
+        tag("item-link-price-baseline").assertDoesNotExist()
+        tag("item-link-check-price").assertDoesNotExist()
+        // Editing the link hides the block (the editor replaces the link row).
+        withPrice(block())
+        tag("item-link-menu").performScrollTo().performClick()
+        compose.onNodeWithText("Edit Link").performClick()
+        tag("item-link-field").assertIsDisplayed()
+        tag("item-link-check-price").assertDoesNotExist()
+        tag("item-link-price-baseline").assertDoesNotExist()
+    }
+
+    /** iOS `LinkPriceTests.resultTextsReadAsDesigned`, in en-GB and UTC. */
+    @Test
+    fun `result texts read as designed`() {
+        val gb = Locale.UK
+        val zone = ZoneOffset.UTC
+        val resources = app.resources
+        val at = Instant.parse("2026-10-03T14:05:00Z")
+
+        fun lines(
+            comparison: LinkPriceCheck.Comparison,
+            price: LinkPreview.Price?,
+            editable: Boolean = true,
+            saved: Boolean = false,
+        ) = LinkPriceText.lines(resources, comparison, price, editable, saved, gb, zone)
+        assertEquals("Price when added: £239.00 on 3 Oct 2026", LinkPriceText.baselineLine(resources, baseline, gb, zone))
+        assertEquals("Checked at 14:05", LinkPriceText.checkedAt(resources, at, gb, zone))
+        assertEquals(
+            LinkPriceText.Lines("Now £199.00", "£40.00 less than when added", LinkPriceText.Mark.DOWN),
+            lines(LinkPriceCheck.Comparison.Lower(4_000, baseline), price(19_900)),
+        )
+        assertEquals(
+            LinkPriceText.Lines("Now £251.00", "£12.00 more than when added", LinkPriceText.Mark.UP),
+            lines(LinkPriceCheck.Comparison.Higher(1_200, baseline), price(25_100)),
+        )
+        assertEquals(
+            LinkPriceText.Lines("Now £239.00", "Same as when added", null),
+            lines(LinkPriceCheck.Comparison.Same(baseline), price(23_900)),
+        )
+        assertEquals("Saved as the starting price.", lines(LinkPriceCheck.Comparison.Same(baseline), price(23_900), saved = true).second)
+        assertEquals(
+            LinkPriceText.Lines("Now £199.00", "Saved as the starting price.", null),
+            lines(LinkPriceCheck.Comparison.FirstPrice, price(19_900)),
+        )
+        assertEquals(
+            "No starting price was saved for this link.",
+            lines(LinkPriceCheck.Comparison.FirstPrice, price(19_900), editable = false).second,
+        )
+        assertEquals(
+            LinkPriceText.Lines("Now €229.00", "The price was in GBP when added, so it can't be compared.", null),
+            lines(LinkPriceCheck.Comparison.OtherCurrency(baseline), LinkPreview.Price(22_900, "EUR")),
+        )
+        assertEquals(
+            LinkPriceText.Lines("No price found on the page.", "It was £239.00 when added on 3 Oct 2026.", null),
+            lines(LinkPriceCheck.Comparison.NoPrice(baseline), null),
+        )
+        assertEquals(
+            LinkPriceText.Lines("No price found on the page.", null, null),
+            lines(LinkPriceCheck.Comparison.NoPrice(null), null),
+        )
+        assertEquals(
+            "Now £199.00. £40.00 less than when added",
+            lines(LinkPriceCheck.Comparison.Lower(4_000, baseline), price(19_900)).spoken,
+        )
+        // Failures, with the minutes rounded up and at least one.
+        val now = at
+
+        fun failure(fetch: LinkPriceFetch) = LinkPriceText.failure(resources, fetch, now)
+        assertEquals("Couldn't check the price. Try again later.", failure(LinkPriceFetch.Unavailable))
+        assertEquals("You're offline. Try again when you're connected.", failure(LinkPriceFetch.Offline))
+        assertEquals("Too many checks. Try again in 1 min.", failure(LinkPriceFetch.RateLimited(now.plusSeconds(10))))
+        assertEquals("Too many checks. Try again in 3 min.", failure(LinkPriceFetch.RateLimited(now.plusSeconds(121))))
+        assertEquals("Too many checks. Try again in 1 min.", failure(LinkPriceFetch.RateLimited(now.minusSeconds(5))))
+        assertNull(failure(LinkPriceFetch.Preview(LinkPreview(title = "Kettle"), now)))
     }
 }

@@ -98,6 +98,9 @@ abstract class ItemDetailTestBase {
     protected var linkFetch: suspend (String) -> LinkPreviewOutcome = { LinkPreviewOutcome.Unavailable }
     protected val linkAsked: MutableList<String> = mutableListOf()
 
+    /** Whether the account is signed in: only then can a check (or any preview) ask the network. */
+    protected var signedIn: Boolean = true
+
     private suspend fun askForPreview(link: String): LinkPreviewOutcome {
         linkAsked += link
         return linkFetch(link)
@@ -219,6 +222,13 @@ abstract class ItemDetailTestBase {
                 clock = { now },
                 zone = { ZoneId.systemDefault() },
             )
+        // One for the process, as the app's is: a reopened sheet sees the last check. On the sheet's clock, so a fetch counts as
+        // fresh against the time the view model saves at (M9e §2.4).
+        val previews =
+            LinkPreviews(backgroundScope, { signedIn }, { link ->
+                linkAsked += link
+                linkFetch(link)
+            }, cache = null, clock = { now })
         val make = { itemId: UUID ->
             ItemDetailViewModel(
                 list.id,
@@ -233,10 +243,7 @@ abstract class ItemDetailTestBase {
                 RoomReceiptSuggestionStore(db),
                 { uri -> encoded(uri) },
                 reminders,
-                LinkPreviews(backgroundScope, { true }, { link ->
-                    linkAsked += link
-                    linkFetch(link)
-                }, cache = null),
+                previews,
                 LinkImageFetcher(),
                 Clock.fixed(now, ZoneOffset.UTC),
                 DeviceZone { ZoneId.systemDefault() },

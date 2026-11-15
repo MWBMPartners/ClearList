@@ -238,4 +238,68 @@ class LinkPriceCheckTest {
         // A stale one is copied as it is: still stale on the copy.
         assertFalse(PermanentListCycle.copyOf(item.copy(link = "https://example.com/mug")).linkPrice!!.appliesTo("https://example.com/mug"))
     }
+
+    private val mug = "https://example.com/mug"
+
+    /** iOS `LinkPriceTests.changingOrRemovingTheLinkClearsTheBaseline` (§2.4 rule 2, §2.6). */
+    @Test
+    fun `changing or removing the link clears the baseline`() {
+        assertNull(LinkPriceRules.baselineAfterLinkChange(JOHN_LEWIS, mug, b))
+        assertNull(LinkPriceRules.baselineAfterLinkChange(JOHN_LEWIS, null, b))
+        assertNull(LinkPriceRules.baselineAfterLinkChange(null, JOHN_LEWIS, b))
+        // The same link again changes nothing.
+        assertEquals(b, LinkPriceRules.baselineAfterLinkChange(JOHN_LEWIS, JOHN_LEWIS, b))
+        assertNull(LinkPriceRules.baselineAfterLinkChange(null, null, null))
+    }
+
+    /** iOS `LinkPriceTests.passiveViewsNeverWriteABaseline`: only a link the section committed may get one from its load. */
+    @Test
+    fun `passive views never write a baseline`() {
+        fun save(committed: String?) =
+            LinkPriceRules.toSaveAfterCommit(committed, 23_900, "GBP", JOHN_LEWIS, at, at, null, JOHN_LEWIS, isEditable = true)
+        assertNull(save(null))
+        assertNull(save(mug))
+        assertEquals(b, save(JOHN_LEWIS))
+        // A viewer's commit saves none either.
+        assertNull(LinkPriceRules.toSaveAfterCommit(JOHN_LEWIS, 23_900, "GBP", JOHN_LEWIS, at, at, null, JOHN_LEWIS, isEditable = false))
+    }
+
+    /** iOS `LinkPriceTests.aLatePreviewSavesThePriceForTheSameLinkOnly` and `aLatePriceIsSavedEvenAfterARename`. */
+    @Test
+    fun `a late preview saves the price for the same link only`() {
+        fun edits(
+            itemLink: String?,
+            current: String = "johnlewis.com",
+            existing: LinkPriceBaseline? = null,
+            minor: Long? = 23_900,
+            title: String? = "Le Creuset Casserole",
+            fetchedAt: Instant? = at,
+            editable: Boolean = true,
+        ) = LinkPriceRules.lateEdits(
+            current,
+            "johnlewis.com",
+            itemLink,
+            JOHN_LEWIS,
+            title,
+            minor,
+            minor?.let { "GBP" },
+            fetchedAt,
+            at,
+            existing,
+            editable,
+        )
+        assertEquals(LinkPriceRules.LateEdits("Le Creuset Casserole", b), edits(JOHN_LEWIS))
+        // The link changed meanwhile: neither a name nor a price for the old link.
+        assertEquals(LinkPriceRules.LateEdits(null, null), edits(mug))
+        assertEquals(LinkPriceRules.LateEdits(null, null), edits(null))
+        // One that already applies is kept; a stale one is replaced.
+        assertNull(edits(JOHN_LEWIS, existing = b).baseline)
+        assertEquals(b, edits(JOHN_LEWIS, existing = b.copy(amountMinor = 100, key = LinkPriceBaseline.key(mug))).baseline)
+        // No price, no fetch, or not editable (a viewer): nothing.
+        assertNull(edits(JOHN_LEWIS, minor = null).baseline)
+        assertNull(edits(JOHN_LEWIS, fetchedAt = null).baseline)
+        assertNull(edits(JOHN_LEWIS, editable = false).baseline)
+        // The person renamed the item (F1): no late name, and the price is still saved.
+        assertEquals(LinkPriceRules.LateEdits(null, b), edits(JOHN_LEWIS, current = "My casserole"))
+    }
 }

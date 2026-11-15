@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -40,9 +42,11 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,15 +57,24 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.mwbm.clearlist.core.common.LinkUrl
+import com.mwbm.clearlist.core.common.MinorUnits
+import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
+import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.platform.openLink
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 
 /**
  * The Link section of Item Details (iOS `ItemLinkSection`, ViewsItemLinkSection.swift:12-208): add, paste, edit, open, copy
- * and remove the item's https link, with a [preview] card (picture, title) when the link-preview function has one.
+ * and remove the item's https link, with a [preview] card (picture, title and price) when the link-preview function has one.
  * Nothing shows for a view-only copy without a link. A copy that has one can open and copy it. Loading the preview is the
  * view model's, silent: one that fails just doesn't appear.
  *
@@ -77,6 +90,10 @@ internal fun LinkSection(
     accent: Color,
     readOnly: Boolean,
     onSetLink: (String?) -> Unit,
+    linkPrice: LinkPriceUi? = null,
+    onCheckPrice: () -> Unit = {},
+    locale: Locale = Locale.getDefault(),
+    zone: ZoneId = ZoneId.systemDefault(),
 ) {
     if (link == null && readOnly) return
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -121,6 +138,10 @@ internal fun LinkSection(
                         picture,
                         accent,
                         readOnly,
+                        linkPrice,
+                        locale,
+                        zone,
+                        onCheckPrice,
                         onEdit = {
                             draft = link
                             showsError = false
@@ -255,6 +276,10 @@ private fun LinkRow(
     picture: LinkPicture?,
     accent: Color,
     readOnly: Boolean,
+    linkPrice: LinkPriceUi?,
+    locale: Locale,
+    zone: ZoneId,
+    onCheckPrice: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -333,7 +358,8 @@ private fun LinkRow(
                 }
             }
         }
-        if (host != null && preview != null) LinkPreviewCard(preview, picture) { context.openLink(link) }
+        if (host != null && preview != null) LinkPreviewCard(preview, picture, accent) { context.openLink(link) }
+        if (linkPrice != null) LinkPriceBlock(linkPrice, readOnly, accent, locale, zone, onCheckPrice)
     }
 }
 
@@ -365,11 +391,12 @@ private fun LinkIcon(preview: LinkPreview?) {
     }
 }
 
-/** The page's picture and title, never its price (the link is for opening); tapping it opens the link (iOS `LinkPreviewCard`, :217-259). */
+/** The page's picture, title and price; tapping it opens the link (iOS `LinkPreviewCard`, :376-420). */
 @Composable
 private fun LinkPreviewCard(
     preview: LinkPreview,
     picture: LinkPicture?,
+    accent: Color,
     onOpen: () -> Unit,
 ) {
     val hint = stringResource(R.string.item_link_preview_hint)
@@ -387,8 +414,154 @@ private fun LinkPreviewCard(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
+        preview.price?.let { price ->
+            BasicText(MinorUnits.text(price.amountMinor, price.currency), style = appText(15f, accent, FontWeight.SemiBold))
+        }
     }
 }
+
+/**
+ * The price block under the card (iOS `priceBlock`, `resultView` and `checkButton`, ViewsItemLinkSection.swift:227-340; M9e §5.2-§5.4):
+ * the result of the last check or else the starting price, and Check Price Now. The result is one merged node, announced
+ * when it changes (a polite live region, iOS's announcement); its arrow is decorative.
+ */
+@Composable
+private fun LinkPriceBlock(
+    price: LinkPriceUi,
+    readOnly: Boolean,
+    accent: Color,
+    locale: Locale,
+    zone: ZoneId,
+    onCheck: () -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    // Moves on when the cooldown ends, so the button re-enables (iOS `waitOutCooldown`).
+    var coolingDown by remember(price.coolingDownUntil) { mutableStateOf(price.coolingDownUntil?.isAfter(Instant.now()) == true) }
+    LaunchedEffect(price.coolingDownUntil) {
+        val ends = price.coolingDownUntil ?: return@LaunchedEffect
+        val left = Duration.between(Instant.now(), ends)
+        if (!left.isNegative && !left.isZero) delay(maxOf(left.toMillis(), MIN_WAIT_MILLIS))
+        coolingDown = false
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val record = price.record
+        val baseline = price.baseline
+        if (record != null) {
+            LinkPriceResult(price, record, readOnly, locale, zone)
+        } else if (baseline != null) {
+            BasicText(
+                LinkPriceText.baselineLine(resources, baseline, locale, zone),
+                Modifier.testTag("item-link-price-baseline"),
+                style = appText(13f, systemLabels().secondary),
+            )
+        }
+        if (price.canCheck) CheckPriceButton(price.checking, coolingDown, accent, onCheck)
+    }
+}
+
+@Composable
+private fun LinkPriceResult(
+    price: LinkPriceUi,
+    record: LinkPriceCheckRecord,
+    readOnly: Boolean,
+    locale: Locale,
+    zone: ZoneId,
+) {
+    val resources = LocalContext.current.resources
+    val labels = systemLabels()
+    val fetch = record.fetch
+    val comparison = price.comparison
+    if (fetch is LinkPriceFetch.Preview && comparison != null) {
+        val lines =
+            LinkPriceText.lines(resources, comparison, fetch.preview.price, !readOnly, price.startingPriceSaved, locale, zone)
+        val checkedAt = LinkPriceText.checkedAt(resources, record.at, locale, zone)
+        val tokens = ClearlistTheme.tokens
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .testTag("item-link-price-result")
+                .semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = "${lines.spoken}. $checkedAt"
+                },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(lines.first, style = appText(15f, labels.primary, FontWeight.SemiBold))
+            lines.second?.let { second ->
+                val color =
+                    when (lines.mark) {
+                        LinkPriceText.Mark.UP -> WarningText.color()
+                        LinkPriceText.Mark.DOWN -> tokens.colors.text
+                        null -> labels.secondary
+                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    when (lines.mark) {
+                        LinkPriceText.Mark.DOWN -> Symbol("arrow.down", 13f, tokens.colors.accent)
+                        LinkPriceText.Mark.UP -> Symbol("arrow.up", 13f, WarningText.color())
+                        null -> Unit
+                    }
+                    BasicText(second, style = appText(13f, color))
+                }
+            }
+            BasicText(checkedAt, style = appText(13f, labels.secondary))
+        }
+    } else {
+        LinkPriceText.failure(resources, fetch, record.at)?.let { message ->
+            BasicText(
+                message,
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("item-link-price-result")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                style = appText(13f, labels.secondary),
+            )
+        }
+    }
+}
+
+/** "Check Price Now" in the Add Link style, or "Checking price…" while a check runs; dimmed and disabled through the cooldown. */
+@Composable
+private fun CheckPriceButton(
+    checking: Boolean,
+    coolingDown: Boolean,
+    accent: Color,
+    onCheck: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val base =
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(accent.copy(alpha = 0.08f), shape)
+    if (checking) {
+        Row(
+            base
+                .testTag("item-link-price-checking")
+                .semantics(mergeDescendants = true) {}
+                .padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
+            BasicText(stringResource(R.string.item_link_checking_price), style = appText(15f, accent, FontWeight.Medium))
+        }
+    } else {
+        Row(
+            base
+                .alpha(if (coolingDown) 0.5f else 1f)
+                .testTag("item-link-check-price")
+                .clickable(enabled = !coolingDown, role = Role.Button, onClick = onCheck)
+                .padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Symbol("arrow.triangle.2.circlepath", 15f, accent)
+            BasicText(stringResource(R.string.item_link_check_price), style = appText(15f, accent, FontWeight.Medium))
+        }
+    }
+}
+
+private const val MIN_WAIT_MILLIS = 50L
 
 /** The preview's picture, 160 tall with 12 corners; absent (no placeholder) when there is none (iOS `LinkImageView`, :249-279). */
 @Composable
