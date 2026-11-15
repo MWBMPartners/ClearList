@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: deploy-website-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.channel || (github.ref_name == 'main' && 'live' || github.ref_name == 'beta' && 'beta' || 'dev') }}
+  group: deploy-website-${{ github.event.inputs.channel }}
   cancel-in-progress: false
 jobs:
   deploy:
@@ -32,19 +32,13 @@ jobs:
       - name: Choose deployment target
         id: target
         env:
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_CHANNEL: ${{ github.event.inputs.channel }}
-          REF_NAME: ${{ github.ref_name }}
           LIVE: ${{ secrets.SFTP_LIVE_PATH }}
           BETA: ${{ secrets.SFTP_BETA_PATH }}
           DEV: ${{ secrets.SFTP_DEV_PATH }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-            CHANNEL="$INPUT_CHANNEL"
-          else
-            case "$REF_NAME" in main) CHANNEL=live ;; beta) CHANNEL=beta ;; *) CHANNEL=dev ;; esac
-          fi
+          CHANNEL="$INPUT_CHANNEL"
           case "$CHANNEL" in
             live) REMOTE="$LIVE"; REQUIRED=1 ;;
             beta) REMOTE="$BETA"; REQUIRED=0 ;;
