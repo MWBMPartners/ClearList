@@ -933,7 +933,7 @@ struct HomeView: View {
                     }
 
                     if !sections.pinned.isEmpty {
-                        listSection("Pinned", icon: "pin.fill", detail: theme.style == .compact && searchText.isEmpty
+                        listSection("Pinned", detail: theme.style == .compact && searchText.isEmpty
                                         ? "\(openTotals.remaining) open" : nil, theme: theme) {
                             if theme.style == .soft {
                                 softPinnedGrid(sections.pinned)
@@ -947,7 +947,7 @@ struct HomeView: View {
                     }
 
                     if !sections.regular.isEmpty || theme.style == .compact {
-                        listSection(theme.style == .soft ? "All lists" : "Lists", icon: nil, theme: theme,
+                        listSection(theme.style == .soft ? "All lists" : "Lists", theme: theme,
                                     showsTitle: !sections.pinned.isEmpty || theme.style != .native) {
                             ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: sections.pinned.count + position,
@@ -961,7 +961,7 @@ struct HomeView: View {
                     }
 
                     if !sections.templates.isEmpty {
-                        listSection("Templates", icon: "square.on.square", theme: theme) {
+                        listSection("Templates", theme: theme) {
                             ForEach(Array(sections.templates.enumerated()), id: \.element.persistentModelID) { position, template in
                                 templateRow(for: template, at: position, of: sections.templates.count, theme: theme)
                             }
@@ -970,7 +970,7 @@ struct HomeView: View {
 
                     // Item-level matches (the list doesn't match by name)
                     if !sections.itemMatches.isEmpty {
-                        listSection("Items in Lists", icon: "text.magnifyingglass", theme: theme) {
+                        listSection("Items in Lists", theme: theme) {
                             ForEach(Array(sections.itemMatches.enumerated()), id: \.element.list.persistentModelID) { position, match in
                                 itemMatchRow(list: match.list, matchingItems: match.items,
                                              at: position, of: sections.itemMatches.count, theme: theme)
@@ -995,19 +995,19 @@ struct HomeView: View {
     /// ordinary first row elsewhere (plain-list headers would stick and blur).
     /// Tint's list sections go untitled: its pinned cards carry a pin.
     @ViewBuilder
-    private func listSection<Rows: View>(_ title: String, icon: String?, detail: String? = nil, theme: Theme,
+    private func listSection<Rows: View>(_ title: String, detail: String? = nil, theme: Theme,
                                          showsTitle: Bool = true, @ViewBuilder rows: () -> Rows) -> some View {
         let titled = showsTitle && !(theme.style == .tint && (title == "Pinned" || title == "Lists"))
         if theme.style == .native {
             Section {
                 rows()
             } header: {
-                if titled { StyleSectionTitle(title: title, detail: detail, icon: icon).textCase(nil) }
+                if titled { StyleSectionTitle(title: title, detail: detail).textCase(nil) }
             }
         } else {
             Section {
                 if titled {
-                    StyleSectionTitle(title: title, detail: detail, icon: icon)
+                    StyleSectionTitle(title: title, detail: detail)
                         .padding(.top, theme.style == .ledger ? 20 : 14)
                         .padding(.bottom, theme.style == .ledger ? 0 : 6)
                         .listRowInsets(EdgeInsets(top: 0, leading: Self.sideInset(theme) + (theme.style == .compact ? 12 : 0),

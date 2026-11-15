@@ -364,7 +364,7 @@ enum BookingWriter {
             root = existing
             lists = TripTree.tree(rootID: existing.id, in: existingLists)
         } else {
-            root = TripTreeEdits.newTrip(named: review.tripDates?.city ?? "Trip", in: context)
+            root = TripTreeEdits.newTrip(named: review.newTripName, in: context)
             lists = [root]
         }
         // Trip dates.

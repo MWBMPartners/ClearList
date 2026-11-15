@@ -1007,6 +1007,8 @@ nonisolated struct BookingReview: Sendable {
     }
 
     var tripDates: BookingTripDates? { base.tripDates }
+    /// The name "New Trip" creates: the trip-dates city, else "Trip".
+    var newTripName: String { BookingPlans.newTripName(base) }
     var stops: [BookingStopProposal] { base.stops }
     var acceptsTripDates: Bool { base.tripDates != nil && accept.tripDates }
     func acceptsStop(_ index: Int) -> Bool { accept.accepts(stop: index) }
