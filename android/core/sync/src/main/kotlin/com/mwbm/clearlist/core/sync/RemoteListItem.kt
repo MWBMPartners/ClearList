@@ -53,4 +53,10 @@ public data class RemoteListItem(
     @SerialName("cost_minor") val costMinor: Long? = null,
     val currency: String? = null,
     @SerialName("travel_mode_to_next") val travelModeToNext: String? = null,
+    // The link's starting price (M9e §3.2): servers before 20261107200100 send none of them. `link_price_minor` is a `bigint`
+    // (a JSON number), `link_price_at` a timestamp string (iOS `RemoteListItem.linkPriceMinor`…`linkPriceKey`).
+    @SerialName("link_price_minor") val linkPriceMinor: Long? = null,
+    @SerialName("link_price_currency") val linkPriceCurrency: String? = null,
+    @SerialName("link_price_at") val linkPriceAt: String? = null,
+    @SerialName("link_price_key") val linkPriceKey: String? = null,
 )

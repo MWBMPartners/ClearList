@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.listdetail
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.LinkPreview
@@ -133,6 +134,76 @@ class ListDetailLinkViewModelTest : ViewModelTestBase() {
             advanceTimeBy(2_000)
             runCurrent()
             assertEquals("Kettle", screen.stored().last().name)
+        }
+
+    private fun priced(minor: Long? = 23_900) =
+        LinkPreviewOutcome.Preview(
+            LinkPreview(
+                title = title,
+                price =
+                    minor?.let {
+                        LinkPreview.Price(it, "GBP")
+                    },
+            ),
+        )
+
+    /** iOS `addingALinkSavesItsFirstPrice`: a price within the 3 s is the price "when added", saved with the item. */
+    @Test
+    fun `adding a link saves its first price`() =
+        runTest {
+            linkFetch = { priced() }
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink(kettle)
+            runCurrent()
+            val added = screen.stored().last()
+            assertEquals(LinkPriceBaseline(23_900, "GBP", now, LinkPriceBaseline.key(kettle)), added.linkPrice)
+            assertEquals(title, added.name)
+            // A page with no price saves none.
+            linkFetch = { priced(minor = null) }
+            screen.vm.addLink("https://example.com/mug")
+            runCurrent()
+            assertNull(screen.stored().last().linkPrice)
+        }
+
+    /** iOS `aLatePriceIsSavedEvenAfterARename`: the person renamed the item inside the 3 s window; the price is still saved. */
+    @Test
+    fun `a late price is saved even after a rename`() =
+        runTest {
+            linkFetch = {
+                delay(5_000)
+                priced()
+            }
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink(kettle)
+            advanceTimeBy(3_001)
+            runCurrent()
+            val id = screen.stored().last().id
+            assertNull(screen.stored().last().linkPrice)
+            screen.repository.editItem(screen.content.list, id) { it.copy(name = "Kettle") }
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals("Kettle", screen.stored().last().name)
+            assertEquals(LinkPriceBaseline(23_900, "GBP", now, LinkPriceBaseline.key(kettle)), screen.stored().last().linkPrice)
+        }
+
+    /** iOS `aLatePreviewSavesThePriceForTheSameLinkOnly`: a link changed meanwhile gets neither the late name nor the price. */
+    @Test
+    fun `a late preview saves the price for the same link only`() =
+        runTest {
+            linkFetch = {
+                delay(5_000)
+                priced()
+            }
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink(kettle)
+            advanceTimeBy(3_001)
+            runCurrent()
+            val id = screen.stored().last().id
+            screen.repository.editItem(screen.content.list, id) { it.copy(link = "https://example.com/mug") }
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals("example.com", screen.stored().last().name)
+            assertNull(screen.stored().last().linkPrice)
         }
 
     @Test

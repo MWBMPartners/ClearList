@@ -2598,6 +2598,9 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(item.costMinor)
         hasher.combine(item.currency)
         hasher.combine(item.travelModeToNext)
+        // The link price (M9e): without it a baseline saved on an item last written by a pull would look like a
+        // remote echo and never push.
+        hasher.combine(item.linkPriceBaseline)
         return hasher.finalize()
     }
 

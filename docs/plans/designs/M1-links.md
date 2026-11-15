@@ -10,8 +10,9 @@ well, in case lines move.
 links in SFSafariViewController or Custom Tabs; the `link` column and its sync; the `link-preview` Edge
 function.
 **Not in scope** (follow-ups): links from the Share extension, Bulk Add, Home's Compact quick add,
-Shopping mode rows, exports and share-out text. (M9.11's "Check price now" was dropped by the owner on
-13 November, and the preview no longer shows the page's price: links are for opening.)
+Shopping mode rows, exports and share-out text, M9.11 "Check price now" (designed in
+`docs/plans/designs/M9e-link-price-check.md`). The owner dropped M9.11 and the preview's price on 13 November
+and reinstated both on 14 November, so the preview card shows the page's price again (§4.4, "Preview card").
 
 ---
 

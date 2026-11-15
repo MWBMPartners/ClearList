@@ -551,6 +551,10 @@ Decoding is tolerant: missing keys decode as empty (`legacyJournalWithoutAcknowl
 | dueAt | `due_at` | `dueDate` | whole epoch seconds, clamped | own |
 | crossedOutAt | `crossed_out_at` | `crossedOutAt` | whole epoch seconds, clamped (`ServicesSharedListItemMerge.swift:168`) | **cross-out group** |
 | crossedOutBy | `crossed_out_by` | `crossedOutBy`: display name, or `nil` | fitted to 200 (`:169`) | **cross-out group** |
+| linkPriceMinor | `link_price_minor` | `ListItem.linkPrice` (iOS `linkPriceMinor`, `ServicesSharedListItemMerge.swift:466`) | a JSON integer; 1…9 999 999 999 or nil (`ServerBounds.linkPrice`) | **link price group** |
+| linkPriceCurrency | `link_price_currency` | the baseline's code | three ASCII capitals, else nil | **link price group** |
+| linkPriceAt | `link_price_at` | the baseline's `at` | whole epoch seconds; nil outside 1970…9999 (`ServicesSharedListItemMerge.swift:501`, `:831-833`) | **link price group** |
+| linkPriceKey | `link_price_key` | the baseline's `key` | exactly 16 lowercase hex digits, else nil (`ServicesSharedListItemMerge.swift:41-56`) | **link price group** |
 
 The cross-out pair carries the **raw** values even while the item is checked. A tick wins on display: `isCrossedOut = crossedOutAt != nil && !isChecked`, and `isOpen = !isChecked && crossedOutAt == nil` (`ModelsListItem.swift:108`, `:112`; Android `ListItem.isCrossedOut`/`isOpen`, `core/model/…/ListItem.kt:56`, `:62`). Journals written before cross-outs decode both fields as nil (`legacyJournalEntriesWithoutCrossOutKeysStillDecode`; Android's fields default to null, `core/sync/…/SyncedItemFields.kt:49-51`).
 
@@ -566,6 +570,8 @@ The cross-out pair carries the **raw** values even while the item is checked. A 
 - The `source` column is always `"manual"`.
 
 **Plan fields (M5, §11.2):** `startAt`, `endAt` (whole seconds), `durationMinutes`, `dayDate` (the **times** group), `place` (the **place** group), `costMinor` + `currency` (the **cost** group), `bookingRef`, `travelModeToNext`: each group merged and sent whole, only once set, through `ServerBounds` on both sides (`ServicesSharedListItemMerge.swift:381-395`, `:423-439`). Journals written before M5 decode them as nil (`journalEntriesWithoutPlanFieldsStillDecode`).
+
+**Link price (M9e, design §3.1-§3.2):** `linkPriceMinor`, `linkPriceCurrency`, `linkPriceAt` and `linkPriceKey` are one **link price group**, merged whole: a local change to any of the four keeps all four local (`ServicesSharedListItemMerge.swift:619-622`, `hasLinkPriceEdit` `:633-635`; Android `SyncedItemFields.merging`, `core/sync/…/SyncedItemFields.kt:149-152`, `:168`), so a price is never one member's amount with another's currency or key. The group is flat fields, not a nested value (decision P7), so journals written before M9e decode all four as nil. The group is bounded on both sides through `ServerBounds.linkPrice` (all four or none). A baseline whose key doesn't match the item's link is stale and never applies, but it still syncs; iOS's sync engine hashes the baseline in its echo check too, so a baseline saved on a pulled item is pushed (`ServicesSharedListSyncEngine.swift:2603`); Android's engine diffs the fields and needs no such hash.
 
 ### 4.2 Remote → fields
 
@@ -610,12 +616,14 @@ if !remoteTickWins && (local.crossedOutAt != base.crossedOutAt || local.crossedO
 - Assignee group: if either differs, send both `assignee_id` and `assignee_name` (or null).
 - `due_at`: a `Z` string or null.
 - Cross-out group: if either differs, send both `crossed_out_at` (a whole-second `Z` string or null) and `crossed_out_by` (or null). Restoring sends both as null (`:297-300`; Android `core/sync/…/SyncedItemFields.kt:154-158`).
+- Link price group (M9e): if any of the four differs, send all four, with explicit nulls to clear (`ServicesSharedListItemMerge.swift:782`; Android `SyncedItemFields.kt:292`).
 
 **Full body** (`fullBodyFields`, `:362-383`), for a shared list's full rows (an insert, or the fallback when a PATCH matched no live row):
 
 - Always: `name, emoji, quantity, unit, category, is_checked, sort_order, notes|null, price|null, recipe_source|null, checked_by|null, checked_at|null`.
 - **`assignee_id` and `assignee_name` only if either is set.**
 - **`due_at` only if set**, because older servers lack these columns. Likewise `link`.
+- **The link price group only once set** (M9e), all four together, so a shared list's full row can't erase a price another member wrote (`ServicesSharedListItemMerge.swift:712-713`; Android `SyncedItemFields.kt:244-245`).
 - **`crossed_out_at` and `crossed_out_by` only if either is set**, both of them, with an explicit null for a missing half (Android `core/sync/…/SyncedItemFields.kt:108-134`).
 - "Only once set" also protects other members: such a row can land on a row they write, and a merge-duplicates upsert with `null` would erase what they set.
 

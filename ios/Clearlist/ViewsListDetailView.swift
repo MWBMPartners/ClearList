@@ -1649,7 +1649,7 @@ struct ListDetailView: View {
     /// this screen. Its emoji is only the user's own remembered choice for the
     /// name; quantity defaults come from purchase history unless given (and unless
     /// Smart Quantity Suggestions is off). `assignee` gets it before it's inserted;
-    /// so does `link` (an https link, `LinkURL`), so the first push carries it;
+    /// so does `link` (an https link, `LinkURL`), and so does `linkPrice` (M9e), so the first push carries both;
     /// `animation` animates the append. Nil when the name is blank.
     @discardableResult
     static func insertItem(
@@ -1659,6 +1659,7 @@ struct ListDetailView: View {
         quantity: (quantity: Double, unit: String)? = nil,
         assignee: AssignablePerson? = nil,
         link: String? = nil,
+        linkPrice: LinkPriceBaseline? = nil,
         smartSuggestions: Bool,
         learnsCustomItem: Bool,
         animation: Animation? = nil,
@@ -1678,6 +1679,7 @@ struct ListDetailView: View {
         )
         if let assignee { item.assign(to: assignee) }
         item.link = link
+        item.linkPriceBaseline = linkPrice   // before itemAdded, so the first push carries it
         context.insert(item)
         if let animation {
             withAnimation(animation) { list.items.append(item) }
@@ -1701,6 +1703,7 @@ struct ListDetailView: View {
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         link: String? = nil,
+        linkPrice: LinkPriceBaseline? = nil,
         learnsCustomItem: Bool = false
     ) -> ListItem? {
         guard !isReadOnlyShare else { return nil }
@@ -1709,7 +1712,7 @@ struct ListDetailView: View {
         if case .person(let key) = activeFilter { assignee = people.first { $0.id == key } }
         guard let item = Self.insertItem(
             named: rawName, into: list, category: category, quantity: quantity, assignee: assignee, link: link,
-            smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
+            linkPrice: linkPrice, smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
             animation: .spring(response: 0.38, dampingFraction: 0.7), in: modelContext
         ) else { return nil }
         lastAddedID = item.id
@@ -1755,9 +1758,13 @@ struct ListDetailView: View {
         guard !isReadOnlyShare else { return false }
         let host = LinkURL.displayHost(link) ?? link
         let preview = await LinkPreviews.shared.within(link, limit: .seconds(3))
+        // A price read within the preview cache's freshness is the price "when added" (M9e §2.4 rule 1).
+        let fetchedAt = LinkPreviews.shared.fetchedAt(link)
         guard let item = insertItem(
             name: LinkItemNaming.name(title: preview?.title, host: host),
             link: link,
+            linkPrice: LinkPriceRules.toSave(price: preview?.price, link: link, fetchedAt: fetchedAt, now: Date(),
+                                             existing: nil, itemLink: link, isEditable: true),
             learnsCustomItem: false
         ) else { return false }
         #if canImport(UIKit)
@@ -1768,20 +1775,38 @@ struct ListDetailView: View {
             let itemID = item.id
             Task {
                 let late = await LinkPreviews.shared.load(link).value
-                // The list may be gone, left or no longer editable since.
-                guard LinkItemNaming.mayApplyLateName(listAvailable: ListViewSafety.isAvailable(list, in: modelContext),
-                                                      isViewer: list.isSharedViewer),
-                      let item = list.items.first(where: { $0.id == itemID }),
-                      ListViewSafety.isAvailable(item, in: modelContext),
-                      let name = LinkItemNaming.lateName(current: item.name, host: host, itemLink: item.link,
-                                                         link: link, title: late?.title)
+                // One write, one push.
+                guard let item = Self.applyLatePreview(late, fetchedAt: LinkPreviews.shared.fetchedAt(link), link: link,
+                                                       host: host, toItem: itemID, in: list, context: modelContext)
                 else { return }
-                item.name = name
-                list.markAsUpdated()
                 if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
             }
         }
         return true
+    }
+
+    /// The add bar's late task once the link's preview came (M9e §2.4 rule 1, F1): the late name (only while the item
+    /// is still named after the host) and the late price, independently, in one write. The item it changed, or nil
+    /// when the list is gone, left or view-only now, the item is gone, or there was nothing to write; the caller
+    /// pushes it.
+    @discardableResult
+    static func applyLatePreview(_ late: LinkPreview?, fetchedAt: Date?, link: String, host: String, toItem itemID: UUID,
+                                 in list: ClearList, context: ModelContext, now: Date = Date()) -> ListItem? {
+        guard LinkItemNaming.mayApplyLateName(listAvailable: ListViewSafety.isAvailable(list, in: context),
+                                              isViewer: list.isSharedViewer),
+              let item = list.items.first(where: { $0.id == itemID }),
+              ListViewSafety.isAvailable(item, in: context),
+              case let edits = LinkPriceRules.lateEdits(
+                  current: item.name, host: host, itemLink: item.link, link: link, preview: late, fetchedAt: fetchedAt,
+                  now: now, existing: item.linkPriceBaseline, isEditable: true),
+              edits.name != nil || edits.baseline != nil
+        else { return nil }
+        // The late name and the late price are independent: a rename the person made leaves no late name, and the
+        // price is still saved.
+        if let name = edits.name { item.name = name }
+        if let baseline = edits.baseline { item.linkPriceBaseline = baseline }
+        list.markAsUpdated()
+        return item
     }
 
     /// Offers to rename the item just named from its link; a newer toast replaces it.

@@ -5,6 +5,7 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Place
@@ -155,6 +156,15 @@ public data class ListItemEntity(
     val dueDate: Instant? = null,
     /** The item's https link (iOS `ListItem.link`); version 2 (`ClearlistMigrations.MIGRATION_1_2`). */
     val link: String? = null,
+    /**
+     * The link's starting price (iOS `ListItem.linkPriceMinor`…`linkPriceKey`): the amount in minor units, its ISO code, when
+     * it was read and the link's key; all four or none, read and written through `LinkPriceBaseline.bounded`. Version 9
+     * (`ClearlistMigrations.MIGRATION_8_9`; docs/plans/designs/M9e-link-price-check.md §2.3).
+     */
+    val linkPriceMinor: Long? = null,
+    val linkPriceCurrency: String? = null,
+    val linkPriceAt: Instant? = null,
+    val linkPriceKey: String? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:48-76); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -332,6 +342,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         assignedToUserId = assignedToUserID,
         dueDate = dueDate,
         link = link,
+        // A part, or a value out of bounds, reads as no starting price (M9e §2.3).
+        linkPrice = LinkPriceBaseline.bounded(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey),
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -358,8 +370,10 @@ private fun ListItemEntity.storedPlace(): Place? {
 public fun ListItem.toEntity(
     listId: UUID,
     accountScope: String,
-): ListItemEntity =
-    ListItemEntity(
+): ListItemEntity {
+    // All four or none (M9e §2.3).
+    val price = linkPrice?.let { LinkPriceBaseline.bounded(it.amountMinor, it.currency, it.at, it.key) }
+    return ListItemEntity(
         id = id,
         accountScope = accountScope,
         listId = listId,
@@ -383,6 +397,10 @@ public fun ListItem.toEntity(
         assignedToUserID = assignedToUserId,
         dueDate = dueDate,
         link = link,
+        linkPriceMinor = price?.amountMinor,
+        linkPriceCurrency = price?.currency,
+        linkPriceAt = price?.at,
+        linkPriceKey = price?.key,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -401,6 +419,7 @@ public fun ListItem.toEntity(
         createdAt = createdAt,
         extensionToggleSequencesJSON = ToggleSequencesJson.encode(extensionToggleSequences),
     )
+}
 
 /** iOS `extensionToggleSequencesJSON`: a JSON object of source → sequence, absent until a watch toggles the item. */
 internal object ToggleSequencesJson {

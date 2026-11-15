@@ -419,6 +419,11 @@ class StringResourcesTest {
                 "weather_temperatures" to
                     "\"\\(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit)) / \\(TemperatureText.degrees(day.lowC, fahrenheit: fahrenheit))\"",
                 "item_link_preview_hint" to ".accessibilityHint(\"Opens the page\")",
+                // M9e: iOS joins the starting price's line from its pieces (UtilitiesLinkPrice.swift:160); Android has one string.
+                "item_link_price_when_added" to
+                    "\"Price when added: \\(MinorUnits.text(was.amountMinor, code: was.currency, locale: locale)) on \"",
+                // M9e: the amount is the line's own part (UtilitiesLinkPrice.swift:190).
+                "item_link_price_was" to "when added on \\(date(\$0.at, locale: locale, timeZone: timeZone)).\"",
                 "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
                 "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",
                 // Home's headers, each count's noun worded inline (ViewsHomeView.swift:706-748).

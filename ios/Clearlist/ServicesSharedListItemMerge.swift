@@ -36,6 +36,26 @@ nonisolated enum ServerBounds {
         return value
     }
 
+    // MARK: Link price (20261107200100, M9e §2.2)
+
+    /// `list_items.link_price_key`'s CHECK: exactly 16 lowercase hex digits (`LinkPriceBaseline.key`).
+    static let linkPriceKeyLength = 16
+
+    /// The link price group the server's CHECKs accept, or nil: all four or none, never part of one. `minor` in
+    /// 1…`LinkPreview.maxAmountMinor`; `currency` exactly three ASCII capitals (not uppercased: it only ever comes
+    /// from a validated preview or the server); `at` a real instant within `epochSeconds`' range, kept in whole
+    /// seconds (a non-finite date, or one before 1970 or after 9999, is nil rather than clamped); `key` exactly
+    /// `linkPriceKeyLength` of `0-9a-f`.
+    static func linkPrice(minor: Int64?, currency: String?, at: Date?, key: String?) -> LinkPriceBaseline? {
+        guard let minor, let currency, let at, let key,
+              (1...LinkPreview.maxAmountMinor).contains(minor),
+              currency.unicodeScalars.count == 3, currency.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) }),
+              let seconds = epochSeconds(at), Double(seconds) == at.timeIntervalSince1970.rounded(.down),
+              key.unicodeScalars.count == linkPriceKeyLength,
+              key.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) else { return nil }
+        return LinkPriceBaseline(amountMinor: minor, currency: currency, at: date(epochSeconds: seconds), key: key)
+    }
+
     /// Finite and within 0…100 000; a non-finite quantity becomes 1.
     static func quantity(_ value: Double) -> Double {
         value.isFinite ? min(max(value, 0), 100_000) : 1
@@ -343,6 +363,10 @@ extension ListItem {
         if assignee != assignedTo { assignedTo = assignee }
         let link = ServerBounds.link(self.link)
         if link != self.link { self.link = link }
+        // The link price group, all four or none (M9e §3.1). A link dropped above leaves it stale, harmlessly:
+        // with no link it can't apply (§2.6).
+        let linkPrice = linkPriceBaseline
+        linkPriceBaseline = linkPrice
         let crossedOutBy = crossedOutBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
         if crossedOutBy != self.crossedOutBy { self.crossedOutBy = crossedOutBy }
         // Plan fields (M5 design §1.6).
@@ -437,6 +461,14 @@ struct SyncedItemFields: Equatable, Codable {
     var currency: String? = nil
     var travelModeToNext: String? = nil
 
+    // The link price (20261107200100, M9e §3.1): one merge group, flat like the cost pair (decision P7), all four or
+    // none through `ServerBounds.linkPrice`. Journals written before M9e decode them as nil.
+    var linkPriceMinor: Int64? = nil
+    var linkPriceCurrency: String? = nil
+    /// Whole seconds, like `checkedAt`.
+    var linkPriceAt: Int? = nil
+    var linkPriceKey: String? = nil
+
     init(_ item: ListItem) {
         name = item.name
         emoji = item.emoji
@@ -459,6 +491,21 @@ struct SyncedItemFields: Equatable, Codable {
         setPlan(start: item.startAt, end: item.endAt, duration: item.durationMinutes, day: item.dayDate,
                 place: item.place, bookingRef: item.bookingRef, costMinor: item.costMinor, currency: item.currency,
                 travelMode: item.travelModeToNext)
+        setLinkPrice(item.linkPriceBaseline)
+    }
+
+    /// The link price group from a bounded baseline (`ServerBounds.linkPrice`), or four nils.
+    private mutating func setLinkPrice(_ baseline: LinkPriceBaseline?) {
+        linkPriceMinor = baseline?.amountMinor
+        linkPriceCurrency = baseline?.currency
+        linkPriceAt = baseline.flatMap { ServerBounds.epochSeconds($0.at) }
+        linkPriceKey = baseline?.key
+    }
+
+    /// The link price group as a baseline: all four within bounds, else nil.
+    var linkPrice: LinkPriceBaseline? {
+        ServerBounds.linkPrice(minor: linkPriceMinor, currency: linkPriceCurrency,
+                               at: linkPriceAt.map(ServerBounds.date(epochSeconds:)), key: linkPriceKey)
     }
 
     /// The plan groups through their `ServerBounds` rules, from the model or a remote row alike: a remote
@@ -507,6 +554,9 @@ struct SyncedItemFields: Equatable, Codable {
                                       longitude: remote.placeLng, appleMapsID: remote.placeMapsID, timeZoneID: remote.placeTz),
                 bookingRef: remote.bookingRef, costMinor: remote.costMinor, currency: remote.currency,
                 travelMode: remote.travelModeToNext)
+        // Re-bounded, so another writer's value can't look like a local edit.
+        setLinkPrice(ServerBounds.linkPrice(minor: remote.linkPriceMinor, currency: remote.linkPriceCurrency,
+                                            at: SupabaseTimestamp.parse(remote.linkPriceAt), key: remote.linkPriceKey))
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -564,12 +614,34 @@ struct SyncedItemFields: Equatable, Codable {
             result.costMinor = local.costMinor
             result.currency = local.currency
         }
+        // The link price merges whole (M9e §3.1): never one member's amount with another's currency or key.
+        if local.hasLinkPriceEdit(since: base) {
+            result.linkPriceMinor = local.linkPriceMinor
+            result.linkPriceCurrency = local.linkPriceCurrency
+            result.linkPriceAt = local.linkPriceAt
+            result.linkPriceKey = local.linkPriceKey
+        }
         return result
     }
 
     /// Any of the times group differs from `base`.
     private func hasTimesEdit(since base: SyncedItemFields) -> Bool {
         startAt != base.startAt || endAt != base.endAt || durationMinutes != base.durationMinutes || dayDate != base.dayDate
+    }
+
+    /// Any of the link price group differs from `base`.
+    private func hasLinkPriceEdit(since base: SyncedItemFields) -> Bool {
+        linkPriceMinor != base.linkPriceMinor || linkPriceCurrency != base.linkPriceCurrency
+            || linkPriceAt != base.linkPriceAt || linkPriceKey != base.linkPriceKey
+    }
+
+    /// The four `link_price_*` columns, values or explicit nulls: `link_price_at` a whole-second UTC `Z` string, the
+    /// amount a JSON integer.
+    private var linkPriceColumns: [String: Any] {
+        ["link_price_minor": linkPriceMinor.map { $0 as Any } ?? NSNull(),
+         "link_price_currency": linkPriceCurrency.map { $0 as Any } ?? NSNull(),
+         "link_price_at": linkPriceAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull(),
+         "link_price_key": linkPriceKey.map { $0 as Any } ?? NSNull()]
     }
 
     /// The plan columns of a full row, group by group and only once set: the four times columns (values or
@@ -611,7 +683,9 @@ struct SyncedItemFields: Equatable, Codable {
                                   // 20261107150000 (trips): ROLLOUT pushes it before either app ships trips.
                                   "start_at", "end_at", "duration_minutes", "day_date",
                                   "place_name", "place_address", "place_lat", "place_lng", "place_maps_id", "place_tz",
-                                  "booking_ref", "cost_minor", "currency", "travel_mode_to_next"]
+                                  "booking_ref", "cost_minor", "currency", "travel_mode_to_next",
+                                  // 20261107200100 (link price): ROLLOUT pushes it before either app ships
+                                  "link_price_minor", "link_price_currency", "link_price_at", "link_price_key"]
 
     /// Every replicated column → value, with explicit NULLs, for full-row upserts.
     /// The assignee columns only when set: a server without them (before
@@ -634,6 +708,10 @@ struct SyncedItemFields: Equatable, Codable {
             fields["crossed_out_by"] = crossedOutBy.map { $0 as Any } ?? NSNull()
         }
         fields.merge(planBodyFields) { _, new in new }
+        // The link price group only once set (M9e §3.1), whole.
+        if linkPriceMinor != nil || linkPriceCurrency != nil || linkPriceAt != nil || linkPriceKey != nil {
+            fields.merge(linkPriceColumns) { _, new in new }
+        }
         return fields
     }
 
@@ -700,6 +778,8 @@ struct SyncedItemFields: Equatable, Codable {
         if costMinor != base.costMinor || currency != base.currency { patch.merge(costColumns) { _, new in new } }
         add("booking_ref", \.bookingRef) { $0.map { $0 as Any } ?? NSNull() }
         add("travel_mode_to_next", \.travelModeToNext) { $0.map { $0 as Any } ?? NSNull() }
+        // The link price, the four together whenever the group differs; clearing sends four explicit nulls.
+        if hasLinkPriceEdit(since: base) { patch.merge(linkPriceColumns) { _, new in new } }
         return patch
     }
 
@@ -745,6 +825,14 @@ struct SyncedItemFields: Equatable, Codable {
         if item.costMinor != costMinor { item.costMinor = costMinor }
         if item.currency != currency { item.currency = currency }
         if item.travelModeToNext != travelModeToNext { item.travelModeToNext = travelModeToNext }
+        // The link price group, each field only when it differs; the instant in whole seconds (as `checkedAt`).
+        if item.linkPriceMinor != linkPriceMinor { item.linkPriceMinor = linkPriceMinor }
+        if item.linkPriceCurrency != linkPriceCurrency { item.linkPriceCurrency = linkPriceCurrency }
+        let linkPriceSeconds = item.linkPriceAt.flatMap(ServerBounds.epochSeconds)
+        if linkPriceSeconds != linkPriceAt || (item.linkPriceAt != nil && linkPriceSeconds == nil) {
+            item.linkPriceAt = linkPriceAt.map(ServerBounds.date(epochSeconds:))
+        }
+        if item.linkPriceKey != linkPriceKey { item.linkPriceKey = linkPriceKey }
     }
 }
 

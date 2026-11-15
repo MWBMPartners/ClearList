@@ -318,6 +318,8 @@ public object PermanentListCycle {
             assignedToUserId = item.assignedToUserId,
             // Templates, archives and account copies keep the item's web page (ModelsList.swift:567-568).
             link = item.link,
+            // With its starting price: the same link, so the same key (M9e §2.3; iOS `ListTemplates.copy(of:)`, ModelsList.swift).
+            linkPrice = item.linkPrice,
             // And a plan's fields (M5: `TripTreeEdits.movePlan`; null on every plain list's items; ModelsList.swift:619-628).
             startAt = item.startAt,
             endAt = item.endAt,

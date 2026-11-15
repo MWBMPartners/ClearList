@@ -658,8 +658,8 @@ final class ClearlistUITests: XCTestCase {
     }
 
     /// A seeded preview (title, price and a picture already in memory) shows its picture on the
-    /// card in Item Details: the card is much taller than its title alone. The price is never
-    /// shown (the link is for opening), so it isn't in the card's text or VoiceOver label.
+    /// card in Item Details: the card is much taller than its title alone, and it shows the
+    /// price again (M9e, the owner's choice of 14 November), in its text and VoiceOver label.
     @MainActor
     func testLinkPreviewCardShowsItsPicture() {
         let app = XCUIApplication()
@@ -687,8 +687,126 @@ final class ClearlistUITests: XCTestCase {
         while card.frame.height <= 150, Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertGreaterThan(card.frame.height, 150, "the picture never appeared")
         XCTAssertTrue(card.label.contains("Kettle 1.7L"))
-        XCTAssertFalse(card.label.contains("24.99"), "the preview's price must not be read out")
-        XCTAssertFalse(app.staticTexts["£24.99"].exists, "the preview's price must not be shown")
+        XCTAssertTrue(card.label.contains("24.99"), "the preview's price is read out")
+        XCTAssertTrue(app.staticTexts["£24.99"].exists, "the preview's price is shown")
+        // Signed out (no stubbed replies), nothing can be checked: the starting price shows without the button (§5.4).
+        let baseline = app.staticTexts["item-link-price-baseline"]
+        XCTAssertTrue(baseline.waitForExistence(timeout: 5))
+        XCTAssertTrue(baseline.label.hasPrefix("Price when added: £24.99 on "), baseline.label)
+        XCTAssertFalse(app.buttons["item-link-check-price"].exists, "signed out, the price can't be checked")
+        nudgeOnScreen(baseline, in: app)
+        capture("link-card-price", app: app)
+    }
+
+    /// Opens a fresh grocery list, signed out, and adds the stub link (`-clearlist.uiTestLinkPriceReplies`), whose
+    /// first reply names the item `Kettle 1.7L` and may price it; then opens its Item Details.
+    @MainActor
+    private func openItemDetailsOfStubbedLink(_ app: XCUIApplication, replies: String) {
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery",
+                               "-clearlist.uiTestLinkPriceReplies", replies]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Price \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("https://www.example.com/kettle\n")
+        XCTAssertTrue(checkbox(for: "Kettle 1.7L", in: app).waitForExistence(timeout: 8))
+        app.closeKeyboard()
+        openKettleDetails(app)
+    }
+
+    @MainActor
+    private func openKettleDetails(_ app: XCUIApplication) {
+        app.staticTexts["Kettle 1.7L"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["item-link-preview"].waitForExistence(timeout: 5))
+    }
+
+    /// Scrolls Item Details until `element` can be tapped (bounded).
+    @MainActor
+    private func scrollToVisible(_ element: XCUIElement, in app: XCUIApplication) {
+        var swipes = 0
+        while !element.isHittable, swipes < 4 { app.swipeUp(); swipes += 1 }
+    }
+
+    /// Brings `element` wholly above the bottom edge, so a capture shows it with what is above it (a result pushes the
+    /// button down when it appears): a half-height Item Details first goes to full height, dragged by its title bar so
+    /// its content doesn't scroll (a short drag of the content only stretches the sheet, which snaps back), then the
+    /// content is dragged up a little at a time (no fling, bounded).
+    @MainActor
+    private func nudgeOnScreen(_ element: XCUIElement, in app: XCUIApplication) {
+        let bottom = app.windows.firstMatch.frame.maxY - 50
+        guard element.exists, element.frame.maxY > bottom else { return }
+        let bar = app.navigationBars["Item Details"]
+        if bar.exists {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.05)),
+                       withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        var drags = 0
+        while element.exists, element.frame.maxY > bottom, drags < 6 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+            drags += 1
+        }
+    }
+
+    private func priceResult(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["item-link-price-result"].firstMatch
+    }
+
+    /// The link's page was £24.99 when it was added; Check Price Now finds £19.99 and says so, and the
+    /// check changes neither the name nor the starting price.
+    @MainActor
+    func testCheckPriceNowShowsTheDropSinceTheLinkWasAdded() {
+        let app = XCUIApplication()
+        openItemDetailsOfStubbedLink(app, replies: "2499,1999")
+        XCTAssertTrue(app.buttons["item-link-preview"].label.contains("24.99"))
+        let baseline = app.staticTexts["item-link-price-baseline"]
+        XCTAssertTrue(baseline.waitForExistence(timeout: 5))
+        XCTAssertTrue(baseline.label.hasPrefix("Price when added: £24.99 on "), baseline.label)
+        let check = app.buttons["item-link-check-price"]
+        scrollToVisible(check, in: app)
+        check.tap()
+        let result = priceResult(app)
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertTrue(result.label.contains("Now £19.99"), result.label)
+        XCTAssertTrue(result.label.contains("£5.00 less than when added"), result.label)
+        XCTAssertTrue(result.label.contains("Checked at "), result.label)
+        XCTAssertFalse(app.buttons["item-link-check-price"].isEnabled, "the button waits out the cooldown")
+        XCTAssertEqual(app.textFields["Item name"].value as? String, "Kettle 1.7L", "a check never renames the item")
+        nudgeOnScreen(app.buttons["item-link-check-price"], in: app)
+        capture("price-check-down", app: app)
+    }
+
+    /// An item whose page had no price when it was added gets the first checked price as its starting
+    /// price; reopened, the same result compares as the same.
+    @MainActor
+    func testCheckPriceNowSavesTheFirstPriceWhenNoneWasSaved() {
+        let app = XCUIApplication()
+        openItemDetailsOfStubbedLink(app, replies: "none,2499")
+        XCTAssertFalse(app.staticTexts["item-link-price-baseline"].exists, "no starting price was saved")
+        let check = app.buttons["item-link-check-price"]
+        scrollToVisible(check, in: app)
+        check.tap()
+        let result = priceResult(app)
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertTrue(result.label.contains("Now £24.99"), result.label)
+        XCTAssertTrue(result.label.contains("Saved as the starting price."), result.label)
+        nudgeOnScreen(app.buttons["item-link-check-price"], in: app)
+        capture("price-check-first", app: app)
+        app.barButton("Done", in: app.navigationBars["Item Details"]).tap()
+        openKettleDetails(app)
+        let reopened = priceResult(app)
+        XCTAssertTrue(reopened.waitForExistence(timeout: 5), "the last check outlives the sheet")
+        XCTAssertTrue(reopened.label.contains("Same as when added"), reopened.label)
     }
 
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an

@@ -114,6 +114,11 @@ class SoleWriterRowsTest {
                 "cost_minor",
                 "currency",
                 "travel_mode_to_next",
+                // M9e adds the link price group (20261107200100), which ROLLOUT pushes before either app ships.
+                "link_price_minor",
+                "link_price_currency",
+                "link_price_at",
+                "link_price_key",
             )
         assertEquals(optional, SyncedItemFields.OPTIONAL_COLUMNS)
         for (column in optional) {

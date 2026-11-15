@@ -263,13 +263,25 @@ final class BookingUITests: XCTestCase {
         XCTAssertTrue(element(app, "booking-row-0").waitForExistence(timeout: 5))
     }
 
-    /// Scrolls the form until the element is on screen (at the largest text size Read is below the fold).
+    /// Scrolls the form until the element is on screen and clear of the keyboard (at the largest text size Read is
+    /// below the fold). The form puts the keyboard away only on a drag down into it, so after typing the keyboard
+    /// stays up while these swipes scroll; and XCUITest calls an element under the keyboard hittable, so a tap
+    /// there lands on a key (the gate of 15 November failed that way).
     @MainActor
     private func scrollTo(_ id: String, in app: XCUIApplication) {
-        app.swipeUp()   // also puts the keyboard away
-        for _ in 0..<8 where !element(app, id).isHittable {
+        app.swipeUp()
+        for _ in 0..<8 where !isClear(element(app, id), in: app) {
             app.swipeUp()
         }
+        XCTAssertTrue(isClear(element(app, id), in: app), "\(id) is on screen and above the keyboard")
+    }
+
+    /// Hittable, and not under the keyboard when one is up.
+    @MainActor
+    private func isClear(_ target: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard target.isHittable else { return false }
+        let keyboard = app.keyboards.firstMatch
+        return !keyboard.exists || target.frame.maxY <= keyboard.frame.minY
     }
 
     @MainActor

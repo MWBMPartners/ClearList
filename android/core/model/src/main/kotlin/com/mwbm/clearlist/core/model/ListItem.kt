@@ -45,6 +45,12 @@ public data class ListItem(
      */
     val link: String? = null,
     /**
+     * The price [link]'s page had when the link was added or first checked (M9e §2.3; iOS `ListItem.linkPriceBaseline` over
+     * four flat fields): null for none. It counts only while it [LinkPriceBaseline.appliesTo] [link]; a link changed or
+     * cleared by this release clears it in the same write. Synced on shared lists (`list_items.link_price_*`).
+     */
+    val linkPrice: LinkPriceBaseline? = null,
+    /**
      * When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`). This and the fields below are a
      * plan's (holiday plan M5; iOS ModelsListItem.swift:48-76; design §1.2): null on every plain list's items.
      */

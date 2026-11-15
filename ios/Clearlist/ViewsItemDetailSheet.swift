@@ -105,7 +105,8 @@ struct ItemDetailSheet: View {
                             .disabled(isReadOnly)
                         photoSection
                             .disabled(isReadOnly)
-                        ItemLinkSection(link: editableBinding(\.link), accentColor: accentColor, isReadOnly: isReadOnly) {
+                        ItemLinkSection(link: editableBinding(\.link), baseline: editableBinding(\.linkPriceBaseline),
+                                        accentColor: accentColor, isReadOnly: isReadOnly) {
                             linkTarget = LinkTarget(url: $0)
                         }
                         if item.isPlan {

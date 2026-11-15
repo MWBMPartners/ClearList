@@ -339,6 +339,9 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 ### M9 extras
 **Dropped by the owner on 13 November:** the website trip page (M9.7) and the link price check (M9.11). Link previews no
 longer show a price (`f94a4a4d`, `04f0bf3c`).
+**Reinstated by the owner on 14 November:** the link price check (M9.11), with the price back on link previews. The
+backend is restored on local/m9e (`20261107200100_item_link_price`, unchanged) and the design is
+`docs/plans/designs/M9e-link-price-check.md`; the iOS and Android work starts after the F1 branches merge.
 
 #### M9c. Ideas-board votes: done, pushed (3aea8779)
 - **Backend:** `434d01cb`.
@@ -480,6 +483,76 @@ longer show a price (`f94a4a4d`, `04f0bf3c`).
     ran three times (the due-date test 3/3, 38/39 in all), and the Android check passed again.
   - The one failure in that rerun was the first launch of the run. It's explained under "First launch of a test run"
     in the infrastructure notes; the same test passed on the next two launches.
+
+#### M9e. Link price check (reinstated): built on `local/m9e`, gate pending
+The owner reinstated M9.11 on 14 November, with link previews showing the price again. Design:
+`docs/plans/designs/M9e-link-price-check.md`. The client work started after the F1 branches merged (`07d3414f`,
+`e44d67f5`). Not pushed.
+- **Backend:** `5a6a2716` (migration `20261107200100_item_link_price.sql`, byte for byte the one `ef3a6613` added;
+  test, full schema, ROLLOUT, BACKEND_REVIEW, API_CONTRACT); `203074c6` (the design, the M1 scope line, the M9d stub).
+  No Edge function changes.
+- **iOS:**
+
+  | Part | Commits |
+  |---|---|
+  | Data, rules, check and sync (T1) | `fff33557` |
+  | Interface, card price back, add bar (T2) | `e3a826a8` |
+
+- **Android:**
+
+  | Part | Commits |
+  |---|---|
+  | Data, rules, Room 9 and sync (T3) | `70cd45d7` |
+  | Tests follow iOS T1, source pins (T3) | `def74b26` |
+  | Personal backup fingerprint test (T3) | `3e06c1fa` |
+  | Interface, card price back, view model (T4) | `c4efb938` |
+  | Arrow takes its line's colour, as iOS (T4 fix) | `05277a4e` |
+  | Captures: link captures show the price, new price-check captures (T4) | `6bd884ac` |
+
+- **Adversarial review (T5, 15 November; notes `m9e-review.md`), four commits:**
+  - `12e4d3f6` fix(ios): "Checked at" uses the shared `TripText.time` (it was the locale's short style, "0:17"), the
+    result is announced whole through `LinkPriceText.announcement`, the doubled full stop is gone, the arrow colours
+    follow design §5.3 (accent for a drop, warningText for a rise), and the add bar's late task moved to
+    `ListDetailView.applyLatePreview` with a new test.
+  - `c083c27f` fix(android): the same time, announcement and arrow fixes on Android; `price-check-down` re-recorded (arrow box only).
+  - `7b4e6811` fix(android): the price block uses `TextDirection.Content` (the RTL capture showed a leading full stop); new `price-check-first` font-2 and RTL captures.
+  - `c67bad95` test(ios): the captures raise the sheet to full height and bring Check Price Now on screen;
+    `link-card-price` asserts the baseline line and no button (signed out).
+- **Tests (final, from the review):**
+  - Backend: `node --test` 444/444; `deno check */index.ts` exit 0.
+  - iOS unit: 1497 tests in 181 suites passed. Release build OK, with no DEBUG stub strings in the binary.
+  - iOS UI on ui-2: `ClearlistUITests` 19/19; `CrossOutUITests` 3/3 (first run on this branch);
+    `StylesAndKindsUITests` 8/10. The two notes-above-keyboard tests fail on the Pro Max only, as at base `4853a246`.
+  - Android: `./gradlew check` 7508 tests, 0 failures, 0 errors, 0 skipped (4m 15s, at `c67bad95`).
+  - Mutants (review): the Android late price dropped and the committed-link guard bypassed were both killed; the iOS
+    `.shortened` formatter was killed by the "00:17" pin. Earlier backend, iOS and Android mutant runs (T1, T3) stand.
+- **Screenshots re-recorded (deliberate, the card shows its price again, design §5.1):** the five `link` captures
+  (compact, ledger, native, soft, tint; light). `price-check-down` (new at T4, five styles) re-recorded in compact, native, soft and
+  tint (only the arrow's box changed). `price-check-first` (new at T4, five styles) gained native-light-font-2 and
+  native-light-rtl. Not yet checked on a device.
+- **Deviations from the design (the builders' notes):**
+  - iOS `ServicesSharedListSyncEngine.swift:2603`: the echo hash includes the baseline. Not in the design's file list. Without
+    it, a baseline saved on an item last written by a pull never pushes. Test: `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed`.
+  - `ServerBounds.linkPrice`: `at` is nil (not clamped) outside 1970…9999, kept in whole seconds. Android matches.
+  - Android: the bounds rule lives in `core/model` `LinkPriceBaseline.bounded` (`core/model` has no dependencies), and
+    `ServerBounds.linkPrice` delegates to it (the reverse of iOS).
+  - Android: `ListItem.fitServerBounds` bounds the group in `core/sync/ServerBoundsFitting.kt` (not in the file list; iOS's `fitServerBounds` does the same).
+  - Android: `compare` and `toSave` take the amount and code, since `features-logic` can't see `core/network`.
+  - Android: a check's request runs in the app scope, so a caller who is cancelled still records the answer (iOS does the same implicitly).
+  - Android's arrow icon is `ic_sym_sync` (`arrow.triangle.2.circlepath`); there is no `arrow.clockwise` in the Android icon set.
+  - Room version 9 (`MIGRATION_8_9`); the migration name keeps `20261107200100`, which still sorts last on every branch
+    (decision P11).
+  - Debug launch flag for the iOS UI tests: `-clearlist.uiTestLinkPriceReplies` (iOS only, `ServicesLinkPreviewService.swift:710`).
+- **Gate:** pending. Not run: the device checks in the
+  design's §13 step 6 (a price check on a JSON-LD retailer page on both platforms, and a second member seeing the same
+  item).
+- **Owner steps (before any build of this release ships):**
+  1. Push `supabase/migrations/20261107200100_item_link_price.sql` with ROLLOUT step A (`supabase/ROLLOUT.md`), TestFlight
+     included. The sole-writer rows send the four columns, so a server without them refuses the first share and every backup.
+  2. Deploy the CloudKit fields `CD_linkPriceMinor` (Int64), `CD_linkPriceCurrency` (String), `CD_linkPriceAt` (Date/Time)
+     and `CD_linkPriceKey` (String) on `CD_ListItem` to Production before the iOS build ships.
+  3. Room needs nothing: version 9 migrates on the device.
+  4. Review the privacy sentence (`web/src/pages/Legal.tsx`, commented out) and the Play Data Safety draft (PLAY_DATA_SAFETY §9 D-o).
 
 ### F1. The owner's first round of UI feedback: done, pushed (a733db49)
 The owner reviewed the 61 iPhone screenshots on 14 November.
@@ -638,6 +711,9 @@ Every re-record was checked by the conductor, old against new, before it was acc
 - **M9.11 (owner, 13 November):** the price check on links is dropped. Links stay for opening; nothing records or compares prices.
 - **M9.7 (owner, 13 November):** the read-only web trip page is dropped (the website part is removed in 5ec6de88; the trip-page function and the web-links migration built on local/m9c are discarded). M9c keeps ideas voting.
 - **M1 (owner, 13 November):** the link preview no longer shows the page's price; links keep their title, image and tap-to-open.
+- **M9.11 (owner, 14 November):** M9.11 reinstated by the owner on 14 November; link previews show the price again. This
+  reverses the two 13 November entries above for M9.11 and M1. The migration keeps its name, `20261107200100`: it still
+  sorts last and nothing from `20261027120000` on has been released.
 - **Trips × bills:** a stop with bills can't move to another trip (its bills would reach the other trip's members). Muting is per trip.
 
 ## Deviations from the plan
@@ -653,8 +729,9 @@ Every re-record was checked by the conductor, old against new, before it was acc
 - **M7:** "Split a bill" sits on the Receipts screen (Analytics ▸ Receipts). Neither app has a Receipts tab.
 - **M7:** a summary can be shared only for personal bills.
 - **M9 order:** extras 7, 9 and 10 (the website and the bill extras; the website trip page and extra 11, the link price
-  check, were later dropped) and parts of 1, 3 and 4 were built before M8 finished. This used the parallel capacity the
-  owner asked for on 12 November. Each milestone was still reviewed and gated on its own before it was pushed.
+  check, were later dropped; extra 11 was reinstated on 14 November) and parts of 1, 3 and 4 were built before M8
+  finished. This used the parallel capacity the owner asked for on 12 November. Each milestone was still reviewed and
+  gated on its own before it was pushed.
 - **Merge order:** the milestones were pushed in the order M9c, M8, M9b, M9a, M9d. Each was first merged with everything
   already pushed, in its own worktree, then gated, then fast-forwarded or merged onto the feature branch.
 - **M8:** "Settle up" became two-sided at the owner's request (design §TWO-SIDED), and the duplicate window is 5 minutes,
@@ -795,11 +872,14 @@ Every re-record was checked by the conductor, old against new, before it was acc
   - Six new Android icons are approved: bus, ferry, filled hotel and ticket, a two-way arrow and repeat. The icon-sheet screenshot is
     re-recorded once on the feature branch after the merges, and inspected old against new.
 - **CloudKit for M9d:** before the iOS build ships, deploy the new optional field `CD_hadNone` on `CD_BillClaim`.
+- **CloudKit for M9e (the link price check):** before the iOS build with it ships, deploy four new optional fields on
+  `CD_ListItem`: `CD_linkPriceMinor`, `CD_linkPriceCurrency`, `CD_linkPriceAt` and `CD_linkPriceKey`.
 - **Rollout order for M8 and M9.** `supabase/ROLLOUT.md` lists every step. In short:
   1. Apply the migrations in timestamp order:
      - `20261107170000_balances`;
      - `20261107190000_plan_votes`;
-     - `20261107200000_bill_extras`.
+     - `20261107200000_bill_extras`;
+     - `20261107200100_item_link_price` (M9e: before any build of this release, TestFlight included).
   2. Deploy the Edge functions:
      - `fx`;
      - `parse-receipt`, now with booking mode;

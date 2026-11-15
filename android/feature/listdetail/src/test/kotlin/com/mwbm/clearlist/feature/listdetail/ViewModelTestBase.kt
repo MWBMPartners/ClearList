@@ -159,7 +159,7 @@ abstract class ViewModelTestBase {
         LinkPreviews(scope, { true }, { link ->
             linkAsked += link
             linkFetch(link)
-        }, cache = null)
+        }, cache = null, clock = { clockAt ?: now })
 
     private suspend fun askForPreview(link: String): LinkPreviewOutcome {
         linkAsked += link

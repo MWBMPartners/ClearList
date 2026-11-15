@@ -471,6 +471,12 @@ struct RemoteListItem: Decodable {
     var costMinor:        Int?    = nil
     var currency:         String? = nil
     var travelModeToNext: String? = nil
+    /// The link's starting price, one group (servers before 20261107200100 send none of them). `link_price_minor`
+    /// is a `bigint` (a JSON number), `link_price_at` a timestamp (`SupabaseTimestamp.parse`).
+    var linkPriceMinor:    Int64?  = nil
+    var linkPriceCurrency: String? = nil
+    var linkPriceAt:       String? = nil
+    var linkPriceKey:      String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price, link, currency
@@ -503,6 +509,10 @@ struct RemoteListItem: Decodable {
         case bookingRef       = "booking_ref"
         case costMinor        = "cost_minor"
         case travelModeToNext = "travel_mode_to_next"
+        case linkPriceMinor    = "link_price_minor"
+        case linkPriceCurrency = "link_price_currency"
+        case linkPriceAt       = "link_price_at"
+        case linkPriceKey      = "link_price_key"
     }
 }
 

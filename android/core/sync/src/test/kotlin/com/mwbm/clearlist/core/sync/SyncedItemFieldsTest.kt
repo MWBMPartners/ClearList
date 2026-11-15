@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.sync
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -413,4 +414,193 @@ class SyncedItemFieldsTest {
         assertEquals(names.size, rows.sumOf { it.size })
         for (group in rows) assertEquals(1, group.map { it.keys }.toSet().size)
     }
+
+    // The link price (M9e §3; iOS ItemLinkTests, SoleWriterRowsTests, OfflineItemJournalTests): one group of four columns.
+
+    private val readAt = Instant.parse("2026-10-03T09:41:00Z")
+    private val kettlePrice = LinkPriceBaseline(2_499, "GBP", readAt, LinkPriceBaseline.key(kettle))
+    private val linkPriceColumns = listOf("link_price_minor", "link_price_currency", "link_price_at", "link_price_key")
+
+    private fun priced(price: LinkPriceBaseline? = kettlePrice) =
+        SyncedItemFields.from(ListItem(name = "Kettle", link = kettle, linkPrice = price))
+
+    /** iOS `ItemLinkTests.linkPriceMergesAsOneGroup`: never one member's amount with another's currency or key. */
+    @Test
+    fun `link price merges as one group`() {
+        val base = priced()
+        // This device's edit of the amount alone, against another member's edit of the currency alone: this device's four.
+        val local = base.copy(linkPriceMinor = 1_999)
+        val remote = base.copy(name = "Electric kettle", linkPriceCurrency = "EUR")
+        val merged = remote.merging(local, since = base)
+        assertEquals("Electric kettle", merged.name)
+        assertEquals(listOf<Any?>(1_999L, "GBP", readAt.epochSecond, kettlePrice.key), merged.linkPriceGroup())
+        // A whole group set here wins over theirs; untouched here, theirs wins; a clear here wins over their change.
+        val mine = priced().copy(name = "Kettle")
+        val theirs = priced(kettlePrice.copy(amountMinor = 2_199, at = readAt.plusSeconds(60)))
+        val none = priced(null)
+        assertEquals(mine.linkPriceGroup(), theirs.merging(mine, since = none).linkPriceGroup())
+        assertEquals(theirs.linkPriceGroup(), theirs.merging(mine, since = mine).linkPriceGroup())
+        assertEquals(listOf(null, null, null, null), theirs.merging(none, since = mine).linkPriceGroup())
+        // Their rename keeps this device's group; their clear wins when this device didn't touch it.
+        assertEquals(mine.linkPriceGroup(), none.copy(name = "Electric kettle").merging(mine, since = none).linkPriceGroup())
+        assertEquals(listOf(null, null, null, null), none.merging(mine, since = mine).linkPriceGroup())
+        // Applied to the model as one baseline, all four or none.
+        assertEquals(LinkPriceBaseline(1_999, "GBP", readAt, kettlePrice.key), merged.applyTo(ListItem(name = "Kettle")).linkPrice)
+        assertNull(none.applyTo(ListItem(name = "Kettle", link = kettle, linkPrice = kettlePrice)).linkPrice)
+        assertNull(merged.copy(linkPriceKey = null).applyTo(ListItem(name = "Kettle")).linkPrice)
+    }
+
+    /** iOS `ItemLinkTests.linkPriceGoesInFullRowsOnlyOnceSet` (§3.1): a shared list's full row can land on another's row. */
+    @Test
+    fun `link price goes in full rows only once set`() {
+        val listId = UUID.randomUUID()
+        val bare = ListItem(name = "Kettle", link = kettle)
+        for (row in listOf(SyncedItemFields.from(bare).fullBodyFields(), SupabaseRows.item(bare, listId, "user-1"))) {
+            for (column in linkPriceColumns) assertFalse(column in row, column)
+        }
+        // Once set, all four: the amount a JSON integer, the time a whole-second UTC Z string.
+        val item = bare.copy(linkPrice = kettlePrice.copy(at = readAt.plusMillis(750)))
+        for (row in listOf(SyncedItemFields.from(item).fullBodyFields(), SupabaseRows.item(item, listId, "user-1"))) {
+            val minor = row.getValue("link_price_minor").jsonPrimitive
+            assertFalse(minor.isString)
+            assertEquals("2499", minor.content)
+            assertEquals(JsonPrimitive("GBP"), row["link_price_currency"])
+            assertEquals(JsonPrimitive("2026-10-03T09:41:00Z"), row["link_price_at"])
+            assertEquals(JsonPrimitive("765ca164ad3e1a8e"), row["link_price_key"])
+        }
+        // A bulk upsert splits rows with and without it into their own POSTs.
+        val groups = SupabaseRows.columnGroups(listOf(SupabaseRows.item(bare, listId, "user-1"), SupabaseRows.item(item, listId, "user-1")))
+        assertEquals(2, groups.size)
+    }
+
+    /** iOS `SoleWriterRowsTests.soleWriterRowsSendLinkPriceNulls` (API_CONTRACT §5.2, §8). */
+    @Test
+    fun `sole-writer rows send link price nulls`() {
+        // 20261107200100 joins the optional columns, which ROLLOUT pushes before either app ships.
+        assertEquals(linkPriceColumns, SyncedItemFields.OPTIONAL_COLUMNS.takeLast(4))
+        val listId = UUID.randomUUID()
+        val bare = ListItem(name = "Kettle", link = kettle)
+        val sole = SupabaseRows.item(bare, listId, "user-1", soleWriter = true)
+        for (column in linkPriceColumns) assertEquals(JsonNull, sole[column], column)
+        val withPrice = SupabaseRows.item(bare.copy(linkPrice = kettlePrice), listId, "user-1", soleWriter = true)
+        assertEquals(JsonPrimitive("GBP"), withPrice["link_price_currency"])
+        assertEquals(JsonPrimitive(kettlePrice.key), withPrice["link_price_key"])
+        // Every sole-writer row has the same keys, so a backup is one column group.
+        assertEquals(sole.keys, withPrice.keys)
+        assertEquals(1, SupabaseRows.columnGroups(listOf(sole, withPrice)).size)
+    }
+
+    /** iOS `ItemLinkTests.remoteRowsBringTheBaseline`: re-bounded on arrival, all four or none. */
+    @Test
+    fun `remote rows bring the baseline`() {
+        fun row(extra: String): RemoteListItem =
+            SyncJson.decodeFromString(
+                """{"id":"${UUID.randomUUID()}","list_id":"${UUID.randomUUID()}","name":"Kettle","link":"$kettle",""" +
+                    """"quantity":1,"unit":"each","category":"other","sort_order":0,"is_checked":false,""" +
+                    """"updated_at":"2026-11-07T09:00:00Z"$extra}""",
+            )
+
+        fun group(
+            minor: String = "2499",
+            currency: String = "\"GBP\"",
+            at: String = "\"2026-10-03T09:41:00.123456+00:00\"",
+            key: String = "\"${kettlePrice.key}\"",
+        ) = ""","link_price_minor":$minor,"link_price_currency":$currency,"link_price_at":$at,"link_price_key":$key"""
+        val local = ListItem(name = "Kettle", link = kettle)
+        val remote = row(group())
+        assertEquals(2_499L, remote.linkPriceMinor)
+        assertEquals("2026-10-03T09:41:00.123456+00:00", remote.linkPriceAt)
+        val fields = SyncedItemFields.from(remote, local)
+        // The server's microseconds are cut to whole seconds, so a round trip isn't an edit.
+        assertEquals(listOf<Any?>(2_499L, "GBP", readAt.epochSecond, kettlePrice.key), fields.linkPriceGroup())
+        val applied = fields.applyTo(local)
+        assertEquals(kettlePrice, applied.linkPrice)
+        assertTrue(SyncedItemFields.from(applied).changes(since = fields).isEmpty())
+        // A server before 20261107200100 sends none; nulls clear a local one.
+        val older = row("")
+        assertNull(older.linkPriceMinor)
+        assertEquals(listOf(null, null, null, null), SyncedItemFields.from(older, local).linkPriceGroup())
+        val cleared = row(group("null", "null", "null", "null"))
+        assertNull(SyncedItemFields.from(cleared, local).applyTo(local.copy(linkPrice = kettlePrice)).linkPrice)
+        // Part of a group, or any member out of bounds, is none at all.
+        for (bad in listOf(
+            group(key = "null"),
+            group(minor = "0"),
+            group(minor = "10000000000"),
+            group(currency = "\"gbp\""),
+            group(key = "\"${kettlePrice.key.uppercase()}\""),
+            group(key = "\"${kettlePrice.key.take(15)}\""),
+            group(at = "\"not a time\""),
+        )) {
+            assertEquals(listOf(null, null, null, null), SyncedItemFields.from(row(bad), local).linkPriceGroup(), bad)
+        }
+    }
+
+    /** iOS `OfflineItemJournalTests.journalsWithoutLinkPriceDecode`. */
+    @Test
+    fun `journals without link price decode`() {
+        val itemId = UUID.randomUUID()
+        val listId = UUID.randomUUID()
+        val revision = UUID.randomUUID()
+        // A journal written by a build before M9e: no "linkPrice…" key anywhere.
+        val fields =
+            """{"name":"Kettle","emoji":"","quantity":1,"unit":"each","category":"other","isChecked":false,"sortOrder":0,""" +
+                """"link":"$kettle"}"""
+        val json =
+            """{"entries":{"$itemId":{"listId":"$listId","fields":$fields,"baseline":$fields,"revision":"$revision"}},""" +
+                """"acknowledged":{"$itemId":{"listId":"$listId","fields":$fields}},"deletions":{}}"""
+        val journal = SyncJson.decodeFromString<OfflineItemJournal>(json)
+        val entry = journal.entry(itemId)!!
+        assertEquals(kettle, entry.fields.link)
+        assertEquals(listOf(null, null, null, null), entry.fields.linkPriceGroup())
+        assertEquals(listOf(null, null, null, null), entry.baseline?.linkPriceGroup())
+        // A saved price survives the round trip, and the next PATCH carries the group.
+        journal.record(
+            itemId,
+            listId,
+            entry.fields.copy(
+                linkPriceMinor = 2_499,
+                linkPriceCurrency = "GBP",
+                linkPriceAt = readAt.epochSecond,
+                linkPriceKey = kettlePrice.key,
+            ),
+            entry.baseline,
+        )
+        val again = SyncJson.decodeFromString<OfflineItemJournal>(SyncJson.encodeToString(journal)).entry(itemId)!!
+        assertEquals(listOf<Any?>(2_499L, "GBP", readAt.epochSecond, kettlePrice.key), again.fields.linkPriceGroup())
+        assertEquals(linkPriceColumns.toSet(), again.fields.changes(again.baseline!!).keys)
+    }
+
+    /** iOS `ItemLinkTests.aLinkChangeAndItsClearedBaselineGoInOnePatch` (§2.6, §3.1). */
+    @Test
+    fun `a link change and its cleared baseline go in one patch`() {
+        val before = priced()
+        val other = "https://example.org/other"
+        // A new link clears the baseline in the same write: one PATCH with the link and four explicit nulls.
+        val relinked = SyncedItemFields.from(ListItem(name = "Kettle", link = other)).changes(since = before)
+        assertEquals(setOf("link") + linkPriceColumns, relinked.keys)
+        assertEquals(JsonPrimitive(other), relinked["link"])
+        for (column in linkPriceColumns) assertEquals(JsonNull, relinked[column], column)
+        // Removing the link: the same, with the link null too.
+        val removed = SyncedItemFields.from(ListItem(name = "Kettle")).changes(since = before)
+        assertEquals(setOf("link") + linkPriceColumns, removed.keys)
+        assertEquals(JsonNull, removed["link"])
+        for (column in linkPriceColumns) assertEquals(JsonNull, removed[column], column)
+        // A rename leaves the group alone; a first price saved later sends the four alone.
+        assertEquals(setOf("name"), before.copy(name = "Electric kettle").changes(since = before).keys)
+        assertEquals(linkPriceColumns.toSet(), before.changes(since = priced(null)).keys)
+        // A link the server would refuse is dropped where items are written, leaving the baseline stale, harmlessly (§2.6);
+        // a baseline out of bounds is dropped whole, and its time cut to whole seconds.
+        val refused = ListItem(name = "Kettle", link = "https://example.com/a b", linkPrice = kettlePrice).fitServerBounds()
+        assertNull(refused.link)
+        assertEquals(kettlePrice, refused.linkPrice)
+        assertFalse(refused.linkPrice!!.appliesTo(refused.link))
+        assertNull(ListItem(name = "Kettle", link = kettle, linkPrice = kettlePrice.copy(key = "x")).fitServerBounds().linkPrice)
+        assertEquals(
+            kettlePrice,
+            ListItem(name = "Kettle", link = kettle, linkPrice = kettlePrice.copy(at = readAt.plusMillis(500))).fitServerBounds().linkPrice,
+        )
+    }
+
+    private fun SyncedItemFields.linkPriceGroup(): List<Any?> = listOf(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey)
 }

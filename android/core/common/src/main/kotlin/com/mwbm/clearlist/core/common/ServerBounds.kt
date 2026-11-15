@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.common
 
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.Place
 import java.text.BreakIterator
 import java.time.Instant
@@ -309,6 +310,24 @@ public object ServerBounds {
         if (currency.length != 3 || !currency.all(::isAsciiLetter)) return null
         return minor to String(CharArray(3) { if (currency[it] in 'a'..'z') currency[it] - 32 else currency[it] })
     }
+
+    // The link price (20261107200100, M9e §2.2; iOS ServicesSharedListItemMerge.swift `linkPriceKeyLength`, `linkPrice`).
+
+    /** `list_items.link_price_key`'s CHECK: exactly 16 lowercase hex digits (iOS `linkPriceKeyLength`). */
+    public const val LINK_PRICE_KEY_LENGTH: Int = LinkPriceBaseline.KEY_LENGTH
+
+    /**
+     * The link price the server's CHECKs accept, all four or null (iOS `linkPrice(minor:currency:at:key:)`): the amount in
+     * 1…9 999 999 999 minor units, the code three ASCII capitals (not uppercased), the time in whole seconds within
+     * [epochSeconds]' range (else null), the key 16 of `0-9a-f`. The rule lives in [LinkPriceBaseline.bounded], since
+     * `core/model` can't see this module and its `from` needs it.
+     */
+    public fun linkPrice(
+        minor: Long?,
+        currency: String?,
+        at: Instant?,
+        key: String?,
+    ): LinkPriceBaseline? = LinkPriceBaseline.bounded(minor, currency, at, key)
 
     /** A duration in minutes within 1…[MAX_DURATION_MINUTES], else null (iOS `duration`, :226-230). */
     public fun duration(minutes: Int?): Int? = minutes?.takeIf { it in 1..MAX_DURATION_MINUTES }

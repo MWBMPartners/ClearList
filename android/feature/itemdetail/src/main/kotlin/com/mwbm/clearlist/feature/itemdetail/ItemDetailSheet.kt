@@ -151,6 +151,8 @@ internal class ItemDetailActions(
     val removePhoto: () -> Unit = {},
     /** The Link section's field committed: the normalised https link, or null to remove it. */
     val setLink: (String?) -> Unit = {},
+    /** "Check Price Now" tapped. */
+    val checkPrice: () -> Unit = {},
     val increaseQuantity: () -> Unit = {},
     val decreaseQuantity: () -> Unit = {},
     val setUnit: (String) -> Unit = {},
@@ -208,6 +210,7 @@ public fun ItemDetailSheet(
                 addPhoto = viewModel::addPhoto,
                 removePhoto = viewModel::removePhoto,
                 setLink = viewModel::setLink,
+                checkPrice = viewModel::checkPrice,
                 increaseQuantity = viewModel::increaseQuantity,
                 decreaseQuantity = viewModel::decreaseQuantity,
                 setUnit = viewModel::setUnit,
@@ -359,7 +362,18 @@ private fun ItemDetailContent(
         Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName, startsRenaming)
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
         // Not disabled for a view-only copy, which can still open and copy a link (iOS :100-102).
-        LinkSection(item.link, state.linkPreview, state.linkPicture, accent, readOnly, actions.setLink)
+        LinkSection(
+            item.link,
+            state.linkPreview,
+            state.linkPicture,
+            accent,
+            readOnly,
+            actions.setLink,
+            state.linkPrice,
+            actions.checkPrice,
+            locale,
+            LocalItemDetailZone.current ?: ZoneId.systemDefault(),
+        )
         if (state.isPlan) {
             // A plan has a day, a time, a place, a booking and a cost instead of an amount and an aisle (iOS :99-108).
             PlanDetailsSection(

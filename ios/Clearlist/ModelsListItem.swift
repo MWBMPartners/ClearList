@@ -44,6 +44,19 @@ final class ListItem {
     /// Optional with a default so older builds keep decoding; set after construction (not in `init`).
     /// CloudKit: deploy the schema (`CD_link` on `CD_ListItem`) to Production before a build with it ships.
     var link: String? = nil
+    /// The price the link's page had when the link was added, or first checked (holiday plan M9e §2.3): one value
+    /// in four fields, read and written through `linkPriceBaseline` (all four or none), synced on shared lists as
+    /// `list_items.link_price_*` (20261107200100). It belongs to the link whose key it holds; a baseline whose key
+    /// isn't `link`'s is stale and ignored. Optional with nil defaults, never in `init`, so older builds keep
+    /// decoding. CloudKit: deploy `CD_linkPriceMinor`, `CD_linkPriceCurrency`, `CD_linkPriceAt` and
+    /// `CD_linkPriceKey` on `CD_ListItem` to Production before a build with them ships.
+    var linkPriceMinor: Int64? = nil
+    /// ISO 4217 code of `linkPriceMinor`.
+    var linkPriceCurrency: String? = nil
+    /// When the price was read, in whole seconds.
+    var linkPriceAt: Date? = nil
+    /// `LinkPriceBaseline.key` of the link the price was read from.
+    var linkPriceKey: String? = nil
 
     // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
     // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,
@@ -141,6 +154,21 @@ extension ListItem {
     /// Still to get: neither collected nor crossed out. Every "remaining" count uses this.
     /// Reads the raw `crossedOutAt`: unchecked with a leftover one is crossed out, so not open.
     var isOpen: Bool { !isChecked && crossedOutAt == nil }
+
+    /// The link's starting price (M9e §2.3): the four fields through `LinkPriceBaseline.bounded`, nil unless all
+    /// four are within bounds. Setting it writes all four, or four nils, each only when it changes (CloudKit and
+    /// the save observer see real edits only). Whether it applies to `link` is `applies(to:)`'s question.
+    var linkPriceBaseline: LinkPriceBaseline? {
+        get {
+            LinkPriceBaseline.bounded(minor: linkPriceMinor, currency: linkPriceCurrency, at: linkPriceAt, key: linkPriceKey)
+        }
+        set {
+            if linkPriceMinor != newValue?.amountMinor { linkPriceMinor = newValue?.amountMinor }
+            if linkPriceCurrency != newValue?.currency { linkPriceCurrency = newValue?.currency }
+            if linkPriceAt != newValue?.at { linkPriceAt = newValue?.at }
+            if linkPriceKey != newValue?.key { linkPriceKey = newValue?.key }
+        }
+    }
 
     /// A collected item can't be crossed out; restoring clears who and when.
     func setCrossedOut(_ crossedOut: Bool, by userName: String?, at date: Date = Date()) {

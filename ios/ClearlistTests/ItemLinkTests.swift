@@ -29,6 +29,11 @@ private func astralLink(ofLength scalars: Int) -> String {
 }
 
 private let kettle = "https://example.com/kettle"
+private let johnLewis = "https://www.johnlewis.com/le-creuset-casserole/p123"
+/// 2026-10-03T09:41:00Z.
+private let linkPriceAt = Date(timeIntervalSince1970: 1_791_020_460)
+/// GBP 239.00 on `johnLewis` (M9e §4.3's B).
+private let linkPriceB = LinkPriceBaseline(amountMinor: 23900, currency: "GBP", at: linkPriceAt, key: "427696a74965f92b")
 
 @MainActor
 @Suite struct ItemLinkTests {
@@ -350,6 +355,189 @@ private let kettle = "https://example.com/kettle"
         for request in requests { #expect(Set(request.rows.map { Set($0.keys) }).count == 1) }
         #expect(requests[3].path == "/rest/v1/grocery_lists")
         #expect(requests[3].rows.count == 2)
+    }
+
+    // MARK: Link price (M9e §3.1)
+
+    @Test func linkPriceMergesAsOneGroup() {
+        let item = ListItem(name: "Casserole")
+        item.link = johnLewis
+        item.linkPriceBaseline = linkPriceB
+        let base = SyncedItemFields(item)
+        // This device re-read the price (same currency and key), while another member's group moved in every field.
+        item.linkPriceBaseline = LinkPriceBaseline(amountMinor: 19900, currency: "GBP", at: linkPriceAt.addingTimeInterval(60),
+                                                   key: linkPriceB.key)
+        let local = SyncedItemFields(item)
+        let theirs = ListItem(name: "Casserole")
+        theirs.link = johnLewis
+        theirs.linkPriceBaseline = LinkPriceBaseline(amountMinor: 25100, currency: "EUR", at: linkPriceAt.addingTimeInterval(120),
+                                                     key: linkPriceB.key)
+        var remote = SyncedItemFields(theirs)
+        remote.name = "Le Creuset casserole"
+        let merged = remote.merging(localEdits: local, since: base)
+        // The local group whole: never this amount with their currency or time.
+        #expect(merged.linkPrice == local.linkPrice)
+        #expect(merged.linkPriceCurrency == "GBP" && merged.linkPriceAt == local.linkPriceAt)
+        #expect(merged.name == "Le Creuset casserole")
+        // Their group wins whole when this device didn't touch it.
+        var renamed = base
+        renamed.name = "Casserole 24cm"
+        let theirsWin = remote.merging(localEdits: renamed, since: base)
+        #expect(theirsWin.linkPrice == remote.linkPrice && theirsWin.name == "Casserole 24cm")
+        // A local clear survives their rename, as four nils.
+        var cleared = base
+        cleared.linkPriceMinor = nil; cleared.linkPriceCurrency = nil; cleared.linkPriceAt = nil; cleared.linkPriceKey = nil
+        var theirRename = base
+        theirRename.name = "Casserole 24cm"
+        let kept = theirRename.merging(localEdits: cleared, since: base)
+        #expect(kept.linkPrice == nil && kept.linkPriceMinor == nil && kept.linkPriceKey == nil && kept.name == "Casserole 24cm")
+        // Applied to the model, both ways.
+        let copy = ListItem(name: "Casserole")
+        merged.apply(to: copy)
+        #expect(copy.linkPriceBaseline == local.linkPrice)
+        kept.apply(to: copy)
+        #expect(copy.linkPriceMinor == nil && copy.linkPriceCurrency == nil && copy.linkPriceAt == nil && copy.linkPriceKey == nil)
+        // A sub-second local time is no edit (whole seconds, as `checkedAt`).
+        copy.linkPriceBaseline = linkPriceB
+        copy.linkPriceAt = linkPriceAt.addingTimeInterval(0.3)
+        base.apply(to: copy)
+        #expect(copy.linkPriceAt == linkPriceAt.addingTimeInterval(0.3))
+    }
+
+    @Test func linkPriceGoesInFullRowsOnlyOnceSet() throws {
+        let columns: Set<String> = ["link_price_minor", "link_price_currency", "link_price_at", "link_price_key"]
+        let item = ListItem(name: "Casserole")
+        item.link = johnLewis
+        // A shared list's full row (an insert, the PATCH fallback) leaves the group out until it's set: a
+        // merge-duplicates upsert must not erase what another member saved.
+        #expect(Set(SyncedItemFields(item).fullBodyFields.keys).isDisjoint(with: columns))
+        #expect(Set(SupabaseRows.item(item, listID: UUID(), userID: "user-1").keys).isDisjoint(with: columns))
+        item.linkPriceBaseline = linkPriceB
+        let row = SupabaseRows.item(item, listID: UUID(), userID: "user-1")
+        #expect(columns.isSubset(of: Set(row.keys)))
+        #expect(row["link_price_minor"] as? Int64 == 23900)
+        #expect(row["link_price_currency"] as? String == "GBP")
+        #expect(row["link_price_at"] as? String == "2026-10-03T09:41:00Z")
+        #expect(row["link_price_key"] as? String == "427696a74965f92b")
+        // On the wire: the amount a JSON integer, the time a whole-second UTC `Z` string.
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: ["link_price_minor": row["link_price_minor"] as Any]), as: UTF8.self)
+        #expect(json == #"{"link_price_minor":23900}"#)
+        // Bulk upserts: items with and without a baseline go in their own column groups.
+        let plain = ListItem(name: "Card")
+        let groups = SupabaseManager.columnGroups([row, SupabaseRows.item(plain, listID: UUID(), userID: "user-1")])
+        #expect(groups.count == 2)
+        for group in groups { #expect(Set(group.map { Set($0.keys) }).count == 1) }
+    }
+
+    @Test func remoteRowsBringTheBaseline() throws {
+        func row(_ extra: String) throws -> RemoteListItem {
+            try JSONDecoder().decode(RemoteListItem.self, from: Data("""
+            {"id":"\(UUID().uuidString.lowercased())","list_id":"\(UUID().uuidString.lowercased())","name":"Casserole",
+             "quantity":1,"unit":"each","category":"other","sort_order":0,"is_checked":false,
+             "updated_at":"2026-11-07T09:00:00Z","link":"\(johnLewis)"\(extra)}
+            """.utf8))
+        }
+        let local = ListItem(name: "Casserole")
+        let whole = #","link_price_minor":23900,"link_price_currency":"GBP","link_price_at":"2026-10-03T09:41:00.123456+00:00","link_price_key":"427696a74965f92b""#
+        let remote = try row(whole)
+        #expect(remote.linkPriceMinor == 23900 && remote.linkPriceCurrency == "GBP" && remote.linkPriceKey == linkPriceB.key)
+        // The server's microseconds are cut to whole seconds, so a round trip isn't an edit.
+        let fields = SyncedItemFields(remote, fallback: local)
+        #expect(fields.linkPrice == linkPriceB)
+        #expect(fields.linkPriceAt == 1_791_020_460)
+        fields.apply(to: local)
+        #expect(local.linkPriceBaseline == linkPriceB && local.linkPriceBaseline?.applies(to: johnLewis) == true)
+        #expect(SyncedItemFields(local) == fields)
+        // A server before 20261107200100 sends none; nulls are none.
+        let older = try row("")
+        #expect(older.linkPriceMinor == nil && older.linkPriceAt == nil)
+        #expect(SyncedItemFields(older, fallback: local).linkPrice == nil)
+        let nulls = try row(#","link_price_minor":null,"link_price_currency":null,"link_price_at":null,"link_price_key":null"#)
+        #expect(SyncedItemFields(nulls, fallback: local).linkPrice == nil)
+        // Another writer's value outside the bounds, or part of one, arrives as none: all four nil, never part.
+        let bad = [
+            #","link_price_minor":0,"link_price_currency":"GBP","link_price_at":"2026-10-03T09:41:00Z","link_price_key":"427696a74965f92b""#,
+            #","link_price_minor":23900,"link_price_currency":"gbp","link_price_at":"2026-10-03T09:41:00Z","link_price_key":"427696a74965f92b""#,
+            #","link_price_minor":23900,"link_price_currency":"GBP","link_price_at":"infinity","link_price_key":"427696a74965f92b""#,
+            #","link_price_minor":23900,"link_price_currency":"GBP","link_price_at":"2026-10-03T09:41:00Z","link_price_key":"427696A74965F92B""#,
+            #","link_price_minor":23900,"link_price_currency":"GBP","link_price_at":"2026-10-03T09:41:00Z""#,
+        ]
+        for extra in bad {
+            let fields = SyncedItemFields(try row(extra), fallback: local)
+            #expect(fields.linkPriceMinor == nil && fields.linkPriceCurrency == nil && fields.linkPriceAt == nil
+                    && fields.linkPriceKey == nil, "\(extra)")
+        }
+    }
+
+    @Test func aLinkChangeAndItsClearedBaselineGoInOnePatch() {
+        let columns: Set<String> = ["link_price_minor", "link_price_currency", "link_price_at", "link_price_key"]
+        let item = ListItem(name: "Casserole")
+        item.link = johnLewis
+        let none = SyncedItemFields(item)
+        // A baseline saved alone: the four together, nothing else.
+        item.linkPriceBaseline = linkPriceB
+        let saved = SyncedItemFields(item)
+        let patch = saved.changes(since: none)
+        #expect(Set(patch.keys) == columns)
+        #expect(patch["link_price_minor"] as? Int64 == 23900 && patch["link_price_at"] as? String == "2026-10-03T09:41:00Z")
+        #expect(saved.changes(since: saved).isEmpty)
+        // A new link clears it in the same write: one PATCH with the link and four explicit nulls.
+        let other = "https://www.johnlewis.com/le-creuset-casserole/p124"
+        item.link = other
+        item.linkPriceBaseline = nil
+        let relinked = SyncedItemFields(item).changes(since: saved)
+        #expect(Set(relinked.keys) == columns.union(["link"]))
+        #expect(relinked["link"] as? String == other)
+        for column in columns { #expect(relinked[column] is NSNull, "\(column)") }
+        // Removing the link: its null and the four.
+        item.link = johnLewis
+        item.linkPriceBaseline = linkPriceB
+        let before = SyncedItemFields(item)
+        item.link = nil
+        item.linkPriceBaseline = nil
+        let removed = SyncedItemFields(item).changes(since: before)
+        #expect(Set(removed.keys) == columns.union(["link"]))
+        #expect(removed["link"] is NSNull && columns.allSatisfy { removed[$0] is NSNull })
+        // One member's field moved (a re-read at another time): still the whole group.
+        item.link = johnLewis
+        item.linkPriceBaseline = linkPriceB
+        let first = SyncedItemFields(item)
+        item.linkPriceBaseline = LinkPriceBaseline(amountMinor: 23900, currency: "GBP", at: linkPriceAt.addingTimeInterval(60),
+                                                   key: linkPriceB.key)
+        #expect(Set(SyncedItemFields(item).changes(since: first).keys) == columns)
+    }
+
+    /// The engine's echo check (`contentHash`): a baseline saved on an item last written by a pull must push.
+    @Test func aBaselineSavedOnAPulledItemIsPushed() async throws {
+        let device = try TreeDevice()
+        defer { TreeDevice.removeDefaults(scope: device.scope) }
+        let list = ClearList(name: "Wedding gifts", emoji: "🎁", listType: .general)
+        list.backupAccountScope = device.scope
+        list.isSharedRemotely = true
+        list.sharedAccountScope = device.scope
+        list.shareRole = "owner"
+        list.shareOwnerId = device.scope
+        device.context.insert(list)
+        let listKey = list.id.uuidString.lowercased()
+        device.server.put(list.id, name: "Wedding gifts", parent: nil, root: nil, layout: nil)
+        let itemID = UUID()
+        device.server.putItem(itemID, name: "Casserole", in: list.id)
+        device.server.items[listKey]?[0]["link"] = johnLewis
+        try await device.start()
+        await device.engine.reconcileUnit(list.id)
+        await device.engine.settle()
+        let item = try #require(try device.context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate<ListItem> { $0.id == itemID })).first)
+        #expect(item.link == johnLewis && item.linkPriceBaseline == nil)
+        device.server.clearLog()
+
+        item.linkPriceBaseline = linkPriceB
+        try device.context.save()
+        await device.engine.settle()
+        let patches = device.server.writes.filter { $0.method == "PATCH" && $0.path == "/rest/v1/list_items" }
+        #expect(patches.count == 1)
+        let body = try #require(patches.first?.body as? [String: Any])
+        #expect(Set(body.keys) == ["link_price_minor", "link_price_currency", "link_price_at", "link_price_key"])
+        #expect(body["link_price_key"] as? String == linkPriceB.key)
     }
 
     // MARK: Item names (§4.1, §4.3)

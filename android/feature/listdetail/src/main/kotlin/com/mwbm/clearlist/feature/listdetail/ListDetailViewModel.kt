@@ -46,6 +46,7 @@ import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.LinkItemNaming
+import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
@@ -64,6 +65,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.HouseholdMember
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
@@ -1183,6 +1185,7 @@ public class ListDetailViewModel
             amount: AmountDefault? = null,
             learns: Boolean = false,
             link: String? = null,
+            linkPrice: LinkPriceBaseline? = null,
         ): ListItem? {
             val emoji = rememberedEmoji.remembered().also { remembered.value = it }
             val history = purchases.records(name)
@@ -1194,7 +1197,7 @@ public class ListDetailViewModel
                     .addItems(content.list) { current, stored ->
                         listOfNotNull(
                             ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now)?.let {
-                                if (link == null) it else it.copy(link = link)
+                                if (link == null) it else it.copy(link = link, linkPrice = linkPrice)
                             },
                         )
                     }.firstOrNull() ?: return null
@@ -1262,17 +1265,50 @@ public class ListDetailViewModel
         ): Boolean {
             val host = LinkUrl.displayHost(link) ?: link
             val preview = linkPreviews.within(link, LINK_TITLE_WAIT)
-            val item = insert(content, LinkItemNaming.name(preview?.title, host), learns = false, link = link) ?: return false
+            // A price read within the preview cache's freshness is the price "when added" (M9e §2.4 rule 1; iOS `addLinkItem`).
+            val baseline =
+                LinkPriceRules.toSave(
+                    preview?.price?.amountMinor,
+                    preview?.price?.currency,
+                    link,
+                    linkPreviews.fetchedAt(link),
+                    clock.instant(),
+                    existing = null,
+                    itemLink = link,
+                    isEditable = true,
+                )
+            val item =
+                insert(content, LinkItemNaming.name(preview?.title, host), learns = false, link = link, linkPrice = baseline)
+                    ?: return false
             showLinkToast(item)
             if (preview == null) {
                 work.launch {
                     val late = linkPreviews.load(link).await()
-                    // Nothing is saved (no row write, no queued upsert) unless the name is to change.
+
+                    // The late name and the late price are independent: a rename the person made leaves no late name, and the
+                    // price is still saved (M9e §2.4 rule 1; iOS `LinkPriceRules.lateEdits`).
+                    fun edits(stored: ListItem) =
+                        LinkPriceRules.lateEdits(
+                            stored.name,
+                            host,
+                            stored.link,
+                            link,
+                            late?.title,
+                            late?.price?.amountMinor,
+                            late?.price?.currency,
+                            linkPreviews.fetchedAt(link),
+                            clock.instant(),
+                            stored.linkPrice,
+                            isEditable = true,
+                        )
+                    // Nothing is saved (no row write, no queued upsert) unless the name or the price is to change.
                     val current = store.items(content.list.key).firstOrNull { it.id == item.id } ?: return@launch
-                    if (LinkItemNaming.lateName(current.name, host, current.link, link, late?.title) == null) return@launch
+                    if (edits(current).let { it.name == null && it.baseline == null }) return@launch
+                    // One write, one push.
                     repository.editItem(content.list, item.id) { latest ->
                         // Re-checked against the row as stored now, which may have changed since it was read.
-                        LinkItemNaming.lateName(latest.name, host, latest.link, link, late?.title)?.let { latest.copy(name = it) } ?: latest
+                        val now = edits(latest)
+                        latest.copy(name = now.name ?: latest.name, linkPrice = now.baseline ?: latest.linkPrice)
                     }
                 }
             }

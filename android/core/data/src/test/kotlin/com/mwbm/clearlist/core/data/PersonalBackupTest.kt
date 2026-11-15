@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AccountOperation
@@ -221,7 +222,7 @@ class PersonalBackupTest {
      * The whole fingerprint pipeline on fixed rows: JSON (numbers by `Double.toString`), UTF-8, SHA-256 and Base64.
      * `:compat:device` runs this on ART, whose number printing, digest and encoder must agree with the JDK's. A
      * deliberate change to the rows changes the value (M4: a sole-writer list row gained `event_end_at` and the six `place_*`;
-     * M5: a sole-writer item row gained the fourteen plan columns, as nulls).
+     * M5: a sole-writer item row gained the fourteen plan columns, as nulls; M9e: the four `link_price_*` columns, as nulls).
      */
     @Test
     fun `a fingerprint is the same on every platform`() {
@@ -242,7 +243,32 @@ class PersonalBackupTest {
                 estimatedPrice = 2.675,
                 createdAt = at,
             )
-        assertEquals("aIafJUinvbo/NKTAepivHGBKx7n1hI/EWVg516e0ykQ=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+        assertEquals("wGGIRzssXIkzRgZ4I7zRt83lVRfZanQ5whh2UsrOWYc=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+    }
+
+    /**
+     * The backup's counterpart of iOS `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed` (M9e §3.1, the echo hash at
+     * ServicesSharedListSyncEngine.swift:2603): a starting price saved on a personal list's item changes the list's
+     * fingerprint, so the next backup sends it, and a rename keeps it.
+     */
+    @Test
+    fun `a baseline saved on a personal list changes its fingerprint`() {
+        val list = ClearList(name = "Wedding gifts")
+        val link = "https://www.johnlewis.com/le-creuset-casserole/p123"
+        val casserole = ListItem(name = "Casserole", link = link)
+        val baseline = LinkPriceBaseline(23_900, "GBP", Instant.parse("2026-10-03T09:41:00Z"), "427696a74965f92b")
+
+        fun fingerprint(item: ListItem) = PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint
+        val priced = casserole.copy(linkPrice = baseline)
+        assertNotEquals(fingerprint(casserole), fingerprint(priced))
+        assertNotEquals(fingerprint(priced), fingerprint(priced.copy(linkPrice = baseline.copy(amountMinor = 19_900))))
+        assertEquals(fingerprint(priced), fingerprint(priced.copy(linkPrice = baseline.copy(at = baseline.at.plusMillis(400)))))
+        val row =
+            PersonalBackup.Snapshot
+                .of(list, listOf(priced), "user-1")
+                .items
+                .single()
+        assertEquals(JsonPrimitive("427696a74965f92b"), row["link_price_key"])
     }
 
     /**
