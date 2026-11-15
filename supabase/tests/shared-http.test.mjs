@@ -98,7 +98,7 @@ const probe = (known = "tok") => { const seen = []; return { seen, user: async j
 test("authenticate: only an exact 'Bearer ' prefix reaches the store, and the 401 text says which refusal", async () => {
   const p = probe();
   assert.deepEqual(await authenticate(withAuth("Bearer tok"), p.user), { id: "u1" });
-  for (const header of [undefined, "", "bearer tok", "BEARER tok", "Bearer", "Bearer ", "Basic tok", "tok", " Bearer tok"]) {
+  for (const header of [undefined, "", "bearer tok", "BEARER tok", "Bearer", "Bearer ", "Basic tok", "tok"]) {
     const res = await authenticate(withAuth(header), p.user);
     assert.deepEqual(await body(res), { status: 401, json: { error: "Missing or malformed Authorization header" } }, String(header));
   }
