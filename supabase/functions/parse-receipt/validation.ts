@@ -1,6 +1,6 @@
 import { BodyError, readJson } from "../_shared/http.ts";
 import { validateBookingBody, type BookingBody } from "./booking-validation.ts";
-import { isObject } from "../_shared/json.ts";
+import { base64Of, epochDay, isObject, modelJson } from "../_shared/json.ts";
 
 export interface GroceryBody { mode?: undefined; imageBase64?: string; ocrText?: string }
 export interface BillBody { mode: "bill"; imageBase64?: string; ocrText?: string; currencyHint?: string }
@@ -58,7 +58,7 @@ export function validateRequestBody(body: unknown): RequestBody {
   const imageBase64 = image?.trim() || undefined;
   const ocrText = text?.trim() || undefined;
   if (!imageBase64 && !ocrText) throw new RequestValidationError(422, "Missing required field: imageBase64 or ocrText");
-  if (imageBase64 && (!imageBase64.startsWith("/9j/") || imageBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64))) {
+  if (imageBase64 && !base64Of(imageBase64, "/9j/")) {
     throw new RequestValidationError(422, "Receipt photo must be a base64-encoded JPEG.");
   }
   if (!billMode) return { imageBase64, ocrText };
@@ -77,8 +77,7 @@ function money(value: unknown): number {
 }
 
 export function parseReceiptJson(raw: string): ParsedReceipt {
-  if (typeof raw !== "string" || raw.length > 100_000) throw new Error("Invalid receipt response");
-  const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+  const dict = modelJson(raw, 100_000, "Invalid receipt response");
   if (!isObject(dict) || !Array.isArray(dict.items) || dict.items.length < 1 || dict.items.length > 300) throw new Error("Invalid receipt items");
   const items: ReceiptItem[] = dict.items.map((item: unknown) => {
     if (!isObject(item)) throw new Error("Invalid receipt item");
@@ -98,10 +97,8 @@ export function parseReceiptJson(raw: string): ParsedReceipt {
   });
   let date: string | null = null;
   if (dict.date != null) {
-    if (typeof dict.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dict.date)) throw new Error("Invalid receipt date");
-    const parsed = new Date(`${dict.date}T00:00:00Z`);
-    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dict.date) throw new Error("Invalid receipt date");
-    date = dict.date;
+    if (epochDay(dict.date) === null) throw new Error("Invalid receipt date");
+    date = dict.date as string;
   }
   return {
     storeName: stringField(dict.storeName ?? "Unknown Store", "store name", 200),

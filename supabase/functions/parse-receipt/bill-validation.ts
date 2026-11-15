@@ -1,7 +1,7 @@
 /** Validates and converts Claude's bill JSON to integer minor units (docs/plans/designs/M7-bills.md §3.4). */
 import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
-import { isObject } from "../_shared/json.ts";
+import { epochDay, isObject, modelJson } from "../_shared/json.ts";
 
 export type BillErrorCode = "NO_LINES" | "TOO_LARGE";
 export class BillParseError extends Error {
@@ -54,15 +54,8 @@ function shown(value: unknown, e: number): number | null {
 /** Cleaned, cut to the table's 200 code points at a grapheme boundary, trimmed again. */
 const bounded = (raw: string): string => cutCodePoints(cleanText(raw), MAX_TEXT).trim();
 
-function realDate(value: unknown): string | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < MIN_YEAR) return null;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
-}
-
 export function parseBillJson(raw: string, hint?: string): ParsedBill {
-  if (typeof raw !== "string" || raw.length > MAX_RAW_CHARS) throw new Error("Invalid bill response");
-  const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+  const dict = modelJson(raw, MAX_RAW_CHARS, "Invalid bill response");
   if (!isObject(dict) || !Array.isArray(dict.lines)) throw new Error("Invalid bill lines");
 
   const fromBill = validCurrency(dict.currency);
@@ -102,7 +95,7 @@ export function parseBillJson(raw: string, hint?: string): ParsedBill {
 
   const merchant = typeof dict.merchant === "string" ? bounded(dict.merchant) || null : null;
   return {
-    merchant, date: realDate(dict.date), currency, currencyFromReceipt: fromBill !== null, lines,
+    merchant, date: epochDay(dict.date, MIN_YEAR) === null ? null : dict.date as string, currency, currencyFromReceipt: fromBill !== null, lines,
     subtotalMinor: shown(dict.subtotal, e), serviceMinor, tipMinor,
     taxMinor: taxIncluded ? null : tax, taxIncludedMinor: taxIncluded ? tax : null,
     discountMinor: discount > 0 ? discount : null, totalMinor: shown(dict.total, e),
