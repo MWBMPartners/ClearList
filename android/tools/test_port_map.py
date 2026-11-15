@@ -107,10 +107,7 @@ independentWritersDoNotLoseConcurrentUpdates = N appgroup
 deletingAnAccountKeepsOtherAccountsPendingChanges = N appgroup
 unknownLegacyOwnerRemainsAvailableForExplicitRecoveryWithoutRebinding = N appgroup
 ## BillEditorForm
-saveBillIsOffOnceTheBillIsSaved = G money | BillReviewFixesTest covers Save Bill off while a save runs, not once saved
 refusalsReachTheScreensOfTheirListAndBill = G money | a bill refusal reaching its list's and bill's screens
-theScanFallbackIsThePlainServerMessage = G money | the scan fallback shows the server's plain message
-theTotalCardOfThePayerReadsInTheThirdPersonForSomeoneElse = G accessibility | the total card's third-person wording
 ## BillModel
 personalSettlementsFilterByListAndUnlistedNil = P RoomBillStoreTest › settlements are read per list and unlisted ones apart
 aPersonalPaymentIsDeletedWhole = P RoomBillStoreTest › personal payments are observed as they change, and a payment is deleted
@@ -315,7 +312,6 @@ groceryIntentsNeedASyncedList = G sync | grocery intents need a synced list
 addItemsRefusesViewOnlyEnqueuesOnce = G sharing | add items refuses a view-only list and enqueues once
 addItemsWithNoNamesThrowsAndWritesNothing = G data loss | add items with no names throws and writes nothing
 checkOffItemRefusesAViewOnlyGroceryList = G sharing | check off item refuses a view-only grocery list
-aToggleOnAListThatCannotBeChangedDoesNothing = G sharing | a toggle on a list that cannot be changed does nothing
 writesRefuseAfterAccountSwitch = G data loss | an intent write after an account switch is refused
 addItemsRefusesAListFromAnotherAccount = G data loss | add items refuses another account's list
 checkOffRefusesAListSnapshotFromAnotherAccount = G data loss | check off refuses a list snapshot from another account
@@ -440,7 +436,6 @@ itemLookupResolvesToTheBestContainingName = P AnalyticsScreenTest › item looku
 checkOffNamesMatchByContainment = P AnalyticsScreenTest › item lookup finds the best name in receipts and in check-offs
 openFoodFactsNumbersAreBoundedAtDecode = P OpenFoodFactsTest › only finite plausible figures survive
 flowLayoutNeverUsesAnInfiniteSize = N swiftui
-theChosenCurrencyCountsAsACurrencyMarker = G parsing | the chosen currency counts as a currency marker in receipt text
 lookupCacheIsSafeUnderConcurrentUse = G other | the lookup cache is safe under concurrent use
 malformedSyncedValuesStayFiniteEverywhere = G money | malformed synced values stay finite everywhere
 loyaltyRatesRejectNonFiniteValues = G money | loyalty rates reject non-finite values
@@ -507,7 +502,6 @@ anArchivedRootShowsNoVoteButton = P TripVotesScreenTest › testAnArchivedRootSh
 aPersonalTripShowsNoVotesEvenWhenTheStoreHoldsSome = P TripVotesScreenTest › testAPersonalTripShowsNoVotesEvenWhenTheStoreHoldsSome
 noVotesWhereTheStoreDoesNotShowThem = P TripStateVotesTest › no votes where the store doesn't show them
 votesOnlyOnACrossedOutIdeaDoNotSortTheBoard = P TripVotesScreenTest › testVotesOnlyOnACrossedOutIdeaDoNotSortTheBoard
-theStopOpensItsVotesOnlyOnASharedTripsLiveScreen = G sharing | a stop opens its votes only on a shared trip's live screen
 ## Style
 compactAgesReadShort = P RelativeTextTest › activity ages read as iOS's abbreviated ones
 theChosenStyleIsSaved = P ThemeChoiceTest › every saved style is the design system's style with the same raw value
@@ -556,6 +550,23 @@ rainChanceReachesFourPointFiveToOne = P FlipClockTest › the rain chance reache
 updatedAtOnlyWhenStale = P WeatherStoreTest › updated at is given only when stale
 ## WeatherView
 theTimeZoneCreditNamesOpenStreetMapAndItsLicence = G other | the time-zone credit names OpenStreetMap and its licence
+# AP1: the money, sharing, parsing and accessibility ports (test pass AP1). Cases ported under another name, and the ones that do not apply.
+## BillEditorForm
+saveBillIsOffOnceTheBillIsSaved = P BillReviewFixesTest › a tap on Save Bill after the bill was saved makes no second bill
+theTotalCardOfThePayerReadsInTheThirdPersonForSomeoneElse = P BillSentencesTest › owe lines follow the payer
+theScanFallbackIsThePlainServerMessage = G money | parity defect, held back (AP1): BillScanner.fallbackMessage gives "Supabase error 422: ..." for a refusal; iOS shows the server's plain message
+## Cycle1ShoppingReceipt
+receiptHeuristicNeedsKeywordsAndCurrency = N iOS Find Receipts in Photos (ReceiptPhotoDetector): iPhone-only by owner decision, 2026-11-06 (PLAN section 6.3; PLAY_DATA_SAFETY section 8.2); Android reads no photo library and has no detector
+## Round2Shopping
+theChosenCurrencyCountsAsACurrencyMarker = N iOS Find Receipts in Photos (ReceiptPhotoDetector): iPhone-only by owner decision, 2026-11-06 (PLAN section 6.3; PLAY_DATA_SAFETY section 8.2); Android reads no photo library and has no detector
+## StopAgendaVotes
+theStopOpensItsVotesOnlyOnASharedTripsLiveScreen = P TripViewModelRoomTest › a stop opens its votes when it appears
+## IntentPerform
+aToggleOnAListThatCannotBeChangedDoesNothing = P ShoppingNotificationTest › a tap for another account, or on a view-only list, changes nothing
+## BillRuntime
+aBurstRebuildsItsListOnceAndTellsTheScreensOnce = G money | parity defect, held back (AP1): SharedBills.apply rebuilds the list and tells the screens on every row (68 emissions for iOS's 71-row burst); iOS rebuilds once after the burst
+aListReadMidBurstIsWhatItsRowsSay = G money | parity defect, held back (AP1): a read mid-burst is right on Android, but the screens are told per row, where iOS tells them once after the burst
+# AP1 end
 """
 
 
@@ -626,7 +637,7 @@ def parse_manual():
     entries, defaults, suite = {}, {}, None
     for line in MANUAL.splitlines():
         line = line.strip()
-        if not line:
+        if not line or (line.startswith("#") and not line.startswith("## ")):
             continue
         if line.startswith("## "):
             suite = line[3:].strip()
