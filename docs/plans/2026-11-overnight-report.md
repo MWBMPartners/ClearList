@@ -341,7 +341,7 @@ The Android failure is a parity gap left by PR #3. iOS moved `CountdownPill` to 
 longer show a price (`f94a4a4d`, `04f0bf3c`).
 **Reinstated by the owner on 14 November:** the link price check (M9.11), with the price back on link previews. The
 backend is restored on local/m9e (`20261107200100_item_link_price`, unchanged) and the design is
-`docs/plans/designs/M9e-link-price-check.md`; the iOS and Android work starts after the F1 branches merge.
+`docs/plans/designs/M9e-link-price-check.md`. Built, gated and pushed on 15 November (M9e below, `dd91daaf`).
 
 #### M9c. Ideas-board votes: done, pushed (3aea8779)
 - **Backend:** `434d01cb`.
@@ -484,10 +484,10 @@ backend is restored on local/m9e (`20261107200100_item_link_price`, unchanged) a
   - The one failure in that rerun was the first launch of the run. It's explained under "First launch of a test run"
     in the infrastructure notes; the same test passed on the next two launches.
 
-#### M9e. Link price check (reinstated): built on `local/m9e`, gate pending
+#### M9e. Link price check (reinstated): done, pushed (dd91daaf)
 The owner reinstated M9.11 on 14 November, with link previews showing the price again. Design:
 `docs/plans/designs/M9e-link-price-check.md`. The client work started after the F1 branches merged (`07d3414f`,
-`e44d67f5`). Not pushed.
+`e44d67f5`). Merged onto the feature branch as `dd91daaf` and pushed on 15 November.
 - **Backend:** `5a6a2716` (migration `20261107200100_item_link_price.sql`, byte for byte the one `ef3a6613` added;
   test, full schema, ROLLOUT, BACKEND_REVIEW, API_CONTRACT); `203074c6` (the design, the M1 scope line, the M9d stub).
   No Edge function changes.
@@ -543,9 +543,21 @@ The owner reinstated M9.11 on 14 November, with link previews showing the price 
   - Room version 9 (`MIGRATION_8_9`); the migration name keeps `20261107200100`, which still sorts last on every branch
     (decision P11).
   - Debug launch flag for the iOS UI tests: `-clearlist.uiTestLinkPriceReplies` (iOS only, `ServicesLinkPreviewService.swift:710`).
-- **Gate:** pending. Not run: the device checks in the
-  design's §13 step 6 (a price check on a JSON-LD retailer page on both platforms, and a second member seeing the same
-  item).
+- **Gate** at `aafa3021`, on the gate simulator ("iPhone 17 Pro gate", `B0ADA6AF`) with no agents running:
+  - Android `./gradlew check`, deno, backend and website passed. iOS: the unit tests, the Release and Watch builds
+    passed, and 95 of 96 UI tests passed.
+  - The one failure was `BookingUITests.testReviewAtLargestTextSize`, which passed in the six earlier gates that ran
+    it, and M9e doesn't touch booking import. The recording showed why. The import form has
+    `.scrollDismissesKeyboard(.interactively)`, so the helper's upward swipes scroll it but leave the keyboard up.
+    XCUITest calls an element under the keyboard hittable, so when a swipe stopped with Read behind the keyboard,
+    the tap landed on a key. In the passing runs a third swipe had carried Read above the keyboard.
+  - Run alone at `aafa3021`, BookingUITests passed 10/10.
+  - **Fix `7badb88d`** (test only): `scrollTo` swipes until Read is hittable and above the keyboard, and asserts it.
+    With the fix BookingUITests passed 10/10 twice. The Android check stayed green and was up to date, since no Gradle
+    test input covers `ios/ClearlistUITests`.
+  - The merge's tree is the gated `7badb88d`'s.
+- **Not run:** the device checks in the design's §13 step 6 (a price check on a JSON-LD retailer page on both platforms,
+  and a second member seeing the same item).
 - **Owner steps (before any build of this release ships):**
   1. Push `supabase/migrations/20261107200100_item_link_price.sql` with ROLLOUT step A (`supabase/ROLLOUT.md`), TestFlight
      included. The sole-writer rows send the four columns, so a server without them refuses the first share and every backup.
