@@ -276,3 +276,122 @@ private func item(_ list: ClearList, _ name: String) -> ListItem? {
         #expect(chores.latestResetDate(after: start, now: start.addingTimeInterval(60), calendar: calendar) == nil)
     }
 }
+
+// MARK: - IOS-T21: what the item hooks send on a shared list (a real engine: `TreeDevice`, TripTreeEngineTests.swift)
+
+@MainActor
+@Suite(.serialized) final class SharedItemHookTests {
+    private let device: TreeDevice
+    private nonisolated let scope: String
+    private static let owner = "00000000-0000-0000-0000-0000000000a1"
+
+    init() throws {
+        device = try TreeDevice()
+        scope = device.scope
+    }
+
+    deinit { TreeDevice.removeDefaults(scope: scope) }
+
+    /// A shared list this account edits, with one item pulled from the server (so it has the server's baseline).
+    private func pulledItem() async throws -> (ClearList, ListItem) {
+        let list = device.sharedList("Party", role: "editor", owner: Self.owner)
+        device.server.put(list.id, name: "Party", parent: nil, root: nil, owner: Self.owner, layout: nil)
+        let cakeID = UUID()
+        device.server.putItem(cakeID, name: "Cake", in: list.id, by: Self.owner)
+        device.server.answersItemPatches()
+        try await device.start()
+        await device.engine.reconcileUnit(list.id)
+        await device.engine.settle()
+        device.server.clearLog()
+        return (list, try #require(list.items.first { $0.id == cakeID }))
+    }
+
+    /// The feed entries sent (`list_activity` bodies), in order.
+    private var feed: [[String: Any]] {
+        device.server.writes.filter { $0.path == "/rest/v1/list_activity" }.compactMap { $0.body as? [String: Any] }
+    }
+
+    /// Giving an item to someone sends the assignee's account and name together and nothing else (one PATCH, even
+    /// with the autosave straight after), and one feed entry: "assigned" to that person, "claimed" when it's this
+    /// account, "unassigned" when it's nobody.
+    @Test func assignSendsAssigneePairOnly() async throws {
+        let (list, cake) = try await pulledItem()
+        cake.assign(to: AssignablePerson(name: "Olive", userID: "OLIVE-ID", colorHex: "#2DD4BF", isMe: false))
+        device.engine.itemAssigned(cake, in: list)
+        try device.context.save()
+        await device.engine.settle()
+        #expect(device.server.itemPatches.map { $0 as NSDictionary } == [["assignee_id": "olive-id", "assignee_name": "Olive"]])
+        #expect(feed.map { $0["action"] as? String } == ["assigned"])
+        #expect(feed.first?["target_name"] as? String == "Olive" && feed.first?["item_name"] as? String == "Cake")
+        #expect(feed.first?["list_id"] as? String == list.id.uuidString && feed.first?["user_id"] as? String == scope)
+
+        device.server.clearLog()
+        cake.assign(to: AssignablePerson(name: "Me", userID: scope.uppercased(), colorHex: "#2DD4BF", isMe: true))
+        device.engine.itemAssigned(cake, in: list)
+        cake.assign(to: nil)
+        device.engine.itemAssigned(cake, in: list)
+        try device.context.save()
+        await device.engine.settle()
+        #expect(feed.map { $0["action"] as? String } == ["claimed", "unassigned"])
+        #expect(feed.allSatisfy { $0["target_name"] == nil })
+        #expect(device.server.itemPatches.last.map { $0 as NSDictionary } == ["assignee_id": NSNull(), "assignee_name": NSNull()])
+        #expect(device.server.count("POST /rest/v1/list_items") == 0)
+    }
+
+    /// Ticking sends the check group (whether, who and when) and nothing else, with one "checked" entry; unticking
+    /// clears the group, with one "unchecked". Each is one PATCH, whatever the autosave does.
+    @Test func toggleSendsCheckGroupOnly() async throws {
+        let (list, cake) = try await pulledItem()
+        cake.toggleChecked(by: "Me")
+        device.engine.itemToggled(cake, in: list)
+        try device.context.save()
+        await device.engine.settle()
+        let tick = try #require(device.server.itemPatches.first)
+        #expect(device.server.itemPatches.count == 1 && Set(tick.keys) == ["is_checked", "checked_by", "checked_at"])
+        #expect(tick["is_checked"] as? Bool == true && tick["checked_by"] as? String == "Me")
+        let checkedAt = try #require(SupabaseTimestamp.parse(tick["checked_at"] as? String))
+        #expect(abs(checkedAt.timeIntervalSinceNow) < 120)
+
+        cake.toggleChecked()
+        device.engine.itemToggled(cake, in: list)
+        try device.context.save()
+        await device.engine.settle()
+        #expect(device.server.itemPatches.count == 2)
+        #expect(device.server.itemPatches.last.map { $0 as NSDictionary } == ["is_checked": false, "checked_by": NSNull(), "checked_at": NSNull()])
+        #expect(feed.map { $0["action"] as? String } == ["checked", "unchecked"])
+        #expect(device.server.count("POST /rest/v1/list_items") == 0)
+    }
+
+    /// A new item is one insert (the whole row, with who added it) and one "added" entry; a list the account can't
+    /// see sends nothing.
+    @Test func addSendsOneInsertAndOneEntry() async throws {
+        let (list, _) = try await pulledItem()
+        let crisps = ListItem(name: "Crisps", emoji: "🥔")
+        device.context.insert(crisps)
+        crisps.list = list
+        device.engine.itemAdded(crisps, in: list)
+        try device.context.save()
+        await device.engine.settle()
+        let inserts = device.server.writes.filter { $0.method == "POST" && $0.path == "/rest/v1/list_items" }
+        let row = try #require((inserts.first?.body as? [[String: Any]])?.first)
+        #expect(inserts.count == 1 && device.server.itemPatches.isEmpty)
+        #expect((row["id"] as? String)?.lowercased() == crisps.id.uuidString.lowercased())
+        #expect((row["list_id"] as? String)?.lowercased() == list.id.uuidString.lowercased())
+        #expect(row["name"] as? String == "Crisps" && row["added_by"] as? String == "Sam")
+        #expect(feed.map { $0["action"] as? String } == ["added"] && feed.first?["item_emoji"] as? String == "🥔")
+
+        device.server.clearLog()
+        let elsewhere = ClearList(name: "Someone else's", emoji: "🧭")
+        elsewhere.isSharedRemotely = true
+        elsewhere.sharedAccountScope = UUID().uuidString.lowercased()
+        device.context.insert(elsewhere)
+        let stray = ListItem(name: "Stray")
+        device.context.insert(stray)
+        stray.list = elsewhere
+        device.engine.itemAdded(stray, in: elsewhere)
+        device.engine.itemToggled(stray, in: elsewhere)
+        device.engine.itemAssigned(stray, in: elsewhere)
+        await device.engine.settle()
+        #expect(device.server.log.isEmpty)
+    }
+}

@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.shopping
 
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,13 +25,7 @@ class ShoppingSourcesTest {
 
     private fun text(raw: String) = raw.removeSurrounding("\"").replace("\\'", "'")
 
-    private val strings: Map<String, String> by lazy {
-        val nodes = document.getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to text(node.textContent)
-        }
-    }
+    private val strings: Map<String, String> by lazy { AndroidStrings.read { text(it) } }
 
     /** Each plural's forms, by quantity. */
     private val plurals: Map<String, Map<String, String>> by lazy {
@@ -45,16 +41,7 @@ class ShoppingSourcesTest {
         }
     }
 
-    private fun swift(file: String): String {
-        val start = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
-        var dir: File? = start
-        while (dir != null) {
-            val candidate = File(dir, "ios/Clearlist/$file")
-            if (candidate.exists()) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("ios/Clearlist/$file not found above $start")
-    }
+    private fun swift(file: String): String = IosSources.swift(file)
 
     private val shopping = "ViewsShoppingModeView.swift"
     private val sheet = "ViewsCombineShoppingSheet.swift"

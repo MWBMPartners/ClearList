@@ -442,7 +442,7 @@ public class ListRepository(
 
     /**
      * A tap on the shopping notification's row (iOS `ExtensionItemMutation.apply` on a queued `ToggleQueueItem`, which
-     * `ContentView.processToggleQueue` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
+     * `CompanionInboxApplier.processToggles` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
      * ticked at the moment of the tap and, on a shared list, signed with the user's name once it has loaded, and the
      * list is marked updated. On a shared list it goes as iOS's save observer sends such a change: after the pause, with
      * nothing in the list's feed ([SharedListSyncEngine.itemEdited]). Returns the item before and after; null when

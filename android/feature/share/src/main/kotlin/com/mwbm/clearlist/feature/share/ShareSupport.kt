@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.share
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -46,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
-import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 
 /*
@@ -110,18 +107,6 @@ internal fun systemText(
 ): TextStyle {
     val style = AppFont.app(ClearlistStyle.NATIVE, size, weight).copy(color = color)
     return if (size == 17f) style.copy(lineHeight = 22.sp) else style
-}
-
-/** An SF Symbol at [points], in [tint]. */
-@Composable
-internal fun Symbol(
-    name: String,
-    points: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    val drawable = ClearlistIcons.forSymbol(name) ?: return
-    Image(painterResource(drawable), null, modifier.size((points * 1.25f).dp), colorFilter = ColorFilter.tint(tint))
 }
 
 /** A section's header (iOS 26's sentence-case Form headers), the first closer to the bar. */

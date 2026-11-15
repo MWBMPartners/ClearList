@@ -12,22 +12,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.glass
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
-import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.designsystem.type.FontDesign
 
 /**
  * A sheet bar's text button's label ([com.mwbm.clearlist.core.designsystem.component.SheetButton], "Done"): the
@@ -89,35 +84,6 @@ internal fun SheetBackButton(
         )
     }
 }
-
-/**
- * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
- * four fifths of their box, so the box is 1.25 × the point size, as the design system draws them; it follows the
- * font scale as the text beside it does.
- */
-@Composable
-internal fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
-    val size: Dp = with(LocalDensity.current) { (pointSize * SYMBOL_BOX).sp.toDp() }
-    SymbolIcon(symbol, contentDescription, tint, modifier, size)
-}
-
-private const val SYMBOL_BOX = 1.25f
-
-/** `Font.app(size:weight:design:)` in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    size: Float,
-    color: Color,
-    weight: FontWeight = FontWeight.Normal,
-    design: FontDesign = FontDesign.DEFAULT,
-): TextStyle = AppFont.app(size, weight, design).copy(color = color)
 
 /**
  * iOS 26's bar ([com.mwbm.clearlist.core.designsystem.component.SheetBar]): content 66 below the sheet's top, the

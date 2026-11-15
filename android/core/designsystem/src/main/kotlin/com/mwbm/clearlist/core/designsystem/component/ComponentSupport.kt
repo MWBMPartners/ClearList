@@ -19,6 +19,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.TextToken
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.designsystem.type.FontDesign
 
 /**
  * The box a Material Symbol needs to draw as large as an SF Symbol set at [pointSize] (SwiftUI
@@ -41,7 +43,7 @@ internal const val SYMBOL_BOX: Float = 1.25f
 
 /** An SF Symbol at [pointSize] in [tint]; draws nothing for a name the design system doesn't know. */
 @Composable
-internal fun Symbol(
+public fun Symbol(
     symbol: String,
     pointSize: Float,
     tint: Color,
@@ -78,11 +80,21 @@ internal fun TextToken.style(color: Color): TextStyle {
     return base.copy(color = color, letterSpacing = tracking.sp)
 }
 
-/** `Font.app(size:weight:)` in [color]. */
+/** `Font.app(size:weight:design:)` in [color]. */
 @Composable
 @ReadOnlyComposable
-internal fun appText(
+public fun appText(
     size: Float,
     color: Color,
     weight: FontWeight = FontWeight.Normal,
-): TextStyle = AppFont.app(size, weight).copy(color = color)
+    design: FontDesign = FontDesign.DEFAULT,
+): TextStyle = AppFont.app(size, weight, design).copy(color = color)
+
+/** `Font.app(_:weight:)`: a SwiftUI text style at the size the current style sets it, in [color]. */
+@Composable
+@ReadOnlyComposable
+public fun appText(
+    textStyle: AppTextStyle,
+    color: Color,
+    weight: FontWeight? = null,
+): TextStyle = AppFont.app(textStyle, weight).copy(color = color)

@@ -385,13 +385,14 @@ extension ClearList {
     /// Items in the order the list shows them. Ties (merged from two devices)
     /// break on id, so snapshots built from them are byte-stable.
     var orderedItems: [ListItem] {
-        items.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        items.sorted { $0.sortOrder != $1.sortOrder ? $0.sortOrder < $1.sortOrder : $0.id.sortsBefore($1.id) }
     }
 
     /// The Lists screen's order: pinned first, then most recently updated.
     static func inHomeOrder(_ lists: [ClearList]) -> [ClearList] {
         lists.sorted {
-            ($0.isPinned ? 0 : 1, $1.updatedAt, $0.id.uuidString) < ($1.isPinned ? 0 : 1, $0.updatedAt, $1.id.uuidString)
+            if $0.isPinned != $1.isPinned { return $0.isPinned }
+            return $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id.sortsBefore($1.id)
         }
     }
 

@@ -43,6 +43,22 @@ public interface ListItemDao {
     )
     public fun observeVisibleItems(scope: String): Flow<List<ListItemEntity>>
 
+    /** The items of the lists [ClearListDao.observeScheduledLists] returns, in [observeVisibleItems]'s order: what reminders read. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND $IS_SCHEDULED_LIST ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeScheduledListItems(scope: String): Flow<List<ListItemEntity>>
+
+    /** The items of the lists [ClearListDao.observeTripLists] returns, in [observeVisibleItems]'s order: the plans Now and next reads. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND $IS_LIVE_TRIP_LIST ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeTripTreeItems(scope: String): Flow<List<ListItemEntity>>
+
     /**
      * The open items with a due date on the lists visible to [scope] that are everyday lists (neither archived nor below a
      * trip: `isEverydayList`, ServicesNotificationService.swift:126) and not templates: what due reminders are armed for.

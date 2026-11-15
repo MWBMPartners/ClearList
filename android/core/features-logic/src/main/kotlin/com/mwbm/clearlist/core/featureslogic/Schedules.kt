@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.common.DateFormats
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
@@ -11,8 +12,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
@@ -373,7 +372,7 @@ public object EventText {
         datePattern: String = "EEE d MMM",
         use24Hour: Boolean? = null,
     ): String {
-        val day = DateTimeFormatter.ofPattern(datePattern, locale).withZone(zone).format(date)
+        val day = DateFormats.formatter(datePattern, locale).withZone(zone).format(date)
         return "$day at ${DueText.time(date, zone, locale, use24Hour)}"
     }
 
@@ -398,7 +397,7 @@ public object EventText {
         ) {
             return from + "–" + DueText.time(end, zone, locale, use24Hour)
         }
-        return from + " – " + DateTimeFormatter.ofPattern(datePattern, locale).withZone(zone).format(end)
+        return from + " – " + DateFormats.formatter(datePattern, locale).withZone(zone).format(end)
     }
 
     /** "4 going · 1 maybe", or null before anyone says they're coming. Replies are `list_rsvps` statuses by user. */
@@ -482,13 +481,13 @@ public object DueText {
         val days =
             java.time.temporal.ChronoUnit.DAYS
                 .between(now.atZone(zone).toLocalDate(), due.atZone(zone).toLocalDate())
-        val weekday = DateTimeFormatter.ofPattern("EEE", locale).withZone(zone).format(due)
+        val weekday = DateFormats.formatter("EEE", locale).withZone(zone).format(due)
         val day =
             when (days) {
                 0L -> "today, $time"
                 1L -> "tomorrow, $time"
                 in 2L..6L, in -6L..-1L -> "$weekday, $time"
-                else -> DateTimeFormatter.ofPattern(dayMonthPattern(locale), locale).withZone(zone).format(due)
+                else -> DateFormats.formatter(dayMonthPattern(locale), locale).withZone(zone).format(due)
             }
         return if (due < now) "Overdue · $day" else "Due $day"
     }
@@ -504,13 +503,7 @@ public object DueText {
         locale: Locale = Locale.getDefault(),
         use24Hour: Boolean? = null,
     ): String {
-        val localized =
-            java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-                null,
-                FormatStyle.SHORT,
-                java.time.chrono.IsoChronology.INSTANCE,
-                locale,
-            )
+        val localized = DateFormats.shortTimePattern(locale)
         val twelveHour = localized.any { it == 'h' || it == 'K' }
         val pattern =
             when {
@@ -518,18 +511,12 @@ public object DueText {
                 use24Hour == false && !twelveHour -> "h:mm a"
                 else -> localized
             }
-        return DateTimeFormatter.ofPattern(pattern, locale).withZone(zone).format(at)
+        return DateFormats.formatter(pattern, locale).withZone(zone).format(at)
     }
 
     /** Day then month ("5 Nov") or month then day ("Nov 5"), as the locale writes dates. */
     private fun dayMonthPattern(locale: Locale): String {
-        val medium =
-            java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-                FormatStyle.MEDIUM,
-                null,
-                java.time.chrono.IsoChronology.INSTANCE,
-                locale,
-            )
+        val medium = DateFormats.mediumDatePattern(locale)
         return if (medium.indexOf('M') in 0 until medium.indexOf('d').coerceAtLeast(0)) "MMM d" else "d MMM"
     }
 }

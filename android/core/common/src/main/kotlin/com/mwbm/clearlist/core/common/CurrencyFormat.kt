@@ -23,6 +23,65 @@ public object CurrencyFormat {
     private val digits = ConcurrentHashMap<String, Int>()
 
     /**
+     * Prototypes, built once per everything a format's text depends on (the locale, the currency code and the digits),
+     * so a locale or currency change finds another entry. A `NumberFormat` isn't thread-safe, so a prototype is never
+     * formatted with or changed once stored: each call formats with its own clone.
+     */
+    private data class MoneyKey(
+        val locale: Locale,
+        val code: String,
+        val digits: Int,
+    )
+
+    private data class AmountKey(
+        val locale: Locale,
+        val digits: Int,
+    )
+
+    private val moneyFormats = ConcurrentHashMap<MoneyKey, NumberFormat>()
+    private val amountFormats = ConcurrentHashMap<AmountKey, NumberFormat>()
+
+    private fun moneyFormat(
+        locale: Locale,
+        code: String,
+        fractionDigits: Int,
+    ): NumberFormat {
+        val prototype = moneyFormats.getOrPut(MoneyKey(locale, code, fractionDigits)) { buildMoney(locale, code, fractionDigits) }
+        return prototype.clone() as NumberFormat
+    }
+
+    private fun amountFormat(
+        locale: Locale,
+        fractionDigits: Int,
+    ): NumberFormat {
+        val prototype = amountFormats.getOrPut(AmountKey(locale, fractionDigits)) { buildAmount(locale, fractionDigits) }
+        return prototype.clone() as NumberFormat
+    }
+
+    private fun buildMoney(
+        locale: Locale,
+        code: String,
+        fractionDigits: Int,
+    ): NumberFormat =
+        NumberFormat.getCurrencyInstance(locale).apply {
+            currency(code)?.let { currency = it }
+            minimumFractionDigits = fractionDigits
+            maximumFractionDigits = fractionDigits
+            roundingMode = RoundingMode.HALF_EVEN
+        }
+
+    private fun buildAmount(
+        locale: Locale,
+        fractionDigits: Int,
+    ): NumberFormat =
+        NumberFormat.getInstance(locale).apply {
+            minimumFractionDigits = fractionDigits
+            maximumFractionDigits = fractionDigits
+            roundingMode = RoundingMode.HALF_EVEN
+            isGroupingUsed = true
+        }
+
+    /**
      * Decimal-pad input has no grouping separators. Accept the locale's decimal
      * separator and plain-dot decimals from existing drafts, without silently
      * dropping punctuation or accepting a numeric prefix of invalid text.
@@ -93,21 +152,9 @@ public object CurrencyFormat {
         code: String,
         locale: Locale = Locale.getDefault(),
     ): String {
-        val money =
-            NumberFormat.getCurrencyInstance(locale).apply {
-                currency(code)?.let { currency = it }
-                minimumFractionDigits = fractionDigits
-                maximumFractionDigits = fractionDigits
-                roundingMode = RoundingMode.HALF_EVEN
-            }
+        val money = moneyFormat(locale, code, fractionDigits)
         if (money !is DecimalFormat || !value.isFinite()) return money.format(asWritten(value))
-        val amount =
-            NumberFormat.getInstance(locale).apply {
-                minimumFractionDigits = fractionDigits
-                maximumFractionDigits = fractionDigits
-                roundingMode = RoundingMode.HALF_EVEN
-                isGroupingUsed = true
-            }
+        val amount = amountFormat(locale, fractionDigits)
         val negative = value < 0.0 || (value == 0.0 && 1.0 / value < 0.0)
         val body = amount.format(asWritten(abs(value)))
         return if (negative) money.negativePrefix + body + money.negativeSuffix else money.positivePrefix + body + money.positiveSuffix

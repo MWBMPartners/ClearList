@@ -309,6 +309,53 @@ enum EventPhase: Equatable {
         else if now < date.addingTimeInterval(Self.celebrationWindow) { self = .celebrating }
         else { self = .over }
     }
+
+    /// When the event countdown changes shape: into its final day (a ticking
+    /// timer), at the event ("It's time!") and when the celebration ends. All of
+    /// them, not just those before `now`, as the system may reload late.
+    static func boundaries(of eventDate: Date?, after now: Date) -> [Date] {
+        guard let eventDate else { return [] }
+        return [eventDate.addingTimeInterval(-86_400), eventDate,
+                eventDate.addingTimeInterval(celebrationWindow)]
+            .filter { $0 > now }
+    }
+}
+
+extension WidgetListSnapshot {
+    /// The configured list; if none is set, or it was deleted or archived, the primary list.
+    static func resolve(configuredID: String?, in all: [WidgetListSnapshot], groceryID: String?) -> WidgetListSnapshot? {
+        all.first { $0.id == configuredID } ?? primary(in: all, groceryID: groceryID)
+    }
+
+    /// Deep link for tapping the widget — opens the list in the app.
+    var deepLink: URL {
+        URL(string: "clearlist://list?id=\(id)") ?? URL(string: "clearlist://")!
+    }
+
+    /// The list's event date while its countdown still shows (until the celebration ends).
+    func liveEvent(at now: Date) -> Date? {
+        eventDate.flatMap { EventPhase(date: $0, now: now) == .over ? nil : $0 }
+    }
+}
+
+/// The share sheet's starting rows: the page's title split on commas and newlines.
+enum ShareSeed {
+    /// The title, else the URL's last path component with dashes as spaces.
+    static func text(pageTitle: String, pageURL: URL?) -> String {
+        pageTitle.isEmpty ? (pageURL?.lastPathComponent.replacingOccurrences(of: "-", with: " ") ?? "") : pageTitle
+    }
+
+    /// The non-blank pieces, at most `maxItems`, each cut to `maxNameLength`. Capped: a long
+    /// article must not become thousands of rows in a memory-limited extension.
+    static func names(from seed: String, maxItems: Int, maxNameLength: Int) -> [String] {
+        Array(seed
+            .components(separatedBy: CharacterSet(charactersIn: ",\n"))
+            .lazy
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .prefix(maxItems))
+            .map { String($0.prefix(maxNameLength)) }
+    }
 }
 
 // MARK: - Now and next (holiday plan M9a)

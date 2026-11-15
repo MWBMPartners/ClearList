@@ -54,6 +54,8 @@ import com.mwbm.clearlist.core.designsystem.component.CheckboxButton
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.LinkChip
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.PlanDrag

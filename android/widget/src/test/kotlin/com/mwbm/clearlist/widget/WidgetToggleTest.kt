@@ -63,7 +63,7 @@ import java.time.Instant
 
 /**
  * A large widget's row ticked (iOS `ToggleItemIntent` from the widget's `Button(intent:)`, applied as
- * `ContentView.processToggleQueue` applies a queued toggle): the lists as the widget reads them from Room
+ * `CompanionInboxApplier.processToggles` applies a queued toggle): the lists as the widget reads them from Room
  * ([WidgetLists]), the row's parameters as it draws them, and the tap through [ToggleItemAction] and
  * [CompanionToggles] into Room and the real sync engine, against the engine's scripted server. Signed in as Sam; the
  * time is 09:41 UTC on 30 October 2026.

@@ -2,6 +2,7 @@ package com.mwbm.clearlist
 
 import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.featureslogic.VoteText
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ import java.io.File
  * here against the Swift ones (UtilitiesPlanVotes.swift:67-77).
  */
 class PlanVoteVectorsSourcesTest {
-    private val iosRoot by lazy { File(checkNotNull(System.getProperty("clearlist.iosSources"))) }
+    private val iosRoot by lazy { IosSources.inputDir() }
 
     private val kotlinCopy: String by lazy {
         val root = File(checkNotNull(System.getProperty("clearlist.androidRoot")))

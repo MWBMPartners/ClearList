@@ -28,6 +28,8 @@ struct BalanceContext {
     /// The device user's lowercase id on a shared scope.
     var me: String?
     var names: BalanceNames
+    /// The scope's live settlements, as the ledger read them.
+    var settlements: [BillSettlementSnapshot]
     var ledger: BalanceLedger
     var rows: [BalanceRow]
     var home: String
@@ -131,8 +133,9 @@ struct BalancesView: View {
         case .trip(let rootID): rootID
         case .unlisted: nil
         }
-        return BalanceContext(recordListID: recordListID, listIDs: listIDs, isShared: isShared, me: me, names: names, ledger: ledger,
-                              rows: ledger.rows(myKey: myKey), home: CurrencyFormat.currencyCode, table: FxRates.shared.table)
+        return BalanceContext(recordListID: recordListID, listIDs: listIDs, isShared: isShared, me: me, names: names,
+                              settlements: settlements, ledger: ledger, rows: ledger.rows(myKey: myKey), home: CurrencyFormat.currencyCode,
+                              table: FxRates.shared.table)
     }
 
     private var billsScope: BillsListView.Scope {
@@ -153,8 +156,9 @@ struct BalancesView: View {
     // MARK: Body
 
     var body: some View {
+        let context = self.context
         NavigationStack {
-            screen
+            screen(context)
                 .navigationTitle("Balances")
                 #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
@@ -180,7 +184,7 @@ struct BalancesView: View {
                 }
         }
         .sheet(item: $settle) { request in
-            SettleUpSheet(context: context, row: request.row, linksRoot: root?.id)
+            SettleUpSheet(context: self.context, row: request.row, linksRoot: root?.id)
         }
         .sheet(isPresented: $showExpense) {
             NavigationStack { QuickExpenseSheet(list: root) { showExpense = false } }
@@ -194,17 +198,19 @@ struct BalancesView: View {
 
     private func refreshRates() async {
         let home = CurrencyFormat.currencyCode
+        let context = self.context
         let foreign = context.rows.contains { $0.currency != home } || context.ledger.position(of: context.myKey).keys.contains { $0 != home }
         if foreign, SupabaseManager.shared.isAuthenticated { await FxRates.shared.refreshIfNeeded() }
     }
 
     // MARK: Screen
 
-    private var screen: some View {
-        let context = self.context
+    private func screen(_ context: BalanceContext) -> some View {
         let ledger = context.ledger
         let actions = BalanceActions(store: store, answerer: isShared ? sharedStore : nil)
-        let live = context.listIDs.flatMap { store.settlements(listID: $0) } + (listIDsForUnlisted(context))
+        // The scope's store, as the context read it: the shared bills' on a shared scope, else the device's (no list's
+        // on an unlisted one).
+        let live = context.settlements
         let declined = isShared ? context.listIDs.flatMap { sharedStore.declined(listID: $0) } : []
         let pending = PaymentRows.rows(live: live, declined: declined, me: context.me, names: context.names, ledger: ledger)
         let history = BalanceHistory.rows(live)
@@ -262,12 +268,6 @@ struct BalancesView: View {
         } message: { _ in
             Text("Balances go back to what they were before.")
         }
-    }
-
-    /// Unlisted personal settlements have no list id, so they are read apart.
-    private func listIDsForUnlisted(_ context: BalanceContext) -> [BillSettlementSnapshot] {
-        if case .unlisted = scope { return store.settlements(listID: nil) }
-        return []
     }
 
     private var empty: some View {

@@ -6,12 +6,12 @@ import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.sync.SyncedItemFields
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.io.File
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /**
  * Reads iOS's link price (ios/Clearlist/UtilitiesLinkPrice.swift, ServicesLinkPreviewService.swift,
@@ -23,8 +23,7 @@ import kotlin.test.fail
 class IosLinkPriceSourcesTest {
     private fun swift(name: String): String {
         val directory =
-            System.getProperty("clearlist.iosSources")?.let(::File)
-                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+            IosSources.inputDir()
         return File(directory, name).readText()
     }
 

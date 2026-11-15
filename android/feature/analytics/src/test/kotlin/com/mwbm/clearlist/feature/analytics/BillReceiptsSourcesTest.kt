@@ -1,40 +1,20 @@
 package com.mwbm.clearlist.feature.analytics
 
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Receipts' bill words and identifiers against ViewsReceiptsHistoryView.swift (holiday plan M7
  * docs/plans/designs/M7-bills.md §5.2, §5.8, §8.3), so a change on iOS fails here until Android follows.
  */
 class BillReceiptsSourcesTest {
-    private val strings: Map<String, String> by lazy {
-        val nodes =
-            DocumentBuilderFactory
-                .newInstance()
-                .newDocumentBuilder()
-                .parse(File("src/main/res/values/strings.xml"))
-                .getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'")
-        }
-    }
+    private val strings: Map<String, String> by lazy { AndroidStrings.read() }
 
-    private fun swift(file: String): String {
-        val start = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
-        var dir: File? = start
-        while (dir != null) {
-            val candidate = File(dir, "ios/Clearlist/$file")
-            if (candidate.exists()) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("ios/Clearlist/$file not found above $start")
-    }
+    private fun swift(file: String): String = IosSources.swift(file)
 
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =

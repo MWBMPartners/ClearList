@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -60,20 +61,20 @@ import com.mwbm.clearlist.core.model.ListType
 @Composable
 internal fun assignEntries(
     item: ListItem,
-    content: ListDetailContent,
+    content: RowsContent,
     onAssign: (AssignablePerson?) -> Unit,
     onSomeoneElse: () -> Unit,
 ): List<MenuEntry> {
     val current = item.assigneeKey
-    val me = content.roster.people.firstOrNull { it.isMe }
-    val claim = stringResource(if (content.list.listType == ListType.TODO) R.string.assign_me_do else R.string.assign_me_get)
+    val me = content.people.firstOrNull { it.isMe }
+    val claim = stringResource(if (content.listType == ListType.TODO) R.string.assign_me_do else R.string.assign_me_get)
     val giveTo = stringResource(R.string.assign_give_to)
     val someoneElse = stringResource(R.string.assign_someone_else)
     val nobody = stringResource(R.string.assign_nobody)
     return buildList {
         if (me != null && current != me.id) add(MenuEntry(claim, "hand.raised.fill") { onAssign(me) })
         add(MenuEntry(giveTo, null, divided = isNotEmpty(), header = true))
-        content.roster.people.filter { !it.isMe }.forEach { person ->
+        content.people.filter { !it.isMe }.forEach { person ->
             add(MenuEntry(person.name, if (current == person.id) "checkmark" else null) { onAssign(person) })
         }
         add(MenuEntry(someoneElse, "person.badge.plus", onClick = onSomeoneElse))
@@ -84,18 +85,18 @@ internal fun assignEntries(
 /**
  * The row's person button (iOS `AssignButtonLabel` in a `Menu`, ViewsListDetailView.swift:828-842, 2012-2031): whose
  * it is, their 26 avatar, or an empty slot to claim, a dashed circle with `person.badge.plus`; 34 × 44, beside the
- * amount. TalkBack reads "Milk: Sam" or "Who's getting Milk", and the menu it opens.
+ * amount. TalkBack reads "Milk: Sam" or "Who's getting Milk", and the menu it opens. [assignee] is whose it is, if anyone's.
  */
 @Composable
 internal fun AssignButton(
     item: ListItem,
-    content: ListDetailContent,
+    assignee: AssignablePerson?,
+    content: RowsContent,
     onAssign: (AssignablePerson?) -> Unit,
     onSomeoneElse: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val gray3 = ClearlistTheme.tokens.system.gray3
-    val assignee = content.assignee(item)
     var open by remember { mutableStateOf(false) }
     val label =
         assignee?.let { stringResource(R.string.assign_label_person, item.name, it.displayName) }

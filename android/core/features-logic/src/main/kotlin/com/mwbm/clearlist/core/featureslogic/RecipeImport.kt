@@ -93,7 +93,7 @@ public object RecipeImport {
         )
 
     /**
-     * Where a shared recipe's ingredients go (iOS `ContentView.primaryWritableList`): this device's own Groceries
+     * Where a shared recipe's ingredients go (iOS `CompanionInboxApplier.primaryWritableList`): this device's own Groceries
      * ([preferredId], `clearlist.nativeGroceryListID`) while it is writable, else the first writable grocery list,
      * else the first writable list, of [lists] in Home's order; null when there is none.
      */

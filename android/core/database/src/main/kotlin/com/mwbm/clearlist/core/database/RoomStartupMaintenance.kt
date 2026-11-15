@@ -22,7 +22,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * The start-up pipeline's local steps over Room (iOS ContentView `seedOrSettleStarterList`, `deleteOrphanedItems`,
+ * The start-up pipeline's local steps over Room (iOS ContentView `seedOrSettleStarterList`, `CompanionInboxApplier.deleteOrphanedItem`,
  * `ReceiptMaintenance.runAtLaunch`, `archiveEndedPermanentTrips` and `updateListCompletionDates`). Each is safe to
  * run again: a second run finds nothing left to do.
  */

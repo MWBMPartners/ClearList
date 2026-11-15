@@ -1246,14 +1246,14 @@ class SharedVotesTest {
     // Harness
 
     /** The test's clock and sleep: a sleep records its seconds and moves the clock; it says go on only while [retries]. */
-    private class VoteClock {
+    internal class VoteClock {
         var now: Instant = Instant.ofEpochSecond(1_794_566_400) // 2026-11-13
         val delays = mutableListOf<Double>()
         var retries = false
     }
 
     /** One device: a signed-in [AuthClient] over the server, and a [SharedVotes] on temporary files (iOS `VoteDevice`, :149-207). */
-    private class VoteDevice(
+    internal class VoteDevice(
         private val test: TestScope,
         val server: VoteServer = VoteServer(UUID.randomUUID().toString()),
         val directory: File = createTempDirectory("votes").toFile(),
@@ -1266,7 +1266,7 @@ class SharedVotesTest {
                 InMemorySessionStore(SupabaseSession("token", "refresh", 4_102_444_800, server.userId)),
                 test.backgroundScope,
             )
-        private val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
+        val rest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
         val clock = VoteClock()
 
         /** The account's role on every list (null: a personal trip). */
@@ -1284,18 +1284,20 @@ class SharedVotesTest {
         fun cacheFile(listId: UUID) = File(cacheDirectory, "${lower(listId)}.json")
 
         /** A fresh store on the same files: the app launched again. */
-        fun makeVotes(): SharedVotes =
+        fun makeVotes(
+            sleep: suspend (Duration) -> Boolean = { wait: Duration ->
+                clock.delays += wait.toDouble(DurationUnit.SECONDS)
+                clock.now = clock.now.plus(wait.toJavaDuration())
+                clock.retries
+            },
+        ): SharedVotes =
             SharedVotes(
                 auth,
                 rest,
                 test.backgroundScope,
                 VoteOutbox(outboxFile),
                 VoteCache(cacheDirectory),
-                sleep = { wait: Duration ->
-                    clock.delays += wait.toDouble(DurationUnit.SECONDS)
-                    clock.now = clock.now.plus(wait.toJavaDuration())
-                    clock.retries
-                },
+                sleep = sleep,
                 now = { clock.now },
             ).also { store ->
                 store.listRole = { role }
@@ -1460,7 +1462,7 @@ class SharedVotesTest {
      * in the migration's order (a member of the list, a plan of the list, a vote needs a live plan of a trip; taking one back
      * always works).
      */
-    private class VoteServer(
+    internal class VoteServer(
         val userId: String,
     ) : HttpTransport {
         data class Sent(
@@ -1469,6 +1471,7 @@ class SharedVotesTest {
             val query: String,
             val prefer: String?,
             val body: JsonElement?,
+            val authorization: String? = null,
         )
 
         /** A plan the RPC knows: its list, whether that list is a trip node, whether the plan is a tombstone. */
@@ -1553,7 +1556,15 @@ class SharedVotesTest {
         ): HttpResponse {
             val text = request.body?.let { body -> Buffer().also { body.writeTo(it) }.readUtf8() }.orEmpty()
             val body = text.takeIf { it.isNotEmpty() }?.let(Json::parseToJsonElement)
-            val sent = Sent(request.method, request.url.encodedPath, request.url.query.orEmpty(), request.header("Prefer"), body)
+            val sent =
+                Sent(
+                    request.method,
+                    request.url.encodedPath,
+                    request.url.query.orEmpty(),
+                    request.header("Prefer"),
+                    body,
+                    request.header("Authorization"),
+                )
             log += sent
             if (sent.path == VoteRows.RPC_PATH) onVote?.invoke()
             if (offline) throw IOException("The Internet connection appears to be offline.")
@@ -1630,7 +1641,7 @@ class SharedVotesTest {
         ) = HttpResponse(status, json.toString())
     }
 
-    private companion object {
+    internal companion object {
         /** Sam and Vera, other members of the trip, and the trip's owner (when it isn't this account). */
         const val SAM = "00000000-0000-4000-8000-00000000005a"
         const val VERA = "00000000-0000-4000-8000-0000000000e1"

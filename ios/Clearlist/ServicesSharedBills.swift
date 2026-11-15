@@ -362,15 +362,20 @@ enum BillWire {
             bill.updatedAt = date(row["updated_at"])
             bill.lines = BillSnapshot.sortedLines(lines[id] ?? [])
             bill.participants = (people[id] ?? []).sorted {
-                ($0.position, $0.id.uuidString.lowercased()) < ($1.position, $1.id.uuidString.lowercased())
+                $0.position != $1.position ? $0.position < $1.position : $0.id.sortsBefore($1.id)
             }
             let lineIDs = Set(bill.lines.map(\.id)), personIDs = Set(bill.participants.map(\.id))
             bill.claims = (claims[id] ?? []).filter { lineIDs.contains($0.lineID) && personIDs.contains($0.participantID) }
-                .sorted { ($0.lineID.uuidString, $0.participantID.uuidString) < ($1.lineID.uuidString, $1.participantID.uuidString) }
+                .sorted { $0.lineID != $1.lineID ? $0.lineID.sortsBefore($1.lineID) : $0.participantID.sortsBefore($1.participantID) }
             bill.hadNone = Set((marks[id] ?? []).filter { lineIDs.contains($0.lineID) && personIDs.contains($0.participantID) })
             bills.append(bill)
         }
-        return bills.sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
+        return bills.sorted { newer(($0.createdAt ?? .distantFuture, $0.id), than: ($1.createdAt ?? .distantFuture, $1.id)) }
+    }
+
+    /// Newest first, as `(time, id.uuidString) > …` sorts: the later time, then the id string that sorts last.
+    private static func newer(_ first: (Date, UUID), than second: (Date, UUID)) -> Bool {
+        first.0 != second.0 ? first.0 > second.0 : second.1.sortsBefore(first.1)
     }
 
     /// A participant row's kind: the server's stamp, else (an optimistic row) a member when it has a user.
@@ -391,7 +396,7 @@ enum BillWire {
     /// this build doesn't know: pending), `confirmed_*`, `declined_at` and list-notify's marks.
     static func settlements(_ tables: BillTables) -> [BillSettlementSnapshot] {
         tables.rows("bill_settlements").filter { !isTombstone($0) }.compactMap(settlement)
-            .sorted { ($0.createdAt ?? .distantFuture, $0.id.uuidString) > ($1.createdAt ?? .distantFuture, $1.id.uuidString) }
+            .sorted { newer(($0.createdAt ?? .distantFuture, $0.id), than: ($1.createdAt ?? .distantFuture, $1.id)) }
     }
 
     /// Payments their recipient declined ("I haven't received it": tombstoned with `declined_at`) on or
@@ -400,7 +405,7 @@ enum BillWire {
         tables.rows("bill_settlements").compactMap { row -> BillSettlementSnapshot? in
             guard isTombstone(row), let declined = date(row["declined_at"]), declined >= since else { return nil }
             return settlement(row)
-        }.sorted { ($0.declinedAt ?? .distantPast, $0.id.uuidString) > ($1.declinedAt ?? .distantPast, $1.id.uuidString) }
+        }.sorted { newer(($0.declinedAt ?? .distantPast, $0.id), than: ($1.declinedAt ?? .distantPast, $1.id)) }
     }
 
     /// One `bill_settlements` row, or nil when it can't be read.
@@ -450,7 +455,7 @@ enum BillWire {
                                       nextIndex: index,
                                       nextDue: string(row["next_due"]) ?? RecurrenceDates.date(anchor: anchor, repeats: repeats, index: index) ?? anchor,
                                       lastBillID: uuid(row["last_bill_id"]), updatedAt: date(row["updated_at"]))
-        }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
+        }.sorted { $0.name != $1.name ? $0.name < $1.name : $0.id.sortsBefore($1.id) }
     }
 
     /// The status the server will store a new settlement row with (§3.5.1), for the optimistic copy: pending
@@ -610,10 +615,15 @@ final class SharedBills: BillStore {
 
     /// Whether the server has bills: nil until the probe answers (or after an inconclusive one).
     private(set) var isAvailable: Bool?
+    // A list's bills, settlements, templates and declined payments: kept out of automatic observation. A screen reads
+    // them through `bills(listID:)` and the rest (`read`), and `rebuild` tells it of a change only when the list's value
+    // changed: at once for this phone's changes and a pull's, and for the server's rows at most every 50 ms of a realtime
+    // burst (`realtimeBurst`). The dictionaries are private so that nothing reads them without the catch-up.
+
     /// Each list's bills, newest first, with this device's unsent changes.
-    private(set) var billsByList: [UUID: [BillSnapshot]] = [:]
+    @ObservationIgnored private var billsByList: [UUID: [BillSnapshot]] = [:]
     /// Each list's settlements (M8 builds their UI).
-    private(set) var settlementsByList: [UUID: [BillSettlementSnapshot]] = [:]
+    @ObservationIgnored private var settlementsByList: [UUID: [BillSettlementSnapshot]] = [:]
     /// The outbox's latest refusal, explained.
     private(set) var lastError: BillSyncError?
     /// Whether the server has M8's balances (`20261107170000`; the second probe, §8.1): nil until it answers.
@@ -624,9 +634,9 @@ final class SharedBills: BillStore {
     /// it answers. Grocery splits and "I didn't have any" wait for it to be true; marks already held still show.
     private(set) var extrasAvailable: Bool?
     /// Each list's live recurring templates (M8 §7), by name.
-    private(set) var recurrencesByList: [UUID: [RecurrenceSnapshot]] = [:]
+    @ObservationIgnored private var recurrencesByList: [UUID: [RecurrenceSnapshot]] = [:]
     /// Each list's payments declined in the last 30 days (§8.2), newest first.
-    private(set) var declinedByList: [UUID: [BillSettlementSnapshot]] = [:]
+    @ObservationIgnored private var declinedByList: [UUID: [BillSettlementSnapshot]] = [:]
     /// A payment to confirm instead of recording it again (§9.10), set after the refusal's pull.
     private(set) var confirmRequest: SettlementPromptRequest?
     /// Declined payments this account dismissed on this device ("Dismiss", §9.3).
@@ -675,6 +685,17 @@ final class SharedBills: BillStore {
     @ObservationIgnored private var pullStarts: [UUID: Int] = [:]
     /// Bills this session asked list-notify to announce.
     @ObservationIgnored private var announced: Set<UUID> = []
+    /// Lists realtime rows changed since their last rebuild (`rebuildAfterBurst`), and the dictionaries a rebuild changed
+    /// without telling the screens yet (`rebuild(_:tell:)`).
+    @ObservationIgnored private var stale: Set<UUID> = []
+    @ObservationIgnored private var untold: Set<AnyKeyPath> = []
+    @ObservationIgnored private var burstTask: Task<Void, Never>?
+    /// How long a realtime burst's rows are gathered before its lists are rebuilt and their screens told. A bill made on
+    /// another phone arrives as about 65 rows, and the realtime client hands over one frame per main-actor turn, so the
+    /// rows of one burst never share a turn; they come a few milliseconds apart. It is a throttle, not a debounce: the
+    /// timer starts at a burst's first row and later rows don't extend it, so rows that keep arriving for longer are
+    /// rebuilt and told at most once every 50 ms.
+    static let realtimeBurst: Duration = .milliseconds(50)
 
     private convenience init() {
         let files = FileManager.default
@@ -725,22 +746,22 @@ final class SharedBills: BillStore {
 
     // MARK: Reading
 
-    func bills(listID: UUID) -> [BillSnapshot] { billsByList[listID] ?? [] }
+    func bills(listID: UUID) -> [BillSnapshot] { read(\.billsByList)[listID] ?? [] }
 
     func bill(id: UUID) -> BillSnapshot? {
-        for bills in billsByList.values { if let bill = bills.first(where: { $0.id == id }) { return bill } }
+        for bills in read(\.billsByList).values { if let bill = bills.first(where: { $0.id == id }) { return bill } }
         return nil
     }
 
-    func settlements(listID: UUID) -> [BillSettlementSnapshot] { settlementsByList[listID] ?? [] }
+    func settlements(listID: UUID) -> [BillSettlementSnapshot] { read(\.settlementsByList)[listID] ?? [] }
 
     /// `BillStore`'s: shared settlements always have a list.
     func settlements(listID: UUID?) -> [BillSettlementSnapshot] { listID.map { settlements(listID: $0) } ?? [] }
 
-    func recurrences(listID: UUID) -> [RecurrenceSnapshot] { recurrencesByList[listID] ?? [] }
+    func recurrences(listID: UUID) -> [RecurrenceSnapshot] { read(\.recurrencesByList)[listID] ?? [] }
 
     func recurrence(id: UUID) -> RecurrenceSnapshot? {
-        for list in recurrencesByList.values { if let template = list.first(where: { $0.id == id }) { return template } }
+        for list in read(\.recurrencesByList).values { if let template = list.first(where: { $0.id == id }) { return template } }
         return nil
     }
 
@@ -748,7 +769,7 @@ final class SharedBills: BillStore {
     /// (the payer and the recorder are told, §9.3).
     func declined(listID: UUID) -> [BillSettlementSnapshot] {
         guard let me else { return [] }
-        return (declinedByList[listID] ?? []).filter { settlement in
+        return (read(\.declinedByList)[listID] ?? []).filter { settlement in
             !dismissedDeclined.contains(settlement.id) && (BillSettlementSnapshot.userID(settlement.from) == me || settlement.createdBy == me)
         }
     }
@@ -758,9 +779,10 @@ final class SharedBills: BillStore {
 
     /// Every row held of the payment `settlement` is part of (its group's, live or taken back, by id), or itself.
     func payment(of settlement: BillSettlementSnapshot) -> [BillSettlementSnapshot] {
+        catchUp()
         guard let group = settlement.groupID, let listID = settlement.listID, let tables = shown[listID] else { return [settlement] }
         let rows = tables.rows("bill_settlements").filter { BillWire.uuid($0["group_id"]) == group }.compactMap(BillWire.settlement)
-        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased() }
+        return rows.isEmpty ? [settlement] : rows.sorted { $0.id.sortsBefore($1.id) }
     }
 
     /// The live pending payments on `listIDs` that the device's user is to confirm, one row per payment
@@ -768,8 +790,19 @@ final class SharedBills: BillStore {
     func toConfirm(listIDs: [UUID]) -> [BillSettlementSnapshot] {
         var seen: Set<UUID> = []
         return listIDs.flatMap { settlements(listID: $0) }.filter(canAnswer)
-            .sorted { ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString) }
+            .sorted {
+                let (first, second) = ($0.createdAt ?? .distantPast, $1.createdAt ?? .distantPast)
+                return first != second ? first < second : $0.id.sortsBefore($1.id)
+            }
             .filter { seen.insert($0.groupID ?? $0.id).inserted }
+    }
+
+    /// One of the dictionaries a rebuild sets, as a screen (or the store) reads it: the lists realtime rows changed are
+    /// rebuilt first (`catchUp`), and the read is observed as an observed property's read is.
+    private func read<Value>(_ keyPath: KeyPath<SharedBills, Value>) -> Value {
+        catchUp()
+        access(keyPath: keyPath)
+        return self[keyPath: keyPath]
     }
 
     /// Whether the device's user can start bills on the list: its owners and editors.
@@ -1933,7 +1966,7 @@ final class SharedBills: BillStore {
             // "Waiting for you to confirm it": no error; the prompt for the hinted row opens instead (§9.10).
             if op.kind == .insert || op.kind == .insertMany, code == "23505", refusal?.hasPrefix(Self.confirmItRefusal) == true,
                let settlementID = hint.flatMap(UUID.init(uuidString:)) {
-                let listID = settlementsByList.first { $0.value.contains { $0.id == settlementID } }?.key ?? op.listID
+                let listID = read(\.settlementsByList).first { $0.value.contains { $0.id == settlementID } }?.key ?? op.listID
                 confirmRequest = SettlementPromptRequest(listID: listID, settlementID: settlementID)
                 return
             }
@@ -2057,18 +2090,63 @@ final class SharedBills: BillStore {
     /// Declined payments are shown for this long (§8.2), and pulled for as long.
     static let declinedWindow: TimeInterval = 30 * 86_400
 
-    /// Recomputes a list's bills, settlements and templates: its server rows with the unsent ops on top.
-    private func rebuild(_ listID: UUID) {
+    /// Recomputes a list's bills, settlements and templates: its server rows with the unsent ops on top. A dictionary is
+    /// set only when the list's value in it changed, and the screens are told at once, or with `tell` false (a list
+    /// realtime rows changed, caught up) when the burst has passed (`tellUntold`).
+    private func rebuild(_ listID: UUID, tell: Bool = true) {
+        stale.remove(listID)
         let pending = outbox.filter { $0.listID == listID }
         guard serverRows[listID] != nil || !pending.isEmpty || billsByList[listID] != nil else { return }
         var tables = serverRows[listID] ?? BillTables()
         let time = now()
         for op in pending { Self.apply(op, to: &tables, me: me, now: time, balances: balancesAvailable) }
         shown[listID] = tables
-        billsByList[listID] = BillWire.snapshots(tables)
-        settlementsByList[listID] = BillWire.settlements(tables)
-        recurrencesByList[listID] = BillWire.recurrences(tables)
-        declinedByList[listID] = BillWire.declinedSettlements(tables, since: time.addingTimeInterval(-Self.declinedWindow))
+        set(\.billsByList, listID, BillWire.snapshots(tables), tell: tell)
+        set(\.settlementsByList, listID, BillWire.settlements(tables), tell: tell)
+        set(\.recurrencesByList, listID, BillWire.recurrences(tables), tell: tell)
+        set(\.declinedByList, listID, BillWire.declinedSettlements(tables, since: time.addingTimeInterval(-Self.declinedWindow)), tell: tell)
+    }
+
+    /// The list's value in one of the dictionaries, when it changed; told now, or remembered for `tellUntold`.
+    private func set<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<SharedBills, [UUID: Value]>, _ listID: UUID, _ value: Value,
+                                       tell: Bool) {
+        guard self[keyPath: keyPath][listID] != value else { return }
+        if tell {
+            withMutation(keyPath: keyPath) { self[keyPath: keyPath][listID] = value }
+        } else {
+            self[keyPath: keyPath][listID] = value
+            untold.insert(keyPath)
+        }
+    }
+
+    /// A realtime row's list: rebuilt when `realtimeBurst` has passed since the burst's first row (or sooner, when it's
+    /// read), so a bill made elsewhere rebuilds its list and tells its screens once, not once per row; a burst that lasts
+    /// longer does so at most every 50 ms.
+    private func rebuildAfterBurst(_ listID: UUID) {
+        stale.insert(listID)
+        guard burstTask == nil else { return }
+        burstTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.realtimeBurst)
+            guard let self else { return }
+            self.burstTask = nil
+            self.catchUp()
+            self.tellUntold()
+        }
+    }
+
+    /// The lists realtime rows changed, rebuilt without telling the screens yet.
+    private func catchUp() {
+        for listID in stale { rebuild(listID, tell: false) }
+    }
+
+    /// Tells the screens of what the burst's rebuilds changed.
+    private func tellUntold() {
+        let changed = untold
+        untold = []
+        if changed.contains(\SharedBills.billsByList) { withMutation(keyPath: \.billsByList) {} }
+        if changed.contains(\SharedBills.settlementsByList) { withMutation(keyPath: \.settlementsByList) {} }
+        if changed.contains(\SharedBills.recurrencesByList) { withMutation(keyPath: \.recurrencesByList) {} }
+        if changed.contains(\SharedBills.declinedByList) { withMutation(keyPath: \.declinedByList) {} }
     }
 
     // MARK: Availability (M7 §7.1)
@@ -2162,7 +2240,7 @@ final class SharedBills: BillStore {
         let wanted = Array(Set(listIDs)).filter { id in mark.map { (pullStarts[id] ?? Int.min) <= $0 } ?? true }
         let busy = wanted.filter { pullsRunning[$0] != nil }
         pullsOwed.formUnion(busy)
-        let ids = wanted.filter { pullsRunning[$0] == nil }.sorted { $0.uuidString < $1.uuidString }
+        let ids = wanted.filter { pullsRunning[$0] == nil }.sorted { $0.sortsBefore($1) }
         guard !ids.isEmpty else { return }
         let token = UUID()
         pullCount += 1
@@ -2262,7 +2340,7 @@ final class SharedBills: BillStore {
         var pulls: [UUID] = []
         var passed: [UUID] = []
         defer { for id in pulls where lease == supabase.accountLease { requestPull(id) } }
-        for listID in Set(listIDs).sorted(by: { $0.uuidString < $1.uuidString }) where ["owner", "editor"].contains(listRole(listID)) {
+        for listID in Set(listIDs).sorted(by: { $0.sortsBefore($1) }) where ["owner", "editor"].contains(listRole(listID)) {
             guard materializing.insert(listID).inserted else {
                 materializeOwed.insert(listID)
                 continue
@@ -2368,7 +2446,7 @@ final class SharedBills: BillStore {
             for (listID, var tables) in serverRows where tables.row(change.table, key: key) != nil {
                 tables.remove(key, table: change.table)
                 serverRows[listID] = tables
-                rebuild(listID)
+                rebuildAfterBurst(listID)
             }
             return
         }
@@ -2381,7 +2459,7 @@ final class SharedBills: BillStore {
         if pullBuffers[listID] != nil { pullBuffers[listID]?.append(change) }
         guard serverRows[listID] != nil else { return }
         if applyServerRow(change.record, table: change.table, listID: listID) { requestPull(listID) }
-        rebuild(listID)
+        rebuildAfterBurst(listID)
     }
 
     /// A row from the server into the list's server rows by the echo rule (`BillWire.order`); true when
@@ -2434,11 +2512,16 @@ final class SharedBills: BillStore {
         runner.reset()
         probeTask?.cancel(); probeTask = nil
         isAvailable = nil
-        serverRows = [:]; billsByList = [:]; settlementsByList = [:]; lastError = nil
+        serverRows = [:]; lastError = nil
+        withMutation(keyPath: \.billsByList) { billsByList = [:] }
+        withMutation(keyPath: \.settlementsByList) { settlementsByList = [:] }
+        stale = []; untold = []
         outbox = []; inFlightOpID = nil; pullBuffers = [:]; pullsRunning = [:]; pullsOwed = []
         pullsRequested = []; pullStarts = [:]; announced = []
         // M8's: templates, declined payments and what was dismissed, the prompt, the session's asks.
-        balancesAvailable = nil; recurrencesByList = [:]; declinedByList = [:]; confirmRequest = nil
+        balancesAvailable = nil; confirmRequest = nil
+        withMutation(keyPath: \.recurrencesByList) { recurrencesByList = [:] }
+        withMutation(keyPath: \.declinedByList) { declinedByList = [:] }
         // M9d's extras probe, with the bills probe (§1.6.3).
         extrasAvailable = nil
         dismissedDeclined = []; lastPulled = [:]; shown = [:]
@@ -2457,11 +2540,16 @@ final class SharedBills: BillStore {
         let ids = Set(listIDs)
         guard !ids.isEmpty else { return }
         for id in ids {
-            serverRows[id] = nil; billsByList[id] = nil; settlementsByList[id] = nil
+            serverRows[id] = nil
             pullBuffers[id] = nil; pullsRunning[id] = nil; pullStarts[id] = nil
-            recurrencesByList[id] = nil; declinedByList[id] = nil; lastPulled[id] = nil; shown[id] = nil
+            lastPulled[id] = nil; shown[id] = nil
             try? FileManager.default.removeItem(at: cacheURL(id))
         }
+        stale.subtract(ids)
+        withMutation(keyPath: \.billsByList) { for id in ids { billsByList[id] = nil } }
+        withMutation(keyPath: \.settlementsByList) { for id in ids { settlementsByList[id] = nil } }
+        withMutation(keyPath: \.recurrencesByList) { for id in ids { recurrencesByList[id] = nil } }
+        withMutation(keyPath: \.declinedByList) { for id in ids { declinedByList[id] = nil } }
         if let confirmRequest, ids.contains(confirmRequest.listID) { self.confirmRequest = nil }
         pullsOwed.subtract(ids)
         let count = outbox.count
@@ -2479,8 +2567,18 @@ final class SharedBills: BillStore {
     /// Clears the toast's error once it's shown.
     func clearError(_ error: BillSyncError) { if lastError == error { lastError = nil } }
 
-    /// Waits until every launched pull, send and probe has finished (tests). A retry waiting out its backoff isn't waited for.
-    func settle() async { await runner.settle() }
+    /// Waits until every launched pull, send and probe has finished and the screens have been told of a realtime burst
+    /// (tests). A retry waiting out its backoff isn't waited for.
+    func settle() async { await runner.settle { burstTask } }
+
+    #if DEBUG
+    /// What a list's held declined payments are, dismissed ones included (a test's reader; `declined(listID:)` keeps only
+    /// the device's user's own, undismissed).
+    func heldDeclined(listID: UUID) -> [BillSettlementSnapshot] { read(\.declinedByList)[listID] ?? [] }
+
+    /// The lists whose realtime rows are waiting for a rebuild (a test's reader).
+    var listsAwaitingRebuild: Set<UUID> { stale }
+    #endif
 }
 
 // MARK: - Grocery splits: the offer (M9d §1.2)

@@ -162,3 +162,68 @@ struct AppGroupInboxTests {
     }
 
 }
+
+// MARK: - IOS-T20: the App Group snapshots the widget, the Watch and Siri read, by account
+
+/// On a sandboxed App Group (`IntentSandbox`, IntentPerformTests.swift: a temp inbox, "alice" active, the shared
+/// defaults put back after; the Now and Next key, which it doesn't hold, is put back here).
+@MainActor
+@Suite(.serialized) struct AppGroupSnapshotTests {
+    @Test func widgetSnapshotRoundTripsAndOtherScopeReadsEmpty() throws {
+        let sandbox = try IntentSandbox()
+        let shared = try #require(UserDefaults(suiteName: AppGroup.identifier))
+        let nowNextKey = "clearlist.tripNowNext"
+        let savedNowNext = shared.object(forKey: nowNextKey)
+        defer {
+            if let savedNowNext { shared.set(savedNowNext, forKey: nowNextKey) } else { shared.removeObject(forKey: nowNextKey) }
+            sandbox.restore()
+        }
+        let alice = IntentSandbox.scope
+        let inbox = AppGroupInbox(directory: sandbox.directory)
+        let lists = [IntentSandbox.list("Groceries", items: [IntentSandbox.item("Milk"), IntentSandbox.item("Eggs", checked: true)])]
+        let plan = NowNextEntry(tripID: "trip", tripName: "Italy", tripEmoji: "🧭", accentColorHex: "#2DD4BF", stopID: "rome",
+                                day: "2026-11-20", planID: "plan", planName: "Colosseum",
+                                start: Date(timeIntervalSince1970: 1_795_000_000), leaveBy: nil,
+                                caption: "Next · Colosseum · 11:00", startText: "11:00", journey: nil, modeSymbol: nil)
+
+        #expect(AppGroupService.writeWidgetData(lists, accountScope: alice))
+        #expect(!AppGroupService.writeWidgetData(lists, accountScope: alice))          // the same bytes: not rewritten
+        #expect(AppGroupService.writeGroceryListID("id-Groceries", accountScope: alice))
+        AppGroupService.syncLists([ListSummary(id: "id-Groceries", name: "Groceries", emoji: "🛒", accentColorHex: "#34C759",
+                                               accountScope: alice)])
+        AppGroupService.writeSpendingSummary(SpendingSummary(thisMonthTotal: 42.5, lastMonthTotal: 30, thisWeekTotal: 12,
+                                                             thisMonthTripCount: 3, currency: "GBP", syncedAt: .distantPast),
+                                             accountScope: alice)
+        #expect(AppGroupService.writeNowNext([plan], accountScope: alice))
+        AppGroupService.writeAIExport(Data("{}".utf8), accountScope: alice)
+        #expect(AppGroupService.readWidgetData() == lists && AppGroupService.readGroceryListID() == "id-Groceries")
+        #expect(AppGroupService.readLists().map(\.id) == ["id-Groceries"] && AppGroupService.readNowNext() == [plan])
+        #expect(AppGroupService.readSpendingSummary()?.thisMonthTotal == 42.5 && AppGroupService.readAIExport() == Data("{}".utf8))
+
+        // Another account can't write over them while alice is active...
+        var bobs = lists
+        bobs[0].items = [IntentSandbox.item("Bob's tea")]
+        #expect(!AppGroupService.writeWidgetData(bobs, accountScope: "bob"))
+        #expect(!AppGroupService.writeGroceryListID("bob-list", accountScope: "bob"))
+        #expect(AppGroupService.readWidgetData() == lists && AppGroupService.readGroceryListID() == "id-Groceries")
+
+        // ...and once bob is the active account, none of alice's reads back.
+        try inbox.activate(scope: "bob")
+        #expect(AppGroupService.readWidgetData().isEmpty && AppGroupService.readGroceryListID() == nil)
+        #expect(AppGroupService.readLists().isEmpty && AppGroupService.readNowNext().isEmpty)
+        #expect(AppGroupService.readSpendingSummary() == nil && AppGroupService.readAIExport() == nil)
+
+        // Back on alice they're still there; signed out (no account), nothing reads and nothing is written.
+        try inbox.activate(scope: alice)
+        #expect(AppGroupService.readWidgetData() == lists && AppGroupService.readNowNext() == [plan])
+        try inbox.deactivate()
+        #expect(AppGroupService.readWidgetData().isEmpty && AppGroupService.readGroceryListID() == nil)
+        #expect(!AppGroupService.writeWidgetData(bobs) && !AppGroupService.writeWidgetData(bobs, accountScope: alice))
+
+        // A snapshot that doesn't decode reads as none.
+        try inbox.activate(scope: alice)
+        shared.set(Data("not json".utf8), forKey: "clearlist.widgetData")
+        #expect(AppGroupService.readWidgetData().isEmpty)
+        #expect(AppGroupService.writeWidgetData(lists) && AppGroupService.readWidgetData() == lists)
+    }
+}

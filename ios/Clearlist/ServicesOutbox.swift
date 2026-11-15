@@ -14,11 +14,15 @@ import Foundation
 /// the account that wrote it. The caller builds the envelope (its bytes are the caller's) and keeps its own rule for a
 /// signed-out ("guest") scope.
 enum ScopedJSONFile {
+    /// How every one of these files is written: atomically, and readable once the device has been unlocked after a
+    /// restart (they hold other people's financial details; a background sync still reads them).
+    static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+
     /// Writes `object` to `url`, making its folder; nothing when it isn't JSON.
     static func write(_ object: [String: Any], to url: URL) {
         guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? data.write(to: url, options: writeOptions)
     }
 
     /// The object at `url` when it's version 1 of `scope`'s; nil when it's missing, unreadable, another version or

@@ -215,14 +215,12 @@ struct ListDetailView: View {
 
     // MARK: Derived data
 
-    private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        let filter = activeFilter
-        return groupByCategory(list.items.filter { !$0.isChecked && filter.includes($0) })
+    private func uncheckedSections(_ filter: PersonFilter) -> [(category: AisleCategory, items: [ListItem])] {
+        groupByCategory(list.items.filter { !$0.isChecked && filter.includes($0) })
     }
 
-    private var checkedItems: [ListItem] {
-        let filter = activeFilter
-        return ListViewSafety.uniqueByID(list.collectedItems).filter(filter.includes)
+    private func checkedItems(_ filter: PersonFilter) -> [ListItem] {
+        ListViewSafety.uniqueByID(list.collectedItems).filter(filter.includes)
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
@@ -235,12 +233,10 @@ struct ListDetailView: View {
     }
 
     /// `personFilter`, unless the person it names no longer has anything.
-    private var activeFilter: PersonFilter {
-        guard case .person(let key) = personFilter, !list.items.contains(where: { $0.assigneeKey == key }) else {
-            return personFilter
-        }
-        return .everyone
-    }
+    private var activeFilter: PersonFilter { personFilter.active(in: list.items) }
+
+    /// The links the items carry, whose previews the screen primes.
+    static func links(of items: [ListItem]) -> Set<String> { Set(items.compactMap(\.link)) }
 
     /// Aisle sections in the list's store order (manual, then learned, then default).
     private func groupByCategory(_ items: [ListItem]) -> [(category: AisleCategory, items: [ListItem])] {
@@ -309,7 +305,10 @@ struct ListDetailView: View {
         let people = self.people
         let finishedChores = list.listType == .todo
             ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []
-        return collaborationModifiers(detailScreen(people: people), finishedChores: finishedChores)
+        // And the filter and the links, once for the bar, the rows and the previews.
+        let filter = activeFilter
+        let links = Self.links(of: list.items)
+        return collaborationModifiers(detailScreen(people: people, filter: filter, links: links), finishedChores: finishedChores)
     }
 
     /// Who's getting what, events and chores (split out of `detailScreen` to
@@ -426,7 +425,7 @@ struct ListDetailView: View {
         )
     }
 
-    private func detailScreen(people: [AssignablePerson]) -> some View {
+    private func detailScreen(people: [AssignablePerson], filter: PersonFilter, links: Set<String>) -> some View {
         let theme = Theme.current
         return VStack(spacing: 0) {
             ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
@@ -467,7 +466,7 @@ struct ListDetailView: View {
             if list.items.contains(where: { $0.assigneeKey != nil }) {
                 PeopleFilterBar(people: people, items: ListViewSafety.uniqueByID(list.items),
                                 accentColor: accentColor, isChores: list.listType == .todo,
-                                selection: $personFilter, active: activeFilter)
+                                selection: $personFilter, active: filter)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -475,7 +474,7 @@ struct ListDetailView: View {
                 if list.items.isEmpty {
                     emptyState
                 } else {
-                    listContent(people: people)
+                    listContent(people: people, filter: filter)
                 }
             }
             .modifier(TintSheet(isOn: theme.style == .tint))
@@ -518,8 +517,8 @@ struct ListDetailView: View {
         }
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
         .linkPresenter($linkTarget)
-        .task(id: Set(list.items.compactMap(\.link))) {
-            await LinkPreviews.shared.prime(Set(list.items.compactMap(\.link)))
+        .task(id: links) {
+            await LinkPreviews.shared.prime(links)
         }
         .sheet(item: $detailItem, onDismiss: { renameItemID = nil }) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
@@ -823,12 +822,12 @@ struct ListDetailView: View {
         }
     }
 
-    private func listContent(people: [AssignablePerson]) -> some View {
+    private func listContent(people: [AssignablePerson], filter: PersonFilter) -> some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
                                       isShared: list.isSharedRemotely)
         return ScrollViewReader { reader in
         List {
-            normalListContent(roster)
+            normalListContent(roster, filter)
 
             // Breathing room above the add bar
             Color.clear
@@ -852,11 +851,11 @@ struct ListDetailView: View {
     // MARK: Normal List Content
 
     @ViewBuilder
-    private func normalListContent(_ roster: AssignmentRoster) -> some View {
-        let sections = uncheckedSections
-        let collected = checkedItems
-        if sections.isEmpty && collected.isEmpty && activeFilter != .everyone {
-            Text(activeFilter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
+    private func normalListContent(_ roster: AssignmentRoster, _ filter: PersonFilter) -> some View {
+        let sections = uncheckedSections(filter)
+        let collected = checkedItems(filter)
+        if sections.isEmpty && collected.isEmpty && filter != .everyone {
+            Text(filter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -1348,7 +1347,7 @@ struct ListDetailView: View {
     private func refreshPersonalBillCount() {
         let id = list.id
         personalBillCount = (try? modelContext.fetchCount(FetchDescriptor<Bill>(predicate: #Predicate { $0.listID == id }))) ?? 0
-        personalSettlementCount = LocalBillStore(context: modelContext).settlements(listID: id).count
+        personalSettlementCount = LocalBillStore(context: modelContext).settlementCount(listID: id)
     }
 
     /// The newest open bill of this shared list that the device's user is on and has picked nothing of.

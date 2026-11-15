@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.feature.trip
 
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * The travel gap row's words and identifiers against the Swift they come from (holiday plan M6: ViewsTravelGap.swift,
@@ -14,27 +14,12 @@ import javax.xml.parsers.DocumentBuilderFactory
  * `TravelDirections` build, the Settings picker and its footer sentence.
  */
 class TravelSourcesTest {
-    private fun strings(path: String): Map<String, String> {
-        val nodes =
-            DocumentBuilderFactory
-                .newInstance()
-                .newDocumentBuilder()
-                .parse(File(path))
-                .getElementsByTagName("string")
-        return (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'")
-        }
-    }
+    private fun strings(path: String) = AndroidStrings.read(path)
 
     private val tripStrings by lazy { strings("src/main/res/values/strings.xml") }
     private val settingsStrings by lazy { strings("../settings/src/main/res/values/strings.xml") }
 
-    private val ios: File by lazy {
-        generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
-            .map { File(it, "ios/Clearlist") }
-            .first { it.isDirectory }
-    }
+    private val ios: File get() = IosSources.clearlist
 
     private fun swift(file: String): String = File(ios, file).readText()
 
