@@ -1,12 +1,9 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -38,33 +35,16 @@ class PushRegistrationTest {
         }
     }
 
-    private class Host : ListAlertsHost {
+    private class Host : RecordingListAlertsHost(scope = { "user-a" }) {
         var signedIn = true
         val registered = mutableListOf<Triple<String, String, PushPlatform>>()
         val unregistered = mutableListOf<String>()
 
-        override val isAuthenticated: Boolean get() = signedIn
-        override val accountScope: String get() = "user-a"
-
-        override suspend fun notifyList(
-            listId: UUID,
-            kind: ListAlertKind,
-            itemIds: List<UUID>,
-        ) = NotifyReply(200, "{}")
-
-        override suspend fun registerPushDevice(
-            token: String,
-            environment: String,
-            platform: PushPlatform,
-        ) {
-            registered += Triple(token, environment, platform)
+        init {
+            authenticated = { signedIn }
+            onRegister = { token, environment, platform -> registered += Triple(token, environment, platform) }
+            onUnregister = { token -> unregistered += token }
         }
-
-        override suspend fun unregisterPushDevice(token: String) {
-            unregistered += token
-        }
-
-        override fun hasUnsentItems(listId: UUID) = false
     }
 
     private val host = Host()

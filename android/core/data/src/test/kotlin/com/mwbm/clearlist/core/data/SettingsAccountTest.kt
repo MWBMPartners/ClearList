@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.model.ListAlertKind
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
@@ -13,15 +11,12 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -56,28 +51,11 @@ class SettingsAccountTest {
                 backgroundScope,
             )
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ) = NotifyReply(200, "{}")
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) = Unit
-
-                override suspend fun unregisterPushDevice(token: String) {
-                    unregistered += token to auth.isAuthenticated
-                }
-
-                override fun hasUnsentItems(listId: UUID) = false
-            }
+            RecordingListAlertsHost(
+                authenticated = { auth.isAuthenticated },
+                scope = { auth.accountScope },
+                onUnregister = { token -> unregistered += token to auth.isAuthenticated },
+            )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         val engine = SharedListSyncEngine(auth, backend, InMemoryStore(), InMemoryPreferenceStore(), backgroundScope)
         engine.configure()

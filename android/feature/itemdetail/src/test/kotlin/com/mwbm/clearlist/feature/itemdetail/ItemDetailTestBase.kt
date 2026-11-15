@@ -16,7 +16,9 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -29,7 +31,6 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -41,8 +42,6 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
@@ -106,7 +105,7 @@ abstract class ItemDetailTestBase {
         return linkFetch(link)
     }
 
-    protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    protected fun id(n: Int): UUID = testId(n)
 
     protected val groceries: ClearList =
         ClearList(id = id(1), name = "Groceries", listType = ListType.GROCERY, accentColorHex = "#34C759", createdAt = t0, updatedAt = t0)
@@ -180,29 +179,12 @@ abstract class ItemDetailTestBase {
             )
         lateinit var engine: SharedListSyncEngine
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ): NotifyReply {
-                    notified += Triple(listId, kind, itemIds)
-                    return NotifyReply(200, "{}")
-                }
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) = Unit
-
-                override suspend fun unregisterPushDevice(token: String) = Unit
-
-                override fun hasUnsentItems(listId: UUID) = engine.hasUnsentItems(listId)
-            }
+            RecordingListAlertsHost(
+                authenticated = { auth.isAuthenticated },
+                scope = { auth.accountScope },
+                unsent = { engine.hasUnsentItems(it) },
+                onNotify = { listId, kind, itemIds -> notified += Triple(listId, kind, itemIds) },
+            )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts = alerts)
         backend.offline = true

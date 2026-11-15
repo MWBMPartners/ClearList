@@ -39,7 +39,6 @@ import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1218,7 +1217,7 @@ class SharedBillsBalancesTest {
                 device.server.hasBalances = null
                 device.start()
                 assertTrue(device.bills.isAvailable.value == true && device.bills.balancesAvailable.value == null)
-                val factory = RealtimeSocketFactory { _, _, _ -> SilentSocketForBalances }
+                val factory = RealtimeSocketFactory { _, _, _ -> RecordingRealtimeSocket() }
                 val realtime = RealtimeClient(backgroundScope, factory, "https://example.invalid", "anon") { "token" }
                 val store = InMemoryStore()
                 val list =
@@ -1819,7 +1818,7 @@ class SharedBillsBalancesTest {
     fun `a template change on the lists channel reaches the recurring bills`() =
         runTest {
             balances { device ->
-                val factory = RealtimeSocketFactory { _, _, _ -> SilentSocketForBalances }
+                val factory = RealtimeSocketFactory { _, _, _ -> RecordingRealtimeSocket() }
                 val realtime = RealtimeClient(backgroundScope, factory, "https://example.invalid", "anon") { "token" }
                 val store = InMemoryStore()
                 val list =
@@ -2301,12 +2300,5 @@ class SharedBillsBalancesTest {
         fun member(id: String) = BillPerson.Member(id)
 
         fun guest(name: String) = BillPerson.Guest(name)
-    }
-
-    /** A socket that takes every frame and answers none: the engine's joins are only recorded. */
-    private object SilentSocketForBalances : RealtimeSocket {
-        override fun send(text: String): Boolean = true
-
-        override fun close(code: Int) = Unit
     }
 }

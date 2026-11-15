@@ -13,7 +13,6 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -56,15 +55,10 @@ class SharedListSyncEngineSharingTest {
     private suspend fun TestScope.started(auth: AuthClient = auth()): SharedListSyncEngine {
         val sockets =
             RealtimeSocketFactory { _, _, _ ->
-                object : RealtimeSocket {
-                    override fun send(text: String): Boolean {
-                        val frame = Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
-                        if ((frame["event"] as JsonPrimitive).content == "phx_join") topics += (frame["topic"] as JsonPrimitive).content
-                        return true
-                    }
-
-                    override fun close(code: Int) = Unit
-                }
+                RecordingRealtimeSocket(onSend = { text ->
+                    val frame = Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+                    if ((frame["event"] as JsonPrimitive).content == "phx_join") topics += (frame["topic"] as JsonPrimitive).content
+                })
             }
         val realtime = RealtimeClient(backgroundScope, sockets, "https://example.invalid", "anon") { "jwt" }
         val engine = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope, realtime = realtime)

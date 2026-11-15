@@ -19,7 +19,6 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresBinding
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -1246,13 +1245,6 @@ class SharedVotesTest {
 
     // Harness
 
-    /** A socket that takes every frame and answers none: the engine's joins are only recorded. */
-    private object SilentSocket : RealtimeSocket {
-        override fun send(text: String): Boolean = true
-
-        override fun close(code: Int) = Unit
-    }
-
     /** The test's clock and sleep: a sleep records its seconds and moves the clock; it says go on only while [retries]. */
     private class VoteClock {
         var now: Instant = Instant.ofEpochSecond(1_794_566_400) // 2026-11-13
@@ -1362,7 +1354,18 @@ class SharedVotesTest {
                 VoteCache(File(directory, VoteCache.DIRECTORY_NAME)),
             )
         val realtime =
-            RealtimeClient(test.backgroundScope, RealtimeSocketFactory { _, _, _ -> SilentSocket }, "https://example.invalid", "anon") {
+            RealtimeClient(
+                test.backgroundScope,
+                RealtimeSocketFactory {
+                    _,
+                    _,
+                    _,
+                    ->
+                    RecordingRealtimeSocket()
+                },
+                "https://example.invalid",
+                "anon",
+            ) {
                 "token"
             }
         val engine =

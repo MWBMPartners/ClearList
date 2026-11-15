@@ -28,7 +28,6 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(project(":core:catalog"))
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
 }
 
 // TripSourcesTest reads the Swift the trip screens' words and identifiers come from: a change there reruns it.

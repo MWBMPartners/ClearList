@@ -26,7 +26,6 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     // The review's view model over the real Room stores and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)

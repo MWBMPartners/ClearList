@@ -18,5 +18,4 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // The view model over the real Room store and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
 }

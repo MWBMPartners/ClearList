@@ -14,9 +14,12 @@ import com.mwbm.clearlist.core.data.InMemoryStoreLocationStore
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.data.RecordingStoreArrivalNotices
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShoppingActivityService
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -30,7 +33,6 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
@@ -39,16 +41,12 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import com.mwbm.clearlist.core.sync.RemoteList
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -99,7 +97,7 @@ abstract class ShoppingTestBase {
     protected val sent: MutableList<JsonObject> = mutableListOf()
     private var deliver: ((String) -> Unit)? = null
 
-    protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    protected fun id(n: Int): UUID = testId(n)
 
     protected val groceries: ClearList =
         ClearList(id = id(1), name = "Groceries", listType = ListType.GROCERY, accentColorHex = "#34C759", createdAt = t0, updatedAt = t0)
@@ -123,34 +121,12 @@ abstract class ShoppingTestBase {
         groceries.copy(id = id(2), name = "Party", isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.EDITOR)
 
     /** `list-notify` as the test scripts it. */
-    class AlertsHost : ListAlertsHost {
-        var reply: () -> NotifyReply = { NotifyReply(200, "{}") }
-
-        /** Holds the reply back until completed. */
-        var hold: CompletableDeferred<Unit>? = null
+    class AlertsHost : RecordingListAlertsHost() {
         val notified: MutableList<Pair<UUID, ListAlertKind>> = mutableListOf()
-        override val isAuthenticated: Boolean = true
-        override val accountScope: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
 
-        override suspend fun notifyList(
-            listId: UUID,
-            kind: ListAlertKind,
-            itemIds: List<UUID>,
-        ): NotifyReply {
-            notified += listId to kind
-            hold?.await()
-            return reply()
+        init {
+            onNotify = { listId, kind, _ -> notified += listId to kind }
         }
-
-        override suspend fun registerPushDevice(
-            token: String,
-            environment: String,
-            platform: PushPlatform,
-        ) = Unit
-
-        override suspend fun unregisterPushDevice(token: String) = Unit
-
-        override fun hasUnsentItems(listId: UUID): Boolean = false
     }
 
     protected class Shop(
@@ -173,15 +149,6 @@ abstract class ShoppingTestBase {
                 section.category to
                     section.items.map { it.name }
             }
-    }
-
-    private inner class Socket : RealtimeSocket {
-        override fun send(text: String): Boolean {
-            sent += Json.parseToJsonElement(text).jsonObject
-            return true
-        }
-
-        override fun close(code: Int) = Unit
     }
 
     @After
@@ -245,7 +212,7 @@ abstract class ShoppingTestBase {
                 backgroundScope,
                 RealtimeSocketFactory { _, onMessage, _ ->
                     deliver = onMessage
-                    Socket()
+                    RecordingRealtimeSocket(onSend = { sent += Json.parseToJsonElement(it).jsonObject })
                 },
                 "https://example.invalid",
                 "anon",

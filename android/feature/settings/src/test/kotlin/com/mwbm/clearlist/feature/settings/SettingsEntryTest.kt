@@ -38,6 +38,7 @@ import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.NoPushMessaging
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
@@ -56,10 +57,8 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -68,8 +67,6 @@ import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +85,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.time.Instant
-import java.util.UUID
 
 /**
  * Settings as the app shows it, through its view model: a style chosen restyles the screen at once (the theme reads
@@ -139,26 +135,7 @@ class SettingsEntryTest {
                 scope,
             )
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ) = NotifyReply(200, "{}")
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) = Unit
-
-                override suspend fun unregisterPushDevice(token: String) = Unit
-
-                override fun hasUnsentItems(listId: UUID) = false
-            }
+            RecordingListAlertsHost(authenticated = { auth.isAuthenticated }, scope = { auth.accountScope })
         val engine = SharedListSyncEngine(auth, FakeBackend(), InMemoryStore(), InMemoryPreferenceStore(), scope)
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, scope)
         val factory =

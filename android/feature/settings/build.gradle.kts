@@ -25,7 +25,6 @@ dependencies {
     // The view model over the app's DataStore settings, and the account over the real auth client and engine.
     testImplementation(project(":core:datastore"))
     testImplementation(libs.androidx.datastore.preferences)
-    testImplementation(testFixtures(project(":core:data")))
     // Learned Shopping Routes and Data over the real Room stores.
     testImplementation(project(":core:database"))
     testImplementation(libs.turbine)

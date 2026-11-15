@@ -7,7 +7,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAnalyticsStore
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
@@ -19,10 +22,8 @@ import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -30,14 +31,11 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import com.mwbm.clearlist.core.sync.RemoteList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -126,16 +124,12 @@ abstract class BuyAgainTestBase {
             RealtimeClient(
                 backgroundScope,
                 RealtimeSocketFactory { _, _, _ ->
-                    object : RealtimeSocket {
-                        override fun send(text: String): Boolean = true
-
-                        override fun close(code: Int) = Unit
-                    }
+                    RecordingRealtimeSocket()
                 },
                 "https://example.invalid",
                 "anon",
             ) { auth.currentAccessToken }
-        val alerts = ListAlerts(InMemoryPreferenceStore(), Alerts, backgroundScope)
+        val alerts = ListAlerts(InMemoryPreferenceStore(), RecordingListAlertsHost(scope = { BuyAgainSamples.ACCOUNT }), backgroundScope)
         val engine =
             SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts, realtime)
         backend.offline = true
@@ -168,28 +162,6 @@ abstract class BuyAgainTestBase {
     ) {
         suspend fun receipts(vararg stored: Receipt) = stored.forEach { receipts.save(it) }
     }
-
-    /** Pushes and alerts go nowhere. */
-    private object Alerts : ListAlertsHost {
-        override val isAuthenticated: Boolean = true
-        override val accountScope: String = BuyAgainSamples.ACCOUNT
-
-        override suspend fun notifyList(
-            listId: UUID,
-            kind: ListAlertKind,
-            itemIds: List<UUID>,
-        ): NotifyReply = NotifyReply(200, "{}")
-
-        override suspend fun registerPushDevice(
-            token: String,
-            environment: String,
-            platform: PushPlatform,
-        ) = Unit
-
-        override suspend fun unregisterPushDevice(token: String) = Unit
-
-        override fun hasUnsentItems(listId: UUID): Boolean = false
-    }
 }
 
 /**
@@ -202,7 +174,7 @@ internal object BuyAgainSamples {
     val now: Instant = Instant.parse("2026-10-29T10:00:00Z")
     private val t0: Instant = Instant.parse("2026-10-29T09:09:00Z")
 
-    fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    fun id(n: Int): UUID = testId(n)
 
     private fun item(
         n: Int,

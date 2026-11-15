@@ -15,10 +15,12 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -39,7 +41,6 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -99,7 +100,7 @@ abstract class ViewModelTestBase {
     /** The add bar's speech recogniser, driven by the test. */
     protected val speech: FakeSpeechRecognition = FakeSpeechRecognition()
 
-    protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    protected fun id(n: Int): UUID = testId(n)
 
     protected val groceries: ClearList =
         ClearList(id = id(1), name = "Groceries", listType = ListType.GROCERY, accentColorHex = "#34C759", createdAt = t0, updatedAt = t0)
@@ -131,17 +132,6 @@ abstract class ViewModelTestBase {
         val content: ListDetailContent get() = checkNotNull(vm.state.value.content)
 
         fun names(): List<List<String>> = content.sections.map { section -> section.items.map { it.name } }
-    }
-
-    private class Socket(
-        val sent: MutableList<String>,
-    ) : RealtimeSocket {
-        override fun send(text: String): Boolean {
-            sent += text
-            return true
-        }
-
-        override fun close(code: Int) = Unit
     }
 
     @After
@@ -201,7 +191,7 @@ abstract class ViewModelTestBase {
                 backgroundScope,
                 RealtimeSocketFactory { _, onMessage, _ ->
                     deliver = onMessage
-                    Socket(sent)
+                    RecordingRealtimeSocket(sent)
                 },
                 "https://example.invalid",
                 "anon",

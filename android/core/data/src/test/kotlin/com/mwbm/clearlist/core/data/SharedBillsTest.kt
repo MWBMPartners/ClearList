@@ -22,7 +22,6 @@ import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -915,7 +914,7 @@ class SharedBillsTest {
                 device.server.hasBills = null
                 // The probe is a primary-key lookup that matches nothing (cheap whatever the account sees).
                 assertEquals("/rest/v1/bills?select=id&id=eq.$NIL_ID", SupabaseRest.BILLS_PROBE_PATH)
-                val factory = RealtimeSocketFactory { _, _, _ -> SilentSocket }
+                val factory = RealtimeSocketFactory { _, _, _ -> RecordingRealtimeSocket() }
                 val realtime = RealtimeClient(backgroundScope, factory, "https://example.invalid", "anon") { "token" }
                 val store = InMemoryStore()
                 val backend = FakeBackend().apply { offline = true }
@@ -2248,7 +2247,7 @@ class SharedBillsTest {
                             _,
                             _,
                             ->
-                            SilentSocket
+                            RecordingRealtimeSocket()
                         },
                         "https://example.invalid",
                         "anon",
@@ -2552,13 +2551,6 @@ class SharedBillsTest {
         shareRole = role,
         shareOwnerId = if (role == ShareRole.OWNER) device.me else SAM,
     )
-
-    /** A socket that takes every frame and answers none: the engine's joins are only recorded. */
-    private object SilentSocket : RealtimeSocket {
-        override fun send(text: String): Boolean = true
-
-        override fun close(code: Int) = Unit
-    }
 
     /** The test's clock and sleep: a sleep records its seconds and moves the clock; it says go on only while [retries]. */
     internal class BillClock {

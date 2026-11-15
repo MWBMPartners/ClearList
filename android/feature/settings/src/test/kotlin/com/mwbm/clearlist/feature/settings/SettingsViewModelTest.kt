@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.PushMessaging
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
@@ -50,10 +51,8 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.CrossOutGesture
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AuthClient
@@ -68,8 +67,6 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -222,30 +219,12 @@ class SettingsViewModelTest {
                 backgroundScope,
             )
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ) = NotifyReply(200, "{}")
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) {
-                    registered += token
-                }
-
-                override suspend fun unregisterPushDevice(token: String) {
-                    unregistered += token
-                }
-
-                override fun hasUnsentItems(listId: UUID) = false
-            }
+            RecordingListAlertsHost(
+                authenticated = { auth.isAuthenticated },
+                scope = { auth.accountScope },
+                onRegister = { token, _, _ -> registered += token },
+                onUnregister = { token -> unregistered += token },
+            )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         val engine = SharedListSyncEngine(auth, backend, InMemoryStore(), InMemoryPreferenceStore(), backgroundScope)
         engine.configure()

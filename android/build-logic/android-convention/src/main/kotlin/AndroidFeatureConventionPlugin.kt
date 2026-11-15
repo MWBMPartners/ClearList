@@ -20,6 +20,8 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
         dependencies {
             "implementation"(project(":core:designsystem"))
             "implementation"(project(":core:data"))
+            // RecordingRealtimeSocket, RecordingListAlertsHost, testId and the in-memory store and scripted backend.
+            "testImplementation"(testFixtures(project(":core:data")))
             "implementation"(libs.findLibrary("androidx-compose-foundation").get())
             "implementation"(libs.findLibrary("androidx-compose-material3").get())
             "implementation"(libs.findLibrary("androidx-lifecycle-runtime-compose").get())

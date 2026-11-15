@@ -14,7 +14,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // The view model over the real Room store and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
-    testImplementation(testFixtures(project(":core:data")))
 }
 
 // ShareSourcesTest reads the iOS share extension it ports (this repository's ios/), so a change there reruns it.
