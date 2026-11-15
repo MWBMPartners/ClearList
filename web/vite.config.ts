@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
   server: { host: "0.0.0.0", port: 5173 },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
     globals: true,
   },
 }; });

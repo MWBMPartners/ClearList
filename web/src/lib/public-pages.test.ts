@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { createServer, preview } from "vite";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { build, createServer, preview } from "vite";
 import { androidReleaseURL, assetLinks, releaseURL, invitationLink } from "../../public/release.mjs";
 import { renderPublicPage } from "../../public/site.mjs";
 import invite from "../../public/invite.html?raw";
@@ -8,7 +10,15 @@ import apache from "../../public/.htaccess?raw";
 import redirects from "../../public/_redirects?raw";
 import appSource from "../App.tsx?raw";
 import authSource from "../auth.tsx?raw";
+import vectorsSource from "../../../supabase/tests/invite-token-vectors.json?raw";
+import viteConfig from "../../vite.config.ts?raw";
+import headers from "../../public/_headers?raw";
+import aasaSource from "../../public/.well-known/apple-app-site-association?raw";
+import { useLegacySession } from "../auth";
 import { sessionStorageKey } from "./config";
+
+const signOutMock = vi.hoisted(() => vi.fn());
+vi.mock("./supabase", () => ({ supabase: { auth: { signOut: signOutMock } } }));
 
 function page(kind: string) {
   const elements = new Map<string, { hidden: boolean; textContent: string; attributes: Record<string, string>; setAttribute: (k: string, v: string) => void }>();
@@ -153,4 +163,162 @@ describe("deployment configuration", () => {
     expect(() => deploymentPlan({ ...base, DEPLOY_CHANNEL: "live" }, "/tmp/test")).toThrow("required");
     for (const remote of ["/", "/././", "//./.", "/home/.", "/home/../", "/home/site/.", "/home/site; bye", "/home/site\ninjected"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
   });
+});
+
+const slashed = ["/join", "/join/", "/get", "/get/"];
+const pageFor = (path: string) => (path.startsWith("/join") ? "/invite.html" : "/open-app.html");
+
+describe("route maps for /join and /get", () => {
+  const viteMap = new Map([...viteConfig.matchAll(/\["(\/[\w/]+)", "(\/[\w.-]+)"\]/g)].map(m => [m[1], m[2]]));
+  const netlify = new Map(redirects.split("\n").map(line => line.split(" ")).filter(parts => parts[2] === "200").map(parts => [parts[0], parts[1]]));
+  const apacheRules = [...apache.matchAll(/RewriteRule \^(\S+)\$ (\S+) \[L,QSA\]/g)].map(m => ({ pattern: new RegExp(`^${m[1]}$`), page: `/${m[2]}` }));
+
+  it("send the same four paths to the same two pages on every host, keeping the query", () => {
+    for (const path of slashed) {
+      expect(netlify.get(path), `_redirects ${path}`).toBe(pageFor(path));
+      expect(viteMap.get(path), `vite ${path}`).toBe(pageFor(path));
+      expect(apacheRules.find(rule => rule.pattern.test(path.slice(1)))?.page, `.htaccess ${path}`).toBe(pageFor(path));
+    }
+    expect(viteMap.size).toBe(4);
+    expect(netlify.size).toBe(5); // the four, plus the /* app fallback
+    expect(netlify.get("/*")).toBe("/index.html");
+    expect(apacheRules).toHaveLength(2); // QSA on both: the invite token survives the rewrite
+  });
+  it("are matched by the iOS universal-link file for /join, /join/ (with a token) and /get", () => {
+    const components = JSON.parse(aasaSource).applinks.details[0].components as { "/": string; "?"?: { token: string } }[];
+    const byPath = new Map(components.map(component => [component["/"], component]));
+    expect(byPath.get("/join")?.["?"]).toEqual({ token: "?*" });
+    expect(byPath.get("/join/")?.["?"]).toEqual({ token: "?*" });
+    expect(byPath.has("/get")).toBe(true);
+    expect(byPath.get("/get")?.["?"]).toBeUndefined();
+  });
+});
+
+describe("apple-app-site-association", () => {
+  const aasa = JSON.parse(aasaSource);
+  it("is valid JSON naming the iOS team and bundle, and no other app", () => {
+    expect(aasa.applinks.apps).toEqual([]);
+    expect(aasa.applinks.details).toHaveLength(1);
+    expect(aasa.applinks.details[0].appIDs).toEqual(["Y5XK559SV9.com.mwbm.Clearlist"]);
+  });
+  it("lets only /join, /join/ and /get open the app, and /join needs a token", () => {
+    const components = aasa.applinks.details[0].components as { "/": string; "?"?: Record<string, string> }[];
+    expect(components.map(component => component["/"])).toEqual(["/join", "/join/", "/get"]);
+    for (const component of components.filter(component => component["/"].startsWith("/join"))) expect(component["?"]).toEqual({ token: "?*" });
+  });
+  it("is served as JSON by both route-file hosts", () => {
+    expect(headers).toMatch(/\/\.well-known\/apple-app-site-association\n\s+Content-Type: application\/json/);
+    expect(apache).toMatch(/<Files "apple-app-site-association">\s*Header set Content-Type "application\/json"/);
+  });
+});
+
+describe("security headers", () => {
+  const wanted = { "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY" };
+  it("every host's files set the same three on everything, since invite URLs carry a secret", () => {
+    const catchAll = headers.split(/\n(?=\S)/).find(block => block.startsWith("/*\n")) ?? "";
+    for (const [name, value] of Object.entries(wanted)) {
+      expect(catchAll, `_headers ${name}`).toContain(`${name}: ${value}`);
+      expect(apache, `.htaccess ${name}`).toContain(`Header always set ${name} "${value}"`);
+    }
+  });
+  it("keeps the two token pages out of search indexes and referrers", () => {
+    for (const html of [invite, get]) {
+      expect(html).toContain('<meta name="robots" content="noindex">');
+      expect(html).toContain('<meta name="referrer" content="no-referrer">');
+    }
+  });
+});
+
+describe("invite token rule shared with the join Edge function", () => {
+  const vectors = JSON.parse(vectorsSource) as { accepted: string[]; refused: string[] };
+  const fromQuery = (query: string) => {
+    const document = page("invite");
+    renderPublicPage(document, { href: `https://clearl1st.mwbm.io/join${query}` });
+    return document.getElementById("open-app").hidden ? null : document.getElementById("open-app").attributes.href;
+  };
+  it("accepts and refuses the same vectors as the page", () => {
+    expect(vectors.accepted.length).toBeGreaterThan(3);
+    for (const token of vectors.accepted) expect(fromQuery(`?token=${encodeURIComponent(token)}`), token).toBe(`clearlist://joinList?token=${encodeURIComponent(token)}`);
+    for (const token of vectors.refused) expect(fromQuery(`?token=${encodeURIComponent(token)}`), token).toBeNull();
+  });
+  it("uses the first of a repeated token parameter, as the Edge function does", () => {
+    expect(fromQuery("?token=first&token=second")).toBe("clearlist://joinList?token=first");
+    expect(fromQuery("?token=%3Cx%3E&token=second")).toBeNull();
+  });
+});
+
+describe("legacy sign-out", () => {
+  function session() {
+    const store = new Map<string, string>([[sessionStorageKey, "{}"], ["clearlist.displayName", "Ann"]]);
+    const storage = { getItem: (key: string) => store.get(key) ?? null, removeItem: (key: string) => void store.delete(key), setItem: (key: string, value: string) => void store.set(key, value) };
+    const pending = new Map([["clearlist.pendingInvite", "token"]]);
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => pending.get(key) ?? null, removeItem: (key: string) => void pending.delete(key) });
+    let hook!: ReturnType<typeof useLegacySession>;
+    const Probe = () => { hook = useLegacySession(); return null; };
+    renderToString(createElement(Probe));
+    return { store, pending, hook: () => hook };
+  }
+  it("sees a stored session, signs out locally, and clears the browser's leftovers", async () => {
+    const { store, pending, hook } = session();
+    expect(hook().signedIn).toBe(true);
+    signOutMock.mockImplementationOnce(async () => { store.delete(sessionStorageKey); return { error: null }; });
+    await hook().signOut();
+    expect(signOutMock).toHaveBeenLastCalledWith({ scope: "local" });
+    expect([...store.keys()]).toEqual([]);
+    expect(pending.size).toBe(0);
+  });
+  it("is signed out when no session is stored", () => {
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    let signedIn = true;
+    renderToString(createElement(() => { signedIn = useLegacySession().signedIn; return null; }));
+    expect(signedIn).toBe(false);
+  });
+  it("tolerates an error once the session is gone, and throws while it is still stored", async () => {
+    const gone = session();
+    signOutMock.mockImplementationOnce(async () => { gone.store.delete(sessionStorageKey); return { error: new Error("network") }; });
+    await expect(gone.hook().signOut()).resolves.toBeUndefined();
+    const stuck = session();
+    const failure = new Error("network");
+    signOutMock.mockImplementationOnce(async () => ({ error: failure }));
+    await expect(stuck.hook().signOut()).rejects.toBe(failure);
+    expect(stuck.store.get("clearlist.displayName")).toBe("Ann"); // nothing is cleared on failure
+  });
+});
+
+describe("production build", () => {
+  const root = decodeURIComponent(new URL("../..", import.meta.url).pathname);
+  const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+  const names = ["VITE_RELEASE_URL", "VITE_ANDROID_RELEASE_URL", "ANDROID_CERT_SHA256", "REQUIRE_RELEASE_URL"];
+  async function built(settings: Record<string, string>) {
+    const saved = Object.fromEntries(names.map(key => [key, env[key]]));
+    for (const key of names) delete env[key];
+    Object.assign(env, settings);
+    try {
+      const result = await build({ root, configFile: `${root}vite.config.ts`, logLevel: "silent", mode: "production", build: { write: false } });
+      const output = (Array.isArray(result) ? result[0] : result as { output: { fileName: string; type: string; source?: string }[] }).output;
+      const read = (file: string) => { const asset = output.find(item => item.fileName === file); return asset && "source" in asset ? String(asset.source) : null; };
+      return { config: read("release-config.js"), assetlinks: read(".well-known/assetlinks.json") };
+    } finally {
+      for (const key of names) { if (saved[key] === undefined) delete env[key]; else env[key] = saved[key]; }
+    }
+  }
+  const configOf = (source: string | null) => JSON.parse(source!.match(/Object\.freeze\((.*)\);$/)![1]);
+  const fingerprint = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join(":").toUpperCase();
+
+  it("fails on an invalid release URL, and on a missing one only when required", async () => {
+    await expect(built({ VITE_RELEASE_URL: "https://evil.test" })).rejects.toThrow("VITE_RELEASE_URL");
+    await expect(built({ VITE_ANDROID_RELEASE_URL: "https://evil.test" })).rejects.toThrow("VITE_ANDROID_RELEASE_URL");
+    await expect(built({ REQUIRE_RELEASE_URL: "1" })).rejects.toThrow("required");
+  }, 60_000);
+  it("emits release-config.js with only validated URLs, and assetlinks.json only with fingerprints", async () => {
+    const plain = await built({});
+    expect(configOf(plain.config)).toEqual({ releaseURL: null, androidReleaseURL: null });
+    expect(plain.assetlinks).toBeNull();
+    const play = "https://play.google.com/store/apps/details?id=com.mwbm.clearlist";
+    const full = await built({ VITE_RELEASE_URL: "https://testflight.apple.com/join/Ab123456", VITE_ANDROID_RELEASE_URL: play, ANDROID_CERT_SHA256: fingerprint });
+    expect(configOf(full.config)).toEqual({ releaseURL: "https://testflight.apple.com/join/Ab123456", androidReleaseURL: play });
+    expect(JSON.parse(full.assetlinks!)[0].target).toEqual({ namespace: "android_app", package_name: "com.mwbm.clearlist", sha256_cert_fingerprints: [fingerprint] });
+    await expect(built({ ANDROID_CERT_SHA256: "AA:BB" })).rejects.toThrow("ANDROID_CERT_SHA256");
+  }, 60_000);
 });
