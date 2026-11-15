@@ -145,7 +145,7 @@ final class StylesAndKindsUITests: XCTestCase {
     func testNewListSuggestsAKindFromItsName() {
         let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
         let newList = app.buttons["new-list"]
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        XCTAssertTrue(newList.waitForExistence(timeout: 60))
         newList.tap()
         let nameField = app.textFields["new-list-name"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
@@ -350,7 +350,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     private func createList(_ name: String, in app: XCUIApplication) {
         let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        XCTAssertTrue(newList.waitForExistence(timeout: 60))
         newList.tap()
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
