@@ -1800,3 +1800,237 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         engine.unsubscribe(from: list.id)
     }
 }
+
+// MARK: - TB1 money tests (IOS-T02, IOS-T03): what a removed place and a paged pull do to the totals
+
+/// A keyset pager over the server's rows, as PostgREST pages a bill pull: rows of `table` on the query's lists (live ones
+/// when it asks for `deleted_at=is.null`), ordered by id (claims by line, then participant), after the query's cursor,
+/// `limit` at a time. With `stuck`, every page is the first (a server that makes no progress).
+@MainActor private func billPage(_ server: BillServer, _ request: URLRequest, stuck: Bool = false) -> (Data, URLResponse) {
+    let url = request.url!
+    let table = url.path.replacingOccurrences(of: "/rest/v1/", with: "")
+    let query = url.query ?? ""
+    var params: [String: String] = [:]
+    for part in query.split(separator: "&") {
+        let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
+        params[pair[0]] = pair.count > 1 ? pair[1] : ""
+    }
+    let filter = params["list_id"] ?? ""
+    let lists: Set<String> = filter.hasPrefix("eq.") ? [String(filter.dropFirst(3))]
+        : Set(filter.dropFirst(4).dropLast().split(separator: ",").map(String.init))
+    let isClaims = table == "bill_claims"
+    func key(_ row: [String: Any]) -> (String, String) {
+        isClaims ? (row["line_id"] as? String ?? "", row["participant_id"] as? String ?? "") : (row["id"] as? String ?? "", "")
+    }
+    var rows = server.rows(table).filter { row in
+        guard let list = row["list_id"] as? String, lists.contains(list) else { return false }
+        return params["deleted_at"] != "is.null" || !(row["deleted_at"] is String)
+    }.sorted { key($0) < key($1) }
+    if !stuck, let after = params["id"], after.hasPrefix("gt.") {
+        let id = String(after.dropFirst(3))
+        rows = rows.filter { key($0).0 > id }
+    }
+    if !stuck, let or = params["or"], or.hasPrefix("(line_id.gt.") {
+        // "(line_id.gt.L,and(line_id.eq.L,participant_id.gt.P))"
+        let line = String(or.dropFirst("(line_id.gt.".count).prefix { $0 != "," })
+        let person = String(or.components(separatedBy: "participant_id.gt.").last?.dropLast(2) ?? "")
+        rows = rows.filter { key($0) > (line, person) }
+    }
+    let limit = Int(params["limit"] ?? "") ?? rows.count
+    return stubReply(200, Array(rows.prefix(limit)))
+}
+
+extension SharedBillsTests {
+    /// IOS-T02 (`removeParticipant`, 0% before TB1): taking a place off a bill is one tombstone PATCH, nothing else on the
+    /// wire. Their claims aren't sent as unclaims; the place goes, so its parts count as unclaimed again (not moved to the
+    /// people left), and the line's remainder penny is dealt again among who's left. The payer can't be removed, and only a
+    /// manager removes someone else's place.
+    @Test func removingAParticipantUnclaimsTheirPartsAndSendsOneDelete() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID()
+        var draft = BillDraft(currency: "GBP", source: .manual)
+        draft.lines = [BillDraft.Line(name: "Pizza", quantity: 1, totalMinor: 1000),
+                       BillDraft.Line(name: "Wine", quantity: 1, totalMinor: 895)]
+        let created = try device.bills.create(draft: draft, listID: list, people: [.me, .member(userID: samUser), .guest(name: "Jo")],
+                                              payer: .me, mode: .onePaid)
+        await device.bills.settle()
+        let me = try #require(device.bills.myParticipantID(in: created))
+        let sam = try #require(created.participants.first { $0.userID == samUser }).id
+        let jo = try #require(created.participants.first { $0.isGuest }).id
+        let pizza = try #require(created.lines.first { $0.name == "Pizza" }).id
+        let wine = try #require(created.lines.first { $0.name == "Wine" }).id
+        // A third of the pizza each; Jo had the wine.
+        try device.bills.setClaims([BillMath.Claim(lineID: pizza, participantID: me, parts: unit / 3),
+                                    BillMath.Claim(lineID: pizza, participantID: sam, parts: unit / 3),
+                                    BillMath.Claim(lineID: pizza, participantID: jo, parts: unit / 3),
+                                    BillMath.Claim(lineID: wine, participantID: jo, parts: unit)], bill: created.id)
+        await device.bills.settle()
+        #expect(device.bills.outbox.isEmpty && device.bills.lastError == nil)
+
+        // £10.00 three ways is 333p each and the remainder penny to the first of them in rank order (tie key 3).
+        let ranked = BillMath.rankOrder([me, sam, jo], billID: created.id)
+        func pizza3(_ id: UUID) -> Int64 { ranked.first == id ? 334 : 333 }
+        let before = try #require(device.bills.bill(id: created.id))
+        let split = try #require(before.result)
+        #expect(before.currency == "GBP")
+        #expect(split.total == 1895 && split.unclaimed.total == 0)
+        #expect(split.shares[me]?.total == pizza3(me) && split.shares[sam]?.total == pizza3(sam))
+        #expect(split.shares[jo]?.total == pizza3(jo) + 895)
+        #expect(split.owed(to: me) == 1895 - pizza3(me), "Sam and Jo owe me everything but my third")
+
+        // One request: the place's tombstone.
+        device.server.clearLog()
+        try device.bills.removeParticipant(jo, bill: created.id)
+        #expect(device.bills.outbox.count == 1, "One op, however many claims the place held")
+        await device.bills.settle()
+        #expect(summary(device.server.writes) == ["PATCH bill_participants"])
+        let patch = try #require(device.server.writes.first)
+        #expect(patch.query == "id=eq.\(lower(jo))" && patch.prefer == "return=representation")
+        #expect(Set(body(patch).keys) == ["deleted_at"])
+        let stamp = try #require(body(patch)["deleted_at"] as? String)
+        #expect(stamp.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"#, options: .regularExpression) != nil)
+        #expect(device.server.row("bill_participants", lower(jo))?["deleted_at"] is String)
+        #expect(int(device.server.row("bill_claims", "\(lower(wine)):\(lower(jo))")?["parts"]) == unit,
+                "The removed place's claims stay on the server; they stop counting")
+        #expect(device.bills.outbox.isEmpty && device.bills.lastError == nil)
+
+        // Jo's parts are unclaimed again: the pizza's third and all the wine. The penny goes to whichever of me and Sam
+        // ranks first (the unclaimed bucket loses ties).
+        let leftFirst = try #require(ranked.first { $0 != jo })
+        func pizza2(_ id: UUID) -> Int64 { leftFirst == id ? 334 : 333 }
+        func checkAfterRemoval(_ label: String) throws {
+            let after = try #require(device.bills.bill(id: created.id), "\(label)")
+            let split = try #require(after.result)
+            #expect(after.participants.map(\.id) == [me, sam], "\(label)")
+            #expect(after.claims.allSatisfy { $0.participantID != jo }, "\(label)")
+            #expect(after.currency == "GBP" && split.total == 1895, "The bill's total doesn't move (\(label))")
+            #expect(split.shares[me]?.total == pizza2(me) && split.shares[sam]?.total == pizza2(sam), "\(label)")
+            #expect(split.shares[jo] == nil, "\(label)")
+            #expect(split.unclaimed.total == 333 + 895 && split.unclaimed.lines == [pizza: 333, wine: 895], "\(label)")
+            #expect(split.owed(to: me) == pizza2(sam), "Only Sam's third is owed now (\(label))")
+        }
+        try checkAfterRemoval("shown at once")
+        // A pull brings Jo's claim rows back (claims are pulled whole), but a removed place's claims never count.
+        await device.bills.refresh(listIDs: [list])
+        try checkAfterRemoval("after a pull")
+
+        // A single person left: their third rounds down and the larger remainder (the unclaimed two thirds) takes the penny.
+        try device.bills.removeParticipant(sam, bill: created.id)
+        await device.bills.settle()
+        let single = try #require(device.bills.bill(id: created.id)?.result)
+        #expect(single.shares.keys.sorted { $0.uuidString < $1.uuidString } == [me])
+        #expect(single.shares[me]?.total == 333 && single.unclaimed.total == 667 + 895 && single.total == 1895)
+        #expect(single.owed(to: me) == 0)
+
+        // Refusals queue nothing: the payer (choose another payer first), a place that's gone, a closed bill.
+        #expect(throws: BillStoreError.choosePayerFirst) { try device.bills.removeParticipant(me, bill: created.id) }
+        #expect(throws: BillStoreError.notFound) { try device.bills.removeParticipant(jo, bill: created.id) }
+        try device.bills.close(bill: created.id)
+        await device.bills.settle()
+        #expect(throws: BillStoreError.closed) { try device.bills.removeParticipant(me, bill: created.id) }
+        #expect(device.bills.outbox.isEmpty)
+
+        // An editor who doesn't manage Sam's bill takes only their own place off it.
+        let other = UUID(), line = UUID(), mine = UUID(), samsPlace = UUID()
+        device.server.put("bills", ["id": lower(other), "list_id": lower(list), "created_by": samUser, "status": "open",
+                                    "currency": "GBP", "source": "manual", "mode": "pay_at_table"])
+        device.server.put("bill_lines", ["id": lower(line), "bill_id": lower(other), "name": "Naan", "quantity": 1, "total_minor": 300])
+        device.server.put("bill_participants", ["id": lower(mine), "bill_id": lower(other), "user_id": device.me, "kind": "member"])
+        device.server.put("bill_participants", ["id": lower(samsPlace), "bill_id": lower(other), "user_id": samUser, "kind": "member"])
+        device.role = "editor"
+        await device.bills.refresh(listIDs: [list])
+        #expect(throws: BillStoreError.forbidden) { try device.bills.removeParticipant(samsPlace, bill: other) }
+        #expect(device.bills.outbox.isEmpty)
+        device.server.clearLog()
+        try device.bills.removeParticipant(mine, bill: other)
+        await device.bills.settle()
+        #expect(summary(device.server.writes) == ["PATCH bill_participants"])
+        #expect(device.server.writes.first?.query == "id=eq.\(lower(mine))")
+        #expect(device.bills.bill(id: other)?.participants.map(\.id) == [samsPlace] && device.bills.lastError == nil)
+    }
+
+    /// IOS-T03 (`fetchAll`, half covered before TB1): a pull reads every page, keyset by id (claims by line, then
+    /// participant), so a bill with more lines and claims than one page (500) is whole: one line or claim short would
+    /// put £1.00 in the wrong place. A page that makes no progress fails the pull, which then keeps what was shown, never a
+    /// part of the new rows.
+    @Test func billPullPagesByIdAndFailsWhenAPageMakesNoProgress() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        device.role = "editor"
+        let list = UUID(), bill = UUID(), myPlace = UUID()
+        let b = lower(bill)
+        device.server.put("bills", ["id": b, "list_id": lower(list), "created_by": samUser, "status": "open", "currency": "GBP",
+                                    "source": "manual", "mode": "pay_at_table"])
+        device.server.put("bill_participants", ["id": lower(myPlace), "bill_id": b, "user_id": device.me, "kind": "member"])
+        // A page and one: 501 lines of £1.00, every one all mine.
+        let pageSize = SupabaseManager.itemPageSize
+        #expect(pageSize == 500)
+        var lines: [String] = []
+        for index in 0...pageSize {
+            let line = lower(UUID())
+            lines.append(line)
+            device.server.put("bill_lines", ["id": line, "bill_id": b, "name": "Item \(index)", "quantity": 1, "total_minor": 100,
+                                             "position": index])
+            device.server.put("bill_claims", ["line_id": line, "participant_id": lower(myPlace), "bill_id": b, "parts": unit])
+        }
+        lines.sort()
+        let server = device.server
+        let stuck = TestBox(false)
+        server.intercept = { request in
+            guard request.httpMethod == "GET", request.url?.query?.hasPrefix("list_id=") == true else { return nil }
+            return billPage(server, request, stuck: stuck.value && request.url?.path == "/rest/v1/bill_lines")
+        }
+        await device.start()
+        server.clearLog()
+        await device.bills.refresh(listIDs: [list])
+        func pulls(_ table: String) -> [String] { server.log.filter { $0.method == "GET" && $0.path == "/rest/v1/\(table)" }.map(\.query) }
+
+        // Two pages each of lines and claims, the second after the first's last row; one each of the rest.
+        let lineQueries = pulls("bill_lines")
+        #expect(lineQueries == ["list_id=eq.\(lower(list))&deleted_at=is.null&select=*&order=id.asc&limit=500",
+                                "list_id=eq.\(lower(list))&deleted_at=is.null&select=*&order=id.asc&limit=500&id=gt.\(lines[499])"])
+        let claimQueries = pulls("bill_claims")
+        #expect(claimQueries == [
+            "list_id=eq.\(lower(list))&select=*&order=line_id.asc,participant_id.asc&limit=500",
+            "list_id=eq.\(lower(list))&select=*&order=line_id.asc,participant_id.asc&limit=500"
+                + "&or=(line_id.gt.\(lines[499]),and(line_id.eq.\(lines[499]),participant_id.gt.\(lower(myPlace))))",
+        ])
+        #expect(pulls("bills").count == 1 && pulls("bill_participants").count == 1 && pulls("bill_settlements").count == 1,
+                "A short first page is the last")
+
+        // Every line and claim counts: £501.00, all mine.
+        let pulled = try #require(device.bills.bill(id: bill))
+        let split = try #require(pulled.result)
+        #expect(pulled.currency == "GBP" && pulled.lines.count == 501 && pulled.claims.count == 501)
+        #expect(split.total == 50_100 && split.shares[myPlace]?.total == 50_100 && split.unclaimed.total == 0)
+        #expect(device.bills.hasPulled(listID: list))
+
+        // Another line arrives, and the server pages badly: the same first page again. The pull stops at that page (it
+        // doesn't ask 2,000 times) and fails, so the bill stays as it was: not 500 lines, not a half-read 502.
+        device.server.put("bill_lines", ["id": lower(UUID()), "bill_id": b, "name": "Late", "quantity": 1, "total_minor": 100,
+                                         "position": 501])
+        stuck.value = true
+        server.clearLog()
+        await device.bills.refresh(listIDs: [list])
+        #expect(pulls("bill_lines").count == 2, "The second page repeats the first's cursor: no third request")
+        let kept = try #require(device.bills.bill(id: bill))
+        #expect(kept.lines.count == 501 && kept.result?.total == 50_100 && kept.result?.shares[myPlace]?.total == 50_100)
+
+        // A store that never pulled shows nothing from a failed pull, and caches nothing.
+        let fresh = BillDevice(server: server)
+        defer { fresh.remove() }
+        fresh.role = "editor"
+        await fresh.start()
+        await fresh.bills.refresh(listIDs: [list])
+        #expect(fresh.bills.bills(listID: list).isEmpty && !fresh.bills.hasPulled(listID: list))
+        #expect(!FileManager.default.fileExists(atPath: fresh.cacheDirectory.appendingPathComponent("\(lower(list)).json").path))
+
+        // Paged properly again, the pull reads all 502.
+        stuck.value = false
+        await device.bills.refresh(listIDs: [list])
+        #expect(device.bills.bill(id: bill)?.result?.total == 50_200 && device.bills.bill(id: bill)?.lines.count == 502)
+        #expect(device.bills.bill(id: bill)?.result?.unclaimed.total == 100, "The late line has no claim")
+    }
+}

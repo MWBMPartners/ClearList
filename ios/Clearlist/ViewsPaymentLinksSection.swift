@@ -73,7 +73,8 @@ struct PaymentLinksSection: View {
 
     private func prefix(_ provider: PaymentProvider) -> String { provider.domain + "/" }
 
-    private func rule(_ provider: PaymentProvider) -> String {
+    /// The rule shown under a field whose handle the provider wouldn't take. Internal for the tests (TB1 IOS-T05).
+    static func rule(_ provider: PaymentProvider) -> String {
         switch provider {
         case .monzo: return "Use 2 to 40 letters, numbers or hyphens."
         case .paypal: return "Use up to 20 letters or numbers."
@@ -86,7 +87,7 @@ struct PaymentLinksSection: View {
         let stored = service.mine[provider] ?? ""
         switch PaymentLinks.normalise(provider, typed) {
         case .invalid:
-            errors[provider] = rule(provider)
+            errors[provider] = Self.rule(provider)
             return
         case .cleared:
             if stored.isEmpty { texts[provider] = ""; return }
@@ -96,7 +97,7 @@ struct PaymentLinksSection: View {
         }
         switch await service.set(provider, handle: typed) {
         case .saved: failed = false; texts[provider] = service.mine[provider] ?? ""
-        case .invalid: errors[provider] = rule(provider)
+        case .invalid: errors[provider] = Self.rule(provider)
         case .failed: failed = true
         case .unavailable: failed = false
         }
