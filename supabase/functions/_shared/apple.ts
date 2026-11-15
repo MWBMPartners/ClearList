@@ -212,6 +212,24 @@ export function round(v: number, places: number): number {
   return r === 0 ? 0 : r;
 }
 
+/** Why a Maps or WeatherKit call failed: the key was refused, Apple's quota is spent, or anything else. */
+export class AppleError extends Error {
+  kind: "refused" | "quota" | "failed";
+  retryAfter: number;
+  constructor(kind: "refused" | "quota" | "failed", retryAfter = BREAKER_DEFAULT) {
+    super(`Apple ${kind}`);
+    this.kind = kind;
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** Drops [res]'s body, logs [log] if given, and throws [error]. */
+export async function abandon(res: Response, error: AppleError, log?: string): Promise<never> {
+  await res.body?.cancel();
+  if (log) console.error(log);
+  throw error;
+}
+
 /** [config] when every value is set, else null. */
 export const configured = <T extends object>(config: T): T | null => Object.values(config).every(Boolean) ? config : null;
 

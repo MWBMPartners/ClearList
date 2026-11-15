@@ -1,7 +1,8 @@
 /** Apple Maps Server API: access tokens, calls, and the mappers from Apple's replies to ours. */
 
 import { signES256 } from "../_shared/jwt.ts";
-import { BREAKER_DEFAULT, round } from "../_shared/apple.ts";
+import { abandon, AppleError, round } from "../_shared/apple.ts";
+import { isObject } from "../_shared/json.ts";
 import { timeZoneAt } from "../_shared/timezone.ts";
 
 export interface MapsConfig {
@@ -12,17 +13,7 @@ export interface MapsConfig {
 }
 
 export const MAPS_HOST = "https://maps-api.apple.com";
-
-/** Why a Maps call failed: the key was refused, Apple's quota is spent, or anything else. */
-export class MapsError extends Error {
-  kind: "refused" | "quota" | "failed";
-  retryAfter: number;
-  constructor(kind: "refused" | "quota" | "failed", retryAfter = BREAKER_DEFAULT) {
-    super(`Apple Maps ${kind}`);
-    this.kind = kind;
-    this.retryAfter = retryAfter;
-  }
-}
+const REFUSED_LOG = "Apple Maps refused the key";
 
 let cached: { key: string; accessToken: string; expiresAt: number } | null = null;
 let inflight: { key: string; promise: Promise<string> } | null = null;
@@ -46,22 +37,11 @@ async function exchange(fetcher: typeof fetch, config: MapsConfig, now: number, 
   const res = await fetcher(`${MAPS_HOST}/v1/token`, {
     headers: { Authorization: `Bearer ${jwt}` }, signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
   });
-  if (res.status === 401 || res.status === 403) {
-    await res.body?.cancel();
-    console.error("Apple Maps refused the key");
-    throw new MapsError("refused");
-  }
-  if (res.status === 429) {
-    const seconds = retryAfter(res);
-    await res.body?.cancel();
-    throw new MapsError("quota", seconds);
-  }
-  if (!res.ok) {
-    await res.body?.cancel();
-    throw new MapsError("failed");
-  }
+  if (res.status === 401 || res.status === 403) return abandon(res, new AppleError("refused"), REFUSED_LOG);
+  if (res.status === 429) return abandon(res, new AppleError("quota", retryAfter(res)));
+  if (!res.ok) return abandon(res, new AppleError("failed"));
   const body = await res.json().catch(() => null) as { accessToken?: unknown; expiresInSeconds?: unknown } | null;
-  if (typeof body?.accessToken !== "string" || !body.accessToken) throw new MapsError("failed");
+  if (typeof body?.accessToken !== "string" || !body.accessToken) throw new AppleError("failed");
   const lifetime = typeof body.expiresInSeconds === "number" && body.expiresInSeconds > 0 ? body.expiresInSeconds : 1800;
   cached = { key: `${config.teamID}:${config.keyID}`, accessToken: body.accessToken, expiresAt: now + lifetime * 1000 };
   return body.accessToken;
@@ -104,7 +84,7 @@ function drop(token: string): void {
   if (cached?.accessToken === token) cached = null;
 }
 
-/** A Maps call's JSON. A 401 with a cached token re-exchanges and retries once. Throws [MapsError]. */
+/** A Maps call's JSON. A 401 with a cached token re-exchanges and retries once. Throws [AppleError]. */
 export async function mapsJson(fetcher: typeof fetch, config: MapsConfig, pathAndQuery: string, now: number,
   signal: AbortSignal, retryAfter: (res: Response) => number): Promise<unknown> {
   const wasCached = cached !== null && cached.key === `${config.teamID}:${config.keyID}` && now < cached.expiresAt - 120_000;
@@ -114,36 +94,25 @@ export async function mapsJson(fetcher: typeof fetch, config: MapsConfig, pathAn
     await res.body?.cancel();
     drop(token);
     if (!wasCached) {
-      console.error("Apple Maps refused the key");
-      throw new MapsError("refused");
+      console.error(REFUSED_LOG);
+      throw new AppleError("refused");
     }
     token = await mapsAccessToken(fetcher, config, now, signal, retryAfter, true);
     res = await mapsGet(fetcher, token, pathAndQuery, signal);
     if (res.status === 401) {
       await res.body?.cancel();
       drop(token);
-      console.error("Apple Maps refused the key");
-      throw new MapsError("refused");
+      console.error(REFUSED_LOG);
+      throw new AppleError("refused");
     }
   }
-  if (res.status === 429) {
-    const seconds = retryAfter(res);
-    await res.body?.cancel();
-    throw new MapsError("quota", seconds);
-  }
-  if (res.status === 403) {
-    await res.body?.cancel();
-    console.error("Apple Maps refused the key");
-    throw new MapsError("refused");
-  }
-  if (!res.ok) {
-    await res.body?.cancel();
-    throw new MapsError("failed");
-  }
+  if (res.status === 429) return abandon(res, new AppleError("quota", retryAfter(res)));
+  if (res.status === 403) return abandon(res, new AppleError("refused"), REFUSED_LOG);
+  if (!res.ok) return abandon(res, new AppleError("failed"));
   try {
     return await res.json();
   } catch {
-    throw new MapsError("failed");
+    throw new AppleError("failed");
   }
 }
 
@@ -157,7 +126,6 @@ export interface MapsPlace {
   tz: string;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const cut = (s: string, n: number) => Array.from(s).slice(0, n).join("");
 
 function coordinate(lat: unknown, lng: unknown): { lat: number; lng: number } | null {

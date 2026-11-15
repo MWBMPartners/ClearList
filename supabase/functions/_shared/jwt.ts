@@ -36,3 +36,20 @@ export async function signRS256(header: object, claims: object, pem: string): Pr
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, encoder.encode(input));
   return `${input}.${base64url(new Uint8Array(signature))}`;
 }
+
+/** A signed token reused for 50 minutes of the hour Apple accepts it: Apple refuses providers that mint them too often.
+ *  [token] is cached per [key] (a change of key or secret re-signs); [drop] forgets one Apple refused unless another
+ *  call has already replaced it. */
+export function tokenCache() {
+  let cached: { key: string; issuedAt: number; jwt: string } | null = null;
+  return {
+    async token(key: string, now: number, mint: () => Promise<string>): Promise<string> {
+      if (cached && cached.key === key && now - cached.issuedAt < 50 * 60) return cached.jwt;
+      const jwt = await mint();
+      cached = { key, issuedAt: now, jwt };
+      return jwt;
+    },
+    drop(jwt: string): void { if (cached?.jwt === jwt) cached = null; },
+    reset(): void { cached = null; },
+  };
+}
