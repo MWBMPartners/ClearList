@@ -152,7 +152,7 @@ public data class BillClaimRow(
 
 /**
  * Who paid whom on a list (`POST /rest/v1/bill_settlements`; M8 builds the UI): `{id, list_id, amount_minor, currency}`
- * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `addSettlement`, :784-812).
+ * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `record(_:listID:)`, ServicesSharedBills.swift:1123).
  */
 @Serializable
 public data class BillSettlementInsertRow(

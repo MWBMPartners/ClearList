@@ -64,7 +64,7 @@ import java.time.ZoneOffset
 
 /**
  * The share sheet over the real Room store, repository and sync engine (iOS ClearlistShare's `ShareView` with
- * `ContentView.processImportQueue` and `processTravelImportQueue` applying what it queues): what it opens on, the items
+ * `CompanionInboxApplier.processImports` and `processTravelImports` applying what it queues): what it opens on, the items
  * added as iOS adds a queued import, a list gone meanwhile, another account, and a booking made into a trip and its
  * packing list. Signed in as Sam; the time is 09:41 UTC on 30 October 2026.
  */
