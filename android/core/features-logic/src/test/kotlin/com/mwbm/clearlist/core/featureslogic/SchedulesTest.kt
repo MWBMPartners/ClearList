@@ -116,6 +116,69 @@ class SchedulesTest {
         )
     }
 
+    /**
+     * Month-end schedules. iOS's `Calendar.nextDate(matching: day, .nextTime)` does not skip a month without the day: in
+     * Foundation it lands on 00:00 on the 1st of the following month, then resumes on the day (31 Jan, 1 Mar 00:00, 31 Mar,
+     * 1 May 00:00). Android skips those months: this pins what Android does (see the AND11 notes, an iOS difference).
+     */
+    private fun monthly(day: Int) = chores(RecurrenceFrequency.MONTHLY, 9).copy(recurrenceDay = day)
+
+    private fun resets(
+        list: ClearList,
+        from: String,
+        count: Int,
+    ): List<Instant> {
+        val out = mutableListOf<Instant>()
+        var cursor = utc(from)
+        repeat(count) {
+            cursor = assertNotNull(ListSchedule.nextResetDate(list, cursor, gmt))
+            out += cursor
+        }
+        return out
+    }
+
+    @Test
+    fun `a reset on the 31st skips months without one`() {
+        assertEquals(
+            listOf("2026-01-31", "2026-03-31", "2026-05-31", "2026-07-31", "2026-08-31", "2026-10-31", "2026-12-31").map { utc("${it}T09:00:00Z") },
+            resets(monthly(31), "2026-01-01T00:00:00Z", 7),
+        )
+        // Strictly after: at the 31 Jan reset itself, the next one is 31 Mar.
+        assertEquals(utc("2026-03-31T09:00:00Z"), ListSchedule.nextResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), gmt))
+    }
+
+    @Test
+    fun `a reset on the 30th skips only February, and the 29th only February of a common year`() {
+        assertEquals(
+            listOf("2026-01-30", "2026-03-30", "2026-04-30", "2026-05-30").map { utc("${it}T09:00:00Z") },
+            resets(monthly(30), "2026-01-01T00:00:00Z", 4),
+        )
+        // 2027 is a common year: no 29 Feb. 2028 is a leap year: there is.
+        assertEquals(utc("2027-03-29T09:00:00Z"), ListSchedule.nextResetDate(monthly(29), utc("2027-01-29T09:00:00Z"), gmt))
+        assertEquals(utc("2028-02-29T09:00:00Z"), ListSchedule.nextResetDate(monthly(29), utc("2028-01-29T09:00:00Z"), gmt))
+        // 2100 is not a leap year though divisible by four; 2096 is.
+        assertEquals(utc("2100-03-29T09:00:00Z"), ListSchedule.nextResetDate(monthly(29), utc("2100-01-29T09:00:00Z"), gmt))
+        assertEquals(utc("2096-02-29T09:00:00Z"), ListSchedule.nextResetDate(monthly(29), utc("2096-01-29T09:00:00Z"), gmt))
+    }
+
+    @Test
+    fun `a missed month end is caught up at the latest reset that was due`() {
+        // Last reset 31 Jan; it is 15 May. The resets due since: 31 Mar only (no 31 Apr).
+        assertEquals(
+            utc("2026-03-31T09:00:00Z"),
+            ListSchedule.latestResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), utc("2026-05-15T12:00:00Z"), gmt),
+        )
+        // Between 31 Jan and 28 Feb nothing is due.
+        assertNull(ListSchedule.latestResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), utc("2026-03-15T12:00:00Z"), gmt))
+    }
+
+    @Test
+    fun `a monthly reminder on the 31st follows the same days as the reset`() {
+        val list = monthly(31).copy(reminderEnabled = true, reminderHour = 18)
+        assertEquals(utc("2026-01-31T18:00:00Z"), ListSchedule.nextReminderDate(list, utc("2026-01-01T00:00:00Z"), gmt))
+        assertEquals(utc("2026-03-31T18:00:00Z"), ListSchedule.nextReminderDate(list, utc("2026-01-31T18:00:00Z"), gmt))
+    }
+
     @Test
     fun `times the clocks skip or repeat resolve like iOS`() {
         // 29 March 2026: London skips 01:00–02:00. A 01:30 reset happens at 02:00 BST.
