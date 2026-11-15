@@ -409,11 +409,14 @@ extension RecurrenceTests {
         #expect(patch.method == "PATCH" && patch.query == "id=eq.\(lowerID(id))" && patch.prefer == "return=representation")
         #expect((patch.body as? [String: Any]).map { Set($0.keys) } == ["name", "payer_user_id", "payer_guest"])
         #expect((patch.body as? [String: Any])?["payer_user_id"] is NSNull && (patch.body as? [String: Any])?["payer_guest"] as? String == "Jo")
-        // Pause; then a delete is a tombstone, a barrier.
+        // Pause (the editor's toggle, an edit of `paused` alone: `setPaused` went in the B1 simplification); then a delete
+        // is a tombstone, a barrier.
         device.server.clearLog()
-        try device.bills.setPaused(true, recurrence: id)
+        var paused = RecurrenceDraft(try #require(device.bills.recurrence(id: id)))
+        paused.paused = true
+        #expect(try device.bills.updateRecurrence(paused, id: id) == id)
         await device.bills.settle()
-        #expect((device.server.writes.first?.body as? NSDictionary) == ["paused": true])
+        #expect(device.server.writes.count == 1 && (device.server.writes.first?.body as? NSDictionary) == ["paused": true])
         #expect(device.bills.recurrence(id: id)?.paused == true)
         device.server.clearLog()
         try device.bills.deleteRecurrence(id)

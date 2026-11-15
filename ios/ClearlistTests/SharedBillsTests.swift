@@ -1162,23 +1162,31 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
     }
 
     @Test func settlementsAreStoredWithoutUI() async throws {
+        // Through the screens' calls, on a server with M8's balances (`record` and `remove(settlements:)`; M7's
+        // `addSettlement` and `setSettled` went in the B1 simplification): one insert of the set columns, then a patch
+        // of the one column that changes.
         let device = BillDevice()
         defer { device.remove() }
+        device.server.hasBalances = true
         await device.start()
         let list = UUID()
-        let bill = try await device.createBill(on: list)
+        try await device.createBill(on: list)
         device.server.clearLog()
-        let id = try device.bills.addSettlement(from: .member(userID: samUser), to: .me, amountMinor: 1200, currency: "GBP",
-                                                listID: list, billID: bill.id)
-        let settledAt = Date(timeIntervalSince1970: 1_794_480_000)
-        try device.bills.setSettled(id, at: settledAt, listID: list)
+        let ids = try device.bills.record(SettlementPlan(rows: [SettlementPlan.Row(from: .member(userID: samUser), to: .me, amountMinor: 1200,
+                                                                                   currency: "GBP")], groupID: nil, paid: nil), listID: list)
+        await device.bills.settle()
+        let settlement = try #require(device.bills.settlements(listID: list).first)
+        #expect(settlement.id == ids[0] && settlement.from == .member(userID: samUser) && settlement.to == .member(userID: device.me))
+        #expect(settlement.settledAt != nil)
+        try device.bills.remove(settlements: [settlement])
         await device.bills.settle()
         #expect(summary(device.server.writes) == ["POST bill_settlements", "PATCH bill_settlements"])
         let insert = body(device.server.writes[0])
-        #expect(Set(insert.keys) == ["id", "list_id", "bill_id", "from_user_id", "to_user_id", "amount_minor", "currency"])
-        #expect(body(device.server.writes[1]) as NSDictionary == ["settled_at": SupabaseTimestamp.string(from: settledAt)])
-        let settlement = try #require(device.bills.settlements(listID: list).first)
-        #expect(settlement.from == .member(userID: samUser) && settlement.to == .member(userID: device.me) && settlement.settledAt != nil)
+        #expect(Set(insert.keys) == ["id", "list_id", "from_user_id", "to_user_id", "amount_minor", "currency", "settled_at"])
+        #expect(insert["settled_at"] as? String == SupabaseTimestamp.string(from: device.clock.now))
+        #expect(device.server.writes[1].query == "id=eq.\(lower(ids[0]))")
+        #expect(body(device.server.writes[1]) as NSDictionary == ["deleted_at": SupabaseTimestamp.string(from: device.clock.now)])
+        #expect(device.bills.settlements(listID: list).isEmpty)
     }
 
     // MARK: The M7 client review's findings and mutation survivors (port to Android under these names)
