@@ -119,6 +119,28 @@ class ListDetailMembersViewModelTest : ViewModelTestBase() {
         runCurrent()
     }
 
+    @Test
+    fun `the user's name, read after the list shows, names them from the screen's next change`() =
+        runTest {
+            // Neither the profile's name nor the list's members are known as the screen opens.
+            backend.displayName = null
+            val screen = screen(shared) { it.insertList(shared, listOf(milk)) }
+
+            fun myName() =
+                screen.content.people
+                    .single { it.isMe }
+                    .name
+            assertEquals("Me", myName())
+
+            // The engine reads the name (no flow says so); a keystroke in Find a Place is the next change.
+            backend.displayName = "Xavi"
+            screen.engine.loadMyDisplayName()
+            assertEquals("Me", myName())
+            screen.vm.placeQuery("Hall")
+            runCurrent()
+            assertEquals("Xavi", myName())
+        }
+
     // Presence (iOS `shoppersByList` → `ShoppingNowBanner`)
 
     @Test
