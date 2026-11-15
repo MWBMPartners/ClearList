@@ -6,8 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.DueReminderAlarms
@@ -25,6 +23,7 @@ import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -161,11 +160,7 @@ abstract class ItemDetailTestBase {
     ): Sheet {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.insertList(list, listOf(item) + others)

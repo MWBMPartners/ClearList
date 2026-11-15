@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.home
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
@@ -27,6 +25,7 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.database.entity.HouseholdMemberEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
@@ -140,11 +139,7 @@ class HomeViewModelTest {
     ): Home {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.seed(db)

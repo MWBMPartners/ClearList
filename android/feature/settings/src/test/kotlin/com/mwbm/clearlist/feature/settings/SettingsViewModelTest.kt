@@ -7,8 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.crypto.tink.Aead
@@ -38,6 +36,7 @@ import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStoreFiles
 import com.mwbm.clearlist.core.datastore.EncryptedAnthropicKeyStore
@@ -152,11 +151,7 @@ class SettingsViewModelTest {
 
     /** The app's database, in memory: the learned routes, the purchase history and the lists Settings ▸ Data reads. */
     private val db: ClearlistDatabase by lazy {
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .setQueryCoroutineContext(StandardTestDispatcher(scheduler))
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(scheduler))
     }
     private val routes by lazy { RoomAisleMemoryStore(db) }
     private val history by lazy { RoomPurchaseHistoryStore(db) }

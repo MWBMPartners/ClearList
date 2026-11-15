@@ -25,8 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -50,6 +48,7 @@ import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
@@ -100,10 +99,7 @@ class SettingsEntryTest {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val settings = InMemoryAppSettings()
     private val db: ClearlistDatabase =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>())
 
     /** The sheet's view model, cleared before the database closes. */
     private val viewModels = ViewModelStore()

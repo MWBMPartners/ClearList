@@ -27,6 +27,8 @@ dependencies {
     testImplementation(libs.androidx.datastore.preferences)
     // Learned Shopping Routes and Data over the real Room stores.
     testImplementation(project(":core:database"))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
     testImplementation(libs.turbine)
     // A loyalty card's barcode read back from the screen's pixels, as a till's scanner reads it.
     testImplementation(libs.zxing.core)

@@ -1,13 +1,12 @@
 package com.mwbm.clearlist.feature.bills
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.data.BillStore
 import com.mwbm.clearlist.core.data.BillSyncError
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomBillStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
@@ -30,11 +29,7 @@ internal class BillRoom(
     queries: CoroutineContext = Dispatchers.IO,
 ) {
     val db: ClearlistDatabase =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .setQueryCoroutineContext(queries)
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), queries)
     val store = RoomBillStore(db) { Instant.parse("2026-11-07T19:00:00Z") }
 
     fun close() = db.close()

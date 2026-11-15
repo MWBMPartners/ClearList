@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.receipts
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.data.FakeBackend
@@ -23,6 +21,7 @@ import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomReceiptStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
 import com.mwbm.clearlist.core.featureslogic.ParsedReceiptItem
@@ -167,11 +166,7 @@ abstract class ReviewTestBase {
     ): Review {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         db.seed(store)

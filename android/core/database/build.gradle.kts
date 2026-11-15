@@ -5,6 +5,8 @@ plugins {
 
 android {
     namespace = "com.mwbm.clearlist.core.database"
+    // inMemoryClearlistDatabase, the one in-memory database every test of the stores and screens opens.
+    testFixtures.enable = true
 }
 
 dependencies {
@@ -24,5 +26,6 @@ dependencies {
     testImplementation(libs.turbine)
     // The engine's fake server, and DataStore preferences, for the engine-over-Room tests.
     testImplementation(testFixtures(project(":core:data")))
+    testImplementation(testFixtures(project(":core:database")))
     testImplementation(project(":core:datastore"))
 }
