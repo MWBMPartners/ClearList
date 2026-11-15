@@ -1,5 +1,5 @@
 /** Claude request for booking mode (docs/plans/designs/M9b-bookings-ics-offline.md 1.5). The grocery and bill requests are untouched. */
-import { ANTHROPIC_TIMEOUT_MS, FALLBACK_BETA, MAX_TOKENS, MODEL, nullable } from "./anthropic.ts";
+import { claudePayload, claudeRequest, nullable } from "./anthropic.ts";
 import type { BookingBody } from "./booking-validation.ts";
 
 export const BOOKING_PARSING_PROMPT = `You read travel and event bookings (confirmation emails, e-tickets, boarding passes, itineraries) and extract them so a traveller can add them to their trip plan.
@@ -80,24 +80,7 @@ export function bookingContent(body: BookingBody): unknown[] {
   return [source, { type: "text", text: bookingInstruction(body) }];
 }
 
-/** Same headers, model, max_tokens, fallbacks and effort as the grocery request; no thinking, temperature, tools or tool_choice. */
-export function bookingRequest(body: BookingBody, apiKey: string): RequestInit {
-  return {
-    method: "POST",
-    signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS),
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-beta": FALLBACK_BETA,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: BOOKING_SCHEMA } },
-      system: BOOKING_PARSING_PROMPT,
-      messages: [{ role: "user", content: bookingContent(body) }],
-    }),
-  };
-}
+/** The call's body: same model, max_tokens, fallbacks and effort as the grocery request; no thinking, temperature, tools or tool_choice. */
+export const bookingPayload = (body: BookingBody) => claudePayload(BOOKING_PARSING_PROMPT, BOOKING_SCHEMA, bookingContent(body));
+
+export const bookingRequest = (body: BookingBody, apiKey: string): RequestInit => claudeRequest(apiKey, bookingPayload(body));
