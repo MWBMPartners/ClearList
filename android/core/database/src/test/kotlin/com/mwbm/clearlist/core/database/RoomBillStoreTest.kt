@@ -527,6 +527,44 @@ class RoomBillStoreTest : DatabaseTest() {
             assertTrue(store.settlements(null).isEmpty())
         }
 
+    /** Pins the per-list read: a list's own rows, the unlisted (null) rows, none of another list's; ties and times in the DAO's order. */
+    @Test
+    fun `settlements are read per list and unlisted ones apart`() =
+        runTest {
+            val store = store
+            val a = UUID.randomUUID()
+            val b = UUID.randomUUID()
+
+            suspend fun add(
+                amount: Long,
+                list: UUID?,
+            ) = store.addSettlement(BillSettlementSnapshot.Party.Me, BillSettlementSnapshot.Party.Guest("Sam"), amount, "GBP", list, null)
+            val ids = mutableListOf<UUID>()
+            // Ties first (one clock reading), then later ones, across lists and unlisted.
+            ids += add(1, a)
+            ids += add(2, null)
+            ids += add(3, a)
+            ids += add(4, b)
+            ids += add(5, null)
+            clock = T0.plusSeconds(60)
+            ids += add(6, a)
+            ids += add(7, null)
+            clock = T0.minusSeconds(60)
+            ids += add(8, a)
+            ids += add(9, null)
+
+            val everything = db.billDao().settlements()
+            for (list in listOf(a, b, null, UUID.randomUUID())) {
+                assertEquals(everything.filter { it.listId == list }.map { it.id }, store.settlements(list).map { it.id })
+            }
+            assertEquals(setOf(ids[0], ids[2], ids[5], ids[7]), store.settlements(a).map { it.id }.toSet())
+            assertEquals(setOf(ids[1], ids[4], ids[6], ids[8]), store.settlements(null).map { it.id }.toSet())
+            assertEquals(listOf(ids[3]), store.settlements(b).map { it.id })
+            assertEquals(listOf(6L), store.settlements(a).take(1).map { it.amountMinor })
+            assertEquals(8L, store.settlements(a).last().amountMinor)
+            assertTrue(store.settlements(UUID.randomUUID()).isEmpty())
+        }
+
     /**
      * iOS QuickExpenseTests.aPersonalExpenseIsSavedClosed: one write, closed, "You" on it; an edit keeps who stays, rewrites the
      * shares and stays closed; only an expense is edited as one; members don't exist on personal bills.
