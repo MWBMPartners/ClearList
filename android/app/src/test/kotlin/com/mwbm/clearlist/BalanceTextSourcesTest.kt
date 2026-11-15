@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.PaymentProvider
 import com.mwbm.clearlist.core.featureslogic.PendingPayment
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.RecurrenceDates
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,7 +31,7 @@ import java.util.UUID
  */
 class BalanceTextSourcesTest {
     private fun swift(name: String): String {
-        val root = File(checkNotNull(System.getProperty("clearlist.iosSources")))
+        val root = IosSources.inputDir()
         return File(root, "Clearlist/$name").readText()
     }
 

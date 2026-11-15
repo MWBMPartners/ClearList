@@ -1,5 +1,6 @@
 package com.mwbm.clearlist
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +17,7 @@ import java.io.File
  */
 class BalanceVectorsSourcesTest {
     private val ios: ByteArray by lazy {
-        val root = File(checkNotNull(System.getProperty("clearlist.iosSources")))
+        val root = IosSources.inputDir()
         File(root, "ClearlistTests/BalanceVectors.json").readBytes()
     }
 

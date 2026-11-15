@@ -311,6 +311,8 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     // The guard's own test here (every module's tests run with it).
     testImplementation(project(":testing:network-guard"))
+    // IosSources, for the source-pin tests.
+    testImplementation(project(":testing:ios-sources"))
     // A widget placed on Robolectric's launcher, run by Glance's sessions on a test WorkManager.
     testImplementation(libs.androidx.glance.appwidget)
     testImplementation(libs.androidx.work.testing)

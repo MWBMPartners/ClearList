@@ -1,5 +1,6 @@
 package com.mwbm.clearlist
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ import java.io.File
  */
 class BookingVectorsSourcesTest {
     private val ios: String by lazy {
-        val root = File(checkNotNull(System.getProperty("clearlist.iosSources")))
+        val root = IosSources.inputDir()
         File(root, "ClearlistTests/BookingVectors.json").readText()
     }
 

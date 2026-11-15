@@ -2,12 +2,12 @@ package com.mwbm.clearlist.feature.trip
 
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * The trip screens' words and identifiers against the Swift they come from (holiday plan M5: ViewsTripRootView.swift,
@@ -16,24 +16,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  * accessibility identifier (every one is in the Swift and in a testTag here) and the Trip kind.
  */
 class TripSourcesTest {
-    private val strings: Map<String, String> by lazy {
-        val nodes =
-            DocumentBuilderFactory
-                .newInstance()
-                .newDocumentBuilder()
-                .parse(File("src/main/res/values/strings.xml"))
-                .getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'")
-        }
-    }
+    private val strings: Map<String, String> by lazy { AndroidStrings.read() }
 
-    private val ios: File by lazy {
-        generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
-            .map { File(it, "ios/Clearlist") }
-            .first { it.isDirectory }
-    }
+    private val ios: File get() = IosSources.clearlist
 
     private fun swift(file: String): String = File(ios, file).readText()
 

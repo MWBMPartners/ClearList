@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.feature.bills
 
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * The M8 screens' words, identifiers, symbols and numbers against the Swift they come from (ViewsBalancesView.swift,
@@ -17,29 +17,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  * and `BalanceScreensTest`.
  */
 class BalanceSourcesTest {
-    private val strings: Map<String, String> by lazy {
-        val nodes =
-            DocumentBuilderFactory
-                .newInstance()
-                .newDocumentBuilder()
-                .parse(File("src/main/res/values/strings.xml"))
-                .getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'").replace("\\\"", "\"")
-        }
-    }
+    private val strings: Map<String, String> by lazy { AndroidStrings.read { it.replace("\\'", "'").replace("\\\"", "\"") } }
 
-    private fun swift(file: String): String {
-        val start = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
-        var dir: File? = start
-        while (dir != null) {
-            val candidate = File(dir, "ios/Clearlist/$file")
-            if (candidate.exists()) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("ios/Clearlist/$file not found above $start")
-    }
+    private fun swift(file: String): String = IosSources.swift(file)
 
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =

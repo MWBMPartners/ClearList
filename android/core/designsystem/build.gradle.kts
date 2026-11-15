@@ -9,6 +9,8 @@ android {
 }
 
 dependencies {
+    // IosSources and AndroidStrings, for the source-pin tests.
+    testImplementation(project(":testing:ios-sources"))
     // ListType and the list accent presets.
     api(project(":core:model"))
     // A list's icon from its emoji and type (ListIcon); Quick Add chips.

@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Links on items against the Swift they come from (holiday plan M1: ViewsItemLinkSection.swift,
@@ -16,25 +16,14 @@ class LinkSourcesTest {
     private val module = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
     private val android = generateSequence(module) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
 
-    private fun strings(path: String): Map<String, String> {
-        val nodes =
-            DocumentBuilderFactory
-                .newInstance()
-                .newDocumentBuilder()
-                .parse(File(android, path))
-                .getElementsByTagName("string")
-        return (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'")
-        }
-    }
+    private fun strings(path: String) = AndroidStrings.read(File(android, path).path)
 
     private val strings =
         strings("feature/itemdetail/src/main/res/values/strings.xml") +
             strings("feature/listdetail/src/main/res/values/strings.xml") +
             strings("core/designsystem/src/main/res/values/strings.xml")
 
-    private fun swift(file: String): String = File(android.parentFile, "ios/Clearlist/$file").readText()
+    private fun swift(file: String): String = IosSources.swift(file)
 
     private fun kotlin(path: String): String = File(android, path).readText()
 

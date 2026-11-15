@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.AppLocale
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -44,7 +45,7 @@ class AppLanguagesTest {
         assertEquals(listOf("en"), regions)
         assertEquals(regions, AppLocale.LANGUAGES)
         // iOS has no string catalog or .lproj folder for another language either.
-        val ios = File(checkNotNull(System.getProperty("clearlist.iosSources")))
+        val ios = IosSources.inputDir()
         val localised =
             ios
                 .walkTopDown()

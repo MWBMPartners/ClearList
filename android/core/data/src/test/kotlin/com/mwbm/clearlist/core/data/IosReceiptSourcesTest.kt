@@ -2,11 +2,11 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.network.AnthropicReceiptClient
 import com.mwbm.clearlist.core.network.ClaudeReceiptError
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /**
  * Reads iOS's receipt AI service (ios/Clearlist/ServicesClaudeReceiptService.swift, in this repository) and checks the
@@ -16,8 +16,7 @@ import kotlin.test.fail
 class IosReceiptSourcesTest {
     private val swift: String by lazy {
         val directory =
-            System.getProperty("clearlist.iosSources")?.let(::File)
-                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+            IosSources.inputDir()
         File(directory, "ServicesClaudeReceiptService.swift").readText()
     }
 
