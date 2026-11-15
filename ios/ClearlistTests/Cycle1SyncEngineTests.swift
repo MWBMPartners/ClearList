@@ -467,6 +467,103 @@ import SwiftData
     }
 }
 
+// MARK: - IOS-T14: the engine collapses CloudKit duplicates of a shared list
+
+/// `removeCloudKitDuplicates` in a reconcile pass, on a real engine (`TreeDevice`, TripTreeEngineTests.swift).
+@MainActor
+@Suite(.serialized) final class SharedCopyCollapseEngineTests {
+    private let device: TreeDevice
+    private nonisolated let scope: String
+
+    init() throws {
+        device = try TreeDevice()
+        scope = device.scope
+    }
+
+    deinit { TreeDevice.removeDefaults(scope: scope) }
+
+    private func copy(_ id: UUID, createdAt: TimeInterval, items: [(UUID, String)]) -> ClearList {
+        let list = ClearList(id: id, name: "Groceries", emoji: "🧭", accentColorHex: "#2DD4BF",
+                             createdAt: Date(timeIntervalSince1970: createdAt))
+        list.backupAccountScope = scope
+        list.isSharedRemotely = true
+        list.sharedAccountScope = scope
+        list.shareRole = "editor"
+        list.shareOwnerId = "00000000-0000-0000-0000-0000000000a1"
+        device.context.insert(list)
+        for (itemID, name) in items {
+            let item = ListItem(id: itemID, name: name, createdAt: Date(timeIntervalSince1970: createdAt))
+            device.context.insert(item)
+            item.list = list
+        }
+        return list
+    }
+
+    /// The items' offline queues as stored: deletes waiting to be sent, and the journal's deletions.
+    private func queuedDeletes() throws -> Int {
+        let defaults = UserDefaults.standard
+        let deletes = defaults.data(forKey: "clearlist.coopQueue.\(scope).deletes")
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+        let journal = try defaults.data(forKey: "clearlist.coopQueue.\(scope).itemJournal")
+            .map { try JSONDecoder().decode(OfflineItemJournal.self, from: $0) }
+        return deletes.count + (journal?.deletions.count ?? 0)
+    }
+
+    /// Two devices each kept a copy of a shared list and iCloud brought both here. The pass keeps the earliest, with
+    /// every item once; the removed copy's rows are never tombstoned (the survivor keeps their ids); and the list
+    /// pulls in full for an hour, so a row a two-device dedupe lost comes back. Its delta position is kept.
+    @Test func duplicatesCollapseAndForceFullPullForAnHour() async throws {
+        let listID = UUID(), milkID = UUID(), eggsID = UUID()
+        let owner = "00000000-0000-0000-0000-0000000000a1"
+        let survivor = copy(listID, createdAt: 1_000, items: [(milkID, "Milk")])
+        _ = copy(listID, createdAt: 2_000, items: [(milkID, "Milk"), (eggsID, "Eggs")])
+        let other = copy(UUID(), createdAt: 1_500, items: [])
+        let cursor = SharedPullCursor(defaults: .standard, scope: scope)
+        let stamp = Date(timeIntervalSince1970: 1_790_000_000)
+        cursor.advance(listID, to: stamp)
+        cursor.advance(other.id, to: stamp)
+        for id in [listID, other.id] {
+            device.server.put(id, name: "Groceries", parent: nil, root: nil, owner: owner, layout: nil)
+        }
+        device.server.putItem(milkID, name: "Milk", in: listID)
+        device.server.putItem(eggsID, name: "Eggs", in: listID)
+        // The items were synced before (their baselines are stored), so only the collapse can force a full pull.
+        var journal = OfflineItemJournal()
+        for (id, name) in [(milkID, "Milk"), (eggsID, "Eggs")] {
+            journal.remember(SyncedItemFields(ListItem(id: id, name: name)), itemID: id, listID: listID)
+        }
+        UserDefaults.standard.set(try JSONEncoder().encode(journal), forKey: "clearlist.coopQueue.\(scope).itemJournal")
+
+        try device.context.save()
+        device.server.offline = true                    // the pass needs no server
+        device.engine.configure(context: device.context)
+        await device.engine.settle()
+        let collapsedAt = Date()
+
+        let copies = try device.context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate<ClearList> { $0.id == listID }))
+        #expect(copies.count == 1 && copies.first === survivor)
+        #expect(Set(survivor.items.map(\.id)) == [milkID, eggsID] && survivor.items.count == 2)
+        #expect(device.server.count("PATCH /rest/v1/list_items") == 0)
+        #expect(try queuedDeletes() == 0)
+        let until = try #require(UserDefaults.standard.object(forKey: "clearlist.sharedSync.\(scope).\(listID.uuidString).fullPullUntil") as? Date)
+        #expect(abs(until.timeIntervalSince(collapsedAt) - 3_600) < 120)
+        #expect(cursor.lastSync(for: listID) == stamp)
+        #expect(UserDefaults.standard.object(forKey: "clearlist.sharedSync.\(scope).\(other.id.uuidString).fullPullUntil") == nil)
+
+        device.server.offline = false
+        device.server.clearLog()
+        await device.engine.reconcileUnit(listID)
+        await device.engine.reconcileUnit(other.id)
+        await device.engine.settle()
+        let pulls = device.server.log.filter { $0.hasPrefix("GET /rest/v1/list_items?") }
+        let collapsedPull = try #require(pulls.first { $0.contains("list_id=eq.\(listID.uuidString)") })
+        let otherPull = try #require(pulls.first { $0.contains("list_id=eq.\(other.id.uuidString)") })
+        #expect(pulls.count == 2)
+        #expect(!collapsedPull.contains("updated_at=gt.") && otherPull.contains("updated_at=gt."))
+        #expect(device.server.count("PATCH /rest/v1/list_items") == 0 && Set(survivor.items.map(\.id)) == [milkID, eggsID])
+    }
+}
+
 @MainActor
 private final class SuspendedPass {
     private var pass: CheckedContinuation<Void, Never>?

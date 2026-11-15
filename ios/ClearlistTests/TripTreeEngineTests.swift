@@ -42,6 +42,9 @@ final class TreeServer {
     private(set) var log: [String] = []
     /// Bodies of writes, in order.
     private(set) var writes: [(method: String, path: String, body: Any)] = []
+    /// Answers a request before the server does (nil: the server answers), after it's logged: a test's own
+    /// route, as `BillServer.intercept` (`answersItemPatches`).
+    var intercept: (@MainActor (URLRequest) async throws -> (Data, URLResponse)?)?
     /// The next tree fetch reads its rows, then waits for `releaseTree()`.
     var holdsNextTreeFetch = false
     private(set) var isHoldingTree = false
@@ -98,6 +101,7 @@ final class TreeServer {
         }, uniquingKeysWith: { first, _ in first })
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) }
         if let body, method != "GET" { writes.append((method, url.path, body)) }
+        if let intercept, let answer = try await intercept(request) { return answer }
         let table = url.path.replacingOccurrences(of: "/rest/v1/", with: "")
 
         switch (method, table) {
@@ -621,5 +625,166 @@ final class TreeDevice {
         let adopted = try #require(device.list(naples))
         #expect(adopted.parentListID == root.id && adopted.isSharedRemotely && adopted.shareRole == "owner")
         #expect((1...2).contains(device.server.treeFetches))
+    }
+}
+
+// MARK: - Harness additions (TB2): item PATCHes as PostgREST answers them, plain shared lists, member rows
+
+extension TreeServer {
+    /// `list_items` PATCHes answered as PostgREST does: `id=eq.` picks the row (with `deleted_at=is.null`, only a live
+    /// one), its columns take the body's, and its id comes back (`select=id`); no such row, an empty reply. (The
+    /// server's own answer to every PATCH is empty, so without this the engine follows each with a full-row upsert.)
+    func answersItemPatches() {
+        intercept = { [unowned self] request in
+            guard request.httpMethod == "PATCH", request.url?.path == "/rest/v1/list_items" else { return nil }
+            let params = Dictionary((request.url?.query ?? "").split(separator: "&").map { part -> (String, String) in
+                let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
+                return (pair[0], pair.count > 1 ? pair[1] : "")
+            }, uniquingKeysWith: { first, _ in first })
+            let fields = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+            guard let id = params["id"].map({ String($0.dropFirst(3)).lowercased() }) else { return self.reply(200, [[String: Any]]()) }
+            for (list, rows) in self.items {
+                guard let index = rows.firstIndex(where: { ($0["id"] as? String)?.lowercased() == id }) else { continue }
+                if params["deleted_at"] == "is.null", rows[index]["deleted_at"] is String { break }
+                for (key, value) in fields { self.items[list]?[index][key] = value }
+                self.items[list]?[index]["last_modified_by"] = self.userID
+                return self.reply(200, [["id": id]])
+            }
+            return self.reply(200, [[String: Any]]())
+        }
+    }
+
+    /// The bodies of the `list_items` PATCHes sent, in order.
+    var itemPatches: [[String: Any]] {
+        writes.filter { $0.method == "PATCH" && $0.path == "/rest/v1/list_items" }.compactMap { $0.body as? [String: Any] }
+    }
+}
+
+extension TreeDevice {
+    /// A plain (not a trip) shared list of this account in the store, as its server row reads (`TreeServer.put`).
+    func sharedList(_ name: String, role: String = "owner", owner: String? = nil) -> ClearList {
+        let list = ClearList(name: name, emoji: "🧭", accentColorHex: "#2DD4BF")
+        list.backupAccountScope = scope
+        list.isSharedRemotely = true
+        list.sharedAccountScope = scope
+        list.shareRole = role
+        list.shareOwnerId = owner ?? scope
+        context.insert(list)
+        return list
+    }
+
+    /// A `list_shares` row of `list`.
+    func membership(_ id: String, user: String, role: String, name: String? = nil, of list: UUID) -> [String: Any] {
+        var row: [String: Any] = ["id": id, "list_id": lower(list), "user_id": user, "role": role]
+        if let name { row["display_name"] = name }
+        return row
+    }
+
+    /// A row of `table` on `listID`'s channel, as Realtime sends it.
+    func receive(_ table: String, _ kind: RealtimePostgresChange.Kind = .insert, record: [String: Any] = [:],
+                 old: [String: Any] = [:], on listID: UUID) {
+        channel(listID).onPostgresChange?(RealtimePostgresChange(kind: kind, table: table, record: record, oldRecord: old))
+    }
+}
+
+// MARK: - The channel's other rows (IOS-T13): the feed, memberships, the list's own echo
+
+extension TripTreeEngineTests {
+    private static let ownerID = "00000000-0000-0000-0000-0000000000a1"
+    private static let samID = "00000000-0000-4000-8000-00000000005a"
+
+    private func memberReads() -> Int { device.server.count("GET /rest/v1/list_shares?list_id=") }
+
+    /// Every `list_activity` row on the channel goes on top of the list's feed, which keeps the newest 50; a row the
+    /// feed can't show (an action it doesn't know, a row that doesn't decode) is left out. Nothing is fetched again.
+    @Test func activityEventPrependsAndCapsAtFifty() async throws {
+        let list = device.sharedList("Groceries", role: "editor", owner: Self.ownerID)
+        device.server.put(list.id, name: "Groceries", parent: nil, root: nil, owner: Self.ownerID, layout: nil)
+        device.server.members[lower(list.id)] = [device.membership("m-me", user: device.scope, role: "editor", of: list.id)]
+        try await device.start()
+        device.engine.subscribe(to: list)
+        await device.engine.settle()
+        #expect(device.engine.activityByList[list.id]?.isEmpty == true)   // the subscribe's read: nothing yet
+        device.server.clearLog()
+
+        func row(_ n: Int, action: String = "added") -> [String: Any] {
+            ["id": "a-\(n)", "list_id": lower(list.id), "user_id": Self.samID, "user_name": "Sam", "action": action,
+             "item_name": "Item \(n)", "item_emoji": "🍎", "created_at": String(format: "2026-11-12T10:%02d:%02d+00:00", n / 60, n % 60)]
+        }
+        for n in 1...55 { device.receive("list_activity", record: row(n), on: list.id) }
+        device.receive("list_activity", record: row(56, action: "renamed"), on: list.id)
+        var undated = row(57)
+        undated.removeValue(forKey: "created_at")
+        device.receive("list_activity", record: undated, on: list.id)
+        await device.engine.settle()
+
+        let feed = try #require(device.engine.activityByList[list.id])
+        #expect(feed.count == 50)
+        #expect(feed.map(\.description) == (6...55).reversed().map { "added 🍎 Item \($0)" })
+        #expect(feed.allSatisfy { $0.collaboratorName == "Sam" })
+        #expect(feed.first?.timestamp == SupabaseTimestamp.parse("2026-11-12T10:00:55+00:00"))
+        #expect(device.server.log.isEmpty)
+    }
+
+    /// A `list_shares` DELETE carries only the row's id (RLS) and reaches every list's channel: it's this list's only
+    /// when the id is one of its members' (in any case), and then the members are read again; an INSERT is read
+    /// whatever its row. This device's own row gone makes the copy a revoked one.
+    @Test func shareDeleteForAnotherListIsIgnored() async throws {
+        let list = device.sharedList("Groceries", role: "editor", owner: Self.ownerID)
+        let key = lower(list.id)
+        device.server.put(list.id, name: "Groceries", parent: nil, root: nil, owner: Self.ownerID, layout: nil)
+        let me = device.membership("m-me", user: device.scope, role: "editor", of: list.id)
+        let owner = device.membership("m-owner", user: Self.ownerID, role: "owner", name: "Olive", of: list.id)
+        let sam = device.membership("m-sam", user: Self.samID, role: "editor", name: "Sam", of: list.id)
+        device.server.members[key] = [me, owner, sam]
+        try await device.start()
+        device.engine.subscribe(to: list)
+        await device.engine.settle()
+        #expect(device.engine.members(of: list.id).map(\.id) == ["m-me", "m-owner", "m-sam"])
+        device.server.clearLog()
+
+        device.receive("list_shares", .delete, old: ["id": "m-elsewhere"], on: list.id)
+        device.receive("list_shares", .delete, old: [:], on: list.id)
+        await device.engine.settle()
+        #expect(memberReads() == 0)
+
+        device.server.members[key] = [me, owner]
+        device.receive("list_shares", .delete, old: ["id": "M-SAM"], on: list.id)
+        await device.engine.settle()
+        #expect(memberReads() == 1 && device.engine.members(of: list.id).map(\.id) == ["m-me", "m-owner"])
+
+        let dee = device.membership("m-dee", user: UUID().uuidString.lowercased(), role: "viewer", name: "Dee", of: list.id)
+        device.server.members[key] = [me, owner, dee]
+        device.receive("list_shares", record: dee, on: list.id)
+        await device.engine.settle()
+        #expect(memberReads() == 2 && device.engine.members(of: list.id).map(\.id) == ["m-me", "m-owner", "m-dee"])
+
+        device.server.members[key] = [owner, dee]
+        device.receive("list_shares", .delete, old: ["id": "m-me"], on: list.id)
+        await device.engine.settle()
+        #expect(memberReads() == 3 && list.shareRole == "revoked" && list.isArchived)
+        #expect(device.engine.members(of: list.id).isEmpty)
+    }
+
+    /// The list's own row arriving with this account as its last writer is this device's echo (here a late one of an
+    /// earlier name): it isn't applied, so it can't undo what was done since. Another member's row is.
+    @Test func ownRootEchoIsSuppressed() async throws {
+        let list = device.sharedList("Weekly shop")
+        device.server.put(list.id, name: "Weekly shop", parent: nil, root: nil, layout: nil)
+        try await device.start()
+        device.engine.subscribe(to: list)
+        await device.engine.settle()
+        device.server.clearLog()
+
+        device.server.put(list.id, name: "Weekly", parent: nil, root: nil, by: device.scope, layout: nil)
+        device.receiveList(list.id, on: list.id, kind: .update)
+        await device.engine.settle()
+        #expect(list.name == "Weekly shop")
+
+        device.server.put(list.id, name: "Xmas shop", parent: nil, root: nil, by: Self.samID, layout: nil)
+        device.receiveList(list.id, on: list.id, kind: .update)
+        await device.engine.settle()
+        #expect(list.name == "Xmas shop")
+        #expect(device.server.log.isEmpty)
     }
 }
