@@ -18,22 +18,6 @@ public interface BlobStore {
     public fun write(bytes: ByteArray)
 }
 
-/** In memory: tests and previews. */
-public class InMemoryBlobStore(
-    private var bytes: ByteArray? = null,
-) : BlobStore {
-    /** How many times it was written (an unchanged transaction mustn't write). */
-    public var writes: Int = 0
-        private set
-
-    override fun read(): ByteArray? = bytes?.copyOf()
-
-    override fun write(bytes: ByteArray) {
-        this.bytes = bytes.copyOf()
-        writes++
-    }
-}
-
 /** Why a watch change couldn't be queued or read, in iOS's words (`AppGroupInboxError`, UtilitiesAppGroup.swift:344-355). */
 public enum class WatchInboxError(
     public val message: String,

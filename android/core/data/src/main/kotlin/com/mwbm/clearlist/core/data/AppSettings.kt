@@ -8,10 +8,6 @@ import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 
 /**
  * The app's settings and remembered choices (iOS `@AppStorage` / `UserDefaults`
@@ -336,34 +332,5 @@ public class AppSetting<T> private constructor(
             fromRaw: (String) -> E?,
             raw: (E) -> String,
         ) = AppSetting(key, default, true, { (it as? String)?.let(fromRaw) }, { StoredValue.Text(raw(it)) })
-    }
-}
-
-/** [AppSettings] in memory, for tests and previews. Values are kept as [StoredValue]s, so they read back as the app's store would. */
-public class InMemoryAppSettings : AppSettings {
-    private val values = MutableStateFlow<Map<String, Any>>(emptyMap())
-
-    override fun <T> get(setting: AppSetting<T>): T = setting.decode(values.value[setting.key])
-
-    override fun <T> flow(setting: AppSetting<T>): Flow<T> = values.map { setting.decode(it[setting.key]) }.distinctUntilChanged()
-
-    override suspend fun <T> set(
-        setting: AppSetting<T>,
-        value: T,
-    ) {
-        val stored = setting.encode(value)?.value
-        values.update { if (stored == null) it - setting.key else it + (setting.key to stored) }
-    }
-
-    override suspend fun remove(setting: AppSetting<*>) {
-        values.update { it - setting.key }
-    }
-
-    /** Stores [raw] exactly, of any type: what a damaged or older file could hold. */
-    public fun putRaw(
-        key: String,
-        raw: Any,
-    ) {
-        values.update { it + (key to raw) }
     }
 }

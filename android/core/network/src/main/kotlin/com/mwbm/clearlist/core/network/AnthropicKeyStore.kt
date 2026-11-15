@@ -25,12 +25,3 @@ public interface AnthropicKeyStore {
         public fun trimmed(entered: String): String? = SwiftText.trimmedOfSpaces(entered).ifEmpty { null }
     }
 }
-
-public class InMemoryAnthropicKeyStore : AnthropicKeyStore {
-    override var apiKey: String? = null
-        private set
-
-    override fun save(entered: String) {
-        apiKey = AnthropicKeyStore.trimmed(entered)
-    }
-}

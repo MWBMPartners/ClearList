@@ -1,6 +1,8 @@
 plugins {
     id("clearlist.kotlin.library")
     alias(libs.plugins.kotlin.serialization)
+    // InMemorySessionStore, InMemoryInviteTokenStore and InMemoryAnthropicKeyStore, for the tests of every module that signs in.
+    `java-test-fixtures`
 }
 
 dependencies {

@@ -1,5 +1,7 @@
 plugins {
     id("clearlist.kotlin.library")
+    // InMemoryBlobStore, for the tests of the phone's and the watch's outboxes.
+    `java-test-fixtures`
 }
 
 // What the phone and the watch say to each other over the Wear OS Data Layer (iOS `WatchConnectivityService` and the

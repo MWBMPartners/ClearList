@@ -26,6 +26,7 @@ dependencies {
     testImplementation(libs.turbine)
     // The engine's fake server, and DataStore preferences, for the engine-over-Room tests.
     testImplementation(testFixtures(project(":core:data")))
+    testImplementation(testFixtures(project(":core:network")))
     testImplementation(testFixtures(project(":core:database")))
     testImplementation(project(":core:datastore"))
 }

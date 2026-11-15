@@ -22,6 +22,8 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             "implementation"(project(":core:data"))
             // RecordingRealtimeSocket, RecordingListAlertsHost, testId and the in-memory store and scripted backend.
             "testImplementation"(testFixtures(project(":core:data")))
+            // InMemorySessionStore, InMemoryInviteTokenStore and InMemoryAnthropicKeyStore.
+            "testImplementation"(testFixtures(project(":core:network")))
             "implementation"(libs.findLibrary("androidx-compose-foundation").get())
             "implementation"(libs.findLibrary("androidx-compose-material3").get())
             "implementation"(libs.findLibrary("androidx-lifecycle-runtime-compose").get())
