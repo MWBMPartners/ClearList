@@ -236,8 +236,6 @@ extension View {
 struct StyleSectionTitle: View {
     let title: String
     var detail: String?
-    /// Kept for call sites; none of the designs draw an icon by a section title.
-    var icon: String?
 
     var body: some View {
         let theme = Theme.current
