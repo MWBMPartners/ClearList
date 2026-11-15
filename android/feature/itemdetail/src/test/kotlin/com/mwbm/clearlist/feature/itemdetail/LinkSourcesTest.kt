@@ -253,8 +253,10 @@ class LinkSourcesTest {
         val block = androidSection.substringAfter("private fun LinkPriceBlock").substringBefore("private fun LinkPictureView")
         for (line in listOf(
             "Arrangement.spacedBy(8.dp)",
-            "appText(15f, labels.primary, FontWeight.SemiBold)",
-            "appText(13f, color)",
+            "priceText(15f, labels.primary, FontWeight.SemiBold)",
+            "priceText(13f, color)",
+            // Words take their paragraph direction from themselves, as iOS's Text does (right-to-left layouts).
+            "appText(size, color, weight).copy(textDirection = TextDirection.Content)",
             "Arrangement.spacedBy(4.dp)",
             "Symbol(\"arrow.down\", 13f, accent)",
             "Symbol(\"arrow.up\", 13f, WarningText.color())",

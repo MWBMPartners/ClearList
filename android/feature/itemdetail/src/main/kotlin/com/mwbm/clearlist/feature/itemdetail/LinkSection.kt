@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +50,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
@@ -453,7 +456,7 @@ private fun LinkPriceBlock(
             BasicText(
                 LinkPriceText.baselineLine(resources, baseline, locale, zone),
                 Modifier.testTag("item-link-price-baseline"),
-                style = appText(13f, systemLabels().secondary),
+                style = priceText(13f, systemLabels().secondary),
             )
         }
         if (price.canCheck) CheckPriceButton(price.checking, coolingDown, accent, onCheck)
@@ -490,7 +493,7 @@ private fun LinkPriceResult(
                 },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            BasicText(lines.first, style = appText(15f, labels.primary, FontWeight.SemiBold))
+            BasicText(lines.first, style = priceText(15f, labels.primary, FontWeight.SemiBold))
             lines.second?.let { second ->
                 val color =
                     when (lines.mark) {
@@ -505,10 +508,10 @@ private fun LinkPriceResult(
                         LinkPriceText.Mark.UP -> Symbol("arrow.up", 13f, WarningText.color())
                         null -> Unit
                     }
-                    BasicText(second, style = appText(13f, color))
+                    BasicText(second, style = priceText(13f, color))
                 }
             }
-            BasicText(checkedAt, style = appText(13f, labels.secondary))
+            BasicText(checkedAt, style = priceText(13f, labels.secondary))
         }
     } else {
         LinkPriceText.failure(resources, fetch, record.at)?.let { message ->
@@ -518,7 +521,7 @@ private fun LinkPriceResult(
                     .fillMaxWidth()
                     .testTag("item-link-price-result")
                     .semantics { liveRegion = LiveRegionMode.Polite },
-                style = appText(13f, labels.secondary),
+                style = priceText(13f, labels.secondary),
             )
         }
     }
@@ -548,7 +551,7 @@ private fun CheckPriceButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
-            BasicText(stringResource(R.string.item_link_checking_price), style = appText(15f, accent, FontWeight.Medium))
+            BasicText(stringResource(R.string.item_link_checking_price), style = priceText(15f, accent, FontWeight.Medium))
         }
     } else {
         Row(
@@ -561,10 +564,23 @@ private fun CheckPriceButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Symbol("arrow.triangle.2.circlepath", 15f, accent)
-            BasicText(stringResource(R.string.item_link_check_price), style = appText(15f, accent, FontWeight.Medium))
+            BasicText(stringResource(R.string.item_link_check_price), style = priceText(15f, accent, FontWeight.Medium))
         }
     }
 }
+
+/**
+ * The price block's words. Their paragraph takes its direction from the words, as iOS's text does: in a right-to-left layout
+ * an English sentence keeps its full stop (and "Checking price…" its ellipsis) at its end, where the layout's direction put
+ * them at the start; a right-to-left language still reads right to left.
+ */
+@Composable
+@ReadOnlyComposable
+private fun priceText(
+    size: Float,
+    color: Color,
+    weight: FontWeight = FontWeight.Normal,
+): TextStyle = appText(size, color, weight).copy(textDirection = TextDirection.Content)
 
 private const val MIN_WAIT_MILLIS = 50L
 

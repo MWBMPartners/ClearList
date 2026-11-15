@@ -6,9 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
 import com.mwbm.clearlist.core.data.LinkPriceFetch
@@ -151,33 +156,11 @@ class ItemDetailStatesScreenshotTest(
             ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
         }
 
-    private val kettleLink = "https://www.johnlewis.com/kettle/p1"
-    private val kettleAdded = Instant.parse("2026-10-03T09:41:00Z")
-
-    private fun priceCheck(
-        baseline: LinkPriceBaseline,
-        now: Long,
-        comparison: LinkPriceCheck.Comparison,
-        saved: Boolean,
-    ): ItemDetailState {
-        val preview = LinkPreview(title = "Le Creuset Signature Stainless Steel Kettle", price = LinkPreview.Price(now, "GBP"))
-        val record = LinkPriceCheckRecord(ItemGallery.NOW, LinkPriceFetch.Preview(preview, ItemGallery.NOW), startsCooldown = true)
-        return ItemGallery
-            .state(
-                ItemGallery.groceries,
-                ItemGallery.cheese.copy(link = kettleLink, linkPrice = baseline),
-                remembered = mapOf("cheddar cheese" to "🧀"),
-            ).copy(
-                linkPreview = preview,
-                linkPrice = LinkPriceUi(baseline, record, comparison, saved, checking = false, coolingDownUntil = null, canCheck = true),
-            )
-    }
-
     /** The price block after Check Price Now found a drop: Now, the amount less, the arrow, Checked at, and the button (M9e §5.2-§5.3; iOS `price-check-down`). */
     @Test
     fun priceCheckDown() =
         compose.captureItem("price-check-down", style, dark = false) {
-            val baseline = LinkPriceBaseline(24_999, "GBP", kettleAdded, LinkPriceBaseline.key(kettleLink))
+            val baseline = LinkPriceBaseline(24_999, "GBP", kettleAdded, LinkPriceBaseline.key(KETTLE_LINK))
             val state = priceCheck(baseline, 19_999, LinkPriceCheck.Comparison.Lower(5_000, baseline), saved = false)
             ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
         }
@@ -186,9 +169,7 @@ class ItemDetailStatesScreenshotTest(
     @Test
     fun priceCheckFirst() =
         compose.captureItem("price-check-first", style, dark = false) {
-            val baseline = LinkPriceBaseline(24_999, "GBP", ItemGallery.NOW, LinkPriceBaseline.key(kettleLink))
-            val state = priceCheck(baseline, 24_999, LinkPriceCheck.Comparison.Same(baseline), saved = true)
-            ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
+            ItemDetailSheet(firstPriceCheck(), ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
         }
 
     /** The pencil right after the name, the pair centred (F1; iOS capture `item-name-pencil`), at the medium detent. */
@@ -221,14 +202,92 @@ class ItemDetailStatesScreenshotTest(
 }
 
 /**
+ * The first-price result at the largest font scale (M9e §5.7, §11.4): the block stacks and wraps. Native, light, scrolled to
+ * Check Price Now: src/test/screenshots/price-check-first/native-light-font-2.png.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS, fontScale = 2.0f)
+class ItemDetailPriceCheckLargeTextScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun priceCheckFirstAtFontScale2() =
+        compose.captureItem(
+            "price-check-first",
+            ClearlistStyle.NATIVE,
+            dark = false,
+            file = "native-light-font-2",
+            scrollTo = "item-link-check-price",
+        ) { ItemDetailSheet(firstPriceCheck(), ItemDetailActions(), {}, initialDetent = SheetDetent.Large) }
+}
+
+/**
+ * The first-price result right to left (M9e §11.4): the block mirrors, the words stay whole. Native, light, scrolled to Check Price
+ * Now: src/test/screenshots/price-check-first/native-light-rtl.png.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class ItemDetailPriceCheckRightToLeftScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun priceCheckFirstRightToLeft() =
+        compose.captureItem(
+            "price-check-first",
+            ClearlistStyle.NATIVE,
+            dark = false,
+            file = "native-light-rtl",
+            rtl = true,
+            scrollTo = "item-link-check-price",
+        ) { ItemDetailSheet(firstPriceCheck(), ItemDetailActions(), {}, initialDetent = SheetDetent.Large) }
+}
+
+private const val KETTLE_LINK = "https://www.johnlewis.com/kettle/p1"
+private val kettleAdded = Instant.parse("2026-10-03T09:41:00Z")
+
+/** Item Details after Check Price Now: the gallery's cheese with the kettle's link, [baseline] and the check's answer [now]. */
+private fun priceCheck(
+    baseline: LinkPriceBaseline,
+    now: Long,
+    comparison: LinkPriceCheck.Comparison,
+    saved: Boolean,
+): ItemDetailState {
+    val preview = LinkPreview(title = "Le Creuset Signature Stainless Steel Kettle", price = LinkPreview.Price(now, "GBP"))
+    val record = LinkPriceCheckRecord(ItemGallery.NOW, LinkPriceFetch.Preview(preview, ItemGallery.NOW), startsCooldown = true)
+    return ItemGallery
+        .state(
+            ItemGallery.groceries,
+            ItemGallery.cheese.copy(link = KETTLE_LINK, linkPrice = baseline),
+            remembered = mapOf("cheddar cheese" to "🧀"),
+        ).copy(
+            linkPreview = preview,
+            linkPrice = LinkPriceUi(baseline, record, comparison, saved, checking = false, coolingDownUntil = null, canCheck = true),
+        )
+}
+
+/** The first check of an item that had no starting price: £249.99 saved as the starting price. */
+private fun firstPriceCheck(): ItemDetailState {
+    val baseline = LinkPriceBaseline(24_999, "GBP", ItemGallery.NOW, LinkPriceBaseline.key(KETTLE_LINK))
+    return priceCheck(baseline, 24_999, LinkPriceCheck.Comparison.Same(baseline), saved = true)
+}
+
+/**
  * Draws [sheet] in [style] over a list's background under a phone's status bar, at the gallery's fixed time and in
- * London, and captures the whole window to src/test/screenshots/[screen]/<style>-<mode>.png.
+ * London, and captures the whole window to src/test/screenshots/[screen]/[file].png (<style>-<mode> unless named), right
+ * to left when [rtl], scrolled first to the node tagged [scrollTo] when given.
  */
 @OptIn(ExperimentalRoborazziApi::class)
 private fun ComposeContentTestRule.captureItem(
     screen: String,
     style: ClearlistStyle,
     dark: Boolean,
+    file: String = "${style.raw}-${if (dark) "dark" else "light"}",
+    rtl: Boolean = false,
+    scrollTo: String? = null,
     sheet: @Composable () -> Unit,
 ) {
     setContentForCapture {
@@ -238,10 +297,15 @@ private fun ComposeContentTestRule.captureItem(
                 LocalSheetWindow provides inPlaceSheetWindow(62.dp),
                 LocalItemDetailZone provides ItemGallery.ZONE,
                 LocalPhotoImageLoader provides loader,
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LocalLayoutDirection.current,
             ) {
                 Behind(ClearlistTheme.colors.canvas) { Box(Modifier.fillMaxSize()) { sheet() } }
             }
         }
     }
-    captureScreen("src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png")
+    if (scrollTo != null) {
+        onNodeWithTag(scrollTo).performScrollTo()
+        waitForIdle()
+    }
+    captureScreen("src/test/screenshots/$screen/$file.png")
 }
