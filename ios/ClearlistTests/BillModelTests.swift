@@ -385,6 +385,52 @@ import Testing
         #expect(store.settlements(listID: nil).map(\.billID) == [bill.id])
     }
 
+    /// IOS-T09 (before the B5 simplification fetches them by list): a list's personal payments are that list's alone, newest
+    /// first; `nil` is the payments that belong to no list (never every payment); a list with none has none. A payment's
+    /// rows share one time, so their order is the store's tie order, which stays the order of every payment, newest
+    /// first, filtered to the list.
+    @Test func personalSettlementsFilterByListAndUnlistedNil() throws {
+        let clock = BillClock()
+        let store = LocalBillStore(context: context, now: { clock.now })
+        let flat = UUID(), trip = UUID(), empty = UUID()
+        func paid(_ amount: Int64, _ listID: UUID?, rows: Int = 1, after seconds: TimeInterval) throws -> [UUID] {
+            clock.now = clock.now.addingTimeInterval(seconds)
+            let row = SettlementPlan.Row(from: .guest(name: "Sam"), to: .me, amountMinor: amount, currency: "GBP")
+            return try store.record(SettlementPlan(rows: Array(repeating: row, count: rows), groupID: rows > 1 ? UUID() : nil, paid: nil),
+                                    listID: listID)
+        }
+        let unlistedOld = try paid(100, nil, after: 0)
+        let flatOld = try paid(200, flat, after: 60)
+        let tripOne = try paid(300, trip, after: 60)
+        let flatGroup = try paid(400, flat, rows: 3, after: 60)
+        let unlistedNew = try paid(500, nil, rows: 2, after: 60)
+        let flatNew = try paid(600, flat, after: 60)
+
+        /// Every payment, newest first, then the list's: what the store read before B5.
+        func everyThenFiltered(_ listID: UUID?) throws -> [BillSettlementSnapshot] {
+            let all = try context.fetch(FetchDescriptor<BillSettlement>(sortBy: [SortDescriptor(\BillSettlement.createdAt, order: .reverse)]))
+            return all.filter { $0.listID == listID }.map { $0.snapshot() }
+        }
+        let shownFlat = store.settlements(listID: flat)
+        #expect(Set(shownFlat.map(\.id)) == Set(flatOld + flatGroup + flatNew) && shownFlat.allSatisfy { $0.listID == flat })
+        #expect(shownFlat.map(\.amountMinor) == [600, 400, 400, 400, 200], "Newest first")
+        let everyFlat = try everyThenFiltered(flat), everyTrip = try everyThenFiltered(trip), everyUnlisted = try everyThenFiltered(nil)
+        #expect(shownFlat == everyFlat, "The same rows in the same order, ties included")
+        #expect(store.settlements(listID: trip).map(\.id) == tripOne && store.settlements(listID: trip) == everyTrip)
+        let unlisted = store.settlements(listID: nil)
+        #expect(Set(unlisted.map(\.id)) == Set(unlistedOld + unlistedNew) && unlisted.allSatisfy { $0.listID == nil },
+                "nil is the payments of no list, not every payment")
+        #expect(unlisted.map(\.amountMinor) == [500, 500, 100] && unlisted == everyUnlisted)
+        #expect(store.settlements(listID: empty).isEmpty && store.settlements(listID: flat).count == 5 && store.settlements(listID: nil).count == 3)
+        // Taken back and restored, a list's payment is its list's again.
+        let group = shownFlat.filter { flatGroup.contains($0.id) }
+        try store.remove(settlements: [group[0]])
+        #expect(store.settlements(listID: flat).map(\.amountMinor) == [600, 200] && store.settlements(listID: nil).count == 3)
+        try store.restore(settlements: group)
+        let restored = try everyThenFiltered(flat)
+        #expect(store.settlements(listID: flat) == restored && store.settlements(listID: flat).count == 5)
+    }
+
     @Test func aPersonalPaymentIsDeletedWhole() throws {
         // The M8 milestone review: taking back one row of a payment takes back the whole payment (`remove(settlements:)`,
         // by its group); a single payment beside it stays.
