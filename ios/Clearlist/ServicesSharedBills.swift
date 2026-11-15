@@ -2489,25 +2489,16 @@ extension GrocerySplit {
     /// Whether to offer splitting a grocery receipt on `target` (the receipt's list as check-off finds it,
     /// `ReceiptCheckOff.targetList`): a shared list that isn't a template, on a server with the bill extras, where
     /// the device's user can start bills (owners and editors), and the draft has a line with something to owe.
-    /// Personal lists, viewers, signed-out users and older servers get no offer.
-    @MainActor static func canOffer(target: ClearList?, draft: Draft) -> Bool {
-        canOffer(target: target, draft: draft, bills: SharedBills.shared)
-    }
-
-    /// `canOffer(target:draft:)` against `bills` (tests).
-    @MainActor static func canOffer(target: ClearList?, draft: Draft, bills: SharedBills) -> Bool {
+    /// Personal lists, viewers, signed-out users and older servers get no offer. `bills`: the shared store (tests pass
+    /// their own).
+    @MainActor static func canOffer(target: ClearList?, draft: Draft, bills: SharedBills = .shared) -> Bool {
         guard let target, target.isSharedRemotely, !target.isTemplate else { return false }
         return bills.canSplitReceipts(listID: target.id) && draft.bill.lines.contains { $0.totalMinor > 0 }
     }
 
     /// The live bill already splitting `receiptID` on `list` (after `open(listID:)`'s pull), which the offer then
-    /// opens instead of a second split ("This receipt is already split.").
-    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?) -> BillSnapshot? {
-        existingSplit(receiptID: receiptID, in: list, bills: SharedBills.shared)
-    }
-
-    /// `existingSplit(receiptID:in:)` against `bills` (tests).
-    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?, bills: SharedBills) -> BillSnapshot? {
+    /// opens instead of a second split ("This receipt is already split."). `bills`: as `canOffer`'s.
+    @MainActor static func existingSplit(receiptID: UUID, in list: ClearList?, bills: SharedBills = .shared) -> BillSnapshot? {
         guard let list, list.isSharedRemotely else { return nil }
         return bills.split(receiptID: receiptID, listID: list.id)
     }
