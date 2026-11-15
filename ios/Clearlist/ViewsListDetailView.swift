@@ -1649,7 +1649,7 @@ struct ListDetailView: View {
     /// this screen. Its emoji is only the user's own remembered choice for the
     /// name; quantity defaults come from purchase history unless given (and unless
     /// Smart Quantity Suggestions is off). `assignee` gets it before it's inserted;
-    /// so does `link` (an https link, `LinkURL`), so the first push carries it;
+    /// so does `link` (an https link, `LinkURL`), and so does `linkPrice` (M9e), so the first push carries both;
     /// `animation` animates the append. Nil when the name is blank.
     @discardableResult
     static func insertItem(
@@ -1659,6 +1659,7 @@ struct ListDetailView: View {
         quantity: (quantity: Double, unit: String)? = nil,
         assignee: AssignablePerson? = nil,
         link: String? = nil,
+        linkPrice: LinkPriceBaseline? = nil,
         smartSuggestions: Bool,
         learnsCustomItem: Bool,
         animation: Animation? = nil,
@@ -1678,6 +1679,7 @@ struct ListDetailView: View {
         )
         if let assignee { item.assign(to: assignee) }
         item.link = link
+        item.linkPriceBaseline = linkPrice   // before itemAdded, so the first push carries it
         context.insert(item)
         if let animation {
             withAnimation(animation) { list.items.append(item) }
@@ -1701,6 +1703,7 @@ struct ListDetailView: View {
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         link: String? = nil,
+        linkPrice: LinkPriceBaseline? = nil,
         learnsCustomItem: Bool = false
     ) -> ListItem? {
         guard !isReadOnlyShare else { return nil }
@@ -1709,7 +1712,7 @@ struct ListDetailView: View {
         if case .person(let key) = activeFilter { assignee = people.first { $0.id == key } }
         guard let item = Self.insertItem(
             named: rawName, into: list, category: category, quantity: quantity, assignee: assignee, link: link,
-            smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
+            linkPrice: linkPrice, smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
             animation: .spring(response: 0.38, dampingFraction: 0.7), in: modelContext
         ) else { return nil }
         lastAddedID = item.id
@@ -1755,9 +1758,13 @@ struct ListDetailView: View {
         guard !isReadOnlyShare else { return false }
         let host = LinkURL.displayHost(link) ?? link
         let preview = await LinkPreviews.shared.within(link, limit: .seconds(3))
+        // A price read within the preview cache's freshness is the price "when added" (M9e §2.4 rule 1).
+        let fetchedAt = LinkPreviews.shared.fetchedAt(link)
         guard let item = insertItem(
             name: LinkItemNaming.name(title: preview?.title, host: host),
             link: link,
+            linkPrice: LinkPriceRules.toSave(price: preview?.price, link: link, fetchedAt: fetchedAt, now: Date(),
+                                             existing: nil, itemLink: link, isEditable: true),
             learnsCustomItem: false
         ) else { return false }
         #if canImport(UIKit)
@@ -1773,10 +1780,16 @@ struct ListDetailView: View {
                                                       isViewer: list.isSharedViewer),
                       let item = list.items.first(where: { $0.id == itemID }),
                       ListViewSafety.isAvailable(item, in: modelContext),
-                      let name = LinkItemNaming.lateName(current: item.name, host: host, itemLink: item.link,
-                                                         link: link, title: late?.title)
+                      case let edits = LinkPriceRules.lateEdits(
+                          current: item.name, host: host, itemLink: item.link, link: link, preview: late,
+                          fetchedAt: LinkPreviews.shared.fetchedAt(link), now: Date(), existing: item.linkPriceBaseline,
+                          isEditable: true),
+                      edits.name != nil || edits.baseline != nil
                 else { return }
-                item.name = name
+                // One write, one push: the late name and the late price are independent (a rename the person made
+                // leaves no late name, and the price is still saved).
+                if let name = edits.name { item.name = name }
+                if let baseline = edits.baseline { item.linkPriceBaseline = baseline }
                 list.markAsUpdated()
                 if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
             }

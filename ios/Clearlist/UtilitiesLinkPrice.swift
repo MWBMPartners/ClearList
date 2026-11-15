@@ -66,6 +66,32 @@ nonisolated enum LinkPriceRules {
               existing?.applies(to: link) != true else { return nil }
         return LinkPriceBaseline.from(price, link: link, fetchedAt: fetchedAt)
     }
+
+    /// What the item's baseline becomes when its link goes from `old` to `new` (§2.4 rule 2, §2.6): cleared by any
+    /// change of link (a different one, none), kept when the link is the same.
+    static func baselineAfterLinkChange(from old: String?, to new: String?, existing: LinkPriceBaseline?) -> LinkPriceBaseline? {
+        old == new ? existing : nil
+    }
+
+    /// The Link section's save once its preview has loaded (§2.4 rule 2): only for a link this section committed
+    /// (`committedLink == link`), never for one merely on view, so opening Item Details writes nothing.
+    static func toSaveAfterCommit(committedLink: String?, price: LinkPreview.Price?, link: String, fetchedAt: Date?, now: Date,
+                                  existing: LinkPriceBaseline?, itemLink: String?, isEditable: Bool) -> LinkPriceBaseline? {
+        guard committedLink == link else { return nil }
+        return toSave(price: price, link: link, fetchedAt: fetchedAt, now: now, existing: existing, itemLink: itemLink,
+                      isEditable: isEditable)
+    }
+
+    /// The add bar's late task (§2.4 rule 1): a preview that came after the 3 s wait may rename the item (while it is
+    /// still named after the host) and save its price, **independently**: a rename the person made (so no late name)
+    /// no longer ends the task. Both nil when there's nothing to write; the caller writes them in one save and pushes once.
+    static func lateEdits(current: String, host: String, itemLink: String?, link: String, preview: LinkPreview?,
+                          fetchedAt: Date?, now: Date, existing: LinkPriceBaseline?,
+                          isEditable: Bool) -> (name: String?, baseline: LinkPriceBaseline?) {
+        (LinkItemNaming.lateName(current: current, host: host, itemLink: itemLink, link: link, title: preview?.title),
+         toSave(price: preview?.price, link: link, fetchedAt: fetchedAt, now: now, existing: existing, itemLink: itemLink,
+                isEditable: isEditable))
+    }
 }
 
 // MARK: - What a check shows (§4.3)
@@ -96,5 +122,88 @@ nonisolated enum LinkPriceCheck {
         if current.amountMinor < was.amountMinor { return .lower(by: was.amountMinor - current.amountMinor, was: was) }
         if current.amountMinor > was.amountMinor { return .higher(by: current.amountMinor - was.amountMinor, was: was) }
         return .same(was: was)
+    }
+}
+
+// MARK: - Texts (§5.3, §5.4, §6)
+
+/// Every string the price block shows, built away from the views so they're unit-tested. Amounts are
+/// `MinorUnits.text`, dates and times the device's (the tests pin en-GB). Android ports the same strings by name
+/// (`item_link_price_*`).
+nonisolated enum LinkPriceText {
+    /// The arrow that repeats a result's meaning; the words carry it, so it is decorative.
+    enum Mark: Equatable, Sendable {
+        case down
+        case up
+    }
+
+    /// A result as the block shows it: a first line, an optional second, an optional arrow on the second.
+    struct Lines: Equatable, Sendable {
+        var first: String
+        var second: String?
+        var mark: Mark?
+
+        /// What VoiceOver announces when the check finishes.
+        var spoken: String { [first, second].compactMap { $0 }.joined(separator: ". ") }
+    }
+
+    static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: timeZone))
+    }
+
+    static func time(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
+    }
+
+    /// `Price when added: £239.00 on 3 Oct 2026`
+    static func baselineLine(_ was: LinkPriceBaseline, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        "Price when added: \(MinorUnits.text(was.amountMinor, code: was.currency, locale: locale)) on "
+            + date(was.at, locale: locale, timeZone: timeZone)
+    }
+
+    /// `Checked at 14:05`
+    static func checkedAt(_ at: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        "Checked at \(time(at, locale: locale, timeZone: timeZone))"
+    }
+
+    /// The two lines of a price that was found (§5.3). `startingPriceSaved` is true for the presentation in which
+    /// the check saved the price as the starting one: its result then reads as the saved sentence, not as `same`.
+    static func lines(_ comparison: LinkPriceCheck.Comparison, current: LinkPreview.Price?, isEditable: Bool,
+                      startingPriceSaved: Bool, locale: Locale = .current, timeZone: TimeZone = .current) -> Lines {
+        func money(_ minor: Int64, _ code: String) -> String { MinorUnits.text(minor, code: code, locale: locale) }
+        let now = current.map { "Now \(money($0.amountMinor, $0.currency))" } ?? ""
+        switch comparison {
+        case .lower(let by, let was):
+            return Lines(first: now, second: "\(money(by, was.currency)) less than when added", mark: .down)
+        case .higher(let by, let was):
+            return Lines(first: now, second: "\(money(by, was.currency)) more than when added", mark: .up)
+        case .same:
+            return Lines(first: now, second: startingPriceSaved ? "Saved as the starting price." : "Same as when added")
+        case .firstPrice:
+            return Lines(first: now, second: isEditable ? "Saved as the starting price."
+                                                         : "No starting price was saved for this link.")
+        case .otherCurrency(let was):
+            return Lines(first: now, second: "The price was in \(was.currency) when added, so it can't be compared.")
+        case .noPrice(let was):
+            return Lines(first: "No price found on the page.",
+                         second: was.map {
+                             "It was \(money($0.amountMinor, $0.currency)) when added on \(date($0.at, locale: locale, timeZone: timeZone))."
+                         })
+        }
+    }
+
+    /// The one line of a check that got no preview (§5.4); nil for a preview. `now` is when the answer came.
+    static func failure(_ fetch: LinkPriceFetch, now: Date) -> String? {
+        switch fetch {
+        case .unavailable: return "Couldn't check the price. Try again later."
+        case .offline: return "You're offline. Try again when you're connected."
+        case .rateLimited(let until): return "Too many checks. Try again in \(minutes(until: until, from: now)) min."
+        case .preview, .coolingDown, .signedOut: return nil
+        }
+    }
+
+    /// Whole minutes left, rounded up, at least 1.
+    static func minutes(until: Date, from now: Date) -> Int {
+        max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
     }
 }

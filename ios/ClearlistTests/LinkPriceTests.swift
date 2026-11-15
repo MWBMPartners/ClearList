@@ -17,6 +17,7 @@ import Testing
 private let johnLewis = "https://www.johnlewis.com/le-creuset-casserole/p123"
 private let mug = "https://example.com/mug"
 private let toaster = "https://example.com/toaster"
+private let kettle = "https://example.com/kettle"
 /// 2026-10-03T09:41:00Z.
 private let addedAt = Date(timeIntervalSince1970: 1_791_020_460)
 /// The design's baseline B: GBP 239.00 on L, read at `addedAt`.
@@ -502,6 +503,172 @@ private func temporaryDirectory() throws -> URL {
         stub.outcomes = [.unavailable]
         #expect(await previews.check(johnLewis) == .unavailable)
         #expect(previews.previews[johnLewis] == renamed)
+    }
+
+    // MARK: Writes (§2.4, §2.6)
+
+    @Test func addingALinkSavesItsFirstPrice() async throws {
+        let stub = PriceStub()
+        let previews = stub.previews()
+        let preview = try #require(await previews.within(kettle, limit: .seconds(3)))
+        let baseline = LinkPriceRules.toSave(price: preview.price, link: kettle, fetchedAt: previews.fetchedAt(kettle), now: stub.now,
+                                             existing: nil, itemLink: kettle, isEditable: true)
+        #expect(baseline == LinkPriceBaseline(amountMinor: 23900, currency: "GBP", at: stub.now, key: LinkPriceBaseline.key(kettle)))
+        let container = try ModelContainer(
+            for: ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let list = ClearList(name: "Kitchen")
+        container.mainContext.insert(list)
+        let item = try #require(ListDetailView.insertItem(named: "Kettle", into: list, link: kettle, linkPrice: baseline,
+                                                          smartSuggestions: false, learnsCustomItem: false, in: container.mainContext))
+        // Set before the first push, so the full row carries all four.
+        #expect(item.linkPriceBaseline == baseline)
+        #expect(SyncedItemFields(item).fullBodyFields["link_price_key"] as? String == LinkPriceBaseline.key(kettle))
+        // A preview with no price, or no baseline passed, saves none.
+        let plain = try #require(ListDetailView.insertItem(named: "Mug", into: list, link: mug, smartSuggestions: false,
+                                                           learnsCustomItem: false, in: container.mainContext))
+        #expect(plain.linkPriceBaseline == nil)
+        // A cached preview older than 7 days isn't the price "when added".
+        let old = stub.now.addingTimeInterval(-8 * 24 * 60 * 60)
+        #expect(LinkPriceRules.toSave(price: gbp(23900), link: kettle, fetchedAt: old, now: stub.now, existing: nil,
+                                      itemLink: kettle, isEditable: true) == nil)
+        _ = container
+    }
+
+    @Test func aLatePreviewSavesThePriceForTheSameLinkOnly() {
+        let now = addedAt
+        let preview = casserole(gbp(23900))
+        func edits(itemLink: String?, existing: LinkPriceBaseline? = nil, preview: LinkPreview? = preview, editable: Bool = true)
+            -> (name: String?, baseline: LinkPriceBaseline?) {
+            LinkPriceRules.lateEdits(current: "johnlewis.com", host: "johnlewis.com", itemLink: itemLink, link: johnLewis,
+                                     preview: preview, fetchedAt: now, now: now, existing: existing, isEditable: editable)
+        }
+        let same = edits(itemLink: johnLewis)
+        #expect(same.name == "Le Creuset Casserole" && same.baseline == baselineB)
+        // The link changed meanwhile: neither a name nor a price for the old link.
+        #expect(edits(itemLink: mug) == (nil, nil))
+        #expect(edits(itemLink: nil) == (nil, nil))
+        // One that already applies is kept; a stale one is replaced.
+        #expect(edits(itemLink: johnLewis, existing: baselineB).baseline == nil)
+        let stale = LinkPriceBaseline(amountMinor: 100, currency: "GBP", at: addedAt, key: LinkPriceBaseline.key(mug))
+        #expect(edits(itemLink: johnLewis, existing: stale).baseline == baselineB)
+        // No price, no preview, or not editable (a viewer): nothing.
+        #expect(edits(itemLink: johnLewis, preview: casserole(nil)).baseline == nil)
+        #expect(edits(itemLink: johnLewis, preview: nil) == (nil, nil))
+        #expect(edits(itemLink: johnLewis, editable: false).baseline == nil)
+    }
+
+    @Test func aLatePriceIsSavedEvenAfterARename() {
+        // The person renamed the item inside the 3 s window (F1): no late name, and the price is still saved.
+        let edits = LinkPriceRules.lateEdits(current: "My casserole", host: "johnlewis.com", itemLink: johnLewis, link: johnLewis,
+                                             preview: casserole(gbp(23900)), fetchedAt: addedAt, now: addedAt, existing: nil,
+                                             isEditable: true)
+        #expect(edits.name == nil)
+        #expect(edits.baseline == baselineB)
+    }
+
+    @Test func changingOrRemovingTheLinkClearsTheBaseline() throws {
+        #expect(LinkPriceRules.baselineAfterLinkChange(from: johnLewis, to: mug, existing: baselineB) == nil)
+        #expect(LinkPriceRules.baselineAfterLinkChange(from: johnLewis, to: nil, existing: baselineB) == nil)
+        #expect(LinkPriceRules.baselineAfterLinkChange(from: nil, to: johnLewis, existing: baselineB) == nil)
+        // The same link again changes nothing.
+        #expect(LinkPriceRules.baselineAfterLinkChange(from: johnLewis, to: johnLewis, existing: baselineB) == baselineB)
+        // As the section writes it: the baseline and the link in the same save.
+        let item = ListItem(name: "Casserole")
+        item.link = johnLewis
+        item.linkPriceBaseline = baselineB
+        item.linkPriceBaseline = LinkPriceRules.baselineAfterLinkChange(from: item.link, to: mug, existing: item.linkPriceBaseline)
+        item.link = mug
+        #expect(item.linkPriceBaseline == nil)
+        #expect(item.linkPriceMinor == nil && item.linkPriceCurrency == nil && item.linkPriceAt == nil && item.linkPriceKey == nil)
+    }
+
+    @Test func viewersCheckButNeverSave() async throws {
+        let stub = PriceStub()
+        let previews = stub.previews()
+        guard case .preview(let preview, let fetchedAt) = await previews.check(johnLewis) else { Issue.record("No preview"); return }
+        // A viewer's check is an ordinary request…
+        #expect(stub.fetched == [johnLewis])
+        #expect(LinkPriceCheck.compare(baseline: nil, link: johnLewis, current: preview.price) == .firstPrice)
+        // …that writes nothing, and says so.
+        #expect(LinkPriceRules.toSave(price: preview.price, link: johnLewis, fetchedAt: fetchedAt, now: stub.now, existing: nil,
+                                      itemLink: johnLewis, isEditable: false) == nil)
+        #expect(LinkPriceRules.toSaveAfterCommit(committedLink: johnLewis, price: preview.price, link: johnLewis, fetchedAt: fetchedAt,
+                                                 now: stub.now, existing: nil, itemLink: johnLewis, isEditable: false) == nil)
+        let lines = LinkPriceText.lines(.firstPrice, current: preview.price, isEditable: false, startingPriceSaved: false,
+                                        locale: Locale(identifier: "en_GB"), timeZone: .gmt)
+        #expect(lines.second == "No starting price was saved for this link.")
+    }
+
+    @Test func passiveViewsNeverWriteABaseline() {
+        // Opening Item Details loads the preview, but the link wasn't committed by the section: no write.
+        func save(committed: String?) -> LinkPriceBaseline? {
+            LinkPriceRules.toSaveAfterCommit(committedLink: committed, price: gbp(23900), link: johnLewis, fetchedAt: addedAt,
+                                             now: addedAt, existing: nil, itemLink: johnLewis, isEditable: true)
+        }
+        #expect(save(committed: nil) == nil)
+        #expect(save(committed: mug) == nil)
+        #expect(save(committed: johnLewis) == baselineB)
+    }
+
+    @Test func renamingKeepsTheBaseline() {
+        let item = ListItem(name: "Casserole")
+        item.link = johnLewis
+        item.linkPriceBaseline = baselineB
+        item.name = "Mum's casserole"
+        #expect(item.linkPriceBaseline == baselineB)
+        #expect(item.linkPriceBaseline?.applies(to: item.link) == true)
+    }
+
+    @Test func aCheckNeverRenamesTheItem() async throws {
+        let stub = PriceStub()
+        stub.fallback = .preview(LinkPreview(title: "A brand new title", price: gbp(19900)))
+        let previews = stub.previews()
+        let item = ListItem(name: "Casserole")
+        item.link = johnLewis
+        guard case .preview(let preview, let fetchedAt) = await previews.check(johnLewis) else { Issue.record("No preview"); return }
+        // The section's whole write on a first price: the baseline, nothing else.
+        item.linkPriceBaseline = LinkPriceRules.toSave(price: preview.price, link: johnLewis, fetchedAt: fetchedAt, now: stub.now,
+                                                       existing: item.linkPriceBaseline, itemLink: item.link, isEditable: true)
+        #expect(item.linkPriceBaseline?.amountMinor == 19900)
+        #expect(item.name == "Casserole")
+        #expect(previews.previews[johnLewis]?.title == "A brand new title")
+    }
+
+    // MARK: Text (§5.3, §5.4)
+
+    @Test func resultTextsReadAsDesigned() {
+        let gb = Locale(identifier: "en_GB")
+        let checked = addedAt.addingTimeInterval(4 * 3600 + 24 * 60)          // 14:05 UTC
+        func lines(_ comparison: LinkPriceCheck.Comparison, _ price: LinkPreview.Price?, editable: Bool = true,
+                   saved: Bool = false) -> LinkPriceText.Lines {
+            LinkPriceText.lines(comparison, current: price, isEditable: editable, startingPriceSaved: saved, locale: gb, timeZone: .gmt)
+        }
+        #expect(LinkPriceText.baselineLine(baselineB, locale: gb, timeZone: .gmt) == "Price when added: £239.00 on 3 Oct 2026")
+        #expect(LinkPriceText.checkedAt(checked, locale: gb, timeZone: .gmt) == "Checked at 14:05")
+        #expect(lines(.lower(by: 4000, was: baselineB), gbp(19900))
+                == .init(first: "Now £199.00", second: "£40.00 less than when added", mark: .down))
+        #expect(lines(.higher(by: 1200, was: baselineB), gbp(25100))
+                == .init(first: "Now £251.00", second: "£12.00 more than when added", mark: .up))
+        #expect(lines(.same(was: baselineB), gbp(23900)) == .init(first: "Now £239.00", second: "Same as when added", mark: nil))
+        #expect(lines(.same(was: baselineB), gbp(23900), saved: true).second == "Saved as the starting price.")
+        #expect(lines(.firstPrice, gbp(19900)) == .init(first: "Now £199.00", second: "Saved as the starting price.", mark: nil))
+        #expect(lines(.firstPrice, gbp(19900), editable: false).second == "No starting price was saved for this link.")
+        let euro = LinkPreview.Price(amountMinor: 22900, currency: "EUR")
+        #expect(lines(.otherCurrency(was: baselineB), euro)
+                == .init(first: "Now €229.00", second: "The price was in GBP when added, so it can't be compared.", mark: nil))
+        #expect(lines(.noPrice(was: baselineB), nil)
+                == .init(first: "No price found on the page.", second: "It was £239.00 when added on 3 Oct 2026.", mark: nil))
+        #expect(lines(.noPrice(was: nil), nil) == .init(first: "No price found on the page.", second: nil, mark: nil))
+        #expect(lines(.lower(by: 4000, was: baselineB), gbp(19900)).spoken == "Now £199.00. £40.00 less than when added")
+        // Failures.
+        let now = addedAt
+        #expect(LinkPriceText.failure(.unavailable, now: now) == "Couldn't check the price. Try again later.")
+        #expect(LinkPriceText.failure(.offline, now: now) == "You're offline. Try again when you're connected.")
+        #expect(LinkPriceText.failure(.rateLimited(until: now.addingTimeInterval(10)), now: now) == "Too many checks. Try again in 1 min.")
+        #expect(LinkPriceText.failure(.rateLimited(until: now.addingTimeInterval(121)), now: now) == "Too many checks. Try again in 3 min.")
+        #expect(LinkPriceText.failure(.rateLimited(until: now.addingTimeInterval(-5)), now: now) == "Too many checks. Try again in 1 min.")
+        #expect(LinkPriceText.failure(.preview(casserole(nil), fetchedAt: now), now: now) == nil)
     }
 
     #if DEBUG
