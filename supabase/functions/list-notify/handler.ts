@@ -121,6 +121,17 @@ function prepared(value: unknown): Prepared {
   };
 }
 
+/** A once-per-record preparation (a bill or a payment): the database must answer for the record that was asked about. */
+function prepareOne(client: ServiceClient, rpc: string, idArg: string, answeredID: (sent: Extract<Prepared, { status: "send" }>) => string | undefined) {
+  return async (listID: string, id: string, actorID: string): Promise<Prepared> => {
+    const { data, error } = await client.rpc(rpc, { p_list: listID, [idArg]: id, p_actor: actorID });
+    if (error) throw new Error("Notification batch failed");
+    const result = prepared(data);
+    if (result.status === "send" && answeredID(result) !== id) throw new Error("Invalid notification batch");
+    return result;
+  };
+}
+
 export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
   return {
     user: jwt => jwtUser(client, jwt),
@@ -130,24 +141,8 @@ export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
       if (error) throw new Error("Notification batch failed");
       return prepared(data);
     },
-    async prepareBill(listID, billID, actorID) {
-      const { data, error } = await client.rpc("clearlist_prepare_bill_notification",
-        { p_list: listID, p_bill: billID, p_actor: actorID });
-      if (error) throw new Error("Notification batch failed");
-      const result = prepared(data);
-      // The database must answer for the bill that was asked about.
-      if (result.status === "send" && result.bill?.id !== billID) throw new Error("Invalid notification batch");
-      return result;
-    },
-    async prepareSettlement(listID, settlementID, actorID) {
-      const { data, error } = await client.rpc("clearlist_prepare_settlement_notification",
-        { p_list: listID, p_settlement: settlementID, p_actor: actorID });
-      if (error) throw new Error("Notification batch failed");
-      const result = prepared(data);
-      // The database must answer for the payment that was asked about.
-      if (result.status === "send" && result.settlement?.id !== settlementID) throw new Error("Invalid notification batch");
-      return result;
-    },
+    prepareBill: prepareOne(client, "clearlist_prepare_bill_notification", "p_bill", r => r.bill?.id),
+    prepareSettlement: prepareOne(client, "clearlist_prepare_settlement_notification", "p_settlement", r => r.settlement?.id),
     async forget(tokens) {
       const { error } = await client.rpc("clearlist_forget_push_devices", { p_tokens: tokens });
       if (error) throw new Error("Could not forget push devices");
@@ -223,13 +218,11 @@ function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]
   if (typeof b.listId !== "string" || !UUID.test(b.listId) || typeof b.kind !== "string" || !KINDS.includes(b.kind)) return null;
   const kind = b.kind as Kind;
   const itemIDs = b.itemIds ?? [];
-  if (kind === "bill") {
-    if (typeof b.billId !== "string" || !UUID.test(b.billId) || !Array.isArray(itemIDs) || itemIDs.length > 0) return null;
-    return { listID: b.listId.toLowerCase(), kind, itemIDs: [], billID: b.billId.toLowerCase() };
-  }
-  if (kind === "settlement") {
-    if (typeof b.settlementId !== "string" || !UUID.test(b.settlementId) || !Array.isArray(itemIDs) || itemIDs.length > 0) return null;
-    return { listID: b.listId.toLowerCase(), kind, itemIDs: [], settlementID: b.settlementId.toLowerCase() };
+  const idField = kind === "bill" ? "billId" : kind === "settlement" ? "settlementId" : null;
+  if (idField) {
+    const id = b[idField];
+    if (typeof id !== "string" || !UUID.test(id) || !Array.isArray(itemIDs) || itemIDs.length > 0) return null;
+    return { listID: b.listId.toLowerCase(), kind, itemIDs: [], [kind === "bill" ? "billID" : "settlementID"]: id.toLowerCase() };
   }
   if (!Array.isArray(itemIDs) || itemIDs.length > 500 || !itemIDs.every(id => typeof id === "string" && UUID.test(id))) return null;
   if ((kind === "given" || kind === "noted") && itemIDs.length === 0) return null;
