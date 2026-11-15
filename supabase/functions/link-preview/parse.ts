@@ -3,6 +3,7 @@
 import { normalizeLink } from "./address.ts";
 import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cutCodePoints } from "../_shared/notice-text.ts";
+import { isObject } from "../_shared/json.ts";
 
 export { exponent };
 
@@ -192,7 +193,6 @@ function stripSiteName(title: string, site: string | undefined): string {
 
 // ── JSON-LD ──────────────────────────────────────────────────────────────
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function typeNames(node: Json): string[] {
   const raw = node["@type"];

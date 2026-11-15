@@ -5,6 +5,7 @@ import { BILL_MODE } from "./bill-scan.ts";
 import { BOOKING_MODE } from "./booking-scan.ts";
 import { scanWithMode, UNEXPECTED_FORMAT, type ModeSpec } from "./mode-scan.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
+import { isObject } from "../_shared/json.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
 export interface ScanQuota {
@@ -39,7 +40,7 @@ export interface ReceiptStore {
 const int = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 function quota(value: unknown): ScanQuota {
-  const q = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const q: Record<string, unknown> = isObject(value) ? value : {};
   const reason = q.reason === "scan_limit" || q.reason === "attempts" || q.reason === "account_unavailable" ? q.reason : null;
   const counted = int(q.free_remaining) && int(q.free_per_month) && int(q.used) && typeof q.resets_at === "string";
   if (q.allowed === true) {

@@ -1,6 +1,7 @@
 /** Validates and converts Claude's bill JSON to integer minor units (docs/plans/designs/M7-bills.md §3.4). */
 import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
+import { isObject } from "../_shared/json.ts";
 
 export type BillErrorCode = "NO_LINES" | "TOO_LARGE";
 export class BillParseError extends Error {
@@ -23,9 +24,6 @@ const MAX_RAW_CHARS = 100_000;
 const MAX_TEXT = 200;
 // bills_bill_date_range starts at 1970-01-01 (the four-digit pattern stops at 9999).
 const MIN_YEAR = 1970;
-
-const object = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Minor units of a finite number, half up beyond the exponent; null when it isn't a number. */
 function toMinor(value: unknown, e: number): number | null {
@@ -65,7 +63,7 @@ function realDate(value: unknown): string | null {
 export function parseBillJson(raw: string, hint?: string): ParsedBill {
   if (typeof raw !== "string" || raw.length > MAX_RAW_CHARS) throw new Error("Invalid bill response");
   const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-  if (!object(dict) || !Array.isArray(dict.lines)) throw new Error("Invalid bill lines");
+  if (!isObject(dict) || !Array.isArray(dict.lines)) throw new Error("Invalid bill lines");
 
   const fromBill = validCurrency(dict.currency);
   const currency = fromBill ?? validCurrency(hint) ?? "GBP";
@@ -74,7 +72,7 @@ export function parseBillJson(raw: string, hint?: string): ParsedBill {
   let discount = 0;
   const lines: BillLine[] = [];
   for (const item of dict.lines) {
-    if (!object(item)) throw new Error("Invalid bill line");
+    if (!isObject(item)) throw new Error("Invalid bill line");
     if (typeof item.totalPrice !== "number" || !Number.isFinite(item.totalPrice)) throw new Error("Invalid bill amount");
     const total = toMinor(item.totalPrice, e)!;
     if (item.totalPrice < 0) { discount += total; continue; }   // a stray negative line is a discount

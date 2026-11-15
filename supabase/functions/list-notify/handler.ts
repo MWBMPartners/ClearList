@@ -4,6 +4,7 @@ import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnviron
 import { cleanText, graphemes } from "../_shared/notice-text.ts";
 import { moneyText } from "../_shared/money.ts";
 import { fcmAccessToken, isDeadFcmToken, sendFcm, type FcmConfig } from "./fcm.ts";
+import { isObject } from "../_shared/json.ts";
 
 export type Kind = "collected" | "given" | "shopping" | "noted" | "bill" | "settlement";
 const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill", "settlement"];
@@ -72,7 +73,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKENS: Record<Platform, RegExp> = { apns: /^[0-9a-f]{64,200}$/, fcm: /^[A-Za-z0-9_:-]{32,1024}$/ };
 
 function prepared(value: unknown): Prepared {
-  const p = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const p: Record<string, unknown> = isObject(value) ? value : {};
   if (p.status === "nothing") return { status: "nothing" };
   if (p.status === "forbidden") return { status: "forbidden" };
   if (p.status === "wait" && typeof p.retry_after === "number") return { status: "wait", retry_after: p.retry_after };
@@ -218,7 +219,7 @@ export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>,
 // ── Handler ─────────────────────────────────────────────────────────────────
 
 function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]; billID?: string; settlementID?: string } | null {
-  const b = (raw !== null && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const b: Record<string, unknown> = isObject(raw) ? raw : {};
   if (typeof b.listId !== "string" || !UUID.test(b.listId) || typeof b.kind !== "string" || !KINDS.includes(b.kind)) return null;
   const kind = b.kind as Kind;
   const itemIDs = b.itemIds ?? [];

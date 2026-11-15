@@ -3,6 +3,7 @@ import { decimalToMinor, exponent, validCurrency } from "../_shared/money.ts";
 import { cleanText, cutCodePoints } from "../_shared/notice-text.ts";
 import { BOOKING_KINDS } from "./booking.ts";
 import { RequestValidationError } from "./validation.ts";
+import { isObject } from "../_shared/json.ts";
 
 export interface BookingBody {
   mode: "booking"; text?: string; imageBase64?: string; pdfBase64?: string; today: string;
@@ -20,9 +21,6 @@ const HIDDEN = /[\u034F\u17B4\u17B5\u180B-\u180D\u180F\uFE00-\uFE0E\u{1BCA0}-\u{
 // The design 1.3 device removal set (TAB and LF stay), applied to text on the server too.
 const DEVICE_HIDDEN =
   /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu;
-
-export const object = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** A real Gregorian YYYY-MM-DD as epoch days, else null. */
 export function epochDay(value: unknown): number | null {
@@ -157,7 +155,7 @@ function zone(value: unknown): string | null {
 }
 
 function place(value: unknown): BookingPlace | null {
-  if (!object(value)) return null;
+  if (!isObject(value)) return null;
   const city = clean(value.city, 100);
   const name = clean(value.name, 200) ?? city;
   if (!name) return null;
@@ -191,12 +189,12 @@ function price(amount: unknown, currencyValue: unknown): { costMinor: number; cu
 export function parseBookingJson(raw: string, today: string): ParsedBooking {
   if (typeof raw !== "string" || raw.length > MAX_RAW_CHARS) throw new Error("Invalid booking response");
   const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-  if (!object(dict) || !Array.isArray(dict.entries)) throw new Error("Invalid booking entries");
+  if (!isObject(dict) || !Array.isArray(dict.entries)) throw new Error("Invalid booking entries");
   const todayDay = epochDay(today)!;
 
   const entries: BookingEntry[] = [];
   for (const item of dict.entries) {
-    if (!object(item)) throw new Error("Invalid booking entry");
+    if (!isObject(item)) throw new Error("Invalid booking entry");
     const kind = String(item.kind).toLowerCase();
     const number = clean(item.number, 20);
     const start = endpoint(item.startDate, item.startTime, item.startPlace, todayDay);
