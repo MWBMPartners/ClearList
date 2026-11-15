@@ -332,11 +332,6 @@ public class BillEditorViewModel
             ui.update { it.copy(alreadySplit = false) }
         }
 
-        /** The caller took the saved bill. */
-        public fun savedHandled() {
-            ui.update { it.copy(saved = null) }
-        }
-
         private companion object {
             const val MAX_SUGGESTIONS = 6
             const val SUGGESTION_DEBOUNCE_MILLIS = 250L

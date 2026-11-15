@@ -85,7 +85,6 @@ public object ClearlistNotifications {
      * is default importance (a Live Update can't be promoted from a minimum one) with no sound, vibration or badge.
      */
     public fun createChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannels(
             listOf(
