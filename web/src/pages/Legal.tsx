@@ -14,6 +14,8 @@ export function PrivacyPage() {
     <p>Invitation links contain a secret. Anyone with a valid, unused link may join with the permissions selected by the owner. Public invitation pages do not display list contents. This website does not use advertising trackers.</p>
     {/* DRAFT FOR THE OWNER, NOT APPROVED: the paragraph below is not yet published wording. Remove this comment and the paragraph's draft status once the owner approves it. */}
     <p>On a shared trip, members can vote for ideas. Your votes are visible to the trip's members and are deleted when you leave the trip or delete your account.</p>
+    {/* DRAFT FOR THE OWNER, NOT APPROVED (M9e link price check, design docs/plans/designs/M9e-link-price-check.md §12). Remove the comment markers only when approved. */}
+    {/* <p>When you tap Check Price Now, our server fetches the item's page once to read its price, as it does for previews; we keep the price the link had when it was added, with the item. Nothing checks prices in the background.</p> */}
     <p>We do not sell personal information. Server providers process information to operate the service. We retain account and shared-list data while needed to provide it. Deleting your account removes its associated server records and owned storage; a nonidentifying deletion receipt is retained to safely confirm retries.</p>
     <p>In the iPhone app, use Settings → Delete account to remove your ClearList account and its associated data. Apple-linked accounts require fresh Apple authorization. For a legacy email account, access requests, corrections, or help with deletion, contact <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.</p>
     <p className="muted">Last updated 26 September 2026.</p>

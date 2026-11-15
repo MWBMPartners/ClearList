@@ -484,6 +484,68 @@ backend is restored on local/m9e (`20261107200100_item_link_price`, unchanged) a
   - The one failure in that rerun was the first launch of the run. It's explained under "First launch of a test run"
     in the infrastructure notes; the same test passed on the next two launches.
 
+#### M9e. Link price check (reinstated): built on `local/m9e`, gate pending
+The owner reinstated M9.11 on 14 November, with link previews showing the price again. Design:
+`docs/plans/designs/M9e-link-price-check.md`. The client work started after the F1 branches merged (`07d3414f`,
+`e44d67f5`). Not pushed.
+- **Backend:** `5a6a2716` (migration `20261107200100_item_link_price.sql`, byte for byte the one `ef3a6613` added;
+  test, full schema, ROLLOUT, BACKEND_REVIEW, API_CONTRACT); `203074c6` (the design, the M1 scope line, the M9d stub).
+  No Edge function changes.
+- **iOS:**
+
+  | Part | Commits |
+  |---|---|
+  | Data, rules, check and sync (T1) | `fff33557` |
+  | Interface, card price back, add bar (T2) | `e3a826a8` |
+
+- **Android:**
+
+  | Part | Commits |
+  |---|---|
+  | Data, rules, Room 9 and sync (T3) | `70cd45d7` |
+  | Tests follow iOS T1, source pins (T3) | `def74b26` |
+  | Personal backup fingerprint test (T3) | `3e06c1fa` |
+  | Interface, card price back, view model (T4) | `c4efb938` |
+  | Arrow takes its line's colour, as iOS (T4 fix) | `05277a4e` |
+  | Captures: link captures show the price, new price-check captures (T4) | `6bd884ac` |
+
+- **Tests (from the builders' notes):**
+  - Backend: `node --test` 444/444 on the final state; `deno check */index.ts` exit 0 (10 entry points).
+  - iOS unit: 1486 tests in 181 suites passed at T1 (20 new); 1495 passed at T2 (9 more `LinkPriceTests`).
+  - iOS UI: the 3 new tests pass, and the `ClearlistUITests` class passed. **Not run: `CrossOutUITests` (3)**, paused
+    for the F1 gate. Run it before the gate.
+  - Android: T3's focused tests green; T4's full `./gradlew check --continue` BUILD SUCCESSFUL, 657 suites, 7503
+    tests, 0 failures, 0 errors, 0 skipped (7m17s). The earlier full run at T3 had two failures, one a 10 s Compose
+    timeout under load (`VoiceInputFlowTest`, passes alone) and one the pin T4 flipped (`LinkSourcesTest`).
+  - Mutants: backend 18, 16 killed (2 equivalent: a column-level REVOKE under the table-wide grant, and `DEFAULT NULL`);
+    iOS 21/21; Android 22/22 after one added test (the rate-limit re-check during an in-flight load).
+- **Screenshots re-recorded (deliberate, the card shows its price again, design §5.1):** the five `link` captures
+  (compact, ledger, native, soft, tint; light). **New:** `price-check-down` and `price-check-first` (five styles each).
+  Not yet checked on a device.
+- **Deviations from the design (the builders' notes):**
+  - iOS `ServicesSharedListSyncEngine.swift:2603`: the echo hash includes the baseline. Not in the design's file list. Without
+    it, a baseline saved on an item last written by a pull never pushes. Test: `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed`.
+  - `ServerBounds.linkPrice`: `at` is nil (not clamped) outside 1970…9999, kept in whole seconds. Android matches.
+  - Android: the bounds rule lives in `core/model` `LinkPriceBaseline.bounded` (`core/model` has no dependencies), and
+    `ServerBounds.linkPrice` delegates to it (the reverse of iOS).
+  - Android: `ListItem.fitServerBounds` bounds the group in `core/sync/ServerBoundsFitting.kt` (not in the file list; iOS's `fitServerBounds` does the same).
+  - Android: `compare` and `toSave` take the amount and code, since `features-logic` can't see `core/network`.
+  - Android: a check's request runs in the app scope, so a caller who is cancelled still records the answer (iOS does the same implicitly).
+  - Android's arrow icon is `ic_sym_sync` (`arrow.triangle.2.circlepath`); there is no `arrow.clockwise` in the Android icon set.
+  - Room version 9 (`MIGRATION_8_9`); the migration name keeps `20261107200100`, which still sorts last on every branch
+    (decision P11).
+  - Debug launch flag for the iOS UI tests: `-clearlist.uiTestLinkPriceReplies` (iOS only, `ServicesLinkPreviewService.swift:710`).
+- **Gate:** pending. Not run: the adversarial review (T5), the iOS `CrossOutUITests`, and the device checks in the
+  design's §13 step 6 (a price check on a JSON-LD retailer page on both platforms, and a second member seeing the same
+  item).
+- **Owner steps (before any build of this release ships):**
+  1. Push `supabase/migrations/20261107200100_item_link_price.sql` with ROLLOUT step A (`supabase/ROLLOUT.md`), TestFlight
+     included. The sole-writer rows send the four columns, so a server without them refuses the first share and every backup.
+  2. Deploy the CloudKit fields `CD_linkPriceMinor` (Int64), `CD_linkPriceCurrency` (String), `CD_linkPriceAt` (Date/Time)
+     and `CD_linkPriceKey` (String) on `CD_ListItem` to Production before the iOS build ships.
+  3. Room needs nothing: version 9 migrates on the device.
+  4. Review the privacy sentence (`web/src/pages/Legal.tsx`, commented out) and the Play Data Safety draft (PLAY_DATA_SAFETY §9 D-o).
+
 ### Screenshots re-recorded
 Every re-record was checked by the conductor, old against new, before it was accepted.
 - **35 Android Settings captures** (`77dca483`): the new Leave Reminders row.
