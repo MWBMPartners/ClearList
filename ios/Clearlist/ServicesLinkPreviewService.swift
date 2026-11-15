@@ -621,7 +621,8 @@ nonisolated enum LinkImageLoader {
         return cache
     }()
 
-    private static let session: URLSession = {
+    /// The icon's session; a test replaces it with one that has a stub `URLProtocol`.
+    nonisolated(unsafe) static var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpShouldSetCookies = false
