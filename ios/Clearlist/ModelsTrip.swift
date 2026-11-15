@@ -82,8 +82,12 @@ enum TripTree {
     /// The live children of `id`, by (`sortOrderInParent ?? 0`, `eventDate ?? .distantFuture`, id).
     static func children(of id: UUID, in lists: [ClearList]) -> [ClearList] {
         unique(lists.filter { !$0.isDeleted && $0.parentListID == id && $0.id != id })
-            .sorted { ($0.sortOrderInParent ?? 0, $0.eventDate ?? .distantFuture, $0.id.uuidString)
-                    < ($1.sortOrderInParent ?? 0, $1.eventDate ?? .distantFuture, $1.id.uuidString) }
+            .sorted {
+                let (firstOrder, secondOrder) = ($0.sortOrderInParent ?? 0, $1.sortOrderInParent ?? 0)
+                if firstOrder != secondOrder { return firstOrder < secondOrder }
+                let (firstDate, secondDate) = ($0.eventDate ?? .distantFuture, $1.eventDate ?? .distantFuture)
+                return firstDate != secondDate ? firstDate < secondDate : $0.id.sortsBefore($1.id)
+            }
     }
 
     /// Every live list below `id`, breadth first: depth 2 before depth 3, each level in `children` order.

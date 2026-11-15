@@ -86,7 +86,7 @@ struct TripOverviewView: View {
 
     /// The plans in no stop in the order they show: sort order, ties broken by id.
     static func sortedPlans(_ plans: [ListItem]) -> [ListItem] {
-        plans.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        plans.sorted { $0.sortOrder != $1.sortOrder ? $0.sortOrder < $1.sortOrder : $0.id.sortsBefore($1.id) }
     }
 
     @ViewBuilder

@@ -286,9 +286,13 @@ enum TripTreeSync {
             return (depth(id), position[id] ?? 0)
         }
         plan.create.sort { createKey($0) < createKey($1) }
-        plan.upload = plan.upload.sorted { (depth($0), $0.uuidString) < (depth($1), $1.uuidString) }
-        plan.remove = gone.sorted { (depth($0), $0.uuidString) > (depth($1), $1.uuidString) }
-        plan.detach = detach.sorted { (depth($0), $0.uuidString) > (depth($1), $1.uuidString) }
+        func shallowerFirst(_ first: UUID, _ second: UUID) -> Bool {
+            let (firstDepth, secondDepth) = (depth(first), depth(second))
+            return firstDepth != secondDepth ? firstDepth < secondDepth : first.sortsBefore(second)
+        }
+        plan.upload = plan.upload.sorted(by: shallowerFirst)
+        plan.remove = gone.sorted { shallowerFirst($1, $0) }
+        plan.detach = detach.sorted { shallowerFirst($1, $0) }
         return plan
     }
 
@@ -356,7 +360,7 @@ enum TripTreeSync {
                 && seen.insert($0.id).inserted
         }
         func depth(_ list: ClearList) -> Int { list.parentListID == rootID ? 2 : 3 }
-        return found.sorted { (depth($0), $0.id.uuidString) < (depth($1), $1.id.uuidString) }
+        return found.sorted { depth($0) != depth($1) ? depth($0) < depth($1) : $0.id.sortsBefore($1.id) }
     }
 
     /// The candidates join the shared tree: the root's sharing, filed. Those whose rows are `tombstoned` (the
