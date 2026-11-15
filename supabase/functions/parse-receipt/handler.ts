@@ -1,8 +1,9 @@
-import { readRequestBody, parseReceiptJson, RequestValidationError, type GroceryBody, type ParsedReceipt, type RequestBody } from "./validation.ts";
-import { ANTHROPIC_URL, MODEL, readReply, receiptRequest, type ProviderReply } from "./anthropic.ts";
+import { readRequestBody, parseReceiptJson, RequestValidationError, type GroceryBody, type RequestBody } from "./validation.ts";
+import { receiptRequest } from "./anthropic.ts";
 import { error as jsonError, json, postHandler } from "../_shared/http.ts";
-import { scanBill } from "./bill-scan.ts";
-import { scanBooking } from "./booking-scan.ts";
+import { BILL_MODE } from "./bill-scan.ts";
+import { BOOKING_MODE } from "./booking-scan.ts";
+import { scanWithMode, UNEXPECTED_FORMAT, type ModeSpec } from "./mode-scan.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
@@ -78,7 +79,23 @@ export function supabaseReceiptStore(client: ServiceClient): ReceiptStore {
   };
 }
 
-const UNEXPECTED_FORMAT = "Receipt parsing returned an unexpected format. Please try a clearer photo.";
+/** Grocery, the mode without a `mode` field. */
+const GROCERY_MODE: ModeSpec<GroceryBody> = {
+  name: "receipt",
+  request: receiptRequest,
+  parse: text => parseReceiptJson(text),
+  replyKey: "receipt",
+  // Older app builds decode only these two.
+  extra: q => ({ scansUsedToday: q.used, scansRemaining: q.free_remaining }),
+  messages: {
+    network: "Receipt parsing timed out. Please try again.",
+    unavailable: "Receipt parsing temporarily unavailable",
+    format: UNEXPECTED_FORMAT,
+    refusal: "Couldn't read this receipt.",
+    maxTokens: "This receipt is too long to read in one scan.",
+  },
+  parseErrors: () => null,
+};
 
 /** No paid call happens: why, in the contract's shape. */
 function denied(q: ScanQuota): Response {
@@ -125,89 +142,9 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
     }
     if (!q.allowed) return denied(q);
 
-    if (body.mode === "bill") return await scanBill(store, user.id, q, body, config.anthropicKey, fetcher);
-    if (body.mode === "booking") return await scanBooking(store, user.id, q, body, config.anthropicKey, fetcher);
-    return await scan(store, user.id, q, body, config.anthropicKey, fetcher);
+    const run = <B>(spec: ModeSpec<B>, mode: B) => scanWithMode(store, user.id, q, mode, config.anthropicKey, fetcher, spec);
+    if (body.mode === "bill") return await run(BILL_MODE, body);
+    if (body.mode === "booking") return await run(BOOKING_MODE, body);
+    return await run(GROCERY_MODE, body);
   });
-}
-
-/** Calls Claude for a reserved scan. Every path out records the outcome, and
- *  every failure (network, HTTP, refusal, truncation, bad output, crash)
- *  gives the reserved scan back. */
-async function scan(store: ReceiptStore, userID: string, q: ScanQuota, body: GroceryBody, apiKey: string,
-  fetcher: typeof fetch): Promise<Response> {
-  const reservation = q.reservation_id!;
-  const started = Date.now();
-  let finished = false;
-  const finish = async (success: boolean, errorCode: string | null, reply?: ProviderReply) => {
-    finished = true;
-    try {
-      await store.finish(reservation, userID, {
-        success, errorCode, model: reply?.model ?? MODEL, inputTokens: reply?.inputTokens ?? 0,
-        outputTokens: reply?.outputTokens ?? 0, latencyMs: Date.now() - started,
-      });
-    } catch {
-      // Non-fatal. An unrecorded reservation is released after 15 minutes.
-      console.error("Failed to record receipt scan outcome");
-    }
-  };
-  const fail = async (status: number, message: string, errorCode: string, reply?: ProviderReply) => {
-    await finish(false, errorCode, reply);
-    return jsonError(status, message);
-  };
-
-  try {
-    // ── 4. Call Anthropic ──────────────────────────────────────────────
-    let res: Response;
-    try {
-      res = await fetcher(ANTHROPIC_URL, receiptRequest(body, apiKey));
-    } catch {
-      console.error("Anthropic request failed");
-      return await fail(504, "Receipt parsing timed out. Please try again.", "NETWORK");
-    }
-    if (!res.ok) {
-      // Do not log provider bodies; they can contain receipt content.
-      console.error(`Anthropic API error ${res.status}`);
-      await res.body?.cancel();
-      return await fail(502, "Receipt parsing temporarily unavailable", `HTTP_${res.status}`);
-    }
-
-    // ── 5. Branch on stop_reason, then validate before returning 200 ───
-    let reply: ProviderReply;
-    try {
-      reply = readReply(await res.json());
-    } catch {
-      return await fail(502, UNEXPECTED_FORMAT, "JSON_PARSE_ERROR");
-    }
-    if (reply.stopReason === "refusal") {
-      return await fail(422, "Couldn't read this receipt.", "REFUSAL", reply);
-    }
-    if (reply.stopReason === "max_tokens") {
-      return await fail(502, "This receipt is too long to read in one scan.", "MAX_TOKENS", reply);
-    }
-    if (reply.stopReason !== "end_turn" && reply.stopReason !== "stop_sequence") {
-      return await fail(502, UNEXPECTED_FORMAT, "UNEXPECTED_STOP", reply);
-    }
-    let receipt: ParsedReceipt;
-    try {
-      receipt = parseReceiptJson(reply.text as string);
-    } catch {
-      console.error("Receipt provider returned an invalid response");
-      return await fail(502, UNEXPECTED_FORMAT, "JSON_PARSE_ERROR", reply);
-    }
-
-    // ── 6. Record success ──────────────────────────────────────────────
-    await finish(true, null, reply);
-    return json({
-      receipt,
-      // Older app builds decode only these two.
-      scansUsedToday: q.used,
-      scansRemaining: q.free_remaining,
-      freeScansRemaining: q.free_remaining,
-      freeScansPerMonth: q.free_per_month,
-      resetsAt: q.resets_at,
-    });
-  } finally {
-    if (!finished) await finish(false, "INTERNAL");
-  }
 }

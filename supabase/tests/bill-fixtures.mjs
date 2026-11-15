@@ -1,11 +1,8 @@
 // What Claude returns (structured output) for real-looking bills. Not a test file itself.
 
-const message = (bill, overrides = {}) => ({
-  id: "msg_bill", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "end_turn",
-  content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: typeof bill === "string" ? bill : JSON.stringify(bill) }],
-  usage: { input_tokens: 1500, output_tokens: 400 }, ...overrides,
-});
-export const billReply = message;
+import { claudeMessage } from "./receipt-harness.mjs";
+
+export const billReply = (payload, overrides = {}) => claudeMessage(payload, { id: "msg_bill", usage: { input_tokens: 1500, output_tokens: 400 }, ...overrides });
 
 const base = { merchant: null, date: null, currency: null, lines: [], subtotal: null, serviceCharge: null, tip: null,
   tax: null, taxIncluded: false, discount: null, total: null };

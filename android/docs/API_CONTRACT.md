@@ -908,7 +908,7 @@ Content-Type: application/json
   - The total body must be ≤ ~7 MB.
 - iOS encodes the longest side at ≤ 2000 px and the JPEG at ≤ 4 MiB, starting from quality 0.85 (`UtilitiesExtensions.swift:141-158`).
 
-Success (200, `handler.ts:216-224`):
+Success (200, `mode-scan.ts:104-110`, with grocery's two older-build counters from `handler.ts:89`):
 ```json
 {"receipt":{"storeName":"…","date":"YYYY-MM-DD"|null,"paymentMethod":"…"|null,
             "subtotal":n|null,"tax":n|null,"total":n,
@@ -924,7 +924,7 @@ Server-side limits:
 - money: |x| ≤ 9,999,999
 - quantity: an integer 1–10,000 (`validation.ts:79-122`)
 
-Errors and how iOS handles them (`ServicesSupabaseManager.swift:736-749`, `ServicesScanAllowance.swift:70-88`, `handler.ts:103-115`):
+Errors and how iOS handles them (`ServicesSupabaseManager.swift:736-749`, `ServicesScanAllowance.swift:70-88`, `handler.ts:101-113`):
 
 | Status | Body | iOS handling |
 |---|---|---|

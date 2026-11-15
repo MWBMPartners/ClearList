@@ -1,6 +1,6 @@
 /** Claude request for bill mode (docs/plans/designs/M7-bills.md §3.3). The grocery request in anthropic.ts is untouched. */
 import type { BillBody } from "./validation.ts";
-import { ANTHROPIC_TIMEOUT_MS, FALLBACK_BETA, MAX_TOKENS, MODEL, nullable } from "./anthropic.ts";
+import { claudePayload, claudeRequest, nullable, photoOrOcr } from "./anthropic.ts";
 
 export const BILL_PARSING_PROMPT = `You are a restaurant and bar bill parser. Look at the bill image (or OCR text if no image) and extract what was ordered, so a group can split it.
 
@@ -52,31 +52,6 @@ export const BILL_SCHEMA = {
 };
 
 /** Same headers, model, max_tokens, fallbacks and effort as the grocery request. */
-export function billRequest(body: BillBody, apiKey: string): RequestInit {
-  const content: unknown = body.imageBase64
-    ? [
-      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: body.imageBase64 } },
-      ...(body.ocrText
-        ? [{ type: "text", text: `Supplementary on-device OCR text (use for any unclear regions):\n\n${body.ocrText}` }]
-        : []),
-    ]
-    : `Parse this bill. On-device OCR text lines:\n\n${body.ocrText}`;
-  return {
-    method: "POST",
-    signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS),
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-beta": FALLBACK_BETA,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: BILL_SCHEMA } },
-      system: BILL_PARSING_PROMPT,
-      messages: [{ role: "user", content }],
-    }),
-  };
-}
+export const billRequest = (body: BillBody, apiKey: string): RequestInit => claudeRequest(apiKey, claudePayload(
+  BILL_PARSING_PROMPT, BILL_SCHEMA,
+  photoOrOcr(body, "Supplementary on-device OCR text (use for any unclear regions):", "Parse this bill. On-device OCR text lines:")));

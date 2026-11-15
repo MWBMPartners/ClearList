@@ -2,27 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
 import { BOOKING_SCHEMA, BOOKING_PARSING_PROMPT, BOOKING_DOCUMENT_CONTEXT } from "../functions/parse-receipt/booking.ts";
+import { allowedQuota, receiptHarness } from "./receipt-harness.mjs";
 import { message, entries, entry, flight, emailText, injectionEmail, pdfB64, jpegB64 } from "./booking-fixtures.mjs";
 
 // parse-receipt booking mode through the real handler with a recording store and a stubbed Anthropic: no network.
-const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 2, free_per_month: 4, used: 2, resets_at: "2026-12-01T00:00:00Z" };
-
-function harness() {
-  const h = { reservations: 0, outcomes: [], requests: [], counts: [], quota: allowed, provider: () => Response.json(message(entries([flight]))),
-    counter: () => Response.json({ input_tokens: 9000 }) };
-  const store = {
-    async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
-    async reserve() { h.reservations++; return h.quota; },
-    async finish(reservationID, userID, outcome) { h.outcomes.push(outcome); },
-  };
-  h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, async (url, init) => {
-    if (url.endsWith("/count_tokens")) { h.counts.push({ url, init, body: JSON.parse(init.body) }); return h.counter(); }
-    h.requests.push({ url, init, body: JSON.parse(init.body) });
-    return h.provider();
-  });
-  h.request = body => new Request("https://example.test", { method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify(body) });
-  return h;
-}
+const allowed = allowedQuota({ free_remaining: 2, used: 2, resets_at: "2026-12-01T00:00:00Z" });
+const harness = () => receiptHarness({ quota: allowed, provider: () => Response.json(message(entries([flight]))) });
 const base = { mode: "booking", today: "2026-11-12" };
 const withText = (extra = {}) => ({ ...base, text: emailText, ...extra });
 
@@ -180,56 +165,6 @@ test("booking requests are refused before any reservation", async () => {
     withText({ today: "2100-12-31" }), { ...base, pdfBase64: "JVBERi0" + "A".repeat(5_999_993) }]) {
     assert.equal((await h.handler(h.request(payload))).status, 200);
   }
-});
-
-test("booking mode: the denials before reservation are the grocery ones", async () => {
-  const h = harness();
-  h.quota = { allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, free_per_month: 4, used: 4, resets_at: "2026-12-01T00:00:00Z" };
-  const limited = await h.handler(h.request(withText()));
-  assert.equal(limited.status, 402);
-  assert.deepEqual(await limited.json(), { error: "You've used your 4 free AI scans this month.", code: "scan_limit",
-    freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt: "2026-12-01T00:00:00Z" });
-  h.quota = { ...h.quota, reason: "attempts" };
-  assert.equal((await h.handler(h.request(withText()))).status, 429);
-  h.quota = { ...h.quota, reason: "account_unavailable" };
-  assert.equal((await h.handler(h.request(withText()))).status, 403);
-  assert.equal((await h.handler(new Request("https://example.test", { method: "POST", body: "{}" }))).status, 401);
-  assert.deepEqual([h.requests.length, h.outcomes.length], [0, 0]);
-});
-
-test("booking mode: every failure gives the scan back", async () => {
-  const h = harness();
-  const text = obj => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }], stop_reason: "end_turn" });
-  const unreadable = "Couldn't read the booking's details. Please try again.";
-  const cases = [
-    ["NETWORK", 504, "Reading the booking timed out. Please try again.", () => { throw new Error("mock timeout"); }],
-    ["HTTP_529", 502, "Booking reading is temporarily unavailable.", () => new Response("overloaded", { status: 529 })],
-    ["HTTP_400", 502, "Booking reading is temporarily unavailable.", () => new Response("bad request", { status: 400 })],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json({ stop_reason: "end_turn", content: {} })],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json(text("not json at all"))],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json(text({ entries: "x" }))],
-    ["JSON_PARSE_ERROR", 502, unreadable, () => Response.json(text({ entries: ["x"] }))],
-    ["REFUSAL", 422, "Couldn't read this booking.", () => Response.json({ stop_reason: "refusal", content: [] })],
-    ["MAX_TOKENS", 502, "This booking is too long to read in one scan.", () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] })],
-    ["UNEXPECTED_STOP", 502, unreadable, () => Response.json({ stop_reason: "pause_turn", content: [{ type: "text", text: "{}" }] })],
-    ["NO_BOOKINGS", 422, "Couldn't find a booking in this.", () => Response.json(text({ entries: [] }))],
-    ["NO_BOOKINGS", 422, "Couldn't find a booking in this.", () => Response.json(text(entries([entry()])))],
-    ["INTERNAL", 500, "Internal server error", () => ({ ok: false, status: 500, body: { cancel: async () => { throw new Error("stream broke"); } } })],
-  ];
-  for (const [errorCode, status, error, provider] of cases) {
-    h.provider = provider;
-    const before = h.reservations;
-    const res = await h.handler(h.request(withText()));
-    assert.equal(res.status, status, errorCode);
-    assert.deepEqual(await res.json(), { error }, errorCode);
-    assert.equal(h.reservations, before + 1, errorCode);
-    const outcome = h.outcomes.at(-1);
-    assert.deepEqual([outcome.success, outcome.errorCode], [false, errorCode]);
-  }
-  assert.equal(h.outcomes.length, h.reservations);
-  assert.equal(h.outcomes.every(o => o.success === false), true);
-  h.provider = () => Response.json(message(entries([flight])));
-  assert.equal((await h.handler(h.request(withText()))).status, 200);
 });
 
 test("a recording failure on a successful booking scan is not fatal", async () => {

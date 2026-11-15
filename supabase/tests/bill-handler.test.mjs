@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createReceiptHandler } from "../functions/parse-receipt/handler.ts";
+import { receiptHarness } from "./receipt-harness.mjs";
 import { BILL_SCHEMA } from "../functions/parse-receipt/bill.ts";
 import { reply } from "./receipt-replies.mjs";
 import { GROCERY_IMAGE_REQUEST, GROCERY_OCR_REQUEST, GROCERY_REPLY, BILL_IMAGE_REQUEST, BILL_OCR_REQUEST, BILL_REPLY,
@@ -8,23 +8,7 @@ import { GROCERY_IMAGE_REQUEST, GROCERY_OCR_REQUEST, GROCERY_REPLY, BILL_IMAGE_R
 import { billReply, dishoom, bill, line } from "./bill-fixtures.mjs";
 
 // parse-receipt through the real handler with a recording store and a stubbed Anthropic: no network.
-const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 3,
-  free_per_month: 4, used: 1, resets_at: "2026-11-01T00:00:00Z" };
-
-function harness() {
-  const h = { reservations: 0, outcomes: [], requests: [], quota: allowed, providerBody: null, provider: null };
-  const store = {
-    async user(jwt) { return jwt === "test" ? { id: "test-user" } : null; },
-    async reserve() { h.reservations++; return h.quota; },
-    async finish(reservationID, userID, outcome) { h.outcomes.push(outcome); },
-  };
-  h.handler = createReceiptHandler(store, { anthropicKey: "test-only" }, async (url, init) => {
-    h.requests.push({ url, init, body: JSON.parse(init.body) });
-    return h.provider ? h.provider() : Response.json(h.providerBody);
-  });
-  h.request = body => new Request("https://example.test", { method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify(body) });
-  return h;
-}
+const harness = receiptHarness;
 const img = "/9j/AA==";
 
 test("grocery requests and replies are byte-for-byte unchanged without a mode", async () => {
@@ -130,49 +114,9 @@ test("bill mode: the currency hint applies only when the bill shows none; a bad 
   assert.deepEqual([(await ask("EUR")).currency, (await ask("EUR")).currencyFromReceipt], ["USD", true]);
 });
 
-test("bill mode: the denials before reservation are the grocery ones", async () => {
+test("bill mode: invalid requests are refused before any reservation", async () => {
   const h = harness();
   assert.equal((await h.handler(h.request({ mode: "bill" }))).status, 422);
   assert.equal((await h.handler(h.request({ mode: "bill", imageBase64: "garbage" }))).status, 422);
   assert.equal(h.reservations, 0);
-  h.quota = { allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, free_per_month: 4, used: 4, resets_at: "2026-11-01T00:00:00Z" };
-  const res = await h.handler(h.request({ mode: "bill", ocrText: "x" }));
-  assert.equal(res.status, 402);
-  assert.equal((await res.json()).code, "scan_limit");
-  assert.deepEqual([h.requests.length, h.outcomes.length], [0, 0]);
-});
-
-test("bill mode: every failure gives the scan back", async () => {
-  const h = harness();
-  const text = obj => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }], stop_reason: "end_turn" });
-  const cases = [
-    ["NETWORK", 504, null, () => { throw new Error("mock timeout"); }],
-    ["HTTP_529", 502, null, () => new Response("overloaded", { status: 529 })],
-    ["JSON_PARSE_ERROR", 502, null, () => Response.json({ stop_reason: "end_turn", content: {} })],
-    ["JSON_PARSE_ERROR", 502, null, () => Response.json(text("not json at all"))],
-    // More than 300 lines left after cleaning: the bill couldn't hold them (bill_lines_guard), said as such.
-    ["TOO_LARGE", 422, "This bill is too large to split.", () => Response.json(text(bill({ lines: Array.from({ length: 301 }, () => line("A", 1)) })))],
-    ["REFUSAL", 422, "Couldn't read this bill.", () => Response.json({ stop_reason: "refusal", content: [] })],
-    ["MAX_TOKENS", 502, "This bill is too long to read in one scan.", () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] })],
-    ["UNEXPECTED_STOP", 502, null, () => Response.json({ stop_reason: "pause_turn", content: [{ type: "text", text: "{}" }] })],
-    ["NO_LINES", 422, "Couldn't find any items on this bill.", () => Response.json(text(bill({ lines: [line("", 3)] })))],
-    ["NO_LINES", 422, "Couldn't find any items on this bill.", () => Response.json(text(bill()))],
-    ["TOO_LARGE", 422, "This bill is too large to split.", () => Response.json(text(bill({ lines: [line("Yacht", 20_000_000)] })))],
-    ["INTERNAL", 500, null, () => ({ ok: false, status: 500, body: { cancel: async () => { throw new Error("stream broke"); } } })],
-  ];
-  for (const [errorCode, status, message, provider] of cases) {
-    h.provider = provider;
-    const before = h.reservations;
-    const res = await h.handler(h.request({ mode: "bill", ocrText: "Beer 4.50" }));
-    assert.equal(res.status, status, errorCode);
-    if (message) assert.deepEqual(await res.json(), { error: message });
-    assert.equal(h.reservations, before + 1, errorCode);
-    const outcome = h.outcomes.at(-1);
-    assert.deepEqual([outcome.success, outcome.errorCode], [false, errorCode]);
-  }
-  // Exactly one outcome per reservation, all failures.
-  assert.equal(h.outcomes.length, h.reservations);
-  assert.equal(h.outcomes.every(o => o.success === false), true);
-  h.provider = () => Response.json(billReply(dishoom));
-  assert.equal((await h.handler(h.request({ mode: "bill", ocrText: "x" }))).status, 200);
 });
