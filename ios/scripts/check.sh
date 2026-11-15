@@ -70,6 +70,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/TripVotesUITests -only-testing:ClearlistUITests/NowNextUITests \
     -only-testing:ClearlistUITests/DayMapUITests -only-testing:ClearlistUITests/OptimiseUITests \
     -only-testing:ClearlistUITests/GrocerySplitUITests \
+    -only-testing:ClearlistUITests/RecurringBillsUITests -only-testing:ClearlistUITests/AnalyticsUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -derivedDataPath "$check_output/DerivedData" \
