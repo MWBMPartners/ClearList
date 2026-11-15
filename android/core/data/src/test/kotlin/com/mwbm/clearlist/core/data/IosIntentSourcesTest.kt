@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,8 +17,7 @@ import kotlin.test.fail
 class IosIntentSourcesTest {
     private val sources: Map<String, String> by lazy {
         val directory =
-            System.getProperty("clearlist.iosSources")?.let(::File)
-                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+            IosSources.inputDir()
         val files = directory.listFiles { file -> file.name.startsWith("AppIntents") && file.extension == "swift" }.orEmpty()
         assertTrue(files.size > 10, "the iOS app's App Intents are at $directory")
         files.associate { it.name to it.readText() }
@@ -108,7 +108,7 @@ class IosIntentSourcesTest {
 
     @Test
     fun `iOS's refusals are AiPermissionException's words`() {
-        val settings = File(System.getProperty("clearlist.iosSources"), "UtilitiesAISettings.swift").readText()
+        val settings = File(IosSources.inputDir(), "UtilitiesAISettings.swift").readText()
         assertTrue("\"AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation.\"" in settings)
         assertTrue("\"\\(action) is turned off. Enable it in Clearlist Settings → AI & Automation.\"" in settings)
         assertEquals(

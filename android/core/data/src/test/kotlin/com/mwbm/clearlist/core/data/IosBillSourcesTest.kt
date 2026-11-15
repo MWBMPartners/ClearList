@@ -5,12 +5,12 @@ import com.mwbm.clearlist.core.network.BillRows
 import com.mwbm.clearlist.core.network.BillScanError
 import com.mwbm.clearlist.core.network.PagedPull
 import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.io.File
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /**
  * Reads iOS's bill stores (ios/Clearlist/ServicesBillStore.swift, ServicesSharedBills.swift, ServicesBillScanService.swift,
@@ -21,8 +21,7 @@ import kotlin.test.fail
 class IosBillSourcesTest {
     private fun swift(name: String): String {
         val directory =
-            System.getProperty("clearlist.iosSources")?.let(::File)
-                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+            IosSources.inputDir()
         return File(directory, name).readText()
     }
 

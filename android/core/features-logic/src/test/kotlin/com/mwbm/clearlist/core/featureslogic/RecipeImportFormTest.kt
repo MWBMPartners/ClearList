@@ -14,7 +14,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * Import Recipe's rules (iOS `RecipeImportSheet`, ViewsRecipeImportSheet.swift; `ContentView.primaryWritableList`):
+ * Import Recipe's rules (iOS `RecipeImportSheet`, ViewsRecipeImportSheet.swift; `CompanionInboxApplier.primaryWritableList`):
  * what is fetched for what was typed, choosing ingredients, and the items they become.
  */
 class RecipeImportFormTest {

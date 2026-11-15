@@ -1,28 +1,18 @@
 package com.mwbm.clearlist.core.designsystem.component
 
 import com.mwbm.clearlist.core.designsystem.iosSource
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * The components' words and timings against the Swift views they come from, so a change on iOS fails here until
  * Android follows. Strings are read from res/values/strings.xml and found, as Swift writes them, in the source.
  */
 class ComponentSourcesTest {
-    private val strings: Map<String, String> by lazy {
-        val file = File("src/main/res/values/strings.xml")
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
-        val nodes = document.getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index)
-            val raw = node.textContent
-            // Android's resource escapes: surrounding quotes keep spaces, \' is an apostrophe.
-            node.attributes.getNamedItem("name").nodeValue to raw.removeSurrounding("\"").replace("\\'", "'")
-        }
-    }
+    // Android's resource escapes: surrounding quotes keep spaces, \' is an apostrophe.
+    private val strings: Map<String, String> by lazy { AndroidStrings.read { it.removeSurrounding("\"").replace("\\'", "'") } }
 
     private fun swift(file: String) = iosSource("Clearlist/$file").readText()
 

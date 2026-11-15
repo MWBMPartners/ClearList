@@ -233,14 +233,14 @@ public interface IntentData {
 
 /** The changes intents make (iOS `ClearlistLocalAPI`, ServicesClearlistAPI.swift, which queues them for the app). */
 public interface ClearlistLocalApi {
-    /** [names] go onto [list] (iOS `addItems(to:items:recipeSource:)`, applied as `processImportQueue` does). */
+    /** [names] go onto [list] (iOS `addItems(to:items:recipeSource:)`, applied as `CompanionInboxApplier.processImports` does). */
     public suspend fun addItems(
         list: WidgetListSnapshot,
         names: List<String>,
         recipeSource: String?,
     )
 
-    /** A new personal list (iOS `createList`, applied as `processCreateListQueue` does). */
+    /** A new personal list (iOS `createList`, applied as `CompanionInboxApplier.processCreateLists` does). */
     public suspend fun createList(
         name: String,
         type: String,
@@ -256,7 +256,7 @@ public interface ClearlistLocalApi {
         list: WidgetListSnapshot,
     ): List<WidgetItemSnapshot?>
 
-    /** A trip and its packing list (iOS `generatePackingList`, applied as `processTravelImportQueue` does). */
+    /** A trip and its packing list (iOS `generatePackingList`, applied as `CompanionInboxApplier.processTravelImports` does). */
     public suspend fun generatePackingList(trip: TravelImport)
 
     /** Home opens the list (iOS writes `clearlist.openListID`). */

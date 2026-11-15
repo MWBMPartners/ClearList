@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.bills
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,15 +29,7 @@ class GrocerySplitSourcesTest {
         }
     }
 
-    private fun swift(file: String): String {
-        var dir: File? = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, "ios/Clearlist/$file")
-            if (candidate.exists()) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("ios/Clearlist/$file not found")
-    }
+    private fun swift(file: String): String = IosSources.swift(file)
 
     /** The source of the type or extension that starts at [marker] and runs to the next top-level declaration. */
     private fun body(

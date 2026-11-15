@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.trip
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,11 +40,7 @@ class DayMapSourcesTest {
 
     private val plurals: Map<String, List<String>> by lazy { strings("plurals") }
 
-    private val ios: File by lazy {
-        generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
-            .map { File(it, "ios/Clearlist") }
-            .first { it.isDirectory }
-    }
+    private val ios: File get() = IosSources.clearlist
 
     private fun swift(file: String): String = File(ios, file).readText()
 

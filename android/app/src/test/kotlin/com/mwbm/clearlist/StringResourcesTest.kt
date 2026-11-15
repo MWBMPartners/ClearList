@@ -1,5 +1,6 @@
 package com.mwbm.clearlist
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.w3c.dom.Comment
@@ -21,7 +22,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class StringResourcesTest {
     private val root = File(checkNotNull(System.getProperty("clearlist.androidRoot")))
-    private val ios = File(checkNotNull(System.getProperty("clearlist.iosSources")))
+    private val ios = IosSources.inputDir()
 
     private val resources: List<StringResource> by lazy {
         root

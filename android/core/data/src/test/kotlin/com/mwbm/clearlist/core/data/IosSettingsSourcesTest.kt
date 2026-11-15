@@ -7,7 +7,7 @@ import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.sync.ListAlerts
-import java.io.File
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,8 +25,7 @@ import kotlin.test.fail
 class IosSettingsSourcesTest {
     private val sources: Map<String, String> by lazy {
         val directory =
-            System.getProperty("clearlist.iosSources")?.let(::File)
-                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+            IosSources.inputDir()
         val files = directory.listFiles { file -> file.extension == "swift" }.orEmpty()
         assertTrue(files.size > 100, "the iOS app's Swift files are at $directory")
         files.associate { it.name to it.readText() }

@@ -15,6 +15,8 @@ dependencies {
     // The in-memory session, invite-token and API-key stores, and the watch's in-memory blob store, its tests sign in with.
     testImplementation(testFixtures(project(":core:network")))
     testImplementation(testFixtures(project(":core:wear")))
+    // IosSources, for the source-pin tests.
+    testImplementation(project(":testing:ios-sources"))
     testImplementation(libs.kotlinx.coroutines.test)
     // The receipt scanner's AI read (ClaudeReceiptService) over real HTTP.
     testImplementation(libs.okhttp.mockwebserver)

@@ -29,6 +29,8 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             "implementation"(libs.findLibrary("androidx-lifecycle-runtime-compose").get())
             "testImplementation"(libs.findLibrary("androidx-test-core").get())
             "testImplementation"(libs.findLibrary("kotlinx-coroutines-test").get())
+            // IosSources and AndroidStrings, for the source-pin tests.
+            "testImplementation"(project(":testing:ios-sources"))
         }
     }
 }

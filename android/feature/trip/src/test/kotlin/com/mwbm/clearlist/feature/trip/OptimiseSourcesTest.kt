@@ -1,12 +1,12 @@
 package com.mwbm.clearlist.feature.trip
 
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Optimise Day's words, identifiers and limits against the Swift they come from (holiday plan M9a §4.3, §4.6, §5.3): the sheet
@@ -15,27 +15,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  * Android follows.
  */
 class OptimiseSourcesTest {
-    private val resources: Element by lazy {
-        DocumentBuilderFactory
-            .newInstance()
-            .newDocumentBuilder()
-            .parse(File("src/main/res/values/strings.xml"))
-            .documentElement
-    }
+    private val words: Map<String, String> by lazy { AndroidStrings.read() }
 
-    private val words: Map<String, String> by lazy {
-        val nodes = resources.getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index) as Element
-            node.getAttribute("name") to node.textContent.replace("\\'", "'")
-        }
-    }
-
-    private val ios: File by lazy {
-        generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
-            .map { File(it, "ios/Clearlist") }
-            .first { it.isDirectory }
-    }
+    private val ios: File get() = IosSources.clearlist
 
     private fun swift(file: String): String = File(ios, file).readText()
 

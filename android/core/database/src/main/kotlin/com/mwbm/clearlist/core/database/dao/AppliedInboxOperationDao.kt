@@ -7,7 +7,7 @@ import androidx.room3.Query
 import com.mwbm.clearlist.core.database.entity.AppliedInboxOperationEntity
 import java.util.UUID
 
-/** Markers of companion-queue operations already applied, per account scope (iOS `ContentView.appliedInboxMarkers`). */
+/** Markers of companion-queue operations already applied, per account scope (iOS `CompanionInboxApplier.appliedInboxMarkers`). */
 @Dao
 public interface AppliedInboxOperationDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
