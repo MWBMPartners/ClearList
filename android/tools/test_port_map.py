@@ -176,14 +176,11 @@ recipeGoesToPrimaryWritable = P ClearlistIntentsTest › add items to list adds 
 anImportWithoutItsOwnAmountGetsTheRememberedOneWhenSmartSuggestionsAreOn = P PurchaseHistoryTest › new items take the remembered amount only when smart suggestions are on
 withSmartSuggestionsOffTheRememberedAmountIsNotUsed = P PurchaseHistoryTest › new items take the remembered amount only when smart suggestions are on
 aRedirectBecomesTheAddedToNotice = P ShareSourcesTest › the redirect notice is the app's
-importKeepsAnAmountItCameWithAndAnImportedItemIsNotMergedWithADuplicate = G data loss | an imported amount survives and a duplicate is not merged
-anImportThatCameWithAnAmountKeepsItEvenWhenSomethingIsRemembered = G data loss | an imported amount beats the remembered one
 anImportToAnOpenWritableListIsNeverRedirected = G data loss | an import to a writable list stays on it
 toggleRecordsHistoryOnlyForGrocery = G money | a companion tick records a purchase only on a grocery list
 recipeWithNoWritableListHasNowhereToGo = G data loss | a recipe with no writable list goes nowhere
 addItemsToAnArchivedListStillAddsThem = G data loss | an add to an archived list still lands
 aSavedEmojiIsKeptOnEveryWayItemsAreAdded = G other | a remembered emoji on every way items are added
-aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen = G data loss | a list is marked updated when items are added, and only then
 failedAcknowledgmentKeepsMarkersAndTheRetryNeverAddsTheItemsTwice = N queue
 anItemQueuedAfterAFailedPassIsAddedOnceAndTheEarlierOneIsNot = N queue
 anEmptyQueueChangesNothingAndAcknowledgesNothing = N queue
@@ -256,7 +253,6 @@ destinationIsNilWhenTheTextNamesNone = P TravelTest › destination is null when
 offTagsGiveAnAisleOnlyWhenRecognised = P AddSourcesTest › Open Food Facts tags give an aisle only when recognised
 ## Cycle3ListUX
 promptStartsWithTheTemplateNameAndUsesTheTypedOne = P HomeViewModelTest › a template starts a list with the typed name, or its own for a blank one
-justStartedListCanBeOpenedBeforeItIsSaved = G other | a list just started opens before it is saved
 ## DayMap
 theWordsMatchTheDesign = P DayMapSourcesTest › the Android-only words are the design's
 ## ExportService
@@ -285,7 +281,6 @@ plannerStartsForTheSoonestEventInsideTheWindow = N activity
 plannerEndsWhenNothingQualifiesOrAnotherListIsSoonest = N activity
 plannerUpdatesWhenTheDateMovesAndLeavesAnUnchangedOneAlone = N activity
 plannerRestartsWhenTheFixedAttributesDiffer = N activity
-lowFrequencyDropsSeconds = G dates | the low-frequency face drops seconds
 ## FoldLayout
 * = N fold
 ## IntentPerform
@@ -396,11 +391,7 @@ aRefreshMovesTheActivityToTheFollowingPlanOnceTheFirstHasStarted = N activity
 aRefreshEndsTheActivityWhenThePlansAreOver = N activity
 aRefreshEndsTheActivityWhenThePlanIsDoneOrTheTripIsArchived = N activity
 aRefreshPublishesTheSnapshotAsksForLegsAndSchedules = N activity
-aSharedTripOfAnotherAccountIsLeftOut = G dates | a shared trip of another account is left out of now and next
 aReminderTapRoundTripsThroughTheRequestsUserInfo = G dates | a reminder tap round trips through the request's user info
-theTripPushesTheDayOnceWhenTheStopIsInItAndLeavesOtherTripsKeys = G dates | a reminder tap pushes the day once and leaves other trips' keys
-theRequestIsIdentifiableByItsStopAndDay = G dates | the reminder request is identifiable by its stop and day
-aTripRootAndItsStopsAreTripNodesSoTheCountdownSkipsThem = G dates | a trip root and its stops are skipped by the event countdown
 ## NumericCrashSafety
 avatarIndexHandlesEveryIntegerSignIncludingMinimum = P CollaboratorTest › avatar palette index is safe for every hash
 ## PaymentLink
@@ -416,9 +407,6 @@ productKeysAreRebuiltAndBasketAndNutritionKeysFollow = P RoomStartupMaintenanceT
 productKeysRebuildOncePerVersion = P RoomStartupMaintenanceTest › product keys are rebuilt once per key version
 mirroredAndDeletedLinesAreShownOnce = P ReceiptsTest › mirrored lines are shown once
 uiTestSeedIsIdempotentAndShapedLikeRealScans = N uiseed
-storedPhotosAreClearedInBatchesKeepingTheResults = G data loss | stored receipt photos are cleared in batches and the results are kept
-photoCleanUpRunsOnce = G data loss | the photo clean-up runs once
-launchMaintenanceLeavesOnlyParsedResults = G data loss | launch maintenance leaves only parsed results
 ## Round2AppShell
 importsForAGoneOrReadOnlyListGoToThePrimaryList = P ShareViewModelTest › a list gone meanwhile sends the items to the primary list and says so
 unopenableStoresFallBackToATemporaryStoreInsteadOfCrashing = N iOS opens a temporary in-memory SwiftData store when the store is unopenable: Room never falls back to memory (PLAN §6.3 'iCloud (CloudKit) personal sync')
@@ -448,7 +436,6 @@ purchaseHistoryIgnoresBrokenQuantities = G money | purchase history ignores brok
 nanQuantitiesNeverReachASuggestion = G money | NaN quantities never reach a suggestion
 resolvedDefaultsAreFiniteWhenEveryQuantityIsNaN = G money | resolved defaults are finite when every quantity is NaN
 nutritionTotalsStayIntConvertibleWithPoisonedRows = G money | nutrition totals stay Int-convertible with poisoned rows
-expiredRowIsKeptUntilARefetchSucceeds = G other | an expired cache row is kept until a refetch succeeds
 ## ScanAllowance
 balanceRPCIsReadAndOfflineThrows = P ScanAllowanceTest › balance RPC decodes an object or a row
 refreshSignedOutAsksNothingAndKeepsTheLastBalance = P ReceiptScannerViewModelTest › signed out there's no allowance to ask for
@@ -538,7 +525,6 @@ localTimesThatDontExistMoveForward = P TripTimeTest › local times that do not 
 rezoningFollowsOnlyTheSubStopsThatInheritTheZone = P TripPlanEditsTest › changing a stop's zone keeps wall-clock times
 moveEarlierAndLaterStepOneAmongTheDaysPlans = P TripPlanEditsTest › move earlier and later take the neighbouring slot and stop at the ends
 theLateLookupNeverOverwritesThePersonsOwnPick = G dates | a late place lookup never overwrites the person's own pick
-aDraggedPlansPayloadIsNotAPlanName = G other | a dragged plan's payload is not a plan name
 onlyThePinLineGoesWhenAPlaceArrives = G dates | only the pin line goes when a place arrives
 writingTouchesOnlyTheChangedSlots = G dates | writing touches only the changed slots
 ## TripZoneScreen
@@ -546,14 +532,12 @@ theDeviceZoneIsFollowedWhenTheSystemChanges = P TripZoneTest › device zone fol
 tripScreensReadTheDeviceZoneFromTheEnvironment = P TripZoneSourcesTest › no trip screen reads the phone's zone from the clock
 theFollowersZoneIsAFixedValueSoAChangeIsVisible = N swiftui
 aViewUnderTheFollowerIsRedrawnWhenTheSystemZoneChanges = N swiftui
-itemDetailsShowsTheZoneFooterBelowThePlanCard = G dates | item details show the zone footer below the plan card
 ## VerticalBars
 * = N bars
 ## Weather
 rainChanceReachesFourPointFiveToOne = P FlipClockTest › the rain chance reaches 4_5 to 1
 updatedAtOnlyWhenStale = P WeatherStoreTest › updated at is given only when stale
 ## WeatherView
-theTimeZoneCreditNamesOpenStreetMapAndItsLicence = G other | the time-zone credit names OpenStreetMap and its licence
 """
 
 # AP2: ports under another name and cases not applicable (sync, data loss, dates, other). Appended to MANUAL below.
@@ -561,6 +545,33 @@ MANUAL_AP2 = """
 ## SharedOutbox
 suspendCallsOffAWaitingRetryAndSettleWaitsOnlyForTheVotes = P SharedOutboxPortTest › suspendCallsOffAWaitingRetryInBothStores
 settleWaitsForAProbeOnlyInTheVotes = N the iOS bills' test-only settle skips a probe under way and the votes' waits for it; Android's internal test-only settle waits for every launched job (probe and retry) in both stores, so the bills half has no counterpart
+## CompanionInbox
+importKeepsAnAmountItCameWithAndAnImportedItemIsNotMergedWithADuplicate = P CompanionInboxPortTest › anImportedItemIsNotMergedWithADuplicate
+anImportThatCameWithAnAmountKeepsItEvenWhenSomethingIsRemembered = N Android's share target, deep link and intents send names only, so no item arrives with an amount of its own: ListAdd picks it (the remembered one, else the default); the duplicate half of the case above is ported
+aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen = G data loss | parity defect, held back (docs in run-notes simplify-ap2-notes.md): ListRepository.add moves a list's updatedAt even when nothing is added; the add paths are in CompanionInboxPortTest
+## ListViewSafety
+aRowHandedADeletedListDrawsNothing = N SwiftData model lifetime: a deleted model can't load its stored enum, so a row handed one must draw nothing; Android rows draw immutable snapshots read from Room, never a detached model (as retainedEditorRejectsDeletedModelsBeforeAndAfterSave)
+## ReceiptHistory
+storedPhotosAreClearedInBatchesKeepingTheResults = N Android never stored a receipt photo (its Receipt has no image field), so there is no legacy photo clean-up; the launch key rebuild is RoomStartupMaintenanceTest
+photoCleanUpRunsOnce = N Android never stored a receipt photo (its Receipt has no image field), so there is no legacy photo clean-up; the launch key rebuild is RoomStartupMaintenanceTest
+launchMaintenanceLeavesOnlyParsedResults = N Android never stored a receipt photo (its Receipt has no image field), so there is no legacy photo clean-up; the launch key rebuild is RoomStartupMaintenanceTest
+## FlipClock
+lowFrequencyDropsSeconds = N Android always shows the seconds in the final day: iOS drops them on an always-on display, which a composable can't be told (FlipClock.kt)
+## NowNextService
+theTripPushesTheDayOnceWhenTheStopIsInItAndLeavesOtherTripsKeys = P TripViewModelRoomTest › the open day resolution follows the iOS rules
+aSharedTripOfAnotherAccountIsLeftOut = P NowNextFeedRoomTest › collects plans of live trips only
+aTripRootAndItsStopsAreTripNodesSoTheCountdownSkipsThem = P EventCountdownNoticesTest › trip roots leave the event countdown
+theRequestIsIdentifiableByItsStopAndDay = N iOS gives the day request an id for SwiftUI's navigationDestination(item:); Android keeps it as a (stop, day) pair in TripViewModel.openTripDay
+## TripZoneScreen
+itemDetailsShowsTheZoneFooterBelowThePlanCard = P PlanDetailsSectionTest › Item Details says a far-away stop's times are its own, and when the plan starts for the phone
+## Cycle3ListUX
+justStartedListCanBeOpenedBeforeItIsSaved = N SwiftData: an unsaved insert isn't visible to a fetch, so Home had to find it in its context; Android writes the list to Room before it can be opened (ListRepository.createList returns the stored list)
+## Round2Shopping
+expiredRowIsKeptUntilARefetchSucceeds = P NutritionRepositoryTest › offline, an expired row is better than none
+## TripViewModel
+aDraggedPlansPayloadIsNotAPlanName = P TripViewModelRoomTest › the add bar parses a timed plan into the day
+## WeatherView
+theTimeZoneCreditNamesOpenStreetMapAndItsLicence = P CreditsTest › testSettingsHasTemperatureAndTheTimeZoneCredit
 """
 MANUAL += MANUAL_AP2
 
