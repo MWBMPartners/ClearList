@@ -50,6 +50,8 @@ private final class Fixture {
     let createList = FakeQueue<CreateListQueueItem>()
     var nativeGroceryListID = ""
     var reportedStuck: Set<UUID> = []
+    /// On, as in the app (`ContentView.smartSuggestions` defaults to true); a test turns it off only where that is the point.
+    var smartSuggestions = true
 
     init() throws {
         container = try ModelContainer(
@@ -61,7 +63,7 @@ private final class Fixture {
 
     func inbox() -> CompanionInboxApplier {
         let inbox = CompanionInboxApplier(context: context, accountScope: "alice", nativeGroceryListID: nativeGroceryListID,
-                                   smartSuggestions: false, reportedStuckImports: reportedStuck)
+                                   smartSuggestions: smartSuggestions, reportedStuckImports: reportedStuck)
         inbox.queues = CompanionInboxQueues(imports: imports.channel, toggles: toggles.channel,
                                             travel: travel.channel, createList: createList.channel)
         return inbox
@@ -89,6 +91,13 @@ private final class Fixture {
         item.list = list
         context.insert(item)
         return item
+    }
+
+    /// `count` earlier purchases of `name` in `quantity` `unit`, which the app remembers as that item's amount.
+    func remember(_ name: String, quantity: Double, unit: String, count: Int = 3) {
+        for _ in 0..<count {
+            context.insert(PurchaseHistory(itemName: name, quantity: quantity, unit: unit, listName: "Groceries"))
+        }
     }
 
     func names(in list: ClearList) -> [String] { list.orderedItems.map(\.name) }
@@ -454,13 +463,21 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
     @Test func addItemsSkipsViewOnlyAndBlanks() throws {
         let f = try Fixture()
         let viewer = f.list("Shared", viewer: true)
-        let archivedStillWritable = f.list("Old", archived: true)
+        let archived = f.list("Old", archived: true)
 
         CompanionInboxApplier.addLinkedItems(listID: viewer.id.uuidString, itemsParam: "Milk", recipe: nil, accountScope: "alice", in: f.context)
         CompanionInboxApplier.addLinkedItems(listID: UUID().uuidString, itemsParam: "Milk", recipe: nil, accountScope: "alice", in: f.context)
-        CompanionInboxApplier.addLinkedItems(listID: archivedStillWritable.id.uuidString, itemsParam: " , ,", recipe: nil, accountScope: "alice", in: f.context)
+        CompanionInboxApplier.addLinkedItems(listID: archived.id.uuidString, itemsParam: " , ,", recipe: nil, accountScope: "alice", in: f.context)
 
         #expect(f.itemCount == 0)
+    }
+
+    @Test func addItemsToAnArchivedListStillAddsThem() throws {
+        // Today's behaviour: the link looks the list up by id, visibility and writability, not by archived state.
+        let f = try Fixture()
+        let archived = f.list("Old", archived: true)
+        CompanionInboxApplier.addLinkedItems(listID: archived.id.uuidString, itemsParam: "Milk,Eggs", recipe: nil, accountScope: "alice", in: f.context)
+        #expect(f.names(in: archived) == ["Milk", "Eggs"])
     }
 
     @Test func addItemsToAListSharedWithAnotherAccountIsIgnored() throws {
@@ -501,5 +518,167 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
         f.list("Shared", type: .grocery, viewer: true)
         let lists = CompanionInboxApplier.activeLists(in: f.context, accountScope: "alice")
         #expect(CompanionInboxApplier.primaryWritableList(in: lists, preferredID: "") == nil)
+    }
+}
+
+// MARK: - The app's default paths: remembered amounts, saved emoji, Home order
+
+@MainActor
+@Suite struct CompanionDefaultsTests {
+    private func queued(_ name: String, quantity: Double = 1, unit: String = "each", to list: ClearList) -> ImportQueueItem {
+        ImportQueueItem(listID: list.id.uuidString, items: [ImportItem(name: name, quantity: quantity, unit: unit)],
+                        recipeSource: nil, addedAt: .now)
+    }
+
+    @Test func anImportWithoutItsOwnAmountGetsTheRememberedOneWhenSmartSuggestionsAreOn() throws {
+        let f = try Fixture()
+        let list = f.list("Groceries", type: .grocery)
+        f.remember("Milk", quantity: 2, unit: "pint")
+        f.imports.add(queued("Milk", to: list))
+        f.drain()
+        let added = try #require(list.orderedItems.first)
+        #expect(added.quantity == 2 && added.unit == "pint")
+    }
+
+    @Test func anImportThatCameWithAnAmountKeepsItEvenWhenSomethingIsRemembered() throws {
+        let f = try Fixture()
+        let list = f.list("Groceries", type: .grocery)
+        f.remember("Milk", quantity: 2, unit: "pint")
+        f.imports.add(queued("Milk", quantity: 3, unit: "litre", to: list))
+        f.drain()
+        let added = try #require(list.orderedItems.first)
+        #expect(added.quantity == 3 && added.unit == "litre")
+    }
+
+    @Test func withSmartSuggestionsOffTheRememberedAmountIsNotUsed() throws {
+        let f = try Fixture()
+        f.smartSuggestions = false
+        let list = f.list("Groceries", type: .grocery)
+        f.remember("Milk", quantity: 2, unit: "pint")
+        f.imports.add(queued("Milk", to: list))
+        f.drain()
+        let added = try #require(list.orderedItems.first)
+        #expect(added.quantity == 1 && added.unit == "each")
+    }
+
+    @Test func aSavedEmojiIsKeptOnEveryWayItemsAreAdded() throws {
+        let f = try Fixture()
+        f.context.insert(CustomEmojiMapping(itemName: "Milk", emoji: "🐄"))
+        let list = f.list("Groceries", type: .grocery)
+        f.imports.add(queued("Milk", to: list))
+        f.createList.add(CreateListQueueItem(name: "Trip", listTypeRaw: "general", emoji: nil, itemNames: ["Milk"], requestedAt: .now))
+        f.drain()
+        CompanionInboxApplier.addLinkedItems(listID: list.id.uuidString, itemsParam: "milk", recipe: nil, accountScope: "alice", in: f.context)
+
+        let trip = try #require(try f.context.fetch(FetchDescriptor<ClearList>()).first { $0.name == "Trip" })
+        #expect(list.orderedItems.map(\.emoji) == ["🐄", "🐄"], "Import and link")
+        #expect(trip.orderedItems.map(\.emoji) == ["🐄"], "Create list")
+    }
+
+    @Test func aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen() throws {
+        let f = try Fixture()
+        let long = Date(timeIntervalSince1970: 1_000_000)
+        let target = f.list("Groceries", type: .grocery)
+        let other = f.list("To do")
+        target.updatedAt = long
+        other.updatedAt = long
+        f.imports.add(queued("Milk", to: target))
+        f.drain()
+        #expect(target.updatedAt > long, "An import moves the list in Home order")
+        #expect(other.updatedAt == long, "A list that got nothing does not move")
+
+        target.updatedAt = long
+        CompanionInboxApplier.addLinkedItems(listID: target.id.uuidString, itemsParam: "Eggs", recipe: nil, accountScope: "alice", in: f.context)
+        #expect(target.updatedAt > long, "A link")
+
+        target.updatedAt = long
+        CompanionInboxApplier.addIngredients([SharedRecipeIngredient(id: "1", name: "Flour", normalizedName: "flour", emoji: nil,
+                                                                     quantity: 1, unit: nil, groceryCategory: "baking",
+                                                                     isOptional: false, sortOrder: 0)],
+                                             recipeTitle: "Pancakes", to: target, in: f.context)
+        #expect(target.updatedAt > long, "A recipe")
+
+        target.updatedAt = long
+        f.drain()   // nothing queued
+        #expect(target.updatedAt == long && other.updatedAt == long)
+    }
+}
+
+// MARK: - The default queues are the real ones, wired to the right App Group calls
+
+@MainActor
+@Suite(.serialized) struct CompanionDefaultQueuesTests {
+    @Test func theDefaultChannelsReadAndAcknowledgeTheirOwnQueue() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("CompanionDefaultQueues-\(UUID().uuidString)")
+        defer {
+            AppGroupService.inboxDirectoryForTesting = nil
+            try? FileManager.default.removeItem(at: directory)
+        }
+        try AppGroupInbox(directory: directory).activate(scope: "alice")
+        AppGroupService.inboxDirectoryForTesting = directory
+
+        try AppGroupService.enqueue(ImportQueueItem(listID: "l", items: [ImportItem(name: "Milk")], recipeSource: nil, addedAt: .now), accountScope: "alice")
+        try AppGroupService.enqueueToggle(ToggleQueueItem(listID: "l", itemID: "i", targetChecked: true, requestedAt: .now), accountScope: "alice")
+        try AppGroupService.enqueueTravelImport(TravelImportItem(destination: "Lisbon", startDate: nil, endDate: nil,
+                                                                 tripTypeRaw: TripType.city.rawValue,
+                                                                 weatherCategoryRaw: WeatherCategory.mild.rawValue, rawText: "x"), accountScope: "alice")
+        try AppGroupService.enqueueCreateList(CreateListQueueItem(name: "Camping", listTypeRaw: "general", emoji: nil, itemNames: [], requestedAt: .now), accountScope: "alice")
+
+        let queues = CompanionInboxQueues()
+        let imports = try queues.imports.read("alice"), toggles = try queues.toggles.read("alice")
+        let travel = try queues.travel.read("alice"), lists = try queues.createList.read("alice")
+        #expect(imports.map(\.payload.items.count) == [1])
+        #expect(toggles.map(\.payload.itemID) == ["i"])
+        #expect(travel.map(\.payload.destination) == ["Lisbon"])
+        #expect(lists.map(\.payload.name) == ["Camping"])
+
+        // Each clear removes its own queue's entry and nothing else.
+        try queues.toggles.clear(Set(toggles.map(\.id)), "alice")
+        #expect(try queues.imports.read("alice").count == 1 && (try queues.toggles.read("alice")).isEmpty)
+        #expect(try queues.travel.read("alice").count == 1 && (try queues.createList.read("alice")).count == 1)
+        try queues.createList.clear(Set(lists.map(\.id)), "alice")
+        #expect(try queues.imports.read("alice").count == 1 && (try queues.travel.read("alice")).count == 1)
+        try queues.travel.clear(Set(travel.map(\.id)), "alice")
+        #expect(try queues.imports.read("alice").count == 1)
+        try queues.imports.clear(Set(imports.map(\.id)), "alice")
+        #expect(try queues.imports.read("alice").isEmpty)
+    }
+}
+
+// MARK: - What ContentView does with a drain
+
+@MainActor
+@Suite struct ContentViewDrainTests {
+    @Test func theStuckImportsComeBackSoTheAlertShowsOncePerBatch() throws {
+        let f = try Fixture()
+        let archived = f.list("Old", archived: true)
+        let id = f.imports.add(importing(["Milk"], to: archived))
+        let queues = CompanionInboxQueues(imports: f.imports.channel, toggles: f.toggles.channel,
+                                          travel: f.travel.channel, createList: f.createList.channel)
+        func drain(_ reported: Set<UUID>) -> (reportedStuckImports: Set<UUID>, notice: (String, String)?, errorMessage: String?) {
+            ContentView.drainCompanionInbox(context: f.context, accountScope: "alice", nativeGroceryListID: "",
+                                            smartSuggestions: true, reportedStuckImports: reported, queues: queues)
+        }
+
+        let first = drain([])
+        #expect(first.reportedStuckImports == [id])
+        #expect(first.errorMessage?.hasPrefix("Items from Siri or the Share sheet are waiting") == true)
+        let second = drain(first.reportedStuckImports)
+        #expect(second.errorMessage == nil, "Handed back, the same import is not reported again")
+        #expect(second.reportedStuckImports == [id])
+    }
+
+    @Test func aRedirectBecomesTheAddedToNotice() throws {
+        let f = try Fixture()
+        let groceries = f.list("Groceries", type: .grocery)
+        let gone = f.list("Old", archived: true)
+        f.imports.add(importing(["A", "B"], to: gone))
+        let queues = CompanionInboxQueues(imports: f.imports.channel, toggles: f.toggles.channel,
+                                          travel: f.travel.channel, createList: f.createList.channel)
+        let result = ContentView.drainCompanionInbox(context: f.context, accountScope: "alice", nativeGroceryListID: "",
+                                                     smartSuggestions: true, reportedStuckImports: [], queues: queues)
+        #expect(result.notice?.0 == "Added to Groceries")
+        #expect(result.notice?.1 == "2 items from Siri or the Share sheet went to Groceries: the list they were sent to was deleted, archived or is read-only.")
+        #expect(f.names(in: groceries) == ["A", "B"])
     }
 }

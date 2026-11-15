@@ -269,8 +269,7 @@ final class CompanionInboxApplier {
     }
 
     private func appliedIDs<T>(in queue: [InboxEntry<T>]) -> Set<UUID>? {
-        var copy = self
-        return copy.readInbox { Set(try Self.appliedInboxMarkers(for: queue.map(\.id), accountScope: accountScope, in: context).map(\.operationID)) }
+        readInbox { Set(try Self.appliedInboxMarkers(for: queue.map(\.id), accountScope: accountScope, in: context).map(\.operationID)) }
     }
 
     /// Reads, or records why it couldn't.

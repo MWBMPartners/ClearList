@@ -478,16 +478,31 @@ struct ContentView: View {
 
     private func drainCompanionInbox() {
         guard isCurrentAccount else { return }
-        let inbox = CompanionInboxApplier(context: modelContext, accountScope: accountScope,
-                                   nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions,
-                                   reportedStuckImports: reportedStuckImports)
+        let result = Self.drainCompanionInbox(context: modelContext, accountScope: accountScope,
+                                              nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions,
+                                              reportedStuckImports: reportedStuckImports)
+        reportedStuckImports = result.reportedStuckImports
+        if let notice = result.notice { self.notice = notice }
+        if let message = result.errorMessage { queueErrorMessage = message }
+    }
+
+    /// One drain of the companion inbox and what the view shows for it. `reportedStuckImports` goes back to the
+    /// view so the "waiting for a list" alert appears once per batch, not on every activation.
+    static func drainCompanionInbox(context: ModelContext, accountScope: String, nativeGroceryListID: String,
+                                    smartSuggestions: Bool, reportedStuckImports: Set<UUID>,
+                                    queues: CompanionInboxQueues = CompanionInboxQueues())
+        -> (reportedStuckImports: Set<UUID>, notice: (String, String)?, errorMessage: String?) {
+        let inbox = CompanionInboxApplier(context: context, accountScope: accountScope,
+                                          nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions,
+                                          reportedStuckImports: reportedStuckImports)
+        inbox.queues = queues
         inbox.drainAll()
-        reportedStuckImports = inbox.reportedStuckImports
+        var notice: (String, String)?
         if let (redirectedCount, fallback) = inbox.redirect {
             notice = ("Added to \(fallback.name)",
                       "\(redirectedCount) \(redirectedCount == 1 ? "item" : "items") from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
         }
-        if let message = inbox.errorMessage { queueErrorMessage = message }
+        return (inbox.reportedStuckImports, notice, inbox.errorMessage)
     }
 
     // MARK: - Booking Import Queue
