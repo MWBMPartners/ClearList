@@ -138,4 +138,4 @@ The grep and the crash buffer were empty across the run, and again for a second 
 
 - Measure on a real phone: `StartupBenchmarks` without `suppressErrors`, and the main thread's wait for the secrets' Keystore decryption with a session stored (§4); the emulator's numbers decide nothing.
 - The journeys open an empty Groceries. Adding a few items first (typed into `add-item`) would put the rows' code in the profile and make the list-opening benchmark representative; regenerate after, preferably on a phone.
-- `io.ktor:ktor-client-*` is declared by `:core:network` but no code uses it (the client is OkHttp itself); R8 removes it from the release app, but it still costs build time and appears in Credits' library list. Removing the dependency is a one-line change with Credits' notices re-checked.
+- (Done, simplification B1) `io.ktor:ktor-client-*` was declared by `:core:network` but no code used it (the client is OkHttp itself); it is removed, and Credits' library list no longer shows it.
