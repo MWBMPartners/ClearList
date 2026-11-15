@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import android.content.ClipData
+import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -447,7 +448,7 @@ private fun LinkPriceBlock(
         val record = price.record
         val baseline = price.baseline
         if (record != null) {
-            LinkPriceResult(price, record, readOnly, locale, zone)
+            LinkPriceResult(price, record, readOnly, accent, locale, zone)
         } else if (baseline != null) {
             BasicText(
                 LinkPriceText.baselineLine(resources, baseline, locale, zone),
@@ -464,17 +465,20 @@ private fun LinkPriceResult(
     price: LinkPriceUi,
     record: LinkPriceCheckRecord,
     readOnly: Boolean,
+    accent: Color,
     locale: Locale,
     zone: ZoneId,
 ) {
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val labels = systemLabels()
     val fetch = record.fetch
     val comparison = price.comparison
     if (fetch is LinkPriceFetch.Preview && comparison != null) {
         val lines =
             LinkPriceText.lines(resources, comparison, fetch.preview.price, !readOnly, price.startingPriceSaved, locale, zone)
-        val checkedAt = LinkPriceText.checkedAt(resources, record.at, locale, zone)
+        // The app's times, with the device's 12/24-hour choice (as Item Details' due time).
+        val checkedAt = LinkPriceText.checkedAt(resources, record.at, locale, zone, DateFormat.is24HourFormat(context))
         val tokens = ClearlistTheme.tokens
         Column(
             Modifier
@@ -482,7 +486,7 @@ private fun LinkPriceResult(
                 .testTag("item-link-price-result")
                 .semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = "${lines.spoken}. $checkedAt"
+                    contentDescription = LinkPriceText.announcement(lines, checkedAt)
                 },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -495,10 +499,10 @@ private fun LinkPriceResult(
                         null -> labels.secondary
                     }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // The arrow takes the line's colour, as iOS's HStack gives both one foreground style (:259-266).
+                    // A drop's arrow in the accent, a rise's in the warning colour with its words (§5.3; iOS :258-263).
                     when (lines.mark) {
-                        LinkPriceText.Mark.DOWN -> Symbol("arrow.down", 13f, color)
-                        LinkPriceText.Mark.UP -> Symbol("arrow.up", 13f, color)
+                        LinkPriceText.Mark.DOWN -> Symbol("arrow.down", 13f, accent)
+                        LinkPriceText.Mark.UP -> Symbol("arrow.up", 13f, WarningText.color())
                         null -> Unit
                     }
                     BasicText(second, style = appText(13f, color))

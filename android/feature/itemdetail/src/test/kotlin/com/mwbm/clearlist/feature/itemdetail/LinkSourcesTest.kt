@@ -231,6 +231,8 @@ class LinkSourcesTest {
             ".font(.app(size: 13))",
             "VStack(alignment: .leading, spacing: 4)",
             "Image(systemName: mark == .down ? \"arrow.down\" : \"arrow.up\")",
+            // The arrow: a drop's in the accent, a rise's in the warning colour (§5.3); the words take the line's colour.
+            ".foregroundStyle(mark == .down ? accentColor : Color.warningText)",
             ".accessibilityHidden(true)",
             "lines.mark == .up ? Color.warningText",
             "lines.mark == .down ? Theme.current.text : Color.secondary",
@@ -240,7 +242,8 @@ class LinkSourcesTest {
             "RoundedRectangle(cornerRadius: 12",
             ".opacity(coolingDown ? 0.5 : 1)",
             ".disabled(coolingDown)",
-            "AccessibilityNotification.Announcement(lines.spoken).post()",
+            // The announcement is the result's whole text, "Checked at" included, as Android's live region reads it.
+            "AccessibilityNotification.Announcement(LinkPriceText.announcement(lines, checkedAt: fetchedAt)).post()",
             "if !isEditing { priceBlock(link) }",
             "if applying != nil || previews.canFetch {",
         )) {
@@ -253,12 +256,14 @@ class LinkSourcesTest {
             "appText(15f, labels.primary, FontWeight.SemiBold)",
             "appText(13f, color)",
             "Arrangement.spacedBy(4.dp)",
-            "Symbol(\"arrow.down\", 13f, color)",
-            "Symbol(\"arrow.up\", 13f, color)",
+            "Symbol(\"arrow.down\", 13f, accent)",
+            "Symbol(\"arrow.up\", 13f, WarningText.color())",
             "LinkPriceText.Mark.UP -> WarningText.color()",
             "LinkPriceText.Mark.DOWN -> tokens.colors.text",
             "semantics(mergeDescendants = true)",
             "liveRegion = LiveRegionMode.Polite",
+            "contentDescription = LinkPriceText.announcement(lines, checkedAt)",
+            "DateFormat.is24HourFormat(context)",
             "padding(vertical = 14.dp)",
             "accent.copy(alpha = 0.08f)",
             "RoundedCornerShape(12.dp)",
@@ -270,14 +275,15 @@ class LinkSourcesTest {
             assertTrue("`$line` isn't in the Android price block", line in block)
         }
         assertTrue("the block is hidden while the link is edited", "if (linkPrice != null) LinkPriceBlock" in androidSection)
-        // The words' arithmetic: minutes rounded up to at least one, the spoken text joined with ". ", times and dates as the
-        // device writes them.
+        // The words' arithmetic: minutes rounded up to at least one, the spoken text sentences joined with ". " (no doubled
+        // full stop), dates as the device writes them, times as the app does (TripText.time, the weather strip's).
         val iosText = swift("UtilitiesLinkPrice.swift").substringAfter("enum LinkPriceText")
         for (line in listOf(
             "max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))",
             ".joined(separator: \". \")",
+            "index < parts.count - 1 && part.hasSuffix(\".\") ? String(part.dropLast()) : part",
             "Date.FormatStyle(date: .abbreviated, time: .omitted",
-            "Date.FormatStyle(date: .omitted, time: .shortened",
+            "TripText.time(date, zone: timeZone, locale: locale)",
         )) {
             assertTrue("`$line` isn't in LinkPriceText", line in iosText)
         }
@@ -285,8 +291,9 @@ class LinkSourcesTest {
         for (line in listOf(
             "maxOf(1, ceil(Duration.between(from, until).toMillis() / MILLIS_PER_MINUTE).toInt())",
             "joinToString(\". \")",
+            "if (index < parts.lastIndex && part.endsWith(\".\")) part.dropLast(1) else part",
             "ofLocalizedDate(FormatStyle.MEDIUM)",
-            "ofLocalizedTime(FormatStyle.SHORT)",
+            "TripText.time(at, zone, locale, use24Hour)",
         )) {
             assertTrue("`$line` isn't in LinkPriceText.kt", line in androidText)
         }
@@ -306,6 +313,9 @@ class LinkSourcesTest {
         )) {
             assertTrue("`$line` isn't in ItemLinkSection", line in sectionSwift + swift("UtilitiesLinkPrice.swift"))
         }
+        // Remove Link clears the starting price in the same write as the link (§2.6).
+        val remove = sectionSwift.substringAfter("Button(role: .destructive) {").substringBefore("label: { Label(\"Remove Link\"")
+        assertTrue("Remove Link keeps the baseline", "baseline = nil" in remove && "self.link = nil" in remove)
         assertTrue("baseline: editableBinding(\\.linkPriceBaseline)" in swift("ViewsItemDetailSheet.swift"))
         val bar = swift(screen)
         for (line in listOf(

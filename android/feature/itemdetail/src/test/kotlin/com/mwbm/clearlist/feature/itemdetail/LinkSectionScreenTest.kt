@@ -38,6 +38,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
+import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ShareRole
@@ -414,6 +415,22 @@ class LinkSectionScreenTest {
         ) = LinkPriceText.lines(resources, comparison, price, editable, saved, gb, zone)
         assertEquals("Price when added: £239.00 on 3 Oct 2026", LinkPriceText.baselineLine(resources, baseline, gb, zone))
         assertEquals("Checked at 14:05", LinkPriceText.checkedAt(resources, at, gb, zone))
+        // Times are the app's (TripText.time, as the weather strip's "Updated 14:05"): "00:17" in en-GB, 12 or 24 hour as the
+        // locale has it unless the device says otherwise.
+        val afterMidnight = Instant.parse("2026-10-04T00:17:00Z")
+        assertEquals("Checked at 00:17", LinkPriceText.checkedAt(resources, afterMidnight, gb, zone))
+        assertEquals("Checked at 00:17", LinkPriceText.checkedAt(resources, afterMidnight, gb, zone, use24Hour = true))
+        assertEquals("Checked at 12:17 am", LinkPriceText.checkedAt(resources, afterMidnight, gb, zone, use24Hour = false))
+        for (locale in listOf(Locale.UK, Locale.US, Locale.GERMANY, Locale.JAPAN)) {
+            for (use24Hour in listOf(null, true, false)) {
+                assertEquals(
+                    "$locale $use24Hour",
+                    TripText.time(afterMidnight, zone, locale, use24Hour),
+                    LinkPriceText.time(afterMidnight, locale, zone, use24Hour),
+                )
+            }
+        }
+        assertEquals("Checked at 23:05", LinkPriceText.checkedAt(resources, at, gb, java.time.ZoneId.of("Asia/Tokyo")))
         assertEquals(
             LinkPriceText.Lines("Now £199.00", "£40.00 less than when added", LinkPriceText.Mark.DOWN),
             lines(LinkPriceCheck.Comparison.Lower(4_000, baseline), price(19_900)),
@@ -450,6 +467,25 @@ class LinkSectionScreenTest {
         assertEquals(
             "Now £199.00. £40.00 less than when added",
             lines(LinkPriceCheck.Comparison.Lower(4_000, baseline), price(19_900)).spoken,
+        )
+        // The announcement is the result's whole text (iOS `announcement`), and a sentence that ends with a full stop isn't
+        // given a second one.
+        val checkedAt = LinkPriceText.checkedAt(resources, at, gb, zone)
+        assertEquals(
+            "Now £199.00. £40.00 less than when added. Checked at 14:05",
+            LinkPriceText.announcement(lines(LinkPriceCheck.Comparison.Lower(4_000, baseline), price(19_900)), checkedAt),
+        )
+        assertEquals(
+            "No price found on the page. Checked at 14:05",
+            LinkPriceText.announcement(lines(LinkPriceCheck.Comparison.NoPrice(null), null), checkedAt),
+        )
+        assertEquals(
+            "No price found on the page. It was £239.00 when added on 3 Oct 2026.",
+            lines(LinkPriceCheck.Comparison.NoPrice(baseline), null).spoken,
+        )
+        assertEquals(
+            "Now £199.00. Saved as the starting price. Checked at 14:05",
+            LinkPriceText.announcement(lines(LinkPriceCheck.Comparison.FirstPrice, price(19_900)), checkedAt),
         )
         // Failures, with the minutes rounded up and at least one.
         val now = at

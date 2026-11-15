@@ -4,6 +4,7 @@ import android.content.res.Resources
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
+import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.network.LinkPreview
 import java.time.Duration
@@ -16,8 +17,9 @@ import kotlin.math.ceil
 
 /**
  * Every string the price block shows, built away from the composables so they're unit-tested (iOS `LinkPriceText`,
- * UtilitiesLinkPrice.swift:131-215; holiday plan M9e §5.3, §5.4, §6). The words are `strings.xml`'s (`item_link_price_*`),
- * amounts are [MinorUnits.text], dates and times the device's locale and zone (the tests pin en-GB).
+ * UtilitiesLinkPrice.swift:128-230; holiday plan M9e §5.3, §5.4, §6). The words are `strings.xml`'s (`item_link_price_*`),
+ * amounts are [MinorUnits.text], dates the device's locale and zone, times the app's ([TripText.time], as the weather
+ * strip's "Updated 14:05"); the tests pin en-GB.
  */
 internal object LinkPriceText {
     /** The arrow that repeats a result's meaning; the words carry it, so it is decorative (iOS `Mark`). */
@@ -29,9 +31,27 @@ internal object LinkPriceText {
         val second: String?,
         val mark: Mark?,
     ) {
-        /** What TalkBack announces when the check finishes (iOS `spoken`). */
-        val spoken: String get() = listOfNotNull(first, second).joinToString(". ")
+        /** The lines read aloud as sentences; [announcement] adds when the page was checked (iOS `spoken`). */
+        val spoken: String get() = sentences(listOfNotNull(first, second))
     }
+
+    /**
+     * [parts] read as sentences, joined with ". ": a part that already ends with a full stop ("No price found on the page.")
+     * doesn't get a second one before the next (iOS `sentences`).
+     */
+    fun sentences(parts: List<String>): String =
+        parts
+            .mapIndexed { index, part -> if (index < parts.lastIndex && part.endsWith(".")) part.dropLast(1) else part }
+            .joinToString(". ")
+
+    /**
+     * What TalkBack announces when a check finds a page (§5.7): the result's whole text, "Checked at" included, as the
+     * result node's content description in a polite live region (iOS `announcement`, which VoiceOver posts).
+     */
+    fun announcement(
+        lines: Lines,
+        checkedAt: String,
+    ): String = sentences(listOfNotNull(lines.first, lines.second, checkedAt))
 
     /** "3 Oct 2026": iOS `Date.FormatStyle(date: .abbreviated, time: .omitted)`. */
     fun date(
@@ -45,17 +65,16 @@ internal object LinkPriceText {
             .withZone(zone)
             .format(at)
 
-    /** "14:05": iOS `Date.FormatStyle(date: .omitted, time: .shortened)`. */
+    /**
+     * "14:05": the app's times ([TripText.time], 12 or 24 hour from the locale or [use24Hour], the device's choice), as iOS
+     * `LinkPriceText.time` is `TripText.time`.
+     */
     fun time(
         at: Instant,
         locale: Locale,
         zone: ZoneId,
-    ): String =
-        DateTimeFormatter
-            .ofLocalizedTime(FormatStyle.SHORT)
-            .withLocale(locale)
-            .withZone(zone)
-            .format(at)
+        use24Hour: Boolean? = null,
+    ): String = TripText.time(at, zone, locale, use24Hour)
 
     /** `Price when added: £239.00 on 3 Oct 2026` (iOS `baselineLine`). */
     fun baselineLine(
@@ -76,7 +95,8 @@ internal object LinkPriceText {
         at: Instant,
         locale: Locale,
         zone: ZoneId,
-    ): String = resources.getString(R.string.item_link_price_checked_at, time(at, locale, zone))
+        use24Hour: Boolean? = null,
+    ): String = resources.getString(R.string.item_link_price_checked_at, time(at, locale, zone, use24Hour))
 
     /**
      * The two lines of a price that was found (iOS `lines`). [startingPriceSaved] is true for the presentation in which the
