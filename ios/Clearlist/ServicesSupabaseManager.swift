@@ -134,40 +134,42 @@ struct SharedRecipeIngredient: Decodable, Identifiable {
 
 // MARK: - Edge Function Receipt Response
 
+/// The allowance fields every parse-receipt reply carries, and the balance they make.
+protocol ScanAllowanceReply {
+    var freeScansRemaining: Int? { get }
+    var freeScansPerMonth: Int? { get }
+    var resetsAt: String? { get }
+}
+
+extension ScanAllowanceReply {
+    var balance: ScanBalance? {
+        guard let freeScansRemaining else { return nil }
+        return ScanBalance(remaining: freeScansRemaining,
+                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
+                           resetsAt: SupabaseTimestamp.parse(resetsAt))
+    }
+}
+
 /// Allowance fields are optional: servers before the monthly allowance send only the receipt.
-struct SupabaseReceiptResponse: Decodable {
+struct SupabaseReceiptResponse: Decodable, ScanAllowanceReply {
     let receipt:            SupabaseReceipt
     let freeScansRemaining: Int?
     let freeScansPerMonth:  Int?
     let resetsAt:           String?
-
-    var balance: ScanBalance? {
-        guard let freeScansRemaining else { return nil }
-        return ScanBalance(remaining: freeScansRemaining,
-                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
-                           resetsAt: SupabaseTimestamp.parse(resetsAt))
-    }
 }
 
 /// parse-receipt's `mode: "bill"` reply (M7 §3.4). `bill` is nil from a server before bill mode, which
 /// answers with a grocery `receipt` instead (`billResponse` then throws `BillScanError.unavailable`).
-struct SupabaseBillResponse: Decodable {
+struct SupabaseBillResponse: Decodable, ScanAllowanceReply {
     let bill:               SupabaseBill?
     let freeScansRemaining: Int?
     let freeScansPerMonth:  Int?
     let resetsAt:           String?
-
-    var balance: ScanBalance? {
-        guard let freeScansRemaining else { return nil }
-        return ScanBalance(remaining: freeScansRemaining,
-                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
-                           resetsAt: SupabaseTimestamp.parse(resetsAt))
-    }
 }
 
 /// parse-receipt's `mode: "booking"` reply (M9b §1.6). `booking` is nil from a server before booking mode, which
 /// answers with a grocery `receipt` instead (`bookingResponse` then throws `BookingImportError.unavailable`).
-struct SupabaseBookingResponse: Decodable {
+struct SupabaseBookingResponse: Decodable, ScanAllowanceReply {
     struct Booking: Decodable {
         var entries: [BookingEntry]
         var truncated: Bool
@@ -202,13 +204,6 @@ struct SupabaseBookingResponse: Decodable {
         self.freeScansRemaining = freeScansRemaining
         self.freeScansPerMonth = freeScansPerMonth
         self.resetsAt = resetsAt
-    }
-
-    var balance: ScanBalance? {
-        guard let freeScansRemaining else { return nil }
-        return ScanBalance(remaining: freeScansRemaining,
-                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
-                           resetsAt: SupabaseTimestamp.parse(resetsAt))
     }
 }
 

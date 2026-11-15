@@ -63,24 +63,7 @@ extension ClearList {
     }
 }
 
-extension ListItem {
-    /// The plan's place (raw): nil unless name and both coordinates are set. The setter writes only what
-    /// changes; nil clears all six fields.
-    var place: Place? {
-        get {
-            Place.complete(name: placeName, address: placeAddress, latitude: placeLatitude, longitude: placeLongitude,
-                           appleMapsID: placeMapsID, timeZoneID: placeTimeZoneID)
-        }
-        set {
-            if placeName != newValue?.name { placeName = newValue?.name }
-            if placeAddress != newValue?.address { placeAddress = newValue?.address }
-            if placeLatitude != newValue?.latitude { placeLatitude = newValue?.latitude }
-            if placeLongitude != newValue?.longitude { placeLongitude = newValue?.longitude }
-            if placeMapsID != newValue?.appleMapsID { placeMapsID = newValue?.appleMapsID }
-            if placeTimeZoneID != newValue?.timeZoneID { placeTimeZoneID = newValue?.timeZoneID }
-        }
-    }
-
+extension ListItem: PlaceFields {
     /// An item of a trip or a stop.
     var isPlan: Bool { list?.isTripNode == true }
 
