@@ -438,26 +438,13 @@ nonisolated enum WeatherCache {
 
     /// Writes `entry` atomically, then deletes the oldest entries beyond `limit`.
     static func write(_ entry: Entry, in directory: URL, limit: Int = maxEntries) {
-        let manager = FileManager.default
-        try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(entry) else { return }
-        try? data.write(to: fileURL(entry.key, in: directory), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        prune(in: directory, limit: limit)
+        JSONFileCache.write(entry, to: fileURL(entry.key, in: directory),
+                            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication], limit: limit)
     }
 
     /// Keeps the `limit` newest entries by `fetchedAt`; unreadable ones go first. Marks aren't counted.
     static func prune(in directory: URL, limit: Int = maxEntries) {
-        let manager = FileManager.default
-        guard let files = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            .filter({ $0.pathExtension == "json" }), files.count > limit else { return }
-        struct Stamp: Decodable { let fetchedAt: Int64 }
-        let stamped = files.map { file -> (Int64, String, URL) in
-            let stamp = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Stamp.self, from: $0) }
-            return (stamp?.fetchedAt ?? .min, file.lastPathComponent, file)
-        }
-        for (_, _, file) in stamped.sorted(by: { ($0.0, $0.1) < ($1.0, $1.1) }).prefix(files.count - limit) {
-            try? manager.removeItem(at: file)
-        }
+        JSONFileCache.prune(in: directory, limit: limit)
     }
 
     /// A stored mark and when it was written, or nil.

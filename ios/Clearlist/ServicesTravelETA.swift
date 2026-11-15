@@ -89,8 +89,14 @@ final class TravelCache {
     static let keepSeconds = 7 * 24 * 3_600
     static let maxEntries = 500
 
+    /// Answers not yet on disk, so the app can write them when it goes to the background or ends.
+    private static var unsaved: [ObjectIdentifier: TravelCache] = [:]
+    /// A burst of answers is one write, this long after the first.
+    static let saveDelay: Duration = .seconds(1)
+
     private let file: URL?
     private var entries: [String: TravelCacheEntry] = [:]
+    private var saveTask: Task<Void, Never>?
 
     /// `directory` nil keeps the cache in memory only.
     init(directory: URL?) {
@@ -114,6 +120,7 @@ final class TravelCache {
     /// Forgets everything, in memory and on disk (account deletion).
     func removeAll() {
         entries = [:]
+        cancelPendingSave()
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 
@@ -128,7 +135,35 @@ final class TravelCache {
             let drop = entries.sorted { $0.value.storedAt < $1.value.storedAt }.prefix(entries.count - Self.maxEntries)
             for (key, _) in drop { entries[key] = nil }
         }
+        scheduleSave()
+    }
+
+    /// Writes any answers still waiting (backgrounding, termination, tests).
+    func flush() {
+        guard saveTask != nil else { return }
+        cancelPendingSave()
         save()
+    }
+
+    /// Flushes every cache with answers waiting.
+    static func flushAll() {
+        for cache in Array(unsaved.values) { cache.flush() }
+    }
+
+    private func scheduleSave() {
+        guard file != nil, saveTask == nil else { return }
+        Self.unsaved[ObjectIdentifier(self)] = self
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.saveDelay)
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    private func cancelPendingSave() {
+        saveTask?.cancel()
+        saveTask = nil
+        Self.unsaved[ObjectIdentifier(self)] = nil
     }
 
     private func save() {
