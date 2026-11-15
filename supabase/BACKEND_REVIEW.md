@@ -66,7 +66,7 @@ migration-history repair.
 npm ci --prefix supabase/tests --ignore-scripts
 node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/*/index.ts
 ```
 
 The 27 September follow-up below was verified locally with 28 backend
