@@ -22,7 +22,7 @@
 
 import { serviceAdapter } from "../_shared/supabase.ts";
 import { jwtUser } from "../_shared/auth.ts";
-import { reservation, supabaseAppleStore } from "../_shared/apple.ts";
+import { supabaseAppleStore } from "../_shared/apple.ts";
 import { createFxHandler, type FxStore } from "./handler.ts";
 
 const cache = supabaseAppleStore(serviceAdapter);
@@ -31,7 +31,7 @@ const store: FxStore = {
   async reserve(userID) {
     const { data, error } = await serviceAdapter.rpc("clearlist_reserve_fx_call", { p_user: userID });
     if (error) throw new Error("FX reservation failed");
-    return reservation(data);
+    return data;
   },
   cacheGet: keys => cache.cacheGet(keys),
   cachePut: entries => cache.cachePut(entries),

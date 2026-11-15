@@ -1,7 +1,7 @@
 /** What the places and weather functions share: the rate-limit and cache store, a two-level cache, keyed hashes,
  *  the breakers and replies. No SDK imports (index.ts adapts the client), so tests load it. */
 
-import { BodyError, error as jsonError, json, readJson } from "./http.ts";
+import { error as jsonError, fail, json, refusal, type Reservation, reservation } from "./http.ts";
 import { jwtUser, type ServiceClient } from "./auth.ts";
 
 /** clearlist_reserve_apple_call's services. weather-history is typical days' history windows, with their own small
@@ -10,13 +10,6 @@ export type AppleService = "places" | "eta" | "weather" | "weather-history";
 
 /** The most Apple calls one reservation may cover (the RPC refuses more). */
 export const MAX_COST = 12;
-
-/** clearlist_reserve_apple_call result. budget_exhausted is the global daily budget of the product (every account). */
-export interface Reservation {
-  allowed: boolean;
-  reason: "rate_limited" | "account_unavailable" | "budget_exhausted" | null;
-  retry_after: number | null;
-}
 
 export interface CacheEntry {
   key: string;
@@ -39,17 +32,6 @@ export interface AppleStore {
   /** The unexpired entries among [keys]. */
   cacheGet(keys: string[]): Promise<Record<string, CacheHit>>;
   cachePut(entries: CacheEntry[]): Promise<void>;
-}
-
-/** A copy of link-preview's parser (that file stays as it is), plus budget_exhausted. */
-export function reservation(value: unknown): Reservation {
-  const q = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  if (q.allowed === true) return { allowed: true, reason: null, retry_after: null };
-  const reason = q.reason === "rate_limited" || q.reason === "account_unavailable" || q.reason === "budget_exhausted" ? q.reason : null;
-  if (q.allowed !== false || !reason) throw new Error("Invalid Apple service reservation");
-  const retry = typeof q.retry_after === "number" && Number.isSafeInteger(q.retry_after) && q.retry_after > 0 ? q.retry_after : null;
-  if (reason !== "account_unavailable" && retry === null) throw new Error("Invalid Apple service reservation");
-  return { allowed: false, reason, retry_after: retry };
 }
 
 /** clearlist_apple_cache_get's reply: `{ key: { value, ttl } }`; anything malformed is a miss. */
@@ -230,15 +212,6 @@ export function round(v: number, places: number): number {
   return r === 0 ? 0 : r;
 }
 
-export const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$/;
-export const DEFAULT_LANGUAGE = "en-GB";
-
-export const requestLanguage = (value: unknown): string =>
-  typeof value === "string" && LANGUAGE.test(value) ? value : DEFAULT_LANGUAGE;
-
-export const fail = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) =>
-  json({ error: message, code, ...extra }, status);
-
 /** [config] when every value is set, else null. */
 export const configured = <T extends object>(config: T): T | null => Object.values(config).every(Boolean) ? config : null;
 
@@ -250,19 +223,6 @@ export function unavailable(code: string, message: string, retryAfter: number): 
 }
 
 export const invalid = (message = "That request isn't valid.") => fail(422, "invalid_request", message);
-
-/** The JSON object body, or the 400/413 to answer with. */
-export async function readObject(req: Request, maxBytes: number): Promise<Record<string, unknown> | Response> {
-  let body: unknown;
-  try {
-    body = await readJson(req, maxBytes);
-  } catch (e) {
-    if (e instanceof BodyError) return e.tooLarge ? fail(413, "body_too_large", e.message) : fail(400, "invalid_body", e.message);
-    return fail(400, "invalid_body", "Could not read request");
-  }
-  if (body === null || typeof body !== "object" || Array.isArray(body)) return fail(400, "invalid_body", "Expected a JSON object");
-  return body as Record<string, unknown>;
-}
 
 /** Reserves [cost] Apple calls; null when allowed, else the reply: 403, 429, [busy]'s 503 when the product's global
  *  budget is spent, or 500 when the check itself fails. */
@@ -276,9 +236,6 @@ export async function reserveCall(store: AppleStore, userID: string, service: Ap
     return jsonError(500, "Could not check rate limit");
   }
   if (q.allowed) return null;
-  if (q.reason === "account_unavailable") return fail(403, "account_unavailable", "Account unavailable");
   if (q.reason === "budget_exhausted") return busy(q.retry_after ?? 3600);
-  const res = fail(429, "rate_limited", "Too many requests. Please try again later.", { retryAfter: q.retry_after });
-  if (q.retry_after !== null) res.headers.set("Retry-After", String(q.retry_after));
-  return res;
+  return refusal(q, "Too many requests. Please try again later.");
 }
