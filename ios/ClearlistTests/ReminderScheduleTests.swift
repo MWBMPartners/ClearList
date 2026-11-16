@@ -364,13 +364,11 @@ private func calendarTrigger(_ request: UNNotificationRequest?) -> UNCalendarNot
     }
 
     @Test func weeklyAcrossBothClockChangesInNewYork() {
-        // 8 March 2026: 02:00 EST jumps to 03:00 EDT. 01:30 is fine, 03:00 is fine; the missing 02:30 is skipped
-        // for that Sunday altogether (today's behaviour: the next reset is a week later).
+        // 8 March 2026: 02:00 EST jumps to 03:00 EDT. 01:30 is fine, 03:00 is fine. A weekly 02:30, inside the gap,
+        // isn't asserted here: today it skips that Sunday, a defect (docs/IOS_RECOMMENDED_CHANGES.md 1.44).
         let spring = start("America/New_York", 2026, 3, 1)
         #expect(resets(list(.weekly, hour: 1, minute: 30, weekday: 1), "America/New_York", from: spring, count: 3, length: 28)
                 == ["2026-03-08 01:30 -05:00", "2026-03-15 01:30 -04:00", "2026-03-22 01:30 -04:00"])
-        #expect(resets(list(.weekly, hour: 2, minute: 30, weekday: 1), "America/New_York", from: spring, count: 3, length: 28)
-                == ["2026-03-15 02:30 -04:00", "2026-03-22 02:30 -04:00", "2026-03-29 02:30 -04:00"])
         #expect(resets(list(.weekly, hour: 3, minute: 0, weekday: 1), "America/New_York", from: spring, count: 2, length: 28)
                 == ["2026-03-08 03:00 -04:00", "2026-03-15 03:00 -04:00"])
         // 1 November 2026: 02:00 EDT falls back to 01:00 EST.
