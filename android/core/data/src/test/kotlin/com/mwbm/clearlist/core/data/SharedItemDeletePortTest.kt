@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -83,6 +84,28 @@ class SharedItemDeletePortTest {
             set(value) {
                 fake.offline = value
             }
+
+        /**
+         * With a [gate], a members or activity read is sent as the app sends one: [asReadLeaves] runs first (an account change
+         * after the engine's own checks, say), then the app's request gate ([AuthClient.validate], AccountRequestGate) refuses a
+         * read whose operation's lease is no longer the account's, so it never reaches the server.
+         */
+        var gate: AuthClient? = null
+        var asReadLeaves: (() -> Unit)? = null
+
+        private suspend fun <T> read(call: suspend () -> T): T {
+            gate?.let {
+                asReadLeaves?.invoke()
+                it.validate(it.accountLease)
+            }
+            return call()
+        }
+
+        override suspend fun fetchListMembers(listId: UUID): List<ListShareMember> = read { fake.fetchListMembers(listId) }
+
+        override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> = read { fake.fetchActivity(listId) }
+
+        override suspend fun fetchActivity(listIds: List<UUID>): List<ListActivityRow> = read { fake.fetchActivity(listIds) }
 
         private fun locate(itemId: UUID): Pair<UUID, Int>? {
             for ((list, rows) in fake.remoteItems) {
@@ -721,6 +744,27 @@ class SharedItemDeletePortTest {
             assertEquals(rome.id, store.lists[trastevere.id]?.parentListId)
             assertTrue(engine.pendingListDeletes.isEmpty() && server.isListLive(rome.id))
             assertTrue(store.lists[old.id] != null && store.items.values.any { it.second.name == "Tea" })
+        }
+
+    /**
+     * The feed's read holds the lease it started with (iOS `refreshActivity` runs `leased`): when the account moves on between
+     * its check and its request, the app's request gate refuses the request, so nothing goes out with the next account's token
+     * and nothing lands in the feed.
+     */
+    @Test
+    fun `an activity read the account moves on from sends nothing`() =
+        runTest {
+            val (list, _, _) = groceries(ShareRole.OWNER)
+            val engine = configured()
+            val auth = assertNotNull(authClient)
+            server.gate = auth
+            server.asReadLeaves = { auth.startNewAccountGenerationForTesting() }
+
+            val refused = assertFailsWith<CancellationException> { engine.refreshActivity(list.id) }
+
+            assertEquals("The account changed", refused.message)
+            assertEquals(emptyList(), server.fake.requests())
+            assertNull(engine.activity.value[list.id])
         }
 
     private companion object {

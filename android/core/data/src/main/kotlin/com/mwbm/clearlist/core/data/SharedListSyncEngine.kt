@@ -2584,18 +2584,20 @@ public class SharedListSyncEngine(
         // A trip's feed is its root's: every list of its tree (M5 §4.9; :1902-1920).
         @Suppress("NAME_SHADOWING")
         val listId = treeOf[listId] ?: listId
-        if (!isCurrentOperation() || !auth.isAuthenticated) return
-        val ids = liveTreeIds(listId)
-        val rows =
-            try {
-                if (ids.size > 1) backend.fetchActivity(ids) else backend.fetchActivity(listId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return
-            }
-        if (!isCurrentOperation()) return
-        activityByList.value = activityByList.value + (listId to rows.mapNotNull { ActivityEntry.from(it) })
+        leased {
+            if (!isCurrentOperation() || !auth.isAuthenticated) return@leased
+            val ids = liveTreeIds(listId)
+            val rows =
+                try {
+                    if (ids.size > 1) backend.fetchActivity(ids) else backend.fetchActivity(listId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@leased
+                }
+            if (!isCurrentOperation()) return@leased
+            activityByList.value = activityByList.value + (listId to rows.mapNotNull { ActivityEntry.from(it) })
+        }
     }
 
     private suspend fun refreshMembersQuietly(listId: UUID) {
