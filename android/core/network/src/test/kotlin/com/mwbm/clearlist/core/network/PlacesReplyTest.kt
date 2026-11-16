@@ -12,6 +12,19 @@ import kotlin.test.assertIs
  * where iPhone maps an `MKMapItem`, Android maps the server's answers, through the same bounds.
  */
 class PlacesReplyTest {
+    /**
+     * The add bar's lookup is centred on the stop's place: `near` is an object of two JSON numbers, which is all the server takes
+     * (handler.ts `coordinate`), in the contract's order (API_CONTRACT §3.15, `autocomplete`).
+     */
+    @Test
+    fun `an autocomplete centred on a place sends it as near`() {
+        val london = Place("London", "England, United Kingdom", 51.5074, -0.1278, null, "Europe/London")
+        assertEquals(
+            """{"op":"autocomplete","q":"tapas","near":{"lat":51.5074,"lng":-0.1278},"lang":"en-GB"}""",
+            PlacesReply.autocompleteBody("tapas", "en-GB", london).toString(),
+        )
+    }
+
     @Test
     fun `suggestions and places decode`() {
         assertEquals(

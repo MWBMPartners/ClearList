@@ -634,9 +634,6 @@ weatherWritesAreProtectedAndLinkPreviewWritesAreNot = N iOS file protection clas
 aPortraitPhotoKeepsItsRightWayUp = P ReceiptImagesTest › a picked photo is turned upright as its EXIF says
 ## PlaceResolver
 aBlankNamedItemIsTitledByTheQueryAndAZonelessOneHasNoZoneID = N iOS MKMapItem naming (a blank name, MapKit's "Unknown Location"): Android's place comes from the places function's answer, whose suggestions always carry a title and whose places carry their own name (PlacesReply)
-theSearchIsCentredOnTheStopsPlaceWithin50Km = G other | held back, parity defect: Android's add-bar lookup sends no near (M5 §6 asks for autocomplete {q, near}); run-notes simplify-ap4-notes.md
-resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace = G other | held back, parity defect: the found place is applied, but no near is passed (M5 §6); run-notes simplify-ap4-notes.md
-resolveGivesUpAtTheTimeout = G other | held back, parity defect: Android waits 8 s (TripViewModel LOOKUP_SECONDS) where iOS and M5 §6 give up at 5 s; run-notes simplify-ap4-notes.md
 ## SharedItemDelete
 unmatchedDeleteChecksLivenessThenDrops = P SharedListSyncEngineOutboundTest › a delete that changed nothing is done without a live row, and kept with one
 viewerDeleteSendsNoTombstone = P SharedListSyncEngineOutboundTest › a viewer's deletes and edits are never sent
@@ -653,6 +650,8 @@ MANUAL += MANUAL_AP4
 #   (ReminderSchedulePortTest; a repeated wall time is matched at its first only, as iOS's repeatedTimePolicy .first).
 #   SharedItemDelete.aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest (SharedItemDeletePortTest; withLease keeps the
 #   enclosing operation's lease, as iOS's leased/validatedLease).
+#   PlaceResolver.theSearchIsCentredOnTheStopsPlaceWithin50Km, resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace and
+#   resolveGivesUpAtTheTimeout (TripViewModelRoomTest; the add bar's lookup sends the stop's place as near, gives up at 5 s).
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

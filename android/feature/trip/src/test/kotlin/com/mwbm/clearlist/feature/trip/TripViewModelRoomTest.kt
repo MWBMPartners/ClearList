@@ -1130,6 +1130,68 @@ class TripViewModelRoomTest {
             }
         }
 
+    /**
+     * The search is centred on the stop's place: iOS's MapKit request has a 50 km region around it; the `places` function takes
+     * it as `near` (rounded to a tenth of a degree, about 11 km, as a hint to Apple), as the M5 design asks of Android
+     * (`autocomplete {q, near}`, docs/plans/designs/M5-trips.md §6). The London stop's place is 51.5074, -0.1278.
+     */
+    @Test
+    fun theSearchIsCentredOnTheStopsPlaceWithin50Km() =
+        runTest {
+            val bodies = mutableListOf<JsonObject>()
+            trip(places = { body -> suggestions().also { bodies += body } }) {
+                settle()
+                assertTrue(vm.addPlan(london.id, "Lunch @ tapas", TripGallery.day(1)))
+                settle()
+                advanceTimeBy(2_000)
+                settle()
+                val ask = bodies.first { it["op"]?.jsonPrimitive?.content == "autocomplete" }
+                assertEquals("tapas", ask["q"]?.jsonPrimitive?.content)
+                val near = ask["near"] as? JsonObject
+                assertNotNull("the search is asked around the stop's place", near)
+                assertEquals(51.5074, near!!["lat"]!!.jsonPrimitive.content.toDouble(), 0.0)
+                assertEquals(-0.1278, near["lng"]!!.jsonPrimitive.content.toDouble(), 0.0)
+            }
+        }
+
+    @Test
+    fun resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace() =
+        runTest {
+            val seen = mutableListOf<String>()
+            val found = Place("Sagrada", null, 41.4, 2.17, null, "Europe/Madrid")
+            trip(places = { body ->
+                seen += "${body["q"]?.jsonPrimitive?.content}|${(body["near"] as? JsonObject)?.get("lat")?.jsonPrimitive?.content ?: "-"}"
+                suggestions(found)
+            }) {
+                settle()
+                assertTrue(vm.addPlan(london.id, "Visit @ sagrada", TripGallery.day(1)))
+                settle()
+                advanceTimeBy(2_000)
+                settle()
+                assertEquals(found, named(london.id, "Visit").place)
+                assertEquals(listOf("sagrada|51.5074"), seen)
+            }
+        }
+
+    /** iOS gives up after 5 seconds (`PlanPlaceResolver.timeout`, as M5 §6 has it for both apps): an answer after that is not used. */
+    @Test
+    fun resolveGivesUpAtTheTimeout() =
+        runTest {
+            trip(places = {
+                kotlinx.coroutines.delay(6_000)
+                suggestions(Place("late", null, 0.0, 0.0, null, "Europe/London"))
+            }) {
+                settle()
+                assertTrue(vm.addPlan(london.id, "Slow @ slow", TripGallery.day(1)))
+                settle()
+                advanceTimeBy(30_000)
+                settle()
+                val plan = named(london.id, "Slow")
+                assertNull(plan.place)
+                assertEquals("📍 slow", plan.notes)
+            }
+        }
+
     private companion object {
         const val SETTLE_PASSES = 6
 
