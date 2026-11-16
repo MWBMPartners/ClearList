@@ -181,8 +181,18 @@ class ShoppingActivityLifecyclePortTest {
         assertEquals(current, notices.shown.receiptScan)
         // Without a token the current scan is addressed.
         activities.updateReceiptScan(itemsFound = 1, storeName = null)
-        assertEquals(second, notices.shown.receiptScan?.start?.listId)
-        assertEquals(1, notices.shown.receiptScan?.state?.scanItemsFound)
+        assertEquals(
+            second,
+            notices.shown.receiptScan
+                ?.start
+                ?.listId,
+        )
+        assertEquals(
+            1,
+            notices.shown.receiptScan
+                ?.state
+                ?.scanItemsFound,
+        )
     }
 
     @Test
@@ -196,7 +206,12 @@ class ShoppingActivityLifecyclePortTest {
 
         assertEquals(listOf(oldScan), notices.ended)
         assertEquals(trip, notices.shown.shopping)
-        assertEquals(token, notices.shown.receiptScan?.start?.listId)
+        assertEquals(
+            token,
+            notices.shown.receiptScan
+                ?.start
+                ?.listId,
+        )
         assertNotEquals("GONE", token)
     }
 
@@ -249,6 +264,11 @@ class ShoppingActivityLifecyclePortTest {
         val started = notices.shown.history.toList()
         activities.reflectTap(listId = "L", itemId = "milk", checked = true)
         assertEquals(started, notices.shown.history, "no update")
-        assertEquals(1, notices.shown.shopping?.state?.checkedCount)
+        assertEquals(
+            1,
+            notices.shown.shopping
+                ?.state
+                ?.checkedCount,
+        )
     }
 }

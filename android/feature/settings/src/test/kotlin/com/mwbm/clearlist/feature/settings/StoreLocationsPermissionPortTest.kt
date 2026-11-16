@@ -110,7 +110,15 @@ class StoreLocationsPermissionPortTest {
             )
         val lists = RoomListStore(db)
         location =
-            LocationService(stores, provider, FakeGeofencing(), RecordingStoreArrivalNotices(), lists::copies, { auth.accountScope }, { now })
+            LocationService(
+                stores,
+                provider,
+                FakeGeofencing(),
+                RecordingStoreArrivalNotices(),
+                lists::copies,
+                { auth.accountScope },
+                { now },
+            )
         val prompt = LocationPrompt(InMemoryPreferenceStore())
         val factory =
             viewModelFactory {
@@ -180,7 +188,11 @@ class StoreLocationsPermissionPortTest {
             // Never offered "Allow all the time": Turn On Arrival Alerts asks for it.
             vm.enableArrivalAlerts()
             assertNull(vm.state.value.problem)
-            assertEquals(LocationRequest.ASK_ALWAYS, vm.state.value.ask?.location)
+            assertEquals(
+                LocationRequest.ASK_ALWAYS,
+                vm.state.value.ask
+                    ?.location,
+            )
             vm.askShown()
 
             // Offered once already: only Android's settings can grant it now.
