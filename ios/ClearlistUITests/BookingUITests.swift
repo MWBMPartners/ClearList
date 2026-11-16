@@ -235,6 +235,7 @@ final class BookingUITests: XCTestCase {
         if !element(app, "trip-overview").exists {
             let row = app.buttons["list-Spring tour"]
             XCTAssertTrue(row.waitForExistence(timeout: 45), "The seeded trip is listed")
+            app.revealOnLists(row)
             row.tap()
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         }
