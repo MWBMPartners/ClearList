@@ -22,6 +22,45 @@ enum VoiceInputError: Error {
     case noAudioInput
 }
 
+/// Where the microphone stands, without AVFoundation's types.
+enum MicrophonePermission: Equatable {
+    case granted, denied, undetermined
+}
+
+/// Speech-recognition and microphone permission, so tests never touch the real ones.
+@MainActor
+protocol VoiceInputAuthorization {
+    var speechStatus: SFSpeechRecognizerAuthorizationStatus { get }
+    func requestSpeech() async -> SFSpeechRecognizerAuthorizationStatus
+    var microphone: MicrophonePermission { get }
+    func requestMicrophone() async -> Bool
+}
+
+@MainActor
+struct SystemVoiceInputAuthorization: VoiceInputAuthorization {
+    nonisolated init() {}
+
+    var speechStatus: SFSpeechRecognizerAuthorizationStatus { SFSpeechRecognizer.authorizationStatus() }
+
+    func requestSpeech() async -> SFSpeechRecognizerAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(returning: status)
+            }
+        }
+    }
+
+    var microphone: MicrophonePermission {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: return .granted
+        case .undetermined: return .undetermined
+        default: return .denied
+        }
+    }
+
+    func requestMicrophone() async -> Bool { await AVAudioApplication.requestRecordPermission() }
+}
+
 /// On-device speech recognition service.
 /// All UI-facing state is published on the main actor.
 @MainActor
@@ -36,9 +75,11 @@ final class VoiceInputService: ObservableObject {
     private var request:          SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask:  SFSpeechRecognitionTask?
     private var isSessionActive = false
+    private let authorization: VoiceInputAuthorization
 
-    init() {
-        authStatus = SFSpeechRecognizer.authorizationStatus()
+    init(authorization: VoiceInputAuthorization = SystemVoiceInputAuthorization()) {
+        self.authorization = authorization
+        authStatus = authorization.speechStatus
     }
 
     // MARK: - Recording
@@ -47,20 +88,16 @@ final class VoiceInputService: ObservableObject {
     /// then starts recording. Throws `permissionDenied` when either is refused.
     func start() async throws {
         if authStatus == .notDetermined {
-            authStatus = await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { status in
-                    continuation.resume(returning: status)
-                }
-            }
+            authStatus = await authorization.requestSpeech()
         }
         guard authStatus == .authorized else { throw VoiceInputError.permissionDenied }
 
-        switch AVAudioApplication.shared.recordPermission {
+        switch authorization.microphone {
         case .granted:
             break
         case .undetermined:
-            guard await AVAudioApplication.requestRecordPermission() else { throw VoiceInputError.permissionDenied }
-        default:
+            guard await authorization.requestMicrophone() else { throw VoiceInputError.permissionDenied }
+        case .denied:
             throw VoiceInputError.permissionDenied
         }
         // The screen may have closed while a permission prompt was up: don't
