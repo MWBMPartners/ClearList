@@ -146,17 +146,14 @@ struct StopAgendaView: View {
     @Environment(\.deviceZone) private var deviceZone
     /// What the screen shows (F1 §1). Nil until the first read, which applies the opening rule; never remembered.
     @State private var selection: StopAgendaSelection?
-    /// The day in view while All scrolls; it only steers the add bar there.
-    @State private var dayInView: String?
-    @State private var firstHeaderBelowTop = true
+    /// Where All is scrolled to; it only steers the add bar there.
+    @State private var scroll = AgendaScrollState()
     @State private var text = ""
     @State private var detailItem: ListItem?
     @State private var openDay: DayRoute?
     @State private var dropTarget: String?
     @State private var tapGate = RowTapGate()
 
-    /// In All, Ideas are at the top until the first day's header sticks.
-    private var ideasAtTop: Bool { firstHeaderBelowTop }
     private var today: String { TripTime.localDate(Date(), zone: zone) }
     /// The selection on screen: the stored one, reconciled with the days that exist (nil when there are none).
     private var current: StopAgendaSelection? { StopAgendaSelection.reconciled(selection, days: days, today: today) }
@@ -198,8 +195,8 @@ struct StopAgendaView: View {
         .onChange(of: days) { _, _ in selection = current }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if access.showsAddBar {
-                PlanAddBar(text: $text, placeholder: placeholder, identifier: "add-plan", accentHex: node.accentColorHex,
-                           onSubmit: submit) { EmptyView() }
+                StopAgendaAddBar(scroll: scroll, selection: current, days: days, text: $text, accentHex: node.accentColorHex,
+                                 onSubmit: submit)
             }
         }
         .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
@@ -217,10 +214,6 @@ struct StopAgendaView: View {
         TripZoneText.banner(stopZone: zone, hasZone: TripTree.hasZone(of: node, in: lists),
                             timedPlanCount: TripPlanEdits.plans(of: node).filter { $0.startAt != nil }.count,
                             deviceZone: deviceZone, days: days, now: Date(), canEdit: access.canEdit)
-    }
-
-    private var placeholder: String {
-        TripAddBar.placeholder(selection: current, days: days, dayInView: dayInView, ideasAtTop: ideasAtTop)
     }
 
     private var ideaCount: Int { TripPlanEdits.ideas(of: node, days: days, tallies: nil).count }
@@ -261,7 +254,7 @@ struct StopAgendaView: View {
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
             guard view == .all else { return }
             let visibleDays = ids.compactMap { $0.hasPrefix("day-") ? String($0.dropFirst(4)) : nil }.sorted()
-            if let first = visibleDays.first { dayInView = first }
+            if let first = visibleDays.first, scroll.dayInView != first { scroll.dayInView = first }
         }
         .scrollIndicators(.hidden)
     }
@@ -302,7 +295,9 @@ struct StopAgendaView: View {
                                    onOpen: { openDay = DayRoute(stop: node.id, day: day) }, onDrop: drop)
             if tracksTop {
                 header
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { firstHeaderBelowTop = $0 }
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .named("agenda")).minY > 2 } action: { below in
+                        if scroll.firstHeaderBelowTop != below { scroll.firstHeaderBelowTop = below }
+                    }
                     .id("day-\(day)")
             } else {
                 header.id("day-\(day)")
@@ -412,12 +407,13 @@ struct StopAgendaView: View {
     /// A chip tap; a drop onto a chip never comes here, so it leaves the selection alone.
     private func select(_ new: StopAgendaSelection) {
         guard new != current else { return }
-        if new == .all { firstHeaderBelowTop = true; dayInView = nil }
+        if new == .all { scroll.firstHeaderBelowTop = true; scroll.dayInView = nil }
         if reduceMotion { selection = new } else { withAnimation(.easeInOut(duration: 0.15)) { selection = new } }
     }
 
     private func submit() {
-        let target = TripAddBar.targetDay(selection: current, days: days, dayInView: dayInView, ideasAtTop: ideasAtTop)
+        let target = TripAddBar.targetDay(selection: current, days: days, dayInView: scroll.dayInView,
+                                          ideasAtTop: scroll.firstHeaderBelowTop)
         if TripAddPlan.submit(text, day: target, stop: node, days: days, zone: zone, context: modelContext) { text = "" }
     }
 
@@ -432,6 +428,31 @@ struct StopAgendaView: View {
         }
         if moved { try? modelContext.save() }
         return moved
+    }
+}
+
+/// Where All is scrolled to: the first day in view, and whether the Ideas are still at the top (until the first day's header
+/// sticks). The agenda writes it as it scrolls and only the add bar reads it, so scrolling never rebuilds the agenda itself:
+/// a rebuild there could feed back into the scroll and never settle (docs/IOS_RECOMMENDED_CHANGES.md 1.45).
+@MainActor @Observable
+final class AgendaScrollState {
+    var dayInView: String?
+    var firstHeaderBelowTop = true
+}
+
+/// The add bar under a stop's agenda. Its placeholder follows `scroll`, so only this view redraws while All scrolls.
+private struct StopAgendaAddBar: View {
+    let scroll: AgendaScrollState
+    let selection: StopAgendaSelection?
+    let days: [String]
+    @Binding var text: String
+    let accentHex: String
+    let onSubmit: () -> Void
+
+    var body: some View {
+        PlanAddBar(text: $text, placeholder: TripAddBar.placeholder(selection: selection, days: days, dayInView: scroll.dayInView,
+                                                                     ideasAtTop: scroll.firstHeaderBelowTop),
+                   identifier: "add-plan", accentHex: accentHex, onSubmit: onSubmit) { EmptyView() }
     }
 }
 
