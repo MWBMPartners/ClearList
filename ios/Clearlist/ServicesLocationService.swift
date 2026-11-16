@@ -14,12 +14,31 @@ import Combine
 import CoreLocation
 import UserNotifications
 
+/// The permission prompts and one-shot fix a `CLLocationManager` gives, so tests never touch real access.
+@MainActor
+protocol LocationAccess {
+    var status: CLAuthorizationStatus { get }
+    func requestWhenInUse()
+    func requestAlways()
+    func requestLocation()
+}
+
+@MainActor
+struct SystemLocationAccess: LocationAccess {
+    let manager: CLLocationManager
+    var status: CLAuthorizationStatus { manager.authorizationStatus }
+    func requestWhenInUse() { manager.requestWhenInUseAuthorization() }
+    func requestAlways() { manager.requestAlwaysAuthorization() }
+    func requestLocation() { manager.requestLocation() }
+}
+
 @MainActor
 final class LocationService: NSObject, ObservableObject {
 
     static let shared = LocationService()
 
     private let locationManager = CLLocationManager()
+    private let access: LocationAccess
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
 
     /// The latest fix Core Location holds (kept fresh by `refreshCurrentLocation`).
@@ -33,10 +52,18 @@ final class LocationService: NSObject, ObservableObject {
     private var modelContext: ModelContext?
 
     override private init() {
+        access = SystemLocationAccess(manager: locationManager)
         super.init()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        authorizationStatus = locationManager.authorizationStatus
+        authorizationStatus = access.status
+    }
+
+    /// A service whose permission prompts and fixes go through `access` (tests).
+    init(access: LocationAccess) {
+        self.access = access
+        super.init()
+        authorizationStatus = access.status
     }
 
     func configure(with context: ModelContext) {
@@ -47,7 +74,7 @@ final class LocationService: NSObject, ObservableObject {
 
     private func requestAlwaysAuthorization() {
         UserDefaults.standard.set(true, forKey: Self.requestedAlwaysKey)
-        locationManager.requestAlwaysAuthorization()
+        access.requestAlways()
     }
 
     /// Region monitoring only wakes the app with Always access, and the
@@ -55,7 +82,7 @@ final class LocationService: NSObject, ObservableObject {
     func enableArrivalAlerts() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         if authorizationStatus == .notDetermined {
-            locationManager.requestWhenInUseAuthorization()
+            access.requestWhenInUse()
         } else {
             requestAlwaysAuthorization()
         }
@@ -117,9 +144,9 @@ final class LocationService: NSObject, ObservableObject {
         // replacing (and silently dropping) the earlier caller.
         locationCompletions.append(completion)
         if authorizationStatus == .notDetermined {
-            locationManager.requestWhenInUseAuthorization()
+            access.requestWhenInUse()
         } else if isAuthorized {
-            locationManager.requestLocation()
+            access.requestLocation()
         } else {
             // Denied/restricted: answer now rather than relying on a failure
             // callback, so a caller (e.g. "Save Store Location?") never hangs.
@@ -131,7 +158,7 @@ final class LocationService: NSObject, ObservableObject {
     /// post-shopping "Save Store Location?" check reads a recent `currentLocation`.
     func refreshCurrentLocation() {
         guard isAuthorized else { return }
-        locationManager.requestLocation()
+        access.requestLocation()
     }
 
     /// Answers every waiting caller once. Cleared before they run, so a completion that
@@ -253,7 +280,7 @@ extension LocationService: CLLocationManagerDelegate {
             // A fix requested before access was decided.
             guard !locationCompletions.isEmpty else { return }
             if isAuthorized {
-                locationManager.requestLocation()
+                access.requestLocation()
             } else if authorizationStatus != .notDetermined {
                 finishLocationRequest(nil)
             }

@@ -25,6 +25,36 @@ struct ListAlertPrefs: Codable, Equatable {
     static let `default` = ListAlertPrefs(itemsGiven: true, itemsCollected: true)
 }
 
+/// What `ListAlerts` needs from the account and the server. Tests stand in for it;
+/// the app uses `LiveListAlertsBackend`, which is the signed-in `SupabaseManager`.
+@MainActor
+protocol ListAlertsBackend {
+    var isAuthenticated: Bool { get }
+    var accountScope: String { get }
+    func registerPushDevice(token: String, environment: String) async throws
+    func unregisterPushDevice(token: String) async throws
+    func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data)
+    func hasUnsentItems(in listID: UUID) -> Bool
+}
+
+@MainActor
+struct LiveListAlertsBackend: ListAlertsBackend {
+    nonisolated init() {}
+
+    var isAuthenticated: Bool { SupabaseManager.shared.isAuthenticated }
+    var accountScope: String { SupabaseManager.shared.accountScope }
+    func registerPushDevice(token: String, environment: String) async throws {
+        try await SupabaseManager.shared.registerPushDevice(token: token, environment: environment)
+    }
+    func unregisterPushDevice(token: String) async throws {
+        try await SupabaseManager.shared.unregisterPushDevice(token: token)
+    }
+    func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data) {
+        try await SupabaseManager.shared.notifyList(listID: listID, kind: kind, itemIDs: itemIDs)
+    }
+    func hasUnsentItems(in listID: UUID) -> Bool { SharedListSyncEngine.shared.hasUnsentItems(in: listID) }
+}
+
 @MainActor
 final class ListAlerts {
 
@@ -96,13 +126,20 @@ final class ListAlerts {
     }
 
     private let defaults: UserDefaults
+    private let backend: ListAlertsBackend
+    /// How a report waits out its window; tests pass a stand-in that returns at once.
+    private let sleep: @Sendable (Duration) async -> Void
     private let pendingKey = "clearlist.listAlerts.pending"
     private let tokenKey = "clearlist.listAlerts.deviceToken"
     private var pending: Pending
     private var timers: [String: Task<Void, Never>] = [:]
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard,
+         backend: ListAlertsBackend = LiveListAlertsBackend(),
+         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.defaults = defaults
+        self.backend = backend
+        self.sleep = sleep
         pending = defaults.data(forKey: pendingKey).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) }
             ?? Pending(scope: "guest")
     }
@@ -151,19 +188,19 @@ final class ListAlerts {
     }
 
     func uploadToken() async {
-        guard let token = deviceToken, SupabaseManager.shared.isAuthenticated else { return }
-        try? await SupabaseManager.shared.registerPushDevice(token: token, environment: Self.environment)
+        guard let token = deviceToken, backend.isAuthenticated else { return }
+        try? await backend.registerPushDevice(token: token, environment: Self.environment)
     }
 
     /// Before signing out: report what's waiting, then stop this device getting
     /// the account's alerts. Gives up after a few seconds (offline) so sign-out isn't held.
     func forgetDevice() async {
-        guard SupabaseManager.shared.isAuthenticated else { return }
+        guard backend.isAuthenticated else { return }
         let token = deviceToken
         await withTaskGroup(of: Void.self) { group in
             group.addTask { @MainActor in
                 await self.reportEverything()
-                if let token { try? await SupabaseManager.shared.unregisterPushDevice(token: token) }
+                if let token { try? await self.backend.unregisterPushDevice(token: token) }
             }
             group.addTask { try? await Task.sleep(for: .seconds(5)) }
             await group.next()
@@ -200,9 +237,9 @@ final class ListAlerts {
 
     /// "I'm at the shop": tells the list's other members straight away.
     func tellShopping(in listID: UUID) async -> Outcome {
-        guard SupabaseManager.shared.isAuthenticated else { return .drop }
+        guard backend.isAuthenticated else { return .drop }
         do {
-            let reply = try await SupabaseManager.shared.notifyList(listID: listID, kind: Kind.shopping.rawValue, itemIDs: [])
+            let reply = try await backend.notifyList(listID: listID, kind: Kind.shopping.rawValue, itemIDs: [])
             return Self.outcome(status: reply.status, data: reply.data)
         } catch {
             return .keep
@@ -229,7 +266,7 @@ final class ListAlerts {
 
     /// Batches belong to the signed-in account; another account's are dropped.
     private func adopt() -> Bool {
-        let manager = SupabaseManager.shared
+        let manager = backend
         guard manager.isAuthenticated else { return false }
         if pending.scope != manager.accountScope { reset(scope: manager.accountScope) }
         return true
@@ -246,7 +283,8 @@ final class ListAlerts {
         let key = "\(kind.rawValue):\(listID.uuidString)"
         timers[key]?.cancel()
         timers[key] = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            guard let sleep = self?.sleep else { return }
+            await sleep(delay)
             guard !Task.isCancelled else { return }
             await self?.report(listID, kind)
         }
@@ -254,11 +292,11 @@ final class ListAlerts {
 
     private func report(_ listID: UUID, _ kind: Kind) async {
         timers["\(kind.rawValue):\(listID.uuidString)"]?.cancel()
-        let manager = SupabaseManager.shared
+        let manager = backend
         guard manager.isAuthenticated, pending.scope == manager.accountScope else { return }
         let itemIDs = Array(pending.items(kind, in: listID))
         guard kind == .collected ? pending.collected.contains(listID) : !itemIDs.isEmpty else { return }
-        if SharedListSyncEngine.shared.hasUnsentItems(in: listID) {
+        if backend.hasUnsentItems(in: listID) {
             schedule(listID, kind, after: Self.uploadWait)
             return
         }

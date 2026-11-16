@@ -29,6 +29,37 @@ nonisolated final class OneShotFlag: @unchecked Sendable {
     }
 }
 
+// MARK: - Photo Library Access
+
+/// Photos permission and the recent-image fetch, so tests never touch the real library.
+@MainActor
+protocol ReceiptPhotoLibrary {
+    func status() -> PHAuthorizationStatus
+    func requestAccess() async -> PHAuthorizationStatus
+    func recentImages(since: Date, limit: Int) -> [PHAsset]
+}
+
+@MainActor
+struct SystemReceiptPhotoLibrary: ReceiptPhotoLibrary {
+    nonisolated init() {}
+
+    func status() -> PHAuthorizationStatus { PHPhotoLibrary.authorizationStatus(for: .readWrite) }
+
+    func requestAccess() async -> PHAuthorizationStatus { await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
+
+    func recentImages(since: Date, limit: Int) -> [PHAsset] {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "creationDate >= %@", since as NSDate)
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        options.fetchLimit = limit
+        var assets: [PHAsset] = []
+        PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
+            assets.append(asset)
+        }
+        return assets
+    }
+}
+
 // MARK: - Receipt Photo Detector
 
 @MainActor
@@ -46,9 +77,20 @@ final class ReceiptPhotoDetector: ObservableObject {
     private var scanTask: Task<Void, Never>?
     private var scanGeneration = UUID()
 
-    private var isEnabled: Bool {
-        UserDefaults.standard.bool(forKey: "clearlist.autoDetectReceipts")
+    private let library: ReceiptPhotoLibrary
+    private let defaults: UserDefaults
+
+    init(library: ReceiptPhotoLibrary = SystemReceiptPhotoLibrary(), defaults: UserDefaults = .standard) {
+        self.library = library
+        self.defaults = defaults
     }
+
+    private var isEnabled: Bool {
+        defaults.bool(forKey: "clearlist.autoDetectReceipts")
+    }
+
+    /// Waits for the scan in flight, if any (tests).
+    func waitForScan() async { await scanTask?.value }
 
     // MARK: Scan
 
@@ -58,8 +100,8 @@ final class ReceiptPhotoDetector: ObservableObject {
         hasRunThisLaunch = true
 
         // Rate limiting: after 5 consecutive dismissals, only scan once per week
-        let dismissCount = UserDefaults.standard.integer(forKey: Self.consecutiveDismissalsKey)
-        if !force, let lastDate = UserDefaults.standard.object(forKey: Self.lastDetectionDateKey) as? Date {
+        let dismissCount = defaults.integer(forKey: Self.consecutiveDismissalsKey)
+        if !force, let lastDate = defaults.object(forKey: Self.lastDetectionDateKey) as? Date {
             let minInterval: TimeInterval = dismissCount >= 5
                 ? 7 * 24 * 3600   // once per week
                 : 24 * 3600       // once per day
@@ -95,28 +137,16 @@ final class ReceiptPhotoDetector: ObservableObject {
 
     private func performScan(generation: UUID) async {
         guard canContinue(generation) else { return }
-        var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        var status = library.status()
         if status == .notDetermined {
-            status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            status = await library.requestAccess()
         }
         guard canContinue(generation), status == .authorized || status == .limited else { return }
 
         let sevenDaysAgo = Calendar.current.date(byAdding: .day, value: -7, to: .now) ?? .now
         let dismissed = dismissedIdentifiers
 
-        let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "creationDate >= %@", sevenDaysAgo as NSDate)
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = 20
-
-        let assets = PHAsset.fetchAssets(with: .image, options: options)
-        let assetsArray: [PHAsset] = {
-            var arr: [PHAsset] = []
-            assets.enumerateObjects { asset, _, _ in
-                arr.append(asset)
-            }
-            return arr
-        }()
+        let assetsArray = library.recentImages(since: sevenDaysAgo, limit: 20)
 
         for asset in assetsArray {
             guard canContinue(generation) else { return }
@@ -127,7 +157,7 @@ final class ReceiptPhotoDetector: ObservableObject {
                 let isReceipt = await classifyAsReceipt(image: image)
                 guard canContinue(generation) else { return }
                 if isReceipt {
-                    UserDefaults.standard.set(Date.now, forKey: Self.lastDetectionDateKey)
+                    defaults.set(Date.now, forKey: Self.lastDetectionDateKey)
                     detectedImage = image
                     detectedAssetIdentifier = asset.localIdentifier
                     showBanner = true
@@ -143,8 +173,8 @@ final class ReceiptPhotoDetector: ObservableObject {
         guard let id = detectedAssetIdentifier else { return }
         recordDismissed(id)
 
-        let count = UserDefaults.standard.integer(forKey: Self.consecutiveDismissalsKey)
-        UserDefaults.standard.set(count + 1, forKey: Self.consecutiveDismissalsKey)
+        let count = defaults.integer(forKey: Self.consecutiveDismissalsKey)
+        defaults.set(count + 1, forKey: Self.consecutiveDismissalsKey)
 
         withAnimation {
             showBanner = false
@@ -154,7 +184,7 @@ final class ReceiptPhotoDetector: ObservableObject {
     }
 
     func acceptDetected() {
-        UserDefaults.standard.set(0, forKey: Self.consecutiveDismissalsKey)
+        defaults.set(0, forKey: Self.consecutiveDismissalsKey)
 
         if let id = detectedAssetIdentifier {
             recordDismissed(id)
@@ -228,19 +258,19 @@ final class ReceiptPhotoDetector: ObservableObject {
     private static let maxDismissedIdentifiers = 300
 
     private var dismissedIdentifiers: Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: Self.dismissedPhotosKey) ?? [])
+        Set(defaults.stringArray(forKey: Self.dismissedPhotosKey) ?? [])
     }
 
     /// Appends an id as most-recent (newest last) and trims the oldest beyond the
     /// cap, so pruning can never drop a recently dismissed/accepted photo.
     private func recordDismissed(_ id: String) {
-        var ordered = UserDefaults.standard.stringArray(forKey: Self.dismissedPhotosKey) ?? []
+        var ordered = defaults.stringArray(forKey: Self.dismissedPhotosKey) ?? []
         ordered.removeAll { $0 == id }
         ordered.append(id)
         if ordered.count > Self.maxDismissedIdentifiers {
             ordered.removeFirst(ordered.count - Self.maxDismissedIdentifiers)
         }
-        UserDefaults.standard.set(ordered, forKey: Self.dismissedPhotosKey)
+        defaults.set(ordered, forKey: Self.dismissedPhotosKey)
     }
 }
 #endif

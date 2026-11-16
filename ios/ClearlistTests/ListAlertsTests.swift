@@ -68,4 +68,176 @@ import Testing
         #expect(prefs == ListAlertPrefs(itemsGiven: false, itemsCollected: true))
         #expect(ListAlertPrefs.default == ListAlertPrefs(itemsGiven: true, itemsCollected: true))
     }
+
+    // MARK: Batching, the schedule and forgetting the device (stubs, no network)
+
+    @MainActor
+    private final class StubBackend: ListAlertsBackend {
+        var isAuthenticated = true
+        var accountScope = "account-1"
+        var unsent = false
+        var replies: [(status: Int, data: Data)] = []
+        private(set) var notified: [(listID: UUID, kind: String, itemIDs: Set<UUID>)] = []
+        private(set) var registered: [String] = []
+        private(set) var unregistered: [String] = []
+        func registerPushDevice(token: String, environment: String) async throws { registered.append(token) }
+        func unregisterPushDevice(token: String) async throws { unregistered.append(token) }
+        func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data) {
+            notified.append((listID, kind, Set(itemIDs)))
+            try? await Task.sleep(for: .milliseconds(5))   // the network: others run while a report is out
+            return replies.isEmpty ? (200, Data()) : replies.removeFirst()
+        }
+        func hasUnsentItems(in listID: UUID) -> Bool { unsent }
+    }
+
+    /// Records every wait a report asks for. By default a window passes at once; with `hold` it lasts until
+    /// `release()` (or until the wait is cancelled, as a real sleep is), so batching can be watched.
+    private final class Waits: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seconds: [Int64] = []
+        private var held: Bool
+        init(hold: Bool = false) { held = hold }
+        var recorded: [Int64] { lock.withLock { seconds } }
+        func release() { lock.withLock { held = false } }
+        func wait(_ delay: Duration) async {
+            lock.withLock { seconds.append(delay.components.seconds) }
+            while lock.withLock({ held }) && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(2)) }
+        }
+    }
+
+    private func make(_ backend: StubBackend, waits: Waits) -> ListAlerts {
+        ListAlerts(defaults: defaults(), backend: backend, sleep: { await waits.wait($0) })
+    }
+
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func tickingSeveralItemsInTheWindowSendsOneReport() async {
+        let backend = StubBackend(), waits = Waits(hold: true)
+        let alerts = make(backend, waits: waits)
+        let list = UUID()
+        alerts.itemCollected(in: list, listIsDone: false)
+        alerts.itemCollected(in: list, listIsDone: false)
+        alerts.itemCollected(in: list, listIsDone: false)
+        #expect(alerts.waiting.collected == [list])
+        await until { waits.recorded.count == 3 }
+        #expect(backend.notified.isEmpty, "nothing is sent while the window is open")
+        waits.release()
+        await until { !backend.notified.isEmpty && alerts.waiting.isEmpty }
+        // Let any stray timer run: still one report.
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(backend.notified.count == 1)
+        #expect(backend.notified.first?.listID == list)
+        #expect(backend.notified.first?.kind == "collected")
+        #expect(alerts.waiting.isEmpty)
+    }
+
+    @Test func handedOffItemsGoInOneReportPerList() async {
+        let backend = StubBackend(), waits = Waits(hold: true)
+        let alerts = make(backend, waits: waits)
+        let list = UUID(), a = UUID(), b = UUID()
+        alerts.itemGiven(a, in: list)
+        alerts.itemGiven(b, in: list)
+        await until { waits.recorded.count == 2 }
+        #expect(backend.notified.isEmpty)
+        waits.release()
+        await until { !backend.notified.isEmpty && alerts.waiting.isEmpty }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(backend.notified.count == 1)
+        #expect(backend.notified.first?.kind == "given")
+        #expect(backend.notified.first?.itemIDs == [a, b])
+    }
+
+    @Test func eachKindWaitsItsOwnWindow() async {
+        let backend = StubBackend(), waits = Waits()
+        let alerts = make(backend, waits: waits)
+        #expect(ListAlerts.collectedPause == .seconds(90))
+        #expect(ListAlerts.finishedPause == .seconds(5))
+        #expect(ListAlerts.givenPause == .seconds(20))
+        #expect(ListAlerts.uploadWait == .seconds(10))
+        alerts.itemCollected(in: UUID(), listIsDone: false)
+        await until { waits.recorded.count == 1 }
+        alerts.itemCollected(in: UUID(), listIsDone: true)
+        await until { waits.recorded.count == 2 }
+        alerts.itemGiven(UUID(), in: UUID())
+        await until { waits.recorded.count == 3 }
+        alerts.itemNoted(UUID(), in: UUID())
+        await until { waits.recorded.count == 4 }
+        #expect(waits.recorded == [90, 5, 20, 20])
+        await until { backend.notified.count == 4 }
+        #expect(Set(backend.notified.map(\.kind)) == ["collected", "given", "noted"])
+    }
+
+    @Test func aReportWaitsWhileTheListsEditsAreStillUploading() async {
+        let backend = StubBackend(), waits = Waits()
+        backend.unsent = true
+        let alerts = make(backend, waits: waits)
+        alerts.itemCollected(in: UUID(), listIsDone: false)
+        await until { waits.recorded.contains(10) }
+        #expect(backend.notified.isEmpty)
+        backend.unsent = false
+        await until { !backend.notified.isEmpty }
+        #expect(backend.notified.count == 1)
+    }
+
+    @Test func aTooSoonReplyRetriesAfterTheServersWait() async {
+        let backend = StubBackend(), waits = Waits()
+        backend.replies = [(429, Data(#"{"retryAfter":3}"#.utf8))]
+        let alerts = make(backend, waits: waits)
+        alerts.itemCollected(in: UUID(), listIsDone: false)
+        await until { backend.notified.count == 2 && alerts.waiting.isEmpty }
+        #expect(backend.notified.count == 2)
+        #expect(waits.recorded == [90, 4])
+    }
+
+    @Test func offlineKeepsTheBatchAndARefusalDropsIt() async {
+        let kept = StubBackend(), refused = StubBackend(), waits = Waits()
+        kept.replies = [(500, Data())]
+        refused.replies = [(403, Data())]
+        let keeper = make(kept, waits: waits), dropper = make(refused, waits: waits)
+        let list = UUID()
+        keeper.itemCollected(in: list, listIsDone: false)
+        dropper.itemCollected(in: list, listIsDone: false)
+        await until { !kept.notified.isEmpty && !refused.notified.isEmpty && dropper.waiting.isEmpty }
+        #expect(keeper.waiting.collected == [list])
+        #expect(dropper.waiting.isEmpty)
+    }
+
+    @Test func anotherAccountsWaitingBatchIsLeftBehind() async {
+        let backend = StubBackend(), waits = Waits()
+        let store = defaults()
+        var old = ListAlerts.Pending(scope: "someone-else")
+        old.collected = [UUID()]
+        store.set(try! JSONEncoder().encode(old), forKey: "clearlist.listAlerts.pending")
+        let alerts = ListAlerts(defaults: store, backend: backend, sleep: { await waits.wait($0) })
+        let list = UUID()
+        alerts.itemCollected(in: list, listIsDone: false)
+        #expect(alerts.waiting.scope == "account-1")
+        #expect(alerts.waiting.collected == [list])
+    }
+
+    @Test func forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken() async {
+        let backend = StubBackend(), waits = Waits()
+        let alerts = make(backend, waits: waits)
+        alerts.didRegister(deviceToken: Data([0xAB, 0xCD]))
+        await until { backend.registered == ["abcd"] }
+        let list = UUID()
+        alerts.itemCollected(in: list, listIsDone: false)
+        await alerts.forgetDevice()
+        #expect(backend.unregistered == ["abcd"])
+        #expect(backend.notified.contains { $0.listID == list && $0.kind == "collected" })
+        #expect(alerts.waiting.isEmpty)
+        #expect(alerts.waiting.scope == "guest")
+    }
+
+    @Test func forgettingTheDeviceSignedOutDoesNothing() async {
+        let backend = StubBackend(), waits = Waits()
+        let alerts = make(backend, waits: waits)
+        alerts.didRegister(deviceToken: Data([0x01]))
+        backend.isAuthenticated = false
+        await alerts.forgetDevice()
+        #expect(backend.unregistered.isEmpty)
+        #expect(backend.registered.isEmpty)
+    }
 }

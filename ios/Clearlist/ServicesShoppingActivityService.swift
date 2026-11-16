@@ -13,11 +13,81 @@ import Foundation
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 
+/// An activity as the service sees it: its ID, what it was started with, and what it shows now.
+struct ShoppingActivitySnapshot {
+    let id: String
+    let attributes: ShoppingActivityAttributes
+    let state: ShoppingActivityAttributes.ContentState
+    let staleDate: Date?
+    /// Active or stale (not ended or dismissed).
+    let isCurrent: Bool
+}
+
+enum ShoppingActivityDismissal: Equatable {
+    case immediate
+    case after(Date)
+}
+
+/// What the service needs from ActivityKit, so tests can stand in a fake centre.
+@MainActor
+protocol ShoppingActivityCentre {
+    /// `ActivityAuthorizationInfo().areActivitiesEnabled`.
+    var areActivitiesEnabled: Bool { get }
+    func activities() -> [ShoppingActivitySnapshot]
+    func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
+                 staleDate: Date) throws -> String
+    func update(_ id: String, state: ShoppingActivityAttributes.ContentState, staleDate: Date?) async
+    func end(_ ids: [String], finalState: ShoppingActivityAttributes.ContentState?,
+             dismissal: ShoppingActivityDismissal) async
+}
+
+@MainActor
+struct SystemShoppingActivityCentre: ShoppingActivityCentre {
+    var areActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    func activities() -> [ShoppingActivitySnapshot] {
+        Activity<ShoppingActivityAttributes>.activities.map {
+            ShoppingActivitySnapshot(id: $0.id, attributes: $0.attributes, state: $0.content.state,
+                                     staleDate: $0.content.staleDate,
+                                     isCurrent: $0.activityState == .active || $0.activityState == .stale)
+        }
+    }
+
+    func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
+                 staleDate: Date) throws -> String {
+        try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: staleDate),
+                             pushType: nil).id
+    }
+
+    func update(_ id: String, state: ShoppingActivityAttributes.ContentState, staleDate: Date?) async {
+        guard let activity = Activity<ShoppingActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
+        await activity.update(ActivityContent(state: state, staleDate: staleDate))
+    }
+
+    func end(_ ids: [String], finalState: ShoppingActivityAttributes.ContentState?,
+             dismissal: ShoppingActivityDismissal) async {
+        let policy: ActivityUIDismissalPolicy
+        switch dismissal {
+        case .immediate: policy = .immediate
+        case .after(let date): policy = .after(date)
+        }
+        for activity in Activity<ShoppingActivityAttributes>.activities where ids.contains(activity.id) {
+            await activity.end(finalState.map { ActivityContent(state: $0, staleDate: nil) }, dismissalPolicy: policy)
+        }
+    }
+}
+
 @MainActor
 final class ShoppingActivityService {
 
-    static let shared = ShoppingActivityService()
-    private init() {}
+    static let shared = ShoppingActivityService(centre: SystemShoppingActivityCentre())
+
+    private let centre: ShoppingActivityCentre
+    private let accountScope: () -> String?
+    init(centre: ShoppingActivityCentre, accountScope: @escaping () -> String? = { try? AppGroupService.activeAccountScope() }) {
+        self.centre = centre
+        self.accountScope = accountScope
+    }
 
     /// Activity IDs, not `Activity` objects: each update or end looks its activity up
     /// where it runs, so a non-Sendable activity never leaves the main actor's state.
@@ -71,9 +141,9 @@ final class ShoppingActivityService {
     func startReceiptScan() -> String {
         let scanID = UUID().uuidString
         // Any earlier scan's activity, including one an earlier process left, ends first.
-        endActivities(Self.activityIDs { $0.mode == .receiptScan }, finalState: nil, policy: .immediate)
+        endActivities(centre.activities().filter { $0.attributes.mode == .receiptScan }.map(\.id), finalState: nil, dismissal: .immediate)
         receiptScan = nil
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return scanID }
+        guard centre.areActivitiesEnabled else { return scanID }
         let attrs = ShoppingActivityAttributes(
             listID:         scanID,
             listName:       "Scanning Receipt",
@@ -109,7 +179,7 @@ final class ShoppingActivityService {
     func endReceiptScan(scanID: String? = nil) {
         guard let scan = receiptScan, scanID == nil || scanID == scan.scanID else { return }
         receiptScan = nil
-        endActivities([scan.activityID], finalState: nil, policy: .immediate)
+        endActivities([scan.activityID], finalState: nil, dismissal: .immediate)
     }
 
     // MARK: - Update (Shopping)
@@ -147,7 +217,7 @@ final class ShoppingActivityService {
             currentAisle: nil,
             totalItems: total
         )
-        endActivities([activityID], finalState: state, policy: .after(Date().addingTimeInterval(5)))
+        endActivities([activityID], finalState: state, dismissal: .after(Date().addingTimeInterval(5)))
     }
 
     // MARK: - End All (immediate cleanup)
@@ -156,10 +226,10 @@ final class ShoppingActivityService {
     /// activities that exist now (receipt scan included): their IDs are captured before any
     /// await, so an activity a `start…` call requests right after this is never ended by it.
     func endAll() {
-        let stale = Self.activityIDs { _ in true }
+        let stale = centre.activities().map(\.id)
         shoppingActivityID = nil
         receiptScan = nil
-        endActivities(stale, finalState: nil, policy: .immediate)
+        endActivities(stale, finalState: nil, dismissal: .immediate)
     }
 
     // MARK: - Live Activity taps without a shopping screen
@@ -169,7 +239,14 @@ final class ShoppingActivityService {
     /// shopping trip running in this process, its screen refreshes the activity instead.
     func reflectTap(listID: String, itemID: String, checked: Bool) async {
         guard shoppingActivityID == nil else { return }
-        await Self.reflect(listID: listID, itemID: itemID, checked: checked)
+        for activity in centre.activities() where activity.attributes.mode != .receiptScan && activity.isCurrent {
+            guard let state = activity.state.reflectingTap(
+                itemID: itemID, listID: listID, checked: checked,
+                total: activity.state.totalItems ?? activity.attributes.totalItems,
+                countsUnshownItem: activity.attributes.mode == .solo && activity.attributes.listID == listID
+            ) else { continue }
+            await centre.update(activity.id, state: state, staleDate: activity.staleDate)
+        }
     }
 
     // MARK: - Private
@@ -180,79 +257,45 @@ final class ShoppingActivityService {
         attributes: ShoppingActivityAttributes,
         state: ShoppingActivityAttributes.ContentState
     ) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard centre.areActivitiesEnabled else { return }
         let scanActivityID = receiptScan?.activityID
-        endActivities(Self.activityIDs(excluding: scanActivityID), finalState: nil, policy: .immediate)
+        endActivities(centre.activities().map(\.id).filter { $0 != scanActivityID }, finalState: nil, dismissal: .immediate)
         shoppingActivityID = request(attributes: attributes, state: state)
     }
 
     /// Requests an activity for the active account and returns its ID.
     private func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState) -> String? {
         var attributes = attributes
-        attributes.accountScope = try? AppGroupService.activeAccountScope()
+        attributes.accountScope = accountScope()
         do {
-            return try Activity.request(attributes: attributes, content: Self.content(state), pushType: nil).id
+            return try centre.request(attributes: attributes, state: state, staleDate: Self.staleDate())
         } catch {
             print("[ShoppingActivityService] Failed to start Live Activity: \(error.localizedDescription)")
             return nil
         }
     }
 
+    /// Updates the activity only while it is still the kind the caller started, so scan
+    /// progress never lands on a shopping trip's activity or the reverse.
     private func push(_ state: ShoppingActivityAttributes.ContentState, to activityID: String, isReceiptScan: Bool) {
-        let content = Self.content(state)
-        Task { await Self.update(activityID, with: content, isReceiptScan: isReceiptScan) }
+        let staleDate = Self.staleDate()
+        let centre = centre
+        Task {
+            guard let activity = centre.activities().first(where: { $0.id == activityID }),
+                  (activity.attributes.mode == .receiptScan) == isReceiptScan else { return }
+            await centre.update(activityID, state: state, staleDate: staleDate)
+        }
     }
 
     private func endActivities(_ activityIDs: [String], finalState: ShoppingActivityAttributes.ContentState?,
-                               policy: ActivityUIDismissalPolicy) {
+                               dismissal: ShoppingActivityDismissal) {
         guard !activityIDs.isEmpty else { return }
-        Task { await Self.end(activityIDs, finalState: finalState, policy: policy) }
+        let centre = centre
+        Task { await centre.end(activityIDs, finalState: finalState, dismissal: dismissal) }
     }
 
     /// Content goes stale after 4 h so an abandoned trip stops looking live.
-    private nonisolated static func content(_ state: ShoppingActivityAttributes.ContentState) -> ActivityContent<ShoppingActivityAttributes.ContentState> {
-        ActivityContent(state: state, staleDate: Date().addingTimeInterval(4 * 3600))
-    }
-
-    private nonisolated static func activityIDs(where include: (ShoppingActivityAttributes) -> Bool) -> [String] {
-        Activity<ShoppingActivityAttributes>.activities.filter { include($0.attributes) }.map(\.id)
-    }
-
-    private nonisolated static func activityIDs(excluding activityID: String?) -> [String] {
-        Activity<ShoppingActivityAttributes>.activities.map(\.id).filter { $0 != activityID }
-    }
-
-    /// Updates the activity only while it is still the kind the caller started, so scan
-    /// progress never lands on a shopping trip's activity or the reverse.
-    private nonisolated static func update(_ activityID: String,
-                                           with content: ActivityContent<ShoppingActivityAttributes.ContentState>,
-                                           isReceiptScan: Bool) async {
-        guard let activity = Activity<ShoppingActivityAttributes>.activities.first(where: { $0.id == activityID }),
-              (activity.attributes.mode == .receiptScan) == isReceiptScan else { return }
-        await activity.update(content)
-    }
-
-    private nonisolated static func end(_ activityIDs: [String], finalState: ShoppingActivityAttributes.ContentState?,
-                                        policy: ActivityUIDismissalPolicy) async {
-        for activity in Activity<ShoppingActivityAttributes>.activities where activityIDs.contains(activity.id) {
-            await activity.end(finalState.map { ActivityContent(state: $0, staleDate: nil) }, dismissalPolicy: policy)
-        }
-    }
-
-    private nonisolated static func reflect(listID: String, itemID: String, checked: Bool) async {
-        for activity in Activity<ShoppingActivityAttributes>.activities
-        where activity.attributes.mode != .receiptScan
-            && (activity.activityState == .active || activity.activityState == .stale) {
-            let attributes = activity.attributes
-            let content = activity.content
-            guard let state = content.state.reflectingTap(
-                itemID: itemID, listID: listID, checked: checked,
-                total: content.state.totalItems ?? attributes.totalItems,
-                countsUnshownItem: attributes.mode == .solo && attributes.listID == listID
-            ) else { continue }
-            await activity.update(ActivityContent(state: state, staleDate: content.staleDate))
-        }
-    }
+    private static func staleDate() -> Date { Date().addingTimeInterval(4 * 3600) }
 }
 
 /// Lets `ToggleItemIntent` (also compiled into the widget extension, which can't see this

@@ -66,8 +66,8 @@ public class ClearlistTokens private constructor(
         ): ClearlistTokens = cache.getValue(style).getValue(darkMode)
 
         /**
-         * The list colour picker's presets and the default per list type (iOS `AppTheme.presetColors` and
-         * `defaultAccentHex`, UtilitiesTheme.swift:47-71), shared with the JVM modules.
+         * The list colour picker's presets (iOS `AppTheme.presetColors`, UtilitiesTheme.swift), shared with
+         * the JVM modules.
          */
         public val listAccentPresets: List<AccentColors.Preset> get() = AccentColors.presets
     }
