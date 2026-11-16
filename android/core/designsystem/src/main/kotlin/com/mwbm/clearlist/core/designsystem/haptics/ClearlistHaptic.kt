@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 
 /**
- * The five haptics iOS plays (iOS `HapticFeedback`, UtilitiesExtensions.swift:165-172: impact light and medium,
+ * The five haptics iOS plays (iOS `HapticFeedback`, UtilitiesExtensions.swift:179-186: impact light and medium,
  * notification success, warning and error) and the Android feedback each becomes (inventory §3.13). Android
  * plays them only when the person has touch feedback on, as iOS follows its System Haptics switch.
  */

@@ -85,7 +85,7 @@ public interface BillEnvironment {
     /** The list's members as the sync engine last loaded them; a stop's are its trip's (iOS `members(of:)`, seams review S1). */
     public fun members(listId: UUID?): Flow<List<ListShareMember>>
 
-    /** Whether the device's user can start bills here (iOS `canCreate`, ViewsBillsListView.swift:51-55). */
+    /** Whether the device's user can start bills here (iOS `canCreate`, ViewsBillsListView.swift:82-86). */
     public suspend fun canCreate(scope: BillScope): Boolean
 
     /** The device's currency (Settings ▸ Currency): a manual bill's. */

@@ -45,7 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 
 /**
- * Recipes on the app's Hilt graph (M12k): a shared recipe's link (`clearlist://recipe?code=…`, ContentView.swift:768-829)
+ * Recipes on the app's Hilt graph (M12k): a shared recipe's link (`clearlist://recipe?code=…`, ContentView.swift `handleRecipeLink`)
  * reads the recipe and its ingredients from the server (scripted), adds them to Groceries and opens it, or says why it
  * couldn't in "Couldn't Import Recipe"; and More ▸ Import Recipe opens its sheet over the list, which refuses an http
  * address before anything is fetched.

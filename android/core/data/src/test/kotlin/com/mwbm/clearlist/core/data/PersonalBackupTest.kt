@@ -248,7 +248,7 @@ class PersonalBackupTest {
 
     /**
      * The backup's counterpart of iOS `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed` (M9e §3.1, the echo hash at
-     * ServicesSharedListSyncEngine.swift:2603): a starting price saved on a personal list's item changes the list's
+     * ServicesSharedListSyncEngine.swift:2596): a starting price saved on a personal list's item changes the list's
      * fingerprint, so the next backup sends it, and a rename keeps it.
      */
     @Test
@@ -406,7 +406,7 @@ class PersonalBackupTest {
             backgroundScope,
         )
 
-    /** iOS `syncAll` works for its `AccountOperation`'s account and returns when that isn't current (ServicesSupabaseService.swift:58-61). */
+    /** iOS `syncAll` works for its `AccountOperation`'s account and returns when that isn't current (ServicesSupabaseService.swift:101-104). */
     @Test
     fun `a backup started for an account that has since changed sends nothing and keeps no ledger`() =
         runTest {

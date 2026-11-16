@@ -36,6 +36,7 @@ final class OptimiseUITests: XCTestCase {
     private func openOptimiseDay(in app: XCUIApplication) {
         let row = app.buttons["list-Spring tour"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
+        app.revealOnLists(row)
         row.tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", "London")).firstMatch

@@ -17,7 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * [TripRepository.deleteTrip] (iOS `ListDeletion.delete`, ViewsHomeView.swift:1517-1524): no other test calls it directly,
+ * [TripRepository.deleteTrip] (iOS `ListDeletion.delete`, ViewsHomeView.swift:1529-1536): no other test calls it directly,
  * though Home's Undo window ends in it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

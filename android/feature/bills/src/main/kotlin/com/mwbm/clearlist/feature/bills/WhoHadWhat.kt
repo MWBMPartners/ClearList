@@ -40,7 +40,7 @@ import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
 
 // The grocery split's Who Had What (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.2): one row per named
-// line, whose menu chooses who had it, and a footer saying how well the lines matched the list. iOS: ViewsBillEditorView.swift:288-348.
+// line, whose menu chooses who had it, and a footer saying how well the lines matched the list. iOS: ViewsBillEditorView.swift:288-349.
 
 /** The test tags of the grocery split's controls: iOS's accessibility identifiers (ViewsBillEditorView.swift, ViewsGrocerySplitSheet.swift). */
 internal object GrocerySplitTags {

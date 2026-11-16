@@ -11,7 +11,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * The strings audit (M14b), over every module's `res/values/strings*.xml`:
- * - each string is iOS's text, found in the Swift file its comment cites with a line (`ViewsHomeView.swift:280`),
+ * - each string is iOS's text, found in the Swift file its comment cites with a line (`ViewsHomeView.swift:289`),
  *   unless it is one of [ANDROID_ONLY], each with its reason;
  * - format arguments are numbered (`%1$s`), so a translation can reorder them;
  * - no string is a piece meant to be joined to another (a leading or trailing space or separator);
@@ -344,7 +344,7 @@ class StringResourcesTest {
         /** A file of the iOS app a comment cites. */
         val SOURCE_FILE = Regex("""[A-Za-z][\w+-]*\.(?:swift|plist|pbxproj)""")
 
-        /** A cited line: `ViewsHomeView.swift:280`, or `:308` after a file named earlier. */
+        /** A cited line: `ViewsHomeView.swift:289`, or `:308` after a file named earlier. */
         val CITED_LINE = Regex("""(?:\.(?:swift|plist|pbxproj)|\s|\(|,):\d+""")
 
         /** An Android format specifier; group 1 is its position (`1$`), empty when it isn't numbered. */
@@ -363,9 +363,9 @@ class StringResourcesTest {
 
         /**
          * Texts iOS sets as views of their own beside another, the gap or separator in the text (not strings joined to
-         * another): Ledger's "Suggested: " before its suggestion links (ViewsComponentsQuickAddChips.swift:48), and
-         * Analytics' "· Tesco" and "· Every 7d" after a name (ViewsAnalyticsView.swift:1032, :1475), and an item row's
-         * due date and note beside who's getting it (ViewsComponentsItemRow.swift:167, :181).
+         * another): Ledger's "Suggested: " before its suggestion links (ViewsComponentsQuickAddChips.swift:49), and
+         * Analytics' "· Tesco" and "· Every 7d" after a name (ViewsAnalyticsView.swift:1035, :1478), and an item row's
+         * due date and note beside who's getting it (ViewsComponentsItemRow.swift:193, :207).
          */
         val SET_BESIDE_ANOTHER =
             setOf(
@@ -374,11 +374,11 @@ class StringResourcesTest {
                 "frequency_every",
                 "item_due_beside_person",
                 "item_note_beside_due",
-                // Bills: VoiceOver's value for a line adds what is unclaimed after who has what (UtilitiesBillText.swift:339).
+                // Bills: VoiceOver's value for a line adds what is unclaimed after who has what (UtilitiesBillText.swift:397).
                 "bill_line_value_unclaimed",
-                // Import Booking: the row's spoken label adds ", already in the trip" after the rest (ServicesBookingImportService.swift:830).
+                // Import Booking: the row's spoken label adds ", already in the trip" after the rest (ServicesBookingImportService.swift:839).
                 "booking_duplicate_label",
-                // The same, for the badge only drawn (ServicesBookingImportService.swift:831, M9b T8).
+                // The same, for the badge only drawn (ServicesBookingImportService.swift:840, M9b T8).
                 "booking_zone_guessed_label",
             )
 
@@ -389,18 +389,18 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
-                // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:55), and the summary text's
+                // Bills: TalkBack's "Double-tap to" starts the hint (ViewsComponentsBillLineRow.swift:75), and the summary text's
                 // pieces are joined as iOS joins them (UtilitiesBillText.swift:200-205).
                 "bill_line_hint" to ".accessibilityHint(\"Double-tap to claim one more.\")",
-                // M9.9: Who Had What's row hint, after TalkBack's "Double-tap to" (ViewsBillEditorView.swift:345).
+                // M9.9: Who Had What's row hint, after TalkBack's "Double-tap to" (ViewsBillEditorView.swift:346).
                 "bill_assign_hint" to ".accessibilityHint(\"Double-tap to choose who had it.\")",
                 // M8: a Settle Up row's hint, after TalkBack's "Double-tap to" (ViewsBalancesView.swift:401).
                 "balances_row_hint" to "\"Double-tap to settle up.\"",
-                // M9.10: iOS appends " <amount> that nobody had stays unclaimed." to Split the Rest's message (UtilitiesBillText.swift:437).
+                // M9.10: iOS appends " <amount> that nobody had stays unclaimed." to Split the Rest's message (UtilitiesBillText.swift:440).
                 "bill_split_rest_stays" to "that nobody had stays unclaimed.\"",
                 "bill_summary_total_paid_by" to "total += \" · paid by \\(names.name(payer))\"",
                 "bill_summary_put_in" to "row += \" (put in \\(money(cash, currency, locale)))\"",
-                // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:309).
+                // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:389).
                 "checkbox_action_collect" to "\"Double-tap to mark collected\"",
                 "checkbox_action_uncollect" to "\"Double-tap to mark not collected\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
@@ -408,7 +408,7 @@ class StringResourcesTest {
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
                 "event_place_hint" to ".accessibilityHint(\"Changes the place\")",
                 "weather_day_hint" to ".accessibilityHint(\"Shows the day's weather\")",
-                // Import Booking's row label: the range's second time is itself an interpolation (ServicesBookingImportService.swift:811).
+                // Import Booking's row label: the range's second time is itself an interpolation (ServicesBookingImportService.swift:820).
                 "booking_time_range" to "\"\\(from) to \\(TripText.time(",
                 // Trips (ViewsTripOverviewView.swift, ViewsStopAgendaView.swift): hints worded to follow TalkBack's "Double-tap to".
                 "stop_card_hint" to ".accessibilityHint(\"Opens the stop\")",
@@ -420,14 +420,14 @@ class StringResourcesTest {
                 "weather_temperatures" to
                     "\"\\(TemperatureText.degrees(day.highC, fahrenheit: fahrenheit)) / \\(TemperatureText.degrees(day.lowC, fahrenheit: fahrenheit))\"",
                 "item_link_preview_hint" to ".accessibilityHint(\"Opens the page\")",
-                // M9e: iOS joins the starting price's line from its pieces (UtilitiesLinkPrice.swift:160); Android has one string.
+                // M9e: iOS joins the starting price's line from its pieces (UtilitiesLinkPrice.swift:170); Android has one string.
                 "item_link_price_when_added" to
                     "\"Price when added: \\(MinorUnits.text(was.amountMinor, code: was.currency, locale: locale)) on \"",
-                // M9e: the amount is the line's own part (UtilitiesLinkPrice.swift:190).
+                // M9e: the amount is the line's own part (UtilitiesLinkPrice.swift:207).
                 "item_link_price_was" to "when added on \\(date(\$0.at, locale: locale, timeZone: timeZone)).\"",
                 "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
                 "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",
-                // Home's headers, each count's noun worded inline (ViewsHomeView.swift:706-748).
+                // Home's headers, each count's noun worded inline (ViewsHomeView.swift:717-759).
                 "home_summary" to "\"\\(totals.remaining) \\(itemWord) to get across \\(totals.lists) \\(listWord)\"",
                 "home_ledger_summary" to "\"\\(itemWord) to get\\nacross \\(totals.lists) \\(listWord)\"",
                 "home_tint_summary" to
@@ -436,7 +436,7 @@ class StringResourcesTest {
                 "home_items" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
                 "home_item_word" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
                 "home_lists" to "let listWord = totals.lists == 1 ? \"list\" : \"lists\"",
-                // A Home row's line, iOS's suffixes as parts (ViewsComponentsListCard.swift:251-271).
+                // A Home row's line, iOS's suffixes as parts (ViewsComponentsListCard.swift:245-265).
                 "home_row_join" to "\" · \\(yours) yours\"",
                 "home_yours" to "\" · \\(yours) yours\"",
                 "home_with_member" to "\" · with \\($0)\"",
@@ -448,7 +448,7 @@ class StringResourcesTest {
                 "review_need_review" to
                     "\"\\(reviewCount) item\\(reviewCount == 1 ? \"\" : \"s\") need\\(reviewCount == 1 ? \"s\" : \"\") review\"",
                 "share_remove_title_unnamed" to "\"Remove \\(memberPendingRemoval?.displayName ?? \"member\")?\"",
-                // An item row's note (ViewsComponentsItemRow.swift:181) and a people chip's spoken label (ViewsListDetailView.swift:2093).
+                // An item row's note (ViewsComponentsItemRow.swift:207) and a people chip's spoken label (ViewsListDetailView.swift:2092).
                 "item_note" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
                 "item_note_beside_due" to "(item.dueDate == nil ? \"\" : \"· \") + \"💬 \" + note",
                 "filter_chip_leader" to "replacingOccurrences(of: \"👑 \", with: \"Leader, \")",
@@ -513,7 +513,7 @@ class StringResourcesTest {
                 "channel_reminders" to "Android notification channel (M13e): iOS has no per-kind notification settings",
                 "channel_shared_lists" to "Android notification channel (M13e)",
                 "channel_shopping" to "Android notification channel (M13e): iOS's Live Activity has none",
-                // iOS's `"Leave in "` and `"Starts in "` end in a space (UtilitiesAppGroup.swift:195, :197), which a string can't carry.
+                // iOS's `"Leave in "` and `"Starts in "` end in a space (UtilitiesAppGroup.swift:425, :427), which a string can't carry.
                 "now_next_leave_in" to "iOS's \"Leave in \" without its trailing space; WidgetSourcesTest pins both words",
                 "now_next_starts_in" to "iOS's \"Starts in \" without its trailing space; WidgetSourcesTest pins both words",
                 // The Day map's MapLibre map (M9a §3.1): OpenFreeMap's terms ask for its attribution, iOS's MapKit carries Apple's.

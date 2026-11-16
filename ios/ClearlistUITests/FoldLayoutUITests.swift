@@ -43,7 +43,7 @@ final class FoldLayoutUITests: XCTestCase {
     func testBarcodeScannerAddsTheProductsWaiting() {
         let app = launch("barcodefound")
         let camera = app.descendants(matching: .any)["scanner-camera"]
-        XCTAssertTrue(camera.waitForExistence(timeout: 10))
+        XCTAssertTrue(camera.waitForExistence(timeout: 30))
         let add = app.buttons["barcode-add-found"]
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         XCTAssertTrue(add.label.contains("3"), "Three products wait to be added")

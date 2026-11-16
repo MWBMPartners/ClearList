@@ -273,3 +273,30 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
         }
     }
 }
+
+#if canImport(UIKit)
+import ImageIO
+import UIKit
+
+@Suite struct OCROrientationTests {
+    /// Vision reads raw pixels, so a photo's orientation is passed with it: each of the eight maps to the
+    /// EXIF orientation of the same name (the raw values differ between the two enums, so this is by name).
+    @Test func everyUIImageOrientationMapsToCG() {
+        let expected: [(UIImage.Orientation, CGImagePropertyOrientation)] = [
+            (.up, .up), (.upMirrored, .upMirrored), (.down, .down), (.downMirrored, .downMirrored),
+            (.left, .left), (.leftMirrored, .leftMirrored), (.right, .right), (.rightMirrored, .rightMirrored),
+        ]
+        #expect(Set(expected.map(\.0.rawValue)).count == 8)
+        for (ui, cg) in expected {
+            #expect(CGImagePropertyOrientation(ui) == cg, "\(ui)")
+        }
+        #expect(Set(expected.map { CGImagePropertyOrientation($0.0).rawValue }).count == 8)
+    }
+
+    @Test func aPortraitPhotoKeepsItsRightWayUp() {
+        // A phone held upright records .right (a quarter turn); mapping it to .up would read the receipt sideways.
+        #expect(CGImagePropertyOrientation(.right) == .right && CGImagePropertyOrientation(.right) != .up)
+        #expect(CGImagePropertyOrientation(.right).rawValue == 6 && CGImagePropertyOrientation(.left).rawValue == 8)
+    }
+}
+#endif

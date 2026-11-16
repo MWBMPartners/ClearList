@@ -257,7 +257,7 @@ private fun StaticCartesianChart(
 }
 
 /**
- * Spending Over Time (ViewsAnalyticsView.swift:1083-1118): the line through each bucket's spend in the accent,
+ * Spending Over Time (ViewsAnalyticsView.swift:1086-1121): the line through each bucket's spend in the accent,
  * catmull-rom, over an area fading from 30% to 5% of the accent, a point on each bucket with its whole-currency
  * amount above it; the money axis at the leading edge, dates below.
  */

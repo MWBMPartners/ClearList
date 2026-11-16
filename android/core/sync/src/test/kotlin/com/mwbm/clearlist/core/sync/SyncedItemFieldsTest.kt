@@ -269,7 +269,7 @@ class SyncedItemFieldsTest {
         link = link,
     )
 
-    // Links on items (holiday plan M1): ports of iOS ItemLinkTests (ItemLinkTests.swift:113-289).
+    // Links on items (holiday plan M1): ports of iOS ItemLinkTests (ItemLinkTests.swift).
 
     private val kettle = "https://example.com/kettle"
 

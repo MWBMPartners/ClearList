@@ -6,7 +6,7 @@ import kotlin.test.assertNull
 
 /**
  * The shared link rules (docs/plans/designs/M1-links.md §2: one table on iOS, Android and the server), ports of iOS
- * `ItemLinkTests` (ItemLinkTests.swift:27-111). All string based, so the JDK and ART give the same answers
+ * `ItemLinkTests` (ItemLinkTests.swift:41-129). All string based, so the JDK and ART give the same answers
  * (`:compat:device` runs these on ART).
  */
 class LinkUrlTest {

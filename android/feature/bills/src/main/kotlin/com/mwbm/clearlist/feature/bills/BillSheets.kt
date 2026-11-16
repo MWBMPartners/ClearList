@@ -51,7 +51,7 @@ import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import java.util.UUID
 
 // The claim screen's small sheets: Share Among, Everyone's Totals and Edit Line (holiday plan M7, docs/plans/designs/M7-bills.md
-// §5.5). iOS: ViewsBillShareAmongSheet.swift, ViewsBillTotalsSheet.swift, ViewsBillClaimView.swift:491-558.
+// §5.5). iOS: ViewsBillShareAmongSheet.swift, ViewsBillTotalsSheet.swift, ViewsBillClaimView.swift.
 
 /** A person Share Among can choose. */
 internal data class ShareAmongPerson(
@@ -74,7 +74,7 @@ internal fun BillShareAmongSheet(
     onShare: (List<UUID>) -> Unit,
     onDismiss: () -> Unit,
     initialDetent: SheetDetent = SheetDetent.Medium,
-    /** A refusal explained over the sheet (iOS `billRefusalAlert`, ViewsBillShareAmongSheet.swift:77). */
+    /** A refusal explained over the sheet (iOS `billRefusalAlert`, ViewsBillShareAmongSheet.swift:86). */
     alert: String? = null,
     onDismissAlert: () -> Unit = {},
 ) {

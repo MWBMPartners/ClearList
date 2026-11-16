@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Bill text that isn't a translated string (holiday plan M7, docs/plans/designs/M7-bills.md §2.6): how much of a line
- * someone had, as a fraction. A port of iOS `BillText` (UtilitiesBillText.swift:12-42).
+ * someone had, as a fraction. A port of iOS `BillText` (UtilitiesBillText.swift:13-43).
  */
 public object BillText {
     /** The single-character fractions, keyed by reduced denominator and numerator. */

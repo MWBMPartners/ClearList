@@ -26,7 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Scan List's view model (iOS `OCRScanSheet`'s phases, `performOCR` and `parseItems`, ViewsOCRScanSheet.swift:24-292),
+ * Scan List's view model (iOS `OCRScanSheet`'s phases, `performOCR` and `parseItems`, ViewsOCRScanSheet.swift:27-353),
  * with a fake recogniser and photo library, on the test scheduler.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

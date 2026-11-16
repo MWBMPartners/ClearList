@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Names for items added from a link: ports of iOS `ItemLinkTests` (ItemLinkTests.swift:291-319). */
+/** Names for items added from a link: ports of iOS `ItemLinkTests` (ItemLinkTests.swift:543-571). */
 class LinkItemNamingTest {
     private val kettle = "https://example.com/kettle"
 

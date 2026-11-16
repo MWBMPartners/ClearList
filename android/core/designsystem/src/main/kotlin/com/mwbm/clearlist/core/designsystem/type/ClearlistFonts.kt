@@ -19,7 +19,7 @@ public class FontFace internal constructor(
 }
 
 /**
- * One typeface's faces by weight (iOS `FontFamily`, UtilitiesStyle.swift:74-105). Families without a light or
+ * One typeface's faces by weight (iOS `FontFamily`, UtilitiesStyle.swift:102-133). Families without a light or
  * bold file reuse a neighbour, exactly as iOS does: Plex Sans sets bold in SemiBold, the monospaces stop at
  * Medium, and Figtree, DM Sans and Manrope have no Light.
  */
@@ -30,7 +30,7 @@ public class ClearlistFontFamily internal constructor(
     public val semibold: FontFace,
     public val bold: FontFace,
 ) {
-    /** The face iOS uses for [weight] (UtilitiesStyle.swift:82-90). */
+    /** The face iOS uses for [weight] (UtilitiesStyle.swift:110-118). */
     public fun face(weight: FontWeight): FontFace =
         when (WeightClass.of(weight)) {
             WeightClass.LIGHT -> light
@@ -100,7 +100,7 @@ public object ClearlistFonts {
     private val jetBrainsMonoRegular = face("JetBrainsMono-Regular", R.font.jetbrains_mono_regular, FontWeight.Normal)
     private val jetBrainsMonoMedium = face("JetBrainsMono-Medium", R.font.jetbrains_mono_medium, FontWeight.Medium)
 
-    // UtilitiesStyle.swift:92-104
+    // UtilitiesStyle.swift:120-132
     public val plexSans: ClearlistFontFamily =
         ClearlistFontFamily(plexSansLight, plexSansRegular, plexSansMedium, plexSansSemiBold, plexSansSemiBold)
     public val plexMono: ClearlistFontFamily =

@@ -253,6 +253,29 @@ public class PlaceSearch(
         }
     }
 
+    /**
+     * The place a plan's `@ place` names (M5 design §6; iOS `PlanPlaceResolver.resolve(query, near:)`): `autocomplete {q, near}`,
+     * centred on [near] (the stop's place) when there is one, then the first suggestion's place, else `geocode` of its
+     * completion; bounded, or null. Like [geocodeQuery] it touches no search state, so Find a Place is left alone, and it asks
+     * behind the same gate and limits. The caller gives up after its own timeout.
+     */
+    public suspend fun lookup(
+        q: String,
+        near: Place?,
+    ): Place? {
+        val query = normalized(q) ?: return null
+        if (!canAsk()) return null
+        val first =
+            when (val outcome = ask { PlacesReply.suggestions(fetch(PlacesReply.autocompleteBody(query, language(), near))) }) {
+                is PlacesOutcome.Suggestions -> outcome.suggestions.firstOrNull() ?: return null
+                else -> {
+                    handle(outcome)
+                    return null
+                }
+            }
+        return first.place ?: geocode(first.completion)
+    }
+
     private fun canAsk(): Boolean = isAvailable && rateLimitedUntil?.let { clock().isBefore(it) } != true
 
     private suspend fun ask(call: suspend () -> PlacesOutcome): PlacesOutcome =

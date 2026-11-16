@@ -307,7 +307,12 @@ final class BillUITests: XCTestCase {
     @MainActor
     private func newBillFromReceipts(in app: XCUIApplication) {
         let analytics = app.analyticsTab
-        XCTAssertTrue(analytics.waitForExistence(timeout: 15))
+        // The first launch after an install can sit on the welcome screen; go past it, then wait as long as it takes.
+        if !analytics.waitForExistence(timeout: 15) {
+            let skip = app.buttons["Continue without signing in"]
+            if skip.exists { skip.tap() }
+        }
+        XCTAssertTrue(analytics.waitForExistence(timeout: 60))
         analytics.tap()
         let receipts = app.buttons["Receipts"].firstMatch
         XCTAssertTrue(receipts.waitForExistence(timeout: 10))
@@ -365,20 +370,10 @@ final class BillUITests: XCTestCase {
         save.tap()
     }
 
-    /// Scrolls the screen up until `target` is on it (a lazily built row isn't there until it is near).
+    /// Brings `target` on screen with held drags (see `XCUIApplication.reveal`).
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        let height = app.windows.firstMatch.frame.height
-        for attempt in 0..<16 {
-            if target.exists, target.isHittable {
-                if target.frame.midY < 170 { app.swipeDown() } else if target.frame.midY > height * 0.8 { app.swipeUp() } else { return }
-            } else if attempt < 8 {
-                app.swipeUp()
-            } else {
-                app.swipeDown()
-            }
-        }
-        XCTAssertTrue(target.exists, "\(target) can be reached")
+        app.reveal(target)
     }
 
     /// Opens the list's More menu once its button has stopped moving: after Done the claim screen pops, and under

@@ -91,7 +91,7 @@ class AccountTransitionTest {
     @Test
     fun `an account change forgets the list asked to open, so the next account doesn't open it`() =
         runTest {
-            // iOS `prepareIdentityTransition` removes `clearlist.openListID` (ServicesSupabaseManager.swift:542).
+            // iOS `prepareIdentityTransition` removes `clearlist.openListID` (ServicesSupabaseManager.swift:537).
             val settings = InMemoryAppSettings()
             val transport =
                 HttpTransport { request, _ ->

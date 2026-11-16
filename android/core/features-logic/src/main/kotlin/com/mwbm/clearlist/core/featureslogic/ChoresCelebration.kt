@@ -3,7 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.model.ListType
 
 /**
- * The chores list's cheer (iOS `collaborationModifiers`' `onChange`, ViewsListDetailView.swift:278-282): on a to-do
+ * The chores list's cheer (iOS `collaborationModifiers`' `onChange`, ViewsListDetailView.swift:318-322): on a to-do
  * list, the moment someone has done every job given to them, "🌟 You finished all your jobs!" or "🌟 {name} finished
  * every job!", whoever ticked the last one (a collaborator's tick arriving counts too).
  */

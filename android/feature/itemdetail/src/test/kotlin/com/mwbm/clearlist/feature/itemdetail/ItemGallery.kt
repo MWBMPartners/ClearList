@@ -71,7 +71,7 @@ object ItemGallery {
             updatedAt = NOW,
         )
 
-    /** iOS's own preview item (ViewsItemDetailSheet.swift:649-661), on a shared list: added by Aleesha, collected. */
+    /** iOS's own preview item (ViewsItemDetailSheet.swift:759-771), on a shared list: added by Aleesha, collected. */
     val cheese =
         ListItem(
             id = testId(30),

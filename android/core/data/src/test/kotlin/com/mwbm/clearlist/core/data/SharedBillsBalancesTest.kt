@@ -42,6 +42,7 @@ import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -462,7 +463,8 @@ class SharedBillsBalancesTest {
                 assertTrue(declined.str("declined_at") != null && declined.str("deleted_at") != null && declined.str("status") == "pending")
                 assertEquals(
                     listOf(single),
-                    device.bills.declinedByList.value[list]
+                    device.bills
+                        .heldDeclined(list)
                         ?.map { it.id },
                 )
                 assertTrue(device.bills.declined(list).isEmpty(), "Only its payer and recorder are told")
@@ -1085,7 +1087,8 @@ class SharedBillsBalancesTest {
                 device.bills.refresh(listOf(list))
                 assertTrue(
                     device.bills.declined(list).isEmpty() &&
-                        device.bills.declinedByList.value[list]
+                        device.bills
+                            .heldDeclined(list)
                             ?.size == 2,
                 )
                 // Another account's dismissals aren't read.
@@ -1773,9 +1776,11 @@ class SharedBillsBalancesTest {
                 device.bills.resetForAccountTransition()
                 assertTrue(
                     device.bills.balancesAvailable.value == null &&
-                        device.bills.recurrencesByList.value
+                        device.bills.recurrencesByList
+                            .first()
                             .isEmpty() &&
-                        device.bills.declinedByList.value
+                        device.bills.declinedByList
+                            .first()
                             .isEmpty(),
                 )
                 assertTrue(
@@ -1926,7 +1931,8 @@ class SharedBillsBalancesTest {
                 device.bills.refresh(listOf(list))
                 assertEquals(
                     2,
-                    device.bills.declinedByList.value[list]
+                    device.bills
+                        .heldDeclined(list)
                         ?.size,
                 )
                 assertEquals(listOf(recorded), device.bills.declined(list).map { it.id }, "Its recorder is told, as its payer would be")

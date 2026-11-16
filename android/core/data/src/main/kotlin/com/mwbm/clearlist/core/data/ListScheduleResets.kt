@@ -10,7 +10,7 @@ import java.time.ZoneId
 
 /**
  * Recurring lists' resets that came due while the app was away (iOS `NotificationService.reconcile`,
- * ServicesNotificationService.swift:186-205, run as the app comes to the foreground): each recurring list the account
+ * ServicesNotificationService.swift:201-220, run as the app comes to the foreground): each recurring list the account
  * sees, not archived, whose latest reset since its last one (else since it was made) has passed is reset
  * ([ListRepository.resetForNewCycle]): what was ticked before that reset is unticked, keeping the items and who's
  * doing them. A shared list resets only on its owner's devices, for everyone ([ListSchedule.resetsHere]); its members'

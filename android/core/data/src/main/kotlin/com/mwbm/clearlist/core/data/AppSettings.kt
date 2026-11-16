@@ -83,11 +83,11 @@ public class AppSetting<T> private constructor(
     public companion object {
         // Settings screen (ViewsSettingsView.swift), in its order.
 
-        /** Appearance ▸ Style. Unknown → Native (UtilitiesStyle.swift:51, :67). */
+        /** Appearance ▸ Style. Unknown → Native (UtilitiesStyle.swift:58, :95). */
         public val APP_STYLE: AppSetting<AppStyle> =
             choice("clearlist.appStyle", AppStyle.NATIVE, AppStyle::fromRaw) { it.raw }
 
-        /** Appearance ▸ Light & Dark. Unknown → System (ClearlistApp.swift:69, :85-91; ViewsSettingsView.swift:20). */
+        /** Appearance ▸ Light & Dark. Unknown → System (ClearlistApp.swift:110, :126-135; ViewsSettingsView.swift:20). */
         public val COLOR_SCHEME: AppSetting<AppColorScheme> =
             choice("clearlist.colorScheme", AppColorScheme.SYSTEM, AppColorScheme::fromRaw) { it.raw }
 
@@ -106,13 +106,13 @@ public class AppSetting<T> private constructor(
         public val CURRENCY_CODE: AppSetting<String> =
             text(CurrencyFormat.SETTINGS_KEY, CurrencyFormat.DEFAULT_CODE, accept = { it.matches(CURRENCY_CODE_SHAPE) })
 
-        /** Shopping ▸ Shake to Suggest (ViewsSettingsView.swift:26, ViewsListDetailView.swift:154). */
+        /** Shopping ▸ Shake to Suggest (ViewsSettingsView.swift:26, ViewsListDetailView.swift:166). */
         public val SHAKE_ENABLED: AppSetting<Boolean> = bool("clearlist.shakeEnabled", true)
 
-        /** Shopping ▸ Keep Screen On, while shopping (ViewsSettingsView.swift:27, ViewsShoppingModeView.swift:101). */
+        /** Shopping ▸ Keep Screen On, while shopping (ViewsSettingsView.swift:27, ViewsShoppingModeView.swift:123). */
         public val KEEP_SCREEN_ON: AppSetting<Boolean> = bool("clearlist.keepScreenOn", true)
 
-        /** AI & Automation master switch: off until turned on (UtilitiesAISettings.swift:20, :36; ViewsSettingsView.swift:64-65). */
+        /** AI & Automation master switch: off until turned on (UtilitiesAISettings.swift:20, :36; ViewsSettingsView.swift:70-71). */
         public val AI_ENABLED: AppSetting<Boolean> = bool("clearlist.ai.enabled", false)
 
         /** "Add Items via Siri & Shortcuts". Sub-permissions are on until turned off (UtilitiesAISettings.swift:21, :53). */
@@ -130,7 +130,7 @@ public class AppSetting<T> private constructor(
         /** "Check Off Items" (UtilitiesAISettings.swift:25). */
         public val AI_CHECKING_OFF: AppSetting<Boolean> = bool("clearlist.ai.checkingOff", true)
 
-        /** Travel ▸ Calendar Scanning (ViewsSettingsView.swift:83, ViewsHomeView.swift:122). */
+        /** Travel ▸ Calendar Scanning (ViewsSettingsView.swift:89, ViewsHomeView.swift:148). */
         public val TRAVEL_DETECTION_ENABLED: AppSetting<Boolean> = bool("clearlist.travelDetectionEnabled", true)
 
         /**
@@ -145,7 +145,7 @@ public class AppSetting<T> private constructor(
         public val DEFAULT_LIST_TYPE: AppSetting<ListType> =
             choice("clearlist.defaultListType", ListType.GROCERY, { raw -> ListType.entries.firstOrNull { it.raw == raw } }) { it.raw }
 
-        /** Lists ▸ Smart Quantity Suggestions (ViewsSettingsView.swift:31, ViewsListDetailView.swift:175). */
+        /** Lists ▸ Smart Quantity Suggestions (ViewsSettingsView.swift:31, ViewsListDetailView.swift:207). */
         public val SMART_SUGGESTIONS: AppSetting<Boolean> = bool("clearlist.smartSuggestions", true)
 
         /**
@@ -157,20 +157,20 @@ public class AppSetting<T> private constructor(
 
         // Remembered by screens and services.
 
-        /** "Continue without an account" was chosen, so the app opens without signing in (ClearlistApp.swift:73, ViewsAuthView.swift:154). */
+        /** "Continue without an account" was chosen, so the app opens without signing in (ClearlistApp.swift:114, ViewsAuthView.swift:154). */
         public val SKIPPED_AUTH: AppSetting<Boolean> = bool("clearlist.skippedAuth", false)
 
         /**
-         * An invite link opened while signed out, redeemed after sign-in (ClearlistApp.swift:77, ContentView.swift:24).
+         * An invite link opened while signed out, redeemed after sign-in (ClearlistApp.swift:118, ContentView.swift:24).
          * It is a bearer token, so it stays on this device.
          */
         public val PENDING_INVITE_TOKEN: AppSetting<String> = text("clearlist.pendingInviteToken", "", backedUp = false)
 
-        /** A list Home should open (widgets, intents, a template; ContentView.swift:33, ViewsHomeView.swift:130). One-shot, this device only. */
+        /** A list Home should open (widgets, intents, a template; ContentView.swift:33, ViewsHomeView.swift:156). One-shot, this device only. */
         public val OPEN_LIST_ID: AppSetting<String> = text("clearlist.openListID", "", backedUp = false)
 
         /**
-         * The bill a bill alert's tap opens (holiday plan M7 §4.3; ClearlistApp.swift:41-52): its lowercase id, written before
+         * The bill a bill alert's tap opens (holiday plan M7 §4.3; ClearlistApp.swift:45-53): its lowercase id, written before
          * [OPEN_LIST_ID]; the list's screen opens it once that list's bills are loaded, then clears it. One-shot, this device only.
          */
         public val OPEN_BILL_ID: AppSetting<String> = text("clearlist.openBillID", "", backedUp = false)
@@ -192,26 +192,26 @@ public class AppSetting<T> private constructor(
 
         /**
          * The starter Groceries list, seeded once per install: its id, or "none" when the store wasn't empty
-         * (ContentView.swift:19, :233-234; ModelsList.swift:474). Restored with the lists, so a restore never seeds a second one.
+         * (ContentView.swift:19, :275-276; ModelsList.swift:523). Restored with the lists, so a restore never seeds a second one.
          */
         public val NATIVE_GROCERY_LIST_ID: AppSetting<String> = text("clearlist.nativeGroceryListID", "")
 
-        /** The receipt whose Buy Again card was closed (ViewsHomeView.swift:95, :160, :542). */
+        /** The receipt whose Buy Again card was closed (ViewsHomeView.swift:121, :285, :676). */
         public val BUY_AGAIN_DISMISSED_RECEIPT_ID: AppSetting<String> = text("clearlist.buyAgainDismissedReceiptID", "")
 
-        /** How often the add-bar tip has shown; it stops after 5 (ViewsListDetailView.swift:173, :466). */
+        /** How often the add-bar tip has shown; it stops after 5 (ViewsListDetailView.swift:205, :568). */
         public val TIP_SHOWN_COUNT: AppSetting<Int> = whole("clearlist.tipShownCount", 0)
 
-        /** When shake-to-suggest last fired, in seconds since 1970 (ViewsListDetailView.swift:152, :1624-1625). */
+        /** When shake-to-suggest last fired, in seconds since 1970 (ViewsListDetailView.swift:164, :2124-2125). */
         public val SHAKE_LAST_TRIGGER: AppSetting<Double> = decimal("clearlist.shakeLastTrigger", 0.0)
 
-        /** Shake suggestions closed in a row without adding one; 3 or more lengthens the cooldown (ViewsListDetailView.swift:153, :1623). */
+        /** Shake suggestions closed in a row without adding one; 3 or more lengthens the cooldown (ViewsListDetailView.swift:165, :2123). */
         public val SHAKE_DISMISS_NO_ADD: AppSetting<Int> = whole("clearlist.shakeDismissNoAdd", 0)
 
-        /** The list screen's AI tip was closed (ViewsListDetailView.swift:353, ViewsComponentsAIHintBanner.swift:22). */
+        /** The list screen's AI tip was closed (ViewsListDetailView.swift:435, ViewsComponentsAIHintBanner.swift:22). */
         public val AI_HINT_LIST_DETAIL_DISMISSED: AppSetting<Boolean> = bool("clearlist.ai.hint.listdetail.dismissed", false)
 
-        /** Analytics' AI tip was closed (ViewsAnalyticsView.swift:65, ViewsComponentsAIHintBanner.swift:22). */
+        /** Analytics' AI tip was closed (ViewsAnalyticsView.swift:72, ViewsComponentsAIHintBanner.swift:22). */
         public val AI_HINT_ANALYTICS_DISMISSED: AppSetting<Boolean> = bool("clearlist.ai.hint.analytics.dismissed", false)
 
         /**
@@ -222,7 +222,7 @@ public class AppSetting<T> private constructor(
 
         /**
          * Settings ▸ Lists ▸ Default Travel Mode: Walk, Drive or Transit, for a gap whose earlier plan sets none (holiday plan M6;
-         * iOS `TravelDefaults.key`, ViewsTravelGap.swift:31-34; ViewsSettingsView.swift:34, :771-774). The M5 schema has no trip-level
+         * iOS `TravelDefaults.key`, ViewsTravelGap.swift `TravelGapSlot`; ViewsSettingsView.swift:34, :776-779). The M5 schema has no trip-level
          * default, so this is a setting on this device. Anything else reads as Walk.
          */
         public val DEFAULT_TRAVEL_MODE: AppSetting<TravelMode> =
@@ -230,7 +230,7 @@ public class AppSetting<T> private constructor(
 
         /**
          * Settings ▸ Lists ▸ Leave Reminders: "Leave in 10 min for Tower of London" before a trip's next plan (holiday plan M9a §2.6;
-         * iOS `LeaveReminders.key`, ServicesNowNext.swift:25, ViewsSettingsView.swift:35, :781). On unless turned off.
+         * iOS `LeaveReminders.key`, ServicesNowNext.swift:25, ViewsSettingsView.swift:35, :782). On unless turned off.
          */
         public val LEAVE_REMINDERS: AppSetting<Boolean> = bool("clearlist.trip.leaveReminders", true)
 
@@ -247,7 +247,7 @@ public class AppSetting<T> private constructor(
          */
         public val OPEN_TRIP_DAY: AppSetting<String> = text("clearlist.openTripDay", "", backedUp = false)
 
-        /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:29, :49, :76). This device only. */
+        /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:48, :76, :103). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
 
         /** Every setting, in the order above. */

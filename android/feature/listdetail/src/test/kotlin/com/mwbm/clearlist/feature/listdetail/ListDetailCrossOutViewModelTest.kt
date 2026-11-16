@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Crossing out on the list screen's view model (holiday plan M2; iOS `toggleCrossOut`, ViewsListDetailView.swift:1557
+ * Crossing out on the list screen's view model (holiday plan M2; iOS `toggleCrossOut`, ViewsListDetailView.swift:1556
  * and Settings ▸ Lists ▸ Cross Out With): the setting reaches the screen's state, and the write goes through the
  * repository without recording a purchase.
  */

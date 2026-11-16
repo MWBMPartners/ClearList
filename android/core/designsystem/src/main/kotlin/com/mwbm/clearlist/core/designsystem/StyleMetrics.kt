@@ -29,15 +29,15 @@ public data class TextToken(
  */
 @Immutable
 public data class StyleMetrics(
-    /** UtilitiesStyle.swift:159-161, 348-445. */
+    /** UtilitiesStyle.swift:187-189, 348-445. */
     public val cardRadius: Dp,
     public val fieldRadius: Dp,
     public val chipRadius: Dp,
     /** `AppTheme.Radius.control`: the field radius, at most 14 (UtilitiesTheme.swift:31). */
     public val controlRadius: Dp,
-    /** Section titles in capitals with wide tracking (UtilitiesStyle.swift:163-164). */
+    /** Section titles in capitals with wide tracking (UtilitiesStyle.swift:191-192). */
     public val capitalHeaders: Boolean,
-    /** Native keeps the system tab bar; the others draw [tabBar] (UtilitiesStyle.swift:169). */
+    /** Native keeps the system tab bar; the others draw [tabBar] (UtilitiesStyle.swift:197). */
     public val usesSystemTabBar: Boolean,
     public val card: CardMetrics,
     public val chip: ChipMetrics,
@@ -56,7 +56,7 @@ public data class StyleMetrics(
         /** A capsule: SwiftUI `Capsule()` and the `cornerRadius: 100` the styles use for one. */
         public val Capsule: Shape = RoundedCornerShape(percent = 50)
 
-        /** A progress bar's default height (ViewsComponentsStyleKit.swift:336). */
+        /** A progress bar's default height (ViewsComponentsStyleKit.swift:389). */
         public val ProgressBarHeight: Dp = 4.dp
 
         public fun of(
@@ -68,7 +68,7 @@ public data class StyleMetrics(
             val tint = style == ClearlistStyle.TINT
             val soft = style == ClearlistStyle.SOFT
             val compact = style == ClearlistStyle.COMPACT
-            // UtilitiesStyle.swift:348, 372, 396, 420, 444
+            // UtilitiesStyle.swift:381, 372, 396, 420, 444
             val (card, field, chip) =
                 when (style) {
                     ClearlistStyle.NATIVE -> Triple(12.dp, 24.dp, 16.dp)
@@ -84,7 +84,7 @@ public data class StyleMetrics(
                 controlRadius = minOf(field, 14.dp),
                 capitalHeaders = native || ledger || compact,
                 usesSystemTabBar = native,
-                // UtilitiesTheme.swift:76-101
+                // UtilitiesTheme.swift:61-86
                 card =
                     CardMetrics(
                         shape = RoundedCornerShape(card),
@@ -102,14 +102,14 @@ public data class StyleMetrics(
                         selectedAlpha = 0.18f,
                         border = if (ledger) colors.separator else null,
                     ),
-                // UtilitiesTheme.swift:156-170
+                // UtilitiesTheme.swift:118-132
                 accentButton =
                     AccentButtonMetrics(
                         text = TextToken(17f, FontWeight.SemiBold),
                         verticalPadding = 16.dp,
                         shape = RoundedCornerShape(if (compact) 10.dp else 28.dp),
                     ),
-                // ViewsListDetailView.swift:2404-2497, 2503-2509
+                // ViewsListDetailView.swift:2988-3090, 2503-2509
                 addBar =
                     AddBarMetrics(
                         height =
@@ -150,7 +150,7 @@ public data class StyleMetrics(
                     ),
                 home = home(style),
                 listDetail = listDetail(style),
-                // ViewsComponentsItemRow.swift:38-91, 118-133
+                // ViewsComponentsItemRow.swift:45-111, 118-133
                 itemRow =
                     ItemRowMetrics(
                         minHeight =
@@ -171,7 +171,7 @@ public data class StyleMetrics(
                             },
                         quantity = if (compact) TextToken(12f, FontWeight.Medium, number = true) else TextToken(13f, FontWeight.Medium),
                     ),
-                // ViewsComponentsItemRow.swift:249-300
+                // ViewsComponentsItemRow.swift:329-380
                 checkbox =
                     CheckboxMetrics(
                         size = if (compact || ledger) 20.dp else 22.dp,
@@ -188,7 +188,7 @@ public data class StyleMetrics(
                         hitHeight = 44.dp,
                     ),
                 tabBar = tabBar(style),
-                // ViewsComponentsStyleKit.swift:207-243
+                // ViewsComponentsStyleKit.swift:243-279
                 sectionTitle =
                     SectionTitleMetrics(
                         text =
@@ -203,7 +203,7 @@ public data class StyleMetrics(
                         ruleGap = if (ledger) 8.dp else 0.dp,
                         detail = TextToken(12f, number = true),
                     ),
-                // ViewsComponentsStyleKit.swift:250-276
+                // ViewsComponentsStyleKit.swift:286-319
                 listMarker =
                     ListMarkerMetrics(
                         kind =
@@ -219,7 +219,7 @@ public data class StyleMetrics(
                         squareSize = 8.dp,
                         squareRadius = 2.dp,
                     ),
-                // ViewsComponentsStyleKit.swift:281-306
+                // ViewsComponentsStyleKit.swift:324-337
                 iconButton =
                     IconButtonMetrics(
                         size = 44.dp,
@@ -238,7 +238,7 @@ public data class StyleMetrics(
             )
         }
 
-        // ViewsHomeView.swift:282-383, 700-778, 864-909, 1488-1527; ViewsComponentsListCard.swift:63-218
+        // ViewsHomeView.swift:403-515, 700-778, 864-909, 1488-1527; ViewsComponentsListCard.swift:55-212
         private fun home(style: ClearlistStyle): HomeMetrics =
             when (style) {
                 ClearlistStyle.NATIVE ->
@@ -328,7 +328,7 @@ public data class StyleMetrics(
                     )
             }
 
-        // ViewsListDetailView.swift:722-731, 1710-1786, 1815-1890
+        // ViewsListDetailView.swift:814-823, 1710-1786, 1815-1890
         private fun listDetail(style: ClearlistStyle): ListDetailMetrics =
             when (style) {
                 ClearlistStyle.NATIVE ->
@@ -403,7 +403,7 @@ public data class StyleMetrics(
                     )
             }
 
-        // ViewsComponentsStyleKit.swift:16-178
+        // ViewsComponentsStyleKit.swift:17-216
         private fun tabBar(style: ClearlistStyle): TabBarMetrics =
             when (style) {
                 ClearlistStyle.NATIVE ->
@@ -642,7 +642,7 @@ public data class ListDetailMetrics(
     public val groupedCardInset: Dp?,
 ) {
     public companion object {
-        /** Tint's items sheet (ViewsListDetailView.swift:1776-1786). */
+        /** Tint's items sheet (ViewsListDetailView.swift:2319-2329). */
         public val TintSheetRadius: Dp = 28.dp
         public val TintSheetInset: Dp = 12.dp
     }

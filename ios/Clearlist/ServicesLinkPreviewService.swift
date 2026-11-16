@@ -151,6 +151,58 @@ nonisolated struct LinkPriceCheckRecord: Equatable, Sendable {
 
 // MARK: - Cache files
 
+/// What the link-preview and weather caches share: one JSON file per entry, written with the cache's own options,
+/// and the folder kept to its newest `limit` files. Pruning remembers each file's `fetchedAt` for this run (keyed by
+/// the file's modification date and size), so a write decodes the one file it just wrote, not the whole folder.
+nonisolated enum JSONFileCache {
+    private struct Stamp: Decodable { let fetchedAt: Int64 }
+    private struct Known { let modified: Date; let size: Int; let fetchedAt: Int64 }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var known: [String: Known] = [:]
+
+    /// Encodes `entry` into `file` (creating the folder), then prunes the folder to `limit`.
+    static func write<Entry: Encodable>(_ entry: Entry, to file: URL, options: Data.WritingOptions, limit: Int) {
+        let directory = file.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(entry) else { return }
+        try? data.write(to: file, options: options)
+        lock.withLock { known[file.standardizedFileURL.path] = nil }
+        prune(in: directory, limit: limit)
+    }
+
+    /// Keeps the `limit` newest `.json` files by `fetchedAt`; unreadable files go first, ties by file name.
+    static func prune(in directory: URL, limit: Int) {
+        let manager = FileManager.default
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
+            .filter({ $0.pathExtension == "json" }), files.count > limit else { return }
+        let stamped = files.map { file -> (Int64, String, URL) in
+            (fetchedAt(of: file), file.lastPathComponent, file)
+        }
+        let oldestFirst = stamped.sorted { ($0.0, $0.1) < ($1.0, $1.1) }
+        for (_, _, file) in oldestFirst.prefix(files.count - limit) {
+            try? manager.removeItem(at: file)
+            lock.withLock { known[file.standardizedFileURL.path] = nil }
+        }
+    }
+
+    private static func fetchedAt(of file: URL) -> Int64 {
+        let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let path = file.standardizedFileURL.path
+        if let modified = values?.contentModificationDate, let size = values?.fileSize,
+           let hit = lock.withLock({ known[path] }), hit.modified == modified, hit.size == size {
+            return hit.fetchedAt
+        }
+        let stamp = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Stamp.self, from: $0) }
+        let result = stamp?.fetchedAt ?? .min
+        if let modified = values?.contentModificationDate, let size = values?.fileSize {
+            lock.withLock { known[path] = Known(modified: modified, size: size, fetchedAt: result) }
+        }
+        return result
+    }
+}
+
 /// `Library/Caches/link-previews/<sha256-hex of the link>.json`, one file per
 /// link, at most 300 (the oldest by `fetchedAt` go first). The OS may purge
 /// it; it's never backed up, never synced and not cleared on sign-out (device
@@ -206,27 +258,12 @@ nonisolated enum LinkPreviewCache {
 
     /// Writes `entry` atomically, then deletes the oldest files beyond `limit`.
     static func write(_ entry: Entry, in directory: URL, limit: Int = maxEntries) {
-        let manager = FileManager.default
-        try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(entry) else { return }
-        try? data.write(to: fileURL(entry.link, in: directory), options: .atomic)
-        prune(in: directory, limit: limit)
+        JSONFileCache.write(entry, to: fileURL(entry.link, in: directory), options: .atomic, limit: limit)
     }
 
     /// Keeps the `limit` newest entries by `fetchedAt`; unreadable files go first.
     static func prune(in directory: URL, limit: Int = maxEntries) {
-        let manager = FileManager.default
-        guard let files = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            .filter({ $0.pathExtension == "json" }), files.count > limit else { return }
-        struct Stamp: Decodable { let fetchedAt: Int64 }
-        let stamped = files.map { file -> (Int64, String, URL) in
-            let stamp = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Stamp.self, from: $0) }
-            return (stamp?.fetchedAt ?? .min, file.lastPathComponent, file)
-        }
-        let oldestFirst = stamped.sorted { ($0.0, $0.1) < ($1.0, $1.1) }
-        for (_, _, file) in oldestFirst.prefix(files.count - limit) {
-            try? manager.removeItem(at: file)
-        }
+        JSONFileCache.prune(in: directory, limit: limit)
     }
 }
 
@@ -584,7 +621,8 @@ nonisolated enum LinkImageLoader {
         return cache
     }()
 
-    private static let session: URLSession = {
+    /// The icon's session; a test replaces it with one that has a stub `URLProtocol`.
+    nonisolated(unsafe) static var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpShouldSetCookies = false

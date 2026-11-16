@@ -6,7 +6,7 @@ import java.time.Instant
 import java.util.UUID
 
 // Bills' stored values (holiday plan M7, docs/plans/designs/M7-bills.md §1.5): enums stored as their raw strings, read
-// leniently so a value a newer build writes never breaks an older one. iOS: UtilitiesBillMath.swift:18-55.
+// leniently so a value a newer build writes never breaks an older one. iOS: UtilitiesBillMath.swift:20-61.
 
 /** Who pays (`bills.mode`): one person paid, or everyone pays their own share at the table. iOS `BillMode`. */
 public enum class BillMode(
@@ -53,7 +53,7 @@ public enum class BillStatus(
     }
 }
 
-/** Where a bill came from. iOS `BillSource` (UtilitiesBillMath.swift:49-59). */
+/** Where a bill came from. iOS `BillSource` (UtilitiesBillMath.swift:51-61). */
 public enum class BillSource(
     public val raw: String,
 ) {
@@ -73,10 +73,10 @@ public enum class BillSource(
     }
 }
 
-// Bills as values (every tier; holiday plan M7 §1.1). iOS: UtilitiesBillMath.swift:561-765.
+// Bills as values (every tier; holiday plan M7 §1.1). iOS: UtilitiesBillMath.swift:614-885.
 
 /**
- * One bill as both stores and every screen see it (iOS `BillSnapshot`, UtilitiesBillMath.swift:566-667): a personal bill's
+ * One bill as both stores and every screen see it (iOS `BillSnapshot`, UtilitiesBillMath.swift:619-726): a personal bill's
  * Room rows (`RoomBillStore`), or a shared bill's server rows (`SharedBills`). Lines are in step order and participants in
  * position order; only claims with parts > 0 are kept, and a pair with no parts whose person said they had none is a mark in
  * [hadNone] (M9.10).
@@ -220,7 +220,7 @@ public data class BillSnapshot(
 }
 
 /**
- * A settlement: who paid whom (iOS `BillSettlementSnapshot`, UtilitiesBillMath.swift:682-711; M8 builds balances and the
+ * A settlement: who paid whom (iOS `BillSettlementSnapshot`, UtilitiesBillMath.swift:743-794; M8 builds balances and the
  * UI on it). A party is a member, a guest by name, the device's user on a personal settlement, or nobody: a former member.
  */
 public data class BillSettlementSnapshot(
@@ -260,7 +260,7 @@ public data class BillSettlementSnapshot(
     /**
      * The account that confirms it, as `clearlist_settlement_authority` decides: its recipient; for a converted settle-up
      * (paid fields set) the person who didn't record it, whichever way its rows go. Null when that side is a guest or a
-     * former member (nobody to ask: it counted at once). iOS `confirmerID` (UtilitiesBillMath.swift:76-82).
+     * former member (nobody to ask: it counted at once). iOS `confirmerID` (UtilitiesBillMath.swift:78-84).
      */
     val confirmerId: String?
         get() {
@@ -290,7 +290,7 @@ public data class BillSettlementSnapshot(
 }
 
 /**
- * A settlement's status (`bill_settlements.status`; iOS `BillSettlementStatus`, UtilitiesBillMath.swift:714-725): the payer
+ * A settlement's status (`bill_settlements.status`; iOS `BillSettlementStatus`, UtilitiesBillMath.swift:797-808): the payer
  * said "I've sent it" and the recipient hasn't confirmed yet, or it's confirmed (the recipient confirmed or recorded it, or
  * has no account to confirm with: a guest or a former member).
  */
@@ -369,7 +369,7 @@ public data class BillDraft(
     /**
      * Within the server's bounds (M7 §1.7, [ServerBounds]): text trimmed and cut, empty names and merchants dropped,
      * quantities 1…999, amounts 0…1,000,000,000, at most 300 lines, a valid currency (else GBP) and a real date (else none)
-     * (iOS `bounded()`, UtilitiesBillMath.swift:725-743). The receipt and each kept line's claimants stay; a dropped line takes its
+     * (iOS `bounded()`, UtilitiesBillMath.swift:844-863). The receipt and each kept line's claimants stay; a dropped line takes its
      * claimants with it.
      */
     public fun bounded(): BillDraft {

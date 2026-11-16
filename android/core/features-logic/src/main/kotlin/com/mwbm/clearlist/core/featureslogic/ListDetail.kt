@@ -166,20 +166,20 @@ public data class ListStats(
     val items: List<ListItem>,
     val budget: Double?,
 ) {
-    /** Every item, crossed out or not: what a template's "N items" copies (ModelsList.swift:308-311). */
+    /** Every item, crossed out or not: what a template's "N items" copies (ModelsList.swift:338-341). */
     val totalCount: Int get() = items.size
     val checkedCount: Int get() = items.count { it.isChecked }
 
-    /** Items still to get: neither checked nor crossed out ([ListItem.isOpen]); every "remaining" count (ModelsList.swift:275-279). */
+    /** Items still to get: neither checked nor crossed out ([ListItem.isOpen]); every "remaining" count (ModelsList.swift:305-309). */
     val uncheckedCount: Int get() = items.count { it.isOpen }
 
     /**
      * The items that count toward "c of t" and progress: every item but the crossed-out ones (a checked item always
-     * counts, as a tick wins; ModelsList.swift:286-290).
+     * counts, as a tick wins; ModelsList.swift:316-320).
      */
     val countedCount: Int get() = items.count { !it.isCrossedOut }
 
-    /** 0…1, checked of counted, so crossed-out items are left out; 0 when nothing counts (ModelsList.swift:292-298). */
+    /** 0…1, checked of counted, so crossed-out items are left out; 0 when nothing counts (ModelsList.swift:322-328). */
     val progress: Double get() {
         val counted = countedCount
         return if (counted == 0) 0.0 else checkedCount.toDouble() / counted
@@ -187,13 +187,13 @@ public data class ListStats(
 
     /**
      * Nothing left to get: every item is checked or crossed out (true for an empty list; callers that need items check
-     * [totalCount]). Drives the "list is done" alert, as the server's `all_done` (ModelsList.swift:300-305).
+     * [totalCount]). Drives the "list is done" alert, as the server's `all_done` (ModelsList.swift:330-335).
      */
     val allCollected: Boolean get() = items.all { it.isChecked || it.isCrossedOut }
 
     /**
      * The sum of the priced items that count, or null when none has a price: crossed-out ones are left out (the budget
-     * bar and widget spend, decision D7; ModelsList.swift:312-318).
+     * bar and widget spend, decision D7; ModelsList.swift:342-348).
      */
     val estimatedTotal: Double? get() =
         items

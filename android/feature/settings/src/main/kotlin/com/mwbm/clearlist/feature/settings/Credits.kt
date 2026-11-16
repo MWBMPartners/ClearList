@@ -45,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-// About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:863-889) and the licences Android shows with it.
+// About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:909-938) and the licences Android shows with it.
 
 /** Reads a bundled text from the app's assets by its path (`licenses/…`); null when it isn't there. */
 internal fun interface CreditsAssets {

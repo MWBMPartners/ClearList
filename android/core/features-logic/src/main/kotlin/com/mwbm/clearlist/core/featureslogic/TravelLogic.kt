@@ -21,7 +21,7 @@ import kotlin.math.min
 
 /**
  * How to get to the next plan. Stored on the earlier plan as `travelModeToNext` (`walk`, `drive`, `transit`); anything else
- * reads as the default (iOS `TravelMode`, UtilitiesTravel.swift:20-27).
+ * reads as the default (iOS `TravelMode`, UtilitiesTravel.swift:20-31).
  */
 public enum class TravelMode(
     public val raw: String,
@@ -384,7 +384,7 @@ public object TravelDirections {
     }
 }
 
-/** The words of a gap row (iOS `TravelText`, UtilitiesTravel.swift:270-310). */
+/** The words of a gap row (iOS `TravelText`, UtilitiesTravel.swift:286-326). */
 public object TravelText {
     public fun modeName(mode: TravelMode): String =
         when (mode) {
@@ -437,7 +437,7 @@ public object TravelText {
         }
 
     /**
-     * What TalkBack reads for a gap row (iOS `TravelGapSlot.spoken`, ViewsTravelGap.swift:75-86): "14 minutes walking to Tower of
+     * What TalkBack reads for a gap row (iOS `TravelGapSlot.spoken`, ViewsTravelGap.swift:89-100): "14 minutes walking to Tower of
      * London; leave by 10:42", "…; 7 minutes late", "; last known" for a stale value, "Directions walking to <plan>" with no time.
      */
     public fun sentence(

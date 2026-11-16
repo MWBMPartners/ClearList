@@ -51,7 +51,7 @@ import javax.inject.Inject
 
 /**
  * Links on items through the whole app (holiday plan M1), signed out so no preview is asked for and the run needs no
- * network (iOS `ClearlistUITests.testTypedLinkMakesAnItemNamedAfterItsHostWithALinkChip`, ClearlistUITests.swift:445-479).
+ * network (iOS `ClearlistUITests.testTypedLinkMakesAnItemNamedAfterItsHostWithALinkChip`, ClearlistUITests.swift:539-573).
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -126,7 +126,7 @@ class LinkFlowTest {
     }
 
     // Renaming an item named after a link (F1; iOS `ClearlistUITests` `listWithAddedLink`, `replaceNameAndFinish` and the four
-    // tests after them, ClearlistUITests.swift:571-657).
+    // tests after them, ClearlistUITests.swift:575-661).
 
     private fun openListWithAddedLink(): String {
         runBlocking { settings.set(AppSetting.SKIPPED_AUTH, true) }

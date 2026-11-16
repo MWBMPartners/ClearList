@@ -347,7 +347,7 @@ public class BookingImportViewModel
          * "Add to" (shared imports): another trip, or a new one. Rebuilds without a new scan. Until the rebuild lands,
          * [BookingImportState.findingPlaces] holds Add off (the review on screen is still the old trip's); a choice overtaken by a
          * later one while its places were looked up is dropped, so the review always matches the trip chosen (iOS `choose`,
-         * ServicesBookingImportService.swift:590-608, M9b T8 finding 2).
+         * ServicesBookingImportService.swift:599-617, M9b T8 finding 2).
          */
         public fun choose(choice: BookingTripChoice) {
             val now = mutable.value

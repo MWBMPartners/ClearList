@@ -107,6 +107,36 @@ final class BalancesUITests: XCTestCase {
         capture("Balances at the largest text size", app: app)
     }
 
+    /// Right to left, Balances and Settle Up mirror: the row's words sit on the right with Settle Up on its left, the amounts
+    /// read the same, nothing leaves the screen, and settling still works.
+    @MainActor
+    func testBalancesSettleUpRightToLeft() {
+        let app = launch(extra: ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
+        addTaxi(in: app)
+        openBalances(in: app)
+        let transfer = element(app, "balances-transfer-Sam-You-GBP")
+        XCTAssertTrue(transfer.waitForExistence(timeout: 10))
+        XCTAssertEqual(transfer.label, "Sam owes you £10.00", "The amounts read the same")
+        let settle = element(app, "balances-settle-Sam-You-GBP")
+        XCTAssertTrue(settle.isHittable)
+        XCTAssertLessThan(settle.frame.midX, transfer.frame.midX, "Settle Up moves to the left of the words")
+        let window = app.windows.firstMatch.frame
+        for row in [transfer, settle] {
+            XCTAssertGreaterThanOrEqual(row.frame.minX, window.minX - 1, "\(row)")
+            XCTAssertLessThanOrEqual(row.frame.maxX, window.maxX + 1, "\(row)")
+        }
+        capture("Balances, right to left", app: app)
+        settle.tap()
+        let mark = element(app, "settle-mark-paid")
+        XCTAssertTrue(mark.waitForExistence(timeout: 5))
+        XCTAssertTrue(mark.isHittable)
+        XCTAssertTrue(element(app, "settle-title").label.contains("Sam owes you"), element(app, "settle-title").label)
+        capture("Settle Up, right to left", app: app)
+        mark.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "balances-transfer-Sam-You-GBP").exists }, "Sam's row is gone")
+        XCTAssertTrue(element(app, "balances-payment-0").waitForExistence(timeout: 5))
+    }
+
     // MARK: Helpers
 
     @MainActor

@@ -8,7 +8,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * The lists the style designs show (iOS `StyleGallery.seedIfNeeded`, UtilitiesStyleGallery.swift:30-84, debug builds
+ * The lists the style designs show (iOS `StyleGallery.seedIfNeeded`, UtilitiesStyleGallery.swift:30-95, debug builds
  * only): the same names, emoji, kinds, colours, items and ages, so a screen drawn from them can be compared with the
  * iOS gallery screenshots in docs/ios-reference. Home's screenshots draw them; debug builds can seed them on a device.
  */

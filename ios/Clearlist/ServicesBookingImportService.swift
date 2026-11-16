@@ -119,24 +119,33 @@ extension BookingBackend {
     static var live: BookingBackend {
         BookingBackend(
             isSignedIn: { SupabaseManager.shared.isAuthenticated },
-            parse: { body in
-                let manager = SupabaseManager.shared
-                let lease = manager.accountLease
-                do {
-                    let response = try await manager.parseBooking(body)
-                    if let balance = response.balance {
-                        ScanAllowance.shared.record(balance, lease: lease)
-                    } else {
-                        Task { await ScanAllowance.shared.refresh() }
-                    }
-                    return response
-                } catch let limit as ScanLimitError {
-                    ScanAllowance.shared.record(limit.balance, lease: lease)
-                    throw limit
-                }
-            },
+            parse: liveParse(manager: .shared,
+                             record: { ScanAllowance.shared.record($0, lease: $1) },
+                             refresh: { Task { await ScanAllowance.shared.refresh() } }),
             resolvePlace: { await PlanPlaceResolver.resolve($0, near: nil) },
             firstPageJPEG: { data in await ReceiptPDF.firstPage(data: data)?.receiptUploadJPEG() })
+    }
+
+    /// `live`'s parse step, with the manager and the allowance it reports to passed in (so a test can give both).
+    static func liveParse(manager: SupabaseManager,
+                          record: @escaping @MainActor (ScanBalance?, AccountLease) -> Void,
+                          refresh: @escaping @MainActor () -> Void)
+        -> @MainActor ([String: Any]) async throws -> SupabaseBookingResponse {
+        { body in
+            let lease = manager.accountLease
+            do {
+                let response = try await manager.parseBooking(body)
+                if let balance = response.balance {
+                    record(balance, lease)
+                } else {
+                    refresh()
+                }
+                return response
+            } catch let limit as ScanLimitError {
+                record(limit.balance, lease)
+                throw limit
+            }
+        }
     }
 
     /// `live`, or the UI-test seed's fixtures (`-clearlist.uiTestSeedBooking`).

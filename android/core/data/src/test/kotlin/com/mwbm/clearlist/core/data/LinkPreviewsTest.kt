@@ -42,12 +42,12 @@ private val kettlePreview =
 
 /**
  * Link previews in memory and in cache files, de-duplicated loads, backoffs and the add bar's bounded wait: ports of
- * iOS `LinkPreviewTests` (LinkPreviewTests.swift:108-301), on virtual time. The network is a stub; the cache is a
+ * iOS `LinkPreviewTests` (LinkPreviewTests.swift:109-302), on virtual time. The network is a stub; the cache is a
  * temporary folder.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LinkPreviewsTest {
-    /** A controllable clock and a recording fetch (LinkPreviewTests.swift:20-48). */
+    /** A controllable clock and a recording fetch (LinkPreviewTests.swift:21-49). */
     private class Stub {
         var now: Instant = Instant.ofEpochSecond(1_793_000_000)
         val outcomes = ArrayDeque<LinkPreviewOutcome>()

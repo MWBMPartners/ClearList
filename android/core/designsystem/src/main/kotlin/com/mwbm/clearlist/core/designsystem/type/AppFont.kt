@@ -37,7 +37,7 @@ public enum class FontDesign {
 }
 
 /**
- * The type a style sets (iOS `Theme.sans`/`mono` and `Font.app`/`.appNumber`, UtilitiesStyle.swift:153-156,
+ * The type a style sets (iOS `Theme.sans`/`mono` and `Font.app`/`.appNumber`, UtilitiesStyle.swift:181-184,
  * 186-214, 451-480). Sizes are in sp, so they follow the system font scale as iOS sizes follow Dynamic Type; iOS
  * `fixedSize` text scales on Android too, for accessibility (inventory §3.6).
  */
@@ -60,7 +60,7 @@ public object AppFont {
             else -> null
         }
 
-    /** Ledger sets everything a step lighter: semibold as medium, bold and heavier as semibold (UtilitiesStyle.swift:188-195). */
+    /** Ledger sets everything a step lighter: semibold as medium, bold and heavier as semibold (UtilitiesStyle.swift:216-223). */
     public fun adjusted(
         style: ClearlistStyle,
         weight: FontWeight,
@@ -73,7 +73,7 @@ public object AppFont {
         }
     }
 
-    /** The point size a style sets a text style at, before the font scale (UtilitiesStyle.swift:198-214). */
+    /** The point size a style sets a text style at, before the font scale (UtilitiesStyle.swift:226-242). */
     public fun size(
         style: ClearlistStyle,
         textStyle: AppTextStyle,
@@ -94,7 +94,7 @@ public object AppFont {
         }
     }
 
-    /** iOS `Font.app(_:weight:design:)`: a text style in the style's typeface (UtilitiesStyle.swift:453-461). */
+    /** iOS `Font.app(_:weight:design:)`: a text style in the style's typeface (UtilitiesStyle.swift:486-494). */
     public fun app(
         style: ClearlistStyle,
         textStyle: AppTextStyle,
@@ -105,7 +105,7 @@ public object AppFont {
         return app(style, size(style, textStyle), resolved, design)
     }
 
-    /** iOS `Font.app(size:weight:design:)`: a size in the style's typeface (UtilitiesStyle.swift:464-471). */
+    /** iOS `Font.app(size:weight:design:)`: a size in the style's typeface (UtilitiesStyle.swift:497-504). */
     public fun app(
         style: ClearlistStyle,
         size: Float,
@@ -120,7 +120,7 @@ public object AppFont {
 
     /**
      * iOS `Font.appNumber(size:weight:)`: counts and meta in the style's monospace (Ledger, Compact), else its
-     * typeface with tabular digits (UtilitiesStyle.swift:475-479).
+     * typeface with tabular digits (UtilitiesStyle.swift:508-512).
      */
     public fun appNumber(
         style: ClearlistStyle,

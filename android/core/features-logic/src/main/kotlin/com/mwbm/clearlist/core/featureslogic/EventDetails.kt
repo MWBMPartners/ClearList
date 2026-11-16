@@ -183,7 +183,7 @@ public object EventPlaceLink {
 }
 
 /**
- * The structured place a list's event uses (iOS `ClearList.effectivePlace`, ModelsPlace.swift:86-95): the stored place,
+ * The structured place a list's event uses (iOS `ClearList.effectivePlace`, ModelsPlace.swift:106-115): the stored place,
  * bounded, and only while `eventPlace` still names it. An older app that edited or cleared the text leaves stale place
  * fields behind, which never count (the server's `grocery_lists_event_consistency` drops them too). The comparison is
  * Kotlin's `==` on UTF-16 units, which is iOS's scalar-by-scalar `sameText` (no trimming, case folding or normalising).
@@ -213,7 +213,7 @@ public object EventPlace {
 
 /**
  * A list event's date range: which lists are trips, the end's default and the local days it covers (iOS `EventRange`,
- * ModelsPlace.swift:103-165).
+ * ModelsPlace.swift:123-185).
  */
 public object EventRange {
     /** The trip kinds besides packing lists (ViewsComponentsListKinds.swift:64-71; M5 adds trips). */
@@ -222,12 +222,12 @@ public object EventRange {
     /** The event's end when it counts: not before the start, nor more than 366 days after it (iOS `effectiveEventEnd`). */
     public fun effectiveEnd(list: ClearList): Instant? = ServerBounds.eventEnd(list.eventEndDate, list.eventDate)
 
-    /** Packing lists and the Holiday, Travel and Camping kinds (iOS `isTripLike`, ModelsPlace.swift:105-108). */
+    /** Packing lists and the Holiday, Travel and Camping kinds (iOS `isTripLike`, ModelsPlace.swift:125-128). */
     public fun isTripLike(list: ClearList): Boolean = list.listType == ListType.PACKING || ListKind.matching(list.emoji)?.id in TRIP_KINDS
 
     /**
      * A trip's end defaults to 7 days after its start (the same time of day in [zone], across a clock change), anything
-     * else to 3 hours (iOS `defaultEnd`, ModelsPlace.swift:110-114).
+     * else to 3 hours (iOS `defaultEnd`, ModelsPlace.swift:130-134).
      */
     public fun defaultEnd(
         start: Instant,
@@ -237,7 +237,7 @@ public object EventRange {
 
     /**
      * Local dates "yyyy-MM-dd" from [start] to [end] (inclusive) in [zone], at most [limit]. Without an end, or with one
-     * before the start, it's the start's day alone (iOS `days`, ModelsPlace.swift:116-123).
+     * before the start, it's the start's day alone (iOS `days`, ModelsPlace.swift:136-143).
      */
     public fun days(
         start: Instant,
@@ -249,13 +249,13 @@ public object EventRange {
         return localDays(start.atZone(zone).toLocalDate(), last.atZone(zone).toLocalDate(), limit)
     }
 
-    /** [instant]'s local day in [zone], "yyyy-MM-dd" (iOS `localDate`, ModelsPlace.swift:125-128). */
+    /** [instant]'s local day in [zone], "yyyy-MM-dd" (iOS `localDate`, ModelsPlace.swift:145-148). */
     public fun localDate(
         instant: Instant,
         zone: ZoneId,
     ): String = LocalDay.format(instant.atZone(zone).toLocalDate())
 
-    /** The calendar days from [first] through [last], at most [limit] (iOS `localDays`, ModelsPlace.swift:130-144). */
+    /** The calendar days from [first] through [last], at most [limit] (iOS `localDays`, ModelsPlace.swift:150-164). */
     public fun localDays(
         first: LocalDate,
         last: LocalDate,

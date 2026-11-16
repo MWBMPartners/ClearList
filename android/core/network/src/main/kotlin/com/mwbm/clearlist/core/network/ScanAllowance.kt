@@ -139,7 +139,7 @@ public data class SupabaseReceiptItem(
 )
 
 /**
- * `parse-receipt`'s `mode: "bill"` success (M7 §3.4; iOS `SupabaseBillResponse`, ServicesSupabaseManager.swift:152-166).
+ * `parse-receipt`'s `mode: "bill"` success (M7 §3.4; iOS `SupabaseBillResponse`, ServicesSupabaseManager.swift:161-168).
  * The allowance fields read exactly as a receipt's ([balance] is null from a server that sends none).
  */
 public data class BillResponse(
@@ -156,7 +156,7 @@ public sealed class BillScanError(
 
 /**
  * A scanned bill in integer minor units of [currency] (the server's `parseBillJson`; iOS `SupabaseBill`,
- * ServicesSupabaseManager.swift:168-210). Read leniently, as iOS decodes it: a field of the wrong type reads as missing,
+ * ServicesSupabaseManager.swift:210-252). Read leniently, as iOS decodes it: a field of the wrong type reads as missing,
  * and a line that doesn't decode (no name, a total that isn't a whole number) is skipped rather than failing the scan.
  * `BillScanner.draft` bounds the rest.
  */
@@ -196,7 +196,7 @@ public data class SupabaseBill(
     }
 }
 
-/** One line of a scanned bill (iOS `SupabaseBillLine`, ServicesSupabaseManager.swift:212-217). */
+/** One line of a scanned bill (iOS `SupabaseBillLine`, ServicesSupabaseManager.swift:254-259). */
 public data class SupabaseBillLine(
     val name: String,
     val quantity: Long? = null,

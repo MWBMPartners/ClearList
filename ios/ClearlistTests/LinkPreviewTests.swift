@@ -408,3 +408,133 @@ private func json(_ object: Any) -> Data {
         #expect(LinkURL.openURL("not a link") == nil)
     }
 }
+
+// MARK: - The picture loader's limits (IOS-T35)
+
+/// Answers every request from a table keyed by URL; a URL not in the table fails, so nothing reaches a server.
+private final class ImageStub: URLProtocol, @unchecked Sendable {
+    struct Reply {
+        var status = 200
+        var headers: [String: String] = [:]
+        var chunks: [Data] = []
+    }
+
+    nonisolated(unsafe) static var replies: [String: Reply] = [:]
+    nonisolated(unsafe) static var requested: [String] = []
+    private static let lock = NSLock()
+
+    static func reset(_ table: [String: Reply]) {
+        lock.lock(); defer { lock.unlock() }
+        replies = table
+        requested = []
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        Self.lock.lock()
+        Self.requested.append(url.absoluteString)
+        let reply = Self.replies[url.absoluteString]
+        Self.lock.unlock()
+        guard let reply, let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
+                                                        headerFields: reply.headers) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in reply.chunks { client?.urlProtocol(self, didLoad: chunk) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Suite(.serialized) struct LinkImageLoaderLimitTests {
+    private static func stubbedSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ImageStub.self]
+        return URLSession(configuration: configuration, delegate: PublicRedirectGuard(), delegateQueue: nil)
+    }
+
+    /// Runs `body` with the loader's session replaced by the stub, then puts the real one back.
+    private func withStub(_ table: [String: ImageStub.Reply], _ body: () async throws -> Void) async rethrows {
+        let original = LinkImageLoader.session
+        LinkImageLoader.session = Self.stubbedSession()
+        ImageStub.reset(table)
+        defer { LinkImageLoader.session = original }
+        try await body()
+    }
+
+    private let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + Array(repeating: 7, count: 64))
+
+    private func image(_ bytes: Data, type: String = "image/png", declared: Int? = nil, status: Int = 200) -> ImageStub.Reply {
+        var headers = ["Content-Type": type]
+        if let declared { headers["Content-Length"] = "\(declared)" }
+        return .init(status: status, headers: headers, chunks: [bytes])
+    }
+
+    @Test func anImageWithinTheLimitLoads() async {
+        let url = "https://media.example.com/ok-\(UUID().uuidString).png"
+        await withStub([url: image(png, declared: png.count)]) {
+            #expect(await LinkImageLoader.data(for: url) == png)
+            // Kept in memory: a second ask makes no request.
+            #expect(await LinkImageLoader.data(for: url) == png)
+            #expect(ImageStub.requested == [url])
+        }
+    }
+
+    @Test func aPictureOverTheLimitIsRefusedWhetherDeclaredOrNot() async {
+        let declared = "https://media.example.com/declared-\(UUID().uuidString).png"
+        let streamed = "https://media.example.com/streamed-\(UUID().uuidString).png"
+        let exact = "https://media.example.com/exact-\(UUID().uuidString).png"
+        let big = Data(repeating: 1, count: LinkImageLoader.maxBytes + 1)
+        await withStub([
+            // The header owns up to it: refused before any byte is read.
+            declared: image(Data([1, 2, 3]), declared: LinkImageLoader.maxBytes + 1),
+            // No Content-Length (or a lie): refused once the bytes pass the limit.
+            streamed: image(big),
+            exact: image(Data(repeating: 1, count: LinkImageLoader.maxBytes)),
+        ]) {
+            #expect(await LinkImageLoader.data(for: declared) == nil)
+            #expect(await LinkImageLoader.data(for: streamed) == nil)
+            #expect(await LinkImageLoader.data(for: exact)?.count == LinkImageLoader.maxBytes, "the limit itself is allowed")
+        }
+    }
+
+    @Test func aReplyThatIsNotABitmapImageIsRefused() async {
+        let tag = UUID().uuidString
+        let table: [String: ImageStub.Reply] = [
+            "https://media.example.com/page-\(tag).png": image(png, type: "text/html"),
+            "https://media.example.com/svg-\(tag).svg": image(Data("<svg onload='x()'/>".utf8), type: "image/svg+xml"),
+            "https://media.example.com/json-\(tag).png": image(png, type: "application/json"),
+            // No Content-Type (Foundation would sniff a PNG's magic bytes, so these are text).
+            "https://media.example.com/none-\(tag).png": .init(chunks: [Data("plain words".utf8)]),
+            "https://media.example.com/gone-\(tag).png": image(png, status: 404),
+            "https://media.example.com/denied-\(tag).png": image(png, status: 403),
+            "https://media.example.com/empty-\(tag).png": image(Data()),
+        ]
+        await withStub(table) {
+            for url in table.keys {
+                #expect(await LinkImageLoader.data(for: url) == nil, "\(url)")
+            }
+            #expect(ImageStub.requested.count == table.count, "each one was asked for, and none was kept")
+        }
+    }
+
+    @Test func aRefusedPictureIsNotKeptInMemory() async {
+        let url = "https://media.example.com/retry-\(UUID().uuidString).png"
+        await withStub([url: image(png, type: "text/html")]) {
+            #expect(await LinkImageLoader.data(for: url) == nil)
+        }
+        await withStub([url: image(png)]) {
+            #expect(await LinkImageLoader.data(for: url) == png)
+        }
+    }
+
+    @Test func aFailedRequestGivesNothing() async {
+        await withStub([:]) {
+            #expect(await LinkImageLoader.data(for: "https://media.example.com/unknown-\(UUID().uuidString).png") == nil)
+        }
+    }
+}

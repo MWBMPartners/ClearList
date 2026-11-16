@@ -11,7 +11,7 @@ import com.mwbm.clearlist.core.model.ListType
 import java.time.Instant
 import java.util.Locale
 
-/** Templates turned into lists (iOS `ListTemplates`, ModelsList.swift:509-584). */
+/** Templates turned into lists (iOS `ListTemplates`, ModelsList.swift:558-650). */
 public object ListTemplates {
     /**
      * A new everyday list copied from [template] (iOS `startList(from:named:in:)`): named [name] trimmed of spaces
@@ -76,7 +76,7 @@ public object ListTemplates {
         return template to items.filter { it.isChecked }.map { it.withChecked(false, by = null, at = now) }
     }
 
-    /** "Move to Templates" is for the person's own lists: never a shared one, whose members would lose it (ViewsHomeView.swift:1138). */
+    /** "Move to Templates" is for the person's own lists: never a shared one, whose members would lose it (ViewsHomeView.swift:1284). */
     public fun canMoveToTemplates(list: ClearList): Boolean = !list.isSharedRemotely && !list.isTemplate && !list.isArchived
 }
 

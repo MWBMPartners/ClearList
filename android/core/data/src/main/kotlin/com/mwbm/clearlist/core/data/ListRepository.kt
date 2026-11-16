@@ -171,7 +171,7 @@ public class ListRepository(
     /** Back from the archive, an open list again: no "done, archive it?" nudge (iOS `restoreFromArchive`). */
     public suspend fun restoreFromArchive(list: ClearList): ClearList? {
         // An orphaned stop (its trip isn't on this device) is restored as a list of its own (iOS `restore`,
-        // ViewsArchivedListsView.swift:203-215; M5 design 3.3): out of its trip first. When that refuses (a member's copy,
+        // ViewsArchivedListsView.swift:206-218; M5 design 3.3): out of its trip first. When that refuses (a member's copy,
         // a stop with stops of its own) it keeps its place in the tree, still filed, and nothing is restored.
         val lists = if (list.parentListId != null) store.observeTree(list.treeRootId, auth.accountScope).first() else emptyList()
         return writeList(list, editable = false) { current ->
@@ -219,7 +219,7 @@ public class ListRepository(
         return written
     }
 
-    /** "Move to Lists": a template becomes an everyday list again (ViewsHomeView.swift:1229-1236). Not on a view-only copy. */
+    /** "Move to Lists": a template becomes an everyday list again (ViewsHomeView.swift:1377-1384). Not on a view-only copy. */
     public suspend fun moveToLists(template: ClearList): ClearList? =
         writeList(template, editable = true) { if (it.isTemplate) it.copy(isTemplate = false) else null }
 
@@ -259,7 +259,7 @@ public class ListRepository(
         }
 
     /**
-     * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:419-451): a dated
+     * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:468-500): a dated
      * copy of what was collected goes to the archive ("Groceries · 29 Oct 2026", archived as Completed, a new personal
      * list backed up by the signed-in account), then the collected items are cleared from the list as Clear Collected
      * clears them, each sent as a deletion first on a shared list. Only a permanent list this user can edit; null,
@@ -351,7 +351,8 @@ public class ListRepository(
      * Adds the items [make] builds from the list and its items as stored now (so new sort orders follow the last
      * one). With [announce] each is sent at once with "added" in a shared list's feed (the add bar, chips, Buy
      * Again, recipes); without, each is sent like any edit and the feed says nothing (a link's items: iOS inserts
-     * them and only its save observer sends them). Nothing on a view-only copy.
+     * them and only its save observer sends them). Nothing on a view-only copy; when [make] builds nothing, the list
+     * stays as it was, in its place in Home order.
      */
     public suspend fun addItems(
         list: ClearList,
@@ -385,6 +386,9 @@ public class ListRepository(
                     val added = make(current, items()).map { it.asStored(current) }
                     added.forEach { saveItem(it) }
                     recipe?.let { saveRecipe(it) }
+                    // The list moves in Home order only when something was added: iOS marks it updated as each item is added
+                    // (`ClearList.addItem`).
+                    if (added.isEmpty()) return@edit null
                     current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
                 } ?: return@localEdit emptyList()
             for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
@@ -414,8 +418,8 @@ public class ListRepository(
      * attributed as [toggle] sends it. Null when nothing changed.
      *
      * With [signedOnPersonalLists] a tick on a personal list is signed with the user's name too: combined shopping
-     * signs every list's ticks (iOS hands `myName` to every source, ViewsCombinedShoppingModeView.swift:207,
-     * ModelsCombinedSession.swift:91-99), so the list's row reads "Collected by Sam" afterwards.
+     * signs every list's ticks (iOS hands `myName` to every source, ViewsCombinedShoppingModeView.swift:203,
+     * ModelsCombinedSession.swift:87-95), so the list's row reads "Collected by Sam" afterwards.
      */
     public suspend fun setChecked(
         list: ClearList,
@@ -522,7 +526,7 @@ public class ListRepository(
             item
         }
 
-    // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1467-1493)
+    // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1966-1992)
 
     /**
      * Gives an item to [person], or to nobody with null (the row's person button, its long-press menu, Item Details'

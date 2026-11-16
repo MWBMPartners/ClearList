@@ -14,7 +14,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Loads Apple's Weather mark on the device, as iOS `WeatherMarkLoader` (ServicesWeatherService.swift:728-797): only
+ * Loads Apple's Weather mark on the device, as iOS `WeatherMarkLoader` (ServicesWeatherService.swift:743-812): only
  * `https://weatherkit.apple.com/assets/branding/…` ([allows]), never following a redirect, a 200 `image/png` of at most
  * [MAX_BYTES] starting with the PNG signature, within 15 s, with no cookies or cache. Apple sees the device's address,
  * no location. Anything refused gives null.

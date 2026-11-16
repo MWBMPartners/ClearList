@@ -125,7 +125,7 @@ internal fun AnalyticsFrame(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // iOS `AIHintBanner` (ViewsAnalyticsView.swift:63-66): Siri's words, Android's assistant (an owner decision).
+                // iOS `AIHintBanner` (ViewsAnalyticsView.swift:70-73): Siri's words, Android's assistant (an owner decision).
                 if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_analytics), actions.onDismissAiHint)
                 SectionPicker(state.section, actions.onSelectSection)
                 if (state.loaded) SectionContent(state, actions)

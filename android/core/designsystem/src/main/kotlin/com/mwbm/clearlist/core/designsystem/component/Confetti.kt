@@ -19,7 +19,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The burst a checkbox gives when an item is collected (iOS `ConfettiView`, ViewsComponentsItemRow.swift:315-338):
+ * The burst a checkbox gives when an item is collected (iOS `ConfettiView`, ViewsComponentsItemRow.swift):
  * five 5 dp dots in [color] at 85%, 72° apart, offset up to 22 dp from the centre while they fade and shrink to
  * 60%. SwiftUI scales each offset dot about the centre, so its distance shrinks with it (22 dp × 0.6 at the end).
  * [progress] runs 0 → 1; [AnimatedConfetti] plays it once.
@@ -49,7 +49,7 @@ public fun Confetti(
     }
 }
 
-/** [Confetti] played once: out over 0.38 s, easeOut (ViewsComponentsItemRow.swift:335). */
+/** [Confetti] played once: out over 0.38 s, easeOut (ViewsComponentsItemRow.swift:416). */
 @Composable
 public fun AnimatedConfetti(
     color: Color,

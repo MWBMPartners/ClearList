@@ -819,7 +819,7 @@ class TripSyncTest {
         assertEquals(TripTreeSync.bindings(root, listOf(root)), TripTreeSync.bindings(root, emptyList()))
     }
 
-    /** iOS `treeChannelEventsRouteToTheirList` (TripSyncTests.swift:613-639). */
+    /** iOS `treeChannelEventsRouteToTheirList` (TripSyncTests.swift:642-668). */
     @Test
     fun `tree channel events route to their list`() {
         val root = tripList(shared = true)
@@ -855,7 +855,7 @@ class TripSyncTest {
 
     // Refusals (§4.6)
 
-    /** iOS `aRefusedStructureEditSnapsBackAndSendsTheRest` (TripSyncTests.swift:643-692). */
+    /** iOS `aRefusedStructureEditSnapsBackAndSendsTheRest` (TripSyncTests.swift:672-721). */
     @Test
     fun `a refused structure edit snaps back and sends the rest`() {
         val root = tripList(shared = true)
@@ -906,7 +906,7 @@ class TripSyncTest {
         assertEquals(setOf("name"), newer.fields.changes(newer.baseline, includeStructure = true).keys)
     }
 
-    /** iOS `aRefusedStopUploadDetachesItInsteadOfRetrying` (TripSyncTests.swift:694-717). */
+    /** iOS `aRefusedStopUploadDetachesItInsteadOfRetrying` (TripSyncTests.swift:723-746). */
     @Test
     fun `a refused stop upload detaches it instead of retrying`() {
         val body = """{"code":"23514","message":"clearlist_tree: trips go three levels deep","hint":"too_deep","details":null}"""
@@ -943,7 +943,7 @@ class TripSyncTest {
 
     // Backup (§4.10)
 
-    /** iOS `backupSendsStopsOfEligibleTripsParentsFirst` (TripSyncTests.swift:721-763). */
+    /** iOS `backupSendsStopsOfEligibleTripsParentsFirst` (TripSyncTests.swift:750-792). */
     @Test
     fun `backup sends stops of eligible trips parents first`() {
         val root = tripList()
@@ -986,7 +986,7 @@ class TripSyncTest {
 
     // Archive and alerts (§3.3, §4.6)
 
-    /** iOS `orphanedStopsShowInTheArchive` (TripSyncTests.swift:767-778). */
+    /** iOS `orphanedStopsShowInTheArchive` (TripSyncTests.swift:796-807). */
     @Test
     fun `orphaned stops show in the archive`() {
         val root = tripList()
@@ -1003,7 +1003,7 @@ class TripSyncTest {
         assertFalse(shown.any { it.id == s1.id || it.id == t1.id })
     }
 
-    /** iOS `activatedStopsStayFiled` (TripSyncTests.swift:780-788). */
+    /** iOS `activatedStopsStayFiled` (TripSyncTests.swift:809-817). */
     @Test
     fun `activated stops stay filed`() {
         val root = tripList(shared = true, role = ShareRole.EDITOR).copy(isArchived = true)
@@ -1016,7 +1016,7 @@ class TripSyncTest {
         assertEquals("In a trip", shownStop.archiveReason)
     }
 
-    /** iOS `collectedAlertsSkipTrips` (TripSyncTests.swift:790-804). */
+    /** iOS `collectedAlertsSkipTrips` (TripSyncTests.swift:819-833). */
     @Test
     fun `collected alerts skip trips`() {
         val plainList = ClearList(name = "Groceries")

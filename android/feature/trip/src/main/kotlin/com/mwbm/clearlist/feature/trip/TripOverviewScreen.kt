@@ -63,7 +63,7 @@ import com.mwbm.clearlist.feature.listdetail.longPressMenu
 import java.util.UUID
 
 /**
- * The trip overview (iOS `TripOverviewView`, ViewsTripOverviewView.swift:12-110; `trip-overview`): the header with the flip-clock
+ * The trip overview (iOS `TripOverviewView`, ViewsTripOverviewView.swift:12-115; `trip-overview`): the header with the flip-clock
  * countdown and the weather, a vertical timeline of stop cards (sub-stops smaller, indented 24 dp), Add Stop for the owner, and
  * the plans that sit in no stop.
  */

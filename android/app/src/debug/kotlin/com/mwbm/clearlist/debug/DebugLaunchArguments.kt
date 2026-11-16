@@ -85,7 +85,7 @@ class DebugLaunchArguments
             extras.getString(TripSeed.OPEN_DAY_ARG)?.let { spec ->
                 TripSeed.openDay(spec, seed, today, firstDay)?.let { key ->
                     settings.set(AppSetting.OPEN_TRIP_DAY, key)
-                    // Home opens it once the list is there (ContentView.swift:188-191), as for a tap.
+                    // Home opens it once the list is there (ContentView.swift:219-222), as for a tap.
                     settings.set(AppSetting.OPEN_LIST_ID, seed.root.id.toString())
                 }
             }

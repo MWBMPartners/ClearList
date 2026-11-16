@@ -4,7 +4,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Settings ▸ Learned Shopping Routes' rows (iOS `SettingsView`, ViewsSettingsView.swift:465-536). */
+/** Settings ▸ Learned Shopping Routes' rows (iOS `SettingsView`, ViewsSettingsView.swift:478-549). */
 class LearnedRoutesTest {
     private fun layout(
         store: String,

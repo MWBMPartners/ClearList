@@ -76,7 +76,7 @@ class PaymentLinksSourcesTest {
         )) {
             assertTrue("$id in Android", id in android)
         }
-        // Right after Shared List Alerts, signed in only (ViewsSettingsView.swift:118-120).
+        // Right after Shared List Alerts, signed in only (ViewsSettingsView.swift:121-123).
         val settings = swift("ViewsSettingsView.swift")
         val alerts = settings.indexOf("if supabase.isAuthenticated { ListAlertsSection() }")
         assertTrue(

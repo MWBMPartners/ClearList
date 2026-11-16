@@ -34,7 +34,7 @@ public data class TravelValue(
 )
 
 /**
- * Travel times between plans (holiday plan M6; iOS `TravelETAStore`, ServicesTravelETA.swift:100-253), through the `places`
+ * Travel times between plans (holiday plan M6; iOS `TravelETAStore`, ServicesTravelETA.swift:106-298), through the `places`
  * function's `eta` op (API_CONTRACT §3.15). The one place views ask: it answers from the [cache] (kept on disk, 24 hours fresh,
  * shown greyed after that and kept 7 days), debounces what is missing 1 s per gap ([TravelQueue]), sends one `eta` call per batch
  * of up to 10 destinations ([TravelBatcher]), and never fetches ahead: only a row that is on screen asks ([want]) and a row that

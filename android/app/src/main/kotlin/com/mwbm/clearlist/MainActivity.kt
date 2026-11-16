@@ -32,7 +32,7 @@ import javax.inject.Inject
 
 /**
  * The single Activity: the app shell, and the links that open the app (iOS `onOpenURL` and universal links,
- * ClearlistApp.swift:194-205, ContentView.swift:192-197): `clearlist://…` (launcher shortcuts and App Actions among
+ * ClearlistApp.swift:244-258, ContentView.swift:234-239): `clearlist://…` (launcher shortcuts and App Actions among
  * them, `clearlist://shortcut/…`) and the App Link `https://clearl1st.mwbm.io/join`. It is `singleTop`, so a link opened while the app runs reaches this Activity
  * (`onNewIntent`) rather than starting a second one.
  */

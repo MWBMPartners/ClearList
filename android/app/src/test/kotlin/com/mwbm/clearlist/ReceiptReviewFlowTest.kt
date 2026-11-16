@@ -187,7 +187,7 @@ class ReceiptReviewFlowTest {
 
     @Test
     fun `a receipt scanned from a grocery list's More checks off that list, not the permanent one`() {
-        // iOS ViewsListDetailView.swift:992-996, :544-546: `ReceiptScannerView(targetList: list)`.
+        // iOS ViewsListDetailView.swift:991-995, :543-545: `ReceiptScannerView(targetList: list)`.
         val now = Instant.now()
         val weekly =
             ClearList(name = "Weekly Shop", listType = ListType.GROCERY, emoji = "🛒", isPermanent = true, createdAt = Instant.EPOCH)

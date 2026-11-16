@@ -5,7 +5,7 @@ import com.mwbm.clearlist.core.sync.ListAlertPrefs
 
 /**
  * Settings ▸ Shared List Alerts' choices, kept on the server for the account so every device follows them (iOS
- * `fetchListAlertPrefs` / `setListAlertPrefs`, ServicesSupabaseManager.swift:771-781; API_CONTRACT §3.5–3.6).
+ * `fetchListAlertPrefs` / `setListAlertPrefs`, ServicesSupabaseManager.swift:1197-1207; API_CONTRACT §3.5–3.6).
  */
 public interface ListAlertPrefsStore {
     /** The account's choices; throws when they can't be read. */

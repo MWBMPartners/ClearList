@@ -6,7 +6,7 @@ import java.util.UUID
 
 /**
  * The split of one bill (holiday plan M7, docs/plans/designs/M7-bills.md §2): who owes what, in integer minor units, from
- * the lines, the claims on them and the extras. A port of iOS `BillMath` (UtilitiesBillMath.swift:61-503), the same
+ * the lines, the claims on them and the extras. A port of iOS `BillMath` (UtilitiesBillMath.swift:67-556), the same
  * function on every tier, so a shared bill adds up to the same pennies on every phone. The shared vectors are iOS's
  * ClearlistTests/BillVectors.json ([BillMathTest]).
  *
@@ -15,21 +15,21 @@ import java.util.UUID
  */
 public object BillMath {
     /**
-     * One unit of a line, in parts: `BillMath.partsPerUnit = 720_720 = lcm(1…16)` (UtilitiesBillMath.swift:63-65). A unit
+     * One unit of a line, in parts: `BillMath.partsPerUnit = 720_720 = lcm(1…16)` (UtilitiesBillMath.swift:69-71). A unit
      * shared by any group of up to 16 people is exact, and the largest claim, 999 × 720,720, fits a Postgres `integer`.
      */
     public const val PARTS_PER_UNIT: Long = 720_720L
 
     /**
      * The largest amount, and the largest gross total, Σ lines + service + tip + tax (`ServerBounds.billMaxMinor`; M8 §2.9,
-     * UtilitiesBillMath.swift:70-72).
+     * UtilitiesBillMath.swift:72-74).
      */
     public const val MAX_MINOR: Long = 1_000_000_000L
 
     /** The largest quantity on a line (`ServerBounds.billMaxQuantity`). */
     public const val MAX_QUANTITY: Long = 999L
 
-    /** A line as the maths sees it: [totalMinor] is what's shared (UtilitiesBillMath.swift:71-77). */
+    /** A line as the maths sees it: [totalMinor] is what's shared (UtilitiesBillMath.swift:78-84). */
     public data class Line(
         public val id: UUID,
         public val position: Int,
@@ -50,7 +50,7 @@ public object BillMath {
         public val participantId: UUID,
     )
 
-    /** Service, tip, tax added on top, or the discount (UtilitiesBillMath.swift:86-93). */
+    /** Service, tip, tax added on top, or the discount (UtilitiesBillMath.swift:99-106). */
     public data class Extra(
         public val amountMinor: Long,
         public val split: BillSplit,
@@ -61,7 +61,7 @@ public object BillMath {
         }
     }
 
-    /** One bill's values: participants and lines that aren't deleted, in any order (UtilitiesBillMath.swift:95-125). */
+    /** One bill's values: participants and lines that aren't deleted, in any order (UtilitiesBillMath.swift:108-145). */
     public data class Input(
         public val billId: UUID,
         public val participants: List<UUID>,
@@ -100,7 +100,7 @@ public object BillMath {
         }
     }
 
-    /** What's wrong with an input, in the order [problems] reports them (UtilitiesBillMath.swift:127-141). */
+    /** What's wrong with an input, in the order [problems] reports them (UtilitiesBillMath.swift:147-161). */
     public sealed interface Problem {
         /**
          * An amount outside 0…[MAX_MINOR], a gross total (Σ lines + service + tip + tax) above [MAX_MINOR], or a quantity
@@ -126,7 +126,7 @@ public object BillMath {
         public data object NoParticipants : Problem
     }
 
-    /** One bucket's amounts: a participant's, or the unclaimed bucket's (UtilitiesBillMath.swift:143-156). */
+    /** One bucket's amounts: a participant's, or the unclaimed bucket's (UtilitiesBillMath.swift:163-176). */
     public data class Share(
         public val items: Long = 0,
         public val service: Long = 0,
@@ -141,7 +141,7 @@ public object BillMath {
         public val total: Long get() = items + service + tip + tax - discount
     }
 
-    /** A bill's split; every participant's total plus the unclaimed total is exactly [total] (UtilitiesBillMath.swift:158-173). */
+    /** A bill's split; every participant's total plus the unclaimed total is exactly [total] (UtilitiesBillMath.swift:178-193). */
     public data class Result(
         public val shares: Map<UUID, Share>,
         public val unclaimed: Share,
@@ -159,7 +159,7 @@ public object BillMath {
 
     // Validation (§2.2)
 
-    /** Every problem with [input], in the order of the [Problem] cases (UtilitiesBillMath.swift:178-192). */
+    /** Every problem with [input], in the order of the [Problem] cases (UtilitiesBillMath.swift:198-212). */
     public fun problems(input: Input): List<Problem> {
         val found = mutableListOf<Problem>()
         val tooLarge = isTooLarge(input)
@@ -196,7 +196,7 @@ public object BillMath {
             sum += line.totalMinor
             if (sum > MAX_MINOR) return true
         }
-        // The gross total (M8 §2.9, UtilitiesBillMath.swift:217-219): every share, and every one-bill debt, then fits a
+        // The gross total (M8 §2.9, UtilitiesBillMath.swift:232-234): every share, and every one-bill debt, then fits a
         // settlement row. The discount doesn't count; each term is at most MAX_MINOR here, so the sum can't overflow.
         return sum + input.service.amountMinor + input.tip.amountMinor + input.tax.amountMinor > MAX_MINOR
     }
@@ -262,7 +262,7 @@ public object BillMath {
         return counted
     }
 
-    /** Lines in step order: position, then the id's lowercase string (UtilitiesBillMath.swift:252-254). */
+    /** Lines in step order: position, then the id's lowercase string (UtilitiesBillMath.swift:290-292). */
     public fun stepOrder(lines: List<Line>): List<Line> = lines.sortedWith(compareBy<Line> { it.position }.thenBy { it.id.toString() })
 
     // Ranks (§2.3, tie key 3)
@@ -271,7 +271,7 @@ public object BillMath {
      * The participant's rank on this bill: the first 8 bytes of SHA-256(UTF-8("<billId>:<participantId>")), both ids
      * lowercase ([UUID.toString]), as an unsigned big-endian integer: compare it with [java.lang.Long.compareUnsigned] and
      * print it with [java.lang.Long.toUnsignedString]. Lower ranks win ties; the bill id reshuffles them on every bill.
-     * UtilitiesBillMath.swift:263-266.
+     * UtilitiesBillMath.swift:301-304.
      */
     public fun rank(
         billId: UUID,
@@ -283,7 +283,7 @@ public object BillMath {
         return rank
     }
 
-    /** [participants] in rank order on this bill (rank, then the id string); UtilitiesBillMath.swift:269-272. */
+    /** [participants] in rank order on this bill (rank, then the id string); UtilitiesBillMath.swift:307-310. */
     public fun rankOrder(
         participants: List<UUID>,
         billId: UUID,
@@ -313,7 +313,7 @@ public object BillMath {
         DISCOUNT,
     }
 
-    /** The running state of one split: ranks and burdens (UtilitiesBillMath.swift:288-336). */
+    /** The running state of one split: ranks and burdens (UtilitiesBillMath.swift:326-374). */
     private class Ledger(
         private val ranks: Map<UUID, Long>,
     ) {
@@ -387,7 +387,7 @@ public object BillMath {
 
     /**
      * The bill's split, or null when it's too large ([Problem.TooLarge]). Over-claimed lines count as unclaimed, and a
-     * discount above the lines comes off as the lines' sum. UtilitiesBillMath.swift:340-391.
+     * discount above the lines comes off as the lines' sum. UtilitiesBillMath.swift:378-429.
      */
     public fun split(input: Input): Result? {
         val total = billTotal(input) ?: return null
@@ -466,7 +466,7 @@ public object BillMath {
         return maxOf(0L, capacity(line) - claimedParts(others))
     }
 
-    /** A tap: up to the next whole unit while there's more available, else back to none (UtilitiesBillMath.swift:409-412). */
+    /** A tap: up to the next whole unit while there's more available, else back to none (UtilitiesBillMath.swift:447-450). */
     public fun nextTapParts(
         current: Long,
         available: Long,
@@ -493,7 +493,7 @@ public object BillMath {
     /**
      * Share Among (managers): what the people outside [group] haven't claimed, shared evenly by the group, the leftover
      * parts one each in rank order. Returns one claim per member of the group who's on the bill, in rank order, replacing
-     * theirs; everyone else keeps theirs. UtilitiesBillMath.swift:435-446.
+     * theirs; everyone else keeps theirs. UtilitiesBillMath.swift:473-484.
      */
     public fun shareAmong(
         group: List<UUID>,
@@ -514,7 +514,7 @@ public object BillMath {
      * Split the Rest Evenly (managers): on every line with parts left, each participant who didn't say they had none of it
      * ([countedHadNone]) gets an even share of them, the leftover parts one each in rank order. A line every participant had
      * none of is skipped: it stays unclaimed. Returns the claims that change, lines in step order and people in rank order.
-     * Running it again changes nothing. UtilitiesBillMath.swift:451-469.
+     * Running it again changes nothing. UtilitiesBillMath.swift:491-513.
      */
     public fun splitTheRestEvenly(input: Input): List<Claim> {
         val people = rankOrder(input.participants, input.billId)
@@ -552,7 +552,7 @@ public object BillMath {
 
     /**
      * The cash-friendly step for [code]: 50 for GBP, EUR and CHF; 100 for JPY, ISK and CLP; 1,000 for KRW, PYG and UGX;
-     * 10,000 for VND; otherwise one major unit, 10^[exponent] (pass `MinorUnits.exponent(code)`). UtilitiesBillMath.swift:476-484.
+     * 10,000 for VND; otherwise one major unit, 10^[exponent] (pass `MinorUnits.exponent(code)`). UtilitiesBillMath.swift:529-537.
      */
     public fun cashStep(
         code: String,

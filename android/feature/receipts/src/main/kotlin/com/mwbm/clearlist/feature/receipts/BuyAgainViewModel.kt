@@ -44,7 +44,7 @@ import java.util.UUID
 @Immutable
 public sealed interface BuyAgainRequest {
     /**
-     * Home's Buy Again card (ViewsHomeView.swift:228-231): the five newest receipts, added to [listId], Home's primary
+     * Home's Buy Again card (ViewsHomeView.swift:355-358): the five newest receipts, added to [listId], Home's primary
      * writable list (iOS `firstGroceryList`), drawn in that list's colour in the style.
      */
     public data class FromHome(
@@ -52,7 +52,7 @@ public sealed interface BuyAgainRequest {
     ) : BuyAgainRequest
 
     /**
-     * A receipt's Buy Again (ViewsReceiptDetailView.swift:117-127): only [receiptId], added to the newest editable
+     * A receipt's Buy Again (ViewsReceiptDetailView.swift:126-136): only [receiptId], added to the newest editable
      * grocery list ([BuyAgainTarget.forReceipt]) in its colour as stored, or "No List to Add To" without one.
      */
     public data class FromReceipt(

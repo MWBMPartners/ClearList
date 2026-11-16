@@ -18,12 +18,24 @@ import Foundation
 import SwiftData
 import UserNotifications
 
+/// The part of `UNUserNotificationCenter` the scheduling uses, so tests can use a fake (no real notifications).
+protocol NotificationScheduling: Sendable {
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func schedule(_ request: UNNotificationRequest)
+    func add(_ request: UNNotificationRequest) async throws
+    func pendingNotificationRequests() async -> [UNNotificationRequest]
+}
+
+extension UNUserNotificationCenter: NotificationScheduling {
+    func schedule(_ request: UNNotificationRequest) { add(request, withCompletionHandler: nil) }
+}
+
 @MainActor
 final class NotificationService {
-    static let shared = NotificationService()
-    private init() {}
+    static let shared = NotificationService(center: UNUserNotificationCenter.current())
+    init(center: some NotificationScheduling) { self.center = center }
 
-    private let center = UNUserNotificationCenter.current()
+    private let center: any NotificationScheduling
 
     private func resetID(_ list: ClearList) -> String { "clearlist.reset.\(list.id.uuidString)" }
     private func reminderID(_ list: ClearList) -> String { "clearlist.reminder.\(list.id.uuidString)" }
@@ -34,6 +46,7 @@ final class NotificationService {
     /// whether notifications are usable; never prompts twice.
     @discardableResult
     func requestAuthorizationIfNeeded() async -> Bool {
+        let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral: return true
@@ -62,7 +75,7 @@ final class NotificationService {
             content.sound = .default
             content.userInfo = ["listID": list.id.uuidString]
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-            center.add(UNNotificationRequest(identifier: resetID(list), content: content, trigger: trigger))
+            center.schedule(UNNotificationRequest(identifier: resetID(list), content: content, trigger: trigger))
         }
 
         scheduleReminder(list)
@@ -101,7 +114,7 @@ final class NotificationService {
         content.sound = .default
         content.userInfo = ["listID": list.id.uuidString]
 
-        center.add(UNNotificationRequest(identifier: reminderID(list), content: content, trigger: trigger))
+        center.schedule(UNNotificationRequest(identifier: reminderID(list), content: content, trigger: trigger))
     }
 
     /// Call after a check-off or a cross-out: cancels the reminder once

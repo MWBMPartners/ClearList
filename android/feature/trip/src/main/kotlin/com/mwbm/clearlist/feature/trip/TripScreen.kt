@@ -459,7 +459,7 @@ private fun TripNodeScreen(
         }
         if (showActivity) activitySheet(state.activity) { showActivity = false }
         TripCalendarExporter(exportScope, { exportScope = null }, actions)
-        // Import Booking…: always into the whole trip (iOS `showImportBooking`, ViewsTripRootView.swift:353).
+        // Import Booking…: always into the whole trip (iOS `showImportBooking`, ViewsTripRootView.swift:451).
         if (showImportBooking) {
             bookingImport(root.id, { bookingToast = it }, { showImportBooking = false })
         }
@@ -713,7 +713,7 @@ private fun MoreMenu(
     }
 }
 
-/** "Alerts muted for this trip" (iOS `TripToast`, ViewsTripRootView.swift:592-606; `trip-toast`): the list screens' toast style. */
+/** "Alerts muted for this trip" (iOS `TripToast`, ViewsTripRootView.swift:721-735; `trip-toast`): the list screens' toast style. */
 @Composable
 internal fun TripToast(
     message: String,

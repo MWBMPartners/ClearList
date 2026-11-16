@@ -283,7 +283,7 @@ class ReceiptScannerViewModelTest {
             assertEquals(0, images.recognised)
         }
 
-    // The receipt-scan notification (iOS's receipt-scan Live Activity, ViewsReceiptScannerView.swift:227-279)
+    // The receipt-scan notification (iOS's receipt-scan Live Activity, ViewsReceiptScannerView.swift)
 
     @Test
     fun `reading a photo shows Scanning Receipt as a notification, gone once it's read`() =

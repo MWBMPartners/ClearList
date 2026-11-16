@@ -1134,3 +1134,103 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         #expect(stub.bodies.isEmpty && model.phase == .source)
     }
 }
+
+// MARK: - The live backend's parse step (IOS-T36)
+
+/// `BookingBackend.live`'s parse step run against a manager whose transport is a stub: the reply is mapped
+/// (`bookingResponse`), the allowance it reports is recorded under the lease the request started with (or refreshed
+/// when the reply carries none), and a refused scan records the limit's balance. Never reaches a server.
+@MainActor
+@Suite struct BookingLiveBackendTests {
+    private func session() -> SupabaseSession {
+        SupabaseSession(accessToken: "token", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600),
+                        userId: "00000000-0000-4000-8000-0000000000e5")
+    }
+
+    private struct Run {
+        let manager: SupabaseManager
+        let parse: @MainActor ([String: Any]) async throws -> SupabaseBookingResponse
+        let requests: TestBox<[URLRequest]>
+        let recorded: TestBox<[(ScanBalance?, AccountLease)]>
+        let refreshes: TestBox<Int>
+    }
+
+    private func run(status: Int, body: String) -> Run {
+        let requests = TestBox<[URLRequest]>([])
+        let recorded = TestBox<[(ScanBalance?, AccountLease)]>([])
+        let refreshes = TestBox(0)
+        let manager = SupabaseManager(transport: { request in
+            requests.value.append(request)
+            let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            return (Data(body.utf8), http)
+        }, session: session())
+        let parse = BookingBackend.liveParse(manager: manager,
+                                             record: { recorded.value.append(($0, $1)) },
+                                             refresh: { refreshes.value += 1 })
+        return Run(manager: manager, parse: parse, requests: requests, recorded: recorded, refreshes: refreshes)
+    }
+
+    private let bookingBody = ["mode": "booking", "text": "Your booking, long enough to read", "today": "2026-05-20"]
+
+    @Test func aReplyWithAnAllowanceIsMappedAndRecordedUnderTheStartingLease() async throws {
+        let run = run(status: 200, body: #"{"booking":{"entries":[{"kind":"hotel","title":"Ritz"}],"truncated":true},"freeScansRemaining":2,"freeScansPerMonth":4,"resetsAt":"2026-12-01T00:00:00Z"}"#)
+        let response = try await run.parse(bookingBody)
+        #expect(response.booking?.entries.map(\.title) == ["Ritz"])
+        #expect(response.booking?.truncated == true)
+        #expect(run.refreshes.value == 0)
+        let (balance, lease) = try #require(run.recorded.value.first)
+        #expect(run.recorded.value.count == 1 && lease == run.manager.accountLease)
+        #expect(balance?.remaining == 2 && balance?.perMonth == 4 && balance?.resetsAt != nil)
+
+        let request = try #require(run.requests.value.first)
+        #expect(request.httpMethod == "POST" && request.url?.lastPathComponent == "parse-receipt")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+        let sent = try #require(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] })
+        #expect(sent == bookingBody)
+    }
+
+    @Test func aReplyWithoutAnAllowanceAsksForTheBalanceInstead() async throws {
+        let run = run(status: 200, body: #"{"booking":{"entries":[{"kind":"hotel","title":"Ritz"}]}}"#)
+        let response = try await run.parse(bookingBody)
+        #expect(response.booking?.truncated == false, "a missing flag reads as not truncated")
+        #expect(run.recorded.value.isEmpty && run.refreshes.value == 1)
+    }
+
+    @Test func aRefusedScanRecordsTheLimitsBalanceAndRethrows() async {
+        let run = run(status: 402, body: #"{"error":"Used up","code":"scan_limit","freeScansRemaining":0,"freeScansPerMonth":4}"#)
+        do {
+            _ = try await run.parse(bookingBody)
+            Issue.record("a 402 scan_limit must throw")
+        } catch let limit as ScanLimitError {
+            #expect(limit.balance.remaining == 0 && limit.balance.perMonth == 4)
+            #expect(run.recorded.value.count == 1 && run.recorded.value.first?.0 == limit.balance)
+            #expect(run.recorded.value.first?.1 == run.manager.accountLease && run.refreshes.value == 0)
+        } catch {
+            Issue.record("\(error)")
+        }
+    }
+
+    @Test func otherFailuresRecordNothing() async {
+        for (status, body) in [(200, #"{"receipt":{"items":[]},"freeScansRemaining":3}"#),
+                               (422, #"{"error":"Unsupported mode"}"#), (500, "{}"), (200, "not json")] {
+            let run = run(status: status, body: body)
+            await #expect(throws: (any Error).self) { try await run.parse(bookingBody) }
+            #expect(run.recorded.value.isEmpty && run.refreshes.value == 0, "HTTP \(status)")
+        }
+    }
+
+    @Test func theServiceReadsATruncatedLiveReplyAsCutAndOfflineAsUnreached() async {
+        let live = run(status: 200, body: #"{"booking":{"entries":[{"kind":"hotel","title":"Ritz"}],"truncated":true},"freeScansRemaining":1}"#)
+        let backend = BookingBackend(isSignedIn: { true }, parse: live.parse, now: { flowNow })
+        let outcome = await BookingImportService.read(.text("Your booking, long enough to read"), trip: nil,
+                                                      backend: backend, zone: TimeZone(identifier: "Europe/London")!)
+        guard case .read(let result) = outcome else { Issue.record("\(outcome)"); return }
+        #expect(result.truncated && result.entries.map(\.title) == ["Ritz"])
+
+        let offline = SupabaseManager(transport: { _ in throw URLError(.notConnectedToInternet) }, session: session())
+        let down = BookingBackend(isSignedIn: { true },
+                                  parse: BookingBackend.liveParse(manager: offline, record: { _, _ in }, refresh: {}), now: { flowNow })
+        #expect(await BookingImportService.read(.text("Your booking, long enough to read"), trip: nil, backend: down)
+                == .failed(message: BookingImportService.offlineMessage, refunded: false))
+    }
+}

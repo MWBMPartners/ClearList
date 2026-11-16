@@ -50,7 +50,7 @@ import java.time.Instant
 
 /**
  * M8i: this device keeps what the server got. iOS cuts its own models to the server's bounds whenever it sends them
- * (`outgoingFields`/`outgoingMetadata`, ServicesSharedListSyncEngine.swift:1486-1494; `shareList` :385-386;
+ * (`outgoingFields`/`outgoingMetadata`, ServicesSharedListSyncEngine.swift:1500-1508; `shareList` :385-386;
  * `activateSharedCopy` :1137; the personal backup's `Snapshot`, ServicesSupabaseService.swift:30-32), so its copy is
  * the server's and every other member's. Here over Room, with the real engine, repository and backup, for a name of
  * more than 1000 Unicode scalars whose last character, a family emoji, straddles the limit (modelled on iOS
@@ -176,7 +176,7 @@ class ServerBoundsOverRoomTest {
         }
 
     /**
-     * Links on items (M1, iOS `fitServerBounds`, ServicesSharedListItemMerge.swift:100-101): a link the server's CHECK
+     * Links on items (M1, iOS `fitServerBounds`, ServicesSharedListItemMerge.swift:364-365): a link the server's CHECK
      * would refuse is dropped where a shared row is written, never cut, so the row goes without it; a valid one is
      * PATCHed alone, and one that breaks the CHECK later clears it with an explicit null.
      */
@@ -270,7 +270,7 @@ class ServerBoundsOverRoomTest {
 
     /**
      * Places and dates (M4 design §1.5): a shared list's place is fitted where its row is written, with the text naming
-     * it (iOS `ClearList.fitServerBounds`, ServicesSharedListItemMerge.swift:207-223): trimmed, rounded to 6 decimals, an
+     * it (iOS `ClearList.fitServerBounds`, ServicesSharedListItemMerge.swift:394-414): trimmed, rounded to 6 decimals, an
      * invalid Maps ID dropped; an end more than 366 days after the start is dropped, so it's never sent; a place outside
      * the coordinates' range is dropped and the text kept.
      */

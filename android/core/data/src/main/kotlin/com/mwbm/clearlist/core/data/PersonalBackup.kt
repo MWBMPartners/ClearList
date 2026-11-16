@@ -84,7 +84,7 @@ public object PersonalBackup {
 
             /**
              * Prefixes the fingerprint of a row that sent a shape (base64 never holds a ":"). Fingerprints from before it read
-             * as shapeless: no nulls are sent for them (ServicesSupabaseService.swift:63-68).
+             * as shapeless: no nulls are sent for them (ServicesSupabaseService.swift:79-84).
              */
             public const val STRUCTURE_MARK: String = "tree:"
 
@@ -125,7 +125,7 @@ public object PersonalBackup {
     ): Boolean = !list.isArchived && !list.isTemplate && list.parentListId == null && list.isEligibleForBackup(scope)
 
     /**
-     * The lists a backup sends, parents first (M5 §4.10; iOS `backedUp`, ServicesSupabaseService.swift:83-94): every eligible
+     * The lists a backup sends, parents first (M5 §4.10; iOS `backedUp`, ServicesSupabaseService.swift:120-131): every eligible
      * top-level list that isn't archived or a template ([isBackedUp]), each followed by its eligible live stops by depth,
      * whatever their (filed) archive flag. A stop of an ineligible trip, or an orphan, is never backed up; the list rows go
      * by depth ([com.mwbm.clearlist.core.sync.SupabaseRows.listBatches]).
@@ -145,7 +145,7 @@ public object PersonalBackup {
 
     /**
      * Backs up this account's changed personal lists and remembers what landed (iOS `syncAll`,
-     * ServicesSupabaseService.swift:58-79). It works for the enclosing [AccountOperation]'s account, else the current
+     * ServicesSupabaseService.swift:101-119). It works for the enclosing [AccountOperation]'s account, else the current
      * one, and only while that account is still current and signed in: a backup started for an account that has
      * changed since does nothing, and one the account changes under sends nothing more (its requests are refused) and
      * keeps no ledger, so the next backup for that account sends everything it hadn't confirmed.

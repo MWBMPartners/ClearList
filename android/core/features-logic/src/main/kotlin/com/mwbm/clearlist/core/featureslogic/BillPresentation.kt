@@ -9,7 +9,7 @@ import java.util.UUID
 
 // What the bill screens say, worked out from a bill (holiday plan M7, docs/plans/designs/M7-bills.md §5.5, §5.7): who is
 // who, what each line's claims are, and the day. The sentences themselves are strings.xml's (`:feature:bills`
-// `BillSentences`); the rules behind them are here, pure, so JVM tests pin them. iOS: UtilitiesBillText.swift:47-347.
+// `BillSentences`); the rules behind them are here, pure, so JVM tests pin them. iOS: UtilitiesBillText.swift:47-405.
 
 /**
  * Who is who on a bill (iOS `BillNames`, UtilitiesBillText.swift:47-100; "Everyone's Totals"): a member's name is the list's
@@ -75,7 +75,7 @@ public data class BillWords(
 }
 
 /**
- * The bill's counted claims, indexed once (iOS `BillClaimIndex`, UtilitiesBillText.swift:262-296): parts by (line,
+ * The bill's counted claims, indexed once (iOS `BillClaimIndex`, UtilitiesBillText.swift:271-305): parts by (line,
  * participant), and each line's claimed total. The rules of the maths' counted claims (parts > 0, a known line, a known
  * person, the largest of a repeated pair), so a row costs a map lookup instead of a pass over every claim.
  */
@@ -122,7 +122,7 @@ public class BillClaimIndex(
 }
 
 /**
- * What the claim screen's rows say, worked out once per redraw (iOS `BillRowContext`, UtilitiesBillText.swift:300-346): the
+ * What the claim screen's rows say, worked out once per redraw (iOS `BillRowContext`, UtilitiesBillText.swift): the
  * claims index, the people in order with their names.
  */
 public class BillRowContext(
@@ -140,7 +140,7 @@ public class BillRowContext(
 
     public val people: List<Person> = names.ordered(bill).map { Person(it.id, names.name(it), names.isMe(it)) }
 
-    /** The "I didn't have any" marks that count (M9.10), line -> people (iOS `marks`, UtilitiesBillText.swift:323). */
+    /** The "I didn't have any" marks that count (M9.10), line -> people (iOS `marks`, UtilitiesBillText.swift:326). */
     public val marks: Map<UUID, Set<UUID>> = BillMath.countedHadNone(bill.input)
 
     public fun isMarked(
@@ -209,7 +209,7 @@ public data class HadNoneCaption(
 )
 
 /**
- * The None control for one person on one line (iOS `NoneState`, UtilitiesBillText.swift:368-374). [name] is the person's name
+ * The None control for one person on one line (iOS `NoneState`, UtilitiesBillText.swift:371-377). [name] is the person's name
  * when the device's user marks someone else's place (a manager marking a guest), null for their own; the label is
  * `BillSentences.noneLabel`.
  */

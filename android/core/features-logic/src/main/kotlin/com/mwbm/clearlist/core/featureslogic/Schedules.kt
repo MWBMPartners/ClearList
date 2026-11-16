@@ -28,21 +28,47 @@ public data class RepeatingTime(
     val dayOfMonth: Int? = null,
 ) {
     /**
-     * The first matching instant strictly after [after] (iOS `nextDate(after:matching:matchingPolicy: .nextTime)`).
-     * A time the clocks skip becomes the first moment after the gap; a time
-     * that happens twice gives whichever comes first after [after]. Null when
-     * nothing matches within ten years (an impossible day of the month).
+     * The first matching instant strictly after [after] (iOS `nextDate(after:matching:matchingPolicy: .nextTime)`, which
+     * a list's reset uses: ModelsList.swift:243-248). A time the clocks skip becomes the first moment after the gap; a time
+     * that happens twice is matched at its first only (Foundation's default `repeatedTimePolicy`, `.first`), so once that has
+     * passed the next match is a cycle on. A day of the month that a month doesn't have (the 29th
+     * to the 31st) falls at the first moment after that month, 00:00 on the 1st, and the next match is on the day again
+     * (31 Jan 09:00, 1 Mar 00:00, 31 Mar 09:00), as Foundation gives it. Null when nothing matches within ten years (a day
+     * no month has).
      */
     public fun nextAfter(
         after: Instant,
         zone: ZoneId,
+    ): Instant? = next(after, zone, keepsTimeOfDay = false)
+
+    /**
+     * When a notice repeating at this time fires next after [after] (iOS's `UNCalendarNotificationTrigger(dateMatching:
+     * repeats: true)`, which the reset notice and the reminder use: ServicesNotificationService.swift:77, :96). As
+     * [nextAfter], except that in a month without the day of the month it fires on the 1st after it at this time of day
+     * (31 Jan 09:00, 1 Mar 09:00, 31 Mar 09:00): the trigger follows Foundation's `.nextTimePreservingSmallerComponents`
+     * (read on macOS and an iOS 26.5 simulator), which also carries [after]'s seconds into that one date; here it fires as
+     * its minute starts, as on every other day.
+     */
+    public fun nextTriggerAfter(
+        after: Instant,
+        zone: ZoneId,
+    ): Instant? = next(after, zone, keepsTimeOfDay = true)
+
+    private fun next(
+        after: Instant,
+        zone: ZoneId,
+        keepsTimeOfDay: Boolean,
     ): Instant? {
         val time = LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
         var day = after.atZone(zone).toLocalDate().minusDays(1)
         repeat(3_700) {
-            if (matches(day)) {
-                candidates(LocalDateTime.of(day, time), zone).firstOrNull { it > after }?.let { return it }
-            }
+            val local =
+                when {
+                    matches(day) -> LocalDateTime.of(day, time)
+                    endsAMonthWithoutTheDay(day) -> LocalDateTime.of(day.plusDays(1), if (keepsTimeOfDay) time else LocalTime.MIDNIGHT)
+                    else -> null
+                }
+            local?.let { instant(it, zone) }?.takeIf { it > after }?.let { return it }
             day = day.plusDays(1)
         }
         return null
@@ -51,13 +77,20 @@ public data class RepeatingTime(
     private fun matches(day: LocalDate): Boolean =
         (weekday == null || iosWeekday(day.dayOfWeek) == weekday) && (dayOfMonth == null || day.dayOfMonth == dayOfMonth)
 
-    private fun candidates(
+    /** [day] is the last of a month too short for [dayOfMonth] (29 to 31), whose match then falls just after it. */
+    private fun endsAMonthWithoutTheDay(day: LocalDate): Boolean {
+        val wanted = dayOfMonth ?: return false
+        return weekday == null && wanted in 29..31 && day.dayOfMonth == day.lengthOfMonth() && day.lengthOfMonth() < wanted
+    }
+
+    /** When [local] happens in [zone]: the end of the gap for a time the clocks skip, the first of the two for one they repeat. */
+    private fun instant(
         local: LocalDateTime,
         zone: ZoneId,
-    ): List<Instant> {
+    ): Instant {
         val offsets = zone.rules.getValidOffsets(local)
-        if (offsets.isEmpty()) return listOf(zone.rules.getTransition(local).instant)
-        return offsets.map { local.toInstant(it) }.sorted()
+        if (offsets.isEmpty()) return zone.rules.getTransition(local).instant
+        return offsets.minOf { local.toInstant(it) }
     }
 
     public companion object {
@@ -111,14 +144,17 @@ public object ListSchedule {
         zone: ZoneId = ZoneId.systemDefault(),
     ): Instant? = resetTime(list)?.nextAfter(after, zone)
 
-    /** The next reminder: each cycle on a recurring list, else the one-time date while it's ahead. */
+    /**
+     * The next reminder: each cycle on a recurring list (as iOS's repeating notification trigger fires it,
+     * [RepeatingTime.nextTriggerAfter]), else the one-time date while it's ahead.
+     */
     public fun nextReminderDate(
         list: ClearList,
         after: Instant,
         zone: ZoneId = ZoneId.systemDefault(),
     ): Instant? {
         if (!list.reminderEnabled) return null
-        if (isRecurring(list)) return repeatingReminderTime(list)?.nextAfter(after, zone)
+        if (isRecurring(list)) return repeatingReminderTime(list)?.nextTriggerAfter(after, zone)
         return list.reminderDate?.takeIf { it > after }
     }
 
@@ -143,7 +179,7 @@ public object ListSchedule {
      * Un-ticks what was ticked before the reset at [due] (keeping the items and
      * who's doing them), and restores what was crossed out before it. Ticks and
      * cross-outs since belong to the new cycle and stay, so the same reset on two
-     * of the owner's devices changes nothing more (ModelsList.swift:250-268).
+     * of the owner's devices changes nothing more (ModelsList.swift:280-298).
      */
     public fun resetForNewCycle(
         list: ClearList,
@@ -175,7 +211,7 @@ public object ListSchedule {
         zone: ZoneId = ZoneId.systemDefault(),
     ): Instant? {
         // Everyday lists only: a stop (filed under its trip, or restored on an older iPhone) never resets
-        // (ServicesNotificationService.swift:184, M5 design §3.3).
+        // (ServicesNotificationService.swift:205, M5 design §3.3).
         if (!isRecurring(list) || !list.isEverydayList || !resetsHere(list)) return null
         return latestResetDate(list, list.lastResetAt ?: list.createdAt, now, zone)
     }
@@ -203,7 +239,7 @@ public object ListNotifications {
         val listId: UUID,
     )
 
-    /** When a notice fires: repeating at a time of day, or once. */
+    /** When a notice fires: repeating at a time of day (each next time is [RepeatingTime.nextTriggerAfter]), or once. */
     public sealed interface Trigger {
         public data class Repeating(
             val time: RepeatingTime,
@@ -216,7 +252,7 @@ public object ListNotifications {
 
     /** The "list has reset" notice, repeating each cycle; null when the list doesn't recur or is archived. */
     public fun reset(list: ClearList): Pair<Notice, Trigger>? {
-        // `isEverydayList`, not `isArchived` alone: a stop never notifies (ServicesNotificationService.swift:52).
+        // `isEverydayList`, not `isArchived` alone: a stop never notifies (ServicesNotificationService.swift:65).
         if (!list.isEverydayList) return null
         val time = ListSchedule.resetTime(list) ?: return null
         return Notice("${list.emoji} ${list.name}", "Your list has reset — time to get everything ready.", list.id) to
@@ -233,8 +269,8 @@ public object ListNotifications {
         items: List<ListItem>,
         now: Instant = Instant.now(),
     ): Pair<Notice, Trigger>? {
-        if (!list.reminderEnabled || !list.isEverydayList) return null // ServicesNotificationService.swift:75
-        // Crossed-out items aren't still to tick (ServicesNotificationService.swift:77-79).
+        if (!list.reminderEnabled || !list.isEverydayList) return null // ServicesNotificationService.swift:88
+        // Crossed-out items aren't still to tick (ServicesNotificationService.swift:90-92).
         val remaining = items.count { it.isOpen }
         if (items.isEmpty() || remaining == 0) return null
         val trigger =
@@ -252,14 +288,14 @@ public object ListNotifications {
 
     /**
      * Which open items remind this device when due: all of a personal list's, and on a shared list the user's own and
-     * nobody's. Checked and crossed-out items never remind (ServicesNotificationService.swift:122-129).
+     * nobody's. Checked and crossed-out items never remind (ServicesNotificationService.swift:135-142).
      */
     public fun remindsHere(
         item: ListItem,
         list: ClearList,
         myUserId: String?,
     ): Boolean {
-        // `isEverydayList` (ServicesNotificationService.swift:126): a stop's plans never remind, even restored on an older iPhone.
+        // `isEverydayList` (ServicesNotificationService.swift:139): a stop's plans never remind, even restored on an older iPhone.
         if (item.isChecked || item.isCrossedOut || item.dueDate == null || !list.isEverydayList || list.isTemplate) return false
         if (!list.isSharedRemotely) return true
         return item.assigneeKey == null || (myUserId != null && item.assignedToUserId?.lowercase() == myUserId.lowercase())

@@ -176,7 +176,7 @@ class ListScreenStoresTest : DatabaseTest() {
             assertNull(routes.learnedLayout("Party"))
         }
 
-    /** Settings ▸ Data (iOS `refreshHistoryCount` and `clearHistory`, ViewsSettingsView.swift:893-908). */
+    /** Settings ▸ Data (iOS `refreshHistoryCount` and `clearHistory`, ViewsSettingsView.swift:942-957). */
     @Test
     fun `Settings counts only list check-offs, follows them, and Clear removes every record`() =
         runTest {

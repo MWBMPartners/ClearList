@@ -10,7 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * What Settings ▸ Account does (iOS `SettingsView`'s account section, ViewsSettingsView.swift:171-189, :262-369):
+ * What Settings ▸ Account does (iOS `SettingsView`'s account section, ViewsSettingsView.swift:180-198, :275-382):
  * the display name other members see beside edits, and signing out. Saving and signing out run on [scope], the app's
  * (iOS starts them in a `Task`, which closing Settings doesn't cancel), so they finish even if Settings goes; the
  * screen awaits the outcome only while it shows. Confine [scope] to the auth client's and the engine's dispatcher.
@@ -21,10 +21,10 @@ public class SettingsAccount(
     private val alerts: ListAlerts,
     private val scope: CoroutineScope,
 ) {
-    /** Who is signed in, as it changes. Signing in or out rebuilds the app, Settings with it (ClearlistApp.swift:200). */
+    /** Who is signed in, as it changes. Signing in or out rebuilds the app, Settings with it (ClearlistApp.swift:250). */
     public val account: StateFlow<AccountState> get() = auth.account
 
-    /** A deletion the server hasn't confirmed: Sign Out is off until it's retried (ViewsSettingsView.swift:320-321). */
+    /** A deletion the server hasn't confirmed: Sign Out is off until it's retried (ViewsSettingsView.swift:333-334). */
     public val hasPendingAccountDeletion: Boolean get() = auth.hasPendingAccountDeletion
 
     /**
@@ -56,7 +56,7 @@ public class SettingsAccount(
         }
 
     /**
-     * Sign Out (ViewsSettingsView.swift:177-185): this phone stops getting the account's shared-list alerts (what's
+     * Sign Out (ViewsSettingsView.swift:186-194): this phone stops getting the account's shared-list alerts (what's
      * waiting is reported first, as iOS's `forgetDevice`), then the account signs out on this device. Completes with
      * null once signed out, or with why it couldn't (a deletion still pending).
      */

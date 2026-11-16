@@ -426,7 +426,7 @@ private fun AllOnList(modifier: Modifier) {
 }
 
 /**
- * "No List to Add To" (iOS `NoBuyAgainListView`, ViewsReceiptDetailView.swift:598-616): a `ContentUnavailableView` at
+ * "No List to Add To" (iOS `NoBuyAgainListView`, ViewsReceiptDetailView.swift:673-691): a `ContentUnavailableView` at
  * the medium detent, no grabber, Done on glass; in the system font, as SwiftUI sets it.
  */
 @Composable

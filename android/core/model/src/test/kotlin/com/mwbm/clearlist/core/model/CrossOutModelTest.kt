@@ -9,13 +9,13 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * Ports of iOS `CrossOutModelTests` (ios/ClearlistTests/CrossOutTests.swift:335-553) that are the item's own rules: a
+ * Ports of iOS `CrossOutModelTests` (ios/ClearlistTests/CrossOutTests.swift:405-655) that are the item's own rules: a
  * tick wins over a cross-out, crossing out again restores, only shared lists sign it (docs/plans/designs/M2-cross-out.md
  * §0, §1). The rest run where their rules live: `CrossOutLogicTest` (core/features-logic), `AppSettingsTest` (the
  * gesture setting) and `AttributionAndRowsTest` (the "Crossed out by" line).
  */
 class CrossOutModelTest {
-    /** iOS `crossingOutAgainRestoresIt` (CrossOutTests.swift:361-374). */
+    /** iOS `crossingOutAgainRestoresIt` (CrossOutTests.swift:431-444). */
     @Test
     fun `crossing out again restores it`() {
         val list = ClearList(name = "Groceries", isSharedRemotely = true)
@@ -32,7 +32,7 @@ class CrossOutModelTest {
         assertSame(restored, restored.withCrossOutCleared())
     }
 
-    /** iOS `aCollectedItemCantBeCrossedOut` (CrossOutTests.swift:376-400). */
+    /** iOS `aCollectedItemCantBeCrossedOut` (CrossOutTests.swift:446-470). */
     @Test
     fun `a collected item can't be crossed out`() {
         val list = ClearList(name = "Groceries")
@@ -64,7 +64,7 @@ class CrossOutModelTest {
         assertTrue(unticked.isOpen)
     }
 
-    /** iOS `sharedListsNameWhoCrossedItOutAndPersonalListsDont` (CrossOutTests.swift:402-416): the item's part. */
+    /** iOS `sharedListsNameWhoCrossedItOutAndPersonalListsDont` (CrossOutTests.swift:472-486): the item's part. */
     @Test
     fun `shared lists name who crossed it out and personal lists don't`() {
         val shared = ClearList(name = "Party", isSharedRemotely = true)
@@ -78,7 +78,7 @@ class CrossOutModelTest {
         assertNull(milk.crossedOutBy)
     }
 
-    /** iOS `crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:521-530): the choice's raw values. */
+    /** iOS `crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:591-600): the choice's raw values. */
     @Test
     fun `the cross out gesture reads unknown values as double tap`() {
         assertEquals(CrossOutGesture.DOUBLE_TAP, CrossOutGesture.fromRaw(""))

@@ -79,7 +79,7 @@ public interface ClearListDao {
 
     /**
      * Home (iOS `HomeView`), and the widgets, watch, App Actions and AI export through it (iOS `ContentView.activeLists`):
-     * everyday lists (`isEverydayList`: neither archived nor below a trip; ViewsHomeView.swift:18-26, ContentView.swift:350)
+     * everyday lists (`isEverydayList`: neither archived nor below a trip; ViewsHomeView.swift:18-26, ContentView.swift `activeLists`)
      * that aren't templates, pinned first, then most recently updated.
      */
     @Query(
@@ -90,7 +90,7 @@ public interface ClearListDao {
 
     /**
      * The everyday lists [scope] sees that recur or remind (not archived, not below a trip: iOS `NotificationService.reconcile`'s
-     * fetch, ServicesNotificationService.swift:184, with the one-time reminders iOS's notification centre keeps for it):
+     * fetch, ServicesNotificationService.swift:205, with the one-time reminders iOS's notification centre keeps for it):
      * what their own notices are armed for.
      */
     @Query(

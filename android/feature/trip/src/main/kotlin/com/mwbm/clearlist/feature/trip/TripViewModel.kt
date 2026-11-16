@@ -312,7 +312,7 @@ public class TripViewModel
             viewModelScope.launch { write(stop, before, after) }
         }
 
-        /** A drop's payload: each plan of this stop it names moves to [day]; true when one did (iOS `drop`, ViewsStopAgendaView.swift:340-351). */
+        /** A drop's payload: each plan of this stop it names moves to [day]; true when one did (iOS `drop`, ViewsStopAgendaView.swift:418-429). */
         public fun drop(
             stopId: UUID,
             payloads: List<String>,
@@ -421,25 +421,18 @@ public class TripViewModel
             query: String,
         ) {
             if (!places.isAvailable) return
-            val place = findPlace(query) ?: return
+            val place = findPlace(query, EventPlace.effective(stop)) ?: return
             repository.editItem(stop, itemId) { TripPlanEdits.applyLateLookup(it, place, query) }
         }
 
-        private suspend fun findPlace(query: String): Place? {
-            places.setQuery(query)
-            val suggestion =
-                withTimeoutOrNull(LOOKUP_SECONDS.seconds) {
-                    var found: PlaceSearch.Suggestion? = null
-                    while (found == null) {
-                        found =
-                            places.state.value.suggestions
-                                .firstOrNull()
-                        if (found == null) delay(POLL_MILLIS)
-                    }
-                    found
-                } ?: return null
-            return places.resolve(suggestion)
-        }
+        /**
+         * The search centred on the stop's place, given up after [LOOKUP_SECONDS] (iOS `PlanPlaceResolver.resolve(query, near:)`
+         * with the stop's `effectivePlace`, its 5 s `timeout`; M5 design §6): an answer after that is not used.
+         */
+        private suspend fun findPlace(
+            query: String,
+            near: Place?,
+        ): Place? = withTimeoutOrNull(LOOKUP_SECONDS.seconds) { places.lookup(query, near) }
 
         // Stops
 
@@ -755,7 +748,7 @@ public class TripViewModel
 
         /**
          * A stop's screen appeared: its cached votes show at once, then they're pulled (once, if the trip's channel hasn't) and what
-         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:185, :552-554). Only a
+         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:209, :693-695). Only a
          * shared list has votes, so a personal one isn't asked (iOS checks its trip's root, which a stop's sharing follows).
          */
         public fun votesShown(nodeId: UUID) {
@@ -973,8 +966,7 @@ public class TripViewModel
 
         private companion object {
             const val UNDO_SECONDS = 5
-            const val LOOKUP_SECONDS = 8
-            const val POLL_MILLIS = 200L
+            const val LOOKUP_SECONDS = 5
 
             /** A notification's bill is waited for 20 s: 40 looks, half a second apart (iOS `openRequestedBill`). */
             const val REQUESTED_BILL_POLLS = 40

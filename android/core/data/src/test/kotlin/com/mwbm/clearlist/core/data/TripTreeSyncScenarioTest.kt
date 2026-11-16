@@ -285,7 +285,7 @@ class TripTreeSyncScenarioTest {
 
     // Finding 5: new stops reach members with their plans
 
-    /** iOS `newStopsReachMembersWithTheirPlans` (TripTreeSyncScenarioTests.swift:253-285). */
+    /** iOS `newStopsReachMembersWithTheirPlans` (TripTreeSyncScenarioTests.swift:253-284). */
     @Test
     fun `new stops reach members with their plans`() {
         val rootId = UUID.fromString("C0000000-0000-0000-0000-000000000000")
@@ -330,7 +330,7 @@ class TripTreeSyncScenarioTest {
 
     // Finding 6: members' zombie stops
 
-    /** iOS `membersDropStopsTheServerNoLongerHas` (TripTreeSyncScenarioTests.swift:289-298). */
+    /** iOS `membersDropStopsTheServerNoLongerHas` (TripTreeSyncScenarioTests.swift:288-297). */
     @Test
     fun `members drop stops the server no longer has`() {
         // No baseline: mirrored from the member's other device, or wiped by a demotion.
@@ -346,7 +346,7 @@ class TripTreeSyncScenarioTest {
 
     // Finding 7: an upload must not pull a moved-out stop back in
 
-    /** iOS `anUploadNeverPullsAMovedOutStopBackIn` (TripTreeSyncScenarioTests.swift:302-326). */
+    /** iOS `anUploadNeverPullsAMovedOutStopBackIn` (TripTreeSyncScenarioTests.swift:301-325). */
     @Test
     fun `an upload never pulls a moved-out stop back in`() {
         val root = UUID.randomUUID()
@@ -382,7 +382,7 @@ class TripTreeSyncScenarioTest {
 
     // The engine's glue (finding 13)
 
-    /** iOS `adoptedStopsTakeTheServersCopyAndTheTripsSharing` (TripTreeSyncScenarioTests.swift:330-353). */
+    /** iOS `adoptedStopsTakeTheServersCopyAndTheTripsSharing` (TripTreeSyncScenarioTests.swift:329-352). */
     @Test
     fun `adopted stops take the server's copy and the trip's sharing`() {
         val root = tripList(shared = true, role = ShareRole.EDITOR)
@@ -412,7 +412,7 @@ class TripTreeSyncScenarioTest {
         assertEquals(TreeUpdateAction.ADOPT, TripTreeSync.updateAction(adopted, root, isTracked = true))
     }
 
-    /** iOS `aRefusedBulkUploadIsRetriedRowByRow` (TripTreeSyncScenarioTests.swift:355-377). */
+    /** iOS `aRefusedBulkUploadIsRetriedRowByRow` (TripTreeSyncScenarioTests.swift:354-376). */
     @Test
     fun `a refused bulk upload is retried row by row`() =
         runTest {

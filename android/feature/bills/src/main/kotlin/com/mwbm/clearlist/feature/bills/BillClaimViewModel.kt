@@ -66,7 +66,7 @@ public data class BillClaimState(
     val toast: String? = null,
     /** A refusal explained over Share Among or Everyone's Totals, which hide the toast (iOS `billRefusalAlert`). */
     val alert: String? = null,
-    /** Counts the changes that went through, for the selection haptic (iOS `revision`, ViewsBillClaimView.swift:74, :116, :501). */
+    /** Counts the changes that went through, for the selection haptic (iOS `revision`, ViewsBillClaimView.swift:75, :117, :541). */
     val revision: Int = 0,
 ) {
     /** The person a tap claims for; null when the device's user isn't on the bill yet. */
@@ -80,7 +80,7 @@ public data class ClaimState(
 )
 
 /**
- * The claim screen's view model (iOS `BillClaimView`, ViewsBillClaimView.swift:49-488): the bill, live from its store, and every
+ * The claim screen's view model (iOS `BillClaimView`, ViewsBillClaimView.swift:49-505): the bill, live from its store, and every
  * change. Each goes through the bill's store, which refuses what the rules refuse; the reason shows as a toast.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -178,7 +178,7 @@ public class BillClaimViewModel
             sheetsOpen.value = open
         }
 
-        /** Share Among or Everyone's Totals is open (iOS `billRefusalAlert`, ViewsBillShareAmongSheet.swift:77). */
+        /** Share Among or Everyone's Totals is open (iOS `billRefusalAlert`, ViewsBillShareAmongSheet.swift:86). */
         public fun setAlertSheetOpen(open: Boolean) {
             alertSheetOpen.value = open
         }

@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 
 /**
  * The logic behind M4's event sheet and day sheet, as iOS's `WeatherViewTests` and `save()` have it
- * (ViewsListEventSheet.swift:95-128, :469-483; ViewsWeatherStrip.swift:304-317): the end picker's range, the Maps links,
+ * (ViewsListEventSheet.swift:95-128, :469-483; ViewsWeatherStrip.swift:320-333): the end picker's range, the Maps links,
  * what Done saves, and the day sheet's sentences.
  */
 class EventRangeTest {

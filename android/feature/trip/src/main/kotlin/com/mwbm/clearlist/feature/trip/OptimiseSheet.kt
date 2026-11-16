@@ -71,7 +71,7 @@ import java.util.Locale
 // Deviation: the sheet is the design system's (LocalSheetWindow), as the Day map's and the other trip sheets are, not a Material ModalBottomSheet.
 
 /**
- * Whether the Day screen shows its Optimise Day button (iOS `canOptimise`, ViewsTripDayView.swift:127): the person can edit, the day is today
+ * Whether the Day screen shows its Optimise Day button (iOS `canOptimise`, ViewsTripDayView.swift:133): the person can edit, the day is today
  * or later in the stop's zone, and two to twenty plans can move.
  */
 internal fun showsOptimiseButton(

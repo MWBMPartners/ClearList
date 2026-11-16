@@ -812,7 +812,7 @@ final class SupabaseManager: ObservableObject {
         guard completingDeletion || !hasPendingAccountDeletion else {
             throw SupabaseError.accountLifecycle("Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available.")
         }
-        try SharedListSyncEngine.shared.saveBeforeAccountTransition()
+        try syncEngine.saveBeforeAccountTransition()
         try AppGroupService.deactivateAccountScope()
         Self.forgetOpenRequests(in: .standard)
         WidgetCenter.shared.reloadAllTimelines()
@@ -837,7 +837,7 @@ final class SupabaseManager: ObservableObject {
 
     /// No fallible work belongs after the secure auth-state commit.
     private func commitIdentityTransition(to scope: String) {
-        SharedListSyncEngine.shared.resetForAccountTransition()
+        syncEngine.resetForAccountTransition()
         refreshTask?.cancel()
         refreshTask = nil
         proactiveRefresh?.cancel()
@@ -861,11 +861,22 @@ final class SupabaseManager: ObservableObject {
     /// display-name prompt offers it.
     private(set) var appleProvidedName: String?
 
-    private init() {
-        identity = AccountRequestGate()
+    private convenience init() {
+        self.init(launchingWith: { try await URLSession.shared.data(for: $0) })
+    }
+
+    /// The app's launch (`shared`), or a test's relaunch whose requests go through `transport`: the session and any
+    /// pending account deletion are read back from the Keychain.
+    init(launchingWith transport: @escaping (URLRequest) async throws -> (Data, URLResponse)) {
+        identity = AccountRequestGate(transport: transport)
         loadSessionFromKeychain()
         initialAccountScope = accountScope
     }
+
+    /// The sync engine an account transition saves, suspends, resets and clears: the app's, unless a test names its
+    /// own (an engine that runs on this manager).
+    weak var syncEngineForTesting: SharedListSyncEngine?
+    private var syncEngine: SharedListSyncEngine { syncEngineForTesting ?? .shared }
 
     /// For tests: a manager whose requests go through `transport`, signed in
     /// with `session`, reading and writing no stored session.
@@ -2009,7 +2020,7 @@ final class SupabaseManager: ObservableObject {
             TravelETAStore.shared.clearCache() // where they went: travel times and forecasts are caches of the places
             EtaCallControls.shared.quota.clear() // Optimise's eta call count, as Android's TravelEtaStore.clear drops its quota
             WeatherCache.removeAll()
-            try SharedListSyncEngine.shared.removeDeletedAccountData(scope: lease.scope)
+            try syncEngine.removeDeletedAccountData(scope: lease.scope)
             try AppGroupService.removeAccountData(scope: lease.scope)
             try prepareIdentityTransition(completingDeletion: true)
         }, persistSignedOutState: {
@@ -2028,7 +2039,7 @@ final class SupabaseManager: ObservableObject {
             proactiveRefresh?.cancel()
             refreshTask?.cancel()
             refreshTask = nil
-            SharedListSyncEngine.shared.suspendNetworking()
+            syncEngine.suspendNetworking()
         } else if let session { scheduleProactiveRefresh(for: session) }
     }
 

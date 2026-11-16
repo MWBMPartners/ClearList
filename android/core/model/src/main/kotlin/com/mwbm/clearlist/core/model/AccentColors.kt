@@ -1,6 +1,6 @@
 package com.mwbm.clearlist.core.model
 
-/** List accent colours (iOS `AppTheme.presetColors` and `defaultAccentHex`, `UtilitiesTheme.swift`). */
+/** List accent colours (iOS `AppTheme.presetColors`, `UtilitiesTheme.swift`). */
 public object AccentColors {
     public data class Preset(
         val hex: String,
@@ -24,13 +24,4 @@ public object AccentColors {
 
     /** A list's model default when nothing else is chosen (iOS `ClearList` init). */
     public const val LIST_DEFAULT: String = "#007AFF"
-
-    public fun defaultFor(type: ListType): String =
-        when (type) {
-            ListType.GROCERY -> "#34C759"
-            ListType.TODO -> "#007AFF"
-            ListType.PACKING -> "#5856D6"
-            ListType.GIFT -> "#FF2D55"
-            ListType.GENERAL -> "#636366"
-        }
 }

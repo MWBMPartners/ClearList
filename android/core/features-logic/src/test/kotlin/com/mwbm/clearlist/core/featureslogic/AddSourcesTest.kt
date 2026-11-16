@@ -61,7 +61,7 @@ class AddSourcesTest {
 
     // Voice and shared text
 
-    /** iOS `ItemLinkTests.aPastedLinkIsALinkNotABulkPaste` (ItemLinkTests.swift:73-92). */
+    /** iOS `ItemLinkTests.aPastedLinkIsALinkNotABulkPaste` (ItemLinkTests.swift:91-110). */
     @Test
     fun `a pasted link is a link, not a bulk paste`() {
         val pasted = "https://example.com/a,b,c,d"

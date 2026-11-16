@@ -74,7 +74,7 @@ public class LinkPreviews(
     public val canFetch: Boolean get() = isSignedIn()
 
     public companion object {
-        /** How long a link isn't asked for again after an answer without a preview (ServicesLinkPreviewService.swift:217-221). */
+        /** How long a link isn't asked for again after an answer without a preview (ServicesLinkPreviewService.swift:302-306). */
         public val UNAVAILABLE_BACKOFF: Duration = Duration.ofHours(1)
         public val OFFLINE_BACKOFF: Duration = Duration.ofMinutes(5)
 
@@ -94,7 +94,7 @@ public class LinkPreviews(
     /** A check of the link is running. */
     public fun isChecking(link: String): Boolean = link in running.value
 
-    /** Reads the cache files of links not yet in memory. Never the network (ServicesLinkPreviewService.swift:248-251). */
+    /** Reads the cache files of links not yet in memory. Never the network (ServicesLinkPreviewService.swift:334-337). */
     public suspend fun prime(links: Set<String>) {
         readFromDisk(links)
     }
@@ -102,7 +102,7 @@ public class LinkPreviews(
     /**
      * The link's preview. A fresh one in memory or on disk is answered with no network. Loads of one link share one
      * request. Signed out, or within a backoff, the answer is null (or a stale entry) with no network. A stale entry is
-     * answered at once and refreshed in the background (ServicesLinkPreviewService.swift:253-263).
+     * answered at once and refreshed in the background (ServicesLinkPreviewService.swift:339-349).
      */
     public fun load(link: String): Deferred<LinkPreview?> {
         known.value[link]?.let { if (isFresh(link)) return CompletableDeferred(it) }
@@ -114,7 +114,7 @@ public class LinkPreviews(
     /**
      * The preview if it arrives within [limit], else null. A quick failure answers null at once. The load keeps running
      * after the limit (waiting on a [Deferred] never cancels it), so a late preview is still stored, and [load] hands
-     * it over (ServicesLinkPreviewService.swift:265-286).
+     * it over (ServicesLinkPreviewService.swift:351-375).
      */
     public suspend fun within(
         link: String,
@@ -215,7 +215,7 @@ public class LinkPreviews(
         return fetch
     }
 
-    // Loading (ServicesLinkPreviewService.swift:313-382)
+    // Loading (ServicesLinkPreviewService.swift:480-557)
 
     private fun start(link: String): Deferred<LinkPreview?> {
         // Recorded before it runs, so a load that finishes at once still clears its own entry.

@@ -53,7 +53,7 @@ data class BasketRoute(
     val basketId: String,
 )
 
-/** The two tabs (ContentView.swift:60-73), with iOS's titles. Their icons are the design system's (`styleTab`). */
+/** The two tabs (ContentView.swift:69-84), with iOS's titles. Their icons are the design system's (`styleTab`). */
 enum class ShellTab(
     val graph: Any,
     /** The tab's first screen. */

@@ -54,7 +54,7 @@ class IosSettingsSourcesTest {
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
             ListNotifications.DUE_PREFIX to "ListNotifications.dueId",
-            // ServicesWeatherService.swift:480-482: until when the weather function said it can't answer (a 503's
+            // ServicesWeatherService.swift:467-469: until when the weather function said it can't answer (a 503's
             // retryAfter). Device state, not a setting: never backed up, not cleared on sign-out (M4 design §5).
             WeatherStore.GATE_KEY to "WeatherStore gate (ServiceGate, sync-state preferences)",
         )
@@ -62,21 +62,21 @@ class IosSettingsSourcesTest {
     /** iOS keys with no Android counterpart, and why. */
     private val iosOnly: Map<String, String> =
         mapOf(
-            // ServicesAccountLifecycle.swift:76-120: moving data from before account scopes, which Android never had.
+            // ServicesAccountLifecycle.swift:76-121: moving data from before account scopes, which Android never had.
             "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
             "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",
             "clearlist.coopQueue.itemJournal" to "pre-scope queue, migrated",
             "clearlist.coopQueue.listMetadata" to "pre-scope queue, migrated",
             // ServicesClaudeReceiptService.swift:47-54: an old plain copy moved into the Keychain; Android stores it encrypted only.
             "clearlist.anthropicAPIKey" to "legacy plain copy of the Keychain item",
-            // ClearlistApp.swift:53-57: which SwiftData/CloudKit container fallback opened.
+            // ClearlistApp.swift:57-61: which SwiftData/CloudKit container fallback opened.
             "clearlist.cloudKitStoreFailure" to "CloudKit container fallback",
             "clearlist.localStoreFailure" to "SwiftData container fallback",
             // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
-            // UtilitiesUITestSeeds.swift:19, :50, :62 (M4): canned place search and weather for XCUITest, and the
+            // UtilitiesUITestSeeds.swift:22, :122, :134 (M4): canned place search and weather for XCUITest, and the
             // weather seed's defaults suite.
             "clearlist.uiTestSeedPlaces" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedWeather" to "iOS UI-test launch flag",
@@ -86,7 +86,7 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift (M6): the trip's plans get places and travel times come from a stub, for XCUITest.
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
-            // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
+            // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
             // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
@@ -104,10 +104,10 @@ class IosSettingsSourcesTest {
             // check UI tests. Android's tests stub `LinkPreviews`' fetch in-process (LinkPreviewsTest, the item-detail tests), so
             // there is no launch flag to port.
             "clearlist.uiTestLinkPriceReplies" to "iOS UI-test launch flag",
-            // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
+            // ServicesTripTreeSync.swift:376 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",
-            // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
+            // UtilitiesAppGroup.swift:623-631: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
             "clearlist.sharedLists" to "App Group inbox",
             "clearlist.importQueue" to "App Group inbox",
             "clearlist.widgetData" to "App Group inbox",
@@ -119,7 +119,7 @@ class IosSettingsSourcesTest {
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
             "clearlist.aiExport" to "App Group inbox",
-            // ServicesReceiptPhotoDetector.swift:41-43; ViewsSettingsView.swift:34: Find Receipts in Photos is iPhone-only
+            // ServicesReceiptPhotoDetector.swift:72-74; ViewsSettingsView.swift:40: Find Receipts in Photos is iPhone-only
             // (owner decision 2026-11-06, PLAN §6.3).
             "clearlist.autoDetectReceipts" to "Find Receipts in Photos, iPhone-only",
             "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
@@ -178,7 +178,7 @@ class IosSettingsSourcesTest {
             declarations.map { it.second }.toSet() -
                 AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
         // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
-        // ViewsListDetailView.swift:175, `clearlist.openBillID`).
+        // ViewsListDetailView.swift:178, `clearlist.openBillID`).
         assertEquals(24, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
@@ -253,7 +253,7 @@ class IosSettingsSourcesTest {
         swift("UtilitiesWeather.swift", "case auto, celsius, fahrenheit")
         assertEquals("auto", AppSetting.TEMPERATURE_UNIT.default.raw)
         assertEquals(listOf("auto", "celsius", "fahrenheit"), TemperatureUnit.entries.map { it.raw })
-        // Default Travel Mode (M6, ViewsTravelGap.swift:31-34; ViewsSettingsView.swift:34): the key, Walk by default, anything unknown is Walk.
+        // Default Travel Mode (M6, ViewsTravelGap.swift `TravelGapSlot`; ViewsSettingsView.swift:40): the key, Walk by default, anything unknown is Walk.
         // Its @AppStorage names the key through `TravelDefaults.key`, so the declaration check above doesn't count it.
         swift("ViewsTravelGap.swift", "static let key = \"clearlist.trip.defaultTravelMode\"")
         swift("ViewsTravelGap.swift", "TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk)")

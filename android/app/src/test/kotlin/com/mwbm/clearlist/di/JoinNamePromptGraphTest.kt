@@ -37,7 +37,8 @@ import javax.inject.Provider
 import kotlin.time.Duration
 
 /**
- * The name prompt before a join on the app's own Hilt graph (iOS ContentView.swift:77, :700): the invites the app
+ * The name prompt before a join on the app's own Hilt graph (iOS ContentView.swift's `.displayNamePrompt(before:)` and
+ * `join(token:)`): the invites the app
  * redeems wait for the prompter the shell shows, signed in to an account whose profile has no name, with only the
  * server scripted. (The sheet itself is `:feature:sharing`'s; Robolectric can't settle its text field in a dialog.)
  */

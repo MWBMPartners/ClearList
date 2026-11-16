@@ -59,7 +59,7 @@ public class LinkPreviewCache(
                 explicitNulls = false
             }
 
-        /** The file name's stem: the link's SHA-256 of its UTF-8, lowercase hex (ServicesLinkPreviewService.swift:149-152). */
+        /** The file name's stem: the link's SHA-256 of its UTF-8, lowercase hex (ServicesLinkPreviewService.swift:240-243). */
         public fun key(link: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(link.toByteArray(Charsets.UTF_8))
             // Hex by hand: no locale's digits.
@@ -76,7 +76,7 @@ public class LinkPreviewCache(
 
     public fun file(link: String): File = File(directory, key(link) + ".json")
 
-    /** The stored entry for [link], null when there's none or it's unreadable (ServicesLinkPreviewService.swift:158-166). */
+    /** The stored entry for [link], null when there's none or it's unreadable (ServicesLinkPreviewService.swift:249-257). */
     public fun read(link: String): Entry? {
         val entry =
             try {
@@ -93,7 +93,7 @@ public class LinkPreviewCache(
         return entry.copy(preview = preview)
     }
 
-    /** Writes [entry] atomically, then deletes the oldest files beyond [limit] (ServicesLinkPreviewService.swift:168-175). */
+    /** Writes [entry] atomically, then deletes the oldest files beyond [limit] (ServicesLinkPreviewService.swift:259-262). */
     public fun write(
         entry: Entry,
         limit: Int = MAX_ENTRIES,
@@ -106,7 +106,7 @@ public class LinkPreviewCache(
         prune(limit)
     }
 
-    /** Keeps the [limit] newest entries by `fetchedAt`; unreadable files go first (ServicesLinkPreviewService.swift:177-191). */
+    /** Keeps the [limit] newest entries by `fetchedAt`; unreadable files go first (ServicesLinkPreviewService.swift:264-267). */
     public fun prune(limit: Int = MAX_ENTRIES) {
         val files = directory.listFiles { file -> file.extension == "json" } ?: return
         if (files.size <= limit) return

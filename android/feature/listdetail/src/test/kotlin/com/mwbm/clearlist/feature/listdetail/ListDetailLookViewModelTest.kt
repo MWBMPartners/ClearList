@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * More ▸ Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330) through the screen's view model
+ * More ▸ Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:249-334) through the screen's view model
  * over Room, the real repository and engine and its scripted server: a kind sets the list's emoji (its type stays),
  * a colour its accent, each marking the list updated; a shared list's change goes to the server as a metadata patch,
  * a personal list's stays on this device, and a view-only copy takes neither.

@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** Preview prices in ISO 4217 minor units (iOS `ItemLinkTests.previewPricesUseISOExponents`, ItemLinkTests.swift:323-338). */
+/** Preview prices in ISO 4217 minor units (iOS `ItemLinkTests.previewPricesUseISOExponents`, ItemLinkTests.swift:575-590). */
 class MinorUnitsTest {
     /**
      * The exponents are iOS's and the server's table. The text is Android's own, pinned here for the JDK and ART
@@ -34,7 +34,7 @@ class MinorUnitsTest {
 
     /**
      * A bill's typed amounts (holiday plan M7 §8.3; iOS `BillMathTests.minorUnitsParseLocaleInput`,
-     * ClearlistTests/BillMathTests.swift:626-653): half up past the currency's digits, grouping in threes, the locale's
+     * ClearlistTests/BillMathTests.swift:955-982): half up past the currency's digits, grouping in threes, the locale's
      * decimal mark (or a plain "." where that can't be grouping), clamped to 1,000,000,000. The separators are the
      * platform's CLDR data, so `:compat:device` runs this on ART too: fr-FR groups with a narrow no-break space on both.
      */

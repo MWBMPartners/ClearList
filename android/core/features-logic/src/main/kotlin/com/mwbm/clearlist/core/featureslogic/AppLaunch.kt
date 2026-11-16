@@ -7,7 +7,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** The pinned "Groceries" list a first launch starts with (iOS `StarterGroceryList`, ModelsList.swift:469-509). */
+/** The pinned "Groceries" list a first launch starts with (iOS `StarterGroceryList`, ModelsList.swift:518-558). */
 public object StarterGroceryList {
     /**
      * Stands in for the starter's id in `clearlist.nativeGroceryListID` when an install began with lists already in
@@ -74,7 +74,7 @@ public object StarterGroceryList {
 }
 
 /**
- * When a list was finished (iOS `ContentView.updateListCompletionDates`, ContentView.swift:407-431), for the archive
+ * When a list was finished (iOS `ContentView.updateListCompletionDates`, ContentView.swift:445-469), for the archive
  * nudge on Home. Set when every item is ticked, cleared when one isn't (or the list is empty). Permanent lists reset
  * themselves and aren't tracked.
  */

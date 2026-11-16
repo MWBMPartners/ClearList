@@ -364,7 +364,7 @@ class ListDetailMembersViewModelTest : ViewModelTestBase() {
             runCurrent()
         }
 
-    // The activity feed and Mute Alerts (iOS `moreMenu`'s last section, ViewsListDetailView.swift:1052-1060)
+    // The activity feed and Mute Alerts (iOS `moreMenu`'s last section, ViewsListDetailView.swift:1051-1059)
 
     @Test
     fun `the feed is the list's newest fifty in iOS's words, and takes new entries as they happen`() =

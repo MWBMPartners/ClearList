@@ -2,8 +2,8 @@ package com.mwbm.clearlist.core.model
 
 /**
  * The five looks people pick in Settings ▸ Appearance ▸ Style (iOS `AppStyle`,
- * `UtilitiesStyle.swift:20-44`). [raw] is what iOS saves under
- * `clearlist.appStyle` (`UtilitiesStyle.swift:51-56`). The design system draws
+ * `UtilitiesStyle.swift:20-51`). [raw] is what iOS saves under
+ * `clearlist.appStyle` (`UtilitiesStyle.swift:58-63`). The design system draws
  * each one; this is only the choice.
  */
 public enum class AppStyle(
@@ -19,14 +19,14 @@ public enum class AppStyle(
     ;
 
     public companion object {
-        /** A saved style, or null when it names none (iOS then uses Native, `UtilitiesStyle.swift:67`). */
+        /** A saved style, or null when it names none (iOS then uses Native, `UtilitiesStyle.swift:95`). */
         public fun fromRaw(raw: String?): AppStyle? = entries.firstOrNull { it.raw == raw }
     }
 }
 
 /**
  * Settings ▸ Appearance ▸ "Light & Dark" (iOS `clearlist.colorScheme`,
- * `ClearlistApp.swift:69` and `:85-91`): follow the system, or always light or dark.
+ * `ClearlistApp.swift:110` and `:85-91`): follow the system, or always light or dark.
  */
 public enum class AppColorScheme(
     public val raw: String,

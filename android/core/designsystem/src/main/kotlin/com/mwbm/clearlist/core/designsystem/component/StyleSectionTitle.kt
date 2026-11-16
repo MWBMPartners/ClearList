@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 
 /**
- * A section's title in the style (iOS `StyleSectionTitle`, ViewsComponentsStyleKit.swift:198-244): Native and Compact
+ * A section's title in the style (iOS `StyleSectionTitle`, ViewsComponentsStyleKit.swift:236-280): Native and Compact
  * small capitals, Ledger capitals over its black rule, Tint and Soft a plain semibold label, all in textSecondary.
  * [detail] sits at the trailing edge (Compact's "13 open", Ledger's "0 / 8"). TalkBack reads it as a heading, with
  * the title as written rather than in capitals; [labelledByParent] when it's the face of a labelled button (iOS's

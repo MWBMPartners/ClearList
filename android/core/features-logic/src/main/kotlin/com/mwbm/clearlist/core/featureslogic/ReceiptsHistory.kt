@@ -11,7 +11,7 @@ import java.text.Normalizer
 import java.time.Instant
 import java.util.UUID
 
-/** The Receipts screen's sort menu, with its SF Symbols (iOS `ReceiptSort`, ViewsReceiptsHistoryView.swift:238-262). */
+/** The Receipts screen's sort menu, with its SF Symbols (iOS `ReceiptSort`, ViewsReceiptsHistoryView.swift:303-327). */
 public enum class ReceiptSort(
     public val raw: String,
     public val symbol: String,

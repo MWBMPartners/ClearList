@@ -34,7 +34,7 @@ public object AnalyticsText {
     }
 
     /**
-     * This Month's change against last month to date (ViewsAnalyticsView.swift:445-447): the size of the move in
+     * This Month's change against last month to date (ViewsAnalyticsView.swift:448-450): the size of the move in
      * whole percent, capped so a tiny baseline can't show "39900%".
      */
     public fun changePercent(percent: Double): String = if (abs(percent) >= 1000) "999%+" else "${fixed(abs(percent), 0)}%"

@@ -12,13 +12,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
-/** Why a join didn't happen, for the app to show as "Couldn't Join List" (ContentView.swift:198-205). */
+/** Why a join didn't happen, for the app to show as "Couldn't Join List" (ContentView.swift:240-247). */
 public sealed interface JoinNotice {
-    /** Signed out: the invite waits for sign-in (ContentView.swift:687-692). */
+    /** Signed out: the invite waits for sign-in (ContentView.swift:554-559). */
     public data object SignInToJoin : JoinNotice
 
     /**
-     * The join failed (ContentView.swift:710-712): [message] is iOS's `error.localizedDescription`, the server's or
+     * The join failed (ContentView.swift:577-579): [message] is iOS's `error.localizedDescription`, the server's or
      * the engine's wording, or for a request that got no reply `NSURLError`'s ([SharedListError.describe]).
      */
     public data class Failed(
@@ -41,7 +41,7 @@ public fun interface DisplayNameGate {
 
 /**
  * Joining a shared list from an invite (iOS ContentView `handleJoinToken`, `redeemInvite`, `join(token:)` and
- * `redeemPendingInviteIfPossible`, ContentView.swift:680-723). Signed out, the token waits in
+ * `redeemPendingInviteIfPossible`, ContentView.swift:547-590). Signed out, the token waits in
  * [AppSetting.PENDING_INVITE_TOKEN] until the user signs in. Use from the main thread.
  */
 public class InviteRedemption(
@@ -60,7 +60,7 @@ public class InviteRedemption(
         mutableNotice.value = null
     }
 
-    /** An invite opened in the app (ContentView.swift:682-695). */
+    /** An invite opened in the app (ContentView.swift:549-562). */
     public suspend fun handleJoinToken(token: String) {
         // A link can arrive before the launch pipeline has run: configure is idempotent.
         engine.configure()
@@ -72,7 +72,7 @@ public class InviteRedemption(
         redeem(token)
     }
 
-    /** At launch, an invite captured before sign-in (ContentView.swift:716-723). */
+    /** At launch, an invite captured before sign-in (ContentView.swift:583-590). */
     public suspend fun redeemPendingIfPossible() {
         if (!auth.isAuthenticated) return
         val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return
@@ -81,7 +81,7 @@ public class InviteRedemption(
         redeem(token)
     }
 
-    /** The name prompt (when needed), then the join; the list opens on success (ContentView.swift:697-714). */
+    /** The name prompt (when needed), then the join; the list opens on success (ContentView.swift:564-581). */
     private fun redeem(token: String) {
         val lease = auth.accountLease
         scope.launch {
@@ -104,7 +104,7 @@ public class InviteRedemption(
 }
 
 /**
- * What adding items from a link and importing a shared recipe do (ContentView.swift:725-817): [ListLinkImports] adds a
+ * What adding items from a link and importing a shared recipe do (ContentView.swift): [ListLinkImports] adds a
  * link's items to its list, and hands a recipe link to [RecipeLinkImports]. [NOT_YET] does nothing, as iOS does when
  * a link's list isn't there.
  */
@@ -125,7 +125,7 @@ public interface LinkedItemImports {
 
 /**
  * Routes a link that opened the app. While the sign-in screen is showing only an invite is kept, for after sign-in
- * (ClearlistApp.swift:194-205); in the app every route is handled (ContentView.swift:661-678). An invite this device
+ * (ClearlistApp.swift:244-258); in the app every route is handled (ContentView.swift:528-545). An invite this device
  * is sending ([OutgoingShare]) is never taken as a join. A shortcut ([DeepLink.Shortcut], a launcher shortcut or an
  * App Action) runs one of iOS's App Intents through [shortcuts], unless a web page opened it: iOS's intents can't be
  * run from a page, so one that asks to read or change the lists that way does nothing.
@@ -150,8 +150,8 @@ public class AppLinkRouter(
     ) {
         when (val route = DeepLink.parse(link) ?: return) {
             is DeepLink.Join -> outgoingShare.incomingToken(link)?.let { invites.handleJoinToken(it) }
-            // Home opens it once it's there, on the Lists tab (ContentView.swift:188-191, :760-766); a bill alert's bill is
-            // stored first, for the list's screen (ClearlistApp.swift:47-51).
+            // Home opens it once it's there, on the Lists tab (ContentView.swift:230-233, :607-615); a bill alert's bill is
+            // stored first, for the list's screen (ClearlistApp.swift `AlertRoute`).
             is DeepLink.OpenList -> {
                 route.billId?.let { settings.set(AppSetting.OPEN_BILL_ID, it) }
                 // A Now and next tap also names the trip day, which the trip's screen opens once (ContentView.swift, M9a §2.8).

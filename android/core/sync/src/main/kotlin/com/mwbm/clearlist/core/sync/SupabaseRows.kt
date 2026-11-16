@@ -15,7 +15,7 @@ import java.util.UUID
  * bring models within [ServerBounds] first.
  *
  * `soleWriter`: the row is the owner's alone, so it sends every optional column,
- * null when unset (API_CONTRACT §5.2, §8; ServicesSupabaseManager.swift:407-417).
+ * null when unset (API_CONTRACT §5.2, §8; ServicesSupabaseManager.swift:586-596).
  * Only the first share and the personal backup pass it: they upsert the same ids,
  * so without the nulls a value cleared since the last backup would survive on the
  * server and come back to every member with the next pull. Any other full row (a
@@ -35,7 +35,7 @@ public object SupabaseRows {
      * sent a shape, so a list it has since moved out of a personal trip, or turned
      * back into a plain list, sends the four nulls (review 2, S3): otherwise its row
      * stays live under the old root and counts toward that trip's 50 lists
-     * (iOS `SupabaseRows.list`, ServicesSupabaseManager.swift:479-515).
+     * (iOS `SupabaseRows.list`, ServicesSupabaseManager.swift:598-634).
      */
     public fun list(
         list: ClearList,
@@ -104,7 +104,7 @@ public object SupabaseRows {
      * List rows in layers by their parents within this batch (a row whose parent isn't here goes in layer 0), then each
      * layer split by key set ([columnGroups]). One POST per element, in order: a parent is always written before a child
      * in another POST, as the tree guard reads a stop's parent as the earlier rows left it. Rows keep their order within a
-     * group; a row in a parent cycle, which can't happen, goes last (iOS `listBatches`, ServicesSupabaseManager.swift:1445-1486;
+     * group; a row in a parent cycle, which can't happen, goes last (iOS `listBatches`, ServicesSupabaseManager.swift:1756-1797;
      * M5 design §1.7).
      */
     public fun listBatches(rows: List<JsonObject>): List<List<JsonObject>> {
@@ -147,7 +147,7 @@ public object SupabaseRows {
 
     /**
      * [rows] split into groups whose rows have identical key sets, in order of each key set's first appearance (rows
-     * keep their order within a group), as iOS `SupabaseManager.columnGroups` (ServicesSupabaseManager.swift:1241-1257).
+     * keep their order within a group), as iOS `SupabaseManager.columnGroups` (ServicesSupabaseManager.swift:1799-1815).
      * PostgREST refuses a JSON array whose objects have different keys (400 PGRST102 "All object keys must match"), and
      * full rows carry optional columns only once set, so each group is one bulk body it accepts. Empty input, no groups.
      */

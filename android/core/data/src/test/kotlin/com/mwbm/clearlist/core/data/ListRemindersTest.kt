@@ -19,9 +19,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Each list's own notices (iOS `NotificationService.refresh`/`scheduleReminder`, ServicesNotificationService.swift:
- * 49-122), on the test scheduler's clock over a fake AlarmManager: the reset notice at each next reset of a recurring
- * list, the completion reminder while something's unticked (repeating with the cycle, or once), each in iOS's words
+ * Each list's own notices (iOS `NotificationService.refresh`/`scheduleReminder`, ServicesNotificationService.swift), on the
+ * test scheduler's clock over a fake AlarmManager: the reset notice at each next reset of a recurring list, the completion reminder while something's unticked (repeating with the cycle, or once), each in iOS's words
  * and request ids; armed again for the time after once one has fired; followed between refreshes (a schedule set, the
  * last item ticked, one unticked, a list archived, another account); remembered across a restart.
  */
@@ -79,15 +78,17 @@ class ListRemindersTest {
         stored.value = stored.value + (scope to lists.toList())
     }
 
-    private fun TestScope.reminders(zone: () -> ZoneId = { london }) =
-        ListReminders(
-            scheduledLists = { scope -> stored.map { it[scope].orEmpty() } },
-            accountScope = account,
-            alarms = alarms,
-            prefs = prefs,
-            clock = { t0.plusMillis(testScheduler.currentTime) },
-            zone = zone,
-        )
+    private fun TestScope.reminders(
+        from: Instant = t0,
+        zone: () -> ZoneId = { london },
+    ) = ListReminders(
+        scheduledLists = { scope -> stored.map { it[scope].orEmpty() } },
+        accountScope = account,
+        alarms = alarms,
+        prefs = prefs,
+        clock = { from.plusMillis(testScheduler.currentTime) },
+        zone = zone,
+    )
 
     private fun armed(list: ClearList) =
         listOf(ListNotifications.resetId(list.id), ListNotifications.reminderId(list.id)).mapNotNull { alarms.armed[it] }
@@ -137,6 +138,63 @@ class ListRemindersTest {
             reminders.refresh()
             assertEquals(Instant.parse("2026-11-09T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(packing.id)).at)
             assertEquals(Instant.parse("2026-11-09T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(packing.id)).at)
+        }
+
+    /**
+     * The night the clocks go back (25 October 2026 in London: 01:30 BST, then 01:30 GMT an hour later): a daily 01:30 list's
+     * notices are armed for the first 01:30, and when they fire there (the alarm's receiver refreshes with the clock at
+     * 00:30Z) the next ones are the next night's 01:30, never the second 01:30 an hour on: one notice a night, as iOS's
+     * trigger matches a repeated time at its first only.
+     */
+    @Test
+    fun `on the night the clocks go back a half past one notice is armed once, then for the next night`() =
+        runTest {
+            val evening = Instant.parse("2026-10-24T20:00:00Z")
+            val first = Instant.parse("2026-10-25T00:30:00Z")
+            val nightly =
+                packing.copy(
+                    recurrence = RecurrenceFrequency.DAILY,
+                    recurrenceWeekday = null,
+                    recurrenceHour = 1,
+                    recurrenceMinute = 30,
+                    reminderHour = 1,
+                    reminderMinute = 30,
+                    lastResetAt = evening,
+                )
+            store("guest", nightly to listOf(passport))
+            val reminders = reminders(from = evening)
+            reminders.refresh()
+            assertEquals(listOf(first, first), armed(nightly).map { it.at })
+
+            // 00:30Z, the first 01:30: the notices fire and the receiver refreshes.
+            advanceTimeBy(first.toEpochMilli() - evening.toEpochMilli())
+            reminders.refresh()
+            val nextNight = Instant.parse("2026-10-26T01:30:00Z")
+            assertEquals(listOf(nextNight, nextNight), armed(nightly).map { it.at })
+            val secondHalfThirty = Instant.parse("2026-10-25T01:30:00Z").toString()
+            assertTrue(alarms.calls.none { it.endsWith(secondHalfThirty) }, "${alarms.calls}")
+        }
+
+    /**
+     * A monthly list on the 31st, after a month without one: its notices come on the 1st at their own times, as iOS's repeating
+     * `UNCalendarNotificationTrigger` fires them (it keeps the time of day), not a month later. The reset itself is at
+     * midnight that day (SchedulesTest).
+     */
+    @Test
+    fun `notices on the 31st come on the 1st at their times after a month without one`() =
+        runTest {
+            val rent = packing.copy(recurrence = RecurrenceFrequency.MONTHLY, recurrenceWeekday = null, recurrenceDay = 31)
+            store("guest", rent to listOf(passport))
+            val reminders = reminders()
+            reminders.refresh()
+            // Saturday 31 October, 08:00 and 07:30 in London (GMT).
+            assertEquals(Instant.parse("2026-10-31T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(rent.id)).at)
+            assertEquals(Instant.parse("2026-10-31T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(rent.id)).at)
+            advanceTimeBy(Instant.parse("2026-10-31T08:00:00Z").toEpochMilli() - t0.toEpochMilli())
+            reminders.refresh()
+            // November has no 31st: Tuesday 1 December, at 08:00 and 07:30.
+            assertEquals(Instant.parse("2026-12-01T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(rent.id)).at)
+            assertEquals(Instant.parse("2026-12-01T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(rent.id)).at)
         }
 
     @Test

@@ -397,7 +397,7 @@ class ListDetailViewModelTest : ViewModelTestBase() {
     @Test
     fun `stopping sharing keeps the screen on the list under its new id, and deleting it then still closes it`() =
         runTest {
-            // iOS keeps the same model and gives it new ids (ServicesSharedListSyncEngine.swift:546-547); Android re-keys
+            // iOS keeps the same model and gives it new ids (ServicesSharedListSyncEngine.swift:579-580); Android re-keys
             // the row, which M7d's screen read as the list gone.
             val owned = shared.copy(shareRole = ShareRole.OWNER, shareOwnerId = account)
             val screen = screen(owned) { it.insertList(owned, listOf(milk, bread)) }

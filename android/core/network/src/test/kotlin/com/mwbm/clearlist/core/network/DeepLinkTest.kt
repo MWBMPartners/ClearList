@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The links iOS `ContentView.handleDeepLink` routes (ContentView.swift:661-817), read as iOS reads them. */
+/** The links iOS `ContentView.handleDeepLink` routes (ContentView.swift `handleDeepLink` and the link handlers after it), read as iOS reads them. */
 class DeepLinkTest {
     @Test
     fun `invites from the site and the custom scheme are joins`() {

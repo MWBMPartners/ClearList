@@ -242,7 +242,7 @@ public data class TripState(
     public fun zone(node: ClearList): ZoneId =
         if (index[node.id] === node) zones.getValue(node.id) else TripTree.zone(node, index, deviceZone)
 
-    /** Who may do what (iOS `TripNodeContent.access`, ViewsTripRootView.swift:166-169). */
+    /** Who may do what (iOS `TripNodeContent.access`, ViewsTripRootView.swift:225-228). */
     public val access: TripAccess
         get() =
             if (readOnly) {
@@ -252,7 +252,7 @@ public data class TripState(
             }
 
     /**
-     * Whether [node]'s Idea cards carry votes (iOS `StopAgendaVotes.shows`, ViewsStopAgendaView.swift:539-542; M9c §A6): the trip
+     * Whether [node]'s Idea cards carry votes (iOS `StopAgendaVotes.shows`, ViewsStopAgendaView.swift:680-683; M9c §A6): the trip
      * is shared and neither archived nor read-only, this account isn't revoked, and the store says to show them (a member, the
      * server has votes).
      */
@@ -267,7 +267,7 @@ public data class TripState(
 
     public fun planCount(node: ClearList): Int = TripTree.tree(node.id, lists).sumOf { items(it.id).size }
 
-    /** [node]'s forecast for the days it has: the day's symbol, condition name and high (iOS `StopWeather`, ViewsStopAgendaView.swift:111-132). */
+    /** [node]'s forecast for the days it has: the day's symbol, condition name and high (iOS `StopWeather`, ViewsStopAgendaView.swift:112-137). */
     public fun weatherUi(node: ClearList): WeatherUi? = weatherUis[node.id]
 
     public fun weather(node: ClearList): Map<String, TripText.DayWeather> {
@@ -290,7 +290,7 @@ public data class TripState(
         return forecast.days.filter { it.date in days }.take(CARD_WEATHER_DAYS)
     }
 
-    /** Whether [node]'s weather is worth loading: only for stops under way or starting within 14 days (ViewsTripOverviewView.swift:196-203). */
+    /** Whether [node]'s weather is worth loading: only for stops under way or starting within 14 days (ViewsTripOverviewView.swift:201-208). */
     public fun wantsWeather(node: ClearList): Boolean {
         val days = days(node)
         val first = days.firstOrNull() ?: return false

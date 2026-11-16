@@ -24,7 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The chores cheer on the list screen (M9c; iOS ViewsListDetailView.swift:278-282), over Room, the real repository
+ * The chores cheer on the list screen (M9c; iOS ViewsListDetailView.swift:274-278), over Room, the real repository
  * and engine, its scripted server and a fake realtime socket: on a to-do list, the tick that finishes someone's jobs
  * shows "🌟 You finished all your jobs!" or "🌟 {name} finished every job!" for 2.5 s, a collaborator's tick arriving
  * too; nothing for what was already done when the screen opened, nor on any other list.

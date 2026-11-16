@@ -14,7 +14,7 @@ public interface AnthropicKeyStore {
 
     /**
      * Saves what was typed, trimmed of spaces and tabs; nothing left removes
-     * the key (iOS `saveAPIKey`, `ViewsSettingsView.swift:650-653`).
+     * the key (iOS `saveAPIKey`, `ViewsSettingsView.swift:663-666`).
      */
     public fun save(entered: String)
 

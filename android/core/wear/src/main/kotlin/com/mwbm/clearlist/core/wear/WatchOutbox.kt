@@ -18,7 +18,7 @@ public interface BlobStore {
     public fun write(bytes: ByteArray)
 }
 
-/** Why a watch change couldn't be queued or read, in iOS's words (`AppGroupInboxError`, UtilitiesAppGroup.swift:344-355). */
+/** Why a watch change couldn't be queued or read, in iOS's words (`AppGroupInboxError`, UtilitiesAppGroup.swift:703-714). */
 public enum class WatchInboxError(
     public val message: String,
 ) {
@@ -42,7 +42,7 @@ public data class QueuedToggle(
 
 /**
  * The watch's ticks waiting for the phone (iOS `AppGroupInbox` as the Watch uses it for its toggles,
- * UtilitiesAppGroup.swift:357-571): durable, per account, in the order they were made. Each tick gets this watch's
+ * UtilitiesAppGroup.swift:716-930): durable, per account, in the order they were made. Each tick gets this watch's
  * source id and the next sequence number in the same write that queues it ([enqueueOrderedToggle]), so neither the
  * clock nor a late delivery can reverse two ticks; the phone applies a tick only if its sequence is newer than the last
  * it took from this watch. Ticks are removed only when the phone says it has them ([acknowledge]), by id, so one queued

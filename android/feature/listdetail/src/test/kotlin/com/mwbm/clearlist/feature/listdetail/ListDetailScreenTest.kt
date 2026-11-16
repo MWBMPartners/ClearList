@@ -243,7 +243,7 @@ class ListDetailScreenTest {
         assertTrue(calls.isEmpty())
     }
 
-    /** F1: the long-press menu's Rename, with the pencil, right after View Details (ViewsListDetailView.swift:985). */
+    /** F1: the long-press menu's Rename, with the pencil, right after View Details (ViewsListDetailView.swift:984). */
     @Test
     fun `a long press offers Rename right after View Details, which opens the item for renaming`() {
         val renamed = mutableListOf<String>()
@@ -282,7 +282,7 @@ class ListDetailScreenTest {
         assertTrue(calls.isEmpty())
     }
 
-    /** F1: "Named from the link" with Rename in the undo toast's style (ViewsListDetailView.swift:3256-3280). */
+    /** F1: "Named from the link" with Rename in the undo toast's style (ViewsListDetailView.swift:3255-3279). */
     @Test
     fun `the link toast says Named from the link and its Rename names the item`() {
         val renamed = mutableListOf<String>()
@@ -486,7 +486,7 @@ class ListDetailScreenTest {
     }
 
     /**
-     * iOS's `List` scrolls while a row is dragged near its edge (`.onMove`, ViewsListDetailView.swift:785-787): the
+     * iOS's `List` scrolls while a row is dragged near its edge (`.onMove`, ViewsListDetailView.swift:784-786): the
      * first row of a 30-item aisle, held at the bottom of a short window, stays under the finger as the list scrolls,
      * passes the rows that scroll in, and stops at the aisle's last row (the next aisle is still below). Dropped there,
      * it's last: iOS onMove from 0 to 30.
@@ -816,7 +816,7 @@ class ListDetailScreenTest {
 
         assertEquals(listOf("someone else Order the cake Kim"), calls)
         assertTrue(compose.onAllNodesWithText("Someone Else").fetchSemanticsNodes().isEmpty())
-        // Given out with the light haptic, as the menu's own choices are (iOS `assign`, ViewsListDetailView.swift:1466-1470).
+        // Given out with the light haptic, as the menu's own choices are (iOS `assign`, ViewsListDetailView.swift:1465-1469).
         assertEquals(HapticFeedbackConstants.CLOCK_TICK, lastHaptic())
     }
 
@@ -936,7 +936,7 @@ class ListDetailScreenTest {
             }
         }
         compose.onNodeWithContentDescription("More options").performClick()
-        // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:989-1002).
+        // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:988-1001).
         val entries =
             compose
                 .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe") or hasText("Scan Receipt") or hasText("Set Budget")))

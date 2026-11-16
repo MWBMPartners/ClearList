@@ -125,7 +125,7 @@ public data class ItemDetailState(
     /** The item shows but can't be changed (an archived trip, a trip the person can't edit; iOS `forceReadOnly`). */
     val forceReadOnly: Boolean = false,
 ) {
-    /** iOS `ListItem.isPlan` (ModelsTrip.swift:85): the item is in a trip's list, so Item Details shows the Plan section. */
+    /** iOS `ListItem.isPlan` (ModelsTrip.swift:68): the item is in a trip's list, so Item Details shows the Plan section. */
     val isPlan: Boolean get() = list?.isTripNode == true && trip != null
 
     /** iOS `isReadOnly`: a view-only shared copy (or nothing to edit) shows its details but changes nothing. */
@@ -177,7 +177,7 @@ private data class PriceInputs(
     val savedAt: Instant?,
 )
 
-/** A plan's trip as Item Details reads it (iOS `TripTreeReader`, ViewsPlanDetailsSection.swift:68-76). */
+/** A plan's trip as Item Details reads it (iOS `TripTreeReader`, ViewsPlanDetailsSection.swift:69-78). */
 public data class PlanTrip(
     val lists: List<ClearList>,
     val items: Map<UUID, List<ListItem>>,
@@ -305,7 +305,7 @@ public class ItemDetailViewModel
             }
         }
 
-        /** The item's link, which the preview follows (iOS `.task(id: link)`, ViewsItemLinkSection.swift:41-43). */
+        /** The item's link, which the preview follows (iOS `.task(id: link)`, ViewsItemLinkSection.swift:51-53). */
         private val link: Flow<String?> = read.map { it?.item?.link }.distinctUntilChanged()
 
         init {

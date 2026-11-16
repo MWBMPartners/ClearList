@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 /** The list-metadata journal on disk across app versions (SYNC_SPEC §5.2). */
 class ListMetadataJournalTest {
     /**
-     * Port of iOS `PlaceTests.journalEntriesWithoutPlacesStillDecode` (ClearlistTests/PlaceTests.swift:395-415): a journal
+     * Port of iOS `PlaceTests.journalEntriesWithoutPlacesStillDecode` (ClearlistTests/PlaceTests.swift:424-444): a journal
      * written before M4 (as `SyncJson` stored it) decodes with no end and no place, and sends only its own columns; one
      * with them round-trips.
      */

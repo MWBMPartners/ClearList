@@ -347,7 +347,7 @@ class TripSourcesTest {
     }
 
     /**
-     * M8 §9.2 (ViewsTripRootView.swift:262-306, :419-456): Add Expense (`trip-add-expense`) follows Scan Bill, Balances
+     * M8 §9.2 (ViewsTripRootView.swift:262-306, :423-460): Add Expense (`trip-add-expense`) follows Scan Bill, Balances
      * (`trip-balances`) follows Bills (n) and is the whole trip's; Balances shows with a bill or a payment and never on an archived
      * trip; the sheets are the trip's own over its root; the alert's route reads the whole tree.
      */

@@ -8,7 +8,7 @@ import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** `link-preview`'s replies read (iOS `LinkPreviews.outcome`), port of LinkPreviewTests.swift:63-106. */
+/** `link-preview`'s replies read (iOS `LinkPreviews.outcome`), port of LinkPreviewTests.swift:64-107. */
 class LinkPreviewReplyTest {
     private fun json(vararg fields: Pair<String, Any>): String =
         JsonObject(fields.associate { (key, value) -> key to element(value) }).toString()

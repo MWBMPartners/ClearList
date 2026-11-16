@@ -13,7 +13,7 @@ import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 
 /**
- * Native's tab bar: the system one, which iOS shows on every screen of both tabs (ContentView.swift:58-73). A
+ * Native's tab bar: the system one, which iOS shows on every screen of both tabs (ContentView.swift:67-84). A
  * Material navigation bar in the style's colours. Tapping the selected tab returns it to its first screen, as the
  * iOS system tab bar does.
  */

@@ -155,7 +155,7 @@ internal fun RecipeImportSheet(
 }
 
 /**
- * The URL to paste (ViewsRecipeImportSheet.swift:57-110): the list's colour on a 56 pt fork and knife, the prompt, the
+ * The URL to paste (ViewsRecipeImportSheet.swift:153-206): the list's colour on a 56 pt fork and knife, the prompt, the
  * rounded-border field, the reason a fetch failed in red, and "Import Recipe" in the style's accent (a spinner while
  * it fetches), a third of the free space above and two thirds below.
  */
@@ -256,7 +256,7 @@ private fun UrlField(
 }
 
 /**
- * A recipe read (ViewsRecipeImportSheet.swift:112-212): its name, servings, prep and cook times, "n of m selected"
+ * A recipe read (ViewsRecipeImportSheet.swift:208-321): its name, servings, prep and cook times, "n of m selected"
  * with Select All or Deselect All, each ingredient a row with its circle (ticked in the list's colour) 16 apart with
  * dividers inset 52; then, on the style's surface, "Add n Items to {list}" in the accent, grey with nothing chosen.
  */

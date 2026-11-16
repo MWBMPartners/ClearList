@@ -89,7 +89,7 @@ class PlaceSearchTest {
     }
 
     /**
-     * Port of iOS `PlaceTests.placeSearchShowsTheFirstEightSuggestionsAndResolvesTheTappedOne` (PlaceTests.swift:441-475),
+     * Port of iOS `PlaceTests.placeSearchShowsTheFirstEightSuggestionsAndResolvesTheTappedOne` (PlaceTests.swift:470-504),
      * with Android's `places` function standing in for MapKit's completer.
      */
     @Test

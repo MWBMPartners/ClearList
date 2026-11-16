@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillSource
@@ -14,6 +15,7 @@ import com.mwbm.clearlist.core.network.BillResponse
 import com.mwbm.clearlist.core.network.ClaudeReceiptError
 import com.mwbm.clearlist.core.network.ScanLimitError
 import com.mwbm.clearlist.core.network.SupabaseBill
+import com.mwbm.clearlist.core.network.SupabaseError
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.math.BigDecimal
@@ -117,11 +119,21 @@ public class BillScanner(
         }
 
         /**
-         * The line shown when the AI path failed and OCR read the bill instead (iOS `fallbackMessage(for:)`, :53-61): the
-         * error's own words (a scan limit's with its reset date, a refusal's server text, an older server's
-         * `BillScanError.Unavailable`), or the network's.
+         * The line shown when the AI path failed and OCR read the bill instead (iOS `fallbackMessage(for:)`,
+         * ServicesBillScanService.swift:53-65): a refusal of the bill reader (too large, no lines, declined) as the server
+         * wrote it, since it is already written for people, not "Supabase error 422: …"; else the error's own words (a scan
+         * limit's with its reset date, an account being deleted, an older server's `BillScanError.Unavailable`), or the
+         * network's.
          */
-        public fun fallbackMessage(error: Throwable): String = ReceiptScanErrorText.of(error)
+        public fun fallbackMessage(error: Throwable): String =
+            if (error is SupabaseError.Http &&
+                error.serverMessage != SupabaseError.ACCOUNT_UNAVAILABLE &&
+                SwiftText.trimmed(error.serverMessage).isNotEmpty()
+            ) {
+                error.serverMessage
+            } else {
+                ReceiptScanErrorText.of(error)
+            }
 
         /**
          * The scan with its two readers: [ai] when signed in, and when it fails (or signed out) [ocr]. A failure becomes

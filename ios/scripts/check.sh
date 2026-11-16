@@ -71,8 +71,16 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/DayMapUITests -only-testing:ClearlistUITests/OptimiseUITests \
     -only-testing:ClearlistUITests/GrocerySplitUITests \
     -only-testing:ClearlistUITests/RecurringBillsUITests -only-testing:ClearlistUITests/AnalyticsUITests \
+    -only-testing:ClearlistUITests/FoldLayoutUITests -only-testing:ClearlistUITests/WideLayoutUITests \
+    -only-testing:ClearlistUITests/DuoBarsUITests -only-testing:ClearlistUITests/TravelUITests \
+    -only-testing:ClearlistUITests/ScreenSmokeUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testIconAndColourChangesAListsIcon \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testItemEmojiIsPickedRememberedAndForgotten \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testNewListSuggestsAKindFromItsName \
+    -only-testing:ClearlistUITests/StylesAndKindsUITests/testStylePickerRestylesTheWholeApp \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/ios-tests.xcresult" \
     test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
@@ -90,6 +98,25 @@ run_check watch-build xcodebuild \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/watch-build.xcresult" \
     build CODE_SIGNING_ALLOWED=NO
+
+# The Watch's unit tests need a watchOS simulator; WATCH_SIMULATOR_UDID picks one, else the first available.
+watch_simulator="${WATCH_SIMULATOR_UDID:-$(xcrun simctl list devices available --json | python3 -c '
+import json, sys
+for runtime, entries in sorted(json.load(sys.stdin)["devices"].items()):
+    if "watchOS" not in runtime:
+        continue
+    for device in entries:
+        if device.get("isAvailable", False) and device["name"].startswith("Apple Watch"):
+            print(device["udid"]); sys.exit()
+')}"
+run_check watch-tests xcodebuild \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
+    -destination "platform=watchOS Simulator,id=$watch_simulator" \
+    -destination-timeout 120 -parallel-testing-enabled NO \
+    -only-testing:'ClearlistWatch Watch AppTests' \
+    -derivedDataPath "$check_output/DerivedData" \
+    -resultBundlePath "$check_output/watch-tests.xcresult" \
+    test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
 
 printf '\nVerification artifacts: %s\n' "$check_output"
 exit "$check_failed"

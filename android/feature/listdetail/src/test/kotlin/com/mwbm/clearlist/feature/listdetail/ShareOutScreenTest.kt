@@ -43,7 +43,7 @@ import java.util.UUID
 
 /**
  * More ▸ Share Out Items… and Take Turns under touch and TalkBack (iOS ViewsShareOutSheet.swift,
- * ViewsListDetailView.swift:1018-1029), on the gallery's Example list given out in a household of Sam and Jo: the
+ * ViewsListDetailView.swift:1017-1028), on the gallery's Example list given out in a household of Sam and Jo: the
  * menu's entries, the sheet's cards, segments, switch, preview and button, Cancel, Add Someone, and Take Turns' toast.
  */
 @RunWith(AndroidJUnit4::class)

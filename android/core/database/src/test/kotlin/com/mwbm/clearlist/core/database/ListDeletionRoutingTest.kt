@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
 
 /**
  * Where a list's deletion goes ([com.mwbm.clearlist.core.data.RepositoryListDeletion], iOS `ListDeletion.delete`,
- * ViewsHomeView.swift:1517-1524), over Room: a trip's root takes its stops and their plans with it
+ * ViewsHomeView.swift:1529-1536), over Room: a trip's root takes its stops and their plans with it
  * ([TripRepository.deleteTrip]); a stop, or a plain list, goes alone ([ListRepository.deleteList]).
  */
 @OptIn(ExperimentalCoroutinesApi::class)

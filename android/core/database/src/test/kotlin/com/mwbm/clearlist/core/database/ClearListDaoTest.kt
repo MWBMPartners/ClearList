@@ -204,7 +204,7 @@ class ClearListDaoTest : DatabaseTest() {
         }
 
     /**
-     * Places and dates (M4, iOS `ClearList.place`, ModelsPlace.swift:68-84): the end and all six place fields round-trip;
+     * Places and dates (M4, iOS `ClearList.place`, ModelsPlace.swift:68-93): the end and all six place fields round-trip;
      * a place needs its name and both coordinates; clearing it clears all six columns.
      */
     @Test

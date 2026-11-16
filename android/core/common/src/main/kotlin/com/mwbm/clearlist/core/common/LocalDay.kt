@@ -5,7 +5,7 @@ import java.time.LocalDate
 
 /**
  * Calendar dates as the weather function and the strip write them, "yyyy-MM-dd" in ASCII digits whatever the locale
- * (iOS `EventRange.dayString` and `WeatherText.noon`, ModelsPlace.swift:152-155, UtilitiesWeather.swift:155-165).
+ * (iOS `EventRange.dayString` and `WeatherText.noon`, ModelsPlace.swift:172-175, UtilitiesWeather.swift:194-204).
  * Read and written by hand, with no formatter, so the JDK and ART agree.
  */
 public object LocalDay {

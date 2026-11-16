@@ -175,7 +175,7 @@ class RealtimeClientTest {
 
     /**
      * Bills ride the list's channel only once the server is known to have them (holiday plan M7 §7.4, §8.3; iOS
-     * `BillWire.bindings`, ServicesSharedBills.swift:312-320): the four list bindings alone, then the five bill tables
+     * `BillWire.bindings`, ServicesSharedBills.swift:351-359): the four list bindings alone, then the five bill tables
      * filtered on the list; a trip's lists bind as one sorted `in.(…)`, each once.
      */
     @Test

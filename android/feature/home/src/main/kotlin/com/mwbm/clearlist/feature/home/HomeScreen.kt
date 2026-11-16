@@ -189,7 +189,7 @@ public fun StartFromTemplatePrompt(
     )
 }
 
-/** A prompt a row action opened (ViewsHomeView.swift:386-442). */
+/** A prompt a row action opened (ViewsHomeView.swift:518-574). */
 private sealed interface HomeDialog {
     val list: ClearList
 
@@ -232,7 +232,7 @@ internal fun HomeScreen(
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     val content = state.content
     // A prompt for a list sync has since deleted goes, as Save, Archive or Start would have nothing to act on (iOS
-    // `dropUnavailableListReferences`, ViewsHomeView.swift:1301-1315).
+    // `dropUnavailableListReferences`, ViewsHomeView.swift:1471-1485).
     val prompted = dialog?.list
     if (prompted != null && state.loaded && !state.stillHas(prompted)) {
         LaunchedEffect(prompted) { dialog = null }

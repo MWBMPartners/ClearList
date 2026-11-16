@@ -151,7 +151,7 @@ class AnalyticsTabTest {
         waitFor { runCatching { compose.onNodeWithText("This Month").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("This Month").assertIsDisplayed()
         // Every section opens (iOS taps through them all first). Stores and Household carry their own titles in the app
-        // (ViewsAnalyticsView.swift:1230, :969), not Settings' "Store Locations" and "Household".
+        // (ViewsAnalyticsView.swift:1233, :972), not Settings' "Store Locations" and "Household".
         val titles = mapOf("stores" to "Store Comparison", "household" to "Household Spending")
         for (section in listOf("spending", "categories", "stores", "items", "nutrition", "loyaltyPoints", "household", "overview")) {
             compose.onNodeWithTag("analytics-section-$section").performScrollTo().performClick()

@@ -32,7 +32,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 
 /**
  * The "where's the photo?" screen the receipt scanner and Scan List share (iOS `ImageSourcePicker`,
- * ViewsComponentsImagePicker.swift:44-99): the viewfinder glyph in [accent], the title and message, then the camera
+ * ViewsComponentsImagePicker.swift:44-96): the viewfinder glyph in [accent], the title and message, then the camera
  * ([onCamera], only when there is one) in the accent, the photo library and, with [onFiles], Files on the style's
  * field colour. [footer] sits at the foot, the rest centred above it (iOS's `safeAreaInset(edge: .bottom)` beside it).
  */

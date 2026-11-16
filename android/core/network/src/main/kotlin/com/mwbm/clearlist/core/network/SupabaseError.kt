@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Errors from the backend, worded as iOS words them (`SupabaseError`, `ServicesSupabaseManager.swift:463-494`). */
+/** Errors from the backend, worded as iOS words them (`SupabaseError`, `ServicesSupabaseManager.swift:458-489`). */
 public sealed class SupabaseError(
     message: String,
 ) : Exception(message) {
@@ -37,7 +37,7 @@ public sealed class SupabaseError(
         )
 
     /**
-     * The server refused a tree shape (M5 design §4.9; iOS `isTreeRefusal`, ServicesSupabaseManager.swift:604-621): HTTP 400
+     * The server refused a tree shape (M5 design §4.9; iOS `isTreeRefusal`, ServicesSupabaseManager.swift:730-747): HTTP 400
      * whose body has `code` 23514 and a message starting [TREE_REFUSAL_PREFIX]. [hint] is the guard's (`has_children`,
      * `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`, `shared`, `too_many`, [TREE_HINT_HAS_BILLS]), kept for logs;
      * only [TREE_HINT_HAS_BILLS] is ever explained to people.
@@ -80,7 +80,7 @@ public sealed class SupabaseError(
          * A non-2xx reply as an error: the body's message, or `HTTP <status>` when the body isn't one. A tree refusal is
          * [TreeRefused]; any other message that happens to start with [TREE_REFUSAL_PREFIX] is prefixed with its status, so
          * only the guard's 23514 refusals ever read as one ([isTreeRefusal]; iOS `sharingRequest`,
-         * ServicesSupabaseManager.swift:1594-1605).
+         * ServicesSupabaseManager.swift `sharingRequest`).
          */
         public fun http(
             status: Int,
@@ -95,7 +95,7 @@ public sealed class SupabaseError(
         /**
          * The refusal's hint ("" without one), or null when [body] with [status] isn't a tree refusal: HTTP 400, `code`
          * 23514 and a message starting [TREE_REFUSAL_PREFIX] (a plain CHECK violation, also 23514, names its constraint
-         * instead; iOS `treeRefusalHint`, ServicesSupabaseManager.swift:615-621).
+         * instead; iOS `treeRefusalHint`, ServicesSupabaseManager.swift:741-747).
          */
         public fun treeRefusalHint(
             status: Int,
@@ -139,7 +139,7 @@ public sealed class SupabaseError(
 }
 
 /**
- * The server refused a tree shape (iOS `SupabaseError.isTreeRefusal`, ServicesSupabaseManager.swift:604-613): HTTP 400 whose
+ * The server refused a tree shape (iOS `SupabaseError.isTreeRefusal`, ServicesSupabaseManager.swift:730-739): HTTP 400 whose
  * message starts with [SupabaseError.TREE_REFUSAL_PREFIX], which [SupabaseError.http] leaves only on the guard's 23514
  * refusals.
  */

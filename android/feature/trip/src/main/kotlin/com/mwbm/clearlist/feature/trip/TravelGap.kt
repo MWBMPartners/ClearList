@@ -67,7 +67,7 @@ internal val LocalDirectionsOpener = androidx.compose.runtime.compositionLocalOf
 /** The gap (its earlier plan's lowercase uuid) whose menu starts open: a screenshot shows the menu without tapping, as iOS's captures do. */
 internal val LocalTravelMenuOpen = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
-/** The plan's place as a point for routing (iOS `ListItem.travelPoint`, ViewsTravelGap.swift:38). */
+/** The plan's place as a point for routing (iOS `ListItem.travelPoint`, ViewsTravelGap.swift:48). */
 internal fun ListItem.travelPoint(): com.mwbm.clearlist.core.featureslogic.TravelPoint? =
     place?.let {
         com.mwbm.clearlist.core.featureslogic
@@ -77,7 +77,7 @@ internal fun ListItem.travelPoint(): com.mwbm.clearlist.core.featureslogic.Trave
 /**
  * What the row asks the travel store for, or null: nothing when either plan has no place, and nothing when the earlier plan "ends
  * elsewhere" (`travelModeToNext == "none"`, a flight's departure): no row, no request (iOS `TravelGapSlot.makeRequest`,
- * ViewsTravelGap.swift:51-59).
+ * ViewsTravelGap.swift:61-69).
  */
 internal fun travelRequest(
     from: ListItem,
@@ -204,7 +204,7 @@ internal fun TravelGapRow(
     }
 }
 
-/** The gap's menu (iOS `TravelGapSlot.menu`, ViewsTravelGap.swift:139-165): the three modes (a tick on the current one) for an editor, then both maps. */
+/** The gap's menu (iOS `TravelGapSlot.menu`, ViewsTravelGap.swift:153-179): the three modes (a tick on the current one) for an editor, then both maps. */
 @Composable
 private fun travelMenu(
     fromId: String,

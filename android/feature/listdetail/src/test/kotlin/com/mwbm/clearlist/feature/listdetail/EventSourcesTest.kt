@@ -195,7 +195,7 @@ class EventSourcesTest {
         assertTrue("\"weather-hour-\${WeatherText.hourId(hour.time, zone)}\"" in android)
     }
 
-    /** The strip's metrics (ViewsWeatherStrip.swift:79-134, :138-170, :194-300), as Android draws them. */
+    /** The strip's metrics (ViewsWeatherStrip.swift:95-150, :154-186, :210-316), as Android draws them. */
     @Test
     fun `the strip keeps iOS's metrics`() {
         val ios = swift(weather)

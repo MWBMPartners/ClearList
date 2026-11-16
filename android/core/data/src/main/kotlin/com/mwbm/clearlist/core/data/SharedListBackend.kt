@@ -252,7 +252,7 @@ public class SupabaseSharedListBackend(
         listId: UUID,
         muted: Boolean,
     ) {
-        // iOS ignores whether a membership row matched (ServicesSupabaseManager.swift:799-802).
+        // iOS ignores whether a membership row matched (ServicesSupabaseManager.swift:1225-1228).
         rpc.setListMuted(listId, muted)
     }
 

@@ -44,7 +44,7 @@ class IosBillSourcesTest {
         assertEquals("Someone already claimed the rest of Dal.", BillStoreError.Claimed("Dal").message)
         assertTrue("return \"Unclaim some of \\(line) first.\"" in store)
         assertEquals("Unclaim some of Wine first.", BillStoreError.UnclaimFirst("Wine").message)
-        // A claim on a line a manager removed meanwhile (M7 review N1; ServicesBillStore.swift:57).
+        // A claim on a line a manager removed meanwhile (M7 review N1; ServicesBillStore.swift:81).
         assertTrue("case .lineRemoved(let line): return \"\\(line) was removed from the bill.\"" in store)
         assertEquals("Dal was removed from the bill.", BillStoreError.LineRemoved("Dal").message)
         assertTrue("return \"A bill can have at most \\(ServerBounds.billMaxLines) lines.\"" in store)
@@ -53,13 +53,13 @@ class IosBillSourcesTest {
         assertEquals("A bill can have at most 50 people.", BillStoreError.TooManyPeople().message)
         // A claim refused for a line iOS can't name says "this line" (ServicesBillStore.swift's applyingClaims, refuse).
         assertTrue("?? \"this line\"" in store && "lineName ?? \"this line\"" in shared)
-        // …and a removed line it can't name, "This line" (it starts the sentence; ServicesSharedBills.swift:1256).
+        // …and a removed line it can't name, "This line" (it starts the sentence; ServicesSharedBills.swift:1245).
         assertTrue("error = .lineRemoved(line: lineName ?? \"This line\")" in shared)
         assertTrue("return \"${BillScanError.Unavailable().message}\"" in swift("ServicesBillScanService.swift"))
     }
 
     /**
-     * The outbox tells the guards' refusals apart by their messages, as iOS does (ServicesSharedBills.swift:1219-1222), and
+     * The outbox tells the guards' refusals apart by their messages, as iOS does (ServicesSharedBills.swift:1208-1211), and
      * every write asks for its stored row back with iOS's Prefer headers (:1073-1098; M7 review S2).
      */
     @Test

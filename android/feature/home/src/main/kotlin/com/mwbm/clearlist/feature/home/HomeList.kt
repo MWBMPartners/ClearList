@@ -77,7 +77,7 @@ internal interface HomeRequests {
 }
 
 /**
- * The lists (ViewsHomeView.swift:783-869): the style's header (not while searching), Pinned, Lists ("All lists" in
+ * The lists (ViewsHomeView.swift `listContent`): the style's header (not while searching), Pinned, Lists ("All lists" in
  * Soft), Templates and the search's "Items in Lists", each titled the style's way, then breathing room above the
  * bottom bar. [appeared] remembers which rows have played their entrance, by list id.
  */
@@ -163,7 +163,7 @@ private fun listTopPadding(style: ClearlistStyle): Dp = if (style == ClearlistSt
 internal val LIST_ROW_MIN_HEIGHT: Dp = 52.dp
 
 /**
- * A section's title (ViewsHomeView.swift:871-899): a grouped-list header in Native, an ordinary first row elsewhere
+ * A section's title (ViewsHomeView.swift:1006-1034): a grouped-list header in Native, an ordinary first row elsewhere
  * (Ledger 20 above, the others 14 above and 6 below; Compact's 12 further in). Tint's Pinned and Lists go untitled.
  */
 private fun LazyListScope.sectionTitle(
@@ -222,7 +222,7 @@ internal fun rowShape(
 private val GROUPED_RADIUS = 22.dp
 
 /**
- * A row's insets, background and separator in each style (iOS `HomeRowChrome`, ViewsHomeView.swift:1488-1526):
+ * A row's insets, background and separator in each style (iOS `HomeRowChrome`, ViewsHomeView.swift):
  * Native a grouped card's surface with an inset separator; Ledger a hairline across the content; Tint 5 above and
  * below; Soft the grouped card's surface; Compact bare. Returns the outer padding, the swiped part's shape and fill,
  * and what to draw between rows.
@@ -301,7 +301,7 @@ private fun Modifier.innerPadding(style: ClearlistStyle): Modifier =
     }
 
 /**
- * A list's row (ViewsHomeView.swift:1026-1099): opens the list (`list-{name}`), fades and rises into place once
+ * A list's row (ViewsHomeView.swift:1169-1245): opens the list (`list-{name}`), fades and rises into place once
  * (staggered by its place on screen), shrinks while pressed, and offers its actions: swipe right for Pin and Lock,
  * left for Delete (with Undo) and Archive (never on a permanent list), a long press for the menu.
  */
@@ -393,7 +393,7 @@ private fun Modifier.separator(chrome: RowChrome): Modifier {
 }
 
 /**
- * The entrance (ViewsHomeView.swift:1046-1055): a row first shown fades in and rises 16 pt on the row-entrance spring,
+ * The entrance (ViewsHomeView.swift:1192-1201): a row first shown fades in and rises 16 pt on the row-entrance spring,
  * `min(position, 6) × 0.055 s` after appearing; once per list, so scrolling back or a re-sort doesn't replay it.
  */
 @Composable
@@ -455,7 +455,7 @@ private fun SoftPinnedGrid(
     }
 }
 
-/** Compact's New list at the foot of its lists (ViewsHomeView.swift:933-948), `new-list`. */
+/** Compact's New list at the foot of its lists (ViewsHomeView.swift:1075-1090), `new-list`. */
 @Composable
 private fun CompactNewListRow(onNewList: () -> Unit) {
     val colors = ClearlistTheme.colors
@@ -476,7 +476,7 @@ private fun CompactNewListRow(onNewList: () -> Unit) {
 }
 
 /**
- * A template (ViewsHomeView.swift:1167-1244): its marker, name and item count, and "+ Use" (the list's ink on its
+ * A template (ViewsHomeView.swift:1313-1392): its marker, name and item count, and "+ Use" (the list's ink on its
  * wash; Ledger's text on the field). Tapping starts a list from it; swipe left deletes it with Undo; a long press
  * offers its menu. TalkBack reads "Start a list from {name}".
  */
@@ -551,7 +551,7 @@ private fun TemplateRow(
 }
 
 /**
- * A list holding items that match the search when its name doesn't (ViewsHomeView.swift:955-1006): its marker and
+ * A list holding items that match the search when its name doesn't (ViewsHomeView.swift:1097-1149): its marker and
  * name, up to three matching items as capsules on the list's wash, then "+N"; opens the list (`list-{name}`).
  */
 @Composable

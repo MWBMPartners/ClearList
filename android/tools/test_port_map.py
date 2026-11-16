@@ -536,7 +536,6 @@ updatedAtOnlyWhenStale = P WeatherStoreTest › updated at is given only when st
 ## BillEditorForm
 saveBillIsOffOnceTheBillIsSaved = P BillReviewFixesTest › a tap on Save Bill after the bill was saved makes no second bill
 theTotalCardOfThePayerReadsInTheThirdPersonForSomeoneElse = P BillSentencesTest › owe lines follow the payer
-theScanFallbackIsThePlainServerMessage = G money | parity defect, held back (AP1): BillScanner.fallbackMessage gives "Supabase error 422: ..." for a refusal; iOS shows the server's plain message
 ## Cycle1ShoppingReceipt
 receiptHeuristicNeedsKeywordsAndCurrency = N iOS Find Receipts in Photos (ReceiptPhotoDetector): iPhone-only by owner decision, 2026-11-06 (PLAN section 6.3; PLAY_DATA_SAFETY section 8.2); Android reads no photo library and has no detector
 ## Round2Shopping
@@ -545,10 +544,16 @@ theChosenCurrencyCountsAsACurrencyMarker = N iOS Find Receipts in Photos (Receip
 theStopOpensItsVotesOnlyOnASharedTripsLiveScreen = P TripViewModelRoomTest › a stop opens its votes when it appears
 ## IntentPerform
 aToggleOnAListThatCannotBeChangedDoesNothing = P ShoppingNotificationTest › a tap for another account, or on a view-only list, changes nothing
-## BillRuntime
-aBurstRebuildsItsListOnceAndTellsTheScreensOnce = G money | parity defect, held back (AP1): SharedBills.apply rebuilds the list and tells the screens on every row (68 emissions for iOS's 71-row burst); iOS rebuilds once after the burst
-aListReadMidBurstIsWhatItsRowsSay = G money | parity defect, held back (AP1): a read mid-burst is right on Android, but the screens are told per row, where iOS tells them once after the burst
 # AP1 end
+# PAR: the Android parity batch. The parity defects AP1 and AP2 held back are ported under their iOS names, each with the fix
+# that makes it pass, so they need no line here and their G lines are gone:
+#   BillEditorForm.theScanFallbackIsThePlainServerMessage (BillEditorFormTest).
+#   CompanionInbox.aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen (CompanionInboxPortTest; it held the import, link and
+#   recipe halves as aListIsMarkedUpdatedWhenItemsAreAddedByImportLinkAndRecipe).
+#   BillRuntime.aBurstRebuildsItsListOnceAndTellsTheScreensOnce, aListReadMidBurstIsWhatItsRowsSay and
+#   aPaymentReadMidBurstIsWhatItsRowsSay (BillRuntimePortTest). aListForgottenOrAnAccountChangedMidBurstStaysGone was ported
+#   again from its current iOS text (the lists waiting for their rebuild, and no screen told for the old account).
+# PAR end
 """
 
 # AP2: ports under another name and cases not applicable (sync, data loss, dates, other). Appended to MANUAL below.
@@ -559,7 +564,6 @@ settleWaitsForAProbeOnlyInTheVotes = N the iOS bills' test-only settle skips a p
 ## CompanionInbox
 importKeepsAnAmountItCameWithAndAnImportedItemIsNotMergedWithADuplicate = P CompanionInboxPortTest › anImportedItemIsNotMergedWithADuplicate
 anImportThatCameWithAnAmountKeepsItEvenWhenSomethingIsRemembered = N Android's share target, deep link and intents send names only, so no item arrives with an amount of its own: ListAdd picks it (the remembered one, else the default); the duplicate half of the case above is ported
-aListIsMarkedUpdatedWhenItemsAreAddedAndOnlyThen = G data loss | parity defect, held back (docs in run-notes simplify-ap2-notes.md): ListRepository.add moves a list's updatedAt even when nothing is added; the add paths are in CompanionInboxPortTest
 ## ListViewSafety
 aRowHandedADeletedListDrawsNothing = N SwiftData model lifetime: a deleted model can't load its stored enum, so a row handed one must draw nothing; Android rows draw immutable snapshots read from Room, never a detached model (as retainedEditorRejectsDeletedModelsBeforeAndAfterSave)
 ## ReceiptHistory
@@ -585,6 +589,98 @@ aDraggedPlansPayloadIsNotAPlanName = P TripViewModelRoomTest › the add bar par
 theTimeZoneCreditNamesOpenStreetMapAndItsLicence = P CreditsTest › testSettingsHasTemperatureAndTheTimeZoneCredit
 """
 MANUAL += MANUAL_AP2
+
+# AP3: ports under another name and cases not applicable (the remaining iOS tests). Appended to MANUAL below.
+MANUAL_AP3 = """
+## AccountLifecycle
+aRefusedRefreshTokenSignsOut = P AuthClientTest › a revoked refresh token signs out
+## AppGroupInbox
+widgetSnapshotRoundTripsAndOtherScopeReadsEmpty = N appgroup
+## BillRuntime
+aPaymentReadMidBurstIsWhatItsRowsSay = G money | held back, left to the parity batch with the other two burst cases (shared bills burst coalescing): not ported until that is fixed
+## Cycle1SyncEngine
+duplicatesCollapseAndForceFullPullForAnHour = N iOS SharedCopyDeduplicator repairs duplicate copies of one shared list that CloudKit mirroring brought from two devices; Room keeps one row per (scope, id), so two copies of a list cannot exist (the same reason as duplicateListsMergeIntoTheEarliestWithItemsReparentedAndDeduped)
+## Round2Companion
+watchToggleMessagesAreReadWithTheirOrder = P WatchMessagesTest › a tick is written with iOS's keys and read back
+otherScopeToggleRejectedWithItsID = P WatchCompanionTest › a tick for another account is refused in iOS's words, and nothing is applied
+duplicateOperationAcknowledgedNotReapplied = P WatchCompanionTest › redelivered watch toggle is reported and never queued twice
+## SharedListSharing
+shareUploadsRowsAndMintsInvite = P SharedListSyncEngineSharingTest › sharing uploads the list, the owner membership and every item, then hands back an invite
+## TripTreeEngine
+activityEventPrependsAndCapsAtFifty = P SharedListSyncEngineRealtimeTest › the activity feed reads newest first, keeps fifty, and skips actions it doesn't know
+shareDeleteForAnotherListIsIgnored = P SharedListSyncEngineRealtimeTest › member changes refresh the list, and removing us archives a read-only copy
+ownRootEchoIsSuppressed = P SharedListSyncEngineRealtimeTest › a remote list change merges, our own echo is ignored, and a deleted list revokes this copy
+## ViewsRuntime
+theLinkSetIsTheItemsLinks = N iOS keys a SwiftUI .task(id:) by this set (ListDetailView.links(of:)); Android collects the distinct set of links inside the list view model's flow (ListDetailViewModel) and primes the disk cache with it, a call with nothing to observe unless the cache is injected, which the view model's constructor does not allow
+"""
+MANUAL += MANUAL_AP3
+
+# AP4: ports under another name, cases not applicable, and the parity defects held back (wave 3's iOS tests: TB3, TB6, B7, B8,
+# IOS-T31, IOS-T36). Appended to MANUAL below. Cycle1Realtime.presenceDiffAddsAndRemoves, which AP3 held, is ported under its
+# name (RealtimeFramePortTest): it sends no join and leave under one key, so it holds before and after the 1.40 fix.
+MANUAL_AP4 = """
+## AccountLifecycle
+pendingDeletionSurvivesRelaunchAndResumes = P AccountDeletionTest › a failed deletion blocks the account and retries the identical request after a restart
+deletionClearsOnlyThatAccountsData = P AccountTransitionTest › a deleted account's shared copies and bookkeeping leave this device
+adoptAssignsOnlyUnassignedPersonal = P AdoptUnassignedPersonalListsTest › unassigned personal lists become the account's
+aLegacyStoredSessionKeepsOnlyItsOwnPendingDeletion = N iOS's legacy Keychain layout, the session and its deletion proof in two items (supabaseSession, pendingAccountDeletionV1): Android kept the proof in the session's own record from its first build (PersistedAuthState); a proof stored for another account is never sent is AccountDeletionTest's
+recoveryCopiesItemsSkipsJournalDeletions = N iOS AccountDataMigration.recoverLegacyCopies recovers shared copies saved before iOS scoped them to an account: Android keyed every shared copy by its account from its first build, so none can exist (PLAN §6.3, Settings ▸ Account's offline recovery)
+## AppGroupInbox
+deactivateRejectsWrites = N appgroup
+removeAccountDataDropsOnlyThatScope = N appgroup
+## CacheEviction
+weatherWritesAreProtectedAndLinkPreviewWritesAreNot = N iOS file protection class on the weather and travel caches (read from the Swift sources): Android app storage is private and encrypted by the system; that the writes are atomic is writtenFilesAreAtomicAndLeaveNoTemporaries's
+## Cycle1ShoppingReceipt
+aPortraitPhotoKeepsItsRightWayUp = P ReceiptImagesTest › a picked photo is turned upright as its EXIF says
+## PlaceResolver
+aBlankNamedItemIsTitledByTheQueryAndAZonelessOneHasNoZoneID = N iOS MKMapItem naming (a blank name, MapKit's "Unknown Location"): Android's place comes from the places function's answer, whose suggestions always carry a title and whose places carry their own name (PlacesReply)
+## SharedItemDelete
+unmatchedDeleteChecksLivenessThenDrops = P SharedListSyncEngineOutboundTest › a delete that changed nothing is done without a live row, and kept with one
+viewerDeleteSendsNoTombstone = P SharedListSyncEngineOutboundTest › a viewer's deletes and edits are never sent
+anOrphanedItemsDeleteGoesForItsListAndDropsItsUnsentEdit = P SharedListSyncEngineOutboundTest › deleting an item drops its unsent edit, so only the tombstone is replayed
+aDeleteWaitsForTheItemsInsert = P SharedListSyncEngineOutboundTest › a delete waits for the item's insert to finish
+aDeleteSeenOnlyBySaveIsQueuedAndSentOnce = N iOS SwiftData save observer (a delete another screen saved without the hook): Android's repositories call itemWillBeDeleted for every single-item delete, so there is no save to read one from (as mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts)
+keepsItsOrderWithASetsLookups = N iOS QueuedItemIDs (IOS-E05), a set index over the upsert queue that also keeps an older iOS store's duplicates: Android keeps the queue as a list it never writes a duplicate to (enqueueUpsert), so there is no such type; the queue's order across a relaunch is queuesKeepTheirOrderAndFormatAcrossARelaunch's
+"""
+MANUAL += MANUAL_AP4
+# AP5: ports under another name and cases not applicable (iOS TB9's suites and SharedItemDeleteTests' lease cases).
+# Their reasons are added to NA here, so the shared table above is untouched. Appended to MANUAL below.
+NA.update(
+    {
+        "activityrequest": "iOS ActivityKit's `Activity.request` can refuse a start (from the background, past the system's limit), and the service then has no activity id to update or end. Android posts its two notices under fixed notification ids with `NotificationManager.notify`, which returns nothing: there is no request to fail and no id to lose. Its one refusal (the permission gone between the check and the post) is caught in AndroidShoppingNotices.show, and every later show checks isEnabled first (ShoppingNotificationsTest 'without permission, or with its channel turned off, nothing shows').",
+        "speechauth": "iOS asks for Speech Recognition (`SFSpeechRecognizer.requestAuthorization`) before the microphone. Android's SpeechRecognizer has no permission of its own, only RECORD_AUDIO (MicrophoneAccess.kt), so there is no speech prompt or status to refuse; the microphone's cases are VoicePermissionPortTest's and VoiceScreenTest's.",
+        "photoscan": "iOS ReceiptPhotoDetector scans the photo library for receipts (Settings ▸ Features ▸ Find Receipts in Photos). iPhone only by owner decision (PLAN §6.3, 2026-11-06): Android has no library scan, setting or photo permission (READ_MEDIA_IMAGES, PLAY_DATA_SAFETY §8.2); receipts come from the camera, the system photo picker (no permission) or Files.",
+    },
+)
+MANUAL_AP5 = """
+## LiveActivityPresentation
+doneShoppingShowsTheSummaryThenDismissesAfterFiveSeconds = P ShoppingActivityServiceTest › done leaves the last count on show for a few seconds, and nothing updates it after
+aFailedRequestLeavesNoActivityToUpdate = N activityrequest
+## PermissionDenied
+refusingTheMicrophonePromptNeverStarts = P VoiceScreenTest › the first tap asks for the microphone, and refused it's iOS's alert with Open Settings and Cancel
+deniedMicrophoneNeverStarts = P VoiceScreenTest › the first tap asks for the microphone, and refused it's iOS's alert with Open Settings and Cancel
+deniedOrRestrictedSpeechRecognitionNeverStartsOrAsksTheMicrophone = N speechauth
+refusingTheSpeechPromptStopsBeforeTheMicrophoneIsAsked = N speechauth
+deniedPhotosNeverScans = N photoscan
+refusingThePhotosPromptNeverScans = N photoscan
+grantedOrLimitedPhotosScanOnce = N photoscan
+detectionTurnedOffNeverAsksOrScans = N photoscan
+## ListAlerts
+aReportWaitsWhileTheListsEditsAreStillUploading = P ListAlertsTest › a report waits while the list's own edits are still uploading
+aTooSoonReplyRetriesAfterTheServersWait = P ListAlertsTest › too soon retries after the server's wait, faults keep the batch, refusals drop it
+offlineKeepsTheBatchAndARefusalDropsIt = P ListAlertsTest › too soon retries after the server's wait, faults keep the batch, refusals drop it
+forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken = P ListAlertsTest › forgetting the device reports what's waiting, then unregisters the token
+"""
+MANUAL += MANUAL_AP5
+
+# PAR2: the parity batch for the defects AP4 held back. Each is ported under its iOS name with the fix that makes it pass, so
+# it needs no line here and its G line is gone:
+#   ReminderSchedule.weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges
+#   (ReminderSchedulePortTest; a repeated wall time is matched at its first only, as iOS's repeatedTimePolicy .first).
+#   SharedItemDelete.aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest (SharedItemDeletePortTest; withLease keeps the
+#   enclosing operation's lease, as iOS's leased/validatedLease).
+#   PlaceResolver.theSearchIsCentredOnTheStopsPlaceWithin50Km, resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace and
+#   resolveGivesUpAtTheTimeout (TripViewModelRoomTest; the add bar's lookup sends the stop's place as near, gives up at 5 s).
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

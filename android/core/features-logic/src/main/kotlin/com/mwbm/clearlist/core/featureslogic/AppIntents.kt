@@ -124,7 +124,7 @@ public sealed class ClearlistIntentError(
 }
 
 /**
- * Why a change from an intent wasn't made (iOS `AppGroupInboxError`, UtilitiesAppGroup.swift:344-355): the two that
+ * Why a change from an intent wasn't made (iOS `AppGroupInboxError`, UtilitiesAppGroup.swift:703-714): the two that
  * apply in the app's own process, where there's no inbox to be unavailable, corrupt or from a newer version.
  */
 public sealed class AppGroupInboxError(

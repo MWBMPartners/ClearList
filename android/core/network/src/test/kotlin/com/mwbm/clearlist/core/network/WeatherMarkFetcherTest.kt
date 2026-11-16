@@ -20,7 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Apple's Weather mark on the device (iOS `WeatherMarkLoader`, ServicesWeatherService.swift:728-797), against a local
+ * Apple's Weather mark on the device (iOS `WeatherMarkLoader`, ServicesWeatherService.swift:715-784), against a local
  * https server standing in for weatherkit.apple.com: only Apple's branding path, never a redirect, a 200 PNG of at most
  * 256 KiB. Names are looked up by a fake resolver, so no test asks the real one.
  */
@@ -74,7 +74,7 @@ class WeatherMarkFetcherTest {
             .build(),
     )
 
-    /** Port of iOS `WeatherTests.marksLoadOnlyFromApplesBrandingPath` (WeatherTests.swift:544-601), the loader's half. */
+    /** Port of iOS `WeatherTests.marksLoadOnlyFromApplesBrandingPath` (WeatherTests.swift:558-615), the loader's half. */
     @Test
     fun `marks load only from Apple's branding path`() =
         runBlocking<Unit> {

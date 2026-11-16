@@ -5,7 +5,7 @@ import java.util.Locale
 import java.util.UUID
 
 // Everything a Balances screen and its Settle Up sheet read, worked out once per render, and what the sheet records (holiday plan
-// M8, docs/plans/designs/M8-balances.md §9.3, §9.4). Ports of iOS's `BalanceContext` (ViewsBalancesView.swift:29-45) and the
+// M8, docs/plans/designs/M8-balances.md §9.3, §9.4). Ports of iOS's `BalanceContext` (ViewsBalancesView.swift:29-47) and the
 // computed properties of `SettleUpSheet` (ViewsSettleUpSheet.swift:44-100), pure so they can be tested.
 
 /** What a Balances screen adds up, and who is looking at it (iOS `BalanceContext`). */

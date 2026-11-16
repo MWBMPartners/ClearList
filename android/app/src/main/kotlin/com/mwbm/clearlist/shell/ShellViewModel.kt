@@ -35,7 +35,7 @@ import javax.inject.Inject
 /** The design system's style for a saved style: the same choice, matched by its iOS raw value. */
 fun AppStyle.clearlistStyle(): ClearlistStyle = ClearlistStyle.fromRaw(raw)
 
-/** Settings ▸ Appearance: the style, and Light & Dark (iOS `appStyled()` and `preferredColorScheme`, ClearlistApp.swift:85-91). */
+/** Settings ▸ Appearance: the style, and Light & Dark (iOS `appStyled()` and `preferredColorScheme`, ClearlistApp.swift:126-135). */
 data class ThemeChoice(
     val style: ClearlistStyle,
     val colorScheme: AppColorScheme,
@@ -87,7 +87,7 @@ class ShellViewModel
         private val recipeLinks: RecipeLinkImports,
         private val session: AppSession,
         private val shortcuts: ShortcutRunner,
-        /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
+        /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:88). */
         val joinNamePrompter: DisplayNamePrompter,
         private val watch: WatchCompanion,
         /** A booking another app shared waits here for review (M9b design §1.12). */
@@ -102,7 +102,7 @@ class ShellViewModel
             combine(auth.account, settings.flow(AppSetting.SKIPPED_AUTH), Gate::of)
                 .stateIn(viewModelScope, SharingStarted.Eagerly, Gate.of(auth.account.value, settings[AppSetting.SKIPPED_AUTH]))
 
-        /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:188-191). */
+        /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:230-233). */
         val openListId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_LIST_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_LIST_ID])
 
@@ -143,7 +143,7 @@ class ShellViewModel
 
         val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
 
-        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:784, :814). */
+        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:633, :647). */
         val recipeNotice: StateFlow<RecipeLinkNotice?> get() = recipeLinks.notice
 
         /** A launcher shortcut's or App Action's reply (iOS: what Siri shows and says for an App Intent). */
@@ -152,7 +152,7 @@ class ShellViewModel
         /** Export Analytics Data's JSON, for the share sheet. */
         val shortcutExport: StateFlow<String?> get() = shortcuts.export
 
-        /** Why the phone refused a watch's tick: "Couldn't Save Changes" (ContentView.swift:180-182, :206-212). */
+        /** Why the phone refused a watch's tick: "Couldn't Save Changes" (ContentView.swift:222-224, :248-254). */
         val watchRefusal: StateFlow<String?> get() = watch.refusal
 
         fun watchRefusalSeen() = watch.refusalSeen()

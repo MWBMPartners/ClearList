@@ -373,7 +373,7 @@ class SharedListSyncEngineRealtimeTest {
         }
 
     /**
-     * iOS `openChannel`'s and `launch`'s guards (ServicesSharedListSyncEngine.swift:171, :297): an app relaunched with a
+     * iOS `openChannel`'s and `launch`'s guards (ServicesSharedListSyncEngine.swift:171, :316): an app relaunched with a
      * deletion proof stored opens no channel and sends nothing for the account, however its lists are opened.
      */
     @Test
@@ -404,7 +404,7 @@ class SharedListSyncEngineRealtimeTest {
             assertEquals(emptyList<String>(), sent)
         }
 
-    /** iOS ContentView.swift:119-122: once the server has refused the proof, the account catches up as on a foreground. */
+    /** iOS ContentView.swift's `.onChange(of: supabase.hasPendingAccountDeletion)`: once the server has refused the proof, the account catches up as on a foreground. */
     @Test
     fun `a refused deletion proof lets the account catch up`() =
         runTest {

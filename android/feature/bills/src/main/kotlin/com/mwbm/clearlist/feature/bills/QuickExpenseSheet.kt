@@ -83,7 +83,7 @@ public data class QuickExpenseState(
     val canSave: Boolean get() = form != null && problems.isEmpty() && !saved
 }
 
-/** Add Expense's view model (iOS `QuickExpenseSheet`, ViewsQuickExpenseSheet.swift:12-213). */
+/** Add Expense's view model (iOS `QuickExpenseSheet`, ViewsQuickExpenseSheet.swift:12-215). */
 @HiltViewModel(assistedFactory = QuickExpenseViewModel.Factory::class)
 public class QuickExpenseViewModel
     @AssistedInject

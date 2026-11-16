@@ -61,7 +61,7 @@ public interface ListItemDao {
 
     /**
      * The open items with a due date on the lists visible to [scope] that are everyday lists (neither archived nor below a
-     * trip: `isEverydayList`, ServicesNotificationService.swift:126) and not templates: what due reminders are armed for.
+     * trip: `isEverydayList`, ServicesNotificationService.swift:139) and not templates: what due reminders are armed for.
      */
     @Query(
         "SELECT list_items.* FROM list_items JOIN lists " +

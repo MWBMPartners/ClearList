@@ -147,7 +147,7 @@ class RecurrenceTest {
         assertFalse(template.isDue(RecurrenceDates.today(moment, ZoneId.of("Europe/London"))))
     }
 
-    /** iOS `RecurrenceDraft.validate(today:)` (UtilitiesRecurrence.swift:200-218), in the order of its cases. */
+    /** iOS `RecurrenceDraft.validate(today:)` (UtilitiesRecurrence.swift:203-221), in the order of its cases. */
     @Test
     fun `a recurrence draft says what stops it`() {
         val today = "2026-11-12"

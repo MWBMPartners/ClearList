@@ -79,7 +79,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 // The parts of the Lists screen around its lists: the toolbar, the search field, Native's large title and New List
-// button, the empty state and "No results" (ViewsHomeView.swift:278-384, 783-799, 1605-1657).
+// button, the empty state and "No results" (ViewsHomeView.swift:399-516, 783-799, 1605-1657).
 
 /** iOS's identifiers (inventory §6): a list's row and New list. */
 public fun listTag(name: String): String = "list-$name"
@@ -117,7 +117,7 @@ internal fun numberText(
 ): TextStyle = AppFont.appNumber(size, weight).copy(color = color)
 
 /**
- * iOS `cardStyle()` (UtilitiesTheme.swift:76-101): the style's card behind [this] (Tint's field grey, else the
+ * iOS `cardStyle()` (UtilitiesTheme.swift:61-86): the style's card behind [this] (Tint's field grey, else the
  * surface), clipped to the card radius; Ledger and Compact add a hairline border.
  */
 @Composable
@@ -130,7 +130,7 @@ internal fun Modifier.homeCard(): Modifier {
         .then(card.border?.let { Modifier.border(1.dp, it, card.shape) } ?: Modifier)
 }
 
-/** iOS `CardPressStyle` (ViewsHomeView.swift:1465-1471): rows shrink to 97% while pressed, easing in and out over 0.12 s. */
+/** iOS `CardPressStyle` (ViewsHomeView.swift:1639-1645): rows shrink to 97% while pressed, easing in and out over 0.12 s. */
 @Composable
 internal fun Modifier.cardPress(source: InteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
@@ -146,7 +146,7 @@ internal fun Modifier.cardPress(source: InteractionSource): Modifier {
 }
 
 /**
- * The toolbar row (ViewsHomeView.swift:282-350): Ledger's "Clearlist" and Compact's "Lists" at the leading edge; at
+ * The toolbar row (ViewsHomeView.swift:403-482): Ledger's "Clearlist" and Compact's "Lists" at the leading edge; at
  * the trailing edge Compact's New list, the archive (only with archived lists; Compact adds a dot) and Settings.
  * Native groups its two buttons in one bar-coloured capsule, as iOS 26 groups toolbar buttons; the others are the
  * style's header buttons, 20 apart. Under the status bar, 44 tall, as a navigation bar's buttons are.
@@ -326,7 +326,7 @@ internal fun HomeSearchField(
 }
 
 /**
- * Native's New List button over the system tab bar, once there are lists (ViewsHomeView.swift:356-379): a 26 pt
+ * Native's New List button over the system tab bar, once there are lists (ViewsHomeView.swift:488-511): a 26 pt
  * accent circle with a plus, "New List" in the accent, on the canvas.
  */
 @Composable
@@ -352,7 +352,7 @@ internal fun NativeNewListButton(onNewList: () -> Unit) {
 }
 
 /**
- * No lists at all (iOS `EmptyStateView`, ViewsHomeView.swift:1607-1657): 📋 bobbing 6 pt on a 110 pt surface circle,
+ * No lists at all (iOS `EmptyStateView`, ViewsHomeView.swift:1813-1863): 📋 bobbing 6 pt on a 110 pt surface circle,
  * "No lists yet", the prompt, and a "Create a list" capsule in the call-to-action colour (`new-list`).
  */
 @Composable
@@ -399,7 +399,7 @@ internal fun HomeEmptyState(
     }
 }
 
-/** A search with nothing found (ViewsHomeView.swift:785-799): a thin magnifying glass, the query and a hint, a little above centre. */
+/** A search with nothing found (ViewsHomeView.swift:920-934): a thin magnifying glass, the query and a hint, a little above centre. */
 @Composable
 internal fun HomeNoResults(
     query: String,

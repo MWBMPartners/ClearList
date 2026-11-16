@@ -8,7 +8,7 @@ import java.time.Instant
 
 /**
  * Until when an Edge function said it can't answer (its last 503's `retryAfter`): device state, not a setting, as iOS
- * keeps `clearlist.weather.unavailableUntil` in UserDefaults (ServicesWeatherService.swift:480-482, :673-677). Kept in
+ * keeps `clearlist.weather.unavailableUntil` in UserDefaults (ServicesWeatherService.swift:472-474, :688-692). Kept in
  * the sync-state [PreferenceStore] (never backed up, never synced, not cleared on sign-out), as seconds since 1970 in
  * Kotlin's locale-free decimal form. While it's closed nothing is asked: the strip hides for weather, and "Find on Map"
  * for places (M4 design §5).

@@ -16,7 +16,7 @@ import java.io.File
 import java.util.UUID
 
 // "Share as Text" and "Share as Image" (docs/plans/designs/M7-bills.md §5.5, §6; iOS ShareLink(item: summary) and
-// ImageRenderer(content: BillSummaryCard), ViewsBillClaimView.swift:301-313, ViewsBillTotalsSheet.swift:62-84).
+// ImageRenderer(content: BillSummaryCard), ViewsBillClaimView.swift, ViewsBillTotalsSheet.swift:62-84).
 
 /** The Android share sheet with [text] (iOS `ShareLink(item: BillText.summary(...))`). */
 internal fun Context.shareBillText(text: String) {

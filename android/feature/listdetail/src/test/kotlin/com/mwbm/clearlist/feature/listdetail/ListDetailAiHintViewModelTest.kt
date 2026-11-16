@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The list's AI hint (iOS `AIHintBanner`, ViewsComponentsAIHintBanner.swift and ViewsListDetailView.swift:351-354)
+ * The list's AI hint (iOS `AIHintBanner`, ViewsComponentsAIHintBanner.swift and ViewsListDetailView.swift:350-353)
  * through the screen's view model: shown only while AI & Automation is on, and once dismissed, gone for good
  * (`clearlist.ai.hint.listdetail.dismissed`, which iOS keeps for every list), whatever AI & Automation does after.
  */

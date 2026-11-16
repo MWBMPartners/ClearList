@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
 
-/** What opening a list should show (iOS `HomeView.openListColumn`, ViewsHomeView.swift:226-235). */
+/** What opening a list should show (iOS `HomeView.openListColumn`, ViewsHomeView.swift:243-252). */
 public sealed interface OpenedList {
     public data object Loading : OpenedList
 
