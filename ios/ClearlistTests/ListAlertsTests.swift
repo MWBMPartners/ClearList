@@ -89,16 +89,23 @@ import Testing
         func hasUnsentItems(in listID: UUID) -> Bool { unsent }
     }
 
-    /// Records every wait a report asks for and returns at once, so a window passes instantly.
+    /// Records every wait a report asks for. By default a window passes at once; with `hold` it lasts until
+    /// `release()` (or until the wait is cancelled, as a real sleep is), so batching can be watched.
     private final class Waits: @unchecked Sendable {
         private let lock = NSLock()
         private var seconds: [Int64] = []
+        private var held: Bool
+        init(hold: Bool = false) { held = hold }
         var recorded: [Int64] { lock.withLock { seconds } }
-        func record(_ delay: Duration) { lock.withLock { seconds.append(delay.components.seconds) } }
+        func release() { lock.withLock { held = false } }
+        func wait(_ delay: Duration) async {
+            lock.withLock { seconds.append(delay.components.seconds) }
+            while lock.withLock({ held }) && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(2)) }
+        }
     }
 
     private func make(_ backend: StubBackend, waits: Waits) -> ListAlerts {
-        ListAlerts(defaults: defaults(), backend: backend, sleep: { waits.record($0) })
+        ListAlerts(defaults: defaults(), backend: backend, sleep: { await waits.wait($0) })
     }
 
     private func until(_ condition: () -> Bool) async {
@@ -106,13 +113,16 @@ import Testing
     }
 
     @Test func tickingSeveralItemsInTheWindowSendsOneReport() async {
-        let backend = StubBackend(), waits = Waits()
+        let backend = StubBackend(), waits = Waits(hold: true)
         let alerts = make(backend, waits: waits)
         let list = UUID()
         alerts.itemCollected(in: list, listIsDone: false)
         alerts.itemCollected(in: list, listIsDone: false)
         alerts.itemCollected(in: list, listIsDone: false)
         #expect(alerts.waiting.collected == [list])
+        await until { waits.recorded.count == 3 }
+        #expect(backend.notified.isEmpty, "nothing is sent while the window is open")
+        waits.release()
         await until { !backend.notified.isEmpty && alerts.waiting.isEmpty }
         // Let any stray timer run: still one report.
         try? await Task.sleep(for: .milliseconds(50))
@@ -123,11 +133,14 @@ import Testing
     }
 
     @Test func handedOffItemsGoInOneReportPerList() async {
-        let backend = StubBackend(), waits = Waits()
+        let backend = StubBackend(), waits = Waits(hold: true)
         let alerts = make(backend, waits: waits)
         let list = UUID(), a = UUID(), b = UUID()
         alerts.itemGiven(a, in: list)
         alerts.itemGiven(b, in: list)
+        await until { waits.recorded.count == 2 }
+        #expect(backend.notified.isEmpty)
+        waits.release()
         await until { !backend.notified.isEmpty && alerts.waiting.isEmpty }
         try? await Task.sleep(for: .milliseconds(50))
         #expect(backend.notified.count == 1)
@@ -196,7 +209,7 @@ import Testing
         var old = ListAlerts.Pending(scope: "someone-else")
         old.collected = [UUID()]
         store.set(try! JSONEncoder().encode(old), forKey: "clearlist.listAlerts.pending")
-        let alerts = ListAlerts(defaults: store, backend: backend, sleep: { waits.record($0) })
+        let alerts = ListAlerts(defaults: store, backend: backend, sleep: { await waits.wait($0) })
         let list = UUID()
         alerts.itemCollected(in: list, listIsDone: false)
         #expect(alerts.waiting.scope == "account-1")
