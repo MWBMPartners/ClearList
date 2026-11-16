@@ -835,6 +835,7 @@ public class SharedListSyncEngine(
      * [treeListsWillBeDeleted], then the local delete, then the channel's bindings follow (ServicesSharedListSyncEngine.swift:679-687).
      */
     public suspend fun deleteStop(stopId: UUID) {
+        if (!isCurrentOperation()) throw CancellationException("The account changed")
         val list = store.list(stopId, accountScope)?.takeIf { syncs(it) && it.isStop } ?: return
         if (list.shareRole != ShareRole.OWNER && list.shareRole != ShareRole.REVOKED) throw SharedListError.NotConfigured()
         val root = channelRoot(list)
@@ -1353,6 +1354,8 @@ public class SharedListSyncEngine(
             if (configuredLease == null) throw SharedListError.NotConfigured()
             if (!auth.isAuthenticated) throw SharedListError.NotAuthenticated()
             loadMyDisplayName()
+            // The account may have moved on during the profile read: the invite would be accepted for the next one.
+            if (!isCurrentOperation()) throw CancellationException("The account changed")
             val result = backend.acceptInvite(token)
             val listId = result.joinedListId
             if (listId == null) {
@@ -1465,6 +1468,8 @@ public class SharedListSyncEngine(
      * just forgotten. Personal lists are deleted directly by their caller.
      */
     public suspend fun deleteList(listId: UUID) {
+        // Under a lease the account has moved past, nothing is deleted or sent (iOS `requireAvailableList`, first).
+        if (!isCurrentOperation()) throw CancellationException("The account changed")
         val list = store.list(listId, accountScope) ?: throw CancellationException("The list is gone")
         if (!list.isSharedRemotely) throw SharedListError.NotConfigured()
         // A stop of a shared trip on this device is deleted as a stop (owner only), not as the trip (:678-687).
@@ -1559,10 +1564,22 @@ public class SharedListSyncEngine(
         status: RsvpStatus?,
     ): Unit = withLease { backend.setRsvp(listId, status) }
 
-    /** Runs a user action as the configured account; it fails with cancellation once the account changes. */
+    /**
+     * Runs [action] under the enclosing operation's lease, or the account's current one when there's none (iOS `leased`): the
+     * call holds the lease of the account generation it started in, so once that ends its requests are refused and
+     * [isCurrentOperation] is false.
+     */
+    private suspend fun <T> leased(action: suspend () -> T): T =
+        withContext(AccountOperation(currentCoroutineContext()[AccountOperation]?.lease ?: auth.accountLease)) { action() }
+
+    /**
+     * Runs a user action under [leased] (iOS `validatedLease`): it fails with cancellation before it starts when that lease
+     * is no longer the account's, and at each later check once it ends. An enclosing lease is kept, never replaced by the
+     * configured one, so work of an account generation that ended stops before its first request.
+     */
     private suspend fun <T> withLease(action: suspend () -> T): T {
-        val lease = configuredLease ?: throw SharedListError.NotConfigured()
-        return withContext(AccountOperation(lease)) {
+        if (configuredLease == null) throw SharedListError.NotConfigured()
+        return leased {
             if (!isCurrentOperation()) throw CancellationException("The account changed")
             action()
         }
@@ -2545,19 +2562,21 @@ public class SharedListSyncEngine(
         // A stop's members are its trip's (memberships exist only on the root): never read a stop's own (:1876-1877).
         @Suppress("NAME_SHADOWING")
         val listId = treeOf[listId] ?: listId
-        if (!isCurrentOperation() || !auth.isAuthenticated) return
-        val fetched = backend.fetchListMembers(listId)
-        if (!isCurrentOperation()) return
-        membersByList.value = membersByList.value + (listId to fetched)
-        val me = myUserId ?: return
-        val list = store.list(listId, accountScope) ?: return
-        if (!list.isSharedRemotely || list.shareRole == ShareRole.REVOKED) return
-        val own = fetched.firstOrNull { it.userId.lowercase() == me }
-        if (own != null) {
-            val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
-            if (role != null && role != list.shareRole) setTreeShareRole(role, list)
-        } else if (list.shareRole != ShareRole.OWNER) {
-            handleRevocation(listId)
+        leased {
+            if (!isCurrentOperation() || !auth.isAuthenticated) return@leased
+            val fetched = backend.fetchListMembers(listId)
+            if (!isCurrentOperation()) return@leased
+            membersByList.value = membersByList.value + (listId to fetched)
+            val me = myUserId ?: return@leased
+            val list = store.list(listId, accountScope) ?: return@leased
+            if (!list.isSharedRemotely || list.shareRole == ShareRole.REVOKED) return@leased
+            val own = fetched.firstOrNull { it.userId.lowercase() == me }
+            if (own != null) {
+                val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
+                if (role != null && role != list.shareRole) setTreeShareRole(role, list)
+            } else if (list.shareRole != ShareRole.OWNER) {
+                handleRevocation(listId)
+            }
         }
     }
 

@@ -644,7 +644,6 @@ anOrphanedItemsDeleteGoesForItsListAndDropsItsUnsentEdit = P SharedListSyncEngin
 aDeleteWaitsForTheItemsInsert = P SharedListSyncEngineOutboundTest › a delete waits for the item's insert to finish
 aDeleteSeenOnlyBySaveIsQueuedAndSentOnce = N iOS SwiftData save observer (a delete another screen saved without the hook): Android's repositories call itemWillBeDeleted for every single-item delete, so there is no save to read one from (as mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts)
 keepsItsOrderWithASetsLookups = N iOS QueuedItemIDs (IOS-E05), a set index over the upsert queue that also keeps an older iOS store's duplicates: Android keeps the queue as a list it never writes a duplicate to (enqueueUpsert), so there is no such type; the queue's order across a relaunch is queuesKeepTheirOrderAndFormatAcrossARelaunch's
-aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest = G sync | held back, parity defect: Android's withLease puts the configured lease in place of the enclosing operation's, so a superseded one stops nothing; run-notes simplify-ap4-notes.md
 """
 MANUAL += MANUAL_AP4
 
@@ -652,6 +651,8 @@ MANUAL += MANUAL_AP4
 # it needs no line here and its G line is gone:
 #   ReminderSchedule.weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges
 #   (ReminderSchedulePortTest; a repeated wall time is matched at its first only, as iOS's repeatedTimePolicy .first).
+#   SharedItemDelete.aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest (SharedItemDeletePortTest; withLease keeps the
+#   enclosing operation's lease, as iOS's leased/validatedLease).
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

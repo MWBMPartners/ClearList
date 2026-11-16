@@ -416,6 +416,7 @@ Each pass:
 
 - Each sign-in creates an `AccountLease{scope, generation}`. Signing out and back into the same account creates a **new generation**.
 - Every async operation captures the lease. It must re-validate after each `await` and before touching models. A response from an old lease is discarded, and an old operation can never send a request with a new account's token (`AccountLifecycleTests`).
+- **A user call holds its lease** (`leased`, `validatedLease`, `ServicesSharedListSyncEngine.swift:220-232`): the enclosing operation's lease, else the account's at the call, never the configured one in its place. Share, invite, join, leave, Stop Sharing, delete, remove a member, change a role, read or revoke invites and move a stop out check it before their first request and throw `CancellationError` under a lease the account has moved past; `refreshMembers` and `refreshActivity` return. Android: `SharedListSyncEngine.leased` and `withLease`, with `deleteList` and `deleteStop` checking first and `joinList` again after its profile read (`SharedItemDeletePortTest`).
 - **On account transition** (`resetForAccountTransition`, `:117-142`):
   - The queues are persisted first, under the **old** scope.
   - Then every in-memory structure, channel, observer and task is dropped.
