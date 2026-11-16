@@ -35,7 +35,7 @@ private val flat = ClearList(name = "Flat", emoji = "🏠", isSharedRemotely = t
 private val trip = ClearList(name = "Weekend", emoji = "🏕️", isSharedRemotely = true, sharedAccountScope = "scope")
 
 /**
- * Receipt details' Split This Receipt (holiday plan M9.9; iOS `ReceiptDetailView`, ViewsReceiptDetailView.swift:135-182): the button where a
+ * Receipt details' Split This Receipt (holiday plan M9.9; iOS `ReceiptDetailView`, ViewsReceiptDetailView.swift:138-192): the button where a
  * shared list can take the split, one list going straight to the split and several to `Split With`, "already split" opening the bill there,
  * and the receipt read as a split reads it (sorted by name). The server's rules are scripted.
  */

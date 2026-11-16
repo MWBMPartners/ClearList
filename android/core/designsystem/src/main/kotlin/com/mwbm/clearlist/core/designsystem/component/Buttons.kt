@@ -34,7 +34,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 
 /**
- * iOS `.buttonStyle(.tactile)` (`TactilePressStyle`, UtilitiesTheme.swift:113-121): while [interactionSource] is
+ * iOS `.buttonStyle(.tactile)` (`TactilePressStyle`, UtilitiesTheme.swift:98-106): while [interactionSource] is
  * pressed the content shrinks to 96% and fades to 90% on the snappy spring.
  */
 @Composable
@@ -58,7 +58,7 @@ public fun Modifier.tactile(interactionSource: InteractionSource): Modifier {
 }
 
 /**
- * An icon button in a screen's header (iOS `StyleIconButton`, ViewsComponentsStyleKit.swift:281-306): 44 × 44, the
+ * An icon button in a screen's header (iOS `StyleIconButton`, ViewsComponentsStyleKit.swift:324-337): 44 × 44, the
  * icon at 17 pt in the accent (Native), the text colour (Soft) or textSecondary; Native and Soft sit it on a surface
  * circle. [badge] adds the accentFill dot (Compact's archive). [label] is what TalkBack reads.
  */
@@ -96,7 +96,7 @@ public fun StyleIconButton(
 }
 
 /**
- * The full-width call to action (iOS `accentButton(color:)`, UtilitiesTheme.swift:151-177) in the style's button
+ * The full-width call to action (iOS `accentButton(color:)`, UtilitiesTheme.swift:113-139) in the style's button
  * shape: a capsule, or Compact's rounded rectangle. The style's accent (the default, or [color] equal to the accent
  * or CTA) fills with accentFill and its own text colour; any other colour (a list's, Done Shopping's green) takes
  * white text. Disabled, it greys to [disabledColor] (systemGray4, as Buy Again's does) with white text. Presses are

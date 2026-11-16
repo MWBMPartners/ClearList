@@ -62,7 +62,7 @@ import com.mwbm.clearlist.core.model.NovaGroup
 import com.mwbm.clearlist.core.model.NutriScore
 import kotlin.math.abs
 
-// The eight sections of the Analytics tab, each as iOS lays it out (ViewsAnalyticsView.swift:334-1551).
+// The eight sections of the Analytics tab, each as iOS lays it out (ViewsAnalyticsView.swift:334-1560).
 
 /** A hairline between rows (SwiftUI `Divider`). */
 @Composable

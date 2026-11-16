@@ -35,7 +35,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Keeps placed widgets in step (iOS reloads its widget timelines when the app writes a changed snapshot,
- * ContentView.swift:399-401, and asks to be reloaded after 15 minutes and at the countdown's changes,
+ * ContentView.swift:437-439, and asks to be reloaded after 15 minutes and at the countdown's changes,
  * ClearlistWidget.swift): every widget redraws when the lists it can show change, again when its countdown changes
  * shape or its relative time moves on (a one-off WorkManager job, which Android may run a little late), and every
  * 15 minutes while any widget is placed.

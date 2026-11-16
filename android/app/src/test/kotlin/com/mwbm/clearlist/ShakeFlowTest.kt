@@ -148,7 +148,7 @@ class ShakeFlowTest {
     }
 
     /**
-     * iOS reads no shake while anything is over the list (`isPresentingSomething`, ViewsListDetailView.swift:102-110):
+     * iOS reads no shake while anything is over the list (`isPresentingSomething`, ViewsListDetailView.swift:113-122):
      * Import Recipe, Scan Receipt and a template's Start from Template prompt among them.
      */
     @Test

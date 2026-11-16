@@ -44,7 +44,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.launch
 
 /**
- * More ▸ Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330) for [list] as stored now: at the
+ * More ▸ Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:249-334) for [list] as stored now: at the
  * medium detent (large too) with the grabber, "Icon & Colour" and Done, then the list's icon on its 76 × 76 tile, the
  * kinds (New List's picker, in the list's colour, the list's kind chosen) and the ten colours. A kind sets the list's
  * emoji (its type stays as it is) and a colour its accent, at once ([onPickKind], [onPickColour]); Done, a drag down

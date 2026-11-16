@@ -45,7 +45,7 @@ import kotlin.time.Duration
  * scripted project, so every request shows which account's token it carried. iOS configures the engine for an
  * account only once `SupabaseManager` has moved to it: `commitIdentityTransition` resets the engine and moves the
  * lease (ServicesSupabaseManager.swift:544-554), the session follows (:591-596, :1451-1460), and the screens rebuilt
- * for the new `accountGeneration` (ClearlistApp.swift:204) configure it from their `.task` (ContentView.swift:91).
+ * for the new `accountGeneration` (ClearlistApp.swift:204) configure it from their `.task` (ContentView.swift:117).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountTransitionOrderTest {

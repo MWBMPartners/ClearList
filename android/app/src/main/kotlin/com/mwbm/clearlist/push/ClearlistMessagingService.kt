@@ -13,7 +13,7 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * FCM's messages and tokens (iOS's app delegate and `UNUserNotificationCenterDelegate`, ClearlistApp.swift:15-46).
+ * FCM's messages and tokens (iOS's app delegate and `UNUserNotificationCenterDelegate`, ClearlistApp.swift).
  * A shared-list alert that arrives while the app is in the background is shown by FCM itself, on the `shared_lists`
  * channel the server names, and its tap opens the app with the message's data ([SharedListPush.openLink]); one that
  * arrives while the app is open comes here and is posted the same way, as iOS shows it while the app is open too. A

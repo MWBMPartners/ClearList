@@ -172,7 +172,7 @@ public data class BillWithRows(
 )
 
 /**
- * The bill as a value (iOS `Bill.snapshot()`, ModelsBill.swift:100-137): lines in step order, people in position order
+ * The bill as a value (iOS `Bill.snapshot()`, ModelsBill.swift:113-156): lines in step order, people in position order
  * ("You" has no name); claims with parts > 0 on a known line and person, by line then participant. The stored enums read
  * safely: an unknown status is closed.
  */
@@ -252,7 +252,7 @@ internal fun currentClaims(
     return best.values.sortedWith(compareBy<BillClaimEntity> { it.lineId.toString() }.thenBy { it.participantId.toString() })
 }
 
-/** The settlement as a value (iOS `BillSettlement.snapshot()`, ModelsBill.swift:247-257): a party without a name is a former member. */
+/** The settlement as a value (iOS `BillSettlement.snapshot()`, ModelsBill.swift:291-305): a party without a name is a former member. */
 public fun BillSettlementEntity.snapshot(): BillSettlementSnapshot {
     fun party(
         isMe: Boolean,

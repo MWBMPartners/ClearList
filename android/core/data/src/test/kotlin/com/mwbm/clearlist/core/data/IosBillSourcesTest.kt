@@ -44,7 +44,7 @@ class IosBillSourcesTest {
         assertEquals("Someone already claimed the rest of Dal.", BillStoreError.Claimed("Dal").message)
         assertTrue("return \"Unclaim some of \\(line) first.\"" in store)
         assertEquals("Unclaim some of Wine first.", BillStoreError.UnclaimFirst("Wine").message)
-        // A claim on a line a manager removed meanwhile (M7 review N1; ServicesBillStore.swift:57).
+        // A claim on a line a manager removed meanwhile (M7 review N1; ServicesBillStore.swift:81).
         assertTrue("case .lineRemoved(let line): return \"\\(line) was removed from the bill.\"" in store)
         assertEquals("Dal was removed from the bill.", BillStoreError.LineRemoved("Dal").message)
         assertTrue("return \"A bill can have at most \\(ServerBounds.billMaxLines) lines.\"" in store)

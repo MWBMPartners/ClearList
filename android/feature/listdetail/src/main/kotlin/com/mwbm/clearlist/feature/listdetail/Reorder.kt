@@ -89,7 +89,7 @@ internal class ReorderViewport(
  * and is given the grip to put at its trailing edge. A row follows the finger while the others make room, and stops
  * at the first and last places; dropping it reports [onMove] with the ids as they were shown and iOS's `onMove`
  * indices, and shows the new order at once. In a [viewport], the list scrolls while the row is near its top or bottom
- * edge, as iOS's `List` does while a row is dragged (ViewsListDetailView.swift:785-787), the row staying under the
+ * edge, as iOS's `List` does while a row is dragged (ViewsListDetailView.swift:877-879), the row staying under the
  * finger.
  */
 @Composable

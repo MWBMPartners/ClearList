@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * iOS `CrossOutCountsTests.widgetSnapshotsLeaveCrossedOutItemsOut` (ios/ClearlistTests/CrossOutTests.swift:602-619), the
+ * iOS `CrossOutCountsTests.widgetSnapshotsLeaveCrossedOutItemsOut` (ios/ClearlistTests/CrossOutTests.swift:704-721), the
  * watch's part: the Wear OS data layer is sent the widget's snapshot ([WatchCompanion.watchSnapshot]), so crossed-out items
  * never reach the watch, at any of the payload's sizes (decision D3). The snapshot itself is `CrossOutLogicTest`'s.
  */

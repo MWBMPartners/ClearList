@@ -152,17 +152,33 @@ class ReminderSchedulePortTest {
         )
     }
 
-    // weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges are held back: on a
-    // fall-back night Android matches a repeated wall time twice where iOS uses the first only (run-notes, AP4 parity defects).
+    @Test
+    fun weeklyAcrossFallBackInLondon() {
+        val from = start(london, 2026, 10, 20)
+        // 25 October 2026: 02:00 BST falls back to 01:00 GMT, so 01:30 happens twice; the first one is used.
+        assertEquals(
+            listOf("2026-10-25 01:30 +01:00", "2026-11-01 01:30 +00:00", "2026-11-08 01:30 +00:00"),
+            resets(list(RecurrenceFrequency.WEEKLY, 1, 30, weekday = 1), london, from, 3, 28),
+        )
+        assertEquals(
+            listOf("2026-10-25 02:30 +00:00", "2026-11-01 02:30 +00:00", "2026-11-08 02:30 +00:00"),
+            resets(list(RecurrenceFrequency.WEEKLY, 2, 30, weekday = 1), london, from, 3, 28),
+        )
+        // Past the first 01:30 the second is not used: the next one is a week on.
+        val first = Instant.parse("2026-10-25T01:30:00+01:00")
+        val weekly = list(RecurrenceFrequency.WEEKLY, 1, 30, weekday = 1)
+        assertEquals("2026-11-01 01:30 +00:00", wall(ListSchedule.nextResetDate(weekly, first, ZoneId.of(london)), london))
+        val daily = list(RecurrenceFrequency.DAILY, 1, 30)
+        assertEquals("2026-10-26 01:30 +00:00", wall(ListSchedule.nextResetDate(daily, first, ZoneId.of(london)), london))
+    }
 
     /**
-     * The spring half of iOS `weeklyAcrossBothClockChangesInNewYork`, which is held back for its autumn half (above). 8 March 2026:
-     * 02:00 EST jumps to 03:00 EDT. iOS leaves the weekly 02:30 inside the gap out of its test because it skips that Sunday (a
-     * defect, docs/IOS_RECOMMENDED_CHANGES.md 1.44); Android moves it to the end of the gap, 03:00, as the monthly path and the
-     * London weekly do, which is right.
+     * 8 March 2026: 02:00 EST jumps to 03:00 EDT; 1 November 2026: 02:00 EDT falls back to 01:00 EST. iOS leaves out the weekly 02:30
+     * inside the spring gap (it skips that Sunday, docs/IOS_RECOMMENDED_CHANGES.md 1.44); Android moves it to the end of the gap,
+     * 03:00, as iOS's monthly path and the London weekly do, which is right, so it is asserted here.
      */
     @Test
-    fun `a weekly time inside New York's spring gap moves to the gap's end, then keeps its wall time`() {
+    fun weeklyAcrossBothClockChangesInNewYork() {
         val spring = start(newYork, 2026, 3, 1)
         assertEquals(
             listOf("2026-03-08 01:30 -05:00", "2026-03-15 01:30 -04:00", "2026-03-22 01:30 -04:00"),
@@ -175,6 +191,42 @@ class ReminderSchedulePortTest {
         assertEquals(
             listOf("2026-03-08 03:00 -04:00", "2026-03-15 03:00 -04:00"),
             resets(list(RecurrenceFrequency.WEEKLY, 3, 0, weekday = 1), newYork, spring, 2, 28),
+        )
+        val autumn = start(newYork, 2026, 10, 20)
+        assertEquals(
+            listOf("2026-10-25 01:30 -04:00", "2026-11-01 01:30 -04:00", "2026-11-08 01:30 -05:00"),
+            resets(list(RecurrenceFrequency.WEEKLY, 1, 30, weekday = 1), newYork, autumn, 3, 28),
+        )
+        assertEquals(
+            listOf("2026-10-25 02:30 -04:00", "2026-11-01 02:30 -05:00", "2026-11-08 02:30 -05:00"),
+            resets(list(RecurrenceFrequency.WEEKLY, 2, 30, weekday = 1), newYork, autumn, 3, 28),
+        )
+    }
+
+    // Monthly across DST
+
+    @Test
+    fun monthlyAcrossClockChanges() {
+        // London, 28 March 2027 (spring) and 31 October 2027 (autumn); New York, 14 March and 7 November 2027.
+        assertEquals(
+            listOf("2027-02-28 01:30 +00:00", "2027-03-28 02:00 +01:00", "2027-04-28 01:30 +01:00"),
+            resets(list(RecurrenceFrequency.MONTHLY, 1, 30, day = 28), london, start(london, 2027, 2, 15), 3, 28),
+        )
+        assertEquals(
+            listOf("2027-02-28 02:30 +00:00", "2027-03-28 02:30 +01:00", "2027-04-28 02:30 +01:00"),
+            resets(list(RecurrenceFrequency.MONTHLY, 2, 30, day = 28), london, start(london, 2027, 2, 15), 3, 28),
+        )
+        assertEquals(
+            listOf("2027-03-14 03:00 -04:00", "2027-04-14 02:30 -04:00", "2027-05-14 02:30 -04:00"),
+            resets(list(RecurrenceFrequency.MONTHLY, 2, 30, day = 14), newYork, start(newYork, 2027, 2, 15), 3, 28),
+        )
+        assertEquals(
+            listOf("2027-11-07 01:30 -04:00", "2027-12-07 01:30 -05:00", "2028-01-07 01:30 -05:00"),
+            resets(list(RecurrenceFrequency.MONTHLY, 1, 30, day = 7), newYork, start(newYork, 2027, 10, 15), 3, 28),
+        )
+        assertEquals(
+            listOf("2027-11-07 02:30 -05:00", "2027-12-07 02:30 -05:00", "2028-01-07 02:30 -05:00"),
+            resets(list(RecurrenceFrequency.MONTHLY, 2, 30, day = 7), newYork, start(newYork, 2027, 10, 15), 3, 28),
         )
     }
 

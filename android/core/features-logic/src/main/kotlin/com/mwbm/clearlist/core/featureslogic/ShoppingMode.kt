@@ -10,7 +10,7 @@ import java.util.UUID
 
 /**
  * What solo shopping mode shows (iOS `ShoppingModeView`'s derived data and what it hands `ShoppingModeScaffold`,
- * ViewsShoppingModeView.swift:150-219, 313-321, 488-523): the list's items for the person filter, each id once
+ * ViewsShoppingModeView.swift:172-231, 313-321, 488-523): the list's items for the person filter, each id once
  * ([rows]); the ones still to get, plus any still flashing after a check-off, by aisle in the store's order (a manual
  * layout, else a confident learned route, else the default) with each aisle's rows in the list's order ([sections]);
  * the collected ones, most recently collected first ([collected]); and the header's count, which iOS takes over

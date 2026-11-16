@@ -84,14 +84,14 @@ class SoleWriterRowsTest {
 
     private fun remoteList(row: Map<String, JsonElement>): RemoteList = SyncJson.decodeFromString(JsonObject(row).toString())
 
-    /** iOS `soleWriterRowsSendEveryOptionalColumnAndSharedRowsOnlyWhatIsSet` (SoleWriterRowsTests.swift:76-113). */
+    /** iOS `soleWriterRowsSendEveryOptionalColumnAndSharedRowsOnlyWhatIsSet` (SoleWriterRowsTests.swift:76-118). */
     @Test
     fun `sole writer rows send every optional column and shared rows only what is set`() {
         val list = ClearList(name = "Groceries")
         val item = ListItem(name = "Milk")
         val shared = SupabaseRows.item(item, list.id, "user-1")
         val sole = SupabaseRows.item(item, list.id, "user-1", soleWriter = true)
-        // M5 adds the plan columns (20261107150000), which ROLLOUT pushes before the apps ship trips (SoleWriterRowsTests.swift:82-85).
+        // M5 adds the plan columns (20261107150000), which ROLLOUT pushes before the apps ship trips (SoleWriterRowsTests.swift `soleWriterRowsSendEveryOptionalColumnAndSharedRowsOnlyWhatIsSet`).
         val optional =
             listOf(
                 "assignee_id",
@@ -151,7 +151,7 @@ class SoleWriterRowsTest {
     }
 
     /**
-     * iOS `aCrossOutRestoredBeforeSharingIsNotCrossedOutOnTheServer` (SoleWriterRowsTests.swift:115-156), the M2 review's
+     * iOS `aCrossOutRestoredBeforeSharingIsNotCrossedOutOnTheServer` (SoleWriterRowsTests.swift:120-161), the M2 review's
      * scenario: crossed out on a personal list, backed up, restored, then shared. Before, the backup and the first share
      * left the pair out, the stale `crossed_out_at` survived, and the sharer's next pull (its baseline was the local copy)
      * brought it back for every member.
@@ -189,7 +189,7 @@ class SoleWriterRowsTest {
         assertEquals(JsonNull, server.item(bread)["crossed_out_at"])
     }
 
-    /** iOS `aLinkDueDateOrAssigneeClearedBeforeSharingIsClearedOnTheServer` (SoleWriterRowsTests.swift:158-187). */
+    /** iOS `aLinkDueDateOrAssigneeClearedBeforeSharingIsClearedOnTheServer` (SoleWriterRowsTests.swift:163-192). */
     @Test
     fun `a link due date or assignee cleared before sharing is cleared on the server`() {
         val list = ClearList(name = "Party")
@@ -215,7 +215,7 @@ class SoleWriterRowsTest {
         assertEquals(baseline, merged)
     }
 
-    /** iOS `anEventClearedBeforeSharingIsClearedOnTheServer` (SoleWriterRowsTests.swift:189-219). */
+    /** iOS `anEventClearedBeforeSharingIsClearedOnTheServer` (SoleWriterRowsTests.swift:255-285). */
     @Test
     fun `an event cleared before sharing is cleared on the server`() {
         val sagrada = Place("Sagrada Família", "C/ de Mallorca, 401", 41.403629, 2.174356, "I6FD7682FE7B8E2F2", "Europe/Madrid")
@@ -272,7 +272,7 @@ class SoleWriterRowsTest {
     }
 
     private companion object {
-        /** Every event column a sole-writer list row carries (ServicesListMetadataJournal.swift:62-73). */
+        /** Every event column a sole-writer list row carries (ServicesListMetadataJournal.swift:142-153). */
         val EVENT_COLUMNS =
             listOf(
                 "event_at",

@@ -1,7 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 /**
- * Settings ▸ Learned Shopping Routes' rows (iOS `SettingsView.learnedLayoutsSection`, ViewsSettingsView.swift:465-536):
+ * Settings ▸ Learned Shopping Routes' rows (iOS `SettingsView.learnedLayoutsSection`, ViewsSettingsView.swift:478-549):
  * each route learned on this device by its store, capitalised as Foundation's `capitalized` writes it ("sainsbury's"
  * is "Sainsbury's"), with its trips and a badge of its confidence, in the order given (most recently updated first).
  */

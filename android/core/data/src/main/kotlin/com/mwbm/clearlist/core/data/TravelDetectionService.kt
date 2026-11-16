@@ -69,7 +69,7 @@ public class TravelDetectionService(
     }
 
     /**
-     * Home's scan as it shows and Settings' Scan Calendar Now (ViewsHomeView.swift:257-264, ViewsSettingsView.swift:710-718):
+     * Home's scan as it shows and Settings' Scan Calendar Now (ViewsHomeView.swift:378-385, ViewsSettingsView.swift:723-731):
      * the calendar's trips never suggested before are kept; returns how many (Settings' "Found N new upcoming trips.").
      */
     public suspend fun scanAndSave(): Int {

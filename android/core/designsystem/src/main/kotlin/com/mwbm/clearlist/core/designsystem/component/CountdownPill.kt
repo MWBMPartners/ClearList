@@ -55,10 +55,10 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * The live countdown to a list's event (iOS `CountdownPill`, ViewsListEventSheet.swift:109-145): a timer and
+ * The live countdown to a list's event (iOS `CountdownPill`, ViewsListEventSheet.swift:163-201): a timer and
  * [text] ("2d 14h 05m", "14:05:32") in the list's [accentColor], or a party popper
  * and "It's time!" once [text] is null, on the style's selected [glassPill] (the list's colour at 18%; iOS
- * ViewsListEventSheet.swift:136). Digits roll as they change, as SwiftUI's numeric text does.
+ * ViewsListEventSheet.swift:192). Digits roll as they change, as SwiftUI's numeric text does.
  * [LiveCountdownPill] ticks it.
  */
 @Composable
@@ -91,7 +91,7 @@ public fun CountdownPill(
 /**
  * [CountdownPill] counting down to [date] with `EventText.liveCountdown`: each minute until the final day, then
  * each second, on the boundaries `EventText.countdownTicks` gives (iOS `CountdownSchedule`,
- * ViewsListEventSheet.swift:83-104). "It's time!" shows for `EventPhase.celebrationWindow`, then the pill goes
+ * ViewsListEventSheet.swift:137-158). "It's time!" shows for `EventPhase.celebrationWindow`, then the pill goes
  * (iOS `phase != .over`, :121). When the phase goes from upcoming to celebrating while it is drawn, it plays the
  * success haptic and a burst of confetti for 0.45 s (iOS `celebrate()`, :140-152). [clock] is for tests.
  *

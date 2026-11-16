@@ -242,7 +242,7 @@ private fun ArchiveListContent(
 }
 
 /**
- * An archived list (ViewsArchivedListsView.swift:91-179): its kind's icon on its colour at 10%, the name, "{n} items"
+ * An archived list (ViewsArchivedListsView.swift:91-182): its kind's icon on its colour at 10%, the name, "{n} items"
  * and the reason, "Archived {age}", and a Restore pill. Swipe right to restore (green), left to delete (red, with
  * Undo); both are TalkBack actions too. Tapping it shows its items (`archived-{name}`).
  */
@@ -336,7 +336,7 @@ private fun ArchiveReasonBadge(
     )
 }
 
-/** Nothing archived (ViewsArchivedListsView.swift:183-199): a thin archive box, a third of the way down. */
+/** Nothing archived (ViewsArchivedListsView.swift:186-202): a thin archive box, a third of the way down. */
 @Composable
 private fun ArchiveEmptyState(modifier: Modifier) {
     val colors = ClearlistTheme.colors
@@ -453,7 +453,7 @@ private fun ArchivedListContent(
 }
 
 /**
- * An item as the list was left (ViewsArchivedListDetailView.swift:122-166): its emoji (faded once collected), name
+ * An item as the list was left (ViewsArchivedListDetailView.swift:133-184): its emoji (faded once collected), name
  * (struck through once collected), amount and price, and a circle or tick; on its aisle's colour at 5% (2% once
  * collected). TalkBack reads "Milk, 2 L, £1.50" and "Collected" or "Not collected"; nothing responds to taps.
  */

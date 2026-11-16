@@ -163,7 +163,7 @@ public object TripSeed {
         }
 
         // `travel` gives more plans places, so the travel gaps (M6) have something to join (iOS `-clearlist.uiTestSeedTravel stub`,
-        // ServicesTripSeed.swift:78-104): a crossed-out picnic between lunch and the Tower, and a dinner on the second day.
+        // ServicesTripSeed.swift `seedIfRequested`): a crossed-out picnic between lunch and the Tower, and a dinner on the second day.
         fun spot(
             name: String,
             lat: Double,

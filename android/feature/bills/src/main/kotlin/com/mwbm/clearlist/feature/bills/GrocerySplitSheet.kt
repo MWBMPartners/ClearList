@@ -28,7 +28,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 
 // The grocery split sheet (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.2): matching items to people,
-// then the bill editor with Who Had What, then the saved bill's claim screen with Done. iOS: ViewsGrocerySplitSheet.swift:235-312.
+// then the bill editor with Who Had What, then the saved bill's claim screen with Done. iOS: ViewsGrocerySplitSheet.swift:243-333.
 
 /**
  * The split sheet for [request], which can't be swiped away (iOS `.interactiveDismissDisabled`): a receipt to split matches its lines to

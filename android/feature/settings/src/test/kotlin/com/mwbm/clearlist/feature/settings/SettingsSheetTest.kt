@@ -148,7 +148,7 @@ class SettingsSheetTest {
         )
 
     /**
-     * Holiday plan M9a §2.6 (ViewsSettingsView.swift:781-788): Settings ▸ Lists ▸ Leave Reminders, a switch tagged
+     * Holiday plan M9a §2.6 (ViewsSettingsView.swift:782-789): Settings ▸ Lists ▸ Leave Reminders, a switch tagged
      * `settings-leave-reminders`, on by default; the footnote `settings-leave-reminders-off` shows only while it is on and notifications
      * are refused.
      */
@@ -297,7 +297,7 @@ class SettingsSheetTest {
         assertEquals(listOf("type gift"), calls)
     }
 
-    /** Port of iOS `CrossOutUITests.testSettingsOffersTheCrossOutGesture` (picker `cross-out-gesture`, ViewsSettingsView.swift:754). */
+    /** Port of iOS `CrossOutUITests.testSettingsOffersTheCrossOutGesture` (picker `cross-out-gesture`, ViewsSettingsView.swift:769). */
     @Test
     fun testSettingsOffersTheCrossOutGesture() {
         show(state.copy(crossOutGesture = CrossOutGesture.DOUBLE_TAP))
@@ -312,11 +312,11 @@ class SettingsSheetTest {
                     "The travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\n" +
                     "During a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.",
             ).assertExists()
-        // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:771-775), Walk by default.
+        // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:776-780), Walk by default.
         compose.onNodeWithTag("settings-travel-mode").performScrollTo().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Walk"),
         )
-        // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:768-769), on by default.
+        // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:774-775), on by default.
         compose.onNodeWithTag("settings-shift-later").assertExists().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
         )
@@ -475,7 +475,7 @@ class SettingsSheetTest {
             .performClick()
         assertEquals(listOf("share", "get", "feedback", "link https://clearl1st.mwbm.io/privacy"), calls)
     }
-    // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815)
+    // Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861)
 
     @Test
     fun `with no learned route, the hint shows and no footer`() {
@@ -588,7 +588,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("0 lists").assertIsDisplayed()
     }
 
-    // Receipt AI (ViewsSettingsView.swift:573-660)
+    // Receipt AI (ViewsSettingsView.swift:586-673)
 
     @Test
     fun `signed out with no key, Receipt AI has no AI scans row and no Active, and says so in Android's words`() {

@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /**
  * This device registering for shared-list alerts (iOS `ListAlerts.enable(prompting:)` and `didRegister`,
- * ServicesListAlerts.swift:118-156) with a fake messaging service in place of FCM and the real [ListAlerts] over a
+ * ServicesListAlerts.swift:155-193) with a fake messaging service in place of FCM and the real [ListAlerts] over a
  * host that records what it would send; and the alert an FCM message carries (API_CONTRACT §3.12).
  */
 @OptIn(ExperimentalCoroutinesApi::class)

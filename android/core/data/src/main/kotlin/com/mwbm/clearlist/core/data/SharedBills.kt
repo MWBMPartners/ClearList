@@ -104,7 +104,7 @@ import kotlin.time.toKotlinDuration
 // the server decides (both sides agree, §3.5): a group in one POST, an answer through its RPC (op kind `answer`), a cancel, undo
 // or restore of a group by one PATCH `?group_id=eq.<G>`, and the `settlement` alert after a pending record or an answer.
 
-/** A refusal from the outbox, for the bill screens' toast (iOS `BillSyncError`, ServicesSharedBills.swift:29-35; M7 §5.5). */
+/** A refusal from the outbox, for the bill screens' toast (iOS `BillSyncError`, ServicesSharedBills.swift:36-42; M7 §5.5). */
 public data class BillSyncError(
     val listId: UUID,
     val billId: UUID?,
@@ -123,7 +123,7 @@ public data class SettlementPromptRequest(
 )
 
 /**
- * One queued write of the bill outbox (iOS `BillOp`, ServicesSharedBills.swift:37-91; M7 §7.3). Persisted as
+ * One queued write of the bill outbox (iOS `BillOp`, ServicesSharedBills.swift:52-111; M7 §7.3). Persisted as
  * `{"id","kind","table","rowID","listID","billID","body","attempts","notBefore"?,"byGroup"?}`, as iOS writes it.
  */
 public data class BillOp(
@@ -948,7 +948,7 @@ public class BillOutbox(
 
     public val exists: Boolean get() = file.isFile
 
-    /** `bill-dismissed.json`, beside the outbox (iOS `dismissedURL`, ServicesSharedBills.swift:349). */
+    /** `bill-dismissed.json`, beside the outbox (iOS `dismissedURL`, ServicesSharedBills.swift:362). */
     public fun dismissedFile(): File = File(file.absoluteFile.parentFile, BillDismissed.FILE_NAME)
 
     public companion object {
@@ -959,7 +959,7 @@ public class BillOutbox(
 
 /**
  * The declined payments this account dismissed on this device (`filesDir/bill-dismissed.json`; iOS `persistDismissed` and
- * `loadDismissed`, ServicesSharedBills.swift:2389-2403): `{"v":1,"scope":"<user id>","ids":[…]}`. Another account's isn't read,
+ * `loadDismissed`, ServicesSharedBills.swift): `{"v":1,"scope":"<user id>","ids":[…]}`. Another account's isn't read,
  * and sign-out deletes it.
  */
 public class BillDismissed(
@@ -997,7 +997,7 @@ public class BillDismissed(
 }
 
 /**
- * The bills' read cache (`cacheDir/bills/<list>.json`; iOS `writeCache`/`loadCache`, ServicesSharedBills.swift:1466-1483):
+ * The bills' read cache (`cacheDir/bills/<list>.json`; iOS `writeCache`/`loadCache`, ServicesSharedBills.swift):
  * `{"v":1,"scope":"<user id>","fetchedAt":<epoch s>,"rows":{"bills":[…],"bill_lines":[…],…}}`, the raw server rows (never the
  * unsent ops), written after each pull and read when a bill screen opens with nothing in memory. Another account's cache is
  * never read.
@@ -1033,7 +1033,7 @@ public class BillCache(
         return (json["rows"] as? JsonObject)?.let(BillTables::from)
     }
 
-    /** One list's cache: a list the user is no longer on (iOS `forget`, ServicesSharedBills.swift:1584). */
+    /** One list's cache: a list the user is no longer on (iOS `forget`, ServicesSharedBills.swift:2546). */
     public fun remove(listId: UUID) {
         file(listId).delete()
     }
@@ -1074,7 +1074,7 @@ internal fun writeAtomically(
 }
 
 /**
- * Shared-list bills (iOS `SharedBills`, ServicesSharedBills.swift:470-1622): the [BillStore] for a shared list, its
+ * Shared-list bills (iOS `SharedBills`, ServicesSharedBills.swift:612-2582): the [BillStore] for a shared list, its
  * read cache and its offline outbox. One per process ([SharedListSyncEngine] feeds it realtime rows and calls it on
  * channel joins, reconnects and the account's lifecycle). Confine [scope] to one dispatcher (the main one), as iOS keeps
  * it on the main actor.

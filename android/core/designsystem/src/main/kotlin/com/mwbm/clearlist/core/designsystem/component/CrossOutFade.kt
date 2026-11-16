@@ -14,7 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * How faded a crossed-out item draws (iOS `RowFade`, UtilitiesCrossOut.swift:72-79): 45%, or 70% when the system's
+ * How faded a crossed-out item draws (iOS `RowFade`, UtilitiesCrossOut.swift:86-97): 45%, or 70% when the system's
  * high-contrast text setting is on (iOS: Increase Contrast or Reduce Transparency), so the strike stays readable.
  */
 public object CrossOutFade {

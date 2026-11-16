@@ -97,7 +97,7 @@ private data class Review(
 )
 
 /**
- * The receipt review screen (iOS `ReceiptReviewView`, ViewsReceiptReviewView.swift:15-707) for a receipt the scanner
+ * The receipt review screen (iOS `ReceiptReviewView`, ViewsReceiptReviewView.swift:15-758) for a receipt the scanner
  * read: every edit goes through [ReceiptReviewForm]. As it opens, each line's price is compared with its product's
  * six-month median ([RecentMedianPrices], one read for every name, iOS `loadPriceDeltas`), and the loyalty card the
  * store name suggests and the household's current user are chosen once the cards and household have been read (iOS

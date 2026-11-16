@@ -64,13 +64,13 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 
 /**
- * The field at the foot of a list (iOS `AddItemBar`, ViewsListDetailView.swift:2392-2513) in the style: Native's
+ * The field at the foot of a list (iOS `AddItemBar`, ViewsListDetailView.swift:2974-3107) in the style: Native's
  * grey capsule, Ledger's ruled line, Tint's and Soft's capsules with a filled mic, Compact's bordered box. A plus in
  * the list's colour leads (the typed item's remembered [liveEmoji] instead, once there's text), then the field
  * (`add-item`), camera and barcode buttons and the mic, which turns red and pulses while [isRecording]. It keeps no
  * text of its own: the list screen owns [text], adds on [onSubmit] and keeps the keyboard up. While [isBusy] (a link
  * waits up to 3 s for its page title) the field waits and a spinner takes the camera's and barcode's place (iOS
- * `isBusy`, ViewsListDetailView.swift:2605, :2635, :2643-2651).
+ * `isBusy`, ViewsListDetailView.swift:2981, :3011, :3019-3027).
  */
 @Composable
 public fun AddItemBar(
@@ -212,7 +212,7 @@ private fun MicButton(
     isRecording: Boolean,
     listBase: Color,
     onListBase: Color,
-    // Dictation would fill the disabled field, then the link's add clears it (ViewsListDetailView.swift:2728).
+    // Dictation would fill the disabled field, then the link's add clears it (ViewsListDetailView.swift:3093).
     enabled: Boolean,
     onClick: () -> Unit,
 ) {

@@ -262,7 +262,7 @@ class PlaceSyncTest {
         assertEquals(placed.place?.toPlace(), EventPlace.effective(copy))
     }
 
-    /** Port of iOS `PlaceTests.placeGroupMergesAsAWhole` (PlaceTests.swift:298-337). */
+    /** Port of iOS `PlaceTests.placeGroupMergesAsAWhole` (PlaceTests.swift:327-366). */
     @Test
     fun `place group merges as a whole`() {
         val list = list().copy(eventDate = utc("2026-11-20T09:00:00Z"), eventPlace = "Barcelona")
@@ -298,7 +298,7 @@ class PlaceSyncTest {
         assertEquals(JsonNull, patch["place_name"])
     }
 
-    /** Port of iOS `PlaceTests.remoteListsCarryPlacesAndOlderServersSendNone` (PlaceTests.swift:339-366). */
+    /** Port of iOS `PlaceTests.remoteListsCarryPlacesAndOlderServersSendNone` (PlaceTests.swift:368-395). */
     @Test
     fun `remote lists carry places and older servers send none`() {
         val full =
@@ -325,7 +325,7 @@ class PlaceSyncTest {
         assertNull(fields(remoteList(""","event_end_at":"2026-11-19T09:00:00Z"""")).eventEndAt)
     }
 
-    /** Port of iOS `PlaceTests.remotePlacesAreBoundedSoTheyDontEcho` (PlaceTests.swift:368-393). */
+    /** Port of iOS `PlaceTests.remotePlacesAreBoundedSoTheyDontEcho` (PlaceTests.swift:397-422). */
     @Test
     fun `remote places are bounded so they don't echo`() {
         var list = list()

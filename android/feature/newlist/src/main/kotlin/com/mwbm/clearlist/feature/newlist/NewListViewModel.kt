@@ -158,7 +158,7 @@ public class NewListViewModel
             val created =
                 when {
                     // The Trip kind makes an itinerary: stops, days and plans instead of items (iOS `createList`,
-                    // ViewsNewListSheet.swift:395-396; holiday plan M5 design 6.2).
+                    // ViewsNewListSheet.swift `createList`; holiday plan M5 design 6.2).
                     current.template == null ->
                         current.newList(null, emptyList(), now)?.let { (list, _) ->
                             repository.createList(if (current.kind?.id == "trip") list.copy(layout = TripLayout.ITINERARY) else list)

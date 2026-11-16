@@ -19,7 +19,7 @@ public object ItemAttribution {
      * adder once, and only to a real display name (never a placeholder).
      * Returns the item as attributed, and its row. [soleWriter] is for the first
      * share, whose rows are still the owner's alone (`SupabaseRows.item`;
-     * ServicesSharedListItemMerge.swift:477-487).
+     * ServicesSharedListItemMerge.swift:843-853).
      */
     public fun firstPushRow(
         item: ListItem,
@@ -57,7 +57,7 @@ public object ItemAttribution {
     /**
      * "Crossed out by Sam" for a trimmed, non-empty name (only shared lists sign a cross-out), else null: the row keeps its
      * usual second line. Pass the name only while the item `isCrossedOut` (iOS `crossedOutText(by:)`,
-     * ServicesSharedListItemMerge.swift:368-374).
+     * ServicesSharedListItemMerge.swift:877-883).
      */
     public fun crossedOutText(by: String?): String? = by?.let(SwiftText::trimmed)?.takeIf { it.isNotEmpty() }?.let { "Crossed out by $it" }
 

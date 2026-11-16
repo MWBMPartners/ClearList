@@ -154,7 +154,7 @@ public data class UserCustomItem(
 public object ListAdd {
     /**
      * The item a chip or More tap bumps instead of adding a duplicate: one still to get (or crossed out) with the same
-     * name. A collected one is left alone (ViewsListDetailView.swift:1363-1372).
+     * name. A collected one is left alone (ViewsListDetailView.swift:1592-1601).
      */
     public fun incrementTarget(
         name: String,
@@ -165,7 +165,7 @@ public object ListAdd {
     }
 
     /**
-     * A chip for an item already on the list (iOS `bumpOrRestore`, ViewsListDetailView.swift:1374-1382): a crossed-out one
+     * A chip for an item already on the list (iOS `bumpOrRestore`, ViewsListDetailView.swift:1603-1611): a crossed-out one
      * comes back as it was (decision D5), anything else gets one more, within the server's bounds.
      */
     public fun bumped(existing: ListItem): ListItem {

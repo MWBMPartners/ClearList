@@ -92,14 +92,27 @@ public object PlacesReply {
     /** Autocomplete shows at most this many suggestions (the server's own cap, as iOS shows the completer's first 8). */
     public const val MAX_SUGGESTIONS: Int = 8
 
-    /** `{"op":"autocomplete","q","lang"}`; [q] already trimmed, its spaces folded, 2-100 scalars. */
+    /**
+     * `{"op":"autocomplete","q","near","lang"}`; [q] already trimmed, its spaces folded, 2-100 scalars. [near], when given, is
+     * the place the search is centred on, `{"lat","lng"}` (the server rounds it to a tenth of a degree, a hint to Apple).
+     */
     public fun autocompleteBody(
         q: String,
         language: String,
+        near: Place? = null,
     ): JsonObject =
         buildJsonObject {
             put("op", "autocomplete")
             put("q", q)
+            if (near != null) {
+                put(
+                    "near",
+                    buildJsonObject {
+                        put("lat", near.latitude)
+                        put("lng", near.longitude)
+                    },
+                )
+            }
             put("lang", language)
         }
 

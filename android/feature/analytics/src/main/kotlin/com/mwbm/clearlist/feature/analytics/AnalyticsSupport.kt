@@ -75,7 +75,7 @@ internal object AnalyticsTags {
     const val BILLS = "receipts-bills"
     const val RECEIPT_LIST = "receipt-detail"
 
-    // Grocery splits (M9.9; ViewsReceiptDetailView.swift:625, ViewsGrocerySplitSheet.swift:214, :351)
+    // Grocery splits (M9.9; ViewsReceiptDetailView.swift:635, ViewsGrocerySplitSheet.swift:222, :372)
     const val DETAIL_SPLIT = "receipt-detail-split"
     const val OPEN_SPLIT = "receipt-open-split"
 
@@ -123,7 +123,7 @@ internal fun systemYellow(): Color = if (ClearlistTheme.tokens.darkMode) Color(0
 
 /**
  * SwiftUI's `.quaternary` foreground (a row's chevron) under `appStyled`, which sets only three levels
- * (`foregroundStyle(theme.text, theme.textSecondary, theme.textTertiary)`, UtilitiesStyle.swift:512): the fourth is
+ * (`foregroundStyle(theme.text, theme.textSecondary, theme.textTertiary)`, UtilitiesStyle.swift:585): the fourth is
  * the third, the style's tertiary text (measured on docs/ios-reference/analytics/basket-* in every style).
  */
 @Composable
@@ -134,7 +134,7 @@ internal fun quaternaryLabel(): Color = ClearlistTheme.colors.textTertiary
 internal fun hexColor(hex: String): Color = Rgb.fromHex(hex).toColor()
 
 /**
- * iOS `analyticsCard(padding:)`, the style's card (UtilitiesTheme.swift:76-101 via ViewsAnalyticsView.swift:1742-1748):
+ * iOS `analyticsCard(padding:)`, the style's card (UtilitiesTheme.swift:61-86 via ViewsAnalyticsView.swift:1806-1812):
  * Tint's field grey, else the surface, clipped to the card radius; Ledger and Compact add a hairline border.
  */
 @Composable

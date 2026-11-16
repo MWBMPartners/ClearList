@@ -231,7 +231,7 @@ class TripTreeEngineTest {
 
     // S1: the pull's generation (`since: started`)
 
-    /** iOS `aPullOlderThanAnUploadKeepsTheStopItConfirmed` (TripTreeEngineTests.swift:315-335). */
+    /** iOS `aPullOlderThanAnUploadKeepsTheStopItConfirmed` (TripTreeEngineTests.swift:324-344). */
     @Test
     fun `a pull older than an upload keeps the stop it confirmed`() =
         runTest {
@@ -259,7 +259,7 @@ class TripTreeEngineTest {
 
     // S1: catching up after a rebind (`onJoined`), and `needsRebind`
 
-    /** iOS `aTripsChannelRejoinsAndCatchesUpOnlyWhenItsBindingsChange` (TripTreeEngineTests.swift:342-383). */
+    /** iOS `aTripsChannelRejoinsAndCatchesUpOnlyWhenItsBindingsChange` (TripTreeEngineTests.swift:351-392). */
     @Test
     fun `a trip's channel rejoins and catches up only when its bindings change`() =
         runTest {
@@ -311,7 +311,7 @@ class TripTreeEngineTest {
 
     // S1: a live create pulls the new stop's items
 
-    /** iOS `aStopCreatedLiveArrivesWithItsPlans` (TripTreeEngineTests.swift:389-409). */
+    /** iOS `aStopCreatedLiveArrivesWithItsPlans` (TripTreeEngineTests.swift:398-418). */
     @Test
     fun `a stop created live arrives with its plans`() =
         runTest {
@@ -344,7 +344,7 @@ class TripTreeEngineTest {
 
     // S1: the upload checks' dispatch
 
-    /** iOS `aStopAnotherDeviceUploadedFirstIsAdoptedNotSent` (TripTreeEngineTests.swift:415-434). */
+    /** iOS `aStopAnotherDeviceUploadedFirstIsAdoptedNotSent` (TripTreeEngineTests.swift:424-443). */
     @Test
     fun `a stop another device uploaded first is adopted not sent`() =
         runTest {
@@ -370,7 +370,7 @@ class TripTreeEngineTest {
             assertTrue(engine.treeUploadIntents.isEmpty())
         }
 
-    /** iOS `aStopTombstonedUnderItsTripIsRemovedNotUploaded` (TripTreeEngineTests.swift:437-453). */
+    /** iOS `aStopTombstonedUnderItsTripIsRemovedNotUploaded` (TripTreeEngineTests.swift:446-462). */
     @Test
     fun `a stop tombstoned under its trip is removed not uploaded`() =
         runTest {
@@ -390,7 +390,7 @@ class TripTreeEngineTest {
             assertTrue(engine.treeUploadIntents.isEmpty())
         }
 
-    /** iOS `aListMovedInOverATombstoneElsewhereGoesUpUnderNewIDs` (TripTreeEngineTests.swift:457-488). */
+    /** iOS `aListMovedInOverATombstoneElsewhereGoesUpUnderNewIDs` (TripTreeEngineTests.swift:466-497). */
     @Test
     fun `a list moved in over a tombstone elsewhere goes up under new IDs`() =
         runTest {
@@ -436,7 +436,7 @@ class TripTreeEngineTest {
             assertEquals(JsonPrimitive("Sam"), backend.upserted.last { it["id"] == JsonPrimitive(plan.id.toString()) }["added_by"])
         }
 
-    /** iOS `aRefusedStopUploadIsDetachedNotRetried` (TripTreeEngineTests.swift:492-508). */
+    /** iOS `aRefusedStopUploadIsDetachedNotRetried` (TripTreeEngineTests.swift:501-517). */
     @Test
     fun `a refused stop upload is detached not retried`() =
         runTest {
@@ -460,7 +460,7 @@ class TripTreeEngineTest {
 
     // S1: re-adoption in the tree pull
 
-    /** iOS `aStopICloudBroughtAfterTheShareIsReadoptedAndUploaded` (TripTreeEngineTests.swift:514-534). */
+    /** iOS `aStopICloudBroughtAfterTheShareIsReadoptedAndUploaded` (TripTreeEngineTests.swift:523-543). */
     @Test
     fun `a stop iCloud brought after the share is readopted and uploaded`() =
         runTest {
@@ -485,7 +485,7 @@ class TripTreeEngineTest {
 
     // S1: sharing a trip's clean-up
 
-    /** iOS `sharingATripCleansUpRowsItsTreeNoLongerHas` (TripTreeEngineTests.swift:541-567). */
+    /** iOS `sharingATripCleansUpRowsItsTreeNoLongerHas` (TripTreeEngineTests.swift:550-576). */
     @Test
     fun `sharing a trip cleans up rows its tree no longer has`() =
         runTest {
@@ -527,7 +527,7 @@ class TripTreeEngineTest {
 
     // S2: a member's stop that arrived during a pull
 
-    /** iOS `aMemberKeepsAStopICloudBroughtDuringAPull` (TripTreeEngineTests.swift:573-595). */
+    /** iOS `aMemberKeepsAStopICloudBroughtDuringAPull` (TripTreeEngineTests.swift:582-604). */
     @Test
     fun `a member keeps a stop iCloud brought during a pull`() =
         runTest {
@@ -555,7 +555,7 @@ class TripTreeEngineTest {
 
     // S4: an own-account stop row
 
-    /** iOS `anOwnAccountStopRowPullsTheTree` (TripTreeEngineTests.swift:601-619). */
+    /** iOS `anOwnAccountStopRowPullsTheTree` (TripTreeEngineTests.swift:610-628). */
     @Test
     fun `an own account stop row pulls the tree`() =
         runTest {

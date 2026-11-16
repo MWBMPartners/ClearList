@@ -124,7 +124,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * The Event sheet (iOS `ListEventSheet`, ViewsListEventSheet.swift:171-336), over the list at the medium detent and
+ * The Event sheet (iOS `ListEventSheet`, ViewsListEventSheet.swift), over the list at the medium detent and
  * raised to large: "Event" with Done, then iOS 26's Form on the style's canvas (`styledList`, drawn by the design
  * system's [FormSections]). **When**: "Date & Time" and, while on, "Starts" with the date and the time in the
  * capsules of iOS's compact picker, each opening Android's picker. **Where**: "Place or address" and "Open in Maps"

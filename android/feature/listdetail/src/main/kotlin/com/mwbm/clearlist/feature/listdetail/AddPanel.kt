@@ -93,7 +93,7 @@ internal class AddBarInput(
 )
 
 /**
- * The foot of the screen (iOS `bottomBar`, ViewsListDetailView.swift:1100-1187, with `AddItemPanel`, 2147-2218):
+ * The foot of the screen (iOS `bottomBar`, ViewsListDetailView.swift:1440-1530, with `AddItemPanel`, 2147-2218):
  * Start Shopping on a grocery list with something to get (once shopping mode exists, M10); the Quick Add chips
  * while the bar isn't focused; while it is, autocomplete, the usual amount and receipt names; frequently bought
  * together until the next item is typed; "Added N items" after dictation; the deleted item's Undo; the add bar, or
@@ -244,7 +244,7 @@ private fun StartShopping(
     }
 }
 
-/** Autocomplete (iOS `SuggestionStrip`, ViewsListDetailView.swift:2517-2542): catalog names as pills. */
+/** Autocomplete (iOS `SuggestionStrip`, ViewsListDetailView.swift:3111-3137): catalog names as pills. */
 @Composable
 private fun SuggestionStrip(
     suggestions: List<ItemCatalog.Suggestion>,
@@ -261,7 +261,7 @@ private fun SuggestionStrip(
 }
 
 /**
- * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:2685-2710), in the
+ * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:3311-3336), in the
  * list's colour: tapping adds the typed item with that amount.
  */
 @Composable
@@ -285,7 +285,7 @@ private fun QuantitySuggestionBar(
 }
 
 /**
- * "From receipts:" (iOS `ReceiptVariantStrip`, ViewsListDetailView.swift:2552-2590): below a hairline, the receipt
+ * "From receipts:" (iOS `ReceiptVariantStrip`, ViewsListDetailView.swift:3147-3186): below a hairline, the receipt
  * names containing the text, in the list's colour on pills; tapping one adds it.
  */
 @Composable
@@ -334,7 +334,7 @@ private fun ReceiptVariantStrip(
 }
 
 /**
- * "Often with Pasta:" (iOS `FrequentlyBoughtStrip`, ViewsListDetailView.swift:2599-2653): below a hairline, items
+ * "Often with Pasta:" (iOS `FrequentlyBoughtStrip`, ViewsListDetailView.swift:3195-3250): below a hairline, items
  * often on the same receipts as the one just added, in the list's colour on its 8% wash, and ✕.
  */
 @Composable
@@ -421,7 +421,7 @@ private fun ToastMessage(toast: ListToast?) {
 }
 
 /**
- * "Named from the link" with a Rename button, in the undo toast's style (iOS `LinkNamedToast`, ViewsListDetailView.swift:3256-3280;
+ * "Named from the link" with a Rename button, in the undo toast's style (iOS `LinkNamedToast`, ViewsListDetailView.swift:3280-3304;
  * `link-toast` and `link-toast-rename`). The text is announced as the toast arrives (a polite live region).
  */
 @Composable

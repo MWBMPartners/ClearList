@@ -271,7 +271,7 @@ class BillMathTest {
     /**
      * M7's two "largest amounts" vectors: lines of 1,000,000,000 and every extra at 1,000,000,000, a gross total of 4 × 10⁹.
      * M8 §2.9 caps a bill's gross total (Σ lines + service + tip + tax) at 10⁹, so they're now too large to split, and their
-     * expected splits can't be reached; the vectors stay in the shared file unchanged (iOS BillMathTests.swift:265-269).
+     * expected splits can't be reached; the vectors stay in the shared file unchanged (iOS BillMathTests.swift:287-291).
      */
     private val pastTheGrossCap = setOf("V16", "V17")
 
@@ -601,7 +601,7 @@ class BillMathTest {
                 ?.get(a)
                 ?.total,
         )
-        // M8 §2.9 (iOS BillMathTests.swift:553-569): the gross total, Σ lines + service + tip + tax, may be exactly
+        // M8 §2.9 (iOS BillMathTests.swift:575-591): the gross total, Σ lines + service + tip + tax, may be exactly
         // 1,000,000,000 (the discount doesn't count), and one minor unit more of any extra is too large.
         val fifth = BillMath.Extra(200_000_000, BillSplit.PRO_RATA)
         val gross =

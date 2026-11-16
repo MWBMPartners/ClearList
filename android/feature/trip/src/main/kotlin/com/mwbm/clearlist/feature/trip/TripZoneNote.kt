@@ -26,8 +26,8 @@ import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 
 /**
- * The zone note's place for [node] (iOS `StopAgendaView.zoneBanner` and `DayPage.zoneBanner`, ViewsStopAgendaView.swift:201-206,
- * ViewsTripDayView.swift:216-221): the zone-less note when the node has no zone and a timed plan, else the note when its zone
+ * The zone note's place for [node] (iOS `StopAgendaView.zoneBanner` and `DayPage.zoneBanner`, ViewsStopAgendaView.swift:215-220,
+ * ViewsTripDayView.swift:276-281): the zone-less note when the node has no zone and a timed plan, else the note when its zone
  * differs from the phone's at the reference instant, else nothing. A timed plan is any plan with a start time, on any day,
  * crossed-out ones and Ideas with a remembered time included.
  */

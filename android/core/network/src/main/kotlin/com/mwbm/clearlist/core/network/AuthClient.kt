@@ -59,7 +59,7 @@ public interface AccountTransitions {
     /**
      * The change is complete: the new lease and session are in place and [AuthClient.account] has published them.
      * Work for the new account starts here, never in [commit] (iOS starts it from the screens rebuilt for the new
-     * `accountGeneration`, ContentView.swift:91, ClearlistApp.swift:200). Must not fail.
+     * `accountGeneration`, ContentView.swift:117, ClearlistApp.swift:250). Must not fail.
      */
     public fun completed() {}
 
@@ -74,7 +74,7 @@ public interface AccountTransitions {
 
     /**
      * The server refused the stored proof and it was discarded: the account works again, so its networking starts
-     * again (iOS ContentView.swift:119-122, `.onChange(of: hasPendingAccountDeletion)` running `handleScenePhaseActive`
+     * again (iOS ContentView.swift:152-155, `.onChange(of: hasPendingAccountDeletion)` running `handleScenePhaseActive`
      * while the account is still current). Must not fail.
      */
     public fun deletionProofDiscarded() {}
@@ -469,7 +469,7 @@ public class AuthClient(
     /**
      * For tests: what an account switch does to the requests already under way (a new generation of the same account, so
      * their replies are refused), touching nothing stored (iOS `startNewAccountGenerationForTesting`,
-     * ServicesSupabaseManager.swift:757-762).
+     * ServicesSupabaseManager.swift:831-836).
      */
     public fun startNewAccountGenerationForTesting() {
         gate.transition(accountScope)

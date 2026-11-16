@@ -92,7 +92,7 @@ class OfflineItemJournalTest {
         assertTrue(restored.deletions.isEmpty())
     }
 
-    /** iOS `ItemLinkTests.journalEntriesWithoutLinksStillDecode` (ItemLinkTests.swift:198-221). */
+    /** iOS `ItemLinkTests.journalEntriesWithoutLinksStillDecode` (ItemLinkTests.swift:218-241). */
     @Test
     fun `journal entries without links still decode`() {
         val itemId = UUID.randomUUID()

@@ -14,7 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The Event sheet's rules (iOS `ListEventSheet`, ViewsListEventSheet.swift:171-336). */
+/** The Event sheet's rules (iOS `ListEventSheet`, ViewsListEventSheet.swift). */
 class EventDetailsTest {
     private val london = ZoneId.of("Europe/London")
     private val now = Instant.parse("2026-10-29T09:41:00Z")
@@ -113,12 +113,12 @@ class EventDetailsTest {
         assertNull(EventReplies.replying(listOf(AssignablePerson("You", null, "#FF2D55", isMe = true), aleesha), replies, RsvpStatus.GOING))
     }
 
-    // Date ranges (holiday plan M4; ports of iOS PlaceTests, ClearlistTests/PlaceTests.swift:477-520)
+    // Date ranges (holiday plan M4; ports of iOS PlaceTests, ClearlistTests/PlaceTests.swift:506-549)
 
     private fun utc(text: String) = Instant.parse(text)
 
     /**
-     * Port of iOS `PlaceTests.eventRangeTextReadsOneDayOrSeveral` (PlaceTests.swift:479-502), en_GB in London; pins
+     * Port of iOS `PlaceTests.eventRangeTextReadsOneDayOrSeveral` (PlaceTests.swift:508-531), en_GB in London; pins
      * the range's date and time formats for ART too (`:compat:device`).
      */
     @Test
@@ -153,7 +153,7 @@ class EventDetailsTest {
         )
     }
 
-    /** Port of iOS `PlaceTests.defaultEndIsAWeekForTripsAndThreeHoursOtherwise` (PlaceTests.swift:504-511). */
+    /** Port of iOS `PlaceTests.defaultEndIsAWeekForTripsAndThreeHoursOtherwise` (PlaceTests.swift:533-540). */
     @Test
     fun `default end is a week for trips and three hours otherwise`() {
         val start = utc("2026-10-20T09:00:00Z") // 10:00 BST
@@ -162,7 +162,7 @@ class EventDetailsTest {
         assertEquals(utc("2026-10-27T10:00:00Z"), EventRange.defaultEnd(start, tripLike = true, zone = london))
     }
 
-    /** Port of iOS `PlaceTests.tripLikeListsArePackingHolidayTravelAndCamping` (PlaceTests.swift:513-520). */
+    /** Port of iOS `PlaceTests.tripLikeListsArePackingHolidayTravelAndCamping` (PlaceTests.swift:542-549). */
     @Test
     fun `trip-like lists are packing holiday travel and camping`() {
         assertTrue(EventRange.isTripLike(ClearList(name = "Bag", listType = ListType.PACKING)))

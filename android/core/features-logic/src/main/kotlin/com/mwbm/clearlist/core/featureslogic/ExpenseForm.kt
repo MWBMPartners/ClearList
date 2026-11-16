@@ -11,7 +11,7 @@ import java.util.UUID
 // the split with their shares, who paid, what each owes, and the value the stores save. A port of iOS's UtilitiesExpenseForm.swift
 // (with T8's `weights(recovering:)`), pure, with immutable updates where iOS mutates in place.
 
-/** iOS `ExpenseForm` (UtilitiesExpenseForm.swift:12-158). */
+/** iOS `ExpenseForm` (UtilitiesExpenseForm.swift:13-176). */
 public data class ExpenseForm(
     val name: String = "",
     val amountText: String = "",

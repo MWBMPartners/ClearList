@@ -7,7 +7,7 @@ import kotlin.math.sqrt
 
 /**
  * A shake, from Android's accelerometer (iOS's `motionShake` event, which UIKit raises for the app,
- * UtilitiesExtensions.swift:179-197; Android has no such event). Each [reading] is the whole acceleration, gravity
+ * UtilitiesExtensions.swift:193-211; Android has no such event). Each [reading] is the whole acceleration, gravity
  * included: when it passes [THRESHOLD_G] (≈2.7 g) it's a swing, and two swings starting within [SWINGS_WITHIN_MILLIS]
  * are a shake, as a phone shaken to and fro swings past it twice a stroke; one jolt (the phone set down hard) isn't.
  * After a shake, swings in the next [SLOP_MILLIS] don't count, so a shake kept up counts again only every half second.
@@ -59,7 +59,7 @@ public class ShakeDetector {
 
 /**
  * "Forgotten something? 🤔" after a shake on a grocery list (iOS `ListDetailView.handleShake`, the sheet's `onDismiss`,
- * ViewsListDetailView.swift:550-571, :1614-1652, and `ShakeSuggestion`, ViewsShakeSuggestSheet.swift).
+ * ViewsListDetailView.swift:642-663, :2114-2152, and `ShakeSuggestion`, ViewsShakeSuggestSheet.swift).
  */
 public object ShakeSuggest {
     /** A chip: its name, the emoji and aisle it's added with, and whether it has been added from this sheet. */

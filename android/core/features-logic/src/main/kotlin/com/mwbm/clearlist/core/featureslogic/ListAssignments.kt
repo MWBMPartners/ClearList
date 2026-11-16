@@ -162,7 +162,7 @@ public object ListAssignments {
 
     /**
      * How many open items ([ListItem.isOpen]: not checked, not crossed out) are the user's: by account on a shared list,
-     * by household name on a personal one (ServicesListAssignments.swift:181-189).
+     * by household name on a personal one (ServicesListAssignments.swift:187-195).
      */
     public fun openItemsForMe(
         list: ClearList,
@@ -185,7 +185,7 @@ public object ListAssignments {
         people: List<AssignablePerson>,
     ): Boolean = list.isSharedRemotely || people.any { !it.isMe }
 
-    /** How many of the items given to [key] (null: to nobody) are done. Crossed-out items count in neither (ServicesListAssignments.swift:197-201). */
+    /** How many of the items given to [key] (null: to nobody) are done. Crossed-out items count in neither (ServicesListAssignments.swift:203-207). */
     public fun progress(
         key: String?,
         items: List<ListItem>,
@@ -196,7 +196,7 @@ public object ListAssignments {
 
     /**
      * Done/total per assignee key in one pass, so [leader] and [finished] don't rescan the items per person. Crossed-out
-     * items count in neither (ServicesListAssignments.swift:203-209).
+     * items count in neither (ServicesListAssignments.swift:209-215).
      */
     private fun progressByKey(items: List<ListItem>): Map<String, AssigneeProgress> =
         items

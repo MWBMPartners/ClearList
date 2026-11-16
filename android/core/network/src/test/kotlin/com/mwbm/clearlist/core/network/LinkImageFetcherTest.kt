@@ -126,7 +126,7 @@ class LinkImageFetcherTest {
             .build(),
     )
 
-    /** iOS `LinkPreviewTests.previewPicturesLoadOnlyFromPublicHttpsLinks` (LinkPreviewTests.swift:336-350). */
+    /** iOS `LinkPreviewTests.previewPicturesLoadOnlyFromPublicHttpsLinks` (LinkPreviewTests.swift:337-351). */
     @Test
     fun `preview pictures load only from public https links`() =
         runBlocking<Unit> {

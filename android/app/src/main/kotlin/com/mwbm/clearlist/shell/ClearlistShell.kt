@@ -133,7 +133,7 @@ fun ClearlistAppShell(
                         // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                         var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
                         val onNewList = { newListPresentation = UUID.randomUUID().toString() }
-                        // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:225-227), from Home's toolbar.
+                        // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:352-354), from Home's toolbar.
                         var settingsShown by rememberSaveable { mutableStateOf(false) }
                         // The template whose screen asked to start a list from it (its banner's Start List).
                         var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -196,7 +196,7 @@ fun ClearlistAppShell(
                                 // Home opens lists by their UUID.
                                 RouteId(route, onBack) { listId ->
                                     // A trip or a stop opens the trip's screens on the trip's root (iOS `openListColumn`,
-                                    // ViewsHomeView.swift:226-235); any other list its own.
+                                    // ViewsHomeView.swift:243-252); any other list its own.
                                     ListOrTrip(
                                         listId,
                                         trip = { rootId ->
@@ -262,7 +262,7 @@ fun ClearlistAppShell(
                                     openList(id)
                                 }
                                 // "Start from Template" over the template's screen; Start opens the new list in its place
-                                // (iOS sets `openListID`, ViewsListDetailView.swift:421).
+                                // (iOS sets `openListID`, ViewsListDetailView.swift:518).
                                 templateStartId?.let(Ids::parse)?.let { templateId ->
                                     StartFromTemplatePrompt(
                                         home,
@@ -415,7 +415,7 @@ private fun RouteId(
 
 /**
  * What runs while the Lists tab shows, whichever of its screens is on top: Home opens the lists it is asked to
- * (`clearlist.openListID`, ViewsHomeView.swift:243-256) through [openRequested], and leaving the foreground ends a
+ * (`clearlist.openListID`, ViewsHomeView.swift:364-377) through [openRequested], and leaving the foreground ends a
  * delete's Undo window (ViewsComponentsListDeletionUndo.swift:116-118) so the deletion can't outlive the app.
  */
 @Composable
@@ -437,11 +437,11 @@ fun NavHostController.openList(id: UUID) {
 }
 
 /**
- * The two tabs, each with its own back stack (iOS `ContentView`'s `TabView`, ContentView.swift:57-73). Native keeps
+ * The two tabs, each with its own back stack (iOS `ContentView`'s `TabView`, ContentView.swift:66-84). Native keeps
  * the system tab bar on every screen but a list, which hides it as iOS's does (`.toolbar(.hidden, for: .tabBar)`,
  * ViewsListDetailView.swift:395); the other styles draw their own on each tab's first screen only. Changing
  * style changes only the bar: both tabs keep their screens. A list Home is asked to open ([openListId]) brings the
- * Lists tab forward (ContentView.swift:188-191).
+ * Lists tab forward (ContentView.swift:230-233).
  *
  * [home] draws the Lists tab's first screen, given how to open a list and the style tab bar to draw, which it tells
  * whether there are lists (New list shows only then). [list] draws a pushed list from its route's id, given how to
@@ -512,7 +512,7 @@ fun MainShell(
             navigation<ListsTab>(startDestination = HomeRoute) {
                 composable<HomeRoute> {
                     homeScreen(openList) { hasAnyLists ->
-                        // ViewsHomeView.swift:381-382: New list once there are lists, except in Compact (it's in the list).
+                        // ViewsHomeView.swift:513-514: New list once there are lists, except in Compact (it's in the list).
                         val offersNewList = hasAnyLists && ClearlistTheme.style != ClearlistStyle.COMPACT
                         StyleTabBarIfDrawn(ShellTab.LISTS, select, onNewList = { newList() }.takeIf { offersNewList })
                     }
@@ -628,21 +628,21 @@ fun ShortcutReplyDialog(
     onDismiss: () -> Unit,
 ) = OkAlert(reply.title, reply.message, onDismiss)
 
-/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:198-205, :784, :814). */
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :633, :647). */
 @Composable
 fun RecipeNoticeDialog(
     notice: RecipeLinkNotice,
     onDismiss: () -> Unit,
 ) = OkAlert(stringResource(R.string.recipe_import_failed_title), notice.message, onDismiss)
 
-/** "Couldn't Save Changes" with why the phone refused a watch's tick, and OK (ContentView.swift:206-212). */
+/** "Couldn't Save Changes" with why the phone refused a watch's tick, and OK (ContentView.swift:248-254). */
 @Composable
 fun WatchRefusalDialog(
     message: String,
     onDismiss: () -> Unit,
 ) = OkAlert(stringResource(R.string.watch_refused_title), message, onDismiss)
 
-/** "Couldn't Join List" with its reason and OK (ContentView.swift:198-205). */
+/** "Couldn't Join List" with its reason and OK (ContentView.swift:240-247). */
 @Composable
 fun JoinNoticeDialog(
     notice: JoinNotice,

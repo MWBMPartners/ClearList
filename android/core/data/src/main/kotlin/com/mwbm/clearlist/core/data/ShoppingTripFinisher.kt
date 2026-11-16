@@ -8,7 +8,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * Finish after a shop, solo or combined (iOS `ShoppingTrip.finish`, ViewsShoppingModeView.swift:71-88). Of the
+ * Finish after a shop, solo or combined (iOS `ShoppingTrip.finish`, ViewsShoppingModeView.swift:93-110). Of the
  * trip's lists that are still here, the first (the primary) records the trip's aisle order for its store's route
  * when it's a grocery list and at least two aisles were collected ([ShoppingTrip.pathToRecord]; Android keeps no
  * manual store layouts, so the store is the list's name); then every permanent list this user can edit keeps a

@@ -172,7 +172,7 @@ public class ShareListViewModel
         private val local = MutableStateFlow(Local())
         private val read = MutableStateFlow<Read?>(null)
 
-        /** "What should others call you?" before the first share (ViewsShareListSheet.swift:94, :194). */
+        /** "What should others call you?" before the first share (ViewsShareListSheet.swift:104, :204). */
         public val namePrompter: DisplayNamePrompter = DisplayNamePrompter(auth, engine, prefs, viewModelScope)
 
         /** Balances this sheet's own subscribe when it goes. */

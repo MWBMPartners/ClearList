@@ -219,7 +219,7 @@ internal fun ShoppingMode(
 }
 
 /**
- * "Save Store Location?" (ViewsShoppingModeView.swift:284-310), over the summary after Finish: a "Store name" field,
+ * "Save Store Location?" (ViewsShoppingModeView.swift:303-329), over the summary after Finish: a "Store name" field,
  * Save (off while the name is blank) and Not Now; either closes shopping mode. [initialName] for screenshots.
  */
 @Composable
@@ -580,7 +580,7 @@ private fun ShoppingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.emoji != null) {
-            // Decorative, as iOS hides it from VoiceOver (ViewsShoppingModeView.swift:750): the name says what it is.
+            // Decorative, as iOS hides it from VoiceOver (ViewsShoppingModeView.swift:909): the name says what it is.
             Box(
                 Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else fade).clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,

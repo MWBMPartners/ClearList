@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
 
-// A list's bills on its screen (holiday plan M7, docs/plans/designs/M7-bills.md §5.2; iOS ViewsListDetailView.swift:1196-1225,
+// A list's bills on its screen (holiday plan M7, docs/plans/designs/M7-bills.md §5.2; iOS ViewsListDetailView.swift:1213-1250,
 // :1296-1376): More's Scan Bill and Bills (n), the pick banner, and a notification's bill opening. The bill screens themselves
 // are `:feature:bills`', which this module doesn't depend on: the app hands the screen its sheets as slots.
 
@@ -91,7 +91,7 @@ public interface ListBillsSource {
 
     /**
      * Whether More ▸ Add Expense may be offered where bills can be started: always on a personal list, on a shared one once the
-     * server has balances (iOS `expenseShown`, ViewsListDetailView.swift:1325-1329). Off by default (no balances).
+     * server has balances (iOS `expenseShown`, ViewsListDetailView.swift:1336-1340). Off by default (no balances).
      */
     public fun offersExpense(
         listId: UUID,
@@ -106,7 +106,7 @@ public interface ListBillsSource {
 
     /**
      * A shared list's screen appeared: read its cached bills, then probe, pull and flush (iOS `SharedBills.shared.open(listID:)`,
-     * ViewsListDetailView.swift:331-334). Without it the cache is read only once a bill screen opens, so offline or before the
+     * ViewsListDetailView.swift:342-345). Without it the cache is read only once a bill screen opens, so offline or before the
      * probe answers the list has no "Bills (n)" and no pick banner.
      */
     public fun open(listId: UUID)
@@ -203,7 +203,7 @@ public interface ListBillsModule {
 }
 
 /**
- * "Pick what you had at Dishoom" with Pick and a close button (iOS `billPickBanner`, ViewsListDetailView.swift:1325-1356): a
+ * "Pick what you had at Dishoom" with Pick and a close button (iOS `billPickBanner`, ViewsListDetailView.swift): a
  * shared list's open bill the user is on and has picked nothing of. `bill-pick-banner`.
  */
 @Composable

@@ -71,7 +71,7 @@ public class SupabaseRest(
 
     /**
      * One shared-bill call, answered with its status and body whatever the status (iOS `billRequest`,
-     * ServicesSupabaseManager.swift:1702-1709): the bill outbox decides per status and PostgREST code what to do. A 401
+     * ServicesSupabaseManager.swift:1880-1887): the bill outbox decides per status and PostgREST code what to do. A 401
      * refreshes the session once and repeats the call (iOS `SharedBills.request`, ServicesSharedBills.swift:1050-1056).
      * Throws only when the call couldn't be made or answered: no session, the account changed (a CancellationException),
      * the network (an IOException).
@@ -91,7 +91,7 @@ public class SupabaseRest(
     /**
      * A bill's new rows of [table] (`ignore-duplicates`, `return=representation`), one POST per column group
      * ([SupabaseRows.columnGroups]: members and guests, lines with and without a unit price; iOS `send(.insertMany)`,
-     * ServicesSharedBills.swift:1077-1089). Every group's reply, in order: the first that isn't 2xx ends them, for its code;
+     * ServicesSharedBills.swift:1681-1695). Every group's reply, in order: the first that isn't 2xx ends them, for its code;
      * each 2xx one carries the rows it stored (none for rows ignored as duplicates).
      */
     public suspend fun insertBillRows(
@@ -110,7 +110,7 @@ public class SupabaseRest(
     /**
      * A payment's rows in ONE request (a JSON array, `ignore-duplicates`, `return=representation`): the server refuses a group
      * written by two requests (M8 §3.5.5), and every row has the same keys, so no column grouping (iOS `send(.insertMany)` for
-     * `bill_settlements`, ServicesSharedBills.swift:1633-1635).
+     * `bill_settlements`, ServicesSharedBills.swift:1683-1685).
      */
     public suspend fun insertBillRowsTogether(
         table: String,
@@ -227,14 +227,14 @@ public class SupabaseRest(
         return adders
     }
 
-    /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, ServicesSharedBills.swift:1124-1128). */
+    /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, ServicesSharedBills.swift:1809-1813). */
     public suspend fun fetchBillParticipants(billId: String): HttpResponse =
         billRequest("/rest/v1/bill_participants?bill_id=eq.${billId.lowercase()}&select=id,user_id,deleted_at", "GET")
 
     /**
      * Every row of [table] matching [filter] (`list_id=eq.<L>&deleted_at=is.null`, …), in keyset pages of
      * [PagedPull.ITEM_PAGE_SIZE] ordered by id, claims by (`line_id`, `participant_id`) with an `or=` keyset (iOS
-     * `fetchAll`, ServicesSharedBills.swift:1434-1464). Throws [SupabaseError.Http] for a page that isn't 2xx and
+     * `fetchAll`, ServicesSharedBills.swift:2387-2417). Throws [SupabaseError.Http] for a page that isn't 2xx and
      * [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
      */
     public suspend fun fetchBillRows(
@@ -276,12 +276,12 @@ public class SupabaseRest(
 
     // Plan votes (holiday plan M9.4, M9c §A4; API_CONTRACT §2.13, §3.21)
 
-    /** Whether the server has votes: [VoteRows.PROBE_PATH], answered as the bills' probe is (iOS `probeIfNeeded`, ServicesSharedVotes.swift:382-399). */
+    /** Whether the server has votes: [VoteRows.PROBE_PATH], answered as the bills' probe is (iOS `probeIfNeeded`, ServicesSharedVotes.swift:351-368). */
     public suspend fun probeVotes(): HttpResponse = billRequest(VoteRows.PROBE_PATH, "GET")
 
     /**
      * This account's vote on a plan of [listId] (`clearlist_set_plan_vote`, [VoteRows.body]; no Prefer header: an RPC returns
-     * its stored row as a JSON object), with its status and body whatever the status (iOS `send`, ServicesSharedVotes.swift:317-328).
+     * its stored row as a JSON object), with its status and body whatever the status (iOS `send`, ServicesSharedVotes.swift:286-297).
      */
     public suspend fun setPlanVote(
         listId: UUID,
@@ -291,7 +291,7 @@ public class SupabaseRest(
 
     /**
      * Every vote of [listIds], `voted = false` rows too, in keyset pages of [VoteRows.PAGE_SIZE] ordered by id
-     * ([VoteRows.pullPath]; iOS `fetchAll`, ServicesSharedVotes.swift:494-512). Throws [SupabaseError.Http] for a page that isn't
+     * ([VoteRows.pullPath]; iOS `fetchAll`, ServicesSharedVotes.swift:463-481). Throws [SupabaseError.Http] for a page that isn't
      * 2xx and [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
      */
     public suspend fun fetchVoteRows(listIds: List<UUID>): List<JsonObject> {
@@ -361,7 +361,7 @@ public class SupabaseRest(
      * keys ([SupabaseRows.listBatches]; M5 §1.7): the tree guard reads a stop's parent as the earlier rows of the statement
      * left it, and one rejected row fails its group. PostgREST refuses an array whose objects have different keys (400
      * PGRST102), and full rows carry optional columns (`event_*`, the tree's; on items `assignee_*`, `due_at`, `link`) only
-     * once set (ServicesSupabaseManager.swift:1404-1415). Upserts are idempotent (merge-duplicates): a group that fails
+     * once set (ServicesSupabaseManager.swift:1715-1726). Upserts are idempotent (merge-duplicates): a group that fails
      * after an earlier one landed is retried as before. Nothing is sent for no rows.
      */
     public suspend fun upsertListRows(rows: List<JsonObject>) {
@@ -369,7 +369,7 @@ public class SupabaseRest(
     }
 
     /**
-     * [upsertListRows] for a tree's uploads (M5 §4.6; iOS `upsertTreeListRows`, ServicesSupabaseManager.swift:1417-1432),
+     * [upsertListRows] for a tree's uploads (M5 §4.6; iOS `upsertTreeListRows`, ServicesSupabaseManager.swift:1728-1743),
      * returning the stored rows (`return=representation`, `select=*`): an upsert that meets a tombstone "succeeds"
      * (merge-duplicates keeps `deleted_at`), and only the reply shows it.
      */
@@ -379,7 +379,7 @@ public class SupabaseRest(
         }
 
     /**
-     * A trip's tree below its root (M5 §4.9; iOS `fetchTree`, ServicesSupabaseManager.swift:866-875): every live row, plus
+     * A trip's tree below its root (M5 §4.9; iOS `fetchTree`, ServicesSupabaseManager.swift:1039-1048): every live row, plus
      * the tombstones of [knownIds] (the tree's lists on this device; deleted stops pile up without bound, so never all of
      * them), one page ([treePath]). `complete` is false for a full page, whose absences prove nothing.
      */
@@ -393,7 +393,7 @@ public class SupabaseRest(
 
     /**
      * The rows of [ids], live or tombstoned, wherever they live (an upload's check, M5 §4.6; iOS `fetchListRows`,
-     * ServicesSupabaseManager.swift:877-884). The owner reads all of their own rows; ids the caller can't read are absent.
+     * ServicesSupabaseManager.swift:1050-1057). The owner reads all of their own rows; ids the caller can't read are absent.
      */
     public suspend fun fetchListRows(ids: List<UUID>): List<RemoteList> {
         val list = ids.map(Ids::wire).toSortedSet()
@@ -402,7 +402,7 @@ public class SupabaseRest(
     }
 
     /**
-     * Soft-deletes one list row only (M5 §4.9; iOS `softDeleteListOnly`, ServicesSupabaseManager.swift:859-864): a stop,
+     * Soft-deletes one list row only (M5 §4.9; iOS `softDeleteListOnly`, ServicesSupabaseManager.swift:1032-1037): a stop,
      * whose sub-stops and plans the server deletes (`grocery_lists_tree_delete`). [deletedAt] is the queued instant, so a
      * retry sends the same one. Any 2xx is done (a row already gone matches nothing and still answers 204).
      */
@@ -429,7 +429,7 @@ public class SupabaseRest(
      * Shared metadata; never `user_id`, pin, archive or `deleted_at`. No matching row means it's no longer editable. A patch
      * with structure columns (M5 §4.6) asks for the stored shape back and returns it: the server may have corrected the
      * root, kept a trip's layout, or kept the old shape for a non-owner. Null for a patch without them (iOS
-     * `patchListMetadataRow`, ServicesSupabaseManager.swift:1377-1392).
+     * `patchListMetadataRow`, ServicesSupabaseManager.swift:1688-1703).
      */
     public suspend fun patchListMetadataRow(
         listId: UUID,
@@ -622,7 +622,7 @@ public class SupabaseRest(
             ListSerializer(ListActivityRow.serializer()),
         )
 
-    /** One feed for a whole trip (M5 §4.9; iOS `fetchActivity(listIDs:)`, ServicesSupabaseManager.swift:1256-1264): every list of the tree, newest first. */
+    /** One feed for a whole trip (M5 §4.9; iOS `fetchActivity(listIDs:)`, ServicesSupabaseManager.swift:1567-1575): every list of the tree, newest first. */
     public suspend fun fetchActivity(
         listIds: List<UUID>,
         limit: Int = 50,
@@ -726,7 +726,7 @@ public class SupabaseRest(
         public const val TREE_PAGE_LIMIT: Int = 2 * TripLayout.MAX_LISTS
 
         /**
-         * `fetchTree`'s request (iOS `TripTreeSync.treePath`, ServicesTripTreeSync.swift:291-299): the live rows below
+         * `fetchTree`'s request (iOS `TripTreeSync.treePath`, ServicesTripTreeSync.swift:303-311): the live rows below
          * [rootId], plus the tombstones of [knownIds] (lowercase, sorted, the root left out), ordered by id, one page.
          */
         public fun treePath(

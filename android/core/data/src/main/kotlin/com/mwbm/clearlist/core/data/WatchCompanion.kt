@@ -54,7 +54,7 @@ public fun interface WatchToggleApplier {
 
 /**
  * The watch operations this phone has taken, by account (iOS `AppGroupInbox.State.completedIDs`, its record of
- * redeliverable operations, UtilitiesAppGroup.swift:375-381): the newest [LIMIT] ids, oldest first. Retries arrive long
+ * redeliverable operations, UtilitiesAppGroup.swift:734-740): the newest [LIMIT] ids, oldest first. Retries arrive long
  * before a thousand later ticks, and each watch's sequence still refuses anything older. Swept with the account's
  * other queues ([SharedListSyncEngine]'s `clearlist.coopQueue.<scope>.` keys).
  */
@@ -129,8 +129,8 @@ public class WatchCompanion(
 
     /**
      * Why the phone last refused a watch's tick, which the phone shows too ("Couldn't Save Changes": iOS posts
-     * `appGroupQueueFailure` for every refusal, ServicesWatchConnectivityService.swift:150-155, and ContentView shows
-     * it, ContentView.swift:180-182, :206-212); null once seen ([refusalSeen]).
+     * `appGroupQueueFailure` for every refusal, ServicesWatchConnectivityService.swift `receiveToggle`, and ContentView shows
+     * it, ContentView.swift:222-224, :248-254); null once seen ([refusalSeen]).
      */
     public val refusal: StateFlow<String?> = refused.asStateFlow()
 

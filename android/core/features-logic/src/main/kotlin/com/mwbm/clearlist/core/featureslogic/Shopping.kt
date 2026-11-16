@@ -316,11 +316,11 @@ public object PermanentListCycle {
             sortOrder = item.sortOrder,
             assignedTo = item.assignedTo,
             assignedToUserId = item.assignedToUserId,
-            // Templates, archives and account copies keep the item's web page (ModelsList.swift:567-568).
+            // Templates, archives and account copies keep the item's web page (ModelsList.swift:622-623).
             link = item.link,
             // With its starting price: the same link, so the same key (M9e §2.3; iOS `ListTemplates.copy(of:)`, ModelsList.swift).
             linkPrice = item.linkPrice,
-            // And a plan's fields (M5: `TripTreeEdits.movePlan`; null on every plain list's items; ModelsList.swift:619-628).
+            // And a plan's fields (M5: `TripTreeEdits.movePlan`; null on every plain list's items; ModelsList.swift:629-638).
             startAt = item.startAt,
             endAt = item.endAt,
             durationMinutes = item.durationMinutes,

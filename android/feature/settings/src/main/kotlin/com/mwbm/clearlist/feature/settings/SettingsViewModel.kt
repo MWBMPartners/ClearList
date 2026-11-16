@@ -52,7 +52,7 @@ import java.util.Locale
 import javax.inject.Inject
 
 /**
- * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-106):
+ * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-113):
  * every setting it binds, as [AppSettings] holds it now, and the account section.
  */
 @Immutable
@@ -63,11 +63,11 @@ public data class SettingsState(
     val defaultAccentHex: String = AppSetting.DEFAULT_ACCENT_HEX.default,
     val currencyCode: String = AppSetting.CURRENCY_CODE.default,
     val defaultListType: ListType = AppSetting.DEFAULT_LIST_TYPE.default,
-    /** Lists ▸ Cross Out With (iOS `crossOutGestureRaw`, ViewsSettingsView.swift:754). */
+    /** Lists ▸ Cross Out With (iOS `crossOutGestureRaw`, ViewsSettingsView.swift:769). */
     val crossOutGesture: CrossOutGesture = AppSetting.CROSS_OUT_GESTURE.default,
     /** Lists ▸ Default Travel Mode (iOS `defaultTravelMode`, ViewsSettingsView.swift:34; holiday plan M6). */
     val defaultTravelMode: TravelMode = AppSetting.DEFAULT_TRAVEL_MODE.default,
-    /** Travel ▸ Temperature (iOS `temperatureUnitRaw`, ViewsSettingsView.swift:85). */
+    /** Travel ▸ Temperature (iOS `temperatureUnitRaw`, ViewsSettingsView.swift:90). */
     val temperatureUnit: TemperatureUnit = AppSetting.TEMPERATURE_UNIT.default,
     /** Each switch Settings shows, on or off. */
     val switches: Map<AppSetting<Boolean>, Boolean> = SettingsViewModel.SWITCHES.associateWith { it.default },
@@ -86,12 +86,12 @@ public data class SettingsState(
      */
     val isReceiptAiActive: Boolean get() = account.isSignedIn || receiptAi.hasSavedKey
 
-    /** AI & Automation's five switches show only while its master switch is on (ViewsSettingsView.swift:670). */
+    /** AI & Automation's five switches show only while its master switch is on (ViewsSettingsView.swift:683). */
     val showsAiPermissions: Boolean get() = isOn(AiSettings.MASTER)
 }
 
 /**
- * Settings ▸ Account (ViewsSettingsView.swift:262-347): signed in, the display name being edited beside the saved
+ * Settings ▸ Account (ViewsSettingsView.swift:275-360): signed in, the display name being edited beside the saved
  * one, saving, saved, and the last error; signed out, only the Sign In prompt.
  */
 @Immutable
@@ -107,7 +107,7 @@ public data class AccountRows(
     /** The last failure (a save, a sign-out), in red under the field. */
     val error: String? = null,
     /**
-     * A deletion the server hasn't confirmed (ViewsSettingsView.swift:320-326): Sign Out is off, and Resume Account
+     * A deletion the server hasn't confirmed (ViewsSettingsView.swift:333-339): Sign Out is off, and Resume Account
      * Deletion shows with its note, until it's retried.
      */
     val deletionPending: Boolean = false,
@@ -118,13 +118,13 @@ public data class AccountRows(
     /** The name Save sends: iOS trims `.whitespacesAndNewlines`. */
     val trimmedName: String get() = nameDraft.trim()
 
-    /** Save is off for a blank name or the one already saved (ViewsSettingsView.swift:294). */
+    /** Save is off for a blank name or the one already saved (ViewsSettingsView.swift:307). */
     val canSaveName: Boolean get() = trimmedName.isNotEmpty() && trimmedName != (savedName ?: "")
 }
 
 /**
  * Settings ▸ Shared List Alerts (iOS `ListAlertsSection`, ViewsComponentsListAlertsSection.swift): shown signed in
- * (ViewsSettingsView.swift:115), its two switches off until the account's choices have been read, and whether the read
+ * (ViewsSettingsView.swift:122), its two switches off until the account's choices have been read, and whether the read
  * or the last save failed.
  */
 @Immutable
@@ -137,7 +137,7 @@ public data class AlertRows(
 )
 
 /**
- * Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815, :893-928): the routes this
+ * Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861, :942-981): the routes this
  * device has learned, the purchase history's check-offs, and the lists Export All Lists writes out.
  */
 @Immutable
@@ -153,7 +153,7 @@ public data class DataRows(
     /** Export All Lists' text, for the share sheet (iOS `listsExport`); null once handed over. */
     val listsExport: String? = null,
 ) {
-    /** Clear Purchase History is off with nothing to clear (ViewsSettingsView.swift:778). */
+    /** Clear Purchase History is off with nothing to clear (ViewsSettingsView.swift:824). */
     val canClearHistory: Boolean get() = historyCount > 0
 
     /** Export All Lists is off without a list (:799). */
@@ -161,7 +161,7 @@ public data class DataRows(
 }
 
 /**
- * Settings ▸ Receipt AI (ViewsSettingsView.swift:573-660): the month's AI scans, and the personal Anthropic key's field
+ * Settings ▸ Receipt AI (ViewsSettingsView.swift:586-673): the month's AI scans, and the personal Anthropic key's field
  * and saving.
  */
 @Immutable
@@ -216,7 +216,7 @@ public class SettingsViewModel
                         AppSetting.TRAVEL_DETECTION_ENABLED,
                         AppSetting.SMART_SUGGESTIONS,
                         AppSetting.SHIFT_LATER_PLANS,
-                        // M9a: Leave Reminders (ViewsSettingsView.swift:781).
+                        // M9a: Leave Reminders (ViewsSettingsView.swift:782).
                         AppSetting.LEAVE_REMINDERS,
                     )
 
@@ -339,7 +339,7 @@ public class SettingsViewModel
         }
 
         /**
-         * Travel ▸ Scan Calendar Now (ViewsSettingsView.swift:710-718): the next 60 days' trips never suggested before
+         * Travel ▸ Scan Calendar Now (ViewsSettingsView.swift:723-731): the next 60 days' trips never suggested before
          * are kept for Home's card, finished even if Settings closes, and "Calendar Scan Complete" says how many.
          */
         public fun scanCalendarNow() {
@@ -395,7 +395,7 @@ public class SettingsViewModel
         }
 
         /**
-         * "Back up unassigned personal lists?" ▸ Back Up to This Account (ViewsSettingsView.swift:190-200): the lists
+         * "Back up unassigned personal lists?" ▸ Back Up to This Account (ViewsSettingsView.swift:199-209): the lists
          * made signed out become this account's and the backup sends them; a refusal shows under the name field, as iOS's
          * `displayNameError`. It finishes even if Settings closes.
          */

@@ -28,7 +28,7 @@ public object BillRows {
     public val ALL_TABLES: List<String> = TABLES + RECURRENCES
 
     // Every write asks for the stored row back (`return=representation`), so the device holds the server's stamp of what it
-    // wrote (its `updated_at`, the echo rule; SYNC_SPEC §12.6; iOS `send`, ServicesSharedBills.swift:1067-1105). The
+    // wrote (its `updated_at`, the echo rule; SYNC_SPEC §12.6; iOS `send`, ServicesSharedBills.swift:1671-1715). The
     // member-read policy lets every writer read it: each write needs a role on the list.
 
     /** Inserts are idempotent and never overwrite: a retry after a lost reply does nothing, and returns no row for it. */
@@ -60,7 +60,7 @@ public object BillRows {
         json.encodeToJsonElement(BillSettlementInsertRow.serializer(), row).jsonObject
 
     /**
-     * A row of a payment's group (M8 §8.4; iOS `record`, ServicesSharedBills.swift:489-499): every row of the group's one
+     * A row of a payment's group (M8 §8.4; iOS `record`, ServicesSharedBills.swift:512-527): every row of the group's one
      * POST has the same keys, so all four party columns are sent, `null` where unset (PostgREST refuses an array whose
      * objects differ, API_CONTRACT §10.15), with the group id and, for a converted settle-up, the paid fields all together.
      */
@@ -89,7 +89,7 @@ public object BillRows {
 
 /**
  * A new bill (`POST /rest/v1/bills`, [BillRows.INSERT_PREFER]): the required columns, plus [merchant], [billDate]
- * (`"yyyy-MM-dd"`), [receiptTotalMinor] and a grocery split's [receiptId] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift:366-381).
+ * (`"yyyy-MM-dd"`), [receiptTotalMinor] and a grocery split's [receiptId] only when set (iOS `BillWire.billInsert`, ServicesSharedBills.swift).
  */
 @Serializable
 public data class BillInsertRow(
@@ -152,7 +152,7 @@ public data class BillClaimRow(
 
 /**
  * Who paid whom on a list (`POST /rest/v1/bill_settlements`; M8 builds the UI): `{id, list_id, amount_minor, currency}`
- * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `record(_:listID:)`, ServicesSharedBills.swift:1123).
+ * plus one party column of each side, and `bill_id` and `settled_at` only when set (iOS `record(_:listID:)`, ServicesSharedBills.swift:1156).
  */
 @Serializable
 public data class BillSettlementInsertRow(

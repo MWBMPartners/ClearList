@@ -32,9 +32,9 @@ class AppSettingsTest {
 
     private val expected: Map<String, Row> =
         mapOf(
-            // UtilitiesStyle.swift:51, :67
+            // UtilitiesStyle.swift:58, :95
             "clearlist.appStyle" to Row(AppStyle.NATIVE, StoredValue.Text::class),
-            // ClearlistApp.swift:73, ViewsSettingsView.swift:20
+            // ClearlistApp.swift:114, ViewsSettingsView.swift:20
             "clearlist.colorScheme" to Row(AppColorScheme.SYSTEM, StoredValue.Text::class),
             // ViewsSettingsView.swift:21, ViewsNewListSheet.swift:46
             "clearlist.defaultAccentHex" to Row("", StoredValue.Text::class),
@@ -43,14 +43,14 @@ class AppSettingsTest {
             // ViewsSettingsView.swift:26-27
             "clearlist.shakeEnabled" to Row(true, StoredValue.Bool::class),
             "clearlist.keepScreenOn" to Row(true, StoredValue.Bool::class),
-            // UtilitiesAISettings.swift:20-25, :36, :53; ViewsSettingsView.swift:64-80
+            // UtilitiesAISettings.swift:20-25, :36, :53; ViewsSettingsView.swift:70-86
             "clearlist.ai.enabled" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.addingItems" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.readingLists" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.readingSpending" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.creatingLists" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.checkingOff" to Row(true, StoredValue.Bool::class),
-            // ViewsSettingsView.swift:83
+            // ViewsSettingsView.swift:89
             "clearlist.travelDetectionEnabled" to Row(true, StoredValue.Bool::class),
             // UtilitiesWeather.swift:76-96 (M4 design §4.5)
             "clearlist.temperatureUnit" to Row(TemperatureUnit.AUTO, StoredValue.Text::class),
@@ -62,17 +62,17 @@ class AppSettingsTest {
             "clearlist.crossOutGesture" to Row(CrossOutGesture.DOUBLE_TAP, StoredValue.Text::class),
             // M5 (ServicesTripPlanEdits.swift:16, ViewsSettingsView.swift:33).
             "clearlist.trip.shiftLaterPlans" to Row(true, StoredValue.Bool::class),
-            // M6 (ViewsTravelGap.swift:31-34, ViewsSettingsView.swift:34).
+            // M6 (ViewsTravelGap.swift `TravelGapSlot`, ViewsSettingsView.swift:40).
             "clearlist.trip.defaultTravelMode" to Row(TravelMode.WALK, StoredValue.Text::class),
             // M9a (ServicesNowNext.swift:25, ViewsSettingsView.swift:35): Settings ▸ Lists ▸ Leave Reminders, on by default.
             "clearlist.trip.leaveReminders" to Row(true, StoredValue.Bool::class),
-            // ClearlistApp.swift:77
+            // ClearlistApp.swift:118
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:81
             "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
             // ContentView.swift:33
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
-            // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:175 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
+            // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:178 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
             // (the dismissed pick banners, a string array on iOS).
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
             // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
@@ -82,18 +82,18 @@ class AppSettingsTest {
             "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
             // ContentView.swift:19
             "clearlist.nativeGroceryListID" to Row("", StoredValue.Text::class),
-            // ViewsHomeView.swift:95
+            // ViewsHomeView.swift:121
             "clearlist.buyAgainDismissedReceiptID" to Row("", StoredValue.Text::class),
-            // ViewsListDetailView.swift:152-153, :173
+            // ViewsListDetailView.swift:164-165, :205
             "clearlist.tipShownCount" to Row(0, StoredValue.Whole::class),
             "clearlist.shakeLastTrigger" to Row(0.0, StoredValue.Decimal::class),
             "clearlist.shakeDismissNoAdd" to Row(0, StoredValue.Whole::class),
-            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:352 and ViewsAnalyticsView.swift:65
+            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:352 and ViewsAnalyticsView.swift:72
             "clearlist.ai.hint.listdetail.dismissed" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.hint.analytics.dismissed" to Row(false, StoredValue.Bool::class),
             // M9a: ServicesNowNext.swift:26, ViewsLeavePromptCard.swift:20 ("Not Now" on the "Know when to leave" card).
             "clearlist.trip.leavePromptDismissed" to Row(false, StoredValue.Bool::class, backedUp = false),
-            // ServicesLocationService.swift:29, :76
+            // ServicesLocationService.swift:48, :103
             "clearlist.location.requestedAlways" to Row(false, StoredValue.Bool::class, backedUp = false),
         )
 
@@ -176,7 +176,7 @@ class AppSettingsTest {
     fun `a value no setting can hold reads as the iOS default`() {
         fun <T> AppSetting<T>.reading(raw: Any): T = InMemoryAppSettings().also { it.putRaw(key, raw) }[this]
 
-        // `AppStyle(rawValue:) ?? .native` (UtilitiesStyle.swift:67); "ledger" is real.
+        // `AppStyle(rawValue:) ?? .native` (UtilitiesStyle.swift:95); "ledger" is real.
         assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("neon"))
         assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("Native"))
         assertEquals(AppStyle.LEDGER, AppSetting.APP_STYLE.reading("ledger"))
@@ -202,7 +202,7 @@ class AppSettingsTest {
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.POSITIVE_INFINITY))
     }
 
-    /** iOS `CrossOutModelTests.crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:521-530), as the setting reads it. */
+    /** iOS `CrossOutModelTests.crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:591-600), as the setting reads it. */
     @Test
     fun `cross out gesture defaults to double tap`() {
         fun reading(raw: Any): CrossOutGesture =

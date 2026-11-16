@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** Whose bills the list shows (iOS `BillsListView.Scope`, ViewsBillsListView.swift:13-18). */
+/** Whose bills the list shows (iOS `BillsListView.Scope`, ViewsBillsListView.swift:13-21). */
 public sealed interface BillsScope {
     /** The bills of one list (a sheet), or of no list. */
     public data class OfList(
@@ -74,7 +74,7 @@ public data class BillsListState(
     val loaded: Boolean = false,
 )
 
-/** The bills list's view model (iOS `BillsListView`, ViewsBillsListView.swift:20-185). */
+/** The bills list's view model (iOS `BillsListView`, ViewsBillsListView.swift:23-275). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = BillsListViewModel.Factory::class)
 public class BillsListViewModel

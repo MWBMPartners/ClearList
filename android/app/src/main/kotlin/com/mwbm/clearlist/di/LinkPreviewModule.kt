@@ -21,7 +21,7 @@ import javax.inject.Singleton
 
 /**
  * Links on items (holiday plan M1): the previews every screen shares, one per process as iOS has
- * `LinkPreviews.shared` (ServicesLinkPreviewService.swift:201-212), cached in `cacheDir/link-previews` (iOS's
+ * `LinkPreviews.shared` (ServicesLinkPreviewService.swift), cached in `cacheDir/link-previews` (iOS's
  * Caches folder: the system may purge it, and it's never backed up), and the guarded loader for a preview's picture.
  */
 @Module

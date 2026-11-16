@@ -10,7 +10,7 @@ import kotlin.math.min
 
 /**
  * Orange as text on a bill (iOS `BillEditorFormTests.warningTextHasAtLeast4Point5ToOneOnTheRowAndOnWhite`,
- * ClearlistTests/BillEditorFormTests.swift:395-420; `WarningTextColor`, UtilitiesExtensions.swift:98-109): #B35300 in light
+ * ClearlistTests/BillEditorFormTests.swift:447-472; `WarningTextColor`, UtilitiesExtensions.swift:98-109): #B35300 in light
  * mode reads at 4.5:1 on white and on the 12% orange row highlight, while the bright orange stays for fills and bars.
  */
 class WarningTextTest {

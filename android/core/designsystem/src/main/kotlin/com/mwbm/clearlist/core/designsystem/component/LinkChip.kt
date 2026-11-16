@@ -34,7 +34,7 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 
 /**
  * An item's link as its row shows it: the page's [host], [icon] (the cached favicon, else a link glyph) and what
- * tapping it does. Rows never touch the network for the icon (iOS `LinkChip`, ViewsComponentsItemRow.swift:225-272).
+ * tapping it does. Rows never touch the network for the icon (iOS `LinkChip`, ViewsComponentsItemRow.swift:246-293).
  */
 @Immutable
 public class ItemLinkChip(
@@ -44,7 +44,7 @@ public class ItemLinkChip(
 )
 
 /**
- * The link as a capsule (iOS `LinkChip`, ViewsComponentsItemRow.swift:225-272): the favicon at 14 dp (radius 3) or a
+ * The link as a capsule (iOS `LinkChip`, ViewsComponentsItemRow.swift:246-293): the favicon at 14 dp (radius 3) or a
  * link glyph, then the host, 12 medium on one line, truncated in the middle, secondary on the field colour; at most 140
  * wide. A button nested in the row's, like the checkbox, dimmed to 45% once collected. The capsule is drawn at its own
  * size inside a 48 dp touch target (iOS's frame is 44 pt; Android's minimum is 48 dp, docs/ACCESSIBILITY.md).

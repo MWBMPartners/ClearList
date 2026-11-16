@@ -214,7 +214,7 @@ public interface ReceiptPhoto {
 }
 
 /**
- * The scanner's read of a photo (iOS `ReceiptScannerView.process`, ViewsReceiptScannerView.swift:227-271): with AI when
+ * The scanner's read of a photo (iOS `ReceiptScannerView.process`, ViewsReceiptScannerView.swift:319-384): with AI when
  * any AI path is open ([ClaudeReceiptService]), far more accurate on busy receipts; when that fails, [read] reports why
  * (the scanner shows it while it goes on) and the text recognised on the device is parsed instead ([ReceiptParser]).
  */

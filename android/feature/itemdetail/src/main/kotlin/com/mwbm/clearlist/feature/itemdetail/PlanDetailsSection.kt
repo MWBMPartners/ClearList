@@ -90,7 +90,7 @@ internal object PlanTags {
 }
 
 /**
- * Item Details' "Plan" section (iOS `PlanDetailsSection`, ViewsPlanDetailsSection.swift:68-307), in place of Details for an
+ * Item Details' "Plan" section (iOS `PlanDetailsSection`, ViewsPlanDetailsSection.swift:69-323), in place of Details for an
  * item in a trip: the day (Ideas or a day of its stop), Time with Starts and a Length (No End, Ends At, Duration) read in the
  * stop's zone, the place, a booking reference, and a cost in a currency. Changing the day or time re-flows the affected days
  * (design §7). The pickers are Android's: the time dialog, and a menu for the currency (iOS pushes `CurrencyPickerView`).

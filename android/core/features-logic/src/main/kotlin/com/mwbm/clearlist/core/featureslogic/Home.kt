@@ -18,7 +18,7 @@ public data class OpenTotals(
 )
 
 /**
- * What the Lists screen shows (iOS `HomeView`, ViewsHomeView.swift:14-114): this account's lists, templates and
+ * What the Lists screen shows (iOS `HomeView`, ViewsHomeView.swift): this account's lists, templates and
  * archive, less any waiting out a delete (iOS `isShown`), in iOS's order; the search sections; and each list's counts.
  */
 public data class HomeContent(
@@ -93,7 +93,7 @@ public data class HomeContent(
                 stats = stats,
                 yours = yours,
                 openTotals = OpenTotals(lists.sumOf { stats.getValue(it.key).uncheckedCount }, lists.size),
-                // Stops are filed in the archive by convention but never counted there (ViewsHomeView.swift:100-105).
+                // Stops are filed in the archive by convention but never counted there (ViewsHomeView.swift:102-110).
                 archivedCount = archived.count { it.isArchived && it.parentListId == null && isShown(it) },
                 primaryWritableList = writable.firstOrNull { it.listType == ListType.GROCERY } ?: writable.firstOrNull(),
             )
@@ -103,7 +103,7 @@ public data class HomeContent(
 
 /**
  * A list Home is asked to open by id (`clearlist.openListID`: widgets, links, joins, notifications; iOS
- * `HomeView.openRequestedList` and `requestedList`, ViewsHomeView.swift:1280-1294). It opens once the list is on
+ * `HomeView.openRequestedList` and `requestedList`, ViewsHomeView.swift). It opens once the list is on
  * this device, which a join or a pull may still be bringing, so every change retries; a request that hasn't
  * resolved after [EXPIRY] is dropped.
  */
@@ -121,7 +121,7 @@ public object OpenListRequest {
         /**
          * The stop [id] names, when it names one (Home's lists are the top level's): a shared trip's alert names the stop its plan or
          * bill is on, and that opens its trip, whose screen goes to the stop. A trip that is archived, or not a trip, opens nothing
-         * (iOS `HomeView.requestedList`, ViewsHomeView.swift:1427-1433; seams review S1).
+         * (iOS `HomeView.requestedList`, ViewsHomeView.swift:1453-1459; seams review S1).
          */
         stop: ClearList? = null,
     ): ClearList? {

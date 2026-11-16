@@ -634,13 +634,6 @@ weatherWritesAreProtectedAndLinkPreviewWritesAreNot = N iOS file protection clas
 aPortraitPhotoKeepsItsRightWayUp = P ReceiptImagesTest › a picked photo is turned upright as its EXIF says
 ## PlaceResolver
 aBlankNamedItemIsTitledByTheQueryAndAZonelessOneHasNoZoneID = N iOS MKMapItem naming (a blank name, MapKit's "Unknown Location"): Android's place comes from the places function's answer, whose suggestions always carry a title and whose places carry their own name (PlacesReply)
-theSearchIsCentredOnTheStopsPlaceWithin50Km = G other | held back, parity defect: Android's add-bar lookup sends no near (M5 §6 asks for autocomplete {q, near}); run-notes simplify-ap4-notes.md
-resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace = G other | held back, parity defect: the found place is applied, but no near is passed (M5 §6); run-notes simplify-ap4-notes.md
-resolveGivesUpAtTheTimeout = G other | held back, parity defect: Android waits 8 s (TripViewModel LOOKUP_SECONDS) where iOS and M5 §6 give up at 5 s; run-notes simplify-ap4-notes.md
-## ReminderSchedule
-weeklyAcrossFallBackInLondon = G dates | held back, parity defect: on a fall-back night Android matches a repeated wall time twice (Schedules.kt RepeatingTime), iOS only the first; run-notes simplify-ap4-notes.md
-weeklyAcrossBothClockChangesInNewYork = G dates | held back for its autumn half, the same fall-back defect (its spring half, 02:30 to 03:00, is ReminderSchedulePortTest's spring-gap test); run-notes simplify-ap4-notes.md
-monthlyAcrossClockChanges = G dates | held back, the same fall-back defect (New York, 7 November 2027); run-notes simplify-ap4-notes.md
 ## SharedItemDelete
 unmatchedDeleteChecksLivenessThenDrops = P SharedListSyncEngineOutboundTest › a delete that changed nothing is done without a live row, and kept with one
 viewerDeleteSendsNoTombstone = P SharedListSyncEngineOutboundTest › a viewer's deletes and edits are never sent
@@ -648,7 +641,6 @@ anOrphanedItemsDeleteGoesForItsListAndDropsItsUnsentEdit = P SharedListSyncEngin
 aDeleteWaitsForTheItemsInsert = P SharedListSyncEngineOutboundTest › a delete waits for the item's insert to finish
 aDeleteSeenOnlyBySaveIsQueuedAndSentOnce = N iOS SwiftData save observer (a delete another screen saved without the hook): Android's repositories call itemWillBeDeleted for every single-item delete, so there is no save to read one from (as mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts)
 keepsItsOrderWithASetsLookups = N iOS QueuedItemIDs (IOS-E05), a set index over the upsert queue that also keeps an older iOS store's duplicates: Android keeps the queue as a list it never writes a duplicate to (enqueueUpsert), so there is no such type; the queue's order across a relaunch is queuesKeepTheirOrderAndFormatAcrossARelaunch's
-aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest = G sync | held back, parity defect: Android's withLease puts the configured lease in place of the enclosing operation's, so a superseded one stops nothing; run-notes simplify-ap4-notes.md
 """
 MANUAL += MANUAL_AP4
 # AP5: ports under another name and cases not applicable (iOS TB9's suites and SharedItemDeleteTests' lease cases).
@@ -680,6 +672,15 @@ offlineKeepsTheBatchAndARefusalDropsIt = P ListAlertsTest › too soon retries a
 forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken = P ListAlertsTest › forgetting the device reports what's waiting, then unregisters the token
 """
 MANUAL += MANUAL_AP5
+
+# PAR2: the parity batch for the defects AP4 held back. Each is ported under its iOS name with the fix that makes it pass, so
+# it needs no line here and its G line is gone:
+#   ReminderSchedule.weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges
+#   (ReminderSchedulePortTest; a repeated wall time is matched at its first only, as iOS's repeatedTimePolicy .first).
+#   SharedItemDelete.aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest (SharedItemDeletePortTest; withLease keeps the
+#   enclosing operation's lease, as iOS's leased/validatedLease).
+#   PlaceResolver.theSearchIsCentredOnTheStopsPlaceWithin50Km, resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace and
+#   resolveGivesUpAtTheTimeout (TripViewModelRoomTest; the add bar's lookup sends the stop's place as near, gives up at 5 s).
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

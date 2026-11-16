@@ -24,7 +24,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Settings ▸ Account's display name and Sign Out (iOS `SettingsView`, ViewsSettingsView.swift:171-189, :262-369) over
+ * Settings ▸ Account's display name and Sign Out (iOS `SettingsView`, ViewsSettingsView.swift:180-198, :275-382) over
  * the real auth client, engine and list alerts, against the engine's scripted server.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

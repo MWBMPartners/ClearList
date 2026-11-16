@@ -6,7 +6,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 
 /**
  * A shopping screen's ongoing notification, driven as iOS's shopping views drive their Live Activity
- * (ViewsShoppingModeView.swift:208-251, 368-389; ViewsCombinedShoppingModeView.swift:88-121, 245-262): started once
+ * (ViewsShoppingModeView.swift:208-251, 368-389; ViewsCombinedShoppingModeView.swift:82-115, 245-262): started once
  * shopping mode shows and the shop has been read, updated with every change to what it shows, ended at Done (the
  * last count stays a few seconds) and started again by Keep Shopping, and ended at once when shopping mode goes
  * without Done. A notification that couldn't start (the person hadn't allowed notifications yet; Android asks as

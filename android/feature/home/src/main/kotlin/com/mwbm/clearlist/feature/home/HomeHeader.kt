@@ -69,7 +69,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The top of the lists in each style (iOS `HomeView.homeHeader`, ViewsHomeView.swift:700-779), hidden while searching:
+ * The top of the lists in each style (iOS `HomeView.homeHeader`, ViewsHomeView.swift:834-913), hidden while searching:
  * Native's subtitle under its large title, Ledger's big count, Tint's title, Soft's greeting and summary card,
  * Compact's quick-add field.
  */
@@ -217,7 +217,7 @@ internal class QuickAddState(
 )
 
 /**
- * Compact's field at the top of Lists (iOS `CompactQuickAdd`, ViewsHomeView.swift:1530-1603): type an item and it goes
+ * Compact's field at the top of Lists (iOS `CompactQuickAdd`, ViewsHomeView.swift:1736-1809): type an item and it goes
  * on the chosen list (the primary grocery list unless another is picked in the menu chip), with the success haptic,
  * the field emptied and kept focused.
  */

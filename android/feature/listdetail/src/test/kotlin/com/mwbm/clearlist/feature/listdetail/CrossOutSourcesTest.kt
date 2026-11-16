@@ -96,7 +96,7 @@ class CrossOutSourcesTest {
     @Test
     fun `the cross out identifier, symbols and values are iOS's`() {
         assertTrue("accessibilityIdentifier(\"cross-out-gesture\")" in swift(settings))
-        // Holiday plan M5: the Shift Later Plans toggle (ViewsSettingsView.swift:768-769).
+        // Holiday plan M5: the Shift Later Plans toggle (ViewsSettingsView.swift:774-775).
         assertTrue("accessibilityIdentifier(\"settings-shift-later\")" in swift(settings))
         val sections = kotlin("feature/settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/SettingsSections.kt")
         assertTrue("testTag(\"settings-shift-later\")" in sections && "AppSetting.SHIFT_LATER_PLANS" in sections)

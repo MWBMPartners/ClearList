@@ -115,7 +115,7 @@ public object AddBarPaste {
 
     /**
      * A whole https link pasted into an empty add bar (it grew by more than one character), else null (iOS
-     * `AddBarPaste.link`, UtilitiesLinkURL.swift:214-221). Checked before [items], so a URL with commas is never split
+     * `AddBarPaste.link`, UtilitiesLinkURL.swift:241-248). Checked before [items], so a URL with commas is never split
      * into a bulk paste.
      */
     public fun link(

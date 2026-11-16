@@ -7,7 +7,7 @@ import java.util.UUID
 
 /*
  * iOS runs `fitServerBounds` on its own models whenever it sends or backs them up (`outgoingFields` and
- * `outgoingMetadata`, ServicesSharedListSyncEngine.swift:1486-1494; `shareList` :385-386; the backup's `Snapshot`,
+ * `outgoingMetadata`, ServicesSharedListSyncEngine.swift:2377-2385; `shareList` :385-386; the backup's `Snapshot`,
  * ServicesSupabaseService.swift:30-32), so the device keeps exactly what the server got (SYNC_SPEC §7.2). These cut
  * stored rows the same way: each as stored now, in one transaction with the read, so an edit written meanwhile is cut
  * rather than overwritten, and a row already within the bounds isn't written at all.

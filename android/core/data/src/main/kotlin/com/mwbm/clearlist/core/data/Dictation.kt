@@ -40,7 +40,7 @@ public interface SpeechRecognition {
 
 /**
  * Adding items by voice from the add bar (iOS `VoiceInputService` and `AddItemPanel`'s dictation,
- * ViewsListDetailView.swift:2142, :2197-2210, :2303-2351). [toggle] is the mic: it starts a session, or stops the one
+ * ViewsListDetailView.swift:2694, :2756-2769, :2885-2933). [toggle] is the mic: it starts a session, or stops the one
  * recording and adds what was heard. While recording, [state]'s transcript is what has been heard so far, which the add
  * bar shows. When a session ends, however it ends (the mic, the recogniser finishing, [stop] as the screen or the app
  * goes), what was heard is split by iOS's rules ([ItemNameSplitting]: commas, semicolons, new lines, "and", "also") and

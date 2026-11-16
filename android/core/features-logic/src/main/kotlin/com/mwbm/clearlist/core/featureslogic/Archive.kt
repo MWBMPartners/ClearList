@@ -39,7 +39,7 @@ public data class ArchiveContent(
         ): ArchiveContent =
             ArchiveContent(
                 // Stops are filed here by convention but never listed; orphans are, given every list ([allLists]) to find
-                // them (`TripTree.archiveShown`, ViewsHomeView.swift:100-105, M5 design §3.3).
+                // them (`TripTree.archiveShown`, ViewsHomeView.swift:102-110, M5 design §3.3).
                 (
                     allLists?.let { TripTree.archiveShown(archived.filter { it.isArchived }, it) }
                         ?: archived.filter { it.parentListId == null }
@@ -56,7 +56,7 @@ public data class ArchiveContent(
  */
 public object ArchivedListDetail {
     /**
-     * "5 items · 3 collected · £12.40 estimated" (iOS `summary(of:)`, ViewsArchivedListDetailView.swift:102-112): the
+     * "5 items · 3 collected · £12.40 estimated" (iOS `summary(of:)`, ViewsArchivedListDetailView.swift:113-123): the
      * estimate only when something is priced; null for an empty list, which the empty state speaks for. Crossed-out items
      * aren't counted, nor priced.
      */

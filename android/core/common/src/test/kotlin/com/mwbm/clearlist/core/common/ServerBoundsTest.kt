@@ -207,7 +207,7 @@ class ServerBoundsTest {
         assertEquals("0999-01-01", LocalDay.format(LocalDate.of(999, 1, 1)))
     }
 
-    /** Bills' bounds (holiday plan M7 §1.7; iOS `ServerBounds.billText`/`billAmount`/`billQuantity`, ServicesSharedListItemMerge.swift:86-114). */
+    /** Bills' bounds (holiday plan M7 §1.7; iOS `ServerBounds.billText`/`billAmount`/`billQuantity`, ServicesSharedListItemMerge.swift:106-134). */
     @Test
     fun `bill text is trimmed and cut, and amounts and quantities are clamped`() {
         assertEquals(200, ServerBounds.BILL_MERCHANT_LENGTH)

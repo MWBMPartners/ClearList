@@ -99,7 +99,7 @@ private data class CombinedUi(
  * as iOS signs them and recording a purchase on grocery lists. The aisles follow the primary list's learned route;
  * Finish records the trip's route for the primary list's store and archives and clears every permanent list
  * ([ShoppingTripFinisher]). While shown, each shared list's realtime channel is held (iOS subscribes to every shared
- * source, ViewsCombinedShoppingModeView.swift:97-124; unlike solo shopping it doesn't show the shopper as "shopping
+ * source, ViewsCombinedShoppingModeView.swift:91-118; unlike solo shopping it doesn't show the shopper as "shopping
  * now", and offers no "Tell everyone"). Every write goes through [ListRepository]. One per showing.
  *
  * [liveState] is what the ongoing notification shows ([ShoppingActivityService]): the merged rows while shopping,

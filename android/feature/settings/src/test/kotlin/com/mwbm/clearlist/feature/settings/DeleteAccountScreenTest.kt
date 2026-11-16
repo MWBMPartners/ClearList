@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Account ▸ Delete Account as a tap and TalkBack meet it (iOS ViewsSettingsView.swift:171-176, :319-328 and
+ * Account ▸ Delete Account as a tap and TalkBack meet it (iOS ViewsSettingsView.swift:180-185, :332-341 and
  * `DeleteAccountView`): the row (`delete-account`) asking first, in words naming the provider; Resume Account Deletion
  * while one is pending; and the sheet's states: Continue with Google (`confirm-account-deletion-google`), the request
  * under way with Cancel off, Retry and its note, the error, and closing once deleted. Android accounts sign in with

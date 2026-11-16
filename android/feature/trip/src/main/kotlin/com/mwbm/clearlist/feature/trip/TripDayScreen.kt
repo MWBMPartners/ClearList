@@ -123,7 +123,7 @@ private fun DayPage(
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        // The zone note is the first row, above "Now and next" (iOS `DayPage`, ViewsTripDayView.swift:154-158).
+        // The zone note is the first row, above "Now and next" (iOS `DayPage`, ViewsTripDayView.swift:207-211).
         state.zoneBanner(stop, now)?.let { banner ->
             item(key = "zone-note") { TripZoneNote(banner, editPlace, Modifier.padding(bottom = 4.dp)) }
         }

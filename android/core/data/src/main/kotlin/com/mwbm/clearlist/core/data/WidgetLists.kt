@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.shareIn
 
 /**
  * The lists the home-screen widget shows, now and after every change (iOS ContentView `syncListsToAppGroup`, which
- * writes them to the App Group for the widget extension each time the app's lists change, ContentView.swift:360-404).
+ * writes them to the App Group for the widget extension each time the app's lists change, ContentView.swift `syncListsToAppGroup`).
  * Android's widget runs in the app's process, so it reads them from the store itself: the signed-in account's open
  * lists in Home's order with their items, the emoji the person chose, and `clearlist.nativeGroceryListID` for the
  * grocery list. Equal readings are given once, so a write that changes nothing the widget shows redraws nothing.

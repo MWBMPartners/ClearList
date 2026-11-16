@@ -365,13 +365,49 @@ class SchedulesTest {
         // 29 March 2026: London skips 01:00–02:00. A 01:30 reset happens at 02:00 BST.
         val skipped = chores(hour = 1).copy(recurrenceMinute = 30)
         assertEquals(london(2026, 3, 29, 2), ListSchedule.nextResetDate(skipped, london(2026, 3, 28, 12), london))
-        // 25 October 2026: 01:30 happens twice; the first comes first, then the second.
+        // 25 October 2026: 01:30 happens twice; only the first is used, and the next is a day on (iOS `repeatedTimePolicy` `.first`).
         val repeated = chores(hour = 1).copy(recurrenceMinute = 30)
         val first = assertNotNull(ListSchedule.nextResetDate(repeated, utc("2026-10-24T12:00:00Z"), london))
         assertEquals(utc("2026-10-25T00:30:00Z"), first)
-        assertEquals(utc("2026-10-25T01:30:00Z"), ListSchedule.nextResetDate(repeated, first, london))
+        assertEquals(utc("2026-10-26T01:30:00Z"), ListSchedule.nextResetDate(repeated, first, london))
         // An 08:00 reset stays at 08:00 local across the change.
         assertEquals(london(2026, 3, 29, 8), ListSchedule.nextResetDate(chores(), london(2026, 3, 28, 9), london))
+    }
+
+    /**
+     * Each rule built on [RepeatingTime] takes only the first of a repeated wall time, so a fall-back night brings one reset and
+     * one notice: the reset, the notices ListReminders arms ([RepeatingTime.nextTriggerAfter], [ListSchedule.nextReminderDate])
+     * and the reset the foreground pass finds due ([ListSchedule.dueReset]). 25 October 2026 in London: 01:30 BST, then 01:30
+     * GMT an hour later.
+     */
+    @Test
+    fun `a time the clocks repeat resets and notifies once that night`() {
+        val before = utc("2026-10-24T12:00:00Z")
+        val first = utc("2026-10-25T00:30:00Z")
+        val second = utc("2026-10-25T01:30:00Z")
+        val daily = chores(hour = 1).copy(recurrenceMinute = 30, reminderEnabled = true, reminderHour = 1, reminderMinute = 30)
+        val cycles =
+            listOf(
+                daily to london(2026, 10, 26, 1, 30),
+                daily.copy(recurrence = RecurrenceFrequency.WEEKLY, recurrenceWeekday = 1) to london(2026, 11, 1, 1, 30),
+                daily.copy(recurrence = RecurrenceFrequency.MONTHLY, recurrenceDay = 25) to london(2026, 11, 25, 1, 30),
+            )
+        for ((list, next) in cycles) {
+            val reset = assertNotNull(ListSchedule.resetTime(list))
+            val reminder = assertNotNull(ListSchedule.repeatingReminderTime(list))
+            assertEquals(first, reset.nextAfter(before, london), "${list.recurrence}")
+            assertEquals(first, reset.nextTriggerAfter(before, london), "${list.recurrence}")
+            // Once the first has passed, in the hour before the second too, the next is a cycle on.
+            for (after in listOf(first, first.plusSeconds(1_800), second)) {
+                assertEquals(next, reset.nextAfter(after, london), "${list.recurrence} $after")
+                assertEquals(next, reset.nextTriggerAfter(after, london), "${list.recurrence} $after")
+                assertEquals(next, reminder.nextTriggerAfter(after, london), "${list.recurrence} $after")
+                assertEquals(next, ListSchedule.nextReminderDate(list, after, london), "${list.recurrence} $after")
+            }
+            // Past the second 01:30, the night's one reset is the first, and a list reset then has nothing more due.
+            assertEquals(first, ListSchedule.dueReset(list.copy(lastResetAt = before), second.plusSeconds(60), london))
+            assertNull(ListSchedule.dueReset(list.copy(lastResetAt = first), second.plusSeconds(60), london), "${list.recurrence}")
+        }
     }
 
     @Test

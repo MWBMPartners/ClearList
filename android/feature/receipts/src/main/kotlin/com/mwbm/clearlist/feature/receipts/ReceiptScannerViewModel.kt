@@ -67,7 +67,7 @@ public data class ReceiptScannerState(
 )
 
 /**
- * The receipt scanner (iOS `ReceiptScannerView`, ViewsReceiptScannerView.swift:14-279): a photo from the camera, the
+ * The receipt scanner (iOS `ReceiptScannerView`, ViewsReceiptScannerView.swift:17-392): a photo from the camera, the
  * library or Files is read with AI when an AI path is open ([ReceiptScanner]), else, or when that fails, on the device;
  * then to review, or "No Items Found" when nothing was read. A new photo replaces the read under way, and [close]
  * (the sheet going) stops it. The allowance is asked for when the scanner opens ([shown]).

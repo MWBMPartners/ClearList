@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:863-889) and the licences Android shows with it, over a
+ * About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:909-938) and the licences Android shows with it, over a
  * stand-in for the app's assets: the typefaces' and Material Symbols' texts, and a Licensee report (the app's own is
  * checked in `:app`'s OpenSourceNoticesTest).
  */
@@ -62,7 +62,7 @@ class CreditsTest {
 
     /**
      * Port of iOS `WeatherUITests.testSettingsHasTemperatureAndTheTimeZoneCredit` (picker `temperature-unit`, credit
-     * `credits-timezone`; ViewsSettingsView.swift:730-735, :894-896) and `WeatherViewTests.theTimeZoneCreditNamesOpenStreetMapAndItsLicence`.
+     * `credits-timezone`; ViewsSettingsView.swift:737-742, :918-920) and `WeatherViewTests.theTimeZoneCreditNamesOpenStreetMapAndItsLicence`.
      */
     @Test
     fun testSettingsHasTemperatureAndTheTimeZoneCredit() {

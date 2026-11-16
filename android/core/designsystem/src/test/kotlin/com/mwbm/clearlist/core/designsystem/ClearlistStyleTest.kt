@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The five styles (iOS `AppStyle`, UtilitiesStyle.swift:20-70). */
+/** The five styles (iOS `AppStyle`, UtilitiesStyle.swift). */
 @RunWith(AndroidJUnit4::class)
 class ClearlistStyleTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()

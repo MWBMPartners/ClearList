@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The lists the watch last had, with its optimistic ticks, kept for the next launch and for the Tile (iOS's Watch keeps
- * them in its App Group, `writeWidgetData` and `writeGroceryListID`, UtilitiesAppGroup.swift:612-675). Like iOS's
+ * them in its App Group, `writeWidgetData` and `writeGroceryListID`, UtilitiesAppGroup.swift). Like iOS's
  * snapshots they belong to an account: written only for the [WatchOutbox]'s active account and read back only while
  * it's still active, so another account's lists never show.
  */

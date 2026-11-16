@@ -33,7 +33,7 @@ class SwiftTextTest {
 
 /**
  * Swift's `Character.isNumber` and `isLetter`, `String.lowercased()` and `uppercased()`, and String equality, as iOS's
- * OCR scan reads a line with them (ViewsOCRScanSheet.swift:247-291). The answers are Swift's, printed by
+ * OCR scan reads a line with them (ViewsOCRScanSheet.swift:308-352). The answers are Swift's, printed by
  * tools/print_ios_ocr_lines.swift; every character here is old enough for ART's Unicode at minSdk 26.
  */
 class SwiftCharacterTest {

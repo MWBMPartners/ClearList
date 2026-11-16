@@ -189,7 +189,7 @@ public object CsvExport {
 }
 
 /**
- * Settings → Export Lists: every list as plain text (iOS `SettingsView.exportText(of:)`, ViewsSettingsView.swift:915-935):
+ * Settings → Export Lists: every list as plain text (iOS `SettingsView.exportText(of:)`, ViewsSettingsView.swift:960-980):
  * each list's items to get (☐) in list order with crossed-out ones in place (✗), then what's collected (☑).
  */
 public object ListsTextExport {

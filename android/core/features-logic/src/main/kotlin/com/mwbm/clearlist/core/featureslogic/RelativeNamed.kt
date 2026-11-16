@@ -13,7 +13,7 @@ import kotlin.math.sign
 /**
  * The unit and amount SwiftUI's `Date.formatted(.relative(presentation: .named))` says a date in: "next week",
  * "tomorrow", "in 6 days", "in 2 hours", "now" (swift-foundation `Date.RelativeFormatStyle._largestNonZeroComponent`,
- * which the share sheet's invite expiry uses, ViewsShareListSheet.swift:358-361). It differs from
+ * which the share sheet's invite expiry uses, ViewsShareListSheet.swift:368-371). It differs from
  * [RelativeAge] (`RelativeDateTimeFormatter`, which truncates):
  * - Both dates are first brought to whole seconds apart, rounding half away from zero.
  * - Days and longer count from the start of the reference's day, week, month or year (its end, for a past date), so

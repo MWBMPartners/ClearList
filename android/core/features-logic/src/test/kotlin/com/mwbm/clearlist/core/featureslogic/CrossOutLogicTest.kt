@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Ports of iOS `CrossOutModelTests` and `CrossOutCountsTests` (ios/ClearlistTests/CrossOutTests.swift:335-764) that run on
+ * Ports of iOS `CrossOutModelTests` and `CrossOutCountsTests` (ios/ClearlistTests/CrossOutTests.swift:405-866) that run on
  * the rules here: an item crossed out stays in place, a tick wins, and every count, companion and export leaves
  * crossed-out items out (docs/plans/designs/M2-cross-out.md §7, D3-D9). The pure model rules are `CrossOutModelTest`
  * (core/model); the widget snapshot's watch and intent readers are `CrossOutCompanionsTest` (core/data).
@@ -43,7 +43,7 @@ class CrossOutLogicTest {
 
     // Model (design §1, §5, D5, D9)
 
-    /** iOS `crossingOutKeepsTheItemInPlaceAndUnchecked` (CrossOutTests.swift:339-359). */
+    /** iOS `crossingOutKeepsTheItemInPlaceAndUnchecked` (CrossOutTests.swift:409-429). */
     @Test
     fun `crossing out keeps the item in place and unchecked`() {
         val list = ClearList(name = "Groceries", listType = ListType.GROCERY)
@@ -66,7 +66,7 @@ class CrossOutLogicTest {
         assertTrue(ListDetail.collected(items).isEmpty())
     }
 
-    /** iOS `resetRestoresItemsCrossedOutBeforeTheReset` (CrossOutTests.swift:426-449). */
+    /** iOS `resetRestoresItemsCrossedOutBeforeTheReset` (CrossOutTests.swift:496-519). */
     @Test
     fun `reset restores items crossed out before the reset`() {
         val due = NINE_AM
@@ -95,7 +95,7 @@ class CrossOutLogicTest {
         assertEquals(reset, again)
     }
 
-    /** iOS `copiesNeverCarryACrossOut` (CrossOutTests.swift:451-482). */
+    /** iOS `copiesNeverCarryACrossOut` (CrossOutTests.swift:521-552). */
     @Test
     fun `copies never carry a cross out`() {
         val list = ClearList(name = "Weekly", listType = ListType.GROCERY, isPermanent = true)
@@ -119,7 +119,7 @@ class CrossOutLogicTest {
         assertTrue(crossedMilk.isCrossedOut)
     }
 
-    /** iOS `companionCheckOffClearsACrossOut` (CrossOutTests.swift:484-500): ExtensionItemMutation's port. */
+    /** iOS `companionCheckOffClearsACrossOut` (CrossOutTests.swift:554-570): ExtensionItemMutation's port. */
     @Test
     fun `companion check off clears a cross out`() {
         val list = ClearList(name = "Shared", isSharedRemotely = true, shareRole = ShareRole.OWNER)
@@ -137,7 +137,7 @@ class CrossOutLogicTest {
         assertTrue(unticked.isOpen)
     }
 
-    /** iOS `aChipForACrossedOutItemRestoresItInsteadOfBumping` (CrossOutTests.swift:502-519). */
+    /** iOS `aChipForACrossedOutItemRestoresItInsteadOfBumping` (CrossOutTests.swift:572-589). */
     @Test
     fun `a chip for a crossed out item restores it instead of bumping`() {
         val milk = crossed(item("Milk"))
@@ -154,7 +154,7 @@ class CrossOutLogicTest {
 
     // Counts (design §7, D3, D4, D7)
 
-    /** iOS `countsIgnoreCrossedOutItems` (CrossOutTests.swift:559-580). */
+    /** iOS `countsIgnoreCrossedOutItems` (CrossOutTests.swift:661-682). */
     @Test
     fun `counts ignore crossed out items`() {
         val items =
@@ -179,7 +179,7 @@ class CrossOutLogicTest {
         assertNull(party.budgetUsageRatio)
     }
 
-    /** iOS `aListWhoseOnlyOpenItemsAreCrossedOutIsComplete` (CrossOutTests.swift:582-600). */
+    /** iOS `aListWhoseOnlyOpenItemsAreCrossedOutIsComplete` (CrossOutTests.swift:684-702). */
     @Test
     fun `a list whose only open items are crossed out is complete`() {
         val ticked = listOf(item("Apples", checked = true), item("Bread", checked = true))
@@ -201,7 +201,7 @@ class CrossOutLogicTest {
         assertNull(ListCompletion.completedAt(list, listOf(crossed(item("Hat"))), NINE_AM))
     }
 
-    /** iOS `widgetSnapshotsLeaveCrossedOutItemsOut` (CrossOutTests.swift:602-619): the snapshot part; the watch's is core/data's. */
+    /** iOS `widgetSnapshotsLeaveCrossedOutItemsOut` (CrossOutTests.swift:704-721): the snapshot part; the watch's is core/data's. */
     @Test
     fun `widget snapshots leave crossed out items out`() {
         val list = ClearList(name = "Groceries", listType = ListType.GROCERY)
@@ -219,7 +219,7 @@ class CrossOutLogicTest {
         assertNull(AppIntentHelpers.checkOffMatches(listOf("Cheese"), snapshot.copy(isReadOnly = false)).single())
     }
 
-    /** iOS `shoppingCountsAndLiveActivitySkipCrossedOutItemsButTheListShowsThem` (CrossOutTests.swift:621-654). */
+    /** iOS `shoppingCountsAndLiveActivitySkipCrossedOutItemsButTheListShowsThem` (CrossOutTests.swift:723-756). */
     @Test
     fun `shopping counts and live activity skip crossed out items but the list shows them`() {
         val list = ClearList(name = "Groceries", listType = ListType.GROCERY)
@@ -266,7 +266,7 @@ class CrossOutLogicTest {
         assertFalse(CombinedItem("k", "Milk", "", 1.0, "each", AisleCategory.DAIRY, listOf(milk to list), setOf("Groceries")).isCrossedOut)
     }
 
-    /** iOS `combinedShoppingLeavesCrossedOutItemsOut` (CrossOutTests.swift:656-688). */
+    /** iOS `combinedShoppingLeavesCrossedOutItemsOut` (CrossOutTests.swift:758-790). */
     @Test
     fun `combined shopping leaves crossed out items out`() {
         val weekly = ClearList(name = "Weekly", listType = ListType.GROCERY)
@@ -307,7 +307,7 @@ class CrossOutLogicTest {
         assertTrue(choices.isEmpty())
     }
 
-    /** iOS `assignmentsAndShareOutIgnoreCrossedOutItems` (CrossOutTests.swift:690-716). */
+    /** iOS `assignmentsAndShareOutIgnoreCrossedOutItems` (CrossOutTests.swift:792-818). */
     @Test
     fun `assignments and share out ignore crossed out items`() {
         val lily = AssignablePerson("Lily", null, "#FF6B6B", isMe = true)
@@ -340,7 +340,7 @@ class CrossOutLogicTest {
         )
     }
 
-    /** iOS `dueRemindersSkipCrossedOutItems` (CrossOutTests.swift:718-728), with the list reminder's count. */
+    /** iOS `dueRemindersSkipCrossedOutItems` (CrossOutTests.swift:820-830), with the list reminder's count. */
     @Test
     fun `due reminders skip crossed out items`() {
         val list = ClearList(name = "Chores", listType = ListType.TODO)
@@ -356,7 +356,7 @@ class CrossOutLogicTest {
         assertEquals("1 item still unticked — check you have everything.", notice.body)
     }
 
-    /** iOS `exportMarksCrossedOutItems` (CrossOutTests.swift:730-750). */
+    /** iOS `exportMarksCrossedOutItems` (CrossOutTests.swift:832-852). */
     @Test
     fun `export marks crossed out items`() {
         val list = ClearList(name = "Groceries", emoji = "🛒", listType = ListType.GROCERY)
@@ -375,7 +375,7 @@ class CrossOutLogicTest {
         assertTrue("✗ 🧀 Cheese (3 each)" in more, more)
     }
 
-    /** iOS `aiExportLeavesCrossedOutItemsOut` (CrossOutTests.swift:752-763). */
+    /** iOS `aiExportLeavesCrossedOutItemsOut` (CrossOutTests.swift:854-865). */
     @Test
     fun `ai export leaves crossed out items out`() {
         val list = ClearList(name = "Groceries", listType = ListType.GROCERY)

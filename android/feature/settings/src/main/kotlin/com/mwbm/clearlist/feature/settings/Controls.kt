@@ -64,7 +64,7 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 
 /**
- * "Light & Dark" (iOS `Picker(…).pickerStyle(.segmented)`, ViewsSettingsView.swift:387-392): iOS 26's segmented
+ * "Light & Dark" (iOS `Picker(…).pickerStyle(.segmented)`, ViewsSettingsView.swift:400-405): iOS 26's segmented
  * control, a 32-point capsule track with the chosen segment on a raised capsule 2 in from its edges, its titles in the
  * style's typeface at 13 (medium, the chosen one semibold, as `Theme.applyChrome` sets UIKit's). TalkBack reads it as
  * three radio buttons named for the picker.
@@ -128,7 +128,7 @@ internal fun LightDarkPicker(
 }
 
 /**
- * "Default Accent Color" (ViewsSettingsView.swift:395-448): Auto, then the ten presets, as 30-point circles 10 apart,
+ * "Default Accent Color" (ViewsSettingsView.swift:408-461): Auto, then the ten presets, as 30-point circles 10 apart,
  * swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in the text colour at 35% and
  * ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name and which is chosen.
  */
@@ -295,7 +295,7 @@ internal fun ListTypePicker(
 }
 
 /**
- * "Cross Out With" (ViewsSettingsView.swift:754-757): the same menu `Picker` row as [ListTypePicker] without a leading
+ * "Cross Out With" (ViewsSettingsView.swift:769-772): the same menu `Picker` row as [ListTypePicker] without a leading
  * symbol, Double Tap or Long-Press Menu, tagged `cross-out-gesture` (its accessibility identifier).
  */
 @Composable
@@ -309,7 +309,7 @@ internal fun CrossOutGesturePicker(
 }
 
 /**
- * "Default Travel Mode" (ViewsSettingsView.swift:771-775; holiday plan M6): a menu `Picker` whose options are `Label`s, Walk, Drive
+ * "Default Travel Mode" (ViewsSettingsView.swift:776-780; holiday plan M6): a menu `Picker` whose options are `Label`s, Walk, Drive
  * or Transit with their symbols, tagged `settings-travel-mode`.
  */
 @Composable
@@ -322,7 +322,7 @@ internal fun TravelModePicker(
     MenuPickerRow(position, title, "settings-travel-mode", null, TravelMode.entries, selection, { travelModeName(it) }, onPick)
 }
 
-/** A mode's name (iOS `TravelText.modeName`, UtilitiesTravel.swift:297-303). */
+/** A mode's name (iOS `TravelText.modeName`, UtilitiesTravel.swift:313-319). */
 @Composable
 internal fun travelModeName(mode: TravelMode): String =
     stringResource(
@@ -334,7 +334,7 @@ internal fun travelModeName(mode: TravelMode): String =
     )
 
 /**
- * "Temperature" (ViewsSettingsView.swift:730-735): a menu `Picker` whose label is `thermometer.medium` and the word,
+ * "Temperature" (ViewsSettingsView.swift:737-742): a menu `Picker` whose label is `thermometer.medium` and the word,
  * Automatic, Celsius (°C) or Fahrenheit (°F), tagged `temperature-unit`.
  */
 @Composable
@@ -493,7 +493,7 @@ internal fun listTypeName(type: ListType): String =
         },
     )
 
-/** Each type's icon in the picker (iOS `listTypeIcon`, ViewsSettingsView.swift:751-759). */
+/** Each type's icon in the picker (iOS `listTypeIcon`, ViewsSettingsView.swift:797-805). */
 internal fun listTypeSymbol(type: ListType): String =
     when (type) {
         ListType.GROCERY -> "cart"

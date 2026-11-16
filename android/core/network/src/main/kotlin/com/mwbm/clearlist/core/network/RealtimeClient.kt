@@ -496,7 +496,7 @@ public object CoopChannel {
 
     /**
      * The five bill tables a channel adds when bills are available (M7 §7.4; iOS `BillWire.bindings(listIDs:)`,
-     * ServicesSharedBills.swift:312-320): one list's `list_id=eq.<id>`, or a trip's lists' `list_id=in.(…)` (lowercase,
+     * ServicesSharedBills.swift:351-359): one list's `list_id=eq.<id>`, or a trip's lists' `list_id=in.(…)` (lowercase,
      * sorted, once each), since the trip's one channel carries its stops' bills.
      */
     public fun billBindings(

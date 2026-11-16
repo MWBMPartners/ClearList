@@ -146,7 +146,7 @@ public class NowNextFeed(
 
 /**
  * The legs of the first [NowNext.LEGS_TO_ASK] upcoming plans within [NowNext.LEG_HORIZON] that have a leg and no value yet, through the
- * M6 store (its budgets, back-off and one-second debounce; iOS `NowNextService.askForLegs`, ServicesNowNext.swift:325-335). Foreground
+ * M6 store (its budgets, back-off and one-second debounce; iOS `NowNextService.askForLegs`, ServicesNowNext.swift:424-444). Foreground
  * only: the caller checks. Returns the legs it asked for.
  */
 public fun NowNextData.askForLegs(

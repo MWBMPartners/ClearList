@@ -33,7 +33,7 @@ public data class GrocerySplitState(
 )
 
 /**
- * The grocery split sheet's view model (iOS `GrocerySplitSheet`, ViewsGrocerySplitSheet.swift:235-312): reads the list's items and
+ * The grocery split sheet's view model (iOS `GrocerySplitSheet`, ViewsGrocerySplitSheet.swift:243-333): reads the list's items and
  * members here and the adders from the server (only for the items the assignee rules leave open, any failure meaning none), builds the
  * draft the bill editor starts from, and remembers the bill once it is saved. One per showing of the sheet.
  */

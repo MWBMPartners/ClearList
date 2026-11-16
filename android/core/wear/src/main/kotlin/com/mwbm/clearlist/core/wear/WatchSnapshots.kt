@@ -16,7 +16,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * One item as the watch shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:182-204, which the phone sends the
+ * One item as the watch shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:541-563, which the phone sends the
  * Watch in its application context): the emoji a person chose ("" for none), the amount, and whether it's collected.
  */
 public data class WatchItemSnapshot(
@@ -33,7 +33,7 @@ public data class WatchItemSnapshot(
 }
 
 /**
- * A list as the watch shows it (iOS `WidgetListSnapshot`, UtilitiesAppGroup.swift:117-180): the phone's App Group
+ * A list as the watch shows it (iOS `WidgetListSnapshot`, UtilitiesAppGroup.swift:473-539): the phone's App Group
  * snapshot, which iOS's `WatchConnectivityService` sends the Watch as is. [isReadOnly] is null in a snapshot that
  * doesn't say, which can't be changed from the watch ([allowsChanges]).
  */

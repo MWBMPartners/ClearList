@@ -78,7 +78,7 @@ internal fun splitShopForm(offline: Boolean = true): BillEditorForm {
 
 /**
  * Who Had What as TalkBack and a tap reach it (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.2; iOS
- * `assignRow`, ViewsBillEditorView.swift:305-348): one element per line, the menu, the footer's lines and the split sheet's own states.
+ * `assignRow`, ViewsBillEditorView.swift:305-349): one element per line, the menu, the footer's lines and the split sheet's own states.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

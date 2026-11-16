@@ -76,7 +76,7 @@ private fun daysReply(
 /**
  * The weather store's gates, backoffs and caches, and Apple's mark (holiday plan M4,
  * docs/plans/designs/M4-places-weather.md §4.3 and Addendum 3): ports of iOS `WeatherTests`
- * (ClearlistTests/WeatherTests.swift:321-678), on virtual time. The weather function is a stub; the cache is a
+ * (ClearlistTests/WeatherTests.swift:335-697), on virtual time. The weather function is a stub; the cache is a
  * temporary folder.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -133,7 +133,7 @@ class WeatherStoreTest {
         directories.forEach { it.deleteRecursively() }
     }
 
-    /** Port of iOS `WeatherTests.unconfiguredWeatherIsHiddenAndNotAskedAgainUntilRetryAfter` (WeatherTests.swift:323-344). */
+    /** Port of iOS `WeatherTests.unconfiguredWeatherIsHiddenAndNotAskedAgainUntilRetryAfter` (WeatherTests.swift:337-358). */
     @Test
     fun `unconfigured weather is hidden and not asked again until retry after`() =
         runTest {
@@ -159,7 +159,7 @@ class WeatherStoreTest {
             assertEquals(2, stub.calls)
         }
 
-    /** Port of iOS `WeatherTests.aShortUnavailableHidesTheStripOnlyForItsRetryAfter` (WeatherTests.swift:346-358). */
+    /** Port of iOS `WeatherTests.aShortUnavailableHidesTheStripOnlyForItsRetryAfter` (WeatherTests.swift:360-372). */
     @Test
     fun `a short unavailable hides the strip only for its retry after`() =
         runTest {
@@ -177,7 +177,7 @@ class WeatherStoreTest {
             assertEquals(1, store.forecast(barcelona)?.days?.size)
         }
 
-    /** Port of iOS `WeatherTests.rateLimitAndFailuresBackOff` (WeatherTests.swift:360-396). */
+    /** Port of iOS `WeatherTests.rateLimitAndFailuresBackOff` (WeatherTests.swift:374-410). */
     @Test
     fun `rate limit and failures back off`() =
         runTest {
@@ -222,7 +222,7 @@ class WeatherStoreTest {
             assertEquals(6, stub.calls)
         }
 
-    /** Port of iOS `WeatherTests.signedOutDevicesNeverAskForWeather` (WeatherTests.swift:398-412). */
+    /** Port of iOS `WeatherTests.signedOutDevicesNeverAskForWeather` (WeatherTests.swift:412-426). */
     @Test
     fun `signed-out devices never ask for weather`() =
         runTest {
@@ -239,7 +239,7 @@ class WeatherStoreTest {
             assertEquals(1, stub.calls)
         }
 
-    /** Port of iOS `WeatherTests.concurrentLoadsFetchOnce` (WeatherTests.swift:414-425). */
+    /** Port of iOS `WeatherTests.concurrentLoadsFetchOnce` (WeatherTests.swift:428-439). */
     @Test
     fun `concurrent loads fetch once`() =
         runTest {
@@ -252,7 +252,7 @@ class WeatherStoreTest {
             assertEquals(JsonPrimitive("2026-11-07"), stub.bodies.first()["from"])
         }
 
-    /** Port of iOS `WeatherTests.forecastsAreFreshForTheirExpiryAndShownForTwoDays` (WeatherTests.swift:427-453). */
+    /** Port of iOS `WeatherTests.forecastsAreFreshForTheirExpiryAndShownForTwoDays` (WeatherTests.swift:441-467). */
     @Test
     fun `forecasts are fresh for their expiry and shown for two days`() =
         runTest {
@@ -284,7 +284,7 @@ class WeatherStoreTest {
             assertNull(store.forecast(barcelona))
         }
 
-    /** Port of iOS `WeatherTests.diskCacheRoundTripsAndPrunes` (WeatherTests.swift:455-500); pins the file names' SHA-256. */
+    /** Port of iOS `WeatherTests.diskCacheRoundTripsAndPrunes` (WeatherTests.swift:469-514); pins the file names' SHA-256. */
     @Test
     fun `disk cache round trips and prunes`() =
         runTest {
@@ -347,7 +347,7 @@ class WeatherStoreTest {
             assertContentEquals(png, cache.readMark(LIGHT_MARK)?.first)
         }
 
-    /** Port of iOS `WeatherTests.hoursAreAskedForOneDayAndKeptForThreeHours` (WeatherTests.swift:502-530). */
+    /** Port of iOS `WeatherTests.hoursAreAskedForOneDayAndKeptForThreeHours` (WeatherTests.swift:516-544). */
     @Test
     fun `hours are asked for one day and kept for three hours`() =
         runTest {
@@ -382,7 +382,7 @@ class WeatherStoreTest {
             assertEquals(2, stub.calls)
         }
 
-    /** Port of iOS `WeatherTests.marksLoadOnlyFromApplesBrandingPath` (WeatherTests.swift:544-601), the store's half. */
+    /** Port of iOS `WeatherTests.marksLoadOnlyFromApplesBrandingPath` (WeatherTests.swift:558-615), the store's half. */
     @Test
     fun `marks load only from Apple's branding path`() =
         runTest {
@@ -421,7 +421,7 @@ class WeatherStoreTest {
             assertNull(WeatherCache(directory).readMark(DARK_MARK))
         }
 
-    /** Port of iOS `WeatherTests.aPackingListsChipsFollowItsPlacesForecast` (WeatherTests.swift:661-678). */
+    /** Port of iOS `WeatherTests.aPackingListsChipsFollowItsPlacesForecast` (WeatherTests.swift:675-697). */
     @Test
     fun `a packing list's chips follow its place's forecast`() =
         runTest {

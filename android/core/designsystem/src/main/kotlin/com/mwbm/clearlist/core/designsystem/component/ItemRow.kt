@@ -51,7 +51,7 @@ import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 
 /**
- * One item on a list (iOS `ItemRow`, ViewsComponentsItemRow.swift:16-204): the [CheckboxButton] first, then the
+ * One item on a list (iOS `ItemRow`, ViewsComponentsItemRow.swift:16-230): the [CheckboxButton] first, then the
  * emoji if someone chose one, the name (struck through once collected, up to two lines) and at most one
  * [secondLine], then Compact's meta, the quantity pill and [assignControl]. Sizes and the checkbox's shape follow
  * the style. The user's own items carry a wash and a bar in the list's colour; an item a collaborator just
@@ -69,7 +69,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  *   struck through in the text colour and everything but the checkbox and [assignControl] fades to [CrossOutFade] (they
  *   are live controls); it is never "mine".
  * @param link the item's link as a [LinkChip] before the quantity pill (iOS `onOpenLink` and `item.link`,
- *   ViewsComponentsItemRow.swift:77-81); none hides it. Like the checkbox it stays apart from the row's label.
+ *   ViewsComponentsItemRow.swift:90-95); none hides it. Like the checkbox it stays apart from the row's label.
  * @param labelledByRow the row around it has a label of its own ("Milk, details", iOS's `accessibilityLabel`), which
  *   TalkBack would read before the row's words rather than in place of them (Compose reads a merged element's
  *   description first, then its children's): the words are hidden from TalkBack, as iOS's label replaces them, and
@@ -302,7 +302,7 @@ private fun LabelText(
 
 /**
  * A person's colour with their initial, or a person glyph for the user (iOS `PersonAvatar`,
- * ViewsShareOutSheet.swift:243-262). Decorative: their name is always beside it.
+ * ViewsShareOutSheet.swift:248-267). Decorative: their name is always beside it.
  */
 @Composable
 public fun PersonAvatar(
