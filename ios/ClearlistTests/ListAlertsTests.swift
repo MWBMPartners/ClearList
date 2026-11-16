@@ -84,6 +84,7 @@ import Testing
         func unregisterPushDevice(token: String) async throws { unregistered.append(token) }
         func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data) {
             notified.append((listID, kind, Set(itemIDs)))
+            try? await Task.sleep(for: .milliseconds(5))   // the network: others run while a report is out
             return replies.isEmpty ? (200, Data()) : replies.removeFirst()
         }
         func hasUnsentItems(in listID: UUID) -> Bool { unsent }
