@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 
 /**
  * The add bar's voice input on the list screen's view model (iOS `AddItemPanel`'s dictation and
- * `ListDetailView.addVoiceItems`, ViewsListDetailView.swift:1565-1580, :2197-2351), over Room and the real engine with
+ * `ListDetailView.addVoiceItems`, ViewsListDetailView.swift:1564-1579, :2196-2350), over Room and the real engine with
  * a fake recogniser: recording and what's heard so far, the items split and added as typed text is (remembered emoji
  * and amount), "Added N items" for 2 s, the bar emptied, the mic tip's count, paste detection off while recording,
  * stopping as the screen goes, a view-only copy adding nothing, a shared list's items sent with "added", and the

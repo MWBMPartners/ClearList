@@ -141,7 +141,7 @@ class BarcodeFlowTest {
         assertEquals(listOf("/api/v2/product/5000112548167.json"), lookups)
         waitFor { compose.onAllNodesWithText("Point at a product barcode").fetchSemanticsNodes().isEmpty() }
         waitFor { compose.onAllNodesWithText("Lurpak Slightly Salted Butter").fetchSemanticsNodes().isNotEmpty() }
-        // Added as a typed item is, with the success haptic (iOS `addItem`, ViewsListDetailView.swift:1343-1346).
+        // Added as a typed item is, with the success haptic (iOS `addItem`, ViewsListDetailView.swift:1342-1345).
         waitFor { lastHaptic() == HapticFeedbackConstants.CONFIRM }
     }
 

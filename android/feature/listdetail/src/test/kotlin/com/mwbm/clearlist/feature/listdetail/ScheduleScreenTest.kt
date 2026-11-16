@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Schedule & Reminders under touch and TalkBack (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift; More,
- * ViewsListDetailView.swift:1005-1012): More's entry with ✓ once set; the sheet's sections in iOS's words; Repeat's
+ * ViewsListDetailView.swift:1004-1011): More's entry with ✓ once set; the sheet's sections in iOS's words; Repeat's
  * menu (Off, Daily, Weekly, Monthly) and On / Day of month as they apply; the switch read as a switch; each change
  * handed to the list as it's made; a member of a shared list sees no Recurring reset.
  */

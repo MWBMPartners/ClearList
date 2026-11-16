@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
- * Bills on the list screen as a tap reaches them (holiday plan M7 §5.2, §8.3; iOS ViewsListDetailView.swift:1204-1219, :1325-1357):
+ * Bills on the list screen as a tap reaches them (holiday plan M7 §5.2, §8.3; iOS ViewsListDetailView.swift:1203-1218, :1324-1356):
  * More's Scan Bill and Bills (n) (`list-scan-bill`, `list-bills`) and the pick banner (`bill-pick-banner`) with Pick and Dismiss.
  */
 @RunWith(AndroidJUnit4::class)
@@ -67,7 +67,7 @@ class ListDetailBillsScreenTest {
         assertEquals(listOf("scan"), calls)
     }
 
-    /** M8 §9.2: Add Expense after Scan Bill, Balances after Bills (n) (iOS ViewsListDetailView.swift:1204-1231). */
+    /** M8 §9.2: Add Expense after Scan Bill, Balances after Bills (n) (iOS ViewsListDetailView.swift:1203-1230). */
     @Test
     fun `more offers add expense and balances with their identifiers`() {
         show(ListBills(count = 3, offersScan = true, offersExpense = true), menuOpen = true)

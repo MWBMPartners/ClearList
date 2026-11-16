@@ -596,8 +596,6 @@ MANUAL_AP3 = """
 aRefusedRefreshTokenSignsOut = P AuthClientTest › a revoked refresh token signs out
 ## AppGroupInbox
 widgetSnapshotRoundTripsAndOtherScopeReadsEmpty = N appgroup
-## Cycle1Realtime
-presenceDiffAddsAndRemoves = G other | held back, left to the parity batch (docs/IOS_RECOMMENDED_CHANGES.md 1.40, the presence per-key bug): not ported until that is fixed
 ## BillRuntime
 aPaymentReadMidBurstIsWhatItsRowsSay = G money | held back, left to the parity batch with the other two burst cases (shared bills burst coalescing): not ported until that is fixed
 ## Cycle1SyncEngine
@@ -616,6 +614,43 @@ ownRootEchoIsSuppressed = P SharedListSyncEngineRealtimeTest › a remote list c
 theLinkSetIsTheItemsLinks = N iOS keys a SwiftUI .task(id:) by this set (ListDetailView.links(of:)); Android collects the distinct set of links inside the list view model's flow (ListDetailViewModel) and primes the disk cache with it, a call with nothing to observe unless the cache is injected, which the view model's constructor does not allow
 """
 MANUAL += MANUAL_AP3
+
+# AP4: ports under another name, cases not applicable, and the parity defects held back (wave 3's iOS tests: TB3, TB6, B7, B8,
+# IOS-T31, IOS-T36). Appended to MANUAL below. Cycle1Realtime.presenceDiffAddsAndRemoves, which AP3 held, is ported under its
+# name (RealtimeFramePortTest): it sends no join and leave under one key, so it holds before and after the 1.40 fix.
+MANUAL_AP4 = """
+## AccountLifecycle
+pendingDeletionSurvivesRelaunchAndResumes = P AccountDeletionTest › a failed deletion blocks the account and retries the identical request after a restart
+deletionClearsOnlyThatAccountsData = P AccountTransitionTest › a deleted account's shared copies and bookkeeping leave this device
+adoptAssignsOnlyUnassignedPersonal = P AdoptUnassignedPersonalListsTest › unassigned personal lists become the account's
+aLegacyStoredSessionKeepsOnlyItsOwnPendingDeletion = N iOS's legacy Keychain layout, the session and its deletion proof in two items (supabaseSession, pendingAccountDeletionV1): Android kept the proof in the session's own record from its first build (PersistedAuthState); a proof stored for another account is never sent is AccountDeletionTest's
+recoveryCopiesItemsSkipsJournalDeletions = N iOS AccountDataMigration.recoverLegacyCopies recovers shared copies saved before iOS scoped them to an account: Android keyed every shared copy by its account from its first build, so none can exist (PLAN §6.3, Settings ▸ Account's offline recovery)
+## AppGroupInbox
+deactivateRejectsWrites = N appgroup
+removeAccountDataDropsOnlyThatScope = N appgroup
+## CacheEviction
+weatherWritesAreProtectedAndLinkPreviewWritesAreNot = N iOS file protection class on the weather and travel caches (read from the Swift sources): Android app storage is private and encrypted by the system; that the writes are atomic is writtenFilesAreAtomicAndLeaveNoTemporaries's
+## Cycle1ShoppingReceipt
+aPortraitPhotoKeepsItsRightWayUp = P ReceiptImagesTest › a picked photo is turned upright as its EXIF says
+## PlaceResolver
+aBlankNamedItemIsTitledByTheQueryAndAZonelessOneHasNoZoneID = N iOS MKMapItem naming (a blank name, MapKit's "Unknown Location"): Android's place comes from the places function's answer, whose suggestions always carry a title and whose places carry their own name (PlacesReply)
+theSearchIsCentredOnTheStopsPlaceWithin50Km = G other | held back, parity defect: Android's add-bar lookup sends no near (M5 §6 asks for autocomplete {q, near}); run-notes simplify-ap4-notes.md
+resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace = G other | held back, parity defect: the found place is applied, but no near is passed (M5 §6); run-notes simplify-ap4-notes.md
+resolveGivesUpAtTheTimeout = G other | held back, parity defect: Android waits 8 s (TripViewModel LOOKUP_SECONDS) where iOS and M5 §6 give up at 5 s; run-notes simplify-ap4-notes.md
+## ReminderSchedule
+weeklyAcrossFallBackInLondon = G dates | held back, parity defect: on a fall-back night Android matches a repeated wall time twice (Schedules.kt RepeatingTime), iOS only the first; run-notes simplify-ap4-notes.md
+weeklyAcrossBothClockChangesInNewYork = G dates | held back for its autumn half, the same fall-back defect (its spring half, 02:30 to 03:00, is ReminderSchedulePortTest's spring-gap test); run-notes simplify-ap4-notes.md
+monthlyAcrossClockChanges = G dates | held back, the same fall-back defect (New York, 7 November 2027); run-notes simplify-ap4-notes.md
+## SharedItemDelete
+unmatchedDeleteChecksLivenessThenDrops = P SharedListSyncEngineOutboundTest › a delete that changed nothing is done without a live row, and kept with one
+viewerDeleteSendsNoTombstone = P SharedListSyncEngineOutboundTest › a viewer's deletes and edits are never sent
+anOrphanedItemsDeleteGoesForItsListAndDropsItsUnsentEdit = P SharedListSyncEngineOutboundTest › deleting an item drops its unsent edit, so only the tombstone is replayed
+aDeleteWaitsForTheItemsInsert = P SharedListSyncEngineOutboundTest › a delete waits for the item's insert to finish
+aDeleteSeenOnlyBySaveIsQueuedAndSentOnce = N iOS SwiftData save observer (a delete another screen saved without the hook): Android's repositories call itemWillBeDeleted for every single-item delete, so there is no save to read one from (as mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts)
+keepsItsOrderWithASetsLookups = N iOS QueuedItemIDs (IOS-E05), a set index over the upsert queue that also keeps an older iOS store's duplicates: Android keeps the queue as a list it never writes a duplicate to (enqueueUpsert), so there is no such type; the queue's order across a relaunch is queuesKeepTheirOrderAndFormatAcrossARelaunch's
+aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest = G sync | held back, parity defect: Android's withLease puts the configured lease in place of the enclosing operation's, so a superseded one stops nothing; run-notes simplify-ap4-notes.md
+"""
+MANUAL += MANUAL_AP4
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------

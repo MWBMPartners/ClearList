@@ -26,7 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Share Out and Take Turns on the list screen (M9b; iOS ViewsShareOutSheet.swift, ViewsListDetailView.swift:313-315,
+ * Share Out and Take Turns on the list screen (M9b; iOS ViewsShareOutSheet.swift, ViewsListDetailView.swift:312-314,
  * 1018-1029, 1479-1497), over Room, the real repository and engine, its scripted server and a fake realtime socket:
  * the sheet's plan given out (one push each with who together, no feed entries), Add Someone, Take Turns and its
  * toast, and nothing on a view-only copy, a template, or (sending) a personal list.

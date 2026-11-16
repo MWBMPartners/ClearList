@@ -42,7 +42,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The add bar's voice input on the screen, under touch and TalkBack (iOS ViewsListDetailView.swift:573-584,
+ * The add bar's voice input on the screen, under touch and TalkBack (iOS ViewsListDetailView.swift:572-583,
  * :1164-1172, :1209-1222, :2197-2351): the first tap asks Android for the microphone; refused, iOS's "Microphone
  * Access Required" with Open Settings (the app's page) and Cancel; allowed, the mic records; while it records the bar
  * shows what's heard and the mic reads "Stop voice input" and stops without asking; once the items are added the bar

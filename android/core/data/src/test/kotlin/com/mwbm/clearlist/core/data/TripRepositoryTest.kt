@@ -100,7 +100,7 @@ class TripRepositoryTest {
             assertEquals(instant("2026-06-05T01:30:00Z"), ideas.startAt)
         }
 
-    /** A personal trip's stop is added, reordered and deleted with its subtree here (ModelsTrip.swift:245-329). */
+    /** A personal trip's stop is added, reordered and deleted with its subtree here (ModelsTrip.swift:232-316). */
     @Test
     fun `a personal trip's stops are added, moved and deleted here`() =
         runTest {

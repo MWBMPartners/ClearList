@@ -10,7 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** iOS ContentView's start-up and scene-phase pipelines (ContentView.swift:78-156): order, once per account, no interleaving. */
+/** iOS ContentView's start-up and scene-phase pipelines (ContentView.swift:78-159): order, once per account, no interleaving. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppStartupTest {
     private class RecordingSteps : StartupSteps {

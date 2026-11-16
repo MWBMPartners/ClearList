@@ -51,7 +51,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Who's getting what (M9a), through [ListRepository] over Room with the real engine against its scripted server and
  * the real alert batcher: what giving an item out sends (the assignee pair together, SYNC_SPEC), what the feed says
- * (iOS `itemAssigned`, ServicesSharedListSyncEngine.swift:642-653), who's told (`given`, after its pause), and that
+ * (iOS `itemAssigned`, ServicesSharedListSyncEngine.swift:675-686), who's told (`given`, after its pause), and that
  * giving several out at once (`applyAssignments`) sends each once with no feed entries.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

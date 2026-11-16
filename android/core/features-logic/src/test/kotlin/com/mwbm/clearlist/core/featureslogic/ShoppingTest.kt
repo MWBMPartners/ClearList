@@ -251,7 +251,7 @@ class ShoppingTest {
 
     /**
      * iOS `ItemLinkTests.templatesAndArchivesKeepTheLink` (ItemLinkTests.swift:223-252): copies keep the item's web page
-     * (`ListTemplates.copy`, ModelsList.swift:567-568), in a template saved from a list, a list started from it and a
+     * (`ListTemplates.copy`, ModelsList.swift:568-569), in a template saved from a list, a list started from it and a
      * trip's archive.
      */
     @Test

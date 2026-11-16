@@ -20,7 +20,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Notes alerts (M9d; SYNC_SPEC §8.3; iOS `noteAlerts`, ServicesSharedListSyncEngine.swift:709-722, and
+ * Notes alerts (M9d; SYNC_SPEC §8.3; iOS `noteAlerts`, ServicesSharedListSyncEngine.swift:740-753, and
  * `ListAlerts.itemNoted`): a note written in Item Details on a shared item that's another member's is sent as a
  * field patch after the 400 ms pause, and the member is told through `list-notify` (`noted`, with the item) once
  * the 20 s pause is over, each new note restarting it. Notes on the user's own items, nobody's, someone without the

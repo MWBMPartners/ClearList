@@ -243,7 +243,7 @@ class HomeScreenTest {
 
     @Test
     fun `a prompt for a list sync has deleted goes, and one for a list still here stays`() {
-        // iOS `dropUnavailableListReferences` (ViewsHomeView.swift:1301-1315).
+        // iOS `dropUnavailableListReferences` (ViewsHomeView.swift:1313-1327).
         val lists = seed
         val withoutGroceries = lists.copy(lists = lists.lists.filter { it.name != "Groceries" })
         show()
@@ -367,7 +367,7 @@ class HomeScreenTest {
 
     @Test
     fun `while something typed is edited, the search field's clear button empties it`() {
-        // UIKit's search field draws its clear button while editing (iOS `.searchable`, ViewsHomeView.swift:236).
+        // UIKit's search field draws its clear button while editing (iOS `.searchable`, ViewsHomeView.swift:239).
         show()
         assertTrue(compose.onAllNodesWithTag(SEARCH_CLEAR_TAG).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag(SEARCH_TAG).performTextInput("in")

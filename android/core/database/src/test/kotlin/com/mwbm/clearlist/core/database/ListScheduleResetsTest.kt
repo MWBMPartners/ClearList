@@ -44,9 +44,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Recurring lists' resets on Room with the real repository and engine (iOS `NotificationService.reconcile` and
- * `ClearList.resetForNewCycle`, ServicesNotificationService.swift:186-205, ModelsList.swift:244-271): the lists the
- * store offers as scheduled; a reset due since the last one unticks what was ticked before it (keeping the items and who
+ * Recurring lists' resets on Room with the real repository and engine (iOS `NotificationService.reconcile(in:)`,
+ * ServicesNotificationService.swift, and `ClearList.resetForNewCycle(due:now:)`, ModelsList.swift): the lists the store offers
+ * as scheduled; a reset due since the last one unticks what was ticked before it (keeping the items and who
  * ticked nothing since), once per cycle; a shared list resets only on its owner's copy, its unticks sent to everyone as
  * `(is_checked, checked_by, checked_at)` with nothing in the feed; a member's copy only reminds. Ports ListAssignmentsTests'
  * recurring-reset cases on Android's store (J2 ported them on the pure rules).

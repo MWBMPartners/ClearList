@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * More ▸ Import Recipe under touch and TalkBack (iOS ViewsRecipeImportSheet.swift, ViewsListDetailView.swift:989-991):
+ * More ▸ Import Recipe under touch and TalkBack (iOS ViewsRecipeImportSheet.swift, ViewsListDetailView.swift:988-990):
  * the menu's entry, the URL view, the reason in red, the ingredients to choose, Add, and the sheet closing.
  */
 @RunWith(AndroidJUnit4::class)

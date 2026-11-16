@@ -22,7 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A link typed or pasted into the add bar (holiday plan M1; iOS `addLinkItem`, ViewsListDetailView.swift:1510-1540, and
+ * A link typed or pasted into the add bar (holiday plan M1; iOS `addLinkItem`, ViewsListDetailView.swift:1509-1539, and
  * `AddItemPanel.addLink`), on the view model over Room and the real engine: named after the page's title when it comes
  * within 3 s, else after the host and renamed by a late title only while the name is untouched.
  */
@@ -251,7 +251,7 @@ class ListDetailLinkViewModelTest : ViewModelTestBase() {
             assertEquals(null, screen.stored().last().link)
         }
 
-    // The "Named from the link" toast (F1; iOS `showLinkToast`, `hideLinkToast` and `rename`, ViewsListDetailView.swift:1788-1815)
+    // The "Named from the link" toast (F1; iOS `showLinkToast`, `hideLinkToast` and `rename`, ViewsListDetailView.swift:1787-1814)
 
     private fun Screen.toasted(): String? =
         vm.state.value.linkToastItem

@@ -44,8 +44,8 @@ import kotlin.time.Duration
  * the app confines them (`Dispatchers.Main.immediate`, di/CoroutinesModule), and the real PostgREST client over a
  * scripted project, so every request shows which account's token it carried. iOS configures the engine for an
  * account only once `SupabaseManager` has moved to it: `commitIdentityTransition` resets the engine and moves the
- * lease (ServicesSupabaseManager.swift:549-559), the session follows (:591-596, :1451-1460), and the screens rebuilt
- * for the new `accountGeneration` (ClearlistApp.swift:200) configure it from their `.task` (ContentView.swift:91).
+ * lease (ServicesSupabaseManager.swift:544-554), the session follows (:591-596, :1451-1460), and the screens rebuilt
+ * for the new `accountGeneration` (ClearlistApp.swift:204) configure it from their `.task` (ContentView.swift:91).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountTransitionOrderTest {

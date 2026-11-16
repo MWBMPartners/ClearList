@@ -19,9 +19,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Each list's own notices (iOS `NotificationService.refresh`/`scheduleReminder`, ServicesNotificationService.swift:
- * 49-122), on the test scheduler's clock over a fake AlarmManager: the reset notice at each next reset of a recurring
- * list, the completion reminder while something's unticked (repeating with the cycle, or once), each in iOS's words
+ * Each list's own notices (iOS `NotificationService.refresh`/`scheduleReminder`, ServicesNotificationService.swift), on the
+ * test scheduler's clock over a fake AlarmManager: the reset notice at each next reset of a recurring list, the completion reminder while something's unticked (repeating with the cycle, or once), each in iOS's words
  * and request ids; armed again for the time after once one has fired; followed between refreshes (a schedule set, the
  * last item ticked, one unticked, a list archived, another account); remembered across a restart.
  */

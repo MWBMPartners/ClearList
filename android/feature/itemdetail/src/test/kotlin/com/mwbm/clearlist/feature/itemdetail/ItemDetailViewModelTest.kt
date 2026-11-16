@@ -542,7 +542,7 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             assertEquals("EUR", sheet.state.currencyCode)
         }
 
-    // Who's getting it (M9a; iOS `canAssign ? everyone : []`, ViewsListDetailView.swift:424-427)
+    // Who's getting it (M9a; iOS `canAssign ? everyone : []`, ViewsListDetailView.swift:423-426)
 
     @Test
     fun `a shared list's item can go to its members and the household, and goes at once with its feed entry`() =

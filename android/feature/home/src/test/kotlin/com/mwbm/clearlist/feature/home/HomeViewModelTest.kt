@@ -582,7 +582,7 @@ class HomeViewModelTest {
             assertNull(home.vm.state.value.cards.trip)
         }
 
-    /** iOS HomeView's `.task` (ViewsHomeView.swift:257-264): the calendar's trips become the card, once per event. */
+    /** iOS HomeView's `.task` (ViewsHomeView.swift:260-267): the calendar's trips become the card, once per event. */
     @Test
     fun `Home's calendar scan offers the next trip, only with Calendar Scanning on and the calendar readable`() =
         runTest {
@@ -661,7 +661,7 @@ class HomeViewModelTest {
     @Test
     fun `Compact's quick add takes the usual amount and learns the item for Your Items, as the add bar does`() =
         runTest {
-            // iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`, ViewsListDetailView.swift:1278-1292.
+            // iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`, ViewsListDetailView.swift:1277-1291.
             val name = "Granny's chutney"
             val home =
                 home { db ->

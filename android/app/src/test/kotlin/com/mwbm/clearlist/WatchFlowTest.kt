@@ -167,7 +167,7 @@ class WatchFlowTest {
             receipts().single(),
         )
         assertFalse(milk().isChecked)
-        // The phone says so too, until seen (iOS's "Couldn't Save Changes", ContentView.swift:180-182, :206-212).
+        // The phone says so too, until seen (iOS's "Couldn't Save Changes", ContentView.swift:183-185, :209-215).
         assertEquals(WatchInboxError.ACCOUNT_CHANGED.message, companion.refusal.value)
         companion.refusalSeen()
         assertNull(companion.refusal.value)

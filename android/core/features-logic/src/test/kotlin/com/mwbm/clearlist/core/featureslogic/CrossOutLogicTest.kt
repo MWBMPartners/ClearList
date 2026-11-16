@@ -349,7 +349,7 @@ class CrossOutLogicTest {
         val crossedBins = crossed(bins)
         assertFalse(ListNotifications.remindsHere(crossedBins, list, null))
         assertTrue(ListNotifications.remindsHere(crossedBins.withCrossOutCleared(), list, null))
-        // The list's own reminder doesn't nag about crossed-out items (ServicesNotificationService.swift:77-79).
+        // The list's own reminder doesn't nag about crossed-out items (iOS `NotificationService.scheduleReminder` counts `uncheckedCount`, the open items).
         val reminding = list.copy(reminderEnabled = true, reminderDate = NINE_AM.plusSeconds(3_600))
         assertNull(ListNotifications.reminder(reminding, listOf(crossedBins, item("Done", checked = true)), NINE_AM))
         val (notice, _) = assertNotNull(ListNotifications.reminder(reminding, listOf(crossedBins, item("Mop")), NINE_AM))
