@@ -221,6 +221,63 @@ class RealtimeFramePortTest {
             assertEquals(Json.parseToJsonElement("""{"id":"item-2"}"""), delete.oldRecord)
         }
 
+    private fun meta(
+        user: String,
+        shopping: Boolean = false,
+        ref: String? = null,
+    ) = """{"user_id":"$user","name":"${user.replaceFirstChar {
+        it.uppercase()
+    }}","shopping":$shopping,"phx_ref":"${ref ?: "ref-$user"}"}"""
+
+    /**
+     * `presence_state` sets who's here (each key's first meta), and `presence_diff` adds its joins and drops its leaves; every
+     * frame reports the members again. Entries without metas are skipped. iOS reads its parser too (`parsePresenceState`, private
+     * here): the last `presence_state` frame reads it the same way. The members are read as iOS's probe reads them: each one's
+     * `user_id` and `shopping`.
+     *
+     * This pins what both apps do today; docs/IOS_RECOMMENDED_CHANGES.md 1.40 (diffs applied per key, not per entry) is about a
+     * join and a leave under one key in the same diff, which this case doesn't send, so it holds before and after that fix.
+     */
+    @Test
+    fun presenceDiffAddsAndRemoves() =
+        runTest {
+            val (_, channel) = joinedClient()
+            val reported = mutableListOf<List<JsonObject>>()
+            channel.onPresenceChange = { reported += it }
+            socket.reply("ok", socket.joinRef())
+
+            fun members(): Map<String, Boolean> =
+                reported.last().associate {
+                    (it["user_id"]?.jsonPrimitive?.content ?: "?") to (it["shopping"]?.jsonPrimitive?.content == "true")
+                }
+            socket.frame(
+                "presence_state",
+                payload =
+                    """{"ann":{"metas":[${meta(
+                        "ann",
+                    )}]},"ben":{"metas":[${meta("ben", shopping = true)},${meta("ben", ref = "ben-2")}]},""" +
+                        """"bad":{"no":"metas"},"worse":"text"}""",
+            )
+            assertEquals(mapOf("ann" to false, "ben" to true), members())
+            assertEquals(2, channel.presenceState["ben"]?.size)
+
+            socket.frame(
+                "presence_diff",
+                payload = """{"joins":{"cal":{"metas":[${meta("cal", shopping = true)}]}},"leaves":{"ann":{"metas":[${meta("ann")}]}}}""",
+            )
+            assertEquals(mapOf("ben" to true, "cal" to true), members())
+            socket.frame("presence_diff", payload = """{"joins":{},"leaves":{"dan":{"metas":[${meta("dan")}]}}}""")
+            assertEquals(mapOf("ben" to true, "cal" to true), members())
+            assertEquals(3, reported.size)
+            socket.frame("presence_state", payload = """{"eve":{"metas":[${meta("eve")}]}}""")
+            assertEquals(mapOf("eve" to false), members())
+            assertEquals(setOf("eve"), channel.presenceState.keys)
+
+            socket.frame("presence_state", payload = """{"a":{"metas":[{"k":1},{"k":2}]},"b":{"metas":"x"},"c":3}""")
+            assertEquals(listOf("a"), channel.presenceState.keys.toList())
+            assertEquals(2, channel.presenceState["a"]?.size)
+        }
+
     /**
      * A heartbeat answered (by its own ref) lets the next one go; one still unanswered at the next tick means a half-open
      * socket: it's dropped and a reconnect scheduled, and the first join acknowledged afterwards reports the gap and resets

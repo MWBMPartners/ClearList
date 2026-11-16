@@ -72,7 +72,7 @@ import javax.inject.Inject
  * Due reminders on the app's Hilt graph (M9e): a due date switched on in Item Details is armed as an alarm when the
  * sheet closes; when it goes off "⏰ …" is posted on Due items and its tap opens the list; ticking the item, deleting
  * it or giving it to someone else on a shared list cancels it; a reboot, a new time zone or clock and an update
- * re-arm them all. And a shared list's screen asks once for permission to post (iOS ViewsListDetailView.swift:458-462),
+ * re-arm them all. And a shared list's screen asks once for permission to post (iOS ViewsListDetailView.swift:457-461),
  * a personal list's never.
  */
 @HiltAndroidTest

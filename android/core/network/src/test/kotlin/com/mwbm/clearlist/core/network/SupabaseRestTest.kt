@@ -113,7 +113,7 @@ class SupabaseRestTest {
         }
 
     /**
-     * Design M1 §0 (iOS `upsertListItemRows`/`upsertListRows`, ServicesSupabaseManager.swift:1209-1239): PostgREST refuses
+     * Design M1 §0 (iOS `upsertListItemRows`/`upsertListRows`, ServicesSupabaseManager.swift:1215-1245): PostgREST refuses
      * an array whose objects have different keys (PGRST102), so rows go one POST per key set, in order of first
      * appearance, each with the same Prefer.
      */

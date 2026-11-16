@@ -80,7 +80,7 @@ import javax.inject.Inject
 
 /**
  * The app as launched, on the app's Hilt graph (only the Keystore key is replaced): the sign-in gate, links that
- * open the app (ClearlistApp.swift:185-205, ContentView.swift:661-766), the start-up pipeline when the tabs appear,
+ * open the app (ClearlistApp.swift:189-209, ContentView.swift `handleDeepLink` and the link handlers after it), the start-up pipeline when the tabs appear,
  * and the theme following Settings.
  */
 @HiltAndroidTest
@@ -612,7 +612,7 @@ class AppShellTest {
 
     @Test
     fun `a watch's tick the phone refuses says so on the phone too, until OK`() {
-        // iOS posts `appGroupQueueFailure` for every refusal and ContentView shows it (ContentView.swift:180-182, :206-212).
+        // iOS posts `appGroupQueueFailure` for every refusal and ContentView shows it (ContentView.swift:183-185, :209-215).
         localOnly()
         launch()
         waitFor { homeLists().isNotEmpty() }

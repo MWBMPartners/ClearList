@@ -50,7 +50,7 @@ import java.time.Instant
 
 /**
  * M8i: this device keeps what the server got. iOS cuts its own models to the server's bounds whenever it sends them
- * (`outgoingFields`/`outgoingMetadata`, ServicesSharedListSyncEngine.swift:1486-1494; `shareList` :385-386;
+ * (`outgoingFields`/`outgoingMetadata`, ServicesSharedListSyncEngine.swift:1500-1508; `shareList` :385-386;
  * `activateSharedCopy` :1137; the personal backup's `Snapshot`, ServicesSupabaseService.swift:30-32), so its copy is
  * the server's and every other member's. Here over Room, with the real engine, repository and backup, for a name of
  * more than 1000 Unicode scalars whose last character, a family emoji, straddles the limit (modelled on iOS

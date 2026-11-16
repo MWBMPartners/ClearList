@@ -34,7 +34,7 @@ class AppSettingsTest {
         mapOf(
             // UtilitiesStyle.swift:51, :67
             "clearlist.appStyle" to Row(AppStyle.NATIVE, StoredValue.Text::class),
-            // ClearlistApp.swift:69, ViewsSettingsView.swift:20
+            // ClearlistApp.swift:73, ViewsSettingsView.swift:20
             "clearlist.colorScheme" to Row(AppColorScheme.SYSTEM, StoredValue.Text::class),
             // ViewsSettingsView.swift:21, ViewsNewListSheet.swift:46
             "clearlist.defaultAccentHex" to Row("", StoredValue.Text::class),
@@ -66,13 +66,13 @@ class AppSettingsTest {
             "clearlist.trip.defaultTravelMode" to Row(TravelMode.WALK, StoredValue.Text::class),
             // M9a (ServicesNowNext.swift:25, ViewsSettingsView.swift:35): Settings ▸ Lists ▸ Leave Reminders, on by default.
             "clearlist.trip.leaveReminders" to Row(true, StoredValue.Bool::class),
-            // ClearlistApp.swift:73
-            "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:77
+            "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
+            // ClearlistApp.swift:81
             "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
             // ContentView.swift:33
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
-            // M7: ClearlistApp.swift:49, ViewsListDetailView.swift:175 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
+            // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:175 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
             // (the dismissed pick banners, a string array on iOS).
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
             // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
@@ -88,7 +88,7 @@ class AppSettingsTest {
             "clearlist.tipShownCount" to Row(0, StoredValue.Whole::class),
             "clearlist.shakeLastTrigger" to Row(0.0, StoredValue.Decimal::class),
             "clearlist.shakeDismissNoAdd" to Row(0, StoredValue.Whole::class),
-            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:353 and ViewsAnalyticsView.swift:65
+            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:352 and ViewsAnalyticsView.swift:65
             "clearlist.ai.hint.listdetail.dismissed" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.hint.analytics.dismissed" to Row(false, StoredValue.Bool::class),
             // M9a: ServicesNowNext.swift:26, ViewsLeavePromptCard.swift:20 ("Not Now" on the "Know when to leave" card).
@@ -180,7 +180,7 @@ class AppSettingsTest {
         assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("neon"))
         assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("Native"))
         assertEquals(AppStyle.LEDGER, AppSetting.APP_STYLE.reading("ledger"))
-        // Anything but "light" or "dark" follows the system (ClearlistApp.swift:85-91).
+        // Anything but "light" or "dark" follows the system (ClearlistApp.swift:89-95).
         assertEquals(AppColorScheme.SYSTEM, AppSetting.COLOR_SCHEME.reading("sepia"))
         assertEquals(AppColorScheme.DARK, AppSetting.COLOR_SCHEME.reading("dark"))
         // `ListType(rawValue:) ?? .grocery` (ViewsNewListSheet.swift:44-45): not ListType.fromRaw's General.

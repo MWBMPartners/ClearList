@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The chores list's cheer (iOS ViewsListDetailView.swift:278-282): who has finished every job, on a to-do list only,
+ * The chores list's cheer (iOS ViewsListDetailView.swift:274-278): who has finished every job, on a to-do list only,
  * and whom to cheer as that changes, over the gallery's Example list made a to-do list (tools/ios_gallery_shareout.patch
  * `chores-done`): "Book the hall" yours, "Order the cake" Sam's, "Send invites" Jo's and done, "Balloons" nobody's.
  */

@@ -172,7 +172,7 @@ class ShellNavigationTest {
         tab("Analytics").assertIsSelected()
     }
 
-    /** iOS hides the tab bar on a list (`.toolbar(.hidden, for: .tabBar)`, ViewsListDetailView.swift:395; M12s). */
+    /** iOS hides the tab bar on a list (`.toolbar(.hidden, for: .tabBar)`, ViewsListDetailView.swift:394; M12s). */
     @Test
     fun `Native's system tab bar hides on a list and is back on Home, and no style draws one there`() {
         show()

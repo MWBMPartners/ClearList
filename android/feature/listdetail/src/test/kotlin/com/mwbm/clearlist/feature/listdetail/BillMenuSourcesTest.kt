@@ -79,7 +79,7 @@ class BillMenuSourcesTest {
     }
 
     /**
-     * M8 §9.2 (ViewsListDetailView.swift:1204-1231, :1325-1337): Add Expense follows Scan Bill, Balances follows Bills (n); the
+     * M8 §9.2 (ViewsListDetailView.swift:1203-1230, :1324-1336): Add Expense follows Scan Bill, Balances follows Bills (n); the
      * section is there for a payment alone (`hasSettlements`), and an expense needs the server's balances on a shared list.
      */
     @Test

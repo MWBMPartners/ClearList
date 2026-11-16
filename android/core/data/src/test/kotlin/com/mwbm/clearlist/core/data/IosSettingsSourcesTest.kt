@@ -54,7 +54,7 @@ class IosSettingsSourcesTest {
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
             ListNotifications.DUE_PREFIX to "ListNotifications.dueId",
-            // ServicesWeatherService.swift:480-482: until when the weather function said it can't answer (a 503's
+            // ServicesWeatherService.swift:467-469: until when the weather function said it can't answer (a 503's
             // retryAfter). Device state, not a setting: never backed up, not cleared on sign-out (M4 design §5).
             WeatherStore.GATE_KEY to "WeatherStore gate (ServiceGate, sync-state preferences)",
         )
@@ -62,14 +62,14 @@ class IosSettingsSourcesTest {
     /** iOS keys with no Android counterpart, and why. */
     private val iosOnly: Map<String, String> =
         mapOf(
-            // ServicesAccountLifecycle.swift:76-120: moving data from before account scopes, which Android never had.
+            // ServicesAccountLifecycle.swift:76-121: moving data from before account scopes, which Android never had.
             "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
             "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",
             "clearlist.coopQueue.itemJournal" to "pre-scope queue, migrated",
             "clearlist.coopQueue.listMetadata" to "pre-scope queue, migrated",
             // ServicesClaudeReceiptService.swift:47-54: an old plain copy moved into the Keychain; Android stores it encrypted only.
             "clearlist.anthropicAPIKey" to "legacy plain copy of the Keychain item",
-            // ClearlistApp.swift:53-57: which SwiftData/CloudKit container fallback opened.
+            // ClearlistApp.swift:57-61: which SwiftData/CloudKit container fallback opened.
             "clearlist.cloudKitStoreFailure" to "CloudKit container fallback",
             "clearlist.localStoreFailure" to "SwiftData container fallback",
             // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
@@ -104,10 +104,10 @@ class IosSettingsSourcesTest {
             // check UI tests. Android's tests stub `LinkPreviews`' fetch in-process (LinkPreviewsTest, the item-detail tests), so
             // there is no launch flag to port.
             "clearlist.uiTestLinkPriceReplies" to "iOS UI-test launch flag",
-            // ServicesTripTreeSync.swift:372 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
+            // ServicesTripTreeSync.swift:376 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
             // TripTreeSync.readoptedId hashes too.
             "clearlist.readopt." to "the seed of re-adopted ids, not a key",
-            // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
+            // UtilitiesAppGroup.swift:623-631: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
             "clearlist.sharedLists" to "App Group inbox",
             "clearlist.importQueue" to "App Group inbox",
             "clearlist.widgetData" to "App Group inbox",

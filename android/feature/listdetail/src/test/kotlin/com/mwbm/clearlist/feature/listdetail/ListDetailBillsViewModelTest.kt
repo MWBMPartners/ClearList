@@ -20,7 +20,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * A list's bills on its screen (holiday plan M7 §5.2, §8.3; iOS ViewsListDetailView.swift:1196-1225, :1296-1376): More's Scan
+ * A list's bills on its screen (holiday plan M7 §5.2, §8.3; iOS ViewsListDetailView.swift:1195-1224, :1295-1375): More's Scan
  * Bill and Bills (n), the pick banner for the newest bill the user is on and has picked nothing of, its dismissal, and a
  * notification's bill opening once its bills have loaded.
  */
@@ -64,7 +64,7 @@ class ListDetailBillsViewModelTest : ViewModelTestBase() {
             assertEquals("Bills (2) stays: viewers can claim", 2, screen.vm.bills.value.count)
         }
 
-    /** iOS `.task(id: list.id) { if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) } }`, ViewsListDetailView.swift:331-334. */
+    /** iOS `.task(id: list.id) { if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) } }`, ViewsListDetailView.swift:330-333. */
     @Test
     fun `a shared list's screen opens its bills when it appears, a personal list's does not`() =
         runTest {

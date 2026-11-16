@@ -67,6 +67,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,6 +149,7 @@ class TripViewModelRoomTest {
         files: FakeExportFiles = FakeExportFiles(),
         shared: ShareRole? = null,
         seeded: TripSeed.Seeded = seed,
+        places: (suspend (JsonObject) -> HttpResponse)? = null,
         body: suspend Trip.() -> Unit,
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -180,10 +183,16 @@ class TripViewModelRoomTest {
                 null,
                 { null },
             )
-        val places =
-            PlaceSearch(backgroundScope, {
-                HttpResponse(500, "")
-            }, { false }, ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { Instant.EPOCH })
+        // Signed in to place search only when a test scripts the `places` function's answers.
+        val placeSearch =
+            PlaceSearch(
+                backgroundScope,
+                places ?: {
+                    HttpResponse(500, "")
+                },
+                { places != null },
+                ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { Instant.EPOCH },
+            )
         val travel =
             com.mwbm.clearlist.core.data.TravelEtaStore(
                 backgroundScope,
@@ -206,7 +215,7 @@ class TripViewModelRoomTest {
                 trips,
                 engine,
                 weather,
-                places,
+                placeSearch,
                 travel,
                 settings,
                 auth,
@@ -1065,6 +1074,61 @@ class TripViewModelRoomTest {
                 .flatten()
                 .firstOrNull { it.id == id }
     }
+
+    // The add bar's `@ place` (iOS `PlaceResolverTests`, PlaceResolverTests.swift, TB6 IOS-T39). iOS resolves it on the device with
+    // MapKit's search; Android asks the `places` function (`autocomplete`, then the first suggestion's place: API_CONTRACT, the
+    // `places` client), scripted here, and puts what it finds on the plan (`applyLateLookup`).
+
+    /** An `autocomplete` answer: each suggestion carries its place, with the zone the server worked out. */
+    private fun suggestions(vararg places: Place): HttpResponse =
+        HttpResponse(
+            200,
+            places.joinToString(",", """{"results":[""", "]}") {
+                """{"title":"${it.name}","subtitle":"","completion":"/v1/search?q=${it.name.replace(' ', '+')}",""" +
+                    """"place":{"name":"${it.name}","lat":${it.latitude},"lng":${it.longitude},"tz":"${it.timeZoneId}"}}"""
+            },
+        )
+
+    @Test
+    fun resolverTakesTheFirstMatchesZone() =
+        runTest {
+            val asked = mutableListOf<String>()
+            val answer =
+                suggestions(
+                    Place("Sagrada Família", null, 41.4036, 2.1744, null, "Europe/Madrid"),
+                    Place("Sagrada Família Chapel", null, 51.5, -0.12, null, "Europe/London"),
+                )
+            trip(places = { body -> answer.also { asked += body["op"]!!.jsonPrimitive.content } }) {
+                settle()
+                assertTrue(vm.addPlan(london.id, "Visit @ sagrada", TripGallery.day(1)))
+                settle()
+                advanceTimeBy(2_000)
+                settle()
+                val plan = named(london.id, "Visit")
+                assertEquals("Sagrada Família", plan.place?.name)
+                assertEquals("Europe/Madrid", plan.place?.timeZoneId)
+                assertEquals(41.4036, plan.place!!.latitude, 0.0)
+                assertEquals(2.1744, plan.place!!.longitude, 0.0)
+                // The place took the "📍 sagrada" line's role.
+                assertNull(plan.notes)
+                assertEquals(listOf("autocomplete"), asked)
+            }
+        }
+
+    @Test
+    fun aSearchThatFindsNothingResolvesToNil() =
+        runTest {
+            trip(places = { HttpResponse(200, """{"results":[]}""") }) {
+                settle()
+                assertTrue(vm.addPlan(london.id, "Visit @ zzz", TripGallery.day(1)))
+                settle()
+                advanceTimeBy(10_000)
+                settle()
+                val plan = named(london.id, "Visit")
+                assertNull(plan.place)
+                assertEquals("📍 zzz", plan.notes)
+            }
+        }
 
     private companion object {
         const val SETTLE_PASSES = 6

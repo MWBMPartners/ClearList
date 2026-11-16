@@ -958,6 +958,51 @@ class SharedVotesTest {
             }
         }
 
+    /**
+     * Port of iOS `SharedVotesTests.removeDeletedAccountDataIgnoresOtherScope`: another account's deletion (another user, a voter
+     * here, the guest scope) leaves this account's outbox, cache, tallies and availability exactly as they were, files byte for
+     * byte; this account's own takes them all.
+     */
+    @Test
+    fun `remove deleted account data ignores other scope`() =
+        runTest {
+            val device = VoteDevice(this)
+            try {
+                device.start()
+                val stop = UUID.randomUUID()
+                val plan = UUID.randomUUID()
+                val idea = UUID.randomUUID()
+                device.server.put(plan, stop, SAM, voted = true)
+                device.votes.refresh(listOf(stop))
+                device.server.offline = true
+                device.votes.setVote(true, idea, stop)
+                device.votes.settle()
+                val files = listOf(device.outboxFile, device.cacheFile(stop))
+                val bytes = files.map { it.readBytes().toList() }
+                val queued = device.votes.outbox
+                val tallies = device.votes.tallies(stop)
+                assertTrue(
+                    queued.size == 1 && tallies[plan] == VoteTally(1, false) && tallies[idea] == VoteTally(1, true),
+                    tallies.toString(),
+                )
+
+                for (other in listOf(UUID.randomUUID().toString(), SAM, "guest")) {
+                    device.votes.removeDeletedAccountData(other)
+                    assertEquals(bytes, files.map { it.readBytes().toList() }, other)
+                    assertEquals(queued, device.votes.outbox, other)
+                    assertEquals(tallies, device.votes.tallies(stop), other)
+                    assertEquals(true, device.votes.isAvailable.value, other)
+                }
+
+                device.votes.removeDeletedAccountData(device.me)
+                assertTrue(files.none { it.exists() }, files.filter { it.exists() }.toString())
+                assertTrue(device.votes.outbox.isEmpty() && device.votes.tallies(stop).isEmpty())
+                assertNull(device.votes.isAvailable.value)
+            } finally {
+                device.remove()
+            }
+        }
+
     @Test
     fun `sign out clears votes, cache and outbox`() =
         runTest {

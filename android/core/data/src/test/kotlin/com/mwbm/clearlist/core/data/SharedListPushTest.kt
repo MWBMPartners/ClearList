@@ -16,7 +16,7 @@ import kotlin.test.assertNull
 
 /**
  * A bill alert (holiday plan M7 §4.1, §4.3, §8.3): FCM's `data: {listID, billID}` names the bill, and a tap opens the list
- * with the bill to open on it, as iOS stores `clearlist.openBillID` before `clearlist.openListID` (ClearlistApp.swift:41-52).
+ * with the bill to open on it, as iOS stores `clearlist.openBillID` before `clearlist.openListID` (ClearlistApp.swift:45-56).
  */
 class SharedListPushTest {
     private val list = UUID.fromString("11111111-1111-4111-8111-111111111111")

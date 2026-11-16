@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /**
  * The add bar's dictation (iOS `VoiceInputService` with `AddItemPanel`'s `toggleDictation`, `finishDictation` and the
- * `isRecording` observer, ViewsListDetailView.swift:2197-2210, :2303-2351): [FakeSpeechRecognition] stands in for Android's,
+ * `isRecording` observer, ViewsListDetailView.swift:2196-2209, :2302-2350): [FakeSpeechRecognition] stands in for Android's,
  * so each step of a session (heard so far, ended, failed to start, not allowed) is driven by the test.
  */
 class DictationTest {

@@ -180,7 +180,7 @@ class SupabaseRpcTest {
             )
         }
 
-    /** iOS `SupabaseManager.linkPreview` (ServicesSupabaseManager.swift:813-818): the link and language, and the raw reply back. */
+    /** iOS `SupabaseManager.linkPreview` (ServicesSupabaseManager.swift:808-813): the link and language, and the raw reply back. */
     @Test
     fun `link-preview gets the link and the language, and its raw reply comes back`() =
         runBlocking<Unit> {
@@ -198,7 +198,7 @@ class SupabaseRpcTest {
 
     /**
      * The M4 functions (design §5): `places` (Android's place search; iPhone uses MapKit) and `weather` (iOS
-     * `SupabaseManager.weather`, ServicesSupabaseManager.swift:857-862), each with its body and the raw reply back.
+     * `SupabaseManager.weather`, ServicesSupabaseManager.swift:852-857), each with its body and the raw reply back.
      */
     @Test
     fun `places and weather get their bodies, and their raw replies come back`() =

@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 
 /**
- * The event under touch and TalkBack (iOS ViewsListEventSheet.swift; ViewsListDetailView.swift:1006-1017): More's
+ * The event under touch and TalkBack (iOS ViewsListEventSheet.swift; ViewsListDetailView.swift:1005-1016): More's
  * Add Event Details / Event Details, the card read as one button with its countdown, the sheet's switch, Starts
  * capsules, place and Open in Maps, Done and Remove Event Details, Who's Coming and Your reply with its failure, and a
  * view-only copy that can reply but not change the event. In British English, as the iOS references.

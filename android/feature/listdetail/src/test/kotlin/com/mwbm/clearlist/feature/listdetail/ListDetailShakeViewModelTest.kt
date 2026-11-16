@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 
 /**
  * Shake to suggest on the list screen's view model (iOS `ListDetailView.handleShake` and the sheet's `onAdd` and
- * `onDismiss`, ViewsListDetailView.swift:550-571, :1614-1652), over Room and the real engine: what the sheet suggests,
+ * `onDismiss`, ViewsListDetailView.swift:549-570, :1613-1651), over Room and the real engine: what the sheet suggests,
  * when a shake counts (the setting, a grocery list the user can add to, in front with nothing over it, no typing to
  * undo, the 10 s and 60 s cooldowns in `clearlist.shakeLastTrigger` and `clearlist.shakeDismissNoAdd`), adding a chip
  * once, and the dismissal count.

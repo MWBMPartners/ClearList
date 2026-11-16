@@ -43,8 +43,8 @@ import javax.inject.Inject
 
 /**
  * Every notification's tap while a sheet is up (M12i's finding: a store's arrival alert tapped with Settings open
- * didn't bring its list forward). iOS writes `clearlist.openListID` for any tapped notice (ClearlistApp.swift:41-46) and
- * HomeView pushes the list (ViewsHomeView.swift:249, :1280-1286) under the sheet: on the iOS 26.5 simulator Settings
+ * didn't bring its list forward). iOS writes `clearlist.openListID` for any tapped notice (ClearlistApp.swift:45-50) and
+ * HomeView pushes the list (ViewsHomeView.swift:252, :1292-1298) under the sheet: on the iOS 26.5 simulator Settings
  * stays up over the list until closed, while New List goes (docs/ios-reference/notification-tap,
  * tools/ios_gallery_notification_tap.patch). Android's sheets are windows over every screen, so the list opened behind
  * whichever was up; the shell now puts its sheets away first, for every tap alike: a store's arrival, a list's

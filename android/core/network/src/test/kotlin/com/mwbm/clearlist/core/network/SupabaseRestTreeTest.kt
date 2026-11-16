@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 /**
  * The tree's PostgREST calls (holiday plan M5, docs/plans/designs/M5-trips.md §4.9; iOS `fetchTree`, `fetchListRows`,
  * `upsertTreeListRows`, `softDeleteListOnly`, `patchListMetadataRow`'s structure `select`, the 23514 refusal;
- * ServicesSupabaseManager.swift:604-621, :859-884, :1377-1432), over real HTTP.
+ * ServicesSupabaseManager.swift:599-616, :854-890, :1383-1438), over real HTTP.
  */
 class SupabaseRestTreeTest {
     private val server = MockWebServer()

@@ -60,8 +60,9 @@ import javax.inject.Provider
 import kotlin.time.Duration
 
 /**
- * Invites on the app's own Hilt graph, with only the server scripted (iOS ClearlistApp.swift:185-205,
- * ContentView.swift:107-118, :680-723): an invite kept on the sign-in screen is joined once M8b's sign-in completes;
+ * Invites on the app's own Hilt graph, with only the server scripted (iOS ClearlistApp.swift:189-209,
+ * ContentView.swift `handleJoinToken`, `join(token:)`
+ * and `redeemPendingInviteIfPossible`): an invite kept on the sign-in screen is joined once M8b's sign-in completes;
  * one kept while using the app without an account is joined once the account signs in, after the name prompt; and a
  * join that fails says why in iOS's words. Each join opens the joined list over Home.
  */

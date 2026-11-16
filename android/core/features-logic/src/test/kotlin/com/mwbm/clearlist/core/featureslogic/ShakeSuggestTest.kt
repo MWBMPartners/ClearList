@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 /**
  * "Forgotten something?" after a shake (iOS `ListDetailView.handleShake` and the sheet's `onDismiss`,
- * ViewsListDetailView.swift:550-571, :1614-1652; `ShakeSuggestion`, ViewsShakeSuggestSheet.swift): what it suggests
+ * ViewsListDetailView.swift:549-570, :1613-1651; `ShakeSuggestion`, ViewsShakeSuggestSheet.swift): what it suggests
  * (the person's usual buys not on the list, else the commonly forgotten), how long until the next shake counts (10 s,
  * 60 s after three dismissals without adding), and marking a chip added once.
  */

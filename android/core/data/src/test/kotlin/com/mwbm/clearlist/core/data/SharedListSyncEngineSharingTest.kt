@@ -365,7 +365,7 @@ class SharedListSyncEngineSharingTest {
     @Test
     fun `an event's replies are read and the user's reply is saved, and a refused one says so`() =
         runTest {
-            // iOS `fetchRSVPs` and `setRSVP` (ServicesSupabaseManager.swift:784-796), as the Event sheet calls them.
+            // iOS `fetchRSVPs` and `setRSVP` (ServicesSupabaseManager.swift:779-791), as the Event sheet calls them.
             val shared = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR)
             store.put(shared)
             val engine = started()

@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Links that open the app and invites (iOS ClearlistApp.swift:185-205, ContentView.swift:661-723). */
+/** Links that open the app and invites (iOS ClearlistApp.swift:189-209, ContentView.swift `handleDeepLink` to `redeemPendingInviteIfPossible`). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppLinksTest {
     private val settings = InMemoryAppSettings()
@@ -228,7 +228,7 @@ class AppLinksTest {
 
     /**
      * A join refused or unanswered, through the real PostgREST client and backend: "Couldn't Join List" says what iOS's
-     * `error.localizedDescription` says (ContentView.swift:710-712): the server's reason, iOS's account-unavailable
+     * `error.localizedDescription` says (ContentView.swift `join(token:)`): the server's reason, iOS's account-unavailable
      * text, `SupabaseError`'s wording for a refused request, and `NSURLError`'s for one that got no reply, never the
      * exception's own text.
      */

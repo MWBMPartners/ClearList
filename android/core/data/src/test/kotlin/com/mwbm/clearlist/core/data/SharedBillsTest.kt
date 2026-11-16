@@ -1116,6 +1116,56 @@ class SharedBillsTest {
             }
         }
 
+    /**
+     * Port of iOS `SharedBillsTests.removeDeletedAccountDataIgnoresOtherScope`: another account's deletion (another user, a member
+     * of these lists, the guest scope) leaves this account's outbox, cache, dismissed payments and availability exactly as they were,
+     * files byte for byte; this account's own takes them all.
+     */
+    @Test
+    fun `remove deleted account data ignores other scope`() =
+        runTest {
+            val device = BillDevice(this)
+            try {
+                device.start()
+                val list = UUID.randomUUID()
+                val declined = UUID.randomUUID()
+                val bill = device.createBill(list, merchant = "Dishoom")
+                device.bills.refresh(listOf(list))
+                device.server.offline = true
+                device.bills.setClaim(UNIT, bill.lines[0].id, assertNotNull(device.bills.myParticipantId(bill)), bill.id)
+                device.bills.settle()
+                device.bills.dismissDeclined(listOf(declined))
+                val cache = File(device.cacheDirectory, "${lower(list)}.json")
+                val dismissed = File(device.directory, BillDismissed.FILE_NAME)
+                val files = listOf(device.outboxFile, cache, dismissed)
+                val bytes = files.map { it.readBytes().toList() }
+                val queued = device.bills.outbox.map { it.id }
+                val available = device.bills.isAvailable.value
+                assertTrue(queued.size == 1 && device.bills.billsNow(list).map { it.id } == listOf(bill.id))
+
+                for (other in listOf(UUID.randomUUID().toString(), SAM, "guest")) {
+                    device.bills.removeDeletedAccountData(other)
+                    assertEquals(bytes, files.map { it.readBytes().toList() }, other)
+                    assertEquals(queued, device.bills.outbox.map { it.id }, other)
+                    assertEquals(setOf(declined), device.bills.dismissedDeclined.value, other)
+                    assertEquals(listOf(bill.id), device.bills.billsNow(list).map { it.id }, other)
+                    assertEquals(available, device.bills.isAvailable.value, other)
+                }
+
+                device.bills.removeDeletedAccountData(device.me)
+                assertTrue(files.none { it.exists() }, files.filter { it.exists() }.toString())
+                assertTrue(
+                    device.bills.outbox.isEmpty() &&
+                        device.bills.dismissedDeclined.value
+                            .isEmpty() &&
+                        device.bills.billsNow(list).isEmpty(),
+                )
+                assertNull(device.bills.isAvailable.value)
+            } finally {
+                device.remove()
+            }
+        }
+
     @Test
     fun `offline cache round trips`() =
         runTest {
