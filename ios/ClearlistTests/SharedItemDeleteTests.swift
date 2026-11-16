@@ -162,10 +162,13 @@ extension TreeDevice {
 
     /// "Groceries", this account's copy of a shared list (the owner's, unless this account is it), with Milk and
     /// Bread on it and on the server.
-    private func groceries(role: String = "editor") -> (list: ClearList, milk: ListItem, bread: ListItem) {
+    private func groceries(role: String = "editor", milkID: UUID? = nil, breadID: UUID? = nil)
+        -> (list: ClearList, milk: ListItem, bread: ListItem) {
         let owner = role == "owner" ? device.scope : Self.ownerID
         let list = device.sharedList("Groceries", role: role, owner: owner)
         let milk = device.plan("Milk", in: list), bread = device.plan("Bread", in: list)
+        if let milkID { milk.id = milkID }
+        if let breadID { bread.id = breadID }
         device.server.put(list.id, name: "Groceries", parent: nil, root: nil, owner: owner, layout: nil)
         device.server.members[lower(list.id)] = [device.membership("m-me", user: device.scope, role: role, of: list.id)]
         device.server.putItem(milk.id, name: "Milk", in: list.id, by: owner)
@@ -505,8 +508,12 @@ extension TreeDevice {
     /// `listID`, the upserts as a string array) and a relaunch reads and writes them back unchanged. Then a pull that brings a collaborator's tombstone drops
     /// that item's unsent edit, the other edit goes as a field PATCH, and each tombstone goes once, in order.
     @Test func queuesKeepTheirOrderAndFormatAcrossARelaunch() async throws {
-        let (list, a, b) = groceries()
+        // Fixed ids, so insertion order (C, A and B, D) is the reverse of sorted order (A, C and D, B).
+        let (list, a, b) = groceries(milkID: UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!,
+                                     breadID: UUID(uuidString: "BBBBBBBB-0000-0000-0000-00000000000B")!)
         let c = device.plan("C", in: list), d = device.plan("D", in: list)
+        c.id = UUID(uuidString: "FFFFFFFF-0000-0000-0000-00000000000C")!
+        d.id = UUID(uuidString: "11111111-0000-0000-0000-00000000000D")!
         for item in [c, d] { device.server.putItem(item.id, name: item.name, in: list.id, by: Self.ownerID) }
         device.server.answersItemPatches()
         device.server.answersDeletes(routes)               // before the item PATCHes, as the init's was
@@ -740,7 +747,51 @@ extension TreeDevice {
         #expect(list.isSharedRemotely && list.shareRole == "owner" && !personal.isSharedRemotely)
         #expect(device.list(rome.id)?.parentListID == root.id)
     }
+
+    /// Started with no enclosing lease (as the UI starts it), `joinList` binds the account's current lease. Its
+    /// profile read is in flight when the account moves on, so the lease it holds is superseded and the invite is
+    /// never accepted (it would be accepted for the next account).
+    @Test func aCallFromTheUIHoldsTheLeaseOfItsAccountGeneration() async throws {
+        try await device.start()
+        #expect(AccountOperation.lease == nil)
+        routes.holdNext { $0.url?.path.hasSuffix("/clearlist_profiles") == true }
+        let engine = device.engine
+        let join = Task { try await engine.joinList(token: "token") }
+        await routes.untilHolding()
+        #expect(routes.isHolding)
+        device.manager.startNewAccountGenerationForTesting()
+        routes.release()
+
+        do {
+            _ = try await join.value
+            Issue.record("joinList went on under a superseded lease")
+        } catch is CancellationError {
+        } catch {
+            Issue.record("joinList: \(error)")
+        }
+        await settle(engine)
+        #expect(device.server.count("POST /rest/v1/rpc/accept_invite") == 0)
+    }
+
+    /// With no enclosing lease, a leased entry point's requests carry the lease the account has at the call.
+    @Test func anUnleasedEntryPointsRequestsCarryTheAccountsCurrentLease() async throws {
+        let (list, _, _) = groceries(role: "owner")
+        try await device.start()
+        let seen = LeaseLog()
+        let earlier = device.server.intercept
+        device.server.intercept = { request in
+            seen.leases.append(AccountOperation.lease)
+            return try await earlier?(request)
+        }
+        let expected = device.manager.accountLease
+        try await device.engine.refreshMembers(listID: list.id)
+        #expect(!seen.leases.isEmpty)
+        #expect(seen.leases.allSatisfy { $0 == expected })
+    }
 }
+
+@MainActor
+private final class LeaseLog { var leases: [AccountLease?] = [] }
 
 /// `QueuedItemIDs` (IOS-E05): the upsert queue keeps the order it's stored in, an older store's duplicates included,
 /// and looks ids up, adds and removes them as a set does.
