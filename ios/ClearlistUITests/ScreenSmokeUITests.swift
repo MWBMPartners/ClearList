@@ -56,9 +56,16 @@ final class ScreenSmokeUITests: XCTestCase {
         let filled = NSPredicate(format: "isEnabled == true")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: filled, object: save)], timeout: 5), .completed,
                        "A template fills the name and the store")
+        // A name of its own, so a card an earlier run left on this device isn't taken for this one.
+        let nameField = app.textFields["Card Name"]
+        XCTAssertEqual(nameField.value as? String, cardName, "The template names the card")
+        let suffix = " \(UUID().uuidString.prefix(5))"
+        nameField.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        nameField.typeText(suffix)
+        XCTAssertEqual(nameField.value as? String, cardName + suffix)
         save.tap()
 
-        let card = app.staticTexts[cardName]
+        let card = app.staticTexts[cardName + suffix]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "The card is listed")
         card.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "Tapping a card opens it")
@@ -168,7 +175,8 @@ final class ScreenSmokeUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["0 of 3 items"].exists)
         // A shopping row is collected by dragging it right (past 80 pt); a held drag stops where the finger does.
-        let milk = app.staticTexts["Milk"]
+        // A row with an emoji reads as its name twice (the row, and its name inside it): the first is the whole row.
+        let milk = app.staticTexts["Milk"].firstMatch
         let from = milk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 160, dy: 0)),
                    withVelocity: .slow, thenHoldForDuration: 0.3)
