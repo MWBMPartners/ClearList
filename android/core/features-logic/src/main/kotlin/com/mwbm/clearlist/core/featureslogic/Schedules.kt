@@ -30,7 +30,8 @@ public data class RepeatingTime(
     /**
      * The first matching instant strictly after [after] (iOS `nextDate(after:matching:matchingPolicy: .nextTime)`, which
      * a list's reset uses: ModelsList.swift:243-248). A time the clocks skip becomes the first moment after the gap; a time
-     * that happens twice gives whichever comes first after [after]. A day of the month that a month doesn't have (the 29th
+     * that happens twice is matched at its first only (Foundation's default `repeatedTimePolicy`, `.first`), so once that has
+     * passed the next match is a cycle on. A day of the month that a month doesn't have (the 29th
      * to the 31st) falls at the first moment after that month, 00:00 on the 1st, and the next match is on the day again
      * (31 Jan 09:00, 1 Mar 00:00, 31 Mar 09:00), as Foundation gives it. Null when nothing matches within ten years (a day
      * no month has).
@@ -67,7 +68,7 @@ public data class RepeatingTime(
                     endsAMonthWithoutTheDay(day) -> LocalDateTime.of(day.plusDays(1), if (keepsTimeOfDay) time else LocalTime.MIDNIGHT)
                     else -> null
                 }
-            local?.let { candidates(it, zone).firstOrNull { instant -> instant > after } }?.let { return it }
+            local?.let { instant(it, zone) }?.takeIf { it > after }?.let { return it }
             day = day.plusDays(1)
         }
         return null
@@ -82,13 +83,14 @@ public data class RepeatingTime(
         return weekday == null && wanted in 29..31 && day.dayOfMonth == day.lengthOfMonth() && day.lengthOfMonth() < wanted
     }
 
-    private fun candidates(
+    /** When [local] happens in [zone]: the end of the gap for a time the clocks skip, the first of the two for one they repeat. */
+    private fun instant(
         local: LocalDateTime,
         zone: ZoneId,
-    ): List<Instant> {
+    ): Instant {
         val offsets = zone.rules.getValidOffsets(local)
-        if (offsets.isEmpty()) return listOf(zone.rules.getTransition(local).instant)
-        return offsets.map { local.toInstant(it) }.sorted()
+        if (offsets.isEmpty()) return zone.rules.getTransition(local).instant
+        return offsets.minOf { local.toInstant(it) }
     }
 
     public companion object {

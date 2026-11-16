@@ -637,10 +637,6 @@ aBlankNamedItemIsTitledByTheQueryAndAZonelessOneHasNoZoneID = N iOS MKMapItem na
 theSearchIsCentredOnTheStopsPlaceWithin50Km = G other | held back, parity defect: Android's add-bar lookup sends no near (M5 §6 asks for autocomplete {q, near}); run-notes simplify-ap4-notes.md
 resolveReturnsWhatTheSearchFindsAndPassesTheNearPlace = G other | held back, parity defect: the found place is applied, but no near is passed (M5 §6); run-notes simplify-ap4-notes.md
 resolveGivesUpAtTheTimeout = G other | held back, parity defect: Android waits 8 s (TripViewModel LOOKUP_SECONDS) where iOS and M5 §6 give up at 5 s; run-notes simplify-ap4-notes.md
-## ReminderSchedule
-weeklyAcrossFallBackInLondon = G dates | held back, parity defect: on a fall-back night Android matches a repeated wall time twice (Schedules.kt RepeatingTime), iOS only the first; run-notes simplify-ap4-notes.md
-weeklyAcrossBothClockChangesInNewYork = G dates | held back for its autumn half, the same fall-back defect (its spring half, 02:30 to 03:00, is ReminderSchedulePortTest's spring-gap test); run-notes simplify-ap4-notes.md
-monthlyAcrossClockChanges = G dates | held back, the same fall-back defect (New York, 7 November 2027); run-notes simplify-ap4-notes.md
 ## SharedItemDelete
 unmatchedDeleteChecksLivenessThenDrops = P SharedListSyncEngineOutboundTest › a delete that changed nothing is done without a live row, and kept with one
 viewerDeleteSendsNoTombstone = P SharedListSyncEngineOutboundTest › a viewer's deletes and edits are never sent
@@ -651,6 +647,11 @@ keepsItsOrderWithASetsLookups = N iOS QueuedItemIDs (IOS-E05), a set index over 
 aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest = G sync | held back, parity defect: Android's withLease puts the configured lease in place of the enclosing operation's, so a superseded one stops nothing; run-notes simplify-ap4-notes.md
 """
 MANUAL += MANUAL_AP4
+
+# PAR2: the parity batch for the defects AP4 held back. Each is ported under its iOS name with the fix that makes it pass, so
+# it needs no line here and its G line is gone:
+#   ReminderSchedule.weeklyAcrossFallBackInLondon, weeklyAcrossBothClockChangesInNewYork and monthlyAcrossClockChanges
+#   (ReminderSchedulePortTest; a repeated wall time is matched at its first only, as iOS's repeatedTimePolicy .first).
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------
