@@ -31,6 +31,29 @@ extension XCUIApplication {
                 file: file, line: line)
     }
 
+    /// Makes a row on Lists tappable. Lists grows as tests add lists, and the banners above it don't scroll, so a row can sit
+    /// under the bottom bar, where a tap lands on the bar. Scrolling there is unreliable: a swipe glides on, and a lazy row
+    /// that leaves the top stops existing. So when the row isn't clear of the bars, Lists' own search narrows it to the
+    /// lists of its name (`list-<name>`), and Search puts the keyboard away. A row that is already clear is left as it is.
+    @MainActor
+    func revealOnLists(_ row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        // Below the navigation bar (which shrinks while searching) and above the bottom bar.
+        let clear = {
+            let top = self.navigationBars.firstMatch.exists ? self.navigationBars.firstMatch.frame.maxY : 100
+            return row.exists && row.isHittable && row.frame.minY >= top - 1 && row.frame.maxY <= self.windows.firstMatch.frame.height * 0.8
+        }
+        if clear() { return }
+        let name = String(row.identifier.dropFirst("list-".count))
+        let search = searchFields["Search lists and items"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Lists' search field", file: file, line: line)
+        search.tap()
+        search.typeText(name + "\n")
+        let deadline = Date().addingTimeInterval(5)
+        while !clear() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        XCTAssertTrue(clear(), "\(name) is clear of the bars after a search (frame \(row.exists ? "\(row.frame)" : "none"))",
+                      file: file, line: line)
+    }
+
     /// Drags the content `distance` points (up when negative) and holds still before lifting, so it stops where the
     /// finger does. The drag runs down the left margin (clear of the back-swipe edge), beside the rows rather than on their controls.
     @MainActor

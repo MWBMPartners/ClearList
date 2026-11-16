@@ -537,6 +537,7 @@ final class TripUITests: XCTestCase {
     private func openTrip(in app: XCUIApplication) -> Bool {
         let row = app.buttons["list-Spring tour"]
         guard row.waitForExistence(timeout: 15) else { return false }
+        app.revealOnLists(row)
         row.tap()
         return element(app, "trip-overview").waitForExistence(timeout: 10)
     }
