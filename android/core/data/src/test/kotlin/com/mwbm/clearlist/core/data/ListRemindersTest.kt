@@ -78,15 +78,17 @@ class ListRemindersTest {
         stored.value = stored.value + (scope to lists.toList())
     }
 
-    private fun TestScope.reminders(zone: () -> ZoneId = { london }) =
-        ListReminders(
-            scheduledLists = { scope -> stored.map { it[scope].orEmpty() } },
-            accountScope = account,
-            alarms = alarms,
-            prefs = prefs,
-            clock = { t0.plusMillis(testScheduler.currentTime) },
-            zone = zone,
-        )
+    private fun TestScope.reminders(
+        from: Instant = t0,
+        zone: () -> ZoneId = { london },
+    ) = ListReminders(
+        scheduledLists = { scope -> stored.map { it[scope].orEmpty() } },
+        accountScope = account,
+        alarms = alarms,
+        prefs = prefs,
+        clock = { from.plusMillis(testScheduler.currentTime) },
+        zone = zone,
+    )
 
     private fun armed(list: ClearList) =
         listOf(ListNotifications.resetId(list.id), ListNotifications.reminderId(list.id)).mapNotNull { alarms.armed[it] }
@@ -136,6 +138,41 @@ class ListRemindersTest {
             reminders.refresh()
             assertEquals(Instant.parse("2026-11-09T08:00:00Z"), alarms.armed.getValue(ListNotifications.resetId(packing.id)).at)
             assertEquals(Instant.parse("2026-11-09T07:30:00Z"), alarms.armed.getValue(ListNotifications.reminderId(packing.id)).at)
+        }
+
+    /**
+     * The night the clocks go back (25 October 2026 in London: 01:30 BST, then 01:30 GMT an hour later): a daily 01:30 list's
+     * notices are armed for the first 01:30, and when they fire there (the alarm's receiver refreshes with the clock at
+     * 00:30Z) the next ones are the next night's 01:30, never the second 01:30 an hour on: one notice a night, as iOS's
+     * trigger matches a repeated time at its first only.
+     */
+    @Test
+    fun `on the night the clocks go back a half past one notice is armed once, then for the next night`() =
+        runTest {
+            val evening = Instant.parse("2026-10-24T20:00:00Z")
+            val first = Instant.parse("2026-10-25T00:30:00Z")
+            val nightly =
+                packing.copy(
+                    recurrence = RecurrenceFrequency.DAILY,
+                    recurrenceWeekday = null,
+                    recurrenceHour = 1,
+                    recurrenceMinute = 30,
+                    reminderHour = 1,
+                    reminderMinute = 30,
+                    lastResetAt = evening,
+                )
+            store("guest", nightly to listOf(passport))
+            val reminders = reminders(from = evening)
+            reminders.refresh()
+            assertEquals(listOf(first, first), armed(nightly).map { it.at })
+
+            // 00:30Z, the first 01:30: the notices fire and the receiver refreshes.
+            advanceTimeBy(first.toEpochMilli() - evening.toEpochMilli())
+            reminders.refresh()
+            val nextNight = Instant.parse("2026-10-26T01:30:00Z")
+            assertEquals(listOf(nextNight, nextNight), armed(nightly).map { it.at })
+            val secondHalfThirty = Instant.parse("2026-10-25T01:30:00Z").toString()
+            assertTrue(alarms.calls.none { it.endsWith(secondHalfThirty) }, "${alarms.calls}")
         }
 
     /**

@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AccountLease
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -40,6 +42,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -663,7 +666,9 @@ class SharedItemDeletePortTest {
     /**
      * Under a lease the account has moved past (an operation of an account generation that ended), every entry point stops before
      * its first request: those that check the lease throw a cancellation, the others return. The enclosing operation's lease is
-     * the one checked, never the account's current one.
+     * the one checked, never the account's current one. Each stops at the lease ("The account changed", not a list gone), and
+     * nothing reads the profile either (profile reads are kept out of `requests()`). Android adds the event replies and the
+     * alerts' mute, which iOS also runs `validatedLease` (`fetchRSVPs`, `setRSVP`) or through the request gate.
      */
     @Test
     fun aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest() =
@@ -688,6 +693,9 @@ class SharedItemDeletePortTest {
                     "refreshInvites" to { engine.refreshInvites(list.id) },
                     "revokeInvite" to { engine.revokeInvite(invite) },
                     "moveStopOutOfSharedTrip" to { engine.moveStopOutOfSharedTrip(rome.id) },
+                    "fetchRsvps" to { engine.fetchRsvps(list.id) },
+                    "setRsvp" to { engine.setRsvp(list.id, RsvpStatus.GOING) },
+                    "setAlertsMuted" to { engine.setAlertsMuted(list.id, true) },
                 )
 
             withContext(AccountOperation(AccountLease("user-a", UUID.randomUUID()))) {
@@ -695,7 +703,8 @@ class SharedItemDeletePortTest {
                     try {
                         call()
                         fail("$name ran under a superseded lease")
-                    } catch (_: CancellationException) {
+                    } catch (e: CancellationException) {
+                        assertEquals("The account changed", e.message, name)
                     } catch (e: Exception) {
                         fail("$name: $e")
                     }
@@ -707,6 +716,7 @@ class SharedItemDeletePortTest {
             runCurrent()
 
             assertEquals(emptyList(), server.fake.requests())
+            assertEquals(0, server.fake.nameFetches)
             assertTrue(store.lists.getValue(list.id).let { it.isSharedRemotely && it.shareRole == ShareRole.OWNER })
             assertFalse(store.lists.getValue(personal.id).isSharedRemotely)
             assertEquals(root.id, store.lists[rome.id]?.parentListId)
@@ -765,6 +775,51 @@ class SharedItemDeletePortTest {
             assertEquals("The account changed", refused.message)
             assertEquals(emptyList(), server.fake.requests())
             assertNull(engine.activity.value[list.id])
+        }
+
+    /**
+     * The members' read holds the lease it started with too (iOS `refreshMembers` runs `leased`): started from a screen, with no
+     * enclosing operation, it carries the account's lease at the call, so an account change before its request reaches the
+     * server makes the app's request gate refuse it.
+     */
+    @Test
+    fun `a members read the account moves on from sends nothing`() =
+        runTest {
+            val (list, _, _) = groceries(ShareRole.OWNER)
+            val engine = configured()
+            val auth = assertNotNull(authClient)
+            server.gate = auth
+            server.asReadLeaves = { auth.startNewAccountGenerationForTesting() }
+
+            val refused = assertFailsWith<CancellationException> { engine.refreshMembers(list.id) }
+
+            assertEquals("The account changed", refused.message)
+            assertEquals(emptyList(), server.fake.requests())
+            assertNull(engine.members.value[list.id])
+        }
+
+    /**
+     * A join started from a screen holds its account generation: the account moves on while its profile read is under way, so
+     * it stops there, before the invite would be accepted for the next account. (In the app the request gate refuses the
+     * accept too; the engine stops first, so it holds over any backend.)
+     */
+    @Test
+    fun `a join whose profile read outlives its account generation accepts no invite`() =
+        runTest {
+            val engine = configured()
+            val held = CompletableDeferred<Unit>()
+            server.fake.fetchNameGate = held
+            val join = async { runCatching { engine.joinList("token") } }
+            runCurrent()
+            assertNull(server.fake.fetchNameGate, "the profile read is under way")
+            assertNotNull(authClient).startNewAccountGenerationForTesting()
+            held.complete(Unit)
+            runCurrent()
+
+            val refused = assertIs<CancellationException>(join.await().exceptionOrNull())
+            assertEquals("The account changed", refused.message)
+            assertEquals(1, server.fake.nameFetches)
+            assertEquals(emptyList(), server.fake.requests())
         }
 
     private companion object {
