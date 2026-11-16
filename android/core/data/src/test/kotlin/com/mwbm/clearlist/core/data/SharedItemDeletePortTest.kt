@@ -668,7 +668,8 @@ class SharedItemDeletePortTest {
      * its first request: those that check the lease throw a cancellation, the others return. The enclosing operation's lease is
      * the one checked, never the account's current one. Each stops at the lease ("The account changed", not a list gone), and
      * nothing reads the profile either (profile reads are kept out of `requests()`). Android adds the event replies and the
-     * alerts' mute, which iOS also runs `validatedLease` (`fetchRSVPs`, `setRSVP`) or through the request gate.
+     * alerts' mute: on iOS they rely on the request gate alone (`fetchRSVPs`, `setRSVP`, `setAlertsMuted`); on Android they are
+     * `withLease` entry points, so they stop here too.
      */
     @Test
     fun aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest() =
