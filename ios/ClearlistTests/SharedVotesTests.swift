@@ -1273,3 +1273,39 @@ private func json(_ url: URL) throws -> [String: Any] {
     }
     #endif
 }
+
+// MARK: - IOS-T26: a deleted account's clean-up leaves the signed-in account's votes
+
+extension SharedVotesTests {
+    /// Account deletion clears the deleted account's votes (the server deleted them by cascade): its cache and outbox.
+    /// Asked for another account (one this phone isn't signed in as, or the signed-out "guest"), it touches nothing of
+    /// the signed-in account's: the outbox and cache files keep their bytes, and the store keeps its unsent vote and its
+    /// tallies. Asked for the signed-in account, it clears them.
+    @Test func removeDeletedAccountDataIgnoresOtherScope() async throws {
+        let device = VoteDevice()
+        defer { device.remove() }
+        await device.start()
+        let stop = UUID(), plan = UUID(), idea = UUID()
+        device.server.put(item: plan, list: stop, user: samUser, voted: true)
+        await device.votes.refresh(listIDs: [stop])
+        device.server.offline = true
+        device.votes.setVote(true, itemID: idea, listID: stop)
+        await device.votes.settle()
+        let files = [device.outboxURL, device.cacheFile(stop)]
+        let bytes = try files.map { try Data(contentsOf: $0) }
+        let queued = device.votes.outbox
+        let tallies = device.votes.tallies(listID: stop)
+        #expect(queued.count == 1 && tallies[plan] == VoteTally(count: 1, mine: false) && tallies[idea] == VoteTally(count: 1, mine: true))
+
+        for other in [UUID().uuidString.lowercased(), samUser, "guest"] {
+            device.votes.removeDeletedAccountData(scope: other)
+            #expect(try files.map { try Data(contentsOf: $0) } == bytes, "\(other)")
+            #expect(device.votes.outbox == queued && device.votes.tallies(listID: stop) == tallies, "\(other)")
+            #expect(device.votes.isAvailable == true, "\(other)")
+        }
+
+        device.votes.removeDeletedAccountData(scope: device.me)
+        #expect(files.allSatisfy { !exists($0) })
+        #expect(device.votes.outbox.isEmpty && device.votes.tallies(listID: stop).isEmpty && device.votes.isAvailable == nil)
+    }
+}

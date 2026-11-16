@@ -111,10 +111,11 @@ enum AccountDataMigration {
     }
 
     /// Explicit recovery produces fresh personal IDs; it never replays an
-    /// unknown legacy account's edits to a server or changes the original copy.
-    static func recoverLegacyCopies(in context: ModelContext) throws {
-        guard SupabaseManager.shared.isAuthenticated else { throw SupabaseError.notAuthenticated }
-        let defaults = UserDefaults.standard
+    /// unknown legacy account's edits to a server or changes the original copy. `manager` (nil: the shared one) and
+    /// `defaults`: the app's; tests pass their own.
+    static func recoverLegacyCopies(in context: ModelContext, manager: SupabaseManager? = nil,
+                                    defaults: UserDefaults = .standard) throws {
+        guard (manager ?? .shared).isAuthenticated else { throw SupabaseError.notAuthenticated }
         let journal = defaults.data(forKey: "clearlist.coopQueue.itemJournal")
             .flatMap { try? JSONDecoder().decode(OfflineItemJournal.self, from: $0) }
         let metadata = defaults.data(forKey: "clearlist.coopQueue.listMetadata")

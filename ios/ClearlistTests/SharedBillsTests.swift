@@ -2042,3 +2042,44 @@ extension SharedBillsTests {
         #expect(device.bills.bill(id: bill)?.result?.unclaimed.total == 100, "The late line has no claim")
     }
 }
+
+// MARK: - IOS-T26: a deleted account's clean-up leaves the signed-in account's bills
+
+extension SharedBillsTests {
+    /// Account deletion clears the deleted account's shared bills (its cache, outbox and dismissed payments). Asked for
+    /// another account (one this phone isn't signed in as, or the signed-out "guest"), it touches nothing of the
+    /// signed-in account's: the outbox, cache and dismissed files keep their bytes, and the store keeps its unsent
+    /// changes, its bills and its dismissed payments. Asked for the signed-in account, it clears them.
+    @Test func removeDeletedAccountDataIgnoresOtherScope() async throws {
+        let device = BillDevice()
+        defer { device.remove() }
+        await device.start()
+        let list = UUID(), declined = UUID()
+        let bill = try await device.createBill(on: list, merchant: "Dishoom")
+        await device.bills.refresh(listIDs: [list])
+        device.server.offline = true
+        try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: try #require(device.bills.myParticipantID(in: bill)),
+                                  bill: bill.id)
+        await device.bills.settle()
+        device.bills.dismissDeclined([declined])
+        let cache = device.cacheDirectory.appendingPathComponent("\(lower(list)).json")
+        let dismissed = device.outboxURL.deletingLastPathComponent().appendingPathComponent("bill-dismissed.json")
+        let files = [device.outboxURL, cache, dismissed]
+        let bytes = try files.map { try Data(contentsOf: $0) }
+        let queued = device.bills.outbox.map(\.id)
+        let available = device.bills.isAvailable
+        #expect(queued.count == 1 && device.bills.bills(listID: list).map(\.id) == [bill.id])
+
+        for other in [UUID().uuidString.lowercased(), samUser, "guest"] {
+            device.bills.removeDeletedAccountData(scope: other)
+            #expect(try files.map { try Data(contentsOf: $0) } == bytes, "\(other)")
+            #expect(device.bills.outbox.map(\.id) == queued && device.bills.dismissedDeclined == [declined], "\(other)")
+            #expect(device.bills.bills(listID: list).map(\.id) == [bill.id] && device.bills.isAvailable == available, "\(other)")
+        }
+
+        device.bills.removeDeletedAccountData(scope: device.me)
+        #expect(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        #expect(device.bills.outbox.isEmpty && device.bills.dismissedDeclined.isEmpty && device.bills.bills(listID: list).isEmpty)
+        #expect(device.bills.isAvailable == nil)
+    }
+}
