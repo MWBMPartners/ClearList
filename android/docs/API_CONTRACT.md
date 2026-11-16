@@ -2072,7 +2072,7 @@ POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","
 
 The server has no CHECK; iOS maps unknown values to `general`.
 
-| raw | display | default emoji | default accent (`UtilitiesTheme.swift:62-70`) |
+| raw | display | default emoji | default accent (`ListKind.standard(for:)`'s colour, `ViewsNewListSheet.swift:47`) |
 |---|---|---|---|
 | `grocery` | Grocery / Shopping | 🛒 | `#34C759` |
 | `todo` | To-Do | ✅ | `#007AFF` |
