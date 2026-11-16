@@ -1094,7 +1094,9 @@ final class ClearlistUITests: XCTestCase {
         let increase = app.buttons["Increase Quantity"]
         app.reveal(increase)
         XCTAssertTrue(increase.isHittable)
+        XCTAssertTrue(app.staticTexts["1"].exists, "A new item's quantity is 1")
         increase.tap()
+        XCTAssertTrue(app.staticTexts["2"].waitForExistence(timeout: 5), "The stepper raises it to 2")
         let notes = app.descendants(matching: .any)["item-notes"].firstMatch
         app.reveal(notes)
         XCTAssertTrue(notes.isHittable, "The notes can be reached")
@@ -1129,8 +1131,12 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(manage.isHittable)
         capture("Share sheet, members, largest text", app: app)
         manage.tap()
-        XCTAssertTrue(app.buttons["Editor"].firstMatch.waitForExistence(timeout: 5) || app.buttons["Remove from List"].firstMatch.exists
-                      || app.buttons["Remove"].firstMatch.exists, "Manage Jo offers its choices")
+        // Manage's menu: the two roles and Remove from List, each reachable at this size.
+        let remove = app.buttons["Remove from List"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "Manage Jo opens its menu")
+        for choice in ["Can add & check items", "View only", "Remove from List"] {
+            XCTAssertTrue(app.buttons[choice].firstMatch.isHittable, "\(choice) can be reached")
+        }
     }
 
     /// Receipt review at the largest text size (`-ClearlistGallery receiptsplit`): the lines, Save Receipt and Cancel can be
