@@ -651,6 +651,35 @@ keepsItsOrderWithASetsLookups = N iOS QueuedItemIDs (IOS-E05), a set index over 
 aSupersededLeaseStopsEveryEntryPointBeforeItsFirstRequest = G sync | held back, parity defect: Android's withLease puts the configured lease in place of the enclosing operation's, so a superseded one stops nothing; run-notes simplify-ap4-notes.md
 """
 MANUAL += MANUAL_AP4
+# AP5: ports under another name and cases not applicable (iOS TB9's suites and SharedItemDeleteTests' lease cases).
+# Their reasons are added to NA here, so the shared table above is untouched. Appended to MANUAL below.
+NA.update(
+    {
+        "activityrequest": "iOS ActivityKit's `Activity.request` can refuse a start (from the background, past the system's limit), and the service then has no activity id to update or end. Android posts its two notices under fixed notification ids with `NotificationManager.notify`, which returns nothing: there is no request to fail and no id to lose. Its one refusal (the permission gone between the check and the post) is caught in AndroidShoppingNotices.show, and every later show checks isEnabled first (ShoppingNotificationsTest 'without permission, or with its channel turned off, nothing shows').",
+        "speechauth": "iOS asks for Speech Recognition (`SFSpeechRecognizer.requestAuthorization`) before the microphone. Android's SpeechRecognizer has no permission of its own, only RECORD_AUDIO (MicrophoneAccess.kt), so there is no speech prompt or status to refuse; the microphone's cases are VoicePermissionPortTest's and VoiceScreenTest's.",
+        "photoscan": "iOS ReceiptPhotoDetector scans the photo library for receipts (Settings ▸ Features ▸ Find Receipts in Photos). iPhone only by owner decision (PLAN §6.3, 2026-11-06): Android has no library scan, setting or photo permission (READ_MEDIA_IMAGES, PLAY_DATA_SAFETY §8.2); receipts come from the camera, the system photo picker (no permission) or Files.",
+    },
+)
+MANUAL_AP5 = """
+## LiveActivityPresentation
+doneShoppingShowsTheSummaryThenDismissesAfterFiveSeconds = P ShoppingActivityServiceTest › done leaves the last count on show for a few seconds, and nothing updates it after
+aFailedRequestLeavesNoActivityToUpdate = N activityrequest
+## PermissionDenied
+refusingTheMicrophonePromptNeverStarts = P VoiceScreenTest › the first tap asks for the microphone, and refused it's iOS's alert with Open Settings and Cancel
+deniedMicrophoneNeverStarts = P VoiceScreenTest › the first tap asks for the microphone, and refused it's iOS's alert with Open Settings and Cancel
+deniedOrRestrictedSpeechRecognitionNeverStartsOrAsksTheMicrophone = N speechauth
+refusingTheSpeechPromptStopsBeforeTheMicrophoneIsAsked = N speechauth
+deniedPhotosNeverScans = N photoscan
+refusingThePhotosPromptNeverScans = N photoscan
+grantedOrLimitedPhotosScanOnce = N photoscan
+detectionTurnedOffNeverAsksOrScans = N photoscan
+## ListAlerts
+aReportWaitsWhileTheListsEditsAreStillUploading = P ListAlertsTest › a report waits while the list's own edits are still uploading
+aTooSoonReplyRetriesAfterTheServersWait = P ListAlertsTest › too soon retries after the server's wait, faults keep the batch, refusals drop it
+offlineKeepsTheBatchAndARefusalDropsIt = P ListAlertsTest › too soon retries after the server's wait, faults keep the batch, refusals drop it
+forgettingTheDeviceReportsWhatWaitsThenUnregistersItsToken = P ListAlertsTest › forgetting the device reports what's waiting, then unregisters the token
+"""
+MANUAL += MANUAL_AP5
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------
