@@ -52,9 +52,9 @@ import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 /** The two tabs (iOS `StyleTabBar.tabs` and ContentView's tab items). */
 public enum class ClearlistTab(
     @param:StringRes public val title: Int,
-    /** The style bars' icon (ViewsComponentsStyleKit.swift:20). */
+    /** The style bars' icon (ViewsComponentsStyleKit.swift:21). */
     public val symbol: String,
-    /** The system bar's icon (ContentView.swift:61-71). */
+    /** The system bar's icon (ContentView.swift:70-82). */
     public val systemSymbol: String,
 ) {
     LISTS(R.string.tab_lists, "list.bullet", "list.bullet"),
@@ -63,7 +63,7 @@ public enum class ClearlistTab(
 
 /**
  * The bottom bar with the Lists and Analytics tabs, drawn the style's way (iOS `StyleTabBar`,
- * ViewsComponentsStyleKit.swift:16-178, as in docs/ios-reference/styles/lists-*.png): Ledger's underlined words
+ * ViewsComponentsStyleKit.swift:17-216, as in docs/ios-reference/styles/lists-*.png): Ledger's underlined words
  * and black New list capsule, Tint's full-width New list over small tabs, Soft's pill beside a round plus,
  * Compact's segmented track. Native keeps the platform's bar, as iOS keeps the system tab bar: a Material
  * navigation bar in the style's colours. [onNewList] adds New list (`new-list`) where the design has it, on the

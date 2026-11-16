@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.model.ClearList
 
-// The prompts Home's row actions open (ViewsHomeView.swift:386-442; ViewsComponentsListDeletionUndo.swift:120-127):
+// The prompts Home's row actions open (ViewsHomeView.swift:518-574; ViewsComponentsListDeletionUndo.swift:120-127):
 // iOS alerts and confirmation dialogs, drawn as Material alert dialogs in the style's colours.
 
 internal const val DIALOG_TAG: String = "home-dialog"
@@ -103,7 +103,7 @@ private fun PromptButton(
 }
 
 /**
- * `Archive "{name}"?` (ViewsHomeView.swift:390-412): a reason from [ClearList.archiveReasons], or none ("Archive"), or
+ * `Archive "{name}"?` (ViewsHomeView.swift:522-544): a reason from [ClearList.archiveReasons], or none ("Archive"), or
  * Cancel, under "Choose a reason (optional) — helps you organise your archive." iOS shows it as an action sheet.
  */
 @Composable
@@ -125,7 +125,7 @@ internal fun ArchiveReasonDialog(
     }
 }
 
-/** "Rename List" with the name in a "List name" field, Save and Cancel (ViewsHomeView.swift:414-424). */
+/** "Rename List" with the name in a "List name" field, Save and Cancel (ViewsHomeView.swift:546-556). */
 @Composable
 internal fun RenameDialog(
     current: String,
@@ -154,7 +154,7 @@ internal fun RenameDialog(
 }
 
 /**
- * "Start from Template" (iOS `StartFromTemplateAlert`, ViewsHomeView.swift:1433-1460): "Creates a new list with
+ * "Start from Template" (iOS `StartFromTemplateAlert`, ViewsHomeView.swift:1607-1634): "Creates a new list with
  * every item from {template}, ready to tick off.", a "List name" field holding the template's name, Cancel and
  * Start. [templateName] is read when the prompt opens, so it still reads right if sync removes the template.
  */
@@ -186,7 +186,7 @@ internal fun StartFromTemplateDialog(
     }
 }
 
-/** `Clear collected items from "{name}"?` → "Clear {n} Collected" (destructive) or Cancel (ViewsHomeView.swift:426-441). */
+/** `Clear collected items from "{name}"?` → "Clear {n} Collected" (destructive) or Cancel (ViewsHomeView.swift:558-573). */
 @Composable
 internal fun ClearCollectedDialog(
     name: String,

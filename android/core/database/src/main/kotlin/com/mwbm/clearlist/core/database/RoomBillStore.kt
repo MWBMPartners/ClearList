@@ -28,7 +28,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Personal bills on Room (iOS `LocalBillStore`, ServicesBillStore.swift:188-452; M7 §1.6): written at once, never sent
+ * Personal bills on Room (iOS `LocalBillStore`, ServicesBillStore.swift:254-822; M7 §1.6): written at once, never sent
  * to our server, kept when their list is deleted (decision D14). The device's user manages every one of them. Each change
  * reads the bill, lets [BillRules] refuse or apply it to its snapshot, and writes the snapshot back in one transaction
  * ([BillDao.save]), as iOS's `edit` does.
@@ -503,7 +503,7 @@ public class RoomBillStore(
     }
 
     /**
-     * Writes [bill] over [stored] (iOS `Bill.apply(_:in:now:)`, ModelsBill.swift:139-216): its fields, lines, people and
+     * Writes [bill] over [stored] (iOS `Bill.apply(_:in:now:)`, ModelsBill.swift `apply`): its fields, lines, people and
      * claims and "I didn't have any" marks, one row per pair (a claim with its parts, or a mark with none; a claim beside a mark wins); rows not in the snapshot go, and so do orphaned and empty claims. A claim keeps its
      * `updatedAt` unless its parts changed. A status this build doesn't know stays as it was stored.
      */

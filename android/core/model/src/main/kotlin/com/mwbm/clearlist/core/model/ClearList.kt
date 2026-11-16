@@ -27,20 +27,20 @@ public data class ClearList(
      */
     val eventEndDate: Instant? = null,
     /**
-     * The event's structured place, raw (iOS `ClearList.place`, ModelsPlace.swift:68-84, over the flat `place*`
+     * The event's structured place, raw (iOS `ClearList.place`, ModelsPlace.swift:87-102, over the flat `place*`
      * fields). Counts only while [eventPlace] is its name (`EventPlace.effective`).
      */
     val place: Place? = null,
     /**
      * How the list is shown: null for a plain list, "itinerary" for a trip or a stop ([TripLayout]); any other value reads
-     * as a plain list (iOS `ClearList.layout`, ModelsList.swift:154-156; holiday plan M5 design §1.1).
+     * as a plain list (iOS `ClearList.layout`, ModelsList.swift:158-160; holiday plan M5 design §1.1).
      */
     val layout: String? = null,
-    /** The trip or stop this list sits in; null at the top level. A plain id, not a relation (ModelsList.swift:157-159). */
+    /** The trip or stop this list sits in; null at the top level. A plain id, not a relation (ModelsList.swift:161-163). */
     val parentListId: UUID? = null,
-    /** The trip at the top of this list's tree; null at the top level (ModelsList.swift:160-161). */
+    /** The trip at the top of this list's tree; null at the top level (ModelsList.swift:164-165). */
     val rootListId: UUID? = null,
-    /** Order among the parent's stops; null reads as 0 (ModelsList.swift:162-163). */
+    /** Order among the parent's stops; null reads as 0 (ModelsList.swift:166-167). */
     val sortOrderInParent: Int? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),

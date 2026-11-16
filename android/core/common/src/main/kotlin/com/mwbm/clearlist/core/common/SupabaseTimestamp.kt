@@ -15,7 +15,7 @@ public object SupabaseTimestamp {
     /**
      * Every form PostgREST emits (fractional or not, `Z` or `±hh:mm`); null for anything else, including PostgREST's
      * `"infinity"` / `"-infinity"` (valid timestamptz input that no instant represents: absent, never a date; iOS
-     * `SupabaseTimestamp.parse`, ServicesSupabaseManager.swift:469-484; M4 design Addendum 2).
+     * `SupabaseTimestamp.parse`, ServicesSupabaseManager.swift:662-677; M4 design Addendum 2).
      */
     public fun parse(value: String?): Instant? {
         if (value.isNullOrEmpty() || isInfinite(value)) return null
@@ -35,7 +35,7 @@ public object SupabaseTimestamp {
 
     /**
      * Postgres' infinite timestamps, in any case, with an optional sign, around spaces (iOS `isInfinite`,
-     * ServicesSupabaseManager.swift:484-488). Compared by hand in ASCII, so no locale's case rules apply.
+     * ServicesSupabaseManager.swift:677-681). Compared by hand in ASCII, so no locale's case rules apply.
      */
     private fun isInfinite(value: String): Boolean {
         val trimmed = value.trim(SwiftText::isWhitespace)

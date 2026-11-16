@@ -13,7 +13,7 @@ import java.io.IOException
 
 /**
  * Travel times kept on disk in the app's cache folder (`cacheDir/travel/travel-eta-v1.json`; iOS `TravelCache`,
- * ServicesTravelETA.swift:65-98): by cache key, 24 hours fresh, an hour for "no route", kept 7 days, at most 500, the oldest first
+ * ServicesTravelETA.swift:65-104): by cache key, 24 hours fresh, an hour for "no route", kept 7 days, at most 500, the oldest first
  * out. The system may purge it; it is never backed up or synced, and goes when the account is deleted. An entry with no
  * `seconds` is "no route". Blocking file I/O: [save] and [clear] belong off the main thread.
  */

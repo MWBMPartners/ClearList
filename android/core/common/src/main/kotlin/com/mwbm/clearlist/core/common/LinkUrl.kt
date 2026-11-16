@@ -1,7 +1,7 @@
 package com.mwbm.clearlist.core.common
 
 /**
- * The https links an item can carry (holiday plan M1), port of iOS `LinkURL` (`UtilitiesLinkURL.swift:14-180`). One
+ * The https links an item can carry (holiday plan M1), port of iOS `LinkURL` (`UtilitiesLinkURL.swift:14-194`). One
  * spec on three platforms (iOS `LinkURL`, this, the server's `normalizeLink`), all string based and checked code point
  * by code point, with no `java.net.URI`, OkHttp `HttpUrl` or regex in the decision, so the JDK, ART and iOS give one
  * answer (docs/plans/designs/M1-links.md §2).
@@ -131,7 +131,7 @@ public object LinkUrl {
         return host
     }
 
-    /** What committing Item Details' link field does (iOS `LinkURL.Edit`, `UtilitiesLinkURL.swift:131-139`). */
+    /** What committing Item Details' link field does (iOS `LinkURL.Edit`, `UtilitiesLinkURL.swift:137-145`). */
     public sealed interface Edit {
         /** Empty after trimming: remove the link. */
         public data object Clear : Edit
@@ -145,7 +145,7 @@ public object LinkUrl {
         public data object Invalid : Edit
     }
 
-    /** `UtilitiesLinkURL.swift:141-145`. */
+    /** `UtilitiesLinkURL.swift:147-151`. */
     public fun edit(draft: String): Edit {
         if (trimmed(draft).isEmpty()) return Edit.Clear
         val link = normalized(draft, allowSchemeless = true) ?: return Edit.Invalid
@@ -156,7 +156,7 @@ public object LinkUrl {
 
     private val REFUSED_SUFFIXES = listOf(".localhost", ".local", ".internal", ".arpa", ".invalid")
 
-    /** The length of a leading `[A-Za-z][A-Za-z0-9+.-]*` followed by ":", or null (`UtilitiesLinkURL.swift:147-160`). */
+    /** The length of a leading `[A-Za-z][A-Za-z0-9+.-]*` followed by ":", or null (`UtilitiesLinkURL.swift:153-166`). */
     private fun schemeLength(scalars: IntArray): Int? {
         if (scalars.isEmpty() || !isAsciiLetter(scalars[0])) return null
         for (index in 1 until scalars.size) {
@@ -171,7 +171,7 @@ public object LinkUrl {
 
     /**
      * At most 253 characters and 2+ labels; each label 1–63 of `[a-z0-9-]`, not starting or ending with "-"; the last
-     * label has a letter and isn't a number (all digits, or `0x` and hex digits) (`UtilitiesLinkURL.swift:166-179`).
+     * label has a letter and isn't a number (all digits, or `0x` and hex digits) (`UtilitiesLinkURL.swift:172-193`).
      */
     private fun isValidHost(host: String): Boolean {
         if (host.length > 253) return false

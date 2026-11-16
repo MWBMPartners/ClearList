@@ -46,7 +46,7 @@ internal fun TextToken.textStyle(color: Color): TextStyle {
 }
 
 /**
- * Behind a list's whole screen (iOS `ListDetailView.screenBackground`, ViewsListDetailView.swift:724-731): Tint washes
+ * Behind a list's whole screen (iOS `ListDetailView.screenBackground`, ViewsListDetailView.swift:816-823): Tint washes
  * it in the list's colour (the items sit on a sheet over it), Native's is pure white or black, the rest their canvas.
  */
 @Composable

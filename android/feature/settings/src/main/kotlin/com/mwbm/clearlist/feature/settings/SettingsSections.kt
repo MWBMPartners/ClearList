@@ -56,7 +56,7 @@ public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
- * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. Account's
+ * The form, in iOS's order (ViewsSettingsView.swift:120-136), Shared List Alerts only while signed in. Account's
  * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now is on only with Calendar
  * Scanning on and the calendar readable ([calendarAccess]). [onResetRoute], [onClearHistory], [onDeleteAccount] and
  * [onBackUpUnassigned] ask before they act; [onResumeDeletion] opens Delete Account.
@@ -81,7 +81,7 @@ internal fun settingsSections(
     onAiShortcuts: () -> Unit = {},
     calendarAccess: Boolean = false,
     leaveRemindersRefused: Boolean = false,
-    /** Settings ▸ Payments (signed in only), right after Shared List Alerts (iOS `PaymentLinksSection`, ViewsSettingsView.swift:119). */
+    /** Settings ▸ Payments (signed in only), right after Shared List Alerts (iOS `PaymentLinksSection`, ViewsSettingsView.swift:122). */
     payments: FormSection? = null,
 ): List<FormSection> =
     listOfNotNull(
@@ -470,7 +470,7 @@ private fun listsSection(
             { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
             switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
             { position -> CrossOutGesturePicker(position, state.crossOutGesture, actions.setCrossOutGesture) },
-            // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later" (ViewsSettingsView.swift:768-769).
+            // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later" (ViewsSettingsView.swift:774-775).
             { position ->
                 FormToggleRow(
                     position,
@@ -480,9 +480,9 @@ private fun listsSection(
                     modifier = Modifier.testTag("settings-shift-later"),
                 )
             },
-            // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode" (ViewsSettingsView.swift:771-775).
+            // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode" (ViewsSettingsView.swift:776-780).
             { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
-            // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders" (ViewsSettingsView.swift:781-782).
+            // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders" (ViewsSettingsView.swift:782-783).
             { position ->
                 FormToggleRow(
                     position,

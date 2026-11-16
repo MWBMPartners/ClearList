@@ -23,7 +23,7 @@ public data class SyncedPlace(
 
     /**
      * The six `place_*` columns, with an explicit null for each missing optional: they always travel together
-     * (iOS `Place.columns`, ModelsPlace.swift:49-58).
+     * (iOS `Place.columns`, ModelsPlace.swift:58-67).
      */
     public fun columns(): Map<String, JsonElement> =
         mapOf(
@@ -50,7 +50,7 @@ public data class SyncedPlace(
             return Place(name, remote.placeAddress, latitude, longitude, remote.placeMapsId, remote.placeTz)
         }
 
-        /** The six `place_*` columns all null: a cleared place (iOS `Place.clearedColumns`, ModelsPlace.swift:60-64). */
+        /** The six `place_*` columns all null: a cleared place (iOS `Place.clearedColumns`, ModelsPlace.swift:69-73). */
         public val CLEARED_COLUMNS: Map<String, JsonElement> =
             listOf("place_name", "place_lat", "place_lng", "place_address", "place_maps_id", "place_tz").associateWith { JsonNull }
     }

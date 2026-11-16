@@ -142,7 +142,7 @@ internal sealed interface ListEntry {
     }
 
     companion object {
-        /** The rows iOS's `normalListContent` and `collectedSection` draw (ViewsListDetailView.swift:761-815). */
+        /** The rows iOS's `normalListContent` and `collectedSection` draw (ViewsListDetailView.swift:853-907). */
         fun of(
             content: ListDetailContent,
             collectedExpanded: Boolean,
@@ -370,7 +370,7 @@ private fun titlePadding(): PaddingValues =
     PaddingValues(top = 16.dp, bottom = if (ClearlistTheme.tokens.style == ClearlistStyle.LEDGER) 0.dp else 4.dp)
 
 /**
- * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:1671-1708): tapping the
+ * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:2214-2251): tapping the
  * title opens or closes the group; Clear asks first ([onClear] null for viewers and templates).
  */
 @Composable
@@ -431,7 +431,7 @@ private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
 }
 
 /**
- * One item (iOS `itemRow`, ViewsListDetailView.swift:819-896) in its row chrome: swipe right to collect or restore
+ * One item (iOS `itemRow`, ViewsListDetailView.swift:911-1020) in its row chrome: swipe right to collect or restore
  * (green or blue, a medium haptic), left to delete with the Undo toast (red, a warning haptic), long-press for View
  * Details (M7f), Mark Collected or Uncollected, Who's Getting It (its own menu, as iOS's submenu) and Delete; an open
  * item's person button where items can be given out ([AssignButton]). A view-only copy offers none of them.
@@ -487,7 +487,7 @@ private fun ItemEntry(
     val context = LocalContext.current
     val openLinkLabel = stringResource(R.string.menu_open_link)
     val openLink = item.link?.takeIf { LinkUrl.displayHost(it) != null }?.let { link -> { context.openLink(link) } }
-    // Cross Out / Restore: an editor's, on an unchecked item (iOS `canCrossOut`, ViewsListDetailView.swift:915-919, :884-888).
+    // Cross Out / Restore: an editor's, on an unchecked item (iOS `canCrossOut`, ViewsListDetailView.swift:987-991, :951-955).
     val canCrossOut = canEdit && !item.isChecked
     val crossOut = {
         haptics(ClearlistHaptic.LIGHT)
@@ -511,7 +511,7 @@ private fun ItemEntry(
         } else {
             buildList {
                 actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
-                // Rename, right after View Details, on every item of a list that isn't view-only (ViewsListDetailView.swift:984-988).
+                // Rename, right after View Details, on every item of a list that isn't view-only (ViewsListDetailView.swift:983-987).
                 actions.onRenameItem?.takeIf { !content.isReadOnly }?.let { rename ->
                     add(MenuEntry(stringResource(R.string.menu_rename), "pencil") { rename(item) })
                 }
@@ -537,7 +537,7 @@ private fun ItemEntry(
     var menuOpen by remember { mutableStateOf(false) }
     val open = actions.onOpenItem
     // Double Tap mode: only an unchecked item an editor can change, outside edit mode, waits for a second tap (iOS `usesDoubleTap`,
-    // ViewsListDetailView.swift:1551); anything else opens at once.
+    // ViewsListDetailView.swift:1763); anything else opens at once.
     val doubleTapCrossesOut =
         open != null && canCrossOut && content.crossOutGesture == CrossOutGesture.DOUBLE_TAP && !content.isReordering
     // One block of TalkBack actions, Cross Out / Restore then Open Link (iOS `CrossOutRowAccessibility`).
@@ -553,7 +553,7 @@ private fun ItemEntry(
             leading = leading,
             trailing = trailing,
             onClick = open?.let { { it(item) } },
-            // VoiceOver reads the row as "Milk, details" (ViewsListDetailView.swift:850), its checkbox apart.
+            // VoiceOver reads the row as "Milk, details" (ViewsListDetailView.swift:948), its checkbox apart.
             contentDescription = open?.let { stringResource(R.string.row_details, item.name) },
             extraActions = accessibilityActions,
             onDoubleClick = crossOut.takeIf { doubleTapCrossesOut },
@@ -657,7 +657,7 @@ internal fun ItemRowFor(
 }
 
 /**
- * An item row's insets, background and separators (iOS `DetailRowChrome`, ViewsListDetailView.swift:1740-1770):
+ * An item row's insets, background and separators (iOS `DetailRowChrome`, ViewsListDetailView.swift:2283-2313):
  * hairlines in Native, Ledger and Tint from the name to the trailing edge, a card per section in Soft with 1 dp lines
  * across, none in Compact. The background keeps a swiped row's buttons behind it.
  */
@@ -739,7 +739,7 @@ private fun ReorderableSection(
 }
 
 /**
- * The empty list (iOS `emptyState`, ViewsListDetailView.swift:694-718): the list kind's symbol bobbing, "Your list is
+ * The empty list (iOS `emptyState`, ViewsListDetailView.swift:786-810): the list kind's symbol bobbing, "Your list is
  * empty", "Tap below to start adding items" and an arrow down to the add bar.
  */
 @Composable

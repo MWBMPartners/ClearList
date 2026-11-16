@@ -444,7 +444,7 @@ private fun optionsEntries(
         )
     }
     return buildList {
-        // A quick expense is edited as one, closed or not (iOS `bill-edit-expense`, ViewsBillClaimView.swift:428-433).
+        // A quick expense is edited as one, closed or not (iOS `bill-edit-expense`, ViewsBillClaimView.swift:438-443).
         if (manages && bill.source == BillSource.EXPENSE) {
             add(MenuEntry(stringResource(R.string.expense_edit), "pencil", tag = BalanceTags.BILL_EDIT_EXPENSE) { edit() })
         } else if (manages && bill.isOpen) {

@@ -12,7 +12,7 @@ import java.util.UUID
 
 /**
  * A shared list's replicated fields (iOS `SyncedListMetadata`,
- * `ServicesListMetadataJournal.swift:3-134`; SYNC_SPEC §5). Pin, archive and list type
+ * `ServicesListMetadataJournal.swift:3-229`; SYNC_SPEC §5). Pin, archive and list type
  * are personal or fixed, so they aren't here.
  *
  * Two merge groups (M4 design §1.6): the dates ([eventAt], [eventEndAt]) and the place ([eventPlace], [place]). Each
@@ -127,7 +127,7 @@ public data class SyncedListMetadata(
     /**
      * The event columns for a full row, only those that are set: `event_at`, `event_end_at`, `event_place`, and the six
      * `place_*` (explicit nulls for its missing optionals) once there's a place. A list that never had an end or a place
-     * sends neither, so servers before 20261107140000 still take it (ServicesListMetadataJournal.swift:50-60).
+     * sends neither, so servers before 20261107140000 still take it (ServicesListMetadataJournal.swift:130-140).
      */
     public fun eventFields(): Map<String, JsonElement> =
         buildMap {
@@ -141,7 +141,7 @@ public data class SyncedListMetadata(
      * [eventFields] with every event column, null when unset, for a list row only its owner writes
      * (`SupabaseRows.list(soleWriter = true)`: the first share and the personal backup). An event, end or place removed
      * after a backup is then removed on the server too, before anyone joins
-     * (iOS `soleWriterEventFields`, ServicesListMetadataJournal.swift:62-73): `event_at`, M4's `event_end_at`, `event_place`
+     * (iOS `soleWriterEventFields`, ServicesListMetadataJournal.swift:142-153): `event_at`, M4's `event_end_at`, `event_place`
      * and the six `place_*` columns (20261107140000, which ROLLOUT requires before the apps ship), a set value winning.
      */
     public fun soleWriterEventFields(): Map<String, JsonElement> =
@@ -151,7 +151,7 @@ public data class SyncedListMetadata(
     /**
      * The server's copy (this) with every field the user changed since
      * [baseline] kept, by group for the dates and the place
-     * (ServicesListMetadataJournal.swift:67-91). Without a baseline nothing proves a
+     * (ServicesListMetadataJournal.swift:147-171). Without a baseline nothing proves a
      * local value is an edit rather than a stale copy, so the server's copy wins:
      * keeping local values would PATCH them over every member's list.
      */
@@ -207,7 +207,7 @@ public data class SyncedListMetadata(
         )
 
     /**
-     * [list] showing these fields (ServicesListMetadataJournal.swift:121-133). The dates are compared in whole seconds,
+     * [list] showing these fields (ServicesListMetadataJournal.swift:216-228). The dates are compared in whole seconds,
      * so a local sub-second time survives; the text and the place come from the same merged group, so they never
      * disagree. Kotlin's `==` on strings compares UTF-16 units, which is iOS's scalar-by-scalar `sameText`.
      */

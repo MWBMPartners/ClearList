@@ -13,7 +13,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * One item as the home-screen widget shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:182-204): the emoji
+ * One item as the home-screen widget shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:541-563): the emoji
  * a person chose ("" for none), the amount within the server's bounds, and whether it's collected.
  */
 public data class WidgetItemSnapshot(
@@ -30,7 +30,7 @@ public data class WidgetItemSnapshot(
 }
 
 /**
- * A list as the home-screen widget shows it (iOS `WidgetListSnapshot`, UtilitiesAppGroup.swift:117-180, which the app
+ * A list as the home-screen widget shows it (iOS `WidgetListSnapshot`, UtilitiesAppGroup.swift:473-539, which the app
  * writes to its App Group for the widget extension). Android's widget runs in the app's process and reads the lists
  * straight from Room ([WidgetSnapshots.of]); this is what it draws from. [eventDate] is ClearList PR #3's
  * (`git diff main origin/claude/trusting-carson-0rj9kp -- ios/Clearlist/UtilitiesAppGroup.swift`): the widget counts
@@ -81,7 +81,7 @@ public data class WidgetListSnapshot(
                 ?: candidates.firstOrNull()
         }
 
-        /** The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:206-224): its preview in the widget picker. */
+        /** The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:565-583): its preview in the widget picker. */
         public val SAMPLE: WidgetListSnapshot =
             WidgetListSnapshot(
                 id = "preview",
@@ -120,14 +120,14 @@ public data class WidgetData(
     }
 }
 
-/** The app's lists as the widget sees them (iOS `ContentView.syncListsToAppGroup`, ContentView.swift:360-404). */
+/** The app's lists as the widget sees them (iOS `ContentView.syncListsToAppGroup`, ContentView.swift). */
 public object WidgetSnapshots {
     /**
      * [lists] are the account's open lists in Home's order (neither archived nor templates, iOS `activeLists`), with
      * [items] by list. Amounts are kept within the server's bounds and an item shows only an emoji someone chose
      * ([remembered], iOS `ItemEmoji.shown`). [nativeGroceryListId] is `clearlist.nativeGroceryListID`. Crossed-out items
      * are left out (decision D3), so the widget, the watch and the intents ignore them with no change to the snapshot
-     * format (iOS `ContentView.widgetSnapshots`, ContentView.swift:362-392).
+     * format (iOS `ContentView.widgetSnapshots`, ServicesCompanionInbox.swift).
      */
     public fun of(
         lists: List<ClearList>,

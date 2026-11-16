@@ -12,7 +12,7 @@ import java.time.ZoneOffset
 import java.util.Locale
 
 /**
- * The words of one plan row in Review Booking (iOS `BookingRowText`, ServicesBookingImportService.swift:735-820), pure so they
+ * The words of one plan row in Review Booking (iOS `BookingRowText`, ServicesBookingImportService.swift:749-843), pure so they
  * are tested: the target line, the date-and-time line, and the label TalkBack reads. The plan's own words (its name, the
  * place the booking named) are the booking's and are shown as they came, as plain text.
  */
@@ -123,7 +123,7 @@ internal object BookingRowText {
     /**
      * What TalkBack reads for the row: [label], then the row's badges, which are only drawn (the row replaces its children's
      * semantics): ", already in the trip" and ", check the time: the time zone was guessed" (iOS `BookingRowText.spokenLabel`,
-     * ServicesBookingImportService.swift:826-833).
+     * ServicesBookingImportService.swift:835-842).
      */
     fun spokenLabel(
         resources: Resources,

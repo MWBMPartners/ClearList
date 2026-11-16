@@ -21,7 +21,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Ports of iOS `CrossOutSyncTests` (ios/ClearlistTests/CrossOutTests.swift:48-333, SYNC_SPEC §9.14): how the cross-out
+ * Ports of iOS `CrossOutSyncTests` (ios/ClearlistTests/CrossOutTests.swift:48-403, SYNC_SPEC §9.14): how the cross-out
  * pair syncs on shared lists, a merge group of its own beside the check group (docs/plans/designs/M2-cross-out.md §2).
  */
 class CrossOutSyncTest {
@@ -304,7 +304,7 @@ class CrossOutSyncTest {
         )
     }
 
-    /** iOS `offlineCrossOutSurvivesRestartAndMergesARemoteRename` (CrossOutTests.swift:214-243). */
+    /** iOS `offlineCrossOutSurvivesRestartAndMergesARemoteRename` (CrossOutTests.swift:280-309). */
     @Test
     fun `offline cross out survives restart and merges a remote rename`() {
         val itemId = UUID.randomUUID()
@@ -338,7 +338,7 @@ class CrossOutSyncTest {
         assertEquals(merged, restored.acknowledged[itemId.toString()]?.fields)
     }
 
-    /** iOS `legacyJournalEntriesWithoutCrossOutKeysStillDecode` (CrossOutTests.swift:245-265). */
+    /** iOS `legacyJournalEntriesWithoutCrossOutKeysStillDecode` (CrossOutTests.swift:311-331). */
     @Test
     fun `legacy journal entries without cross out keys still decode`() {
         // `SyncedItemFields` as builds before cross-outs wrote it.
@@ -367,7 +367,7 @@ class CrossOutSyncTest {
     }
 
     /**
-     * iOS `everySyncPathSurvivesAnAbsurdCrossedOutAt` (CrossOutTests.swift:267-285): a companion or an older build can hand
+     * iOS `everySyncPathSurvivesAnAbsurdCrossedOutAt` (CrossOutTests.swift:333-351): a companion or an older build can hand
      * over any date, and every shared save and personal backup builds [SyncedItemFields] from it. An [Instant] can't be NaN
      * or infinite, so its extremes stand in, as in `every sync path survives an absurd checked-at`.
      */
@@ -388,7 +388,7 @@ class CrossOutSyncTest {
             }
     }
 
-    /** iOS `crossedOutByIsBoundedToTheServerLimit` (CrossOutTests.swift:287-300). */
+    /** iOS `crossedOutByIsBoundedToTheServerLimit` (CrossOutTests.swift:353-366). */
     @Test
     fun `crossed out by is bounded to the server limit`() {
         val item = ListItem(name = "Milk").withCrossedOut(true, "é".repeat(300), NINE_AM)
@@ -405,7 +405,7 @@ class CrossOutSyncTest {
     }
 
     /**
-     * iOS `bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (CrossOutTests.swift:302-332): M1's `columnGroups` (one POST
+     * iOS `bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (CrossOutTests.swift:368-402): M1's `columnGroups` (one POST
      * per key set) is what lets "only once set" columns ride in bulk upserts; nothing is filled with nulls (design §2.2,
      * D10). The personal backup's snapshot part is `PersonalBackupTest` (core/data).
      */

@@ -15,7 +15,7 @@ public class RepositoryListDeletion(
     private val writes: CoroutineScope,
     /** Every list the screen has now: active, templates and archived, including any it hides while a delete waits. */
     private val shown: () -> Collection<ClearList>,
-    /** A trip goes with its stops and their plans ([TripRepository.deleteTrip], iOS `ListDeletion.delete`, ViewsHomeView.swift:1517-1524). */
+    /** A trip goes with its stops and their plans ([TripRepository.deleteTrip], iOS `ListDeletion.delete`, ViewsHomeView.swift:1552-1559). */
     private val trips: TripRepository? = null,
 ) : ListDeletionPort {
     override fun isAvailable(list: ClearList): Boolean = shown().any { it.key == list.key }

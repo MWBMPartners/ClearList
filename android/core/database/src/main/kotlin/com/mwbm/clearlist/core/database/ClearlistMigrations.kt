@@ -59,8 +59,8 @@ public object ClearlistMigrations {
 
     /**
      * Version 5 (holiday plan M5, trips): the tree's four columns on `lists` (iOS `ClearList.layout`/`parentListID`/
-     * `rootListID`/`sortOrderInParent`, ModelsList.swift:149-163) with an index by root and by parent, and a plan's fourteen
-     * fields on `list_items` (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:48-76), all null for every row
+     * `rootListID`/`sortOrderInParent`, ModelsList.swift:153-167) with an index by root and by parent, and a plan's fourteen
+     * fields on `list_items` (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89), all null for every row
      * that was there, so nothing is a trip or a plan (docs/plans/designs/M5-trips.md §1.4). Instants and ids are TEXT, as
      * `eventDate` and `id` are stored.
      */
@@ -99,7 +99,7 @@ public object ClearlistMigrations {
 
     /**
      * Version 6 (holiday plan M7, bills): the five tables of personal bills (iOS `Bill`, `BillLine`, `BillParticipant`,
-     * `BillClaim`, `BillSettlement`, ModelsBill.swift:19-96; docs/plans/designs/M7-bills.md §1.6), empty. Each table's and
+     * `BillClaim`, `BillSettlement`, ModelsBill.swift:19-109; docs/plans/designs/M7-bills.md §1.6), empty. Each table's and
      * index's SQL is copied verbatim from the exported `schemas/…/6.json`, so the migration and the entities can't
      * disagree. Nothing that was there changes.
      */

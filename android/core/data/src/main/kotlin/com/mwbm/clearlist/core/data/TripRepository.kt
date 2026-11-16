@@ -14,7 +14,7 @@ import java.util.UUID
 
 /**
  * Every change a screen makes to a trip's shape (holiday plan M5, docs/plans/designs/M5-trips.md §4.6-4.7, §8; iOS
- * `TripTreeEdits`, ModelsTrip.swift:212-414, and the engine hooks the views call after them). The decisions are
+ * `TripTreeEdits`, ModelsTrip.swift:199-433, and the engine hooks the views call after them). The decisions are
  * [TripTreeEdits]' (pure); this stores them through [SharedListStore] and tells the sync engine, as [ListRepository]
  * does for lists and items: a shared trip's new stop is uploaded ([SharedListSyncEngine.treeListAdded]), a reorder or a
  * layout change is a metadata edit ([SharedListSyncEngine.listEdited], which sends the structure group for the owner only),
@@ -37,7 +37,7 @@ public class TripRepository(
     /** Every list of [list]'s tree here, for [TripTree]'s queries (orphans included). */
     public suspend fun treeLists(list: ClearList): List<ClearList> = store.listsInTree(list.treeRootId, scope)
 
-    /** "Make This a Trip" (iOS `makeTrip`, ModelsTrip.swift:218-233): the list's event dates are stored again at local noon. */
+    /** "Make This a Trip" (iOS `makeTrip`, ModelsTrip.swift:205-220): the list's event dates are stored again at local noon. */
     public suspend fun makeTrip(list: ClearList): ClearList? = edit(list) { TripTreeEdits.makeTrip(it, clock(), zone()) }
 
     /** A trip without stops becomes a plain list again (iOS `turnBackIntoList`, :235-243). */
@@ -140,7 +140,7 @@ public class TripRepository(
     }
 
     /**
-     * Deletes a whole trip (iOS `ListDeletion.delete`, ViewsHomeView.swift:1517-1524): a personal trip takes its stops and
+     * Deletes a whole trip (iOS `ListDeletion.delete`, ViewsHomeView.swift:1552-1559): a personal trip takes its stops and
      * their plans with it; a shared one goes through the engine (Stop Sharing first, then the server deletes every stop).
      */
     public suspend fun deleteTrip(root: ClearList) {
@@ -155,7 +155,7 @@ public class TripRepository(
 
     /**
      * Moves a plan to another stop (or day) as a copy plus a delete (`list_id` never changes on the wire, §4.8; iOS
-     * `movePlan`, ModelsTrip.swift:356-390): the copy is added to [to] and sent like any new item, then the original goes
+     * `movePlan`, ModelsTrip.swift:375-409): the copy is added to [to] and sent like any new item, then the original goes
      * as a single item's delete. Returns the copy, null when either list is gone or view-only.
      */
     public suspend fun movePlan(

@@ -15,7 +15,7 @@ import java.util.UUID
 /**
  * The grocery split's offer over the saved review (holiday plan M9.9; new baselines only, src/test/screenshots/receipts/<state>-<style>-<mode>.png):
  * "Split this shop?" after Save Receipt (`review-split-offer`) and "This receipt is already split." (`review-split-already`), in each style, light and
- * dark. iOS: ViewsGrocerySplitSheet.swift:203-216.
+ * dark. iOS: ViewsGrocerySplitSheet.swift:211-224.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

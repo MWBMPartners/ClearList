@@ -142,7 +142,7 @@ public data class ListDetailState(
     val toast: ListToast? = null,
     /**
      * The link item "Named from the link" offers to rename (the last one added), while the toast shows: none once it was
-     * deleted or while a delete waits out its Undo (iOS `linkToastItem` with `!showUndoToast`, ViewsListDetailView.swift:1578).
+     * deleted or while a delete waits out its Undo (iOS `linkToastItem` with `!showUndoToast`, ViewsListDetailView.swift:1577).
      */
     val linkToastItem: ListItem? = null,
     /** This member muted the shared list's alerts (their own `list_shares` row says so): More offers Unmute Alerts. */
@@ -520,7 +520,7 @@ public class ListDetailViewModel
 
         /**
          * A pasted link became an item: the screen empties the bar, keeps the keyboard up and plays the success haptic
-         * (iOS `addLinkItem`'s `HapticFeedback.notification(.success)` and `AddItemPanel.addLink`, ViewsListDetailView.swift:1520-1522,
+         * (iOS `addLinkItem`'s `HapticFeedback.notification(.success)` and `AddItemPanel.addLink`, ViewsListDetailView.swift:1767-1769,
          * :2424-2430).
          */
         public val linkAdded: SharedFlow<Unit> = linkEvents.asSharedFlow()
@@ -598,7 +598,7 @@ public class ListDetailViewModel
                 }.collect { chipPool.value = it }
             }
             // The cached icons of the links on the list (iOS `.task(id: Set(list.items.compactMap(\.link)))`,
-            // ViewsListDetailView.swift:442-444): read from disk, never the network.
+            // ViewsListDetailView.swift `detailScreen`): read from disk, never the network.
             viewModelScope.launch {
                 items
                     .map { rows -> rows.mapNotNullTo(HashSet()) { it.link } }
@@ -725,7 +725,7 @@ public class ListDetailViewModel
 
         init {
             // A chores list cheers whoever has just finished every job given to them, whoever ticked the last one (iOS
-            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:278-282): from the list as first shown,
+            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:318-322): from the list as first shown,
             // so what was already done when the screen opened isn't cheered. Checked as the content changes, not on each
             // toast or keystroke.
             viewModelScope.launch {
@@ -751,7 +751,7 @@ public class ListDetailViewModel
 
         init {
             // Who's coming, for the card (iOS `.task(id: list.isSharedRemotely && list.eventDate != nil)`,
-            // ViewsListDetailView.swift:308-312): read when the screen opens on a shared list with an event, and again
+            // ViewsListDetailView.swift:366-370): read when the screen opens on a shared list with an event, and again
             // when it becomes one.
             viewModelScope.launch {
                 list
@@ -962,7 +962,7 @@ public class ListDetailViewModel
             viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
         }
 
-        // Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330)
+        // Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:249-334)
 
         /**
          * A kind picked: the list's emoji becomes the kind's (its type stays as it is) and the list is marked updated; a
@@ -997,7 +997,7 @@ public class ListDetailViewModel
         }
 
         /**
-         * More ▸ "Make This a Trip" (iOS `makeTrip`, ViewsListDetailView.swift:1270-1276): the list's layout becomes an
+         * More ▸ "Make This a Trip" (iOS `makeTrip`, ViewsListDetailView.swift:1400-1406): the list's layout becomes an
          * itinerary and its items Ideas. True when it changed (the screen plays the success haptic); the shell then shows
          * the list as a trip.
          */
@@ -1043,7 +1043,7 @@ public class ListDetailViewModel
             work.launch { repository.editList(list) { stored -> change(stored, clock.instant()) } }
         }
 
-        // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift:171-336)
+        // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift)
 
         /**
          * The Event sheet is showing (iOS its `.task { await loadReplies() }`): a shared list's replies are read again,
@@ -1133,7 +1133,7 @@ public class ListDetailViewModel
             }
         }
 
-        // Who's getting what (iOS `assign`, `applyAssignments` and the alerts, ViewsListDetailView.swift:316-342, 1467-1493)
+        // Who's getting what (iOS `assign`, `applyAssignments` and the alerts, ViewsListDetailView.swift:374-400, 1467-1493)
 
         /** Gives an item to [person], or to nobody with null (the row's person button and its long-press menu). */
         public fun assign(
@@ -1168,7 +1168,7 @@ public class ListDetailViewModel
             viewModelScope.launch { repository.assignAll(content.list, content.items.associate { it.id to null }) }
         }
 
-        // Share Out and Take Turns (iOS `ShareOutSheet`, `takeTurns`, ViewsListDetailView.swift:313-315, 1018-1029, 1494-1497)
+        // Share Out and Take Turns (iOS `ShareOutSheet`, `takeTurns`, ViewsListDetailView.swift:371-373, 1018-1029, 1494-1497)
 
         /**
          * "Share Out N Items" (iOS `ShareOutSheet.onShareOut`, then `applyAssignments`): each item [plan] names goes to
@@ -1278,7 +1278,7 @@ public class ListDetailViewModel
         }
 
         /**
-         * A whole https link typed or pasted into the add bar (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2417-2430):
+         * A whole https link typed or pasted into the add bar (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2793-2806):
          * the bar waits (up to 3 s) for the page's title, then the item is added ([addLinkItem]) and [linkAdded] fires.
          * Ignored while another link waits, and on a view-only list.
          */
@@ -1300,7 +1300,7 @@ public class ListDetailViewModel
         /**
          * Adds an item for a pasted link, named after the page title when it arrives within 3 s, else after the host (a title
          * that comes later renames it while the name is untouched). The name isn't learnt for "Your Items". False when
-         * nothing was added (iOS `addLinkItem`, ViewsListDetailView.swift:1510-1540).
+         * nothing was added (iOS `addLinkItem`, ViewsListDetailView.swift:1753-1785).
          */
         private suspend fun addLinkItem(
             content: ListDetailContent,
@@ -1360,7 +1360,7 @@ public class ListDetailViewModel
 
         /**
          * Offers to rename the item just named from its link; a newer toast replaces it, so a delete waiting out its Undo
-         * goes ahead and the template toast clears first (iOS `showLinkToast`, ViewsListDetailView.swift:1788-1801). The
+         * goes ahead and the template toast clears first (iOS `showLinkToast`, ViewsListDetailView.swift:1812-1825). The
          * last of several links added at once is the one named.
          */
         private fun showLinkToast(item: ListItem) {
@@ -1390,7 +1390,7 @@ public class ListDetailViewModel
 
         /**
          * The toast's Rename or the menu's: hides the toast; true when Item Details should open for [item] with its name
-         * selected. False on a view-only list or once the item has gone (iOS `rename`, ViewsListDetailView.swift:1810-1815).
+         * selected. False on a view-only list or once the item has gone (iOS `rename`, ViewsListDetailView.swift:1834-1839).
          */
         public fun rename(item: ListItem): Boolean {
             val content = state.value.content ?: return false
@@ -1514,7 +1514,7 @@ public class ListDetailViewModel
             }
             // Dictation fills the bar in jumps: never a paste (iOS skips the check while recording).
             if (!dictation.state.value.isRecording) {
-                // A pasted link is one item, never a bulk paste (iOS `textChanged`, ViewsListDetailView.swift:2445-2449).
+                // A pasted link is one item, never a bulk paste (iOS `textChanged`, ViewsListDetailView.swift:2821-2825).
                 AddBarPaste.link(old, new)?.let { link ->
                     panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
                     addLink(link)
@@ -1583,7 +1583,7 @@ public class ListDetailViewModel
             return true
         }
 
-        // Bills (holiday plan M7, iOS ViewsListDetailView.swift:1296-1376)
+        // Bills (holiday plan M7, iOS ViewsListDetailView.swift:1321-1387)
 
         /** More's Scan Bill and Bills (n), and the pick banner's bill. */
         public val bills: StateFlow<ListBills> =
@@ -1655,7 +1655,7 @@ public class ListDetailViewModel
             }
         }
 
-        // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:351-354)
+        // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:433-436)
 
         /** The hint shows while AI & Automation is on and it hasn't been dismissed (`clearlist.ai.hint.listdetail.dismissed`). */
         public val aiHint: StateFlow<Boolean> =
@@ -1669,7 +1669,7 @@ public class ListDetailViewModel
             viewModelScope.launch { settings.set(AppSetting.AI_HINT_LIST_DETAIL_DISMISSED, true) }
         }
 
-        // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:550-571, 1614-1652)
+        // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:642-663, 1614-1652)
 
         /** Whether a shake could open the sheet here: Settings ▸ Shake to Suggest is on and this is a grocery list the user can add to. */
         public val listensForShakes: StateFlow<Boolean> =
@@ -1765,7 +1765,7 @@ public class ListDetailViewModel
 
             const val MILLIS_PER_SECOND = 1_000
 
-            /** How long a pasted link waits for its page's title (iOS `limit: .seconds(3)`, ViewsListDetailView.swift:1514). */
+            /** How long a pasted link waits for its page's title (iOS `limit: .seconds(3)`, ViewsListDetailView.swift:1757). */
             val LINK_TITLE_WAIT = 3.seconds
 
             /** Past [MIC_TIP_OPENS]: the tip's gone for good once the mic has recorded (iOS `tipShownCount = 6`). */

@@ -223,7 +223,7 @@ public object TripTreeSync {
      * a member decides by absence only for those, as one that arrived since (on iOS, iCloud bringing a copy the member's
      * other iPhone adopted) was adopted from a server row this snapshot may predate (review 2, S2). A member's copies only
      * ever come from the server, so one the device had when the fetch began was on the server then
-     * (ServicesTripTreeSync.swift:177-293).
+     * (ServicesTripTreeSync.swift:177-297).
      *
      * | Local | Remote | Outcome |
      * |---|---|---|
@@ -353,28 +353,28 @@ public object TripTreeSync {
         )
     }
 
-    /** A tree pull's page ([SupabaseRest.TREE_PAGE_LIMIT]): a full page means rows may be missing (ServicesTripTreeSync.swift:287-289). */
+    /** A tree pull's page ([SupabaseRest.TREE_PAGE_LIMIT]): a full page means rows may be missing (ServicesTripTreeSync.swift:299-301). */
     public const val TREE_PAGE_LIMIT: Int = SupabaseRest.TREE_PAGE_LIMIT
 
-    /** `fetchTree`'s request ([SupabaseRest.treePath]; ServicesTripTreeSync.swift:291-299). */
+    /** `fetchTree`'s request ([SupabaseRest.treePath]; ServicesTripTreeSync.swift:303-311). */
     public fun treePath(
         rootId: UUID,
         knownIds: List<UUID>,
     ): String = SupabaseRest.treePath(rootId, knownIds)
 
-    /** Whether a pull's rows are the whole answer: a full page may have cut some off (ServicesTripTreeSync.swift:301-303). */
+    /** Whether a pull's rows are the whole answer: a full page may have cut some off (ServicesTripTreeSync.swift:313-315). */
     public fun isCompletePull(rowCount: Int): Boolean = SupabaseRest.isCompletePull(rowCount)
 
     /**
      * The lists whose items to pull right after a plan is applied: a realtime row's new stops (their plans' events were
-     * filtered out until the channel rebinds). A tree pull pulls every list's items itself (ServicesTripTreeSync.swift:305-309).
+     * filtered out until the channel rebinds). A tree pull pulls every list's items itself (ServicesTripTreeSync.swift:317-321).
      */
     public fun itemPulls(
         plan: TreePlan,
         complete: Boolean,
     ): List<UUID> = if (complete) emptyList() else plan.create.mapNotNull { Ids.parse(it.id.lowercase()) }
 
-    /** How a pull's update reaches a local copy (ServicesTripTreeSync.swift:311-314). */
+    /** How a pull's update reaches a local copy (ServicesTripTreeSync.swift:323-326). */
     public fun updateAction(
         list: ClearList,
         root: ClearList,
@@ -384,7 +384,7 @@ public object TripTreeSync {
     /**
      * A stop of the tree this device doesn't sync yet (§4.4 create), or a copy taken anew: the server's metadata and shape,
      * filed, with the root's sharing. [existing] (a revoked copy) is reused. The engine then takes the server's copy as its
-     * baseline and pulls its items in full (ServicesTripTreeSync.swift:316-335). Null for a row without a usable id.
+     * baseline and pulls its items in full (ServicesTripTreeSync.swift:328-347). Null for a row without a usable id.
      */
     public fun adoptRemote(
         remote: RemoteList,
@@ -409,7 +409,7 @@ public object TripTreeSync {
     /**
      * Personal lists of this account ([scope], or not yet assigned) under [rootId]: made on another of the owner's devices
      * while the trip was personal there, and brought here after this device shared it. Never uploaded and never pulled,
-     * they'd be invisible to members. Parents first (ServicesTripTreeSync.swift:339-352).
+     * they'd be invisible to members. Parents first (ServicesTripTreeSync.swift:351-364).
      */
     public fun readoptCandidates(
         rootId: UUID,
@@ -440,7 +440,7 @@ public object TripTreeSync {
     /**
      * The candidates join the shared tree: the root's sharing, filed. Those whose rows are [tombstoned] (the share's clean-up
      * tombstoned what that device didn't have) take new ids, the same on every device ([readoptedId]), for them and their
-     * items ([itemIds]); children follow their parent's new id (ServicesTripTreeSync.swift:354-366).
+     * items ([itemIds]); children follow their parent's new id (ServicesTripTreeSync.swift:366-378).
      */
     public fun readopt(
         candidates: List<ClearList>,
@@ -463,7 +463,7 @@ public object TripTreeSync {
     /**
      * The id a list or item takes when its own is a tombstone it must live on past: a name-based UUID (version 5 layout) from
      * SHA-256 of `"clearlist.readopt." + id` (lowercase), so every device (iOS too) derives the same one and two devices
-     * re-adopting it never make two (ServicesTripTreeSync.swift:368-377).
+     * re-adopting it never make two (ServicesTripTreeSync.swift:380-389).
      */
     public fun readoptedId(id: UUID): UUID {
         val digest = MessageDigest.getInstance("SHA-256").digest("clearlist.readopt.${Ids.wire(id)}".toByteArray(Charsets.UTF_8))
@@ -482,7 +482,7 @@ public object TripTreeSync {
     /**
      * What an upload does with a list, given its row now ([row], null when the server has none) and whether this device put
      * it in the tree ([intended]: an add or a move here, or a re-adoption; persisted until it lands). The same check reads an
-     * upsert's reply: a row that comes back with `deleted_at` met a tombstone (ServicesTripTreeSync.swift:381-399).
+     * upsert's reply: a row that comes back with `deleted_at` met a tombstone (ServicesTripTreeSync.swift:393-411).
      *
      * | Row | Intended here | Otherwise |
      * |---|---|---|
@@ -512,7 +512,7 @@ public object TripTreeSync {
 
     /**
      * [uploadCheck] for a batch, in [lists]' order: a list whose parent (in the batch) waits, waits too, and one whose parent
-     * is removed is removed with it (ServicesTripTreeSync.swift:401-417).
+     * is removed is removed with it (ServicesTripTreeSync.swift:413-429).
      */
     public fun uploadChecks(
         lists: List<ClearList>,
@@ -538,7 +538,7 @@ public object TripTreeSync {
     /**
      * Upserts list rows ([upsert] returns the stored rows), as one bulk statement; a tree refusal of the bulk is retried row
      * by row, in order (parents first), each refused row reported once. A row that comes back tombstoned isn't accepted.
-     * Any other error stops the run; a cancellation is rethrown (ServicesTripTreeSync.swift:419-448).
+     * Any other error stops the run; a cancellation is rethrown (ServicesTripTreeSync.swift:431-460).
      */
     public suspend fun uploadRows(
         uploads: List<Pair<UUID, JsonObject>>,
@@ -589,7 +589,7 @@ public object TripTreeSync {
      * What sharing a trip does with the live rows under its root ([rows]) that aren't in the local tree ([treeIds],
      * lowercase): the personal backup never deletes, so a stop deleted while the trip was personal can still be a live row
      * there; members must not get it, nor this device re-create it. [local] resolves this account's lists on the device: one
-     * that's here, whatever its sharing, keeps its own shape and is never tombstoned (ServicesTripTreeSync.swift:452-465).
+     * that's here, whatever its sharing, keeps its own shape and is never tombstoned (ServicesTripTreeSync.swift:464-477).
      */
     public fun shareCleanup(
         rows: List<RemoteList>,
@@ -607,7 +607,7 @@ public object TripTreeSync {
     // Realtime
 
     /**
-     * The `postgres_changes` of a tree's one channel (topic `realtime:coop:<root>`, §4.5; ServicesTripTreeSync.swift:469-489).
+     * The `postgres_changes` of a tree's one channel (topic `realtime:coop:<root>`, §4.5; ServicesTripTreeSync.swift:481-501).
      * A plain list (not a tree, only its root) gets the single-list bindings, byte for byte; a tree ([isTree]: a trip, even
      * without stops, so its first stop's row arrives live; or a list with stops) gets items and activity of every live list
      * (lowercase, sorted, in one `in.(…)`), the root's row, the rows below it, and the root's memberships.
@@ -639,7 +639,7 @@ public object TripTreeSync {
 
     /**
      * Whether a joined channel must join again: its bindings changed (a stop added or removed, a plain list turned into a
-     * trip or back). The engine then owes it a catch-up pull ([TreeCatchUps]; ServicesTripTreeSync.swift:491-495).
+     * trip or back). The engine then owes it a catch-up pull ([TreeCatchUps]; ServicesTripTreeSync.swift:503-507).
      */
     public fun needsRebind(
         bound: List<RealtimePostgresBinding>?,
@@ -676,7 +676,7 @@ public object TripTreeSync {
     /**
      * A lifecycle unit's lists (Stop Sharing, delete, leave, revocation, a role change, the channel's bindings), from
      * [synced], this account's shared copies on the device: the root first (when it's here), then its stops by depth, then
-     * any list of this root whose parent isn't here, so a pull can still remove or keep it (ServicesTripTreeSync.swift:515-525).
+     * any list of this root whose parent isn't here, so a pull can still remove or keep it (ServicesTripTreeSync.swift:527-537).
      */
     public fun unit(
         rootId: UUID,
@@ -691,7 +691,7 @@ public object TripTreeSync {
 
     /**
      * The lists a role on [root] reaches (memberships exist only on the root, M5 §4.7): every list of its unit but revoked
-     * stops (a rejoin adopts those anew; ServicesTripTreeSync.swift:527-531).
+     * stops (a rejoin adopts those anew; ServicesTripTreeSync.swift:539-543).
      */
     public fun roleTargets(
         root: ClearList,
@@ -700,7 +700,7 @@ public object TripTreeSync {
 
     /**
      * Lost access to a tree (§4.7): every list becomes a revoked, read-only copy; the root is archived and the stops stay
-     * filed under it, so the Archive shows the trip (ServicesTripTreeSync.swift:533-540).
+     * filed under it, so the Archive shows the trip (ServicesTripTreeSync.swift:545-552).
      */
     public fun revoke(tree: List<ClearList>): List<ClearList> =
         tree.map { list ->
@@ -710,13 +710,13 @@ public object TripTreeSync {
 
     /**
      * How a role change moves a copy's write access: a demotion to viewer drops unsent edits, a promotion from viewer seeds
-     * baselines ([SharedListSyncEngine]'s `setShareRole`; ServicesTripTreeSync.swift:542-544).
+     * baselines ([SharedListSyncEngine]'s `setShareRole`; ServicesTripTreeSync.swift:554-556).
      */
     public enum class RoleChange { NONE, DEMOTED, PROMOTED }
 
     /**
      * [list] with [role], and how its write access moved (none for a personal copy); the engine then resets a demoted copy's
-     * sync state or seeds a promoted one's (ServicesTripTreeSync.swift:546-553).
+     * sync state or seeds a promoted one's (ServicesTripTreeSync.swift:558-565).
      */
     public fun setRole(
         role: ShareRole,
@@ -726,7 +726,7 @@ public object TripTreeSync {
         return list.copy(shareRole = role) to change
     }
 
-    /** ServicesTripTreeSync.swift:555-561. */
+    /** ServicesTripTreeSync.swift:567-573. */
     public fun roleChange(
         old: ShareRole?,
         new: ShareRole,
@@ -741,7 +741,7 @@ public object TripTreeSync {
     /**
      * Stop Sharing's local detach for lists leaving a shared tree (a refused upload, a stop moved out, one another owner
      * device moved away): each becomes a personal top-level list, no longer filed, with new ids for it and its items
-     * ([itemIds]), so the copies can't collide with the server's rows. Nothing is deleted (ServicesTripTreeSync.swift:563-581).
+     * ([itemIds]), so the copies can't collide with the server's rows. Nothing is deleted (ServicesTripTreeSync.swift:575-593).
      */
     public fun detach(
         lists: List<ClearList>,
@@ -767,7 +767,7 @@ public object TripTreeSync {
 
     /**
      * After a structure change applied to [list] (a pull, a snap-back): a list that gained a parent is filed under its
-     * trip; one that left its trip ([wasStop]) is an everyday list again (ServicesTripTreeSync.swift:583-587).
+     * trip; one that left its trip ([wasStop]) is an everyday list again (ServicesTripTreeSync.swift:595-599).
      */
     public fun refile(
         list: ClearList,
@@ -781,7 +781,7 @@ public object TripTreeSync {
 
     // Outbound
 
-    /** A stop delete's outcome after [error] (null: the PATCH answered 2xx; ServicesTripTreeSync.swift:591-597). */
+    /** A stop delete's outcome after [error] (null: the PATCH answered 2xx; ServicesTripTreeSync.swift:603-609). */
     public fun listDeleteOutcome(error: Throwable?): ListDeleteOutcome {
         error ?: return ListDeleteOutcome.DONE
         val status = (error as? SupabaseError.Http)?.status ?: return ListDeleteOutcome.KEEP
@@ -793,7 +793,7 @@ public object TripTreeSync {
      * Deleting [list], a stop, with its subtree (§4.6; the engine's `treeListsWillBeDeleted`): the lists to forget (deepest
      * first) and the one tombstone for the top, always queued: a PATCH of a row the server never had matches nothing and
      * answers 204, and a device's journal says nothing about whether another of the owner's devices uploaded it. The server
-     * deletes everything below (ServicesTripTreeSync.swift:599-606).
+     * deletes everything below (ServicesTripTreeSync.swift:611-618).
      */
     public fun stopDelete(
         list: ClearList,

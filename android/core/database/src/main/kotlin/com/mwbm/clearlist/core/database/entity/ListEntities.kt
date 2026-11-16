@@ -71,7 +71,7 @@ public data class ClearListEntity(
     val placeMapsId: String? = null,
     val placeTimeZoneId: String? = null,
     /**
-     * The tree (iOS `layout`, `parentListID`, `rootListID`, `sortOrderInParent`, ModelsList.swift:149-163); version 5
+     * The tree (iOS `layout`, `parentListID`, `rootListID`, `sortOrderInParent`, ModelsList.swift:153-167); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). Null for every plain list.
      */
     val layout: String? = null,
@@ -166,7 +166,7 @@ public data class ListItemEntity(
     val linkPriceAt: Instant? = null,
     val linkPriceKey: String? = null,
     /**
-     * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:48-76); version 5
+     * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
      */
     val startAt: Instant? = null,

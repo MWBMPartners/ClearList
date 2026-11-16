@@ -23,7 +23,7 @@ public object ReceiptCheckOff {
         fun isEditable(list: ClearList) = isAvailable(list) && list.isVisible(scope) && !list.isSharedViewer
         if (target != null) return target.takeIf(::isEditable)
         return candidates.firstOrNull {
-            // Everyday lists only (ViewsReceiptDetailView.swift:28, M5 design §3.3).
+            // Everyday lists only (ViewsReceiptDetailView.swift:37, M5 design §3.3).
             it.isPermanent && it.isEverydayList && !it.isTemplate && it.listType == ListType.GROCERY && isEditable(it)
         }
     }

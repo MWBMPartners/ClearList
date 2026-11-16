@@ -4,7 +4,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Every style's colour tokens, light and dark, against iOS `Theme` (UtilitiesStyle.swift:327-447). */
+/** Every style's colour tokens, light and dark, against iOS `Theme` (UtilitiesStyle.swift:360-480). */
 class ClearlistColorsTest {
     private fun tokens(colors: ClearlistColors): Map<String, String> =
         with(colors) {

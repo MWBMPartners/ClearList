@@ -24,7 +24,7 @@ import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Item Details' Due row on its view model (iOS `dueRow`, ViewsItemDetailSheet.swift:298-327, and `onDisappear`), over
+ * Item Details' Due row on its view model (iOS `dueRow`, ViewsItemDetailSheet.swift:377-406, and `onDisappear`), over
  * Room and the real engine, in London: switched on it's 6 pm today (or tomorrow), the date and time pickers each keep
  * the other, off clears it; on a shared list each change goes as a `due_at` field patch in whole UTC seconds, `null`
  * once cleared (SYNC_SPEC §5, CollaborationExtrasTests `dueDatesSyncAsAWholeSecondAndOnlyOnceSet`); a view-only copy

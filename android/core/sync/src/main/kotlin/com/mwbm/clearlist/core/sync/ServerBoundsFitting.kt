@@ -5,7 +5,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 
 /**
- * The item with its synced fields within [ServerBounds] (iOS `ListItem.fitServerBounds`, ServicesSharedListItemMerge.swift:290-323),
+ * The item with its synced fields within [ServerBounds] (iOS `ListItem.fitServerBounds`, ServicesSharedListItemMerge.swift:353-390),
  * the plan fields too (M5 design §1.6): the place, the booking reference, the cost pair, the times triple (whole seconds
  * compared, a kept instant unchanged), the day and the travel mode.
  */
@@ -19,11 +19,11 @@ public fun ListItem.fitServerBounds(): ListItem {
         quantity = ServerBounds.quantity(quantity),
         estimatedPrice = ServerBounds.amount(estimatedPrice),
         assignedTo = assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
-        // Dropped, never cut (ServicesSharedListItemMerge.swift:100-101).
+        // Dropped, never cut (ServicesSharedListItemMerge.swift:364-365).
         link = ServerBounds.link(link),
         // All four or none (M9e §3.1). A link dropped above leaves it stale, so harmless (§2.6).
         linkPrice = linkPrice?.let { ServerBounds.linkPrice(it.amountMinor, it.currency, it.at, it.key) },
-        // A display name, like the assignee's (ServicesSharedListItemMerge.swift:102-103).
+        // A display name, like the assignee's (ServicesSharedListItemMerge.swift:370-371).
         crossedOutBy = crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
         place = ServerBounds.place(place),
         bookingRef = ServerBounds.bookingRef(bookingRef),
@@ -39,7 +39,7 @@ public fun ListItem.fitServerBounds(): ListItem {
 
 /**
  * The list with its synced fields within [ServerBounds] (iOS `ClearList.fitServerBounds`,
- * ServicesSharedListItemMerge.swift:207-223); items separately. The place and the text naming it are fitted as a pair:
+ * ServicesSharedListItemMerge.swift:394-414); items separately. The place and the text naming it are fitted as a pair:
  * a text that named the raw place names the bounded one, so fitting never makes it stale. A place that can't be bounded
  * is cleared; an end that doesn't count (before the start, more than 366 days after it, or without one) is cleared.
  */
@@ -55,7 +55,7 @@ public fun ClearList.fitServerBounds(): ClearList {
         eventPlace = text,
         place = bounded,
         eventEndDate = ServerBounds.eventEnd(eventEndDate, eventDate),
-        // M5 (ServicesSharedListItemMerge.swift:343-346): the layout and the order among siblings.
+        // M5 (ServicesSharedListItemMerge.swift:410-413): the layout and the order among siblings.
         layout = ServerBounds.layout(layout),
         sortOrderInParent = ServerBounds.sortOrderInParent(sortOrderInParent),
     )

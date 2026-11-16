@@ -196,7 +196,7 @@ public fun ItemDetailSheet(
     forceReadOnly: Boolean = false,
     /**
      * Opens with the name focused and all of it selected, so typing replaces it (iOS `startsRenaming`: Rename from the list's
-     * long-press menu or the link toast, ViewsItemDetailSheet.swift:26, :207).
+     * long-press menu or the link toast, ViewsItemDetailSheet.swift:26, :208).
      */
     startsRenaming: Boolean = false,
 ) {
@@ -654,7 +654,7 @@ private fun DetailsSection(
 }
 
 /**
- * "Who's getting it" (iOS `assigneeRow`, ViewsItemDetailSheet.swift:334-375): whose it is, their 22 avatar and name
+ * "Who's getting it" (iOS `assigneeRow`, ViewsItemDetailSheet.swift:413-454): whose it is, their 22 avatar and name
  * ("You" for the user's own), or "Nobody yet", with ⌃⌄; a tap opens everyone, a tick on whoever has it, and Nobody
  * once it's someone's. Off on a view-only copy.
  */
@@ -726,7 +726,7 @@ private fun AssigneeRow(
 }
 
 /**
- * "Due" (iOS `dueRow`, ViewsItemDetailSheet.swift:298-327) with iOS 26's switch in the list's colour, the row reading
+ * "Due" (iOS `dueRow`, ViewsItemDetailSheet.swift:377-406) with iOS 26's switch in the list's colour, the row reading
  * as the switch (`item-due-toggle`); on, "Due by" with the date and the time in the capsules of iOS's compact date
  * picker, each opening Android's picker for it. Nothing changes on a view-only copy.
  */
@@ -1102,7 +1102,7 @@ private fun StatRow(
  * "Add a note…", three lines tall and growing without a cap (iOS `.lineLimit(3...)`, :550); follows the stored notes
  * while it isn't being edited. While it has focus the caret is kept in view above the keyboard: it is brought into
  * view when the field gains focus and whenever the selection, the text, the keyboard's height or the field's size
- * change (iOS keeps the field's bottom in view with `scrollNotesIntoView`, ViewsItemDetailSheet.swift:112-118;
+ * change (iOS keeps the field's bottom in view with `scrollNotesIntoView`, ViewsItemDetailSheet.swift:131-138;
  * following the caret keeps that bottom in view while typing at the end and lets a long note be edited anywhere),
  * as `imePadding` on the sheet's column leaves the room. The keyboard's height is read inside the effect, so
  * the keyboard's animation doesn't recompose the field. Android's scroll animation already follows the system's
@@ -1364,7 +1364,7 @@ private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 /** An iOS 26 menu picker's label: about 29 tall, so its row stands taller than its text (item-*.png). */
 private val PICKER_MIN_HEIGHT = 29.dp
 
-/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:478), at font scale 1.0. */
+/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
 private val PRICE_FIELD_WIDTH = 70.dp
 
 /** iOS 26's bar at the medium detent: content 66 below the sheet's top, the title and Done 37 down (item-*.png). */
@@ -1374,7 +1374,7 @@ private val ITEM_BAR_CENTRE = 37.dp
 /** iOS's accessibility identifier for the emoji tile. */
 internal const val ITEM_EMOJI_TAG: String = "item-emoji"
 
-/** The pencil beside the name (iOS `item-name-edit`, ViewsItemDetailSheet.swift:281). */
+/** The pencil beside the name (iOS `item-name-edit`, ViewsItemDetailSheet.swift:295). */
 internal const val ITEM_NAME_EDIT_TAG: String = "item-name-edit"
 
 /** How long the sheet gets to settle before a rename request focuses the name (iOS waits 800 ms, :205). */

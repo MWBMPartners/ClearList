@@ -15,7 +15,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.mwbm.clearlist.core.data.GrocerySplitRequest
 
 // The grocery split's offer after Save Receipt (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.1):
-// "Split this shop?" and "This receipt is already split.", and the sheet that follows. iOS: ViewsGrocerySplitSheet.swift:196-232.
+// "Split this shop?" and "This receipt is already split.", and the sheet that follows. iOS: ViewsGrocerySplitSheet.swift:204-240.
 
 /**
  * The split sheet the app shows over the review ([GrocerySplitRequest]): `:feature:bills` depends on this module, so the sheet is the app's
@@ -36,7 +36,7 @@ public fun interface GrocerySplitHost {
  */
 public val LocalGrocerySplitHost: ProvidableCompositionLocal<GrocerySplitHost?> = compositionLocalOf<GrocerySplitHost?> { null }
 
-/** Test tags: iOS's accessibility identifiers (ViewsGrocerySplitSheet.swift:205-215). */
+/** Test tags: iOS's accessibility identifiers (ViewsGrocerySplitSheet.swift:213-223). */
 internal object SplitTags {
     const val SPLIT = "receipt-split"
     const val SKIP = "receipt-split-skip"

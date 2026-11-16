@@ -108,7 +108,7 @@ internal fun LargeSheet(
 }
 
 /**
- * Quick Add's More (iOS `QuickAddMoreSheet`, ViewsComponentsQuickAddChips.swift:140-258): "All Grocery / Shopping
+ * Quick Add's More (iOS `QuickAddMoreSheet`, ViewsComponentsQuickAddChips.swift:141-263): "All Grocery / Shopping
  * Items" with Done, the learned "Your Items", this month's "Seasonal" and the bank by aisle as inset-grouped
  * sections, and "Search items…" at the foot. A row adds the item (or one more of it, if it's on the list) once,
  * ticking with the success haptic.
@@ -188,7 +188,7 @@ private fun MoreRow(
 }
 
 /**
- * Bulk Add (iOS `BulkAddSheet`, ViewsListDetailView.swift:2722-2791), for a paste of several items: "DETECTED
+ * Bulk Add (iOS `BulkAddSheet`, ViewsListDetailView.swift:3348-3417), for a paste of several items: "DETECTED
  * ITEMS", each name with a circle to leave it out (struck through), Cancel and "Add N" (off at none).
  */
 @Composable

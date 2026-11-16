@@ -1315,7 +1315,7 @@ class SharedBillsTest {
         assertNull(BillOp.from(JsonObject(claim.json() + ("body" to JsonPrimitive(3)))))
     }
 
-    /** JSON integers as iOS's `BillWire.int64` reads them: whole numbers or digits, never a boolean (ServicesSharedBills.swift:141-151). */
+    /** JSON integers as iOS's `BillWire.int64` reads them: whole numbers or digits, never a boolean (ServicesSharedBills.swift:167-177). */
     @Test
     fun `wire integers are whole numbers or digits`() {
         assertEquals(3L, BillWire.int64(JsonPrimitive(3)))
@@ -1331,7 +1331,7 @@ class SharedBillsTest {
         assertEquals("0e8d2c4a-0000-4000-8000-0000000000aa", BillWire.lowerId(JsonPrimitive("0E8D2C4A-0000-4000-8000-0000000000AA")))
     }
 
-    // The M7 client review's findings and mutation survivors (iOS SharedBillsTests.swift:1120-1737, under the same names)
+    // The M7 client review's findings and mutation survivors (iOS SharedBillsTests.swift:1192-1809, under the same names)
 
     /**
      * BillServer's closed-bill rule is bills_guard's (20261107160000_bills.sql:283-295), checked on the real guard on
@@ -2709,7 +2709,7 @@ class SharedBillsTest {
 
     /**
      * PostgREST and the Edge functions as the bill store meets them, in memory (iOS `BillServer`,
-     * SharedBillsTests.swift:23-314): the five bill tables with the server's stamps, the guards that matter to the client,
+     * SharedBillsTests.swift:23-371): the five bill tables with the server's stamps, the guards that matter to the client,
      * as 20261107160000_bills.sql has them (a line's capacity and a removed line for claims; a closed bill changes only in a
      * write that reopens it, and a delete of one changes nothing else; a closed or deleted bill's rows match no update; a
      * quantity below its claims; one place per member; a payer on the bill; a returning place's claims trimmed to what's

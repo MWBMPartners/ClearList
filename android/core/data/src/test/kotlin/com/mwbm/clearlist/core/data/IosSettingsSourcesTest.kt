@@ -76,7 +76,7 @@ class IosSettingsSourcesTest {
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
-            // UtilitiesUITestSeeds.swift:19, :50, :62 (M4): canned place search and weather for XCUITest, and the
+            // UtilitiesUITestSeeds.swift:22, :122, :134 (M4): canned place search and weather for XCUITest, and the
             // weather seed's defaults suite.
             "clearlist.uiTestSeedPlaces" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedWeather" to "iOS UI-test launch flag",
@@ -86,7 +86,7 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift (M6): the trip's plans get places and travel times come from a stub, for XCUITest.
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
-            // ServicesTripSeed.swift:16 (M5): a seeded trip for XCUITest.
+            // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
             // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
@@ -119,7 +119,7 @@ class IosSettingsSourcesTest {
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
             "clearlist.aiExport" to "App Group inbox",
-            // ServicesReceiptPhotoDetector.swift:41-43; ViewsSettingsView.swift:34: Find Receipts in Photos is iPhone-only
+            // ServicesReceiptPhotoDetector.swift:72-74; ViewsSettingsView.swift:40: Find Receipts in Photos is iPhone-only
             // (owner decision 2026-11-06, PLAN §6.3).
             "clearlist.autoDetectReceipts" to "Find Receipts in Photos, iPhone-only",
             "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
@@ -178,7 +178,7 @@ class IosSettingsSourcesTest {
             declarations.map { it.second }.toSet() -
                 AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
         // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
-        // ViewsListDetailView.swift:175, `clearlist.openBillID`).
+        // ViewsListDetailView.swift:178, `clearlist.openBillID`).
         assertEquals(24, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
@@ -253,7 +253,7 @@ class IosSettingsSourcesTest {
         swift("UtilitiesWeather.swift", "case auto, celsius, fahrenheit")
         assertEquals("auto", AppSetting.TEMPERATURE_UNIT.default.raw)
         assertEquals(listOf("auto", "celsius", "fahrenheit"), TemperatureUnit.entries.map { it.raw })
-        // Default Travel Mode (M6, ViewsTravelGap.swift:31-34; ViewsSettingsView.swift:34): the key, Walk by default, anything unknown is Walk.
+        // Default Travel Mode (M6, ViewsTravelGap.swift `TravelGapSlot`; ViewsSettingsView.swift:40): the key, Walk by default, anything unknown is Walk.
         // Its @AppStorage names the key through `TravelDefaults.key`, so the declaration check above doesn't count it.
         swift("ViewsTravelGap.swift", "static let key = \"clearlist.trip.defaultTravelMode\"")
         swift("ViewsTravelGap.swift", "TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk)")

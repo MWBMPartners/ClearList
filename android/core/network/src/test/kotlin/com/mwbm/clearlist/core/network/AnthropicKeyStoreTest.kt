@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The personal Anthropic key as Settings saves it (iOS `saveAPIKey`, ViewsSettingsView.swift:650-653). */
+/** The personal Anthropic key as Settings saves it (iOS `saveAPIKey`, ViewsSettingsView.swift:663-666). */
 class AnthropicKeyStoreTest {
     @Test
     fun `a typed key is trimmed of spaces and tabs only, and nothing left removes it`() {

@@ -33,7 +33,7 @@ public interface ReceiptStore {
 }
 
 /**
- * Save Receipt (iOS `ReceiptReviewView.saveReceipt`, ViewsReceiptReviewView.swift:606-649): the receipt is stored
+ * Save Receipt (iOS `ReceiptReviewView.saveReceipt`, ViewsReceiptReviewView.swift:619-667): the receipt is stored
  * first, then its calories are estimated from its purchase lines' nutrition, cached or from Open Food Facts (iOS
  * `NutritionService.fetchNutritionForReceipt`, ServicesNutritionService.swift:209-227: 200 g a unit bought). The
  * lookups run in [scope], the app's, so they outlive the review screen as iOS's unstructured `Task` does. A receipt
@@ -60,7 +60,7 @@ public class ReceiptSaver(
 
 /**
  * Checking a list's items off from a saved receipt (iOS `ReceiptReviewView.checkOffList` and `checkOffGroceryItems`,
- * ViewsReceiptReviewView.swift:650-686): the list the scan was started from (followed through Stop Sharing), else the
+ * ViewsReceiptReviewView.swift): the list the scan was started from (followed through Stop Sharing), else the
  * oldest permanent grocery list, and never one this account can't edit ([ReceiptCheckOff.targetList]); its unticked
  * items whose product key a receipt line has. Each is ticked as a tap in the list ticks it ([ListRepository.setChecked]:
  * signed with the user's name and sent at once on a shared list, an item a collaborator ticked meanwhile left alone)

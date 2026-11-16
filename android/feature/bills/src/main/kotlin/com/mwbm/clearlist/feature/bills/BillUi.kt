@@ -238,7 +238,7 @@ internal fun BillSheet(
     }
 }
 
-/** The small "Guest" mark beside a guest's name (iOS `GuestBadge`, ViewsBillShareAmongSheet.swift:79-91). */
+/** The small "Guest" mark beside a guest's name (iOS `GuestBadge`, ViewsBillShareAmongSheet.swift:88-100). */
 @Composable
 internal fun GuestBadge(modifier: Modifier = Modifier) {
     val colors = ClearlistTheme.colors

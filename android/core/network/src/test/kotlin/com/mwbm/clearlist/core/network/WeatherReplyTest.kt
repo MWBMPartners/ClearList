@@ -36,7 +36,7 @@ class WeatherReplyTest {
         tz: String = "Europe/Madrid",
     ) = """{"tz":"$tz","days":[${days.joinToString(",")}],$attributionJson,"expiresIn":$expiresIn}"""
 
-    /** Port of iOS `WeatherTests.weatherRepliesDecodeAndBadDaysAreDropped` (WeatherTests.swift:103-148). */
+    /** Port of iOS `WeatherTests.weatherRepliesDecodeAndBadDaysAreDropped` (WeatherTests.swift:117-162). */
     @Test
     fun `weather replies decode and bad days are dropped`() {
         val json =
@@ -112,7 +112,7 @@ class WeatherReplyTest {
         assertEquals(forecast, (WeatherReply.days(200, written) as WeatherOutcome.Forecast).forecast)
     }
 
-    /** Port of iOS `WeatherTests.repliesWithoutApplesAttributionAreRefused` (WeatherTests.swift:150-172). */
+    /** Port of iOS `WeatherTests.repliesWithoutApplesAttributionAreRefused` (WeatherTests.swift:164-186). */
     @Test
     fun `replies without Apple's attribution are refused`() {
         val good = daysReply(listOf(day("2026-11-21")))
@@ -137,7 +137,7 @@ class WeatherReplyTest {
         assertEquals(WeatherOutcome.Failed, WeatherReply.hours(200, hours))
     }
 
-    /** Port of iOS `WeatherTests.anUnavailableRetryAfterIsHonouredWithinAMinuteAndSixHours` (WeatherTests.swift:174-190). */
+    /** Port of iOS `WeatherTests.anUnavailableRetryAfterIsHonouredWithinAMinuteAndSixHours` (WeatherTests.swift:188-204). */
     @Test
     fun `an unavailable retry after is honoured within a minute and six hours`() {
         fun unavailable(body: String) = WeatherReply.days(503, body)

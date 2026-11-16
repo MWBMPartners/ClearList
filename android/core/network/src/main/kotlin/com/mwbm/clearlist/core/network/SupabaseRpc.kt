@@ -139,7 +139,7 @@ public class SupabaseRpc(
 
     /**
      * Asks `link-preview` for a page's title, picture and price (iOS `SupabaseManager.linkPreview`,
-     * ServicesSupabaseManager.swift:813-818; API_CONTRACT §3.14). [language] is a BCP 47 tag for the page's
+     * ServicesSupabaseManager.swift:1280-1285; API_CONTRACT §3.14). [language] is a BCP 47 tag for the page's
      * Accept-Language; the server falls back to en-GB. The raw reply comes back: [LinkPreviewReply.outcome] reads it.
      */
     public suspend fun linkPreview(
@@ -166,7 +166,7 @@ public class SupabaseRpc(
 
     /**
      * Asks `weather` for a place's days or one day's hours (iOS `SupabaseManager.weather`,
-     * ServicesSupabaseManager.swift:857-862; API_CONTRACT §3.16). [body] comes from `WeatherRequest`; the raw reply
+     * ServicesSupabaseManager.swift:1232-1280; API_CONTRACT §3.16). [body] comes from `WeatherRequest`; the raw reply
      * comes back for [WeatherReply.days] or [WeatherReply.hours] to read. The server's own deadline is 10 s.
      */
     public suspend fun weather(body: JsonObject): HttpResponse = edgeFunction("weather", body, WEATHER_TIMEOUT)
@@ -198,7 +198,7 @@ public class SupabaseRpc(
     }
 
     /**
-     * Reads a restaurant bill (`parse-receipt` `mode: "bill"`, M7 §3.1; iOS `parseBill`, ServicesSupabaseManager.swift:989-999).
+     * Reads a restaurant bill (`parse-receipt` `mode: "bill"`, M7 §3.1; iOS `parseBill`, ServicesSupabaseManager.swift:1074-1084).
      * It reserves one of the same monthly AI scans as a receipt, and the server gives it back on any failure.
      * [currencyHint] (the device's currency) is sent only when it's three letters A-Z ([billScanBody]). Throws as
      * [parseReceipt] does, and [BillScanError.Unavailable] when the server has no bill mode yet.
@@ -223,7 +223,7 @@ public class SupabaseRpc(
 
     /**
      * Asks `list-notify` to announce a shared bill to its other members (kind `bill`, M7 §4.1; iOS `notifyBill`,
-     * ServicesSupabaseManager.swift:1087-1093): `{listId, kind: "bill", billId}`, lowercase, 20 s. The raw reply comes back;
+     * ServicesSupabaseManager.swift:1223-1229): `{listId, kind: "bill", billId}`, lowercase, 20 s. The raw reply comes back;
      * the bill outbox reads it. The server sends it once per bill, for its creator only.
      */
     public suspend fun notifyBill(
@@ -361,7 +361,7 @@ public class SupabaseRpc(
 
         /**
          * [receiptResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a bill (iOS `billResponse`,
-         * ServicesSupabaseManager.swift:1007-1025); a 200 without a `bill` (an older server's grocery `receipt`) is
+         * ServicesSupabaseManager.swift:1092-1110); a 200 without a `bill` (an older server's grocery `receipt`) is
          * [BillScanError.Unavailable].
          */
         public fun billResponse(

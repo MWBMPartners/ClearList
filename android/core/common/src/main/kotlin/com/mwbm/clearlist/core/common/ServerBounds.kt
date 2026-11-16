@@ -75,7 +75,7 @@ public object ServerBounds {
     public fun instant(epochSeconds: Long): Instant = Instant.ofEpochSecond(epochSeconds.coerceIn(0L, LATEST_EPOCH_SECOND))
 
     // Bills (20261107160000, M7 §1.7; personal bills too, so a bill behaves the same anywhere). iOS
-    // ServicesSharedListItemMerge.swift:86-114.
+    // ServicesSharedListItemMerge.swift:106-134.
 
     /** `bills.merchant`'s CHECK: 1-200 characters (iOS `billMerchantLength`). */
     public const val BILL_MERCHANT_LENGTH: Int = 200
@@ -115,7 +115,7 @@ public object ServerBounds {
     /** A quantity clamped to 1…[BILL_MAX_QUANTITY] (iOS `billQuantity`, :114). */
     public fun billQuantity(quantity: Long): Long = quantity.coerceIn(1L, BILL_MAX_QUANTITY)
 
-    // Balances (20261107170000, M8 §9.1; iOS ServicesSharedListItemMerge.swift:116-127)
+    // Balances (20261107170000, M8 §9.1; iOS ServicesSharedListItemMerge.swift:136-147)
 
     /** `clearlist_profiles.pay_<provider>`: the longest handle any provider's CHECK accepts (Monzo's 40; iOS `paymentHandleLength`). */
     public const val PAYMENT_HANDLE_LENGTH: Int = 40
@@ -234,7 +234,7 @@ public object ServerBounds {
         return end
     }
 
-    // Trips and plans (20261107150000; iOS ServicesSharedListItemMerge.swift:176-274; M5 design §1.6). Checked code point by
+    // Trips and plans (20261107150000; iOS ServicesSharedListItemMerge.swift:239-337; M5 design §1.6). Checked code point by
     // code point, with no regex, so the JDK and ART agree.
 
     /** `list_items.booking_ref`'s CHECK: 1-200 characters, no C0/C1 control (iOS `bookingRefLength`, :179). */

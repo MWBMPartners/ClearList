@@ -40,7 +40,7 @@ public data class OcrScanState(
 )
 
 /**
- * Scan List (iOS `OCRScanSheet`, ViewsOCRScanSheet.swift:24-292): a photo from the camera or the library is read on the
+ * Scan List (iOS `OCRScanSheet`, ViewsOCRScanSheet.swift:27-353): a photo from the camera or the library is read on the
  * device (iOS `ReceiptScannerService.recogniseText`; here the receipt scanner's ML Kit recogniser, its lines as it
  * finds them) and its lines become items (`ScannedListLines`), each with the emoji the person chose for its name; none
  * is "No Text Found". A newer photo replaces the read under way, and [close] (the sheet going) stops it. One per

@@ -71,7 +71,7 @@ public class LinkImageFetcher(
 
         /**
          * Any image type except SVG (scriptable, and not a bitmap): iOS `LinkImageLoader.isAllowedImage`,
-         * ServicesLinkPreviewService.swift:453-457.
+         * ServicesLinkPreviewService.swift:668-672.
          */
         public fun isAllowedImage(mimeType: String?): Boolean {
             val type = mimeType?.lowercase() ?: return false
@@ -81,7 +81,7 @@ public class LinkImageFetcher(
 
     /**
      * The picture's bytes, or null when the URL, a redirect, the reply or its size is refused
-     * (ServicesLinkPreviewService.swift:428-451).
+     * (ServicesLinkPreviewService.swift:643-666).
      */
     public suspend fun fetch(urlString: String): ByteArray? {
         val link = LinkUrl.normalized(urlString, allowSchemeless = false) ?: return null

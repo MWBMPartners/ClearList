@@ -32,12 +32,12 @@ public data class RemoteListItem(
     @SerialName("assignee_id") val assigneeId: String? = null,
     @SerialName("assignee_name") val assigneeName: String? = null,
     @SerialName("due_at") val dueAt: String? = null,
-    /** The item's https link: servers before 20261107120000 don't send it (ServicesSupabaseManager.swift:336-337). */
+    /** The item's https link: servers before 20261107120000 don't send it (ServicesSupabaseManager.swift:448-449). */
     val link: String? = null,
-    /** Crossed out, when and by whom: servers before 20261107130000 send neither (ServicesSupabaseManager.swift:338-340). */
+    /** Crossed out, when and by whom: servers before 20261107130000 send neither (ServicesSupabaseManager.swift:450-452). */
     @SerialName("crossed_out_at") val crossedOutAt: String? = null,
     @SerialName("crossed_out_by") val crossedOutBy: String? = null,
-    // Plan fields: servers before 20261107150000 send none of them (iOS `RemoteListItem`, ServicesSupabaseManager.swift:344-359).
+    // Plan fields: servers before 20261107150000 send none of them (iOS `RemoteListItem`, ServicesSupabaseManager.swift:453-468).
     // `cost_minor` is a `bigint`, which PostgREST returns as a JSON number.
     @SerialName("start_at") val startAt: String? = null,
     @SerialName("end_at") val endAt: String? = null,

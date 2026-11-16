@@ -31,7 +31,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 
 /**
- * The bill's Currency (iOS pushes the existing `CurrencyPickerView`, ViewsBillEditorView.swift:175-180): the common currencies,
+ * The bill's Currency (iOS pushes the existing `CurrencyPickerView`, ViewsBillEditorView.swift:190-195): the common currencies,
  * then every other by name, searchable by name or code, the chosen one ticked. Choosing one saves it and closes.
  */
 @Composable

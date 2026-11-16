@@ -87,7 +87,7 @@ import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
 import java.util.UUID
 
-/** What a node's cards and menus ask its screen to do (iOS `TripNodeActions`, ViewsTripRootView.swift:136-141). */
+/** What a node's cards and menus ask its screen to do (iOS `TripNodeActions`, ViewsTripRootView.swift:195-200). */
 internal class TripNodeActions(
     val addStop: (ClearList) -> Unit,
     val editStop: (ClearList) -> Unit,
@@ -418,7 +418,7 @@ private fun AgendaList(
         }
         // Apple's mark and "Other data sources" under the days whose weather the chips and headers show: WeatherKit's attribution
         // rule is wherever its data is shown (iOS `WeatherAttributionRow(attribution:).padding(.top, 8)`,
-        // ViewsStopAgendaView.swift:264-265; M9b T11). The Ideas view doesn't show it.
+        // ViewsStopAgendaView.swift `agenda`; M9b T11). The Ideas view doesn't show it.
         if (view is StopAgendaSelection.Day || view == StopAgendaSelection.All) {
             val weatherUi = state.weatherUi(node)
             weatherUi?.forecast?.attribution?.takeIf { weather.isNotEmpty() }?.let { attribution ->
@@ -443,7 +443,7 @@ private fun AgendaList(
     }
 }
 
-/** The actions a plan card takes on [stop]'s plans (iOS `TripPlanOps.actions`, ViewsTripRootView.swift:119-131). */
+/** The actions a plan card takes on [stop]'s plans (iOS `TripPlanOps.actions`, ViewsTripRootView.swift:178-190). */
 internal fun planActions(
     stop: ClearList,
     item: ListItem,

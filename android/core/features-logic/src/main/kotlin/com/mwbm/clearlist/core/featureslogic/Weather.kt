@@ -112,7 +112,7 @@ public object TemperaturePreference {
     }
 }
 
-/** Degrees as the strip writes them (iOS `TemperatureText`, UtilitiesWeather.swift:110-117). */
+/** Degrees as the strip writes them (iOS `TemperatureText`, UtilitiesWeather.swift:110-138). */
 public object TemperatureText {
     /**
      * "18°": the whole number, rounded half away from zero, in the reader's digits. Fahrenheit is `c × 9 / 5 + 32`. Not
@@ -131,7 +131,7 @@ public object TemperatureText {
 }
 
 /**
- * The strip's and day sheet's dates and labels (iOS `WeatherText`, UtilitiesWeather.swift:119-172). Dates are the
+ * The strip's and day sheet's dates and labels (iOS `WeatherText`, UtilitiesWeather.swift:140-211). Dates are the
  * place's local calendar dates ("yyyy-MM-dd"), so they read the same in any zone. The patterns are the locale's best
  * ones for iOS's `weekday(.wide).day().month(.wide)` and `weekday(.abbreviated).day()` (Android
  * `DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")` and `"EEEd"`); the defaults are en_GB's.
@@ -240,7 +240,7 @@ public object WeatherText {
 }
 
 /**
- * The day sheet's sentences, pure so tests pin them (iOS `WeatherSheetText`, ViewsWeatherStrip.swift:304-317). English,
+ * The day sheet's sentences, pure so tests pin them (iOS `WeatherSheetText`, ViewsWeatherStrip.swift:320-333). English,
  * like [WeatherText.dayLabel].
  */
 public object WeatherSheetText {

@@ -92,7 +92,7 @@ internal class PlanActions(
 )
 
 /**
- * A plan as a card (iOS `PlanCard`, ViewsPlanCard.swift:30-155), shared by the stop agenda and the Day screen: a check button
+ * A plan as a card (iOS `PlanCard`, ViewsPlanCard.swift), shared by the stop agenda and the Day screen: a check button
  * (`plan-check-<uuid>`), the time, the name, one secondary line (place, booking, cost) and the link chip, in one card
  * (`plan-<uuid>`) that opens Item Details. It checks and crosses out like a list row (M2): with Double Tap a double tap crosses
  * out and a single tap waits for the window; the long-press menu always has Cross Out. Dragging it (a long press, then moving)
@@ -250,7 +250,7 @@ internal fun PlanCard(
     }
 }
 
-/** The card's context menu (iOS `PlanCard.menu` and `PlanMoveMenus`, ViewsPlanCard.swift:127-179). */
+/** The card's context menu (iOS `PlanCard.menu` and `PlanMoveMenus`, ViewsPlanCard.swift). */
 @Composable
 private fun planMenu(
     item: ListItem,
@@ -272,7 +272,7 @@ private fun planMenu(
     val removeVote = stringResource(R.string.plan_vote_remove)
     return buildList {
         add(MenuEntry(viewDetails, "info.circle", onClick = actions.open))
-        // Viewers vote too, so this sits outside the editors-only entries (iOS `PlanCard.menu`, ViewsPlanCard.swift:163-168).
+        // Viewers vote too, so this sits outside the editors-only entries (iOS `PlanCard.menu`, ViewsPlanCard.swift:164-169).
         if (vote != null) {
             add(
                 MenuEntry(
@@ -359,7 +359,7 @@ internal fun Modifier.planLift(
 internal const val VOTE_UNDER_TEXT_FONT_SCALE: Float = 1.5f
 
 /**
- * The thumbs-up on an Idea card (iOS `PlanVoteButton`, ViewsPlanCard.swift:188-220; `plan-vote-<uuid>`): the count beside it once
+ * The thumbs-up on an Idea card (iOS `PlanVoteButton`, ViewsPlanCard.swift:189-221; `plan-vote-<uuid>`): the count beside it once
  * anyone has voted, on a pill (the accent's tint when it's this person's vote). One element for TalkBack: "Vote", its state the
  * tally in words ([VoteText.value]), selected when it is this person's vote. At least 44 x 44 dp.
  */

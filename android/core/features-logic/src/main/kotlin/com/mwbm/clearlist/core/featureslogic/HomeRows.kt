@@ -11,7 +11,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The counts and facts a Lists-screen row shows (iOS `HomeListRow`'s `Summary`, ViewsComponentsListCard.swift:228-272).
+ * The counts and facts a Lists-screen row shows (iOS `HomeListRow`'s `Summary`, ViewsComponentsListCard.swift:222-266).
  * The screen words them from its strings; this decides which words.
  */
 public data class HomeRowSummary(
@@ -127,7 +127,7 @@ public data class RelativeAge(
     }
 }
 
-/** Soft's time-of-day greeting (iOS `HomeView.heroGreeting`, ViewsHomeView.swift:686-693). */
+/** Soft's time-of-day greeting (iOS `HomeView.heroGreeting`, ViewsHomeView.swift:820-827). */
 public enum class Greeting {
     MORNING,
     AFTERNOON,
@@ -148,7 +148,7 @@ public enum class Greeting {
 }
 
 /**
- * The cards above Home's lists (iOS `HomeView`, ViewsHomeView.swift:152-174, 444-556): Buy Again for the newest
+ * The cards above Home's lists (iOS `HomeView`, ViewsHomeView.swift:277-299, 444-556): Buy Again for the newest
  * receipt, and the nudge to archive a list finished half an hour ago. (The trip card shows the first pending trip;
  * the receipt-detected card comes with the photo scan, M11.)
  */

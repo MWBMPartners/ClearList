@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * More ▸ Icon & Colour under touch and TalkBack (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330;
+ * More ▸ Icon & Colour under touch and TalkBack (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:249-334;
  * ViewsListDetailView.swift:985-987), on the gallery's LOML list (Date ideas, Rose): the menu's entry with the list's
  * icon, the sheet's kinds and colours with the chosen ones selected, a pick going straight to the list, and Done.
  */

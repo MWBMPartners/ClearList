@@ -58,7 +58,7 @@ public class BalanceNames(
     private fun nonEmpty(text: String): String? = SwiftText.trimmed(text).takeIf { it.isNotEmpty() }
 }
 
-/** iOS `BalanceText` (UtilitiesBalanceText.swift:53-231). */
+/** iOS `BalanceText` (UtilitiesBalanceText.swift:53-237). */
 public object BalanceText {
     private fun money(
         minor: Long,

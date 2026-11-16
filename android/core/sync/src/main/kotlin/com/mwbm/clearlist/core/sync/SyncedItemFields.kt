@@ -38,7 +38,7 @@ public data class SyncedItemFields(
     /** Whole seconds, like [checkedAt]. */
     val dueAt: Long? = null,
     /**
-     * The item's https link (`list_items.link`), within [ServerBounds.link] (ServicesSharedListItemMerge.swift:137-139).
+     * The item's https link (`list_items.link`), within [ServerBounds.link] (ServicesSharedListItemMerge.swift:437-439).
      * Journals written before links decode it as null.
      */
     val link: String? = null,
@@ -56,14 +56,14 @@ public data class SyncedItemFields(
      * Crossed out (`list_items.crossed_out_at`, 20261107130000): whole seconds, like [checkedAt]. With [crossedOutBy], one
      * merge group, separate from the check group. The raw values travel even while the item is checked (a tick wins on
      * display; the server's trigger clears the pair). Journals written before cross-outs decode both as null
-     * (ServicesSharedListItemMerge.swift:142-149).
+     * (ServicesSharedListItemMerge.swift:440-447).
      */
     val crossedOutAt: Long? = null,
     /** Who crossed it out: a display name, like [checkedBy], within [ServerBounds.DISPLAY_NAME_LENGTH]. */
     val crossedOutBy: String? = null,
     /**
      * Whole seconds, like [checkedAt]. This and the fields below are a plan's (20261107150000, M5 design §1.7;
-     * ServicesSharedListItemMerge.swift:382-395), in five merge groups: times ([startAt], [endAt], [durationMinutes],
+     * ServicesSharedListItemMerge.swift:449-462), in five merge groups: times ([startAt], [endAt], [durationMinutes],
      * [dayDate]), [place], cost ([costMinor], [currency]), [bookingRef] and [travelModeToNext]. Each within its
      * `ServerBounds` rule; journals written before M5 decode them as null.
      */
@@ -101,7 +101,7 @@ public data class SyncedItemFields(
                 price = if (local.price != base.price) local.price else price,
                 recipeSource = if (local.recipeSource != base.recipeSource) local.recipeSource else recipeSource,
                 dueAt = if (local.dueAt != base.dueAt) local.dueAt else dueAt,
-                // An ordinary field, merged on its own like notes (ServicesSharedListItemMerge.swift:194).
+                // An ordinary field, merged on its own like notes (ServicesSharedListItemMerge.swift:574).
                 link = if (local.link != base.link) local.link else link,
             )
         // Checked state, who and when travel together, so a local re-attribution is carried forward too.
@@ -117,12 +117,12 @@ public data class SyncedItemFields(
         // group is the remote's, and it ticked an item open at the base). Then the remote pair is taken too: the server's
         // trigger has cleared it, a local cross-out sent now would only be dropped, and that write would still restamp the
         // row's `last_modified_by`, so this person's next "collected" batch would claim the other's tick. A local tick still
-        // sends its nulls, design §2.4 rule 1 (ServicesSharedListItemMerge.swift:332-344).
+        // sends its nulls, design §2.4 rule 1 (ServicesSharedListItemMerge.swift:591-603).
         val remoteTickWins = !localCheckEdit && result.isChecked && !base.isChecked
         if (!remoteTickWins && (local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy)) {
             result = result.copy(crossedOutAt = local.crossedOutAt, crossedOutBy = local.crossedOutBy)
         }
-        // Plan groups (M5 design §1.7, §4.8; ServicesSharedListItemMerge.swift:511-524): each merges as a whole, so one
+        // Plan groups (M5 design §1.7, §4.8; ServicesSharedListItemMerge.swift:604-624): each merges as a whole, so one
         // member's day never lands with another member's time, nor one's amount with another's currency.
         if (local.hasTimesEdit(base)) {
             result =
@@ -216,7 +216,7 @@ public data class SyncedItemFields(
      * older servers lack them, and a shared list's full row (an insert, or the
      * fallback when a PATCH matched no live row) can land on a row other members
      * write, where a merge-duplicates upsert with nulls would erase what they set
-     * (ServicesSharedListItemMerge.swift:362-383). The pair goes as a pair, with
+     * (ServicesSharedListItemMerge.swift:690-716). The pair goes as a pair, with
      * an explicit null for a missing half.
      */
     public fun fullBodyFields(): JsonObject =
@@ -255,7 +255,7 @@ public data class SyncedItemFields(
     /**
      * [fullBodyFields] plus each of [OPTIONAL_COLUMNS] it left out, as an explicit null: for a row only its owner writes
      * (`SupabaseRows.item(soleWriter = true)`). Every such row has the same keys, so a bulk upsert is one column group
-     * (iOS `soleWriterBodyFields`, ServicesSharedListItemMerge.swift:385-392).
+     * (iOS `soleWriterBodyFields`, ServicesSharedListItemMerge.swift:718-725).
      */
     public fun soleWriterBodyFields(): JsonObject {
         val fields = fullBodyFields()
@@ -286,17 +286,17 @@ public data class SyncedItemFields(
                     put("assignee_name", text(assigneeName))
                 }
                 if (dueAt != base.dueAt) put("due_at", stamp(dueAt))
-                // On its own, an explicit null when cleared (ServicesSharedListItemMerge.swift:264).
+                // On its own, an explicit null when cleared (ServicesSharedListItemMerge.swift:768).
                 if (link != base.link) put("link", text(link))
                 // The link price group whole, four explicit nulls to clear; with a link change it goes in the same PATCH (M9e §3.1).
                 if (hasLinkPriceEdit(base)) putAll(linkPriceColumns())
-                // The cross-out pair always travels together; restoring sends both as null (ServicesSharedListItemMerge.swift:296-300).
+                // The cross-out pair always travels together; restoring sends both as null (ServicesSharedListItemMerge.swift:769-773).
                 if (crossedOutAt != base.crossedOutAt || crossedOutBy != base.crossedOutBy) {
                     put("crossed_out_at", stamp(crossedOutAt))
                     put("crossed_out_by", text(crossedOutBy))
                 }
                 // Plan groups, each whole when any of it differs (a difference always has a value on one side, so a list
-                // that never planned never sends these keys); clearing sends explicit nulls (ServicesSharedListItemMerge.swift:653-659).
+                // that never planned never sends these keys); clearing sends explicit nulls (ServicesSharedListItemMerge.swift:774-780).
                 if (hasTimesEdit(base)) putAll(timesColumns())
                 if (place != base.place) putAll(place?.columns() ?: SyncedPlace.CLEARED_COLUMNS)
                 if (costMinor != base.costMinor || currency != base.currency) putAll(costColumns())
@@ -335,7 +335,7 @@ public data class SyncedItemFields(
             link = link,
             // All four or none; `at` is whole seconds already (M9e §3.2).
             linkPrice = ServerBounds.linkPrice(linkPriceMinor, linkPriceCurrency, linkPriceAt?.let(ServerBounds::instant), linkPriceKey),
-            // Whole seconds, keeping the local sub-second instant, as checkedAt (ServicesSharedListItemMerge.swift:324-329).
+            // Whole seconds, keeping the local sub-second instant, as checkedAt (ServicesSharedListItemMerge.swift:806-811).
             crossedOutAt =
                 if (item.crossedOutAt?.let(ServerBounds::epochSeconds) == crossedOutAt) {
                     item.crossedOutAt
@@ -344,7 +344,7 @@ public data class SyncedItemFields(
                 },
             crossedOutBy = crossedOutBy,
             // Plan fields; the instants in whole seconds, keeping a local sub-second one, as checkedAt
-            // (ServicesSharedListItemMerge.swift:689-704).
+            // (ServicesSharedListItemMerge.swift:812-827).
             startAt = if (item.startAt?.let(ServerBounds::epochSeconds) == startAt) item.startAt else startAt?.let(ServerBounds::instant),
             endAt = if (item.endAt?.let(ServerBounds::epochSeconds) == endAt) item.endAt else endAt?.let(ServerBounds::instant),
             durationMinutes = durationMinutes,
@@ -425,7 +425,7 @@ public data class SyncedItemFields(
                     assigneeName = item.assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                     dueAt = item.dueDate?.let(ServerBounds::epochSeconds),
                     link = ServerBounds.link(item.link),
-                    // The raw pair, even while the item is checked (ServicesSharedListItemMerge.swift:168-169).
+                    // The raw pair, even while the item is checked (ServicesSharedListItemMerge.swift:489-490).
                     crossedOutAt = item.crossedOutAt?.let(ServerBounds::epochSeconds),
                     crossedOutBy = item.crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                 )
@@ -467,9 +467,9 @@ public data class SyncedItemFields(
                     assigneeId = remote.assigneeId?.lowercase(),
                     assigneeName = remote.assigneeName,
                     dueAt = SupabaseTimestamp.parse(remote.dueAt)?.let(ServerBounds::epochSeconds),
-                    // A link another client stored outside the bounds is dropped on arrival (ServicesSharedListItemMerge.swift:179).
+                    // A link another client stored outside the bounds is dropped on arrival (ServicesSharedListItemMerge.swift:548).
                     link = ServerBounds.link(remote.link),
-                    // Clamped as checked_at is; the name as it is, as checked_by (ServicesSharedListItemMerge.swift:192-193).
+                    // Clamped as checked_at is; the name as it is, as checked_by (ServicesSharedListItemMerge.swift:549-550).
                     crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt)?.let(ServerBounds::epochSeconds),
                     crossedOutBy = remote.crossedOutBy,
                 )
@@ -486,7 +486,7 @@ public data class SyncedItemFields(
         /**
          * [fields] with the plan groups through their `ServerBounds` rules, from the model or a remote row alike: a remote
          * value is re-bounded so another writer's value can't look like a local edit (iOS `setPlan`,
-         * ServicesSharedListItemMerge.swift:421-437).
+         * ServicesSharedListItemMerge.swift:511-527).
          */
         private inline fun withPlan(
             start: Long?,

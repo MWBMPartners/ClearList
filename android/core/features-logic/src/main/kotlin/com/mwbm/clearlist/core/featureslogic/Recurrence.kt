@@ -41,7 +41,7 @@ public object QuickSplit {
 
 // Recurrence dates (§2.8)
 
-/** iOS `RecurrenceDates` (UtilitiesRecurrence.swift:36-86). */
+/** iOS `RecurrenceDates` (UtilitiesRecurrence.swift:36-90). */
 public object RecurrenceDates {
     /** `RecurringInterval`'s raw values (`core/model` Trips.kt); no case is ever added. */
     public val REPEATS_VALUES: List<String> = listOf("weekly", "biweekly", "monthly")
@@ -101,7 +101,7 @@ public object RecurrenceDates {
 
 /**
  * "I paid £40 for the taxi, split between Sam, Alex and me": a bill with one line, split equally or by shares, created
- * closed (iOS `QuickExpense`, UtilitiesRecurrence.swift:90-149).
+ * closed (iOS `QuickExpense`, UtilitiesRecurrence.swift:94-156).
  */
 public data class QuickExpense(
     val name: String,
@@ -175,7 +175,7 @@ public data class QuickExpense(
 
 // Recurring templates (§7)
 
-/** A `bill_recurrences` row as the device holds it (iOS `RecurrenceSnapshot`, UtilitiesRecurrence.swift:153-195). */
+/** A `bill_recurrences` row as the device holds it (iOS `RecurrenceSnapshot`, UtilitiesRecurrence.swift:160-202). */
 public data class RecurrenceSnapshot(
     val id: UUID,
     val listId: UUID,
@@ -226,7 +226,7 @@ public data class RecurrenceSnapshot(
 
 /**
  * A recurring template as the editor makes it (§9.7): what `SharedBills.createRecurrence` and `updateRecurrence` send. People
- * are members or guests; "You" is the device's member (iOS `RecurrenceDraft`, UtilitiesRecurrence.swift:132-231).
+ * are members or guests; "You" is the device's member (iOS `RecurrenceDraft`, UtilitiesRecurrence.swift:135-234).
  */
 public data class RecurrenceDraft(
     val name: String,

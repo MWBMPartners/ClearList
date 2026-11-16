@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Integer amounts in a currency's minor unit (pence, cents, yen), as link previews carry prices (iOS `MinorUnits`,
- * UtilitiesCurrency.swift:114-140). The digits come from ISO 4217's table, the same on iOS, Android and the server
+ * UtilitiesCurrency.swift:114-141). The digits come from ISO 4217's table, the same on iOS, Android and the server
  * (`parse.ts`), not the JDK's or CLDR's ([CurrencyFormat.fractionDigits]): ISO gives IQD 3 where CLDR gives 0, for
  * example.
  */
@@ -15,7 +15,7 @@ public object MinorUnits {
     private val three = setOf("BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND")
     private val four = setOf("CLF", "UYW")
 
-    /** The ISO 4217 exponent: the number of minor-unit digits (GBP 2, JPY 0, KWD 3, CLF 4); UtilitiesCurrency.swift:125-131. */
+    /** The ISO 4217 exponent: the number of minor-unit digits (GBP 2, JPY 0, KWD 3, CLF 4); UtilitiesCurrency.swift `exponent`. */
     public fun exponent(code: String): Int {
         val upper = SwiftText.uppercased(code)
         return when (upper) {
@@ -28,7 +28,7 @@ public object MinorUnits {
 
     /**
      * [text] as minor units of [code], or null when it isn't an amount: a bill's typed amounts (holiday plan M7; iOS
-     * `MinorUnits.parse`, UtilitiesBillMath.swift:507-557). A plan's cost refuses extra decimals instead
+     * `MinorUnits.parse`, UtilitiesBillMath.swift:560-610). A plan's cost refuses extra decimals instead
      * (`MinorUnitsText.parseExact` in `:core:features-logic`).
      *
      * - The decimal mark is [locale]'s. Where that isn't ".", a "." is read as the decimal mark too, when the locale's mark
@@ -53,7 +53,7 @@ public object MinorUnits {
         val clamped: Boolean,
     )
 
-    /** [parse], and whether the amount typed was past the bound and so was clamped to it (iOS `parseChecked`, UtilitiesBillMath.swift:521-562). */
+    /** [parse], and whether the amount typed was past the bound and so was clamped to it (iOS `parseChecked`, UtilitiesBillMath.swift:574-615). */
     @Suppress("ReturnCount")
     public fun parseChecked(
         text: String,
@@ -121,7 +121,7 @@ public object MinorUnits {
 
     /**
      * [minor] minor units of [code] as currency text in [locale], with the code's ISO digits, through
-     * [CurrencyFormat.string] as iOS goes through `CurrencyFormat.string` (UtilitiesCurrency.swift:135-139). The words
+     * [CurrencyFormat.string] as iOS goes through `CurrencyFormat.string` (UtilitiesCurrency.swift:136-140). The words
      * are the platform's: Android writes "£239.00", "JP¥1,500" (en-GB) and "KWD1.234", where iOS writes "KWD 1.234"
      * (its formatter spaces a letter code from the digits).
      */

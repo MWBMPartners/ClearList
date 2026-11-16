@@ -23,7 +23,7 @@ import java.util.UUID
 // reopened or deleted, managers edit it, everyone else claims only for themselves, and nothing passes the server's bounds.
 
 /**
- * Why a bill change was refused before it was made (iOS `BillStoreError`, ServicesBillStore.swift:27-62); [message] is
+ * Why a bill change was refused before it was made (iOS `BillStoreError`, ServicesBillStore.swift:27-86); [message] is
  * the text the screens show, iOS's `errorDescription` word for word (`IosBillSourcesTest`). The outbox's refusals arrive
  * in [SharedBills.lastError] instead.
  */
@@ -49,7 +49,7 @@ public sealed class BillStoreError(
         public val line: String,
     ) : BillStoreError("Unclaim some of $line first.")
 
-    /** A claim on a line a manager removed meanwhile (the outbox's refusal, M7 review N1; ServicesBillStore.swift:39-40, :57). */
+    /** A claim on a line a manager removed meanwhile (the outbox's refusal, M7 review N1; ServicesBillStore.swift:39-40, :81). */
     public class LineRemoved(
         public val line: String,
     ) : BillStoreError("$line was removed from the bill.")
@@ -67,7 +67,7 @@ public sealed class BillStoreError(
     /** Shared bills need the server's bills (an older server doesn't have them), or a signed-in account. */
     public class Unavailable : BillStoreError("Bills on shared lists aren't available yet.")
 
-    // M8 (docs/plans/designs/M8-balances.md §8.4): payments and recurring bills (iOS ServicesBillStore.swift:49-92).
+    // M8 (docs/plans/designs/M8-balances.md §8.4): payments and recurring bills (iOS ServicesBillStore.swift:49-96).
 
     /** Someone recorded the same payment a moment ago (`23505` "This payment was already recorded"). */
     public class AlreadyRecorded : BillStoreError("Someone already recorded this payment.")
@@ -235,7 +235,7 @@ public interface BillStore {
 
     public suspend fun delete(bill: UUID)
 
-    // M8 (docs/plans/designs/M8-balances.md §6, §8.4, §9.1; iOS ServicesBillStore.swift:134-152)
+    // M8 (docs/plans/designs/M8-balances.md §6, §8.4, §9.1; iOS ServicesBillStore.swift:149-167)
 
     /** The list's live settlements, newest first (null: unlisted personal ones). */
     public suspend fun settlements(listId: UUID?): List<BillSettlementSnapshot>
@@ -308,7 +308,7 @@ public interface PersonalBillStore : BillStore {
     public suspend fun deleteSettlement(id: UUID)
 }
 
-/** Which store a list's bills use (iOS `BillStores.store(for:context:)`, ServicesBillStore.swift:103-108). */
+/** Which store a list's bills use (iOS `BillStores.store(for:context:)`, ServicesBillStore.swift:148-172). */
 public class BillStores(
     private val shared: SharedBills,
     private val personal: PersonalBillStore,
@@ -317,7 +317,7 @@ public class BillStores(
     public fun store(list: ClearList?): BillStore = if (list?.isSharedRemotely == true) shared else personal
 }
 
-/** The checks both stores make before a change (iOS `BillRules`, ServicesBillStore.swift:110-186; M7 §1.1, §1.4, §2.5, §7.5). */
+/** The checks both stores make before a change (iOS `BillRules`, ServicesBillStore.swift:174-252; M7 §1.1, §1.4, §2.5, §7.5). */
 public object BillRules {
     public fun requireOpen(bill: BillSnapshot) {
         if (!bill.isOpen) throw BillStoreError.Closed()
@@ -509,7 +509,7 @@ public object BillRules {
      * refused). [placeId], for a new expense saved under the bill its sheet previewed: the id a new place in the split gets, from
      * the person as the sheet named them ([com.mwbm.clearlist.core.featureslogic.ExpenseForm.placeId]), so a tied penny lands
      * where the preview showed it (one already on the bill gets a fresh one). The status is the caller's (iOS
-     * `BillRules.expense`, ServicesBillStore.swift:90-160).
+     * `BillRules.expense`, ServicesBillStore.swift:94-175).
      */
     public fun expense(
         expense: QuickExpense,

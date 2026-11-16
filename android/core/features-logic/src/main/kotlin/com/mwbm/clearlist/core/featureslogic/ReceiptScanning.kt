@@ -9,7 +9,7 @@ import kotlin.math.min
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
-/** Sizing for rendering a PDF receipt's first page to an image (iOS `ReceiptPDF`, ViewsReceiptScannerView.swift:361-372). */
+/** Sizing for rendering a PDF receipt's first page to an image (iOS `ReceiptPDF`, ViewsReceiptScannerView.swift:454-492). */
 public object ReceiptPdf {
     /** Longest rendered side; a poster-sized page at 2× would need gigabytes of bitmap. */
     public const val MAX_PIXEL_DIMENSION: Double = 4096.0
@@ -38,7 +38,7 @@ public object ReceiptPdf {
 }
 
 /**
- * The JPEG a receipt photo is sent as (iOS `receiptUploadJPEG()`, UtilitiesExtensions.swift:138-158): the longest side
+ * The JPEG a receipt photo is sent as (iOS `receiptUploadJPEG()`, UtilitiesExtensions.swift:152-172): the longest side
  * at most [MAX_DIMENSION] (Claude downsamples anything past ~1600 px, so a full camera photo only costs upload time),
  * then 85% quality and lower until it fits in [MAX_BYTES] ([ItemPhoto.qualities]).
  */

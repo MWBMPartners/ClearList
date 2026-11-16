@@ -302,9 +302,9 @@ class SettingsViewModelTest {
                     AppSetting.AI_CHECKING_OFF to true,
                     AppSetting.TRAVEL_DETECTION_ENABLED to true,
                     AppSetting.SMART_SUGGESTIONS to true,
-                    // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:768).
+                    // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:774).
                     AppSetting.SHIFT_LATER_PLANS to true,
-                    // Holiday plan M9a: Settings ▸ Lists ▸ Leave Reminders (ViewsSettingsView.swift:781), on by default.
+                    // Holiday plan M9a: Settings ▸ Lists ▸ Leave Reminders (ViewsSettingsView.swift:782), on by default.
                     AppSetting.LEAVE_REMINDERS to true,
                 ),
                 state.switches,
@@ -436,7 +436,7 @@ class SettingsViewModelTest {
             eventually { screen.state.style == AppStyle.SOFT && screen.state.showsAiPermissions }
         }
 
-    /** iOS Scan Calendar Now (ViewsSettingsView.swift:710-718): new trips saved for Home, counted in the alert. */
+    /** iOS Scan Calendar Now (ViewsSettingsView.swift:723-731): new trips saved for Home, counted in the alert. */
     @Test
     fun `scan calendar now keeps the calendar's new trips and says how many`() =
         runTest {
@@ -663,7 +663,7 @@ class SettingsViewModelTest {
             assertTrue(screen.state.alerts.saveFailed)
         }
 
-    // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815, :893-928)
+    // Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861, :942-981)
 
     @Test
     fun `learned routes come from the device newest first, named and badged as iOS shows them, and Reset forgets one`() =
@@ -822,7 +822,7 @@ class SettingsViewModelTest {
             assertEquals(listOf("fcm-token-1"), registered)
         }
 
-    // Receipt AI (ViewsSettingsView.swift:573-660)
+    // Receipt AI (ViewsSettingsView.swift:586-673)
 
     @Test
     fun `signed out, Receipt AI asks for no AI scans and isn't active without a key`() =

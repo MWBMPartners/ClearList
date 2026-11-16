@@ -176,7 +176,7 @@ class ServerBoundsOverRoomTest {
         }
 
     /**
-     * Links on items (M1, iOS `fitServerBounds`, ServicesSharedListItemMerge.swift:100-101): a link the server's CHECK
+     * Links on items (M1, iOS `fitServerBounds`, ServicesSharedListItemMerge.swift:364-365): a link the server's CHECK
      * would refuse is dropped where a shared row is written, never cut, so the row goes without it; a valid one is
      * PATCHed alone, and one that breaks the CHECK later clears it with an explicit null.
      */
@@ -270,7 +270,7 @@ class ServerBoundsOverRoomTest {
 
     /**
      * Places and dates (M4 design §1.5): a shared list's place is fitted where its row is written, with the text naming
-     * it (iOS `ClearList.fitServerBounds`, ServicesSharedListItemMerge.swift:207-223): trimmed, rounded to 6 decimals, an
+     * it (iOS `ClearList.fitServerBounds`, ServicesSharedListItemMerge.swift:394-414): trimmed, rounded to 6 decimals, an
      * invalid Maps ID dropped; an end more than 366 days after the start is dropped, so it's never sent; a place outside
      * the coordinates' range is dropped and the text kept.
      */

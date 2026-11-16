@@ -367,7 +367,7 @@ class BillEditorFormTest {
         form = form.copy(lines = (0 until 301).map { BillEditorForm.Line(name = "L$it", quantity = 1, totalText = "1.00") })
         assertTrue(form.hasTooManyLines && !form.canSave(GB))
         form = form.copy(lines = form.lines.dropLast(1))
-        // M8 §2.9 (iOS BillEditorFormTests.swift:352-359): the tip left at the bound and £300.00 of lines pass the gross cap
+        // M8 §2.9 (iOS BillEditorFormTests.swift:366-373): the tip left at the bound and £300.00 of lines pass the gross cap
         // (Σ lines + service + tip + tax ≤ 1,000,000,000), so that bill can't be saved; with the gross total at the bound, or
         // no tip, 300 lines can.
         assertTrue(!form.hasTooManyLines && BillMath.Problem.TooLarge in form.problems(GB) && !form.canSave(GB))

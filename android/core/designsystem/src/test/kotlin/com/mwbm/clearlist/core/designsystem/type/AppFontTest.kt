@@ -45,7 +45,7 @@ class AppFontTest {
 
     @Test
     fun `every family's faces by weight, as UtilitiesStyle swift lists them`() {
-        // UtilitiesStyle.swift:92-104: light, regular, medium, semibold, bold.
+        // UtilitiesStyle.swift:120-132: light, regular, medium, semibold, bold.
         val expected =
             mapOf(
                 ClearlistFonts.plexSans to

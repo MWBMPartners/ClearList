@@ -48,7 +48,7 @@ import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanBalanceText
 import java.util.Locale
 
-// Settings ▸ Receipt AI (ViewsSettingsView.swift:573-660).
+// Settings ▸ Receipt AI (ViewsSettingsView.swift:586-673).
 
 /** The month's AI scans (iOS `receipt-scans`, inventory §6). */
 public const val RECEIPT_SCANS_TAG: String = "receipt-scans"

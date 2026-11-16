@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
-/** What an item row says beside and under its name (ViewsComponentsItemRow.swift:136-203). */
+/** What an item row says beside and under its name (ViewsComponentsItemRow.swift:157-229). */
 class ItemRowTextTest {
     private val now = Instant.parse("2026-10-28T12:00:00Z")
 

@@ -135,7 +135,7 @@ public object ItemDetail {
     }
 
     /**
-     * The Due switch (iOS `dueRow`'s Toggle, ViewsItemDetailSheet.swift:298-327): on keeps the date the item has, else
+     * The Due switch (iOS `dueRow`'s Toggle, ViewsItemDetailSheet.swift:377-406): on keeps the date the item has, else
      * 6 pm today, or tomorrow once that's passed (iOS `defaultDue`); off, no due date.
      */
     public fun dueToggled(
@@ -218,7 +218,7 @@ public object ItemDetail {
     }
 }
 
-/** An item's photo as iOS stores it (`receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)`, UtilitiesExtensions.swift:100-158). */
+/** An item's photo as iOS stores it (`receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)`, UtilitiesExtensions.swift:114-172). */
 public object ItemPhoto {
     public const val MAX_DIMENSION: Int = 1600
     public const val MAX_BYTES: Int = 1_048_576

@@ -160,7 +160,7 @@ public class VoteOutbox(
 }
 
 /**
- * The votes' read cache (`cacheDir/votes/<list>.json`; iOS `writeCache`/`loadCache`, ServicesSharedVotes.swift:514-537):
+ * The votes' read cache (`cacheDir/votes/<list>.json`; iOS `writeCache`/`loadCache`, ServicesSharedVotes.swift):
  * `{"v":1,"scope":"<user id>","fetchedAt":<epoch s>,"rows":[…]}`, the server's raw rows (never the unsent votes), written after
  * each pull and read when a stop's screen opens with nothing in memory. Another account's cache, or another version's, is never
  * read.
@@ -222,7 +222,7 @@ public data class SeededVote(
 )
 
 /**
- * The Ideas board's votes (iOS `SharedVotes`, ServicesSharedVotes.swift:117-699): each shared trip list's `plan_votes` rows, a
+ * The Ideas board's votes (iOS `SharedVotes`, ServicesSharedVotes.swift:117-627): each shared trip list's `plan_votes` rows, a
  * read cache and an offline outbox. One per process ([SharedListSyncEngine] feeds it realtime rows and calls it on channel joins,
  * reconnects, plan uploads and the account's lifecycle). Confine [scope] to one dispatcher (the main one), as iOS keeps it on the
  * main actor.

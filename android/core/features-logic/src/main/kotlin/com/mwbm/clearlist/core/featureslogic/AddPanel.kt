@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The list screen's add panel and Quick Add strip (iOS `AddItemPanel`, `ListDetailView.visibleChips` and the chip
- * pool its `.task` builds, ViewsListDetailView.swift:236-249, 463-484, 2104-2299): what typing shows, the chips, the
+ * pool its `.task` builds, ViewsListDetailView.swift:268-281, 463-484, 2104-2299): what typing shows, the chips, the
  * receipt names, frequently bought together and Bulk Add's rows.
  */
 public object AddPanel {

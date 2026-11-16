@@ -201,7 +201,7 @@ internal class LeavePromptViewModel
     }
 
 /**
- * The card on today's page, if it should be there (iOS `DayPage`'s first row, ViewsTripDayView.swift:154-160): [hasUpcomingTimedPlan]
+ * The card on today's page, if it should be there (iOS `DayPage`'s first row, ViewsTripDayView.swift:223-229): [hasUpcomingTimedPlan]
  * for the page it sits on, which is today's and the one on screen.
  */
 @Composable

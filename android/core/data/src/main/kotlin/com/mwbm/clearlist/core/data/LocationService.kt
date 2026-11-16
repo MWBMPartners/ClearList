@@ -220,7 +220,7 @@ public class LocationService(
     }
 
     /**
-     * "Save Store Location?" ▸ Save (ViewsShoppingModeView.swift:286-300): a fresh position, and the store saved there
+     * "Save Store Location?" ▸ Save (ViewsShoppingModeView.swift:305-319): a fresh position, and the store saved there
      * linked to [linkedListId]; nothing saved when no position can be had.
      */
     public suspend fun saveStoreHere(

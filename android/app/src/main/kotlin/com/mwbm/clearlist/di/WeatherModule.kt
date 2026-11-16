@@ -27,7 +27,7 @@ import javax.inject.Singleton
 
 /**
  * Places, dates and weather on lists (holiday plan M4, docs/plans/designs/M4-places-weather.md §5): the forecasts every
- * screen shares, one per process as iOS has `WeatherStore.shared` (ServicesWeatherService.swift:492-504), cached in
+ * screen shares, one per process as iOS has `WeatherStore.shared` (ServicesWeatherService.swift:487-499), cached in
  * `cacheDir/weather` (iOS's Caches folder: the system may purge it, and it's never backed up); Android's place search
  * over the `places` function; and the guarded loader for Apple's Weather mark. Both functions need an account, and
  * each has a device-only gate (a 503's `retryAfter`) in the sync-state preferences, which are never backed up.

@@ -27,7 +27,7 @@ public class SharedListAccountTransitions(
     override fun prepare() {
         engine().saveBeforeAccountTransition()
         // A list or bill asked for just before the change was the old account's: the next account mustn't open it, even
-        // one it can see (iOS `forgetOpenRequests`, ServicesSupabaseManager.swift:744, :750-755). A sign-in that opens a
+        // one it can see (iOS `forgetOpenRequests`, ServicesSupabaseManager.swift `prepareIdentityTransition`). A sign-in that opens a
         // list asks for it once the change is complete (SignInFlow).
         settings?.let { stored -> scope.launch { forgetOpenRequests(stored) } }
         shoppingActivities()?.endAll()
@@ -65,7 +65,7 @@ public class SharedListAccountTransitions(
         /**
          * The list and the bill a notification, widget or link asked to open: the old account's, so an account transition
          * forgets them (M7 review N8: the bill was left behind; iOS `forgetOpenRequests(in:)`,
-         * ServicesSupabaseManager.swift:750-755).
+         * ServicesSupabaseManager.swift `forgetOpenRequests`).
          */
         public suspend fun forgetOpenRequests(stored: AppSettings) {
             for (setting in listOf(AppSetting.OPEN_LIST_ID, AppSetting.OPEN_BILL_ID, AppSetting.OPEN_SETTLEMENT_ID)) {

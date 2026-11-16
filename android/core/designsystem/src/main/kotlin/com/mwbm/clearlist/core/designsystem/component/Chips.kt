@@ -82,7 +82,7 @@ public fun Modifier.chipStyle(
 }
 
 /**
- * A text chip on a [glassPill] (the add bar's suggestion strip, ViewsListDetailView.swift:2517-2541): 14 pt
+ * A text chip on a [glassPill] (the add bar's suggestion strip, ViewsListDetailView.swift:3111-3136): 14 pt
  * medium, padded 14 × 8.
  */
 @Composable
@@ -109,7 +109,7 @@ public fun PillChip(
 }
 
 /**
- * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:70-119): a plus (an
+ * A Quick Add chip (iOS `QuickAddChipsRow.chipButton`, ViewsComponentsQuickAddChips.swift:71-120): a plus (an
  * orange dot on seasonal ones) and the name; once tapped, a tick in the list's [accentColor] and a little growth.
  * Tint washes every chip in the list's colour; Soft sits them on the surface.
  */
@@ -178,7 +178,7 @@ public fun QuickAddChipButton(
     }
 }
 
-/** The "More" chip at the end of the strip (ViewsComponentsQuickAddChips.swift:121-137). */
+/** The "More" chip at the end of the strip (ViewsComponentsQuickAddChips.swift:122-138). */
 @Composable
 public fun QuickAddMoreChip(
     onClick: () -> Unit,
@@ -204,7 +204,7 @@ public fun QuickAddMoreChip(
 }
 
 /**
- * The Quick Add strip above the add bar (iOS `QuickAddChipsRow`, ViewsComponentsQuickAddChips.swift:14-68): the
+ * The Quick Add strip above the add bar (iOS `QuickAddChipsRow`, ViewsComponentsQuickAddChips.swift:14-69): the
  * chips and More, scrolling sideways; chips slide into place on the iOS spring as the set changes. Ledger writes
  * them as words instead: "Suggested: Vacuum, Mop floors, More…", underlined until tapped, then struck through.
  *

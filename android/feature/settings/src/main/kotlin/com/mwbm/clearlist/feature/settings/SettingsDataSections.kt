@@ -31,7 +31,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 
-// Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815).
+// Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861).
 
 /** A learned route's row, by its stored store name (iOS gives the rows no identifier). */
 internal fun routeTag(storeName: String): String = "learned-route-$storeName"

@@ -36,7 +36,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.time.ZoneId
 
-// The cards above Home's lists (ViewsHomeView.swift:444-626). Each is the style's card, padded 12, inset 16 from the
+// The cards above Home's lists (ViewsHomeView.swift:576-760). Each is the style's card, padded 12, inset 16 from the
 // screen's edges. (iOS's receipt-detected card, Find Receipts in Photos, is iPhone-only: PLAN §6.3.)
 
 /** `Date.formatted(date: .abbreviated, time: .omitted)`: the medium date in the person's language ("28 Oct 2026"). */
@@ -82,7 +82,7 @@ private fun DismissButton(
 }
 
 /**
- * Buy Again (ViewsHomeView.swift:515-556): 🔄, "Buy Again" and "From {store} · {date}"; the card opens Buy Again, its
+ * Buy Again (ViewsHomeView.swift:649-690): 🔄, "Buy Again" and "From {store} · {date}"; the card opens Buy Again, its
  * ✕ ("Dismiss Buy Again") is a sibling so TalkBack reaches both.
  */
 @Composable
@@ -116,7 +116,7 @@ internal fun BuyAgainCard(
 }
 
 /**
- * A trip found in the calendar (ViewsHomeView.swift:560-616): its emoji, "Trip to {place} detected!", the dates and
+ * A trip found in the calendar (ViewsHomeView.swift:694-750): its emoji, "Trip to {place} detected!", the dates and
  * kind, an ✕ ("Dismiss trip suggestion") and "Create Packing List" in the call-to-action colour.
  */
 @Composable
@@ -165,7 +165,7 @@ internal fun TripSuggestionCard(
 }
 
 /**
- * The nudge to archive a finished list (ViewsHomeView.swift:446-499): 🎉, "{name} is done!", "All {n} items checked
+ * The nudge to archive a finished list (ViewsHomeView.swift:578-631): 🎉, "{name} is done!", "All {n} items checked
  * off. Ready to archive?", Archive in the list's colour (which asks for a reason), and a 44 pt ✕ ("Dismiss").
  */
 @Composable

@@ -44,7 +44,7 @@ class WeatherTest {
 
     private fun utc(text: String) = Instant.parse(text)
 
-    /** Port of iOS `WeatherTests.everyConditionHasASymbolAndAName` (WeatherTests.swift:192-216). */
+    /** Port of iOS `WeatherTests.everyConditionHasASymbolAndAName` (WeatherTests.swift:206-230). */
     @Test
     fun `every condition has a symbol and a name`() {
         assertEquals(34, WeatherConditions.table.size)
@@ -72,7 +72,7 @@ class WeatherTest {
         assertEquals("drop.fill", WeatherConditions.RAIN_SYMBOL)
     }
 
-    /** Port of iOS `WeatherTests.weatherRequestCoversTheTripsLocalDays` (WeatherTests.swift:220-274). */
+    /** Port of iOS `WeatherTests.weatherRequestCoversTheTripsLocalDays` (WeatherTests.swift:234-288). */
     @Test
     fun `weather request covers the trip's local days`() {
         val tokyo = Place(name = "Tokyo", latitude = 35.6764225, longitude = 139.650027, timeZoneId = "Asia/Tokyo")
@@ -137,7 +137,7 @@ class WeatherTest {
     }
 
     /**
-     * Port of iOS `WeatherTests.temperatureFollowsTheLocaleUnlessOverridden` (WeatherTests.swift:278-289), plus the
+     * Port of iOS `WeatherTests.temperatureFollowsTheLocaleUnlessOverridden` (WeatherTests.swift:292-303), plus the
      * regional preference Android 14 adds as the locale's `mu` extension.
      */
     @Test
@@ -157,7 +157,7 @@ class WeatherTest {
         assertEquals(listOf("auto", "celsius", "fahrenheit"), TemperatureUnit.entries.map { it.raw })
     }
 
-    /** Port of iOS `WeatherTests.degreesRoundHalfAwayFromZero` (WeatherTests.swift:291-300). */
+    /** Port of iOS `WeatherTests.degreesRoundHalfAwayFromZero` (WeatherTests.swift:305-314). */
     @Test
     fun `degrees round half away from zero`() {
         assertEquals("3°", TemperatureText.degrees(2.5, fahrenheit = false, locale = gb))
@@ -171,7 +171,7 @@ class WeatherTest {
         assertEquals("١٨°", TemperatureText.degrees(18.0, fahrenheit = false, locale = Locale.forLanguageTag("ar-EG-u-nu-arab")))
     }
 
-    /** Port of iOS `WeatherTests.chipLabelsReadTheWholeDay` (WeatherTests.swift:302-319). */
+    /** Port of iOS `WeatherTests.chipLabelsReadTheWholeDay` (WeatherTests.swift:316-333). */
     @Test
     fun `chip labels read the whole day`() {
         val forecast =
@@ -207,7 +207,7 @@ class WeatherTest {
         assertEquals("08", WeatherText.hourId(utc("2026-11-21T07:00:00Z"), madrid))
     }
 
-    /** Port of iOS `WeatherTests.stripShowsOnlyWithDaysAndTheMark` (WeatherTests.swift:532-542). */
+    /** Port of iOS `WeatherTests.stripShowsOnlyWithDaysAndTheMark` (WeatherTests.swift:546-556). */
     @Test
     fun `strip shows only with days and the mark`() {
         val forecast =
@@ -235,7 +235,7 @@ class WeatherTest {
             WeatherDay(date = "2026-11-${10 + index}", condition = "Clear", highC = high, lowC = 0.0, precipChance = 0)
         }
 
-    /** Port of iOS `WeatherTests.packingWeatherCategoryComesFromTheForecast` (WeatherTests.swift:605-627). */
+    /** Port of iOS `WeatherTests.packingWeatherCategoryComesFromTheForecast` (WeatherTests.swift:619-641). */
     @Test
     fun `packing weather category comes from the forecast`() {
         assertNull(PackingWeather.category(emptyList()))
@@ -254,7 +254,7 @@ class WeatherTest {
         assertTrue(PackingWeather.isRainy(listOf(days(20.0)[0].copy(precipChance = 50))))
     }
 
-    /** Port of iOS `WeatherTests.packingChipsUseTheForecastWhenThereIsOne` (WeatherTests.swift:629-659). */
+    /** Port of iOS `WeatherTests.packingChipsUseTheForecastWhenThereIsOne` (WeatherTests.swift:643-673). */
     @Test
     fun `packing chips use the forecast when there is one`() {
         val warmAndWet = listOf(WeatherDay(date = "2026-11-20", condition = "Rain", highC = 24.0, lowC = 15.0, precipChance = 70))

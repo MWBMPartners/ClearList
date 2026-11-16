@@ -336,7 +336,7 @@ public fun ListDetailScreen(
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
     // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
-    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:458-462).
+    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:560-564).
     AskForNotifications(state.content?.list?.isSharedRemotely == true)
     // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
     var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -663,7 +663,7 @@ internal fun ListDetailScreen(
     LaunchedEffect(panel.transcript) { if (panel.isRecording) setText(panel.transcript) }
     LaunchedEffect(panel.voiceAdded) { if (panel.voiceAdded != null) haptics(ClearlistHaptic.SUCCESS) }
     val currentSetText by rememberUpdatedState(setText)
-    // A link became an item (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2424-2430): like any add, but the field was
+    // A link became an item (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2799-2806): like any add, but the field was
     // disabled while it waited, so the keyboard is asked back once it's enabled again.
     LaunchedEffect(linkAdded) {
         linkAdded.collect {
@@ -738,7 +738,7 @@ internal fun ListDetailScreen(
                 initialSortMenuOpen = initialSortMenuOpen,
             )
             ListDetailHeader(content, actions.onShare)
-            // iOS `AIHintBanner` (ViewsListDetailView.swift:351-354): Siri's words, Android's assistant (an owner decision).
+            // iOS `AIHintBanner` (ViewsListDetailView.swift:433-436): Siri's words, Android's assistant (an owner decision).
             if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
@@ -747,7 +747,7 @@ internal fun ListDetailScreen(
                 BillPickBanner(pick, listAccent(content.list), { actions.onPickBill(pick.id) }, { actions.dismissBillPick(pick.id) })
             }
             if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
-            // The weather under the event card (iOS `WeatherStrip`, ViewsListDetailView.swift:423-425).
+            // The weather under the event card (iOS `WeatherStrip`, ViewsListDetailView.swift:462-464).
             state.weather?.let { weather ->
                 WeatherStrip(
                     weather,
@@ -1260,7 +1260,7 @@ private fun MoreMenu(
                         ),
                     )
                 }
-                // "Make This a Trip" and "Add to Trip…" (ViewsListDetailView.swift:1213-1226, `tripActionsShown`, `addToTripShown`).
+                // "Make This a Trip" and "Add to Trip…" (ViewsListDetailView.swift:1278-1291, `tripActionsShown`, `addToTripShown`).
                 val list = content.list
                 val makeTrip = actions.onMakeTrip
                 if (makeTrip != null &&
@@ -1391,7 +1391,7 @@ private fun GlassButton(
 }
 
 /**
- * "Set Budget" (ViewsListDetailView.swift:399-420): the amount (iOS's decimal pad), Save, Remove Budget when there is
+ * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is
  * one, Cancel.
  */
 @Composable
@@ -1439,7 +1439,7 @@ private fun BudgetAlert(
     )
 }
 
-/** "Clear 3 collected items?" (ViewsListDetailView.swift:503-514), saying whether it's for everyone on the list. */
+/** "Clear 3 collected items?" (ViewsListDetailView.swift:598-609), saying whether it's for everyone on the list. */
 @Composable
 private fun ClearCollectedAlert(
     count: Int,

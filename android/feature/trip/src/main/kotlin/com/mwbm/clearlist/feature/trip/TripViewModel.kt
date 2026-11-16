@@ -312,7 +312,7 @@ public class TripViewModel
             viewModelScope.launch { write(stop, before, after) }
         }
 
-        /** A drop's payload: each plan of this stop it names moves to [day]; true when one did (iOS `drop`, ViewsStopAgendaView.swift:340-351). */
+        /** A drop's payload: each plan of this stop it names moves to [day]; true when one did (iOS `drop`, ViewsStopAgendaView.swift:418-429). */
         public fun drop(
             stopId: UUID,
             payloads: List<String>,
@@ -748,7 +748,7 @@ public class TripViewModel
 
         /**
          * A stop's screen appeared: its cached votes show at once, then they're pulled (once, if the trip's channel hasn't) and what
-         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:185, :552-554). Only a
+         * waits is sent (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`, ViewsStopAgendaView.swift:209, :693-695). Only a
          * shared list has votes, so a personal one isn't asked (iOS checks its trip's root, which a stop's sharing follows).
          */
         public fun votesShown(nodeId: UUID) {

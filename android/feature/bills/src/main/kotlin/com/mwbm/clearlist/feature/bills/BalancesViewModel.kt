@@ -53,7 +53,7 @@ import java.util.UUID
 
 // The Balances screen's state (holiday plan M8, docs/plans/designs/M8-balances.md §9.3, §9.10): the device user's position, the
 // Settle Up rows, the payments waiting for the other person to agree, former members, notes and the history of confirmed
-// payments. iOS: ViewsBalancesView.swift:48-460 (the view's computed `context`, `screen` and sections).
+// payments. iOS: ViewsBalancesView.swift:50-460 (the view's computed `context`, `screen` and sections).
 
 /** One Settle Up row: its words, what it says to TalkBack and whether the device's user may record it (iOS `settleRow`). */
 @Immutable
@@ -280,7 +280,7 @@ private data class Dialogs(
     val focusRow: UUID? = null,
 )
 
-/** The Balances screen's view model (iOS `BalancesView`, ViewsBalancesView.swift:48-460, :575-640). */
+/** The Balances screen's view model (iOS `BalancesView`, ViewsBalancesView.swift:50-460, :575-640). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = BalancesViewModel.Factory::class)
 public class BalancesViewModel

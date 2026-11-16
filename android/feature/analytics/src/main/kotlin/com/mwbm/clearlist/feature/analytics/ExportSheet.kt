@@ -351,7 +351,7 @@ private fun OptionCard(
 }
 
 /**
- * iOS `cardStyle(accentColor:)` (UtilitiesTheme.swift:78-108): the style's card, Tint's washed in [accent] at 12%, Ledger's
+ * iOS `cardStyle(accentColor:)` (UtilitiesTheme.swift:63-93): the style's card, Tint's washed in [accent] at 12%, Ledger's
  * and Compact's ringed; full width unless it hugs its content.
  */
 @Composable

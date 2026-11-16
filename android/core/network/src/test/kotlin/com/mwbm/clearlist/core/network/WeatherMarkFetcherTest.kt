@@ -74,7 +74,7 @@ class WeatherMarkFetcherTest {
             .build(),
     )
 
-    /** Port of iOS `WeatherTests.marksLoadOnlyFromApplesBrandingPath` (WeatherTests.swift:544-601), the loader's half. */
+    /** Port of iOS `WeatherTests.marksLoadOnlyFromApplesBrandingPath` (WeatherTests.swift:558-615), the loader's half. */
     @Test
     fun `marks load only from Apple's branding path`() =
         runBlocking<Unit> {

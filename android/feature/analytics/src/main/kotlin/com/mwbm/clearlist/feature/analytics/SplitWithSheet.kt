@@ -38,7 +38,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.launch
 
 // `Split With` (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.1): which of several shared lists to split a
-// receipt on. iOS: ViewsGrocerySplitSheet.swift:333-365.
+// receipt on. iOS: ViewsGrocerySplitSheet.swift:354-386.
 
 /** The sheet listing [lists] (emoji and name rows, newest first); picking one closes it and [onPick]s, Cancel just closes ([onDismiss]). */
 @Composable

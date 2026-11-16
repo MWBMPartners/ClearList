@@ -123,7 +123,7 @@ class AppStartupTest {
             assertEquals(emptyList(), steps.staleEnds)
             startup.foreground()
             runCurrent()
-            // Before the foreground's own steps (iOS ends them before anything else, ContentView.swift:80, :126).
+            // Before the foreground's own steps (iOS ends them before anything else, ContentView.swift:105, :159).
             assertEquals(listOf(launchSteps.size - 1), steps.staleEnds)
             steps.ran.clear()
             steps.staleEnds.clear()

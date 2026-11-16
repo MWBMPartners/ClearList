@@ -43,7 +43,7 @@ public data class RepeatingTime(
 
     /**
      * When a notice repeating at this time fires next after [after] (iOS's `UNCalendarNotificationTrigger(dateMatching:
-     * repeats: true)`, which the reset notice and the reminder use: ServicesNotificationService.swift:64, :83). As
+     * repeats: true)`, which the reset notice and the reminder use: ServicesNotificationService.swift:77, :96). As
      * [nextAfter], except that in a month without the day of the month it fires on the 1st after it at this time of day
      * (31 Jan 09:00, 1 Mar 09:00, 31 Mar 09:00): the trigger follows Foundation's `.nextTimePreservingSmallerComponents`
      * (read on macOS and an iOS 26.5 simulator), which also carries [after]'s seconds into that one date; here it fires as
@@ -179,7 +179,7 @@ public object ListSchedule {
      * Un-ticks what was ticked before the reset at [due] (keeping the items and
      * who's doing them), and restores what was crossed out before it. Ticks and
      * cross-outs since belong to the new cycle and stay, so the same reset on two
-     * of the owner's devices changes nothing more (ModelsList.swift:250-268).
+     * of the owner's devices changes nothing more (ModelsList.swift:280-298).
      */
     public fun resetForNewCycle(
         list: ClearList,
@@ -211,7 +211,7 @@ public object ListSchedule {
         zone: ZoneId = ZoneId.systemDefault(),
     ): Instant? {
         // Everyday lists only: a stop (filed under its trip, or restored on an older iPhone) never resets
-        // (ServicesNotificationService.swift:184, M5 design §3.3).
+        // (ServicesNotificationService.swift:205, M5 design §3.3).
         if (!isRecurring(list) || !list.isEverydayList || !resetsHere(list)) return null
         return latestResetDate(list, list.lastResetAt ?: list.createdAt, now, zone)
     }
@@ -252,7 +252,7 @@ public object ListNotifications {
 
     /** The "list has reset" notice, repeating each cycle; null when the list doesn't recur or is archived. */
     public fun reset(list: ClearList): Pair<Notice, Trigger>? {
-        // `isEverydayList`, not `isArchived` alone: a stop never notifies (ServicesNotificationService.swift:52).
+        // `isEverydayList`, not `isArchived` alone: a stop never notifies (ServicesNotificationService.swift:65).
         if (!list.isEverydayList) return null
         val time = ListSchedule.resetTime(list) ?: return null
         return Notice("${list.emoji} ${list.name}", "Your list has reset — time to get everything ready.", list.id) to
@@ -269,8 +269,8 @@ public object ListNotifications {
         items: List<ListItem>,
         now: Instant = Instant.now(),
     ): Pair<Notice, Trigger>? {
-        if (!list.reminderEnabled || !list.isEverydayList) return null // ServicesNotificationService.swift:75
-        // Crossed-out items aren't still to tick (ServicesNotificationService.swift:77-79).
+        if (!list.reminderEnabled || !list.isEverydayList) return null // ServicesNotificationService.swift:88
+        // Crossed-out items aren't still to tick (ServicesNotificationService.swift:90-92).
         val remaining = items.count { it.isOpen }
         if (items.isEmpty() || remaining == 0) return null
         val trigger =
@@ -288,14 +288,14 @@ public object ListNotifications {
 
     /**
      * Which open items remind this device when due: all of a personal list's, and on a shared list the user's own and
-     * nobody's. Checked and crossed-out items never remind (ServicesNotificationService.swift:122-129).
+     * nobody's. Checked and crossed-out items never remind (ServicesNotificationService.swift:135-142).
      */
     public fun remindsHere(
         item: ListItem,
         list: ClearList,
         myUserId: String?,
     ): Boolean {
-        // `isEverydayList` (ServicesNotificationService.swift:126): a stop's plans never remind, even restored on an older iPhone.
+        // `isEverydayList` (ServicesNotificationService.swift:139): a stop's plans never remind, even restored on an older iPhone.
         if (item.isChecked || item.isCrossedOut || item.dueDate == null || !list.isEverydayList || list.isTemplate) return false
         if (!list.isSharedRemotely) return true
         return item.assigneeKey == null || (myUserId != null && item.assignedToUserId?.lowercase() == myUserId.lowercase())

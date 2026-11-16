@@ -222,7 +222,7 @@ class ListDetailDueScreenshotTest(
 }
 
 /**
- * Rows with a link chip (holiday plan M1; iOS `LinkChip`, ViewsComponentsItemRow.swift:225-272), in each style, light and
+ * Rows with a link chip (holiday plan M1; iOS `LinkChip`, ViewsComponentsItemRow.swift:246-293), in each style, light and
  * dark: a chip with a cached favicon, one with the link glyph, a long host cut in the middle, and a collected item's
  * dimmed one. The iOS gallery doesn't seed links, so there is no iOS capture of it.
  */

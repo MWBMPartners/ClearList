@@ -28,7 +28,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * What the grocery split sheet reads beyond the bill stores (iOS `GrocerySplitSheet.match`, ViewsGrocerySplitSheet.swift:289-300): the
+ * What the grocery split sheet reads beyond the bill stores (iOS `GrocerySplitSheet.match`, ViewsGrocerySplitSheet.swift:304-315): the
  * signed-in user, the list's members and items, the item adders from the server, and the split already on the list. An interface so the
  * sheet's view model is tested with a scripted server; [AppGrocerySplitEnvironment] is the app's.
  */

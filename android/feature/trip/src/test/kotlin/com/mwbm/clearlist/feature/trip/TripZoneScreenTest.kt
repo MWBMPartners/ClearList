@@ -195,7 +195,7 @@ class TripZoneScreenTest {
 
     /**
      * Apple's mark and "Other data sources" wherever Apple's weather shows (WeatherKit's attribution rule; iOS StopAgendaView
-     * `WeatherAttributionRow`, ViewsStopAgendaView.swift:264-265): under the agenda's days, whose chips and headers show the
+     * `WeatherAttributionRow`, ViewsStopAgendaView.swift `agenda`): under the agenda's days, whose chips and headers show the
      * forecast (M9b T11: Android's agenda never drew it).
      */
     @Test

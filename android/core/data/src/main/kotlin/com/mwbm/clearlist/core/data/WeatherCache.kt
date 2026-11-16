@@ -19,7 +19,7 @@ import java.time.Instant
 
 /**
  * Forecasts kept as files in the app's cache folder (`context.cacheDir/weather`), one per request, and Apple's marks:
- * iOS `WeatherCache` (ServicesWeatherService.swift:378-471), same names and format. At most [MAX_ENTRIES] forecasts (the
+ * iOS `WeatherCache` (ServicesWeatherService.swift:378-463), same names and format. At most [MAX_ENTRIES] forecasts (the
  * oldest by `fetchedAt` go first; marks aren't counted). The system may purge them; they're never backed up or synced,
  * and not cleared on sign-out (device data derived from public answers). The format:
  * `{"v":1,"key":"…","fetchedAt":<epoch s>,"forecast":{…the reply…}}`; marks are `mark-<sha256 of the URL>.png`. Blocking

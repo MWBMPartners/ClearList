@@ -12,7 +12,7 @@ import kotlinx.serialization.json.doubleOrNull
 import java.util.Base64
 
 /**
- * What link-preview found on a page (iOS `LinkPreview`, ServicesLinkPreviewService.swift:20-100). Its JSON is the wire
+ * What link-preview found on a page (iOS `LinkPreview`, ServicesLinkPreviewService.swift:21-101). Its JSON is the wire
  * reply's and the cache file's `preview`, identical on iOS: absent fields are left out.
  */
 @Serializable
@@ -50,7 +50,7 @@ public data class LinkPreview(
     /**
      * The preview with each field that breaks the rules dropped, or null when it has no title: the title non-empty once
      * trimmed, the picture a valid link, the price 1…[MAX_AMOUNT_MINOR] in a three-letter code, the icon a known type
-     * of at most 32 KiB (ServicesLinkPreviewService.swift:54-76).
+     * of at most 32 KiB (ServicesLinkPreviewService.swift:55-77).
      */
     public fun validated(): LinkPreview? {
         val title = LinkUrl.trimmed(title)
@@ -73,7 +73,7 @@ public data class LinkPreview(
     }
 }
 
-/** How one request for a preview ended (iOS `LinkPreviewOutcome`, ServicesLinkPreviewService.swift:102-111). */
+/** How one request for a preview ended (iOS `LinkPreviewOutcome`, ServicesLinkPreviewService.swift:103-112). */
 public sealed interface LinkPreviewOutcome {
     public data class Preview(
         val preview: LinkPreview,
@@ -91,7 +91,7 @@ public sealed interface LinkPreviewOutcome {
     public data object Offline : LinkPreviewOutcome
 }
 
-/** Reads `link-preview`'s replies (iOS `LinkPreviews.outcome`, ServicesLinkPreviewService.swift:300-311). */
+/** Reads `link-preview`'s replies (iOS `LinkPreviews.outcome`, ServicesLinkPreviewService.swift:467-478). */
 public object LinkPreviewReply {
     /** [response] read by [outcome]. */
     public fun outcome(response: HttpResponse): LinkPreviewOutcome = outcome(response.status, response.body)
@@ -118,7 +118,7 @@ public object LinkPreviewReply {
 
     /**
      * A reply's fields read leniently, one by one, so a bad field is dropped rather than losing the whole preview. Null
-     * without a string title (ServicesLinkPreviewService.swift:78-91).
+     * without a string title (ServicesLinkPreviewService.swift:79-92).
      */
     private fun fromReply(reply: JsonObject): LinkPreview? {
         val title = reply.string("title") ?: return null
@@ -144,7 +144,7 @@ public object LinkPreviewReply {
         return primitive.doubleOrNull
     }
 
-    /** A JSON number with no fraction that fits a Long (ServicesLinkPreviewService.swift:93-99). */
+    /** A JSON number with no fraction that fits a Long (ServicesLinkPreviewService.swift:94-100). */
     private fun integer(element: JsonElement?): Long? {
         val value = number(element) ?: return null
         if (!value.isFinite() || value % 1.0 != 0.0 || value < -LONG_LIMIT || value >= LONG_LIMIT) return null

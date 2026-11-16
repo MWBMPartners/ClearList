@@ -79,7 +79,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * The Link section of Item Details (iOS `ItemLinkSection`, ViewsItemLinkSection.swift:12-208): add, paste, edit, open, copy
+ * The Link section of Item Details (iOS `ItemLinkSection`, ViewsItemLinkSection.swift): add, paste, edit, open, copy
  * and remove the item's https link, with a [preview] card (picture, title and price) when the link-preview function has one.
  * Nothing shows for a view-only copy without a link. A copy that has one can open and copy it. Loading the preview is the
  * view model's, silent: one that fails just doesn't appear.
@@ -427,7 +427,7 @@ private fun LinkPreviewCard(
 }
 
 /**
- * The price block under the card (iOS `priceBlock`, `resultView` and `checkButton`, ViewsItemLinkSection.swift:227-340; M9e §5.2-§5.4):
+ * The price block under the card (iOS `priceBlock`, `resultView` and `checkButton`, ViewsItemLinkSection.swift:227-342; M9e §5.2-§5.4):
  * the result of the last check or else the starting price, and Check Price Now. The result is one merged node, announced
  * when it changes (a polite live region, iOS's announcement); its arrow is decorative.
  */

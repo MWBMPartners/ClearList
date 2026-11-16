@@ -31,7 +31,7 @@ import java.util.UUID
 
 // The grocery split's sheet (holiday plan M9.9, docs/plans/designs/M9d-grocery-splits-optout-price.md §1.7.2): "Matching items to people…" and
 // the Split Receipt editor with Who Had What, over the iOS UI test's shop. New baselines only, under src/test/screenshots/bills/.
-// iOS: ViewsGrocerySplitSheet.swift, ViewsBillEditorView.swift:288-348.
+// iOS: ViewsGrocerySplitSheet.swift, ViewsBillEditorView.swift:288-349.
 
 @Composable
 private fun SplitFrame(

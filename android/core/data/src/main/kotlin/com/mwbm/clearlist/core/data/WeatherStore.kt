@@ -28,7 +28,7 @@ import java.time.Instant
 
 /**
  * Every forecast this device shows: from memory, then the cache files ([WeatherCache]), then the weather function
- * through [fetch] (iOS `WeatherStore`, ServicesWeatherService.swift:473-726). Weather loads only while a list with a
+ * through [fetch] (iOS `WeatherStore`, ServicesWeatherService.swift:465-741). Weather loads only while a list with a
  * strip is on screen ([load] from its ViewModel), hours only when a day sheet opens. Signed out, nothing is asked and
  * nothing is shown.
  *

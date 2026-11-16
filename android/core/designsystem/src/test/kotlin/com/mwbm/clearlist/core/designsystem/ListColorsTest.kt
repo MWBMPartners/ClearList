@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
-/** A list's colour in each style (iOS `RGB` and `ListColors`, UtilitiesStyle.swift:230-323). */
+/** A list's colour in each style (iOS `RGB` and `ListColors`, UtilitiesStyle.swift:257-356). */
 class ListColorsTest {
     /** Port of StyleTests `hexColoursParseMixAndPrint`. */
     @Test
@@ -60,7 +60,7 @@ class ListColorsTest {
                 .mapValues { it.value.hex() }
         }
 
-    // Expected shades worked out independently from the Swift formulas (UtilitiesStyle.swift:243-292).
+    // Expected shades worked out independently from the Swift formulas (UtilitiesStyle.swift:277-325).
     private val rose =
         mapOf(
             ClearlistStyle.NATIVE to

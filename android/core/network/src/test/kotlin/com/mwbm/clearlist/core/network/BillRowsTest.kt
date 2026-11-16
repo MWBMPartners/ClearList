@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /**
  * Shared bills' rows as API_CONTRACT §5.20 writes them (holiday plan M7 §7.2, §8.3; iOS `BillWire`,
- * ServicesSharedBills.swift:249-282): exactly the contract's keys, optional columns only once set, never a server-owned
+ * ServicesSharedBills.swift:280-315): exactly the contract's keys, optional columns only once set, never a server-owned
  * column, every id lowercase.
  */
 class BillRowsTest {

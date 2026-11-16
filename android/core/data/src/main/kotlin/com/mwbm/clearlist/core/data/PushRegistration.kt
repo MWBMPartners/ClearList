@@ -25,7 +25,7 @@ public object NoPushMessaging : PushMessaging {
 
 /**
  * Shared-list alerts reaching this device (iOS `ListAlerts.enable(prompting:)` and the app delegate's `didRegister`,
- * ServicesListAlerts.swift:118-138, ClearlistApp.swift:25-31). A token goes to [ListAlerts], which keeps it and
+ * ServicesListAlerts.swift:155-175, ClearlistApp.swift:29-35). A token goes to [ListAlerts], which keeps it and
  * registers it with the server for the signed-in account (`clearlist_register_push_device(p_token, 'production',
  * 'fcm')`), only while the app may post notifications: iOS registers for remote notifications only once they're
  * allowed, so the server never sends alerts this device can't show. Sign Out unregisters it (`ListAlerts.forgetDevice`).
@@ -59,7 +59,7 @@ public class PushRegistration(
  * A shared-list alert as FCM brings it (API_CONTRACT §3.12, `fcm.ts`): the notification's title ("🛒 Groceries") and
  * body ("Jo collected 3 items"), and `data.listID`, the list it's about, which a tap opens. A bill's alert (holiday plan
  * M7 §4.3, `data: {listID, billID}`) also names its bill, which the list's screen opens once its bills are loaded (iOS
- * stores `clearlist.openBillID`, ClearlistApp.swift:41-52). iOS shows them while the app is open too (`willPresent`:
+ * stores `clearlist.openBillID`, ClearlistApp.swift:45-53). iOS shows them while the app is open too (`willPresent`:
  * banner, list, sound), so a message arriving in the foreground is posted here.
  */
 public data class SharedListPush(
@@ -102,7 +102,7 @@ public data class SharedListPush(
         /** The list a message (or a tapped notification's extras) names, any case. */
         public fun listId(data: Map<String, String?>): UUID? = data[LIST_ID_KEY]?.let(Ids::parse)
 
-        /** The bill a bill alert names, any case (iOS reads `userInfo["billID"]` as a UUID, ClearlistApp.swift:47). */
+        /** The bill a bill alert names, any case (iOS reads `userInfo["billID"]` as a UUID, ClearlistApp.swift `AlertRoute`). */
         public fun billId(data: Map<String, String?>): UUID? = data[BILL_ID_KEY]?.let(Ids::parse)
 
         /** The payment a settlement alert names, any case (iOS reads `userInfo["settlementID"]` as a UUID, ClearlistApp.swift AlertRoute). */

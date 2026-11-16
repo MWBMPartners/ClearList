@@ -297,7 +297,7 @@ public fun SettingsSheet(
                 setCurrency = viewModel::setCurrency,
                 setSwitch = { setting, on ->
                     viewModel.setSwitch(setting, on)
-                    // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:702-708).
+                    // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:715-721).
                     if (setting == AppSetting.TRAVEL_DETECTION_ENABLED && on && !calendarReadable) {
                         askCalendar.launch(Manifest.permission.READ_CALENDAR)
                     }
@@ -487,7 +487,7 @@ internal fun SettingsSheet(
         }
     }
     if (confirmingSignOut) {
-        // iOS's confirmation dialog: the step in red, and Cancel (ViewsSettingsView.swift:177-189).
+        // iOS's confirmation dialog: the step in red, and Cancel (ViewsSettingsView.swift:186-198).
         AlertDialog(
             onDismissRequest = { confirmingSignOut = false },
             title = { Text(stringResource(R.string.settings_sign_out_title)) },
@@ -533,7 +533,7 @@ internal fun SettingsSheet(
         )
     }
     resetting?.let { storeName ->
-        // iOS's alert (ViewsSettingsView.swift:505-517): Reset in red, Cancel.
+        // iOS's alert (ViewsSettingsView.swift:518-530): Reset in red, Cancel.
         AlertDialog(
             onDismissRequest = { resetting = null },
             title = { Text(stringResource(R.string.settings_routes_reset_title)) },
@@ -661,7 +661,7 @@ private fun Context.open(intent: Intent) {
     }
 }
 
-/** iOS's Send Feedback link (ViewsSettingsView.swift:852). */
+/** iOS's Send Feedback link (ViewsSettingsView.swift:898). */
 internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"
 
 private const val UNKNOWN = "—"

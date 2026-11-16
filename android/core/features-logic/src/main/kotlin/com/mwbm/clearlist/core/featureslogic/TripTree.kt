@@ -12,11 +12,11 @@ import java.util.UUID
 
 /**
  * Pure queries over a fetched list of lists (holiday plan M5, docs/plans/designs/M5-trips.md §1.1-1.3; iOS `TripTree`,
- * ModelsTrip.swift:96-210): children, depth and roots derived from plain ids, orphans, the Archive's filter, and the
+ * ModelsTrip.swift:79-197): children, depth and roots derived from plain ids, orphans, the Archive's filter, and the
  * zone and days a node reads in. Of duplicates (one id twice) the first is used.
  */
 public object TripTree {
-    /** The children of [id], by (`sortOrderInParent ?: 0`, `eventDate ?: Instant.MAX`, id) (ModelsTrip.swift:99-104). */
+    /** The children of [id], by (`sortOrderInParent ?: 0`, `eventDate ?: Instant.MAX`, id) (ModelsTrip.swift:82-91). */
     public fun children(
         id: UUID,
         lists: List<ClearList>,
@@ -202,14 +202,14 @@ public object TripTree {
 }
 
 /**
- * The edits that shape a tree (iOS `TripTreeEdits`, ModelsTrip.swift:212-414), as pure functions over immutable lists:
+ * The edits that shape a tree (iOS `TripTreeEdits`, ModelsTrip.swift:199-433), as pure functions over immutable lists:
  * each returns the changed lists, or null, changing nothing, for what the server would refuse: a non-owner's copy, a 4th
  * level, a 51st list, a list with stops moving, a shared list moving in. `TripRepository` (`core/data`) stores the result
  * and calls the sync engine's hooks for shared trees.
  */
 public object TripTreeEdits {
     /**
-     * Makes [list] a trip (an edit of `layout`, owner-only on the server; ModelsTrip.swift:218-233). Its event dates, if
+     * Makes [list] a trip (an edit of `layout`, owner-only on the server; ModelsTrip.swift:205-220). Its event dates, if
      * any, become its days: each is stored again at local noon of the day it reads as, in the trip's zone (§5).
      */
     public fun makeTrip(
@@ -242,7 +242,7 @@ public object TripTreeEdits {
     }
 
     /**
-     * A new stop under [parent] (ModelsTrip.swift:245-271): the name trimmed (else the place's), the place (both `eventPlace`
+     * A new stop under [parent] (ModelsTrip.swift:232-258): the name trimmed (else the place's), the place (both `eventPlace`
      * and `place`, M4 §4.1), the first and last day at local noon in the stop's zone (§5; none for a stop without dates),
      * the itinerary layout, parent and root ids, `sortOrderInParent` = max(siblings) + 1, filed, and the root's
      * `backupAccountScope` and sharing fields. Null when this device can't shape the tree or the parent can't take a stop.
@@ -285,7 +285,7 @@ public object TripTreeEdits {
 
     /**
      * Moves an existing top-level, personal, childless list into a tree of the same owner (invariants 4, 5;
-     * ModelsTrip.swift:273-286). Call `SharedListSyncEngine.treeListAdded` after saving: on a shared trip it uploads it.
+     * ModelsTrip.swift:275-288). Call `SharedListSyncEngine.treeListAdded` after saving: on a shared trip it uploads it.
      */
     public fun moveIntoTrip(
         list: ClearList,
@@ -313,7 +313,7 @@ public object TripTreeEdits {
         return join(list, parent, root, lists).copy(updatedAt = now)
     }
 
-    /** A leaf goes to the top level: parent, root and order null, no longer filed (ModelsTrip.swift:288-299). */
+    /** A leaf goes to the top level: parent, root and order null, no longer filed (ModelsTrip.swift:290-301). */
     public fun moveOutOfTrip(
         list: ClearList,
         lists: List<ClearList>,
@@ -325,7 +325,7 @@ public object TripTreeEdits {
 
     /**
      * `sortOrderInParent` = 0…n−1 over [ordered] (siblings of one parent), written only where it reads differently (§4.8;
-     * null reads as 0; ModelsTrip.swift:301-312). Returns [ordered] as it now is, null when refused.
+     * null reads as 0; ModelsTrip.swift:303-314). Returns [ordered] as it now is, null when refused.
      */
     public fun reorder(
         ordered: List<ClearList>,
@@ -398,7 +398,7 @@ public object TripTreeEdits {
     }
 
     /**
-     * A plan's copy for another stop (a copy plus a delete: `list_id` never changes on the wire, §4.8; ModelsTrip.swift:356-390):
+     * A plan's copy for another stop (a copy plus a delete: `list_id` never changes on the wire, §4.8; ModelsTrip.swift:375-409):
      * every field (the plan groups, check, cross-out, due date, assignee, link, adder) with [day] (null = Ideas) and
      * [sortOrder], the target's next. A timed plan keeps its local time of day, read in its old stop's zone and written on
      * [day] in the new stop's (`TripTime.moveTime`; the end moves with it); one sent to Ideas keeps its times (§1.2).
@@ -435,7 +435,7 @@ public object TripTreeEdits {
         return copy
     }
 
-    /** The tree fields of a list joining [parent]'s tree, filed, with the root's sharing (ModelsTrip.swift:394-403). */
+    /** The tree fields of a list joining [parent]'s tree, filed, with the root's sharing (ModelsTrip.swift:413-422). */
     private fun join(
         list: ClearList,
         parent: ClearList,

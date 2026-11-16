@@ -389,7 +389,7 @@ private fun Confirmation(
 // 1. Signed out
 
 /**
- * "Sign in to share lists" (ViewsShareListSheet.swift:142-167): `person.2.circle` 56 in the list's colour, the title
+ * "Sign in to share lists" (ViewsShareListSheet.swift:152-177): `person.2.circle` 56 in the list's colour, the title
  * (20 bold rounded), the explanation, and "Sign In" in the brand colour, centred a little above the middle.
  */
 @Composable

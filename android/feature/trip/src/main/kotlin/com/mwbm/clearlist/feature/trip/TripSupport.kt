@@ -20,7 +20,7 @@ internal fun appNumber(
 ): TextStyle = AppFont.appNumber(size, weight).copy(color = color)
 
 /**
- * The "Know when to leave" card's place on today's Day page (iOS `DayPage`, ViewsTripDayView.swift:154-160), given whether a timed plan is
+ * The "Know when to leave" card's place on today's Day page (iOS `DayPage`, ViewsTripDayView.swift:223-229), given whether a timed plan is
  * still to come. [TripRoot] puts the real card ([LeavePromptHost]) here; tests and screenshots supply their own, and nothing is shown
  * otherwise.
  */

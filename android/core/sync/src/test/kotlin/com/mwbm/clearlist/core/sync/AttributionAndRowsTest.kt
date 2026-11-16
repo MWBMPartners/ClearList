@@ -180,7 +180,7 @@ class AttributionAndRowsTest {
         assertEquals("Added 2 min ago", ItemAttribution.addedText("2 min ago", null, isShared = false))
     }
 
-    /** iOS `CrossOutModelTests.theCrossedOutLineNamesWhoCrossedItOut` (CrossOutTests.swift:418-424). */
+    /** iOS `CrossOutModelTests.theCrossedOutLineNamesWhoCrossedItOut` (CrossOutTests.swift:488-494). */
     @Test
     fun `the crossed out line names who crossed it out`() {
         assertEquals("Crossed out by Sam", ItemAttribution.crossedOutText("Sam"))
@@ -201,7 +201,7 @@ class AttributionAndRowsTest {
     }
 
     /**
-     * iOS `LinkPreviewTests.insertedLinksArePushedWithTheFirstRow` (LinkPreviewTests.swift:305-332), its rows: an insert
+     * iOS `LinkPreviewTests.insertedLinksArePushedWithTheFirstRow` (LinkPreviewTests.swift:306-333), its rows: an insert
      * (no baseline) carries the link in its full row, through the journal and the first push; an item without one adds
      * nothing. The add bar's insert with a link is `ListDetailViewModel`'s.
      */

@@ -10,7 +10,7 @@ import com.mwbm.clearlist.core.model.Place
 import java.time.ZoneId
 import java.util.UUID
 
-/** The "Length" picker's choices (iOS `PlanLength`, ViewsPlanDetailsSection.swift:60-63). */
+/** The "Length" picker's choices (iOS `PlanLength`, ViewsPlanDetailsSection.swift:61-64). */
 internal enum class PlanLength { NONE, END, DURATION }
 
 /**
