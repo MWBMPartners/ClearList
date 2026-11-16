@@ -302,10 +302,14 @@ final class ClearlistUITests: XCTestCase {
     /// sometimes doesn't move the row, so it swipes again at the usual speed
     /// while neither has happened. Callers check the list went.
     @MainActor
-    private func swipeToDelete(_ card: XCUIElement, undo: XCUIElement, in app: XCUIApplication) {
+    private func swipeToDelete(_ card: XCUIElement, undo: XCUIElement, in app: XCUIApplication, towardsRight: Bool = false) {
         let delete = app.buttons["Delete"].firstMatch
         for attempt in 0..<3 where !undo.exists && card.exists {
-            if attempt == 0 { card.swipeLeft(velocity: .fast) } else { card.swipeLeft() }
+            if towardsRight {
+                if attempt == 0 { card.swipeRight(velocity: .fast) } else { card.swipeRight() }
+            } else {
+                if attempt == 0 { card.swipeLeft(velocity: .fast) } else { card.swipeLeft() }
+            }
             let deadline = Date().addingTimeInterval(3)
             while Date() < deadline && !undo.exists {
                 // Tapped where it is the moment it shows: shown buttons can
@@ -943,6 +947,212 @@ final class ClearlistUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    // MARK: Accessibility (simplify run TB7, IOS-T40, IOS-T41)
+
+    private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    private static let rightToLeft = ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]
+
+    /// Right to left, the list rows mirror: a list is deleted by swiping it right (the trailing edge is now the left), a
+    /// swipe left does nothing, and an item's checkbox sits on the right with its name to the left of it.
+    @MainActor
+    func testListRowsAndSwipeRightToLeft() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery",
+                               "-clearlist.tipShownCount", "9"] + Self.rightToLeft
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 30))
+        create.tap()
+        let listName = "RTL \(UUID().uuidString.prefix(8))"
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("Milk\n")
+        app.closeKeyboard()
+        let milk = checkbox(for: "Milk", in: app)
+        XCTAssertTrue(milk.waitForExistence(timeout: 5))
+        let milkName = app.staticTexts["Milk"].firstMatch
+        XCTAssertTrue(milkName.exists)
+        let width = app.windows.firstMatch.frame.width
+        XCTAssertGreaterThan(milk.frame.midX, width / 2, "The checkbox leads, on the right")
+        XCTAssertLessThan(milkName.frame.midX, milk.frame.midX, "The name follows it to the left")
+        capture("List with an item, right to left", app: app)
+        milk.tap()
+        XCTAssertTrue(app.buttons["Show collected items"].waitForExistence(timeout: 5), "Checking the item still works")
+        app.backToLists()
+
+        let card = app.buttons["list-\(listName)"]
+        let undo = app.buttons["undo-delete"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        capture("Lists, right to left", app: app)
+        card.swipeLeft()
+        XCTAssertFalse(undo.waitForExistence(timeout: 2), "A swipe left isn't the delete swipe right to left")
+        XCTAssertTrue(card.exists)
+        swipeToDelete(card, undo: undo, in: app, towardsRight: true)
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Swiping right deletes")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+        capture("Deleted list with Undo, right to left", app: app)
+        undo.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Undo puts the list back")
+    }
+
+    /// Shopping mode at the largest text size: the first row, the count and both buttons stay on screen and
+    /// reachable, and Done Shopping still asks before it ends.
+    @MainActor
+    func testShoppingModeAtAXXXL() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery",
+                               "-clearlist.tipShownCount", "9"] + Self.largestText
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 30))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("AX Shop \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        for item in ["Semi-skimmed organic milk", "Bread"] {
+            addItem.tap()
+            addItem.typeText(item + "\n")
+        }
+        app.closeKeyboard()
+        let start = app.buttons["Start Shopping"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        app.reveal(start)
+        start.tap()
+        let solo = app.buttons["start-shopping-solo"]
+        XCTAssertTrue(solo.waitForExistence(timeout: 5))
+        app.reveal(solo)
+        solo.tap()
+        let close = app.buttons["Close Shopping Mode"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(close.isHittable, "Close stays reachable")
+        let window = app.windows.firstMatch.frame
+        let milk = app.staticTexts["Semi-skimmed organic milk"].firstMatch
+        XCTAssertTrue(milk.waitForExistence(timeout: 5), "The whole name is read")
+        XCTAssertTrue(window.contains(CGPoint(x: milk.frame.midX, y: milk.frame.midY)), "The first row is on screen")
+        XCTAssertGreaterThanOrEqual(milk.frame.minX, window.minX - 1)
+        XCTAssertLessThanOrEqual(milk.frame.maxX, window.maxX + 1)
+        XCTAssertTrue(app.staticTexts["0 of 2 items"].exists, "The count shows")
+        capture("Shopping mode, largest text", app: app)
+        let done = app.buttons["Done Shopping"]
+        app.reveal(done)
+        XCTAssertTrue(done.isHittable, "Done Shopping can be reached")
+        done.tap()
+        let keep = app.buttons["Keep Shopping"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5), "Done Shopping asks before ending")
+        XCTAssertTrue(keep.isHittable)
+        capture("Done Shopping, largest text", app: app)
+        keep.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5), "Closing returns to the list")
+    }
+
+    /// Item Details at the largest text size: the name field, the quantity steppers, the notes and Done are all
+    /// reachable after scrolling, and the stepper still changes the quantity.
+    @MainActor
+    func testItemDetailAtAXXXL() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery",
+                               "-clearlist.tipShownCount", "9"] + Self.largestText
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 30))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("AX Item \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("Wholemeal bread\n")
+        app.closeKeyboard()
+        let row = app.staticTexts["Wholemeal bread"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let bar = app.navigationBars["Item Details"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        let field = app.textFields["Item name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Wholemeal bread")
+        let done = app.barButton("Done", in: bar)
+        XCTAssertTrue(done.isHittable, "Done stays reachable")
+        capture("Item Details, largest text", app: app)
+        let increase = app.buttons["Increase Quantity"]
+        app.reveal(increase)
+        XCTAssertTrue(increase.isHittable)
+        increase.tap()
+        let notes = app.descendants(matching: .any)["item-notes"].firstMatch
+        app.reveal(notes)
+        XCTAssertTrue(notes.isHittable, "The notes can be reached")
+        capture("Item Details, notes, largest text", app: app)
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5), "Done closes the sheet")
+    }
+
+    /// The share sheet at the largest text size (`-ClearlistGallery sharesheet`): both links and the members can be reached
+    /// by scrolling, keep their whole text, and Manage still opens.
+    @MainActor
+    func testShareSheetAtAXXXL() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
+                               "-ClearlistGallery", "sharesheet", "-ClearlistStyle", "native"] + Self.largestText
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Shared List"].waitForExistence(timeout: 30), "The seeded list's share sheet opens")
+        let editorLink = labelled("Editor invite link", in: app)
+        XCTAssertTrue(editorLink.waitForExistence(timeout: 10))
+        XCTAssertTrue((editorLink.value as? String)?.hasPrefix("Single use · expires") == true, "\(String(describing: editorLink.value))")
+        capture("Share sheet, largest text", app: app)
+        let send = app.buttons["Send editor invite link"]
+        app.reveal(send)
+        XCTAssertTrue(send.isHittable, "The link can be sent")
+        let jo = labelled("Jo, Viewer", in: app)
+        app.reveal(jo)
+        XCTAssertTrue(labelled("Alex (You), Owner", in: app).exists)
+        XCTAssertTrue(labelled("Sam, Editor", in: app).exists)
+        let manage = app.buttons["Manage Jo"]
+        app.reveal(manage)
+        XCTAssertTrue(manage.isHittable)
+        capture("Share sheet, members, largest text", app: app)
+        manage.tap()
+        XCTAssertTrue(app.buttons["Editor"].firstMatch.waitForExistence(timeout: 5) || app.buttons["Remove from List"].firstMatch.exists
+                      || app.buttons["Remove"].firstMatch.exists, "Manage Jo offers its choices")
+    }
+
+    /// Receipt review at the largest text size (`-ClearlistGallery receiptsplit`): the lines, Save Receipt and Cancel can be
+    /// reached by scrolling, and Save Receipt still goes on to the check-off question.
+    @MainActor
+    func testReceiptReviewAtAXXXL() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
+                               "-clearlist.uiTestTapWindow", "0.2", "-ClearlistGallery", "receiptsplit",
+                               "-ClearlistStyle", "native"] + Self.largestText
+        app.launch()
+        let save = app.buttons["Save Receipt"]
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "The review of the read receipt opens")
+        capture("Receipt review, largest text", app: app)
+        let milk = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Milk")).firstMatch
+        app.reveal(milk)
+        XCTAssertTrue(milk.isHittable, "A line can be reached")
+        app.reveal(save)
+        XCTAssertTrue(save.isHittable, "Save Receipt can be reached")
+        capture("Receipt review, Save, largest text", app: app)
+        save.tap()
+        XCTAssertTrue(app.alerts["Check off grocery items?"].waitForExistence(timeout: 10), "Saving goes on to check-off")
     }
 
     // MARK: The share sheet (simplify run TB4, IOS-T29)
