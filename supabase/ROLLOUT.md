@@ -100,7 +100,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last thirteen (20261027120000 onwards):
+# lists only the last fourteen (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -129,9 +129,16 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107190000_plan_votes
 #   20261107200000_bill_extras
 #   20261107200100_item_link_price
+#   20261128180000_clearlist_api_usage_retention
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
+
+`20261128180000_clearlist_api_usage_retention` enables `pg_cron` (the live
+project has neither the extension nor a cron schema) and schedules a daily
+delete of `clearlist_api_usage` rows older than 90 days. That period was
+relayed as the owner's decision and still needs his confirmation. Do not apply
+it to the live project until he confirms.
 
 Then immediately deploy the Edge functions ("Configure Apple and deploy"
 below): step A drops `reserve_receipt_scan`, which the currently deployed

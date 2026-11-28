@@ -18,6 +18,44 @@ export const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const extensions = { pgcrypto, pg_trgm };
 
+// PGlite has no pg_cron binary. The committed migration still runs
+// `create extension if not exists pg_cron` on real Postgres (that statement
+// creates the cron schema). Tests swap only that statement for a stand-in so
+// the rest of the migration, including the idempotent schedule, still applies.
+const PGLITE_CRON = `
+CREATE SCHEMA IF NOT EXISTS cron;
+CREATE TABLE IF NOT EXISTS cron.job (
+  jobid bigint PRIMARY KEY,
+  jobname text UNIQUE NOT NULL,
+  schedule text NOT NULL,
+  command text NOT NULL
+);
+CREATE OR REPLACE FUNCTION cron.unschedule(jobid bigint) RETURNS boolean
+LANGUAGE plpgsql AS $unschedule$
+DECLARE removed int;
+BEGIN
+  DELETE FROM cron.job AS j WHERE j.jobid = unschedule.jobid;
+  GET DIAGNOSTICS removed = ROW_COUNT;
+  RETURN removed > 0;
+END
+$unschedule$;
+CREATE OR REPLACE FUNCTION cron.schedule(job_name text, p_schedule text, p_command text) RETURNS bigint
+LANGUAGE plpgsql AS $schedule$
+DECLARE new_id bigint;
+BEGIN
+  SELECT j.jobid INTO new_id FROM cron.job AS j WHERE j.jobname = job_name;
+  IF new_id IS NULL THEN
+    SELECT coalesce(max(j.jobid), 0) + 1 INTO new_id FROM cron.job AS j;
+    INSERT INTO cron.job (jobid, jobname, schedule, command) VALUES (new_id, job_name, p_schedule, p_command);
+  ELSE
+    UPDATE cron.job AS j SET schedule = p_schedule, command = p_command WHERE j.jobid = new_id;
+  END IF;
+  RETURN new_id;
+END
+$schedule$;
+`;
+export const sqlForPglite = sql => sql.replace(/create extension if not exists pg_cron\s*;/i, PGLITE_CRON);
+
 /** Builds the database from nothing: platform stand-ins, the snapshot, then every pending patch not in [skip]. */
 export async function buildDb({ skip = [] } = {}) {
   const db = new PGlite({ extensions });
@@ -40,7 +78,7 @@ export async function buildDb({ skip = [] } = {}) {
   `);
   await db.exec(snapshot);
   await db.exec(SESSION);
-  for (const { version, sql } of pendingPatches) if (!skip.includes(version)) await db.exec(sql);
+  for (const { version, sql } of pendingPatches) if (!skip.includes(version)) await db.exec(sqlForPglite(sql));
   return db;
 }
 

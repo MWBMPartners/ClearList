@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { B, BC, billFixture, BILLS, editor, editor2, id, L, lC, other, owner, pasta, payer, pE, pEC, pending, peroni, pEv, pG, pO, pP,
   pPat, pV, pVC, stranger, T1, U, viewer, XL } from "./bills-fixture.mjs";
-import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches, sqlForPglite } from "./schema-fixture.mjs";
 
 // Bill extras (20261107200000, holiday plan M9.9 and M9.10; design
 // docs/plans/designs/M9d-grocery-splits-optout-price.md §1.6, §2.2, §4.1, §5.1):
@@ -124,7 +124,7 @@ test("realtime publishes receipt_id and had_none with no publication change", as
   try {
     // As production has it (20260611111837_cooperative_lists_hardening.sql:437-451), then bills and every later file.
     await db.exec("CREATE PUBLICATION supabase_realtime FOR TABLE public.list_items, public.grocery_lists, public.list_activity, public.list_shares");
-    for (const p of pendingPatches.filter(p => p.version >= BILLS)) await db.exec(p.sql);
+    for (const p of pendingPatches.filter(p => p.version >= BILLS)) await db.exec(sqlForPglite(p.sql));
     const published = async table => [...(await db.query("SELECT attnames FROM pg_publication_tables WHERE pubname='supabase_realtime' AND tablename=$1",
       [table])).rows[0].attnames];
     assert.ok((await published("bills")).includes("receipt_id"));
