@@ -87,6 +87,8 @@ check /privacy 200 'id="root"'
 check /privacy/ 200 'id="root"'
 check /support 200 'id="root"'
 check /support/ 200 'id="root"'
+check /delete-account 200 'id="root"'
+check /delete-account/ 200 'id="root"'
 check /auth 200 'id="root"'
 check /auth/ 200 'id="root"'
 check /auth/callback 200 'id="root"'
@@ -106,7 +108,6 @@ check /.well-known/apple-app-site-association 200 'applinks'
 
 # Unknown paths: 404 status and the 404 page, not the app.
 check /nope 404 'data-page="missing"'
-check /delete-account 404 "This page isn’t here."
 check /nonexistent 404 'data-page="missing"'
 check /join/abc 404 'data-page="missing"'
 check /privacy/extra 404 'data-page="missing"'

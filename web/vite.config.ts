@@ -43,5 +43,6 @@ export default defineConfig(({ mode }) => {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
     globals: true,
+    fileParallelism: false,
   },
 }; });

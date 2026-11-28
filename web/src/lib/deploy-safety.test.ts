@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { draftCheckFailsOnRealBuild, placeholderShape } from "../../scripts/draft-build-probe.mjs";
 import { deploymentPlan } from "../../scripts/deploy.mjs";
 import { hostKey, outputDir, removeDir } from "../../scripts/preflight-fixtures.mjs";
 import { missingSecretNames, sftpPreflight } from "../../scripts/sftp-preflight.mjs";
@@ -12,6 +13,16 @@ const base = {
   REMOTE_PATH: "/home/site/public",
   DEPLOY_CHANNEL: "dev",
 };
+
+describe("draft build check", () => {
+  it("fails a real production build that emits the owner placeholder", () => {
+    expect(placeholderShape()).toEqual({ matches: true, ignoresMinifiedAccess: false });
+    const result = draftCheckFailsOnRealBuild();
+    expect(result.detected, result.output.slice(-800)).toBe(true);
+    expect(result.status).not.toBe(0);
+    expect(result.output).not.toContain("OPENSSH PRIVATE KEY");
+  }, 120_000);
+});
 
 describe("SFTP preflight", () => {
   it("rejects a dot-prefixed docroot exactly when deploymentPlan does", () => {
@@ -48,12 +59,17 @@ describe("SFTP preflight", () => {
     expect(message).not.toContain("SENTINEL-KEY-MATERIAL");
     removeDir(buildDir);
   });
-  it("accepts a matching host key and a non-empty build, and does not upload", () => {
+  it("does not echo the password when a password login cannot reach the server", () => {
     const { line } = hostKey("example.test");
     const buildDir = outputDir();
-    try { expect(() => sftpPreflight({ ...base, SFTP_KNOWN_HOSTS: line }, { buildDir })).not.toThrow(); }
-    finally { removeDir(buildDir); }
-  });
+    let message = "";
+    try { sftpPreflight({ ...base, SFTP_KNOWN_HOSTS: line }, { buildDir }); }
+    catch (error) { message = (error as Error).message; }
+    expect(message).toMatch(/password connectivity check failed|lftp is not available/);
+    expect(message).not.toContain(password);
+    expect(message).toContain("Nothing was uploaded.");
+    removeDir(buildDir);
+  }, 20_000);
   it("fails when the build output is missing or empty", () => {
     const { line } = hostKey("example.test");
     const empty = outputDir({});

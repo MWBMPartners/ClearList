@@ -134,12 +134,14 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
 
-`20261128180000_clearlist_api_usage_retention` is part of this normal push.
-It enables `pg_cron` (the live project has neither the extension nor a cron
-schema) and schedules the daily delete of `clearlist_api_usage` rows older
-than 90 days, which is confirmed 28 Nov 2026 (relayed by the Eng Lead). It
-is applied only when Xavier runs this rollout. Nothing is applied to the
-live project until then.
+`20261128180000_clearlist_api_usage_retention` schedules `cleanup-api-usage`
+at 03:00 UTC (delete `clearlist_api_usage` rows older than 90 days) and
+`cleanup-cron-run-details` at 03:30 UTC. The Eng Lead reports this migration
+was applied to the live project on 28 Nov 2026 at about 18:40 UK time, and
+both jobs are active. The Eng Lead named the applied migration
+`20261128120000_api_usage_retention`; that filename is not in the repo. The
+file on main that creates those two jobs is
+`20261128180000_clearlist_api_usage_retention.sql`.
 
 Then immediately deploy the Edge functions ("Configure Apple and deploy"
 below): step A drops `reserve_receipt_scan`, which the currently deployed

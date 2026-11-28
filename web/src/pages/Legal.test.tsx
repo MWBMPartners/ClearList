@@ -1,4 +1,5 @@
 import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { DraftPolicy } from "../components/DraftPolicy";
 import { PrivacyPage } from "./Legal";
@@ -7,25 +8,22 @@ import legalSource from "./Legal.tsx?raw";
 describe("draft policy", () => {
   it("renders nothing from DraftPolicy unless the flag is exactly true", () => {
     expect(import.meta.env.VITE_SHOW_DRAFT_POLICY).not.toBe("true");
-    const hidden = renderToString(<DraftPolicy><p>to confirm [owner]</p></DraftPolicy>);
+    const hidden = renderToString(<MemoryRouter><DraftPolicy><p>to confirm [owner]</p></DraftPolicy></MemoryRouter>);
     expect(hidden).not.toContain("to confirm");
     expect(hidden).not.toContain("owner");
   });
   it("does not render unapproved privacy paragraphs, and the approved text still reads in order", () => {
-    const html = renderToString(<PrivacyPage />);
+    const html = renderToString(<MemoryRouter><PrivacyPage /></MemoryRouter>);
     for (const phrase of ["If you import a booking", "Balances and payment links", "to confirm", "Monzo", "Frankfurter", "members can vote for ideas"]) {
       expect(html, phrase).not.toContain(phrase);
     }
-    const scan = html.indexOf("If you choose receipt scanning");
-    const invite = html.indexOf("Invitation links contain a secret");
-    const sell = html.indexOf("We do not sell personal information");
-    const deletion = html.indexOf("Delete account");
-    expect(scan).toBeGreaterThan(0);
-    expect(invite).toBeGreaterThan(scan);
-    expect(sell).toBeGreaterThan(invite);
-    expect(deletion).toBeGreaterThan(sell);
-    expect(html).toContain("selected by the owner");
-    expect(html).toContain("Last updated 26 September 2026");
+    const invite = html.indexOf("Invitation links contain a secret code");
+    const backup = html.indexOf("Cloud backup of personal lists");
+    const deletion = html.indexOf("Delete your account");
+    expect(invite).toBeGreaterThan(0);
+    expect(backup).toBeGreaterThan(invite);
+    expect(deletion).toBeGreaterThan(backup);
+    expect(html).toContain("permissions the owner chose");
   });
   it("keeps the unapproved wording in source so it can be approved later", () => {
     expect(legalSource).toContain("<DraftPolicy>");

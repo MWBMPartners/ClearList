@@ -61,10 +61,28 @@ function assertConnectivity(env, directory, known) {
   if (result.status !== 0) throw new Error(`SFTP connectivity check failed (exit ${result.status}). Nothing was uploaded.`);
 }
 
+function assertPasswordConnectivity(env, directory, known) {
+  const port = env.SFTP_PORT || "22";
+  const commands = [
+    "set cmd:fail-exit yes",
+    "set net:timeout 8",
+    "set net:max-retries 1",
+    "set sftp:auto-confirm no",
+    `set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${known} -o PreferredAuthentications=password -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=no -o NumberOfPasswordPrompts=1 -o ConnectTimeout=8 -p ${port}"`,
+    "cls",
+    "bye",
+  ].join("; ");
+  const result = spawnSync("lftp", [
+    "--norc", "--env-password", "--user", env.SFTP_USER, "-p", String(port), "-e", commands, `sftp://${env.SFTP_HOST}`,
+  ], { stdio: "ignore", env: { ...process.env, LFTP_PASSWORD: env.SFTP_PASSWORD ?? "" } });
+  if (result.error) throw new Error("lftp is not available; cannot verify SFTP password connectivity. Nothing was uploaded.");
+  if (result.status !== 0) throw new Error(`SFTP password connectivity check failed (exit ${result.status}). Nothing was uploaded.`);
+}
+
 /**
- * Fail before upload. Checks configuration names, the pinned host key,
- * key-based SFTP connectivity (authenticate and quit, no upload), and web/dist.
- * Password-only deploys still require a pinned host key; the password is not sent here.
+ * Fail before upload. Checks configuration names, the pinned host key, web/dist,
+ * then connectivity: a key login, or an lftp password login that runs cls and quits.
+ * The password is passed only as LFTP_PASSWORD and is never printed.
  */
 export function sftpPreflight(env = process.env, options = {}) {
   const missing = missingSecretNames(env);
@@ -74,11 +92,12 @@ export function sftpPreflight(env = process.env, options = {}) {
     // SFTP docroot checks stay in deploymentPlan. HTTP routes and 404s are only in public/.htaccess.
     const plan = deploymentPlan(env, directory);
     const known = assertPinnedHostKey(env, directory, plan);
+    assertBuildOutput(options.buildDir ?? join(process.cwd(), "web/dist"));
     if (String(env.SFTP_KEY ?? "").trim()) assertConnectivity(env, directory, known);
+    else assertPasswordConnectivity(env, directory, known);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-  assertBuildOutput(options.buildDir ?? join(process.cwd(), "web/dist"));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

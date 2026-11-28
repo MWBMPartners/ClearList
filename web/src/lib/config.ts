@@ -21,16 +21,6 @@ export const sessionStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[
 
 export const appStoreUrl = releaseURL(import.meta.env.VITE_RELEASE_URL);
 
-/** Numeric App Store id. Leave this empty until the app is listed. Do not use a placeholder. */
-export const APP_STORE_ID = "";
-
-/** Badge link for APP_STORE_ID. Null when the id is empty or not a real App Store id, so no badge is shown. */
-export function appStoreBadgeUrl(id: string = APP_STORE_ID): string | null {
-  if (!id) return null;
-  try { return releaseURL(`https://apps.apple.com/app/id${id}`); }
-  catch { return null; }
-}
-
 export const supportEmail = "feedback@clearlist.app";
 
 /**

@@ -19,6 +19,8 @@ jobs:
   deploy:
     name: Build and upload
     runs-on: ubuntu-latest
+    # Required reviewers for the production environment are set in the repository settings by Xavier.
+    environment: production
     timeout-minutes: 20
     permissions:
       contents: read
@@ -66,6 +68,8 @@ jobs:
           npm ci --ignore-scripts
           npm test
           npm run build
+      - name: Install SFTP client
+        run: sudo apt-get update && sudo apt-get install -y lftp
       - name: SFTP preflight
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
@@ -75,8 +79,6 @@ jobs:
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
           SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
         run: node web/scripts/sftp-preflight.mjs
-      - name: Install SFTP client
-        run: sudo apt-get update && sudo apt-get install -y lftp
       - name: Upload with verified host identity
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}

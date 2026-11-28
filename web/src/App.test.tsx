@@ -24,9 +24,11 @@ describe("routes", () => {
       expect(redirect(path), path).toEqual(["/", "true"]);
     }
   });
-  it("hides the App Store badge while no real id is configured", () => {
+  it("shows the iPhone and Android landing without a placeholder store link", () => {
     const html = render("/");
-    expect(html).toContain("Open ClearList");
+    expect(html).toContain('href="clearlist://">Open');
+    expect(html).toContain("ClearList");
+    expect(html).toContain("For iPhone and Android");
     expect(html).toContain("Release link coming soon");
     expect(html).not.toContain("id000000000");
     expect(html).not.toContain("apps.apple.com");

@@ -14,7 +14,7 @@ import viteConfig from "../../vite.config.ts?raw";
 import headers from "../../public/_headers?raw";
 import aasaSource from "../../public/.well-known/apple-app-site-association?raw";
 import { useLegacySession } from "../auth";
-import { APP_STORE_ID, appStoreBadgeUrl, sessionStorageKey } from "./config";
+import { sessionStorageKey } from "./config";
 import notFound from "../../public/404.html?raw";
 
 const signOutMock = vi.hoisted(() => vi.fn());
@@ -31,10 +31,6 @@ describe("release configuration", () => {
   it("permits only real HTTPS App Store and TestFlight destinations", () => {
     expect(releaseURL("https://apps.apple.com/gb/app/clearlist/id123456789")).toContain("id123456789");
     expect(releaseURL("https://testflight.apple.com/join/Ab123456")).toContain("Ab123456");
-    expect(APP_STORE_ID).toBe("");
-    expect(appStoreBadgeUrl()).toBeNull();
-    expect(appStoreBadgeUrl("000000000")).toBeNull();
-    expect(appStoreBadgeUrl("123456789")).toBe("https://apps.apple.com/app/id123456789");
     expect(releaseURL(undefined)).toBeNull();
     expect(() => releaseURL(undefined, true)).toThrow("required");
     for (const url of ["https://apps.apple.com/app/clearlist/id000000000", "javascript:alert(1)", "https://apps.apple.com.evil.test/app/id123", "https://evil.test", "https://testflight.apple.com/join/Ab123456?next=https://evil.test", "http://apps.apple.com/app/id123", "https://user@apps.apple.com/app/id123", "https://apps.apple.com:444/app/id123", "not a url"]) expect(() => releaseURL(url)).toThrow();
@@ -172,7 +168,7 @@ describe("deployment configuration", () => {
     const mirrorTarget = (remote: string) => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test").args.join(" ").match(/web\/dist\/ (\S+);/)?.[1];
     expect(mirrorTarget("/home/site/public")).toBe("/home/site/public/");
     for (const remote of ["clearl1st.mwbm.io", "clearl1st.mwbm.io/", "~/clearl1st.mwbm.io", " clearl1st.mwbm.io\n"]) expect(mirrorTarget(remote)).toBe("clearl1st.mwbm.io/");
-    for (const remote of [".ssh", ".ssh/", "..x", "site/.ssh", "foo//bar", "foo/../bar", "foo/./bar", "foo/..x"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
+    for (const remote of [".ssh", ".ssh/", "..x", "site/.ssh", "/home/u/.ssh", "/home/site/.private", "foo//bar", "foo/../bar", "foo/./bar", "foo/..x"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
     expect(mirrorTarget("sites/clearl1st.mwbm.io")).toBe("sites/clearl1st.mwbm.io/");
     for (const remote of ["", " ", ".", "./", "~", "~/", "..", "~/..", "site/..", "site/../..", "-rf", "~user/site", "site; bye", "site\ninjected", "site dir"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
   });

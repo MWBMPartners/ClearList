@@ -5,7 +5,6 @@ import { MemoryRouter } from "react-router-dom";
 import invite from "../../public/invite.html?raw";
 import get from "../../public/open-app.html?raw";
 import apache from "../../public/.htaccess?raw";
-import redirects from "../../public/_redirects?raw";
 import sitemap from "../../public/sitemap.xml?raw";
 import indexHtml from "../../index.html?raw";
 import appSource from "../App.tsx?raw";
@@ -28,12 +27,15 @@ describe("account deletion page", () => {
     expect(appSource).toContain('<Link to="/delete-account">Delete account</Link></span></footer>');
     for (const page of [invite, get]) expect(page).toContain('<a href="/delete-account">Delete account</a>');
   });
-  it("is served by every route file and listed in the sitemap", () => {
-    expect(redirects).toContain("/delete-account /index.html 200");
-    expect(redirects).toContain("/delete-account/ /index.html 200");
-    expect(redirects.indexOf("/delete-account ")).toBeLessThan(redirects.indexOf("/* /index.html 200"));
-    expect(apache).toMatch(/RewriteRule \^\(privacy\|support\|delete-account\)\/\?\$ index\.html \[L\]/);
-    expect(apache.indexOf("delete-account)")).toBeLessThan(apache.indexOf("RewriteRule ^ index.html [L]"));
+  it("is served by Apache and listed in the sitemap", () => {
+    const rule = apache.match(/RewriteRule \^(\(privacy\|support\|delete-account\)\/\?)\$ index\.html \[L\]/);
+    expect(rule).not.toBeNull();
+    const pattern = new RegExp(`^${rule?.[1]}$`);
+    for (const path of ["privacy", "privacy/", "support", "support/", "delete-account", "delete-account/"]) {
+      expect(pattern.test(path), path).toBe(true);
+    }
+    expect(pattern.test("privacy/extra")).toBe(false);
+    expect(apache).not.toMatch(/RewriteRule \^ index\.html/);
     expect(sitemap).toContain("<loc>https://clearl1st.mwbm.io/delete-account</loc>");
   });
   it("names the app and the developer, as Google Play asks", () => {
