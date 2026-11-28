@@ -1,16 +1,22 @@
 name: CI
 
-# Manual only (Actions → CI → Run workflow): Actions minutes on this private
-# repo are billed, so pushes and pull requests don't start runs.
+# Runs on every pull request (including ones that only touch docs), on pushes to
+# main, in the merge queue, and from Actions → CI → Run workflow.
+# A run whose jobs die with 0 steps is an Actions billing block, not a workflow error.
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   secrets:
@@ -18,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Install checksum-verified Gitleaks CLI
@@ -37,10 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '22'
           cache: npm
@@ -58,6 +64,9 @@ jobs:
 
   apple:
     name: iOS tests and Apple builds
+    # Draft pull requests skip this macOS job only. ready_for_review is a pull_request
+    # event with draft=false, so opening the PR for review runs the job.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -65,7 +74,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       CHECK_OUTPUT_DIR: ${{ github.workspace }}/build/check
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Test iOS, build Release and Watch
@@ -74,7 +83,7 @@ jobs:
         run: bash ios/scripts/check-inbox.sh
       - name: Upload logs and result bundles
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apple-verification
           retention-days: 14
@@ -89,10 +98,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '22'
           package-manager-cache: false
@@ -102,7 +111,7 @@ jobs:
         run: npm ci --prefix supabase/tests --ignore-scripts
       - name: Run database security regression tests
         run: node --test --test-concurrency=1 supabase/tests/*.test.mjs
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: '2.9.7'
       - name: Type-check all Edge functions against the locked dependencies

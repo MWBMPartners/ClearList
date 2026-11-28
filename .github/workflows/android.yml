@@ -1,52 +1,242 @@
 name: Android CI
 
-# Manual by default (android/PLAN.md §10 D2): Actions minutes on this private
-# repo are billed. Run from Actions → Android CI → Run workflow, or label a PR
-# `run-ci` (only PRs that touch android/ start a run).
+# Runs on every pull request, on pushes to main, in the merge queue, from
+# Actions → Android CI → Run workflow, and nightly on the default branch.
+# Heavy jobs run only when Android files changed; `Android gate` is the check to require.
+# A run whose jobs die with 0 steps is an Actions billing block, not a workflow error.
 on:
-  workflow_dispatch:
   pull_request:
-    types: [labeled, synchronize]
-    paths:
-      - 'android/**'
-      - 'ios/ClearlistTests/**'
-      - '.github/workflows/android.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+  schedule:
+    # GitHub runs scheduled workflows on the default branch only.
+    - cron: "0 6 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-ci')
-    name: Gradle check
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      android: ${{ steps.resolve.outputs.android }}
+    steps:
+      # Pull requests only. Push, merge_group, schedule, and workflow_dispatch do not
+      # consult the diff API; the next step forces android=true for those events.
+      - name: Detect Android path changes
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            android:
+              - 'android/**'
+              - '.github/workflows/android.yml'
+      - name: Resolve android output
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FILTER_ANDROID: ${{ steps.filter.outputs.android }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            echo "Non-PR event (${EVENT_NAME}): android=true"
+            exit 0
+          fi
+          case "$FILTER_ANDROID" in
+            true|false)
+              echo "android=${FILTER_ANDROID}" >> "$GITHUB_OUTPUT"
+              echo "Pull request android=${FILTER_ANDROID}"
+              ;;
+            *)
+              echo "paths-filter returned an unexpected android value: '${FILTER_ANDROID}'" >&2
+              exit 1
+              ;;
+          esac
+
+  android-unit:
+    name: android-unit
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: android
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5
-      # GitHub's Ubuntu runners ship an Android SDK (ANDROID_HOME), so this
-      # also builds the Android modules once they exist.
-      - name: Check (lint + unit tests)
-        run: ./gradlew check --console=plain
-      - name: SYNC_SPEC §9 port map is current
-        run: python3 tools/test_port_map.py && git diff --exit-code docs/TEST_PORT_MAP.md
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
-          name: test-reports
-          path: 'android/**/build/reports/'
+          # Cache writes only on main. Pull requests, the merge queue, and other refs stay read-only.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # `check` covers JVM `:core:*` `test` tasks, Android `testDebugUnitTest`, lint
+      # (including `:compat:lint`), ktlint, and the build-logic tests. Screenshot
+      # comparison stays on android-screenshots: gradle.properties sets
+      # roborazzi.test.verify=true, so this job turns that off and skips verifyRoborazziDebug.
+      - name: Unit tests and lint
+        working-directory: android
+        run: ./gradlew check -x verifyRoborazziDebug -Proborazzi.test.verify=false --console=plain
+      - name: Upload unit and lint reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-unit-reports
           retention-days: 14
+          if-no-files-found: warn
+          path: |
+            android/**/build/reports/**
+            android/**/build/test-results/**
+
+  android-screenshots:
+    name: android-screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Verify Roborazzi screenshots
+        working-directory: android
+        run: ./gradlew verifyRoborazziDebug --console=plain
+      - name: Upload screenshot reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-screenshots-reports
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            android/**/build/reports/**
+            android/**/build/test-results/**
+      - name: Upload Roborazzi diffs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-screenshots-roborazzi
+          retention-days: 14
+          if-no-files-found: warn
+          path: android/**/build/outputs/roborazzi/**
+
+  android-portmap:
+    name: android-portmap
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: SYNC_SPEC port map is current
+        working-directory: android
+        run: python3 tools/test_port_map.py && git diff --exit-code docs/TEST_PORT_MAP.md
+
+  android-instrumented:
+    name: android-instrumented
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Not part of Android gate. Nightly (default branch) and manual runs only.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # API 35 is above minSdk 26 (and Wear's minSdk 30). google_apis is required by the
+      # ML Kit device tests. :baselineprofile is a separate macrobenchmark, not part of check.
+      - name: Instrumented tests on an API 35 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect
+          working-directory: android
+          script: ./gradlew :compat:device:connectedDebugAndroidTest :core:datastore:connectedDebugAndroidTest :feature:barcode:connectedDebugAndroidTest :feature:receipts:connectedDebugAndroidTest --console=plain
+      - name: Upload instrumented test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-instrumented-reports
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            android/**/build/reports/**
+            android/**/build/outputs/androidTest-results/**
+            android/**/build/test-results/**
+
+  android-gate:
+    name: Android gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [changes, android-unit, android-screenshots, android-portmap]
+    steps:
+      - name: Evaluate Android gate
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          ANDROID: ${{ needs.changes.outputs.android }}
+          UNIT: ${{ needs.android-unit.result }}
+          SHOTS: ${{ needs.android-screenshots.result }}
+          PORTMAP: ${{ needs.android-portmap.result }}
+        run: |
+          set -euo pipefail
+          echo "changes=${CHANGES} android=${ANDROID} android-unit=${UNIT} android-screenshots=${SHOTS} android-portmap=${PORTMAP}"
+          if [[ "${CHANGES}" != "success" ]]; then
+            echo "Android gate failed: changes is ${CHANGES}, not success."
+            exit 1
+          fi
+          if [[ "${ANDROID}" == "true" ]]; then
+            ok=1
+            [[ "${UNIT}" == "success" ]] || { echo "Android gate failed: android-unit is ${UNIT}, not success."; ok=0; }
+            [[ "${SHOTS}" == "success" ]] || { echo "Android gate failed: android-screenshots is ${SHOTS}, not success."; ok=0; }
+            [[ "${PORTMAP}" == "success" ]] || { echo "Android gate failed: android-portmap is ${PORTMAP}, not success."; ok=0; }
+            [[ "${ok}" == "1" ]] || exit 1
+          elif [[ "${ANDROID}" == "false" ]]; then
+            ok=1
+            [[ "${UNIT}" == "skipped" ]] || { echo "Android gate failed: android did not change, but android-unit is ${UNIT}, not skipped."; ok=0; }
+            [[ "${SHOTS}" == "skipped" ]] || { echo "Android gate failed: android did not change, but android-screenshots is ${SHOTS}, not skipped."; ok=0; }
+            [[ "${PORTMAP}" == "skipped" ]] || { echo "Android gate failed: android did not change, but android-portmap is ${PORTMAP}, not skipped."; ok=0; }
+            [[ "${ok}" == "1" ]] || exit 1
+          else
+            echo "Android gate failed: android output must be true or false, got '${ANDROID}'."
+            exit 1
+          fi
+          echo "Android gate passed."
