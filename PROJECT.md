@@ -1,5 +1,7 @@
 # Clearlist
 
+> **Historical record — 27 September 2026.** This file is the run record and codebase map from that date. It is not a description of current `main` (`dbbfe48`). Release status is in [VERIFICATION.md](VERIFICATION.md).
+
 ## Inferred purpose
 
 Clearlist is a local-first household shopping app that helps individuals and households plan shopping lists, shop them together in real time, and understand what they spend. Primary surfaces: Lists home, list detail, shopping mode, receipts & analytics, plus Siri/App Intents, widgets & Live Activity, Share extension and Apple Watch; Supabase backs sign-in, shared lists and receipt parsing; a small public website serves invites.
