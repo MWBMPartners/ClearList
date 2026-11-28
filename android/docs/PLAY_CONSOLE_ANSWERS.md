@@ -1,6 +1,6 @@
 # Play Console answers (ClearList for Android)
 
-Copy-and-paste answers for Play Console ▸ **App content** and the **Data safety** form, in the order Play asks. Written 2026-11-06 from `docs/PLAY_DATA_SAFETY.md` (the reasoning and code citations behind every answer; on the `android/app-build` branch until it merges), the Android code on `android/app-build`, and the website's `/privacy` and `/delete-account` pages (`web/src/pages/Legal.tsx`). Text in a code block is meant to be pasted as it is.
+Copy-and-paste answers for Play Console ▸ **App content** and the **Data safety** form, in the order Play asks. Refreshed 28 November 2026 against `main` (`ffd70a38`) from `docs/PLAY_DATA_SAFETY.md` (the reasoning and code citations), the Android code on `main`, and the website's `/privacy` and `/delete-account` pages (`web/src/pages/Legal.tsx`). Text in a code block is meant to be pasted as it is. New privacy-policy wording is still marked draft in `Legal.tsx` and is not owner-approved.
 
 Owner decisions taken on 2026-11-06:
 - Android sign-in is **Google only** (iPhone keeps Sign in with Apple).
@@ -14,24 +14,24 @@ Owner decisions taken on 2026-11-06:
 
 ## Only the owner can decide or do these
 
+Former steps 1, 3 and 4 are done: Android signs in with Google only, the release manifest has no photo permission, and the launcher name is ClearList (`app_name` in `:core:designsystem`). The in-app background-location disclosure is built (`BackgroundLocationDisclosure`).
+
 Blocking, before the first submission for review:
 
-1. **Ship Google-only sign-in on Android.** The policy and the answers below say Android signs in with Google only, but the build on `android/app-build` still offers Sign in with Apple (`SupabaseOAuth`, the sign-in sheet; `settings_sign_in` comment in `feature/settings` strings) and Delete Account's Apple stopgap (`AppleAccountDeletion.NotYet`). Remove both before submitting, or the listing, the policy and the app disagree. (This also settles PLAY_DATA_SAFETY D-g: with no Apple accounts on Android, every Android account can be deleted in the app.)
-2. **Add the background-location disclosure to the app** (PLAY_DATA_SAFETY D-h). It doesn't exist yet: Enable Location goes straight from the foreground prompt to Android's "Allow all the time" page. Play rejects background location without a prominent in-app disclosure right before that request. Proposed wording and placement in §3.1; then record the video in §3.3.
-3. **Check the release build has no photo permission** once Find Receipts in Photos is removed: the merged manifest must have none of `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` or `READ_EXTERNAL_STORAGE` (PLAY_DATA_SAFETY §5 and `PlayDataSafetyTest` should drop their rows in the same change). §4 depends on it.
-4. **Say "ClearList" in the Android app too.** Its launcher label and strings still say "Clearlist" (`app_name`, `app_brand`, and many strings copied from iOS). Play's listing, the website and the deletion page say ClearList.
-5. **Deploy the website** (live docroot) with these pages, then open https://clearl1st.mwbm.io/privacy and https://clearl1st.mwbm.io/delete-account in a browser before entering them. Play checks that both load.
+1. **Deploy the website** (live docroot) with these pages, then open https://clearl1st.mwbm.io/privacy and https://clearl1st.mwbm.io/delete-account in a browser before entering them. Play checks that both load. The new policy wording is still marked `DRAFT, NOT YET APPROVED` in `web/src/pages/Legal.tsx`.
 
 Should be confirmed, not blocking:
 
-6. **Database backups.** The deletion page says data is removed from a backup "when that backup expires". Check the Supabase plan's backup retention (none on Free; daily backups kept for days on paid plans; longer with PITR) and, if you like, add the period to the page.
-7. **Anthropic retention.** Receipt photos are declared **not ephemeral** because Anthropic's API may keep inputs for a while. If you get zero data retention for the server's key, Photos (and Files and docs) can be marked ephemeral; the policy's "may keep it for a limited time" sentence would then change.
-8. **Target audience** (§5.3): pick the age groups. 18+ (or 13+) keeps the app out of the Families policy.
-9. **Messages ▸ Other in-app messages** (§2.3): not declared by default. Item notes reach other members as push alerts; if you read that as messaging, declare it with the same answers as Other user-generated content.
-10. **Open Food Facts as sharing** (D-d): declared (conservative). The policy names it either way.
-11. **Firebase at launch** (D-f): Device or other IDs is **Required** because Firebase makes an installation ID at every launch. Starting FCM only at sign-in would make it optional.
-12. **Health apps** (§5.8): answered "no health features". Analytics shows nutrition for groceries bought, from Open Food Facts; if you see that as nutrition tracking, answer the Health declaration accordingly.
-13. **Not Play, same policy:** iOS has no in-app Privacy Policy row (D-j).
+2. **Database backups and the deletion receipt.** The policy states the deletion receipt has no automatic expiry (the migration keeps it so a retry matches after an arbitrarily long time offline) and leaves the Supabase backup / PITR window as a placeholder. Fill both in once the plan's window is known.
+3. **Anthropic retention.** Receipt photos are declared **not ephemeral** because Anthropic's API may keep inputs for a while. The same answer covers booking text, photos and PDFs (draft until the policy wording is approved). If you get zero data retention for the server's key, Photos (and Files and docs) can be marked ephemeral.
+4. **Target audience** (§5.3): pick the age groups. 18+ (or 13+) keeps the app out of the Families policy. The policy's children section matches "not for children" and "no under-13 group", and leaves 18+ versus 13+ as a placeholder.
+5. **Messages ▸ Other in-app messages** (§2.3): not declared by default. Item notes reach other members as push alerts; if you read that as messaging, declare it with the same answers as Other user-generated content.
+6. **Open Food Facts as sharing** (D-d): declared (conservative). The policy names it either way.
+7. **Firebase at launch** (D-f): Device or other IDs is **Required** because Firebase makes an installation ID at every launch. Starting FCM only at sign-in would make it optional.
+8. **Health apps** (§5.8): answered "no health features". Analytics shows nutrition for groceries bought, from Open Food Facts; if you see that as nutrition tracking, answer the Health declaration accordingly.
+9. **Not Play, same policy:** iOS has no in-app Privacy Policy row (D-j).
+10. **90-day usage records.** `clearlist_api_usage` is deleted after 90 days by the migration in this PR. That period was relayed as the owner's decision and still needs his confirmation.
+11. **Company details.** The policy names MWBM Partners Ltd and leaves the postal address and company number as placeholders.
 
 ---
 
@@ -73,7 +73,7 @@ Tick exactly these eleven:
 - App info and performance: **Diagnostics**
 - Device or other IDs: **Device or other IDs**
 
-Leave everything else unticked: Location (both), Address, Phone number, Race and ethnicity, Political or religious beliefs, Sexual orientation, Other info, User payment info, Credit score, Health info, Fitness info, Emails, SMS or MMS, Other in-app messages (see owner item 9), Videos, all Audio, Calendar events, Contacts, In-app search history, Installed apps, Other actions, Web browsing history, Crash logs, Other app performance data. Why each is not collected: PLAY_DATA_SAFETY §2.2 (location, calendar events and audio stay on the phone; there is no crash reporter or analytics SDK).
+Leave everything else unticked: Location (both), Address, Phone number, Race and ethnicity, Political or religious beliefs, Sexual orientation, Other info, User payment info, Credit score, Health info, Fitness info, Emails, SMS or MMS, Other in-app messages (see owner item 5), Videos, all Audio, Calendar events, Contacts, In-app search history, Installed apps, Other actions, Web browsing history, Crash logs, Other app performance data. Why each is not collected: PLAY_DATA_SAFETY §2.2 (location, calendar events and audio stay on the phone; there is no crash reporter or analytics SDK). Booking text that might be an email is a draft Emails row in PLAY_DATA_SAFETY §2.1 and stays unticked until the owner approves that reading.
 
 ### 2.3 Data usage and handling, per type
 
@@ -97,12 +97,23 @@ What each covers (for your own check against the policy; not pasted):
 
 - **Name:** the display name from Google, shown to members of shared lists. **Email:** Google's address, kept by the sign-in service; never shown to others. **User IDs:** the account UUID on what the person writes, and the Google identity behind it.
 - **Purchase history:** shared and backed-up list items with quantities, prices and ticks; receipt items read by AI. **Shared** because product names from saved receipts and scanned barcodes go to Open Food Facts, which isn't our processor.
-- **Other financial info:** list budgets.
-- **Photos / Files and docs:** a receipt image the person chooses to read with AI (taken with the camera, picked with the system photo picker, or picked from Files), sent through `parse-receipt` to Anthropic, or straight to Anthropic with the person's own key. Not stored by our server.
-- **App interactions:** the shared-list activity feed, "shopping now" presence, alert preferences and mutes, recipe imports, each AI scan's outcome and token counts (`clearlist_api_usage`).
-- **Other user-generated content:** shared and backed-up lists and their items, notes, events, RSVPs, memberships, invitations (hash only).
+- **Other financial info:** list budgets. **Draft, same type, not a new tick:** Monzo, PayPal and Revolut usernames (optional, shown only to co-members, deletable), settlements on shared lists (who paid whom, how much, when, and whether the recipient confirmed), and recurring shared bills. Personal payments stay on the phone. Frankfurter/ECB rates stored for everyone hold no information about the person; the request is a usage record (below). Policy wording for this is still the owner's draft in `Legal.tsx`.
+- **Photos / Files and docs:** a receipt image the person chooses to read with AI (taken with the camera, picked with the system photo picker, or picked from Files), sent through `parse-receipt` to Anthropic, or straight to Anthropic with the person's own key. Not stored by our server. **Draft, same types:** a booking photo, and a booking PDF (or its first page as an image). Recognised OCR text goes with the image. Not ephemeral unless Anthropic zero-retention is confirmed (owner item 3).
+- **App interactions:** the shared-list activity feed, "shopping now" presence, alert preferences and mutes, recipe imports, and each server call recorded in `clearlist_api_usage` (time, endpoint, model, token counts, success; linked to the account). Endpoints include receipt and booking reading, link preview, Apple place search, WeatherKit and Frankfurter (`fx`). Kept 90 days, then deleted (owner item 10). Not shared.
+- **Other user-generated content:** shared and backed-up lists and their items, notes, events, RSVPs, memberships, invitations (hash only), and plan votes on a shared trip (visible to the trip's members, deleted when the person leaves or deletes the account).
 - **Diagnostics:** Google ML Kit's device, app and performance information when scanning.
 - **Device or other IDs:** the FCM token (stored by our server while signed in with notifications on), the Firebase installation ID (every launch), ML Kit's per-installation identifiers.
+
+### 2.4 Android Auto Backup (`allowBackup`)
+
+Declare this with the Data safety answers. It is not a new data type and it is not sharing.
+
+`android:allowBackup="true"` is set on the app (`android/app/src/main/AndroidManifest.xml`), with `android:fullBackupContent="@xml/backup_rules"` and `android:dataExtractionRules="@xml/data_extraction_rules"`. Auto Backup and device transfer include only:
+
+- the on-device database `clearlist.db` (personal lists, receipts, loyalty cards, household, store locations);
+- the backed-up settings file `datastore/clearlist.settings.preferences_pb`.
+
+The session and the personal Anthropic key are excluded. The copy sits in the person's Google Account under Android's backup. ClearList cannot read it. The privacy policy says this (`Legal.tsx`, "Your device's own backups"). PLAY_DATA_SAFETY treats it as the platform's backup rather than the app's collection, and VERIFICATION.md leaves the extra-tick question to Compliance. Until Compliance says otherwise, do not add ticks for the backup alone; the types the app itself sends are already ticked above. If the form has a notes field, paste: `Android Auto Backup is on (allowBackup=true). It includes clearlist.db and the backed-up settings in the user's Google Account. ClearList cannot read that backup. It is disclosed in the privacy policy and is not shared with ClearList.`
 
 ---
 
@@ -110,19 +121,21 @@ What each covers (for your own check against the policy; not pasted):
 
 Play Console ▸ App content ▸ **Sensitive app permissions ▸ Location permissions**. `ACCESS_BACKGROUND_LOCATION` is requested by `core/platform` for store arrival reminders (geofences in Google Play services, `GmsGeofencing`; `StoreArrivalReceiver`).
 
-### 3.1 The in-app disclosure (owner step 2; must be in the build first)
+### 3.1 The in-app disclosure (built)
 
-Show it as a dialog **after** foreground location is granted and **immediately before** the app asks for "Allow all the time" (both from Enable Location / Turn On Arrival Alerts on Settings ▸ Features ▸ Store Locations, and nowhere else). Continue starts the background request; Not Now asks for nothing and leaves arrival reminders off. Play's guidance wants it to say what is accessed, that it is used when the app is closed or not in use, and for which feature. Proposed (Play's template wording, plus what happens to the data):
+The disclosure is in the app: `BackgroundLocationDisclosure` in `android/feature/settings/.../StoreLocations.kt`, strings `stores_background_title`, `stores_background_message`, `stores_background_not_now` and `stores_background_continue`. It is shown after foreground location is granted and immediately before Android's "Allow all the time" page (Enable Location and Turn On Arrival Alerts on Settings ▸ Features ▸ Store Locations). Continue starts that request. Not Now, Back, or a tap outside asks for nothing.
+
+The words on screen, which the privacy policy quotes, are:
 
 ```
-Allow location in the background?
+Location in the Background
 
-ClearList collects location data to enable store arrival reminders, even when the app is closed or not in use. When you arrive at a store you saved, ClearList reminds you of the list linked to it. Your location stays on your phone and is never sent to us.
-
-On the next screen, choose "Allow all the time".
+ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a store you saved and remind you of its list.
 
 [Not Now]  [Continue]
 ```
+
+The declaration text to paste, and the demo-video script, are in `android/docs/BACKGROUND_LOCATION_PLAY_DECLARATION.md`. Location is processed on the device and is not sent to ClearList. Data safety still leaves both Location types unticked (§2.2).
 
 ### 3.2 Declaration answers
 
@@ -130,29 +143,17 @@ On the next screen, choose "Allow all the time".
 |---|---|
 | Does your app access location in the background? | **Yes** |
 | Feature that uses location in the background (name) | `Store arrival reminders` |
-| Describe the feature and why it needs location in the background | see block below (435 characters) |
+| Describe the feature and why it needs location in the background | see block below (412 characters) |
 | Is this feature core to the app / does the user expect it? | Yes: it is an opt-in feature the user turns on in Settings ▸ Features ▸ Store Locations, after a prominent disclosure |
-| Video | the YouTube link (unlisted) of the video in §3.3 |
+| Video | the YouTube link (unlisted) of the video scripted in `BACKGROUND_LOCATION_PLAY_DECLARATION.md` |
 
 ```
-Store arrival reminders: when the user arrives at a store they saved in ClearList, the app shows a notification reminding them of the shopping list linked to that store. It is off until the user turns it on in Settings > Features > Store Locations. Android reports a geofence entry only to an app allowed location all the time, and arrivals happen when the app is closed. Locations stay on the device and are never sent to our servers.
+Store arrival reminders: when the user arrives at a store they saved in ClearList, the app shows a notification reminding them of the list linked to that store, even when the app is closed. It is off until they turn it on in Settings > Features > Store Locations. Android reports a geofence entry only to an app allowed location all the time. Location is processed on the device and is never sent to our servers.
 ```
 
-### 3.3 Video script (about 40 seconds, phone screen recording)
+### 3.3 Video
 
-Record on a real phone or the emulator with a fresh install (data cleared), signed out, with a list called "Groceries". Add the captions in brackets as on-screen text. On the emulator, set the starting position away from the store, and keep Google Maps open in the background so Play services' geofencer receives the moves (STATUS M12i).
-
-1. **[Store arrival reminders in ClearList]** ClearList's Lists screen. Tap **Settings** (sliders, top right).
-2. Scroll to **Features**, tap **Store Locations**. The banner "Location Access Required" shows.
-3. Tap **Enable Location**. Android's notification prompt: **Allow**.
-4. Android's location prompt: **Precise**, **While using the app**.
-5. **[In-app disclosure]** ClearList's disclosure dialog (§3.1) appears. Hold for 3 seconds so it can be read. Tap **Continue**.
-6. Android's location permission page for ClearList: choose **Allow all the time**, then go back. The banner is gone.
-7. Tap **+**, name the store "Tesco Extra", tap **Use Current Location**. The store appears under Saved Stores. Set its **Linked List** to Groceries.
-8. **[The app is closed]** Go to the home screen, open Recents and swipe ClearList away.
-9. Move the device's location away and then to the store (emulator: Extended controls ▸ Location, a route or two points). **[Arriving at the saved store]**
-10. The notification "You're at Tesco Extra" / "Start shopping for Groceries?" arrives on the lock or home screen.
-11. Tap it: ClearList opens on Groceries. End.
+Record from the script in `android/docs/BACKGROUND_LOCATION_PLAY_DECLARATION.md`. It shows the existing "Location in the Background" disclosure, with Not Now and Continue, before Android's "Allow all the time" prompt, then a geofence reminder ("You're at Tesco Extra" / "Start shopping for Groceries?") with the app closed.
 
 ### 3.4 Foreground location (no form)
 
@@ -162,7 +163,7 @@ Record on a real phone or the emulator with a fresh install (data cleared), sign
 
 ## 4. Photo and video permissions
 
-**Nothing to declare.** The Android app requests no photo or video permission: no `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` or `READ_EXTERNAL_STORAGE` (Find Receipts in Photos is iPhone only). A receipt photo is picked with the system photo picker (Scan Receipt ▸ Choose from Library), which needs no permission and gives the app only the photo chosen; Files uses the system document picker. If Play Console still shows the Photo and video permissions page, the uploaded bundle still has one of those permissions: check owner step 3.
+**Nothing to declare.** The Android app requests no photo or video permission: no `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` or `READ_EXTERNAL_STORAGE` (Find Receipts in Photos is iPhone only; this check is done). A receipt photo is picked with the system photo picker (Scan Receipt ▸ Choose from Library), which needs no permission and gives the app only the photo chosen; Files uses the system document picker. If Play Console still shows the Photo and video permissions page, the uploaded bundle still has one of those permissions.
 
 ---
 
@@ -207,7 +208,7 @@ Most of ClearList works without an account: choose "Continue without signing in"
 **My app doesn't provide any financial features.** (Budgets and spending figures are the user's own notes; no payments, loans, banking or crypto.)
 
 ### 5.9 Health apps
-**My app does not have any health features** (see owner item 12 on the nutrition figures).
+**My app does not have any health features** (see owner item 8 on the nutrition figures).
 
 ### 5.10 Data safety
 Section 2.
@@ -217,4 +218,4 @@ Section 2.
 - **Exact alarms:** the app asks for `SCHEDULE_EXACT_ALARM` only, for reminders the user sets, and works with it refused. If Play asks, answer: `Reminders and due-date alerts the user schedules for list items.` Never add `USE_EXACT_ALARM`.
 - **Full-screen intent:** not used.
 - **App Actions / shortcuts** (M13c): Google reviews the custom intents in `shortcuts.xml` from the Play Console when the app bundle is uploaded.
-- **Account deletion (Play's policy):** in-app path Settings ▸ Account ▸ Delete Account for every Android account (Google only, after owner step 1); web path `https://clearl1st.mwbm.io/delete-account`.
+- **Account deletion (Play's policy):** in-app path Settings ▸ Account ▸ Delete Account for every Android account (Google only); web path `https://clearl1st.mwbm.io/delete-account`. The `delete-account` function removes the auth user, signs out sessions, removes that account's storage objects, and hands items the person added to other people's lists over to those lists' owners.
