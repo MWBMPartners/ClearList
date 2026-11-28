@@ -18,7 +18,14 @@ export function deploymentPlan(env, directory) {
   const absolute = rawRemote.startsWith("/");
   if (!/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(host) || !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) throw new Error("Invalid SFTP host or username.");
   if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new Error("Invalid SFTP port.");
-  if (!/^\/?[A-Za-z0-9_.][A-Za-z0-9_./-]*$/.test(rawRemote) || rawRemote.split("/").some(part => part === "." || part === "..") || (absolute && (["/", "/home", "/var", "/srv", "/usr", "/etc", "/opt", "/tmp", "/www"].includes(remote.replace(/\/$/, "")) || remote.split("/").filter(Boolean).length < 2))) throw new Error("An explicit SFTP docroot is required: an absolute path, or a folder inside the SFTP home.");
+  const segments = rawRemote.split("/");
+  const hiddenOrEmpty = segments.some((part, index) => {
+    const leadingSlash = index === 0 && part === "" && absolute;
+    const trailingSlash = index === segments.length - 1 && part === "" && rawRemote.endsWith("/");
+    if (leadingSlash || trailingSlash) return false;
+    return part === "" || part === "." || part === ".." || part.startsWith(".");
+  });
+  if (!/^\/?[A-Za-z0-9_.][A-Za-z0-9_./-]*$/.test(rawRemote) || hiddenOrEmpty || (absolute && (["/", "/home", "/var", "/srv", "/usr", "/etc", "/opt", "/tmp", "/www"].includes(remote.replace(/\/$/, "")) || remote.split("/").filter(Boolean).length < 2))) throw new Error("An explicit SFTP docroot is required: an absolute path, or a folder inside the SFTP home.");
   if (!env.SFTP_KNOWN_HOSTS?.trim()) throw new Error("SFTP_KNOWN_HOSTS must contain independently verified host keys.");
   if (!env.SFTP_KEY?.trim() && !env.SFTP_PASSWORD) throw new Error("An SFTP key or password is required.");
   const key = env.SFTP_KEY?.trim() ? ` -o IdentitiesOnly=yes -i ${directory}/deploy_key` : "";

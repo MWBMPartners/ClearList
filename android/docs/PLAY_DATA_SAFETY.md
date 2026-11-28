@@ -1,5 +1,7 @@
 # Play Data safety answers (ClearList for Android)
 
+**Superseded for the form.** Paste the Play Console answers from `PLAY_CONSOLE_ANSWERS.md`. This file is the code-cited reasoning behind those answers, not the sheet to copy into the form.
+
 The answer sheet for Play Console ▸ App content ▸ **Data safety**, derived from what the Android code sends, not from what it is meant to send. Every row cites the code that does it; paths are under `android/` unless they start with `supabase/`, `web/` or `ios/`. Written in M14d (2026-10-30) against the build branch at 02740ed3, plus two features still on their branches when this was written: store locations (M12i, `android/m12ij` at ec91e40a) and travel detection (M12j, `wip/m12j` at e980526d). Re-check §2 and §5 whenever a feature, a library or a backend function changes what leaves the phone: `PlayDataSafetyTest` (`app/src/test`) fails when the merged manifest asks for a permission §5 doesn't list.
 
 Play's terms, as this sheet uses them (Play Console Help, "Provide information for Google Play's Data safety section"):

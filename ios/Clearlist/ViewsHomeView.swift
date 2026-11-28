@@ -409,7 +409,7 @@ struct HomeView: View {
         }
         if theme.style == .ledger || theme.style == .compact {
             ToolbarItem(placement: .topBarLeading) {
-                Text(theme.style == .ledger ? "Clearlist" : "Lists")
+                Text(theme.style == .ledger ? "ClearList" : "Lists")
                     .font(theme.style == .ledger ? .app(size: 15, weight: .semibold) : .app(size: 22, weight: .bold))
                     .foregroundStyle(theme.text)
                     .fixedSize()
@@ -863,7 +863,7 @@ struct HomeView: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
             case .tint:
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Clearlist")
+                    Text("ClearList")
                         .font(.app(size: 30, weight: .bold))
                         .tracking(-0.6)
                         .accessibilityAddTraits(.isHeader)

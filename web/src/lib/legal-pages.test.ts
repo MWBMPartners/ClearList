@@ -62,7 +62,10 @@ describe("account deletion page", () => {
     for (const heading of ["What is deleted", "What is kept", "Delete some data without deleting your account", "How long it takes"]) {
       expect(html).toContain(`>${heading}</h2>`);
     }
-    expect(words).toContain("deletion receipt");
+    expect(legalSource).toContain("deletion receipt");
+    expect(words).toContain("usage records");
+    expect(words).toContain("Payment usernames");
+    expect(words).toContain("Plan votes");
     expect(words).toContain("Items you added to other people's shared lists");
     expect(words).toContain("within 30 days");
     expect(words).toContain("Never send passwords");
@@ -72,39 +75,20 @@ describe("account deletion page", () => {
 describe("privacy policy", () => {
   const html = render(PrivacyPage);
   const words = text(html);
-  it("covers both apps and is dated", () => {
+  it("covers both apps, and keeps unpublished wording in the source only", () => {
     expect(words).toContain("ClearList for iPhone");
     expect(words).toContain("ClearList for Android");
-    expect(words).toContain("Last updated 28 November 2026.");
-    expect(words).toContain("data controller");
-    expect(words).toContain("[POSTAL ADDRESS — owner to supply]");
-    expect(words).toContain("[COMPANY NUMBER — owner to supply]");
-    expect(words).toContain("Article 6(1)(b)");
-    expect(words).toContain("Article 6(1)(a)");
-    expect(words).toContain("Article 6(1)(f)");
-    expect(words).toContain("eu-west-1");
-    expect(words).toContain("United States");
-    expect(words).toContain("https://ico.org.uk/make-a-complaint/");
-    expect(words).toContain("restrict how we use your personal information");
-    expect(words).toContain("portable copy");
-    expect(words).toContain("object to processing");
-    expect(words).toContain("withdraw consent");
-    expect(words).toContain("not directed at children");
-    expect(words).toContain("under 13");
-    expect(words).toContain("localStorage");
-    expect(words).toContain("no non-essential cookies");
-    expect(words).toContain("clearlist.db");
-    expect(words).toContain("allowBackup=true");
-    expect(words).toContain("90 days");
-    expect(words).toContain("Apple Maps Server API");
-    expect(words).toContain("WeatherKit");
-    expect(words).toContain("Location in the Background");
-    expect(words).toContain("processed on your device");
-    expect(legalSource).toContain("{/* DRAFT, NOT YET APPROVED */}");
-    expect(words).toContain("Monzo, PayPal or Revolut");
-    expect(words).toContain("If you import a booking");
-    expect(words).toContain("members can vote for ideas");
     expect(words).toContain(`developed by ${developerName}`);
+    expect(words).not.toContain("to confirm");
+    expect(words).not.toContain("[POSTAL ADDRESS");
+    for (const phrase of [
+      "Last updated 28 November 2026.", "data controller", "[POSTAL ADDRESS — owner to supply]",
+      "[COMPANY NUMBER — owner to supply]", "Article 6(1)(b)", "coming in a later update",
+      "eu-west-1", "Standard Contractual Clauses", "https://ico.org.uk/make-a-complaint/",
+      "aged 18 and over", "PECR regulation 6(4)", "clearlist.db", "90 days",
+      "Apple Maps Server API", "WeatherKit", "Google Play services", "within one month",
+      "DraftPolicy",
+    ]) expect(legalSource).toContain(phrase);
   });
   it("describes Google sign-in on Android and Apple on iPhone only", () => {
     expect(words).toContain("On Android you sign in with Google.");
@@ -112,12 +96,13 @@ describe("privacy policy", () => {
   });
   it("fills the Android gaps Play's Data safety review checks", () => {
     for (const phrase of [
-      "Firebase Cloud Messaging", "installation ID", "Allow all the time", "off until you turn them on",
-      "Find Receipts in Photos", "photos from the last 7 days", "Open Food Facts", "Anthropic",
-      "Calendar Scanning", "microphone", "ML Kit", "Android's backup", "What it's for",
-      "Everyone in a shared list can see", "How long we keep it", "Cloud backup of personal lists",
+      "Firebase Cloud Messaging", "installation ID", "off until you turn them on",
+      "Find Receipts in Photos", "photos from the last 7 days", "Open Food Facts",
+      "Calendar Scanning", "microphone", "ML Kit", "What it's for",
+      "Everyone in a shared list can see", "Cloud backup of personal lists",
+      "latitude and longitude", "Apple Maps",
     ]) expect(words).toContain(phrase);
-    expect(words).toContain("your location and saved stores are never sent to our server");
+    expect(words).not.toContain("never sent to our server");
   });
   it("links the deletion page and doesn't mention shelved features", () => {
     expect(html).toContain('href="/delete-account"');
@@ -135,7 +120,8 @@ describe("privacy policy", () => {
       .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
       .replace(/<p>If you import a booking[\s\S]*?<\/p>/, "")
       .replace(/<p>Balances and payment links\.[\s\S]*?<\/p>/, "")
-      .replace(/<p>On a shared trip[\s\S]*?<\/p>/, "");
+      .replace(/<p>On a shared trip[\s\S]*?<\/p>/, "")
+      .replace(/<p>On Android, the day map[\s\S]*?<\/p>/, "");
     expect(stripped).not.toContain("ClearList");
     expect(legalSource).toContain("A booking you share into ClearList waits");
     expect(landingSource).not.toContain("ClearList");

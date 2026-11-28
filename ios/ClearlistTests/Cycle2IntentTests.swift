@@ -63,7 +63,7 @@ import Testing
             #expect(error.localizedDescription == "No list named 'gifts' found. Available: 🛒 Groceries, 🛒 Packing")
         }
         #expect(ClearlistIntentError.listNotFound("gifts", available: []).localizedDescription
-                == "No list named 'gifts' found. Open Clearlist first to sync your lists.")
+                == "No list named 'gifts' found. Open ClearList first to sync your lists.")
     }
 
     // MARK: Parsing & speech

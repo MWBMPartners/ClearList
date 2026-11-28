@@ -2,7 +2,7 @@
 //  AppIntentsGetItemPriceHistoryIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "Price history in Clearlist"
+//  Siri Shortcut: "Price history in ClearList"
 //  Returns the price history for a specific grocery item.
 //
 
@@ -26,7 +26,7 @@ struct GetItemPriceHistoryIntent: AppIntent {
 
         let prices = aiExportBlob()?.itemPriceHistories?[itemName.lowercased()]?.map(\.price) ?? []
         guard let min = prices.min(), let max = prices.max() else {
-            return .result(dialog: "No price history found for \"\(itemName)\". Scan receipts in Clearlist to track prices.")
+            return .result(dialog: "No price history found for \"\(itemName)\". Scan receipts in ClearList to track prices.")
         }
 
         let avg = prices.reduce(0, +) / Double(prices.count)

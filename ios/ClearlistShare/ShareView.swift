@@ -129,7 +129,7 @@ struct ShareView: View {
             // ── Destination list ──────────────────────────────────────
             if lists.isEmpty {
                 Section {
-                    Text("No lists found. Open Clearlist first to sync your lists.")
+                    Text("No lists found. Open ClearList first to sync your lists.")
                         .foregroundStyle(.secondary)
                         .font(.footnote)
                 }
@@ -180,7 +180,7 @@ struct ShareView: View {
 
             if canImportBookingText { importBookingSection }
         }
-        .navigationTitle("Add to Clearlist")
+        .navigationTitle("Add to ClearList")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

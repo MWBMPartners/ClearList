@@ -2,7 +2,7 @@
 //  AppIntentsGetSpendingDataIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "My spending summary in Clearlist"
+//  Siri Shortcut: "My spending summary in ClearList"
 //  Returns detailed spending data with category breakdown.
 //
 
@@ -22,7 +22,7 @@ struct GetSpendingDataIntent: AppIntent {
         try AISettings.require(AISettings.canReadSpending, for: "Reading spending data")
 
         guard let summary = AppGroupService.readSpendingSummary() else {
-            return .result(dialog: "No spending data available. Scan some receipts in Clearlist first.")
+            return .result(dialog: "No spending data available. Scan some receipts in ClearList first.")
         }
 
         let trips = summary.thisMonthTripCount

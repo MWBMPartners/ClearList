@@ -354,7 +354,7 @@ struct SettingsView: View {
             Text("Account")
         } footer: {
             if supabase.isAuthenticated {
-                Text("Personal lists, receipts, and history belong to your device and iCloud. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.")
+                Text("Personal lists, receipts, and history belong to your device and iCloud. Shared lists and cloud backups belong to this signed-in ClearList account. Your display name appears beside edits in shared lists.")
             }
         }
     }
@@ -481,7 +481,7 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "mappin.and.ellipse")
                         .foregroundStyle(.secondary)
-                    Text("Shop a list 3+ times and Clearlist will learn your route through the store")
+                    Text("Shop a list 3+ times and ClearList will learn your route through the store")
                         .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
@@ -782,7 +782,7 @@ struct SettingsView: View {
             Toggle("Leave Reminders", isOn: $leaveReminders)
                 .accessibilityIdentifier("settings-leave-reminders")
             if leaveReminders && notificationsRefused {
-                Text("Turn on notifications for Clearlist in Settings to get them.")
+                Text("Turn on notifications for ClearList in Settings to get them.")
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("settings-leave-reminders-off")
@@ -895,7 +895,7 @@ struct SettingsView: View {
                     .foregroundStyle(Color.primary)
             }
 
-            Link(destination: URL(string: "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback")!) {
+            Link(destination: URL(string: "mailto:feedback@clearlist.app?subject=ClearList%20Feedback")!) {
                 Label("Send Feedback", systemImage: "envelope")
                     .foregroundStyle(Color.primary)
             }
@@ -910,7 +910,7 @@ struct SettingsView: View {
         List {
             Group {
                 Section {
-                    Text("Clearlist is built with SwiftUI and SwiftData.")
+                    Text("ClearList is built with SwiftUI and SwiftData.")
                     Text("Icons from SF Symbols by Apple.")
                     Text("OCR powered by Apple Vision framework.")
                     Text("Voice input powered by Apple Speech framework.")
@@ -962,7 +962,7 @@ struct SettingsView: View {
     /// The export's text: each list, most recently updated first, its items to get
     /// (☐) in list order with crossed-out ones in place (✗), then what's collected (☑).
     static func exportText(of lists: [ClearList]) -> String {
-        var lines = ["Clearlist Export", ""]
+        var lines = ["ClearList Export", ""]
         for list in lists.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             lines.append("\(list.emoji) \(list.name)")
             lines.append(String(repeating: "─", count: min(list.name.count + 4, 40)))
@@ -983,7 +983,7 @@ struct SettingsView: View {
     private func loadiCloudStatus() async {
         if let failure = StoreHealth.localStoreFailure {
             iCloudStatus = "Not being saved"
-            cloudKitNote = "Clearlist couldn't open your saved data, so changes made now last only until the app closes. Your saved data hasn't been changed; restart Clearlist, and if this keeps happening free up storage or update the app. (\(failure))"
+            cloudKitNote = "ClearList couldn't open your saved data, so changes made now last only until the app closes. Your saved data hasn't been changed; restart ClearList, and if this keeps happening free up storage or update the app. (\(failure))"
             return
         }
         if let failure = UserDefaults.standard.string(forKey: StoreHealth.cloudKitFailureKey), !failure.isEmpty {

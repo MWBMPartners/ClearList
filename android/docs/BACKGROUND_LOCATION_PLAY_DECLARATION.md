@@ -42,7 +42,7 @@ How the user turns it off, if the form asks: Not Now on the disclosure; turn arr
 
 ## Demo video script
 
-About a minute. Record on a phone or an emulator with a fresh install, a list named Groceries, and the starting position away from the store you will save. On an emulator, keep Google Maps open in the background so Play services' geofencer receives the moves. Captions in brackets are on-screen text, not spoken over the disclosure: hold that screen long enough to read.
+About a minute. Record on an Android 11 or newer device (or an emulator of that version) with a fresh install, a list named Groceries, and the starting position away from the store you will save. Android 11 and later show the "Allow all the time" step as the app's location settings page, which is what the disclosure leads into. On an emulator, keep Google Maps open in the background so Play services' geofencer receives the moves. Captions in brackets are on-screen text, not spoken over the disclosure: hold that screen long enough to read.
 
 1. **[Store arrival reminders]** Open ClearList. On the Lists screen, tap **Settings** (the sliders at the top right).
 2. Scroll to **Features** and tap **Store Locations**. The banner says location access is required.

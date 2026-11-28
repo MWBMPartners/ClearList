@@ -2,7 +2,7 @@
 //  AppIntentsCreateListIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "Create a new list in Clearlist"
+//  Siri Shortcut: "Create a new list in ClearList"
 //  Queues list creation via App Group for the main app to process.
 //
 
@@ -13,7 +13,7 @@ struct CreateListIntent: AppIntent {
 
     static let title: LocalizedStringResource = "Create List"
     static let description = IntentDescription(
-        "Create a new list in Clearlist.",
+        "Create a new list in ClearList.",
         categoryName: "Lists"
     )
 
@@ -34,6 +34,6 @@ struct CreateListIntent: AppIntent {
         try ClearlistLocalAPI().createList(name: listName, type: listType ?? "general", items: itemNames)
 
         let countStr = itemNames.isEmpty ? "" : " with \(itemNames.count) items"
-        return .result(dialog: "Creating \(listName)\(countStr). Open Clearlist to see it.")
+        return .result(dialog: "Creating \(listName)\(countStr). Open ClearList to see it.")
     }
 }

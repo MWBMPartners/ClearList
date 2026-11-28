@@ -20,7 +20,7 @@ struct WatchHomeView: View {
                     listContent
                 }
             }
-            .navigationTitle("Clearlist")
+            .navigationTitle("ClearList")
             .navigationDestination(for: String.self) { listID in
                 WatchListDetailView(listID: listID)
             }
@@ -68,7 +68,7 @@ struct WatchHomeView: View {
             Image(systemName: "iphone.and.arrow.forward")
                 .font(.system(size: 32))
                 .foregroundStyle(.secondary)
-            Text("Open Clearlist on\nyour iPhone to sync")
+            Text("Open ClearList on\nyour iPhone to sync")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)

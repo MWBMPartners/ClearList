@@ -134,11 +134,12 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
 
-`20261128180000_clearlist_api_usage_retention` enables `pg_cron` (the live
-project has neither the extension nor a cron schema) and schedules a daily
-delete of `clearlist_api_usage` rows older than 90 days. That period was
-relayed as the owner's decision and still needs his confirmation. Do not apply
-it to the live project until he confirms.
+`20261128180000_clearlist_api_usage_retention` is part of this normal push.
+It enables `pg_cron` (the live project has neither the extension nor a cron
+schema) and schedules the daily delete of `clearlist_api_usage` rows older
+than 90 days, which is confirmed 28 Nov 2026 (relayed by the Eng Lead). It
+is applied only when Xavier runs this rollout. Nothing is applied to the
+live project until then.
 
 Then immediately deploy the Edge functions ("Configure Apple and deploy"
 below): step A drops `reserve_receipt_scan`, which the currently deployed

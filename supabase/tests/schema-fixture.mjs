@@ -43,13 +43,11 @@ CREATE OR REPLACE FUNCTION cron.schedule(job_name text, p_schedule text, p_comma
 LANGUAGE plpgsql AS $schedule$
 DECLARE new_id bigint;
 BEGIN
-  SELECT j.jobid INTO new_id FROM cron.job AS j WHERE j.jobname = job_name;
-  IF new_id IS NULL THEN
-    SELECT coalesce(max(j.jobid), 0) + 1 INTO new_id FROM cron.job AS j;
-    INSERT INTO cron.job (jobid, jobname, schedule, command) VALUES (new_id, job_name, p_schedule, p_command);
-  ELSE
-    UPDATE cron.job AS j SET schedule = p_schedule, command = p_command WHERE j.jobid = new_id;
+  IF EXISTS (SELECT 1 FROM cron.job AS j WHERE j.jobname = job_name) THEN
+    RAISE EXCEPTION 'cron job % already exists', job_name;
   END IF;
+  SELECT coalesce(max(j.jobid), 0) + 1 INTO new_id FROM cron.job AS j;
+  INSERT INTO cron.job (jobid, jobname, schedule, command) VALUES (new_id, job_name, p_schedule, p_command);
   RETURN new_id;
 END
 $schedule$;

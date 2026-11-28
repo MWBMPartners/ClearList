@@ -64,7 +64,7 @@ struct ClearlistWidget: Widget {
             ClearlistWidgetEntryView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Clearlist")
+        .configurationDisplayName("ClearList")
         .description("See your shopping list at a glance.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }

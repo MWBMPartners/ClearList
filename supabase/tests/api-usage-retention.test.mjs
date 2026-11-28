@@ -9,21 +9,33 @@ const sql = await readFile(migrationUrl, "utf8");
 test("clearlist_api_usage rows older than 90 days are scheduled for deletion", async () => {
   assert.match(sql, /create extension if not exists pg_cron\s*;/i);
   assert.match(sql, /cleanup-api-usage/);
+  assert.match(sql, /cleanup-cron-run-details/);
+  assert.match(sql, /cron\.job_run_details/);
   assert.match(sql, /interval '90 days'/);
 
   const { db } = await baseDb();
-  const jobs = async () => (await db.query(
-    "SELECT jobid, schedule, command FROM cron.job WHERE jobname = 'cleanup-api-usage' ORDER BY jobid")).rows;
-  const first = await jobs();
+  const jobs = async name => (await db.query(
+    "SELECT jobid, schedule, command FROM cron.job WHERE jobname = $1 ORDER BY jobid", [name])).rows;
+  const first = await jobs("cleanup-api-usage");
   assert.equal(first.length, 1);
   assert.equal(first[0].schedule, "0 3 * * *");
   assert.match(first[0].command, /DELETE FROM public\.clearlist_api_usage/);
   assert.match(first[0].command, /90 days/);
+  const history = await jobs("cleanup-cron-run-details");
+  assert.equal(history.length, 1);
+  assert.match(history[0].command, /DELETE FROM cron\.job_run_details/);
+
+  // The stand-in rejects a second schedule of the same name, so dropping the
+  // unschedule step makes the re-apply below fail.
+  await assert.rejects(
+    db.query("SELECT cron.schedule('cleanup-api-usage', '0 3 * * *', 'SELECT 1')"),
+    /already exists/);
 
   // Applying the migration again replaces that one job rather than adding another.
   await db.exec(sqlForPglite(sql));
-  const second = await jobs();
+  const second = await jobs("cleanup-api-usage");
   assert.equal(second.length, 1);
+  assert.equal((await jobs("cleanup-cron-run-details")).length, 1);
 
   await db.query("INSERT INTO auth.users (id, email) VALUES ($1, 'usage@example.test')", [id(1)]);
   await db.query(`INSERT INTO public.clearlist_api_usage

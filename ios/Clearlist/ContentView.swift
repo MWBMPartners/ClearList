@@ -293,7 +293,7 @@ struct ContentView: View {
             accountDataReady = true
         } catch {
             guard reportingFailure else { return }
-            queueErrorMessage = "Changes from Siri, widgets, the Watch and the Share sheet will be added once Clearlist can open them; it will try again next time you open the app. (\(error.localizedDescription))"
+            queueErrorMessage = "Changes from Siri, widgets, the Watch and the Share sheet will be added once ClearList can open them; it will try again next time you open the app. (\(error.localizedDescription))"
         }
     }
 
@@ -667,7 +667,7 @@ private struct TemporaryStoreBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your saved lists couldn't be opened")
                     .font(.app(.subheadline, weight: .semibold))
-                Text("Changes you make now won't be kept. Restart Clearlist; if this keeps happening, free up storage on this device or update the app.")
+                Text("Changes you make now won't be kept. Restart ClearList; if this keeps happening, free up storage on this device or update the app.")
                     .font(.app(.footnote))
             }
         } icon: {

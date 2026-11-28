@@ -169,6 +169,7 @@ describe("deployment configuration", () => {
     const mirrorTarget = (remote: string) => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test").args.join(" ").match(/web\/dist\/ (\S+);/)?.[1];
     expect(mirrorTarget("/home/site/public")).toBe("/home/site/public/");
     for (const remote of ["clearl1st.mwbm.io", "clearl1st.mwbm.io/", "~/clearl1st.mwbm.io", " clearl1st.mwbm.io\n"]) expect(mirrorTarget(remote)).toBe("clearl1st.mwbm.io/");
+    for (const remote of [".ssh", ".ssh/", "..x", "site/.ssh", "foo//bar", "foo/../bar", "foo/./bar", "foo/..x"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
     expect(mirrorTarget("sites/clearl1st.mwbm.io")).toBe("sites/clearl1st.mwbm.io/");
     for (const remote of ["", " ", ".", "./", "~", "~/", "..", "~/..", "site/..", "site/../..", "-rf", "~user/site", "site; bye", "site\ninjected", "site dir"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
   });

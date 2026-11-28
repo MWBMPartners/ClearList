@@ -27,6 +27,13 @@ python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 python3 supabase/bootstrap/bootstrap.py --apply-local
 ```
 
+`--emit-sql` writes the pending migrations into that script, including
+`create extension if not exists pg_cron` from
+`20261128180000_clearlist_api_usage_retention.sql`. A plain Postgres
+bootstrap therefore needs `pg_cron` installed and listed in
+`shared_preload_libraries`. The embedded test replaces that one statement
+with a stand-in so PGlite can still apply the schedule.
+
 The restore runs in a single transaction with `ON_ERROR_STOP`: schema,
 recorded auth trigger, realtime publication membership, original history, and
 pending local migrations either all commit or all roll back. It refuses a

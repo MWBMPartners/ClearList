@@ -2,7 +2,7 @@
 //  AppIntentsGetListSummaryIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "Summarise my list in Clearlist"
+//  Siri Shortcut: "Summarise my list in ClearList"
 //  Returns a structured summary of any list.
 //
 

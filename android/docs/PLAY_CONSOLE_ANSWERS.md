@@ -24,13 +24,13 @@ Should be confirmed, not blocking:
 
 2. **Database backups and the deletion receipt.** The policy states the deletion receipt has no automatic expiry (the migration keeps it so a retry matches after an arbitrarily long time offline) and leaves the Supabase backup / PITR window as a placeholder. Fill both in once the plan's window is known.
 3. **Anthropic retention.** Receipt photos are declared **not ephemeral** because Anthropic's API may keep inputs for a while. The same answer covers booking text, photos and PDFs (draft until the policy wording is approved). If you get zero data retention for the server's key, Photos (and Files and docs) can be marked ephemeral.
-4. **Target audience** (§5.3): pick the age groups. 18+ (or 13+) keeps the app out of the Families policy. The policy's children section matches "not for children" and "no under-13 group", and leaves 18+ versus 13+ as a placeholder.
+4. **Target audience** (§5.3): **18 and over**. The draft policy uses that age group. Don't tick any under-13 group, and don't tick 13–17.
 5. **Messages ▸ Other in-app messages** (§2.3): not declared by default. Item notes reach other members as push alerts; if you read that as messaging, declare it with the same answers as Other user-generated content.
 6. **Open Food Facts as sharing** (D-d): declared (conservative). The policy names it either way.
 7. **Firebase at launch** (D-f): Device or other IDs is **Required** because Firebase makes an installation ID at every launch. Starting FCM only at sign-in would make it optional.
 8. **Health apps** (§5.8): answered "no health features". Analytics shows nutrition for groceries bought, from Open Food Facts; if you see that as nutrition tracking, answer the Health declaration accordingly.
 9. **Not Play, same policy:** iOS has no in-app Privacy Policy row (D-j).
-10. **90-day usage records.** `clearlist_api_usage` is deleted after 90 days by the migration in this PR. That period was relayed as the owner's decision and still needs his confirmation.
+10. **90-day usage records.** `clearlist_api_usage` is deleted after 90 days by the migration in this PR. Confirmed 28 Nov 2026 (relayed by the Eng Lead). The migration is applied only when Xavier runs the rollout.
 11. **Company details.** The policy names MWBM Partners Ltd and leaves the postal address and company number as placeholders.
 
 ---
@@ -150,7 +150,7 @@ Most of ClearList works without an account: choose "Continue without signing in"
 **Advertising ID:** **No**, the app doesn't use the advertising ID (no `AD_ID` permission in the merged manifest; no analytics or ads SDK).
 
 ### 5.3 Target audience and content
-- Target age groups: **owner decision**; recommended **18 and over** (or 13+). Don't tick any under-13 group.
+- Target age groups: **18 and over**. Don't tick any under-13 group, and don't tick 13–17.
 - Could the app unintentionally appeal to children? **No.**
 - Store listing and app are not designed for children; not in Designed for Families.
 
