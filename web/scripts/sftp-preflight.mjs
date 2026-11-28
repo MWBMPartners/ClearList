@@ -44,6 +44,8 @@ function assertConnectivity(env, directory, known) {
   const result = spawnSync("sftp", [
     "-b", batch,
     "-o", "BatchMode=yes",
+    "-o", "PasswordAuthentication=no",
+    "-o", "KbdInteractiveAuthentication=no",
     "-o", "StrictHostKeyChecking=yes",
     "-o", `UserKnownHostsFile=${known}`,
     "-o", "GlobalKnownHostsFile=/dev/null",
@@ -69,7 +71,7 @@ export function sftpPreflight(env = process.env, options = {}) {
   if (missing.length) throw new Error(`Missing SFTP configuration: ${missing.join(", ")}.`);
   const directory = mkdtempSync(join(tmpdir(), "clearlist-sftp-preflight-"));
   try {
-    // Docroot rules stay in deploymentPlan, including its rejection of dot-prefixed segments.
+    // SFTP docroot checks stay in deploymentPlan. HTTP routes and 404s are only in public/.htaccess.
     const plan = deploymentPlan(env, directory);
     const known = assertPinnedHostKey(env, directory, plan);
     if (String(env.SFTP_KEY ?? "").trim()) assertConnectivity(env, directory, known);

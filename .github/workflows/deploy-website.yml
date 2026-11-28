@@ -57,6 +57,12 @@ jobs:
       - name: Install, test and build (live requires release URL)
         working-directory: web
         run: |
+          # check-no-drafts.mjs skips when VITE_SHOW_DRAFT_POLICY=true, which would
+          # upload unpublished policy wording. Any set value is refused.
+          if [[ -n "${VITE_SHOW_DRAFT_POLICY:-}" ]]; then
+            echo "VITE_SHOW_DRAFT_POLICY is set. Unset it so the draft-policy check runs."
+            exit 1
+          fi
           npm ci --ignore-scripts
           npm test
           npm run build
