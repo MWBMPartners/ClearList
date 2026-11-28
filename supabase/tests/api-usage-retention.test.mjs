@@ -24,6 +24,10 @@ test("clearlist_api_usage rows older than 90 days are scheduled for deletion", a
   const history = await jobs("cleanup-cron-run-details");
   assert.equal(history.length, 1);
   assert.match(history[0].command, /DELETE FROM cron\.job_run_details/);
+  await db.query(`INSERT INTO cron.job_run_details (end_time) VALUES
+    (now() - interval '8 days'), (now() - interval '1 day')`);
+  await db.exec(history[0].command);
+  assert.equal((await db.query("SELECT end_time FROM cron.job_run_details")).rows.length, 1);
 
   // The stand-in rejects a second schedule of the same name, so dropping the
   // unschedule step makes the re-apply below fail.

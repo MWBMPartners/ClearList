@@ -35,7 +35,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 ## Engineer queue (release blockers, in order, from main ffd70a3)
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: In review (PR #6, 75fe676+).
-3. **Web PR**: remove the placeholder App Store link, return real 404s, add an SFTP preflight check in deploy-website.yml; strip or hide the unapproved DRAFT paragraphs in web/src/pages/Legal.tsx until owner-approved wording lands via PR #6; no deploy of main before this.
+3. **Web PR**: remove the placeholder App Store link, return real 404s, add an SFTP preflight check in deploy-website.yml. PR #6 hides unapproved DRAFT paragraphs in the production website build. No deploy of main before the remaining web fixes, and the draft wording stays hidden until Xavier approves it.
 4. **Deep-link write gate (M14h), Android and iOS**: confirmation before any link write on both platforms. Android: MainActivity exported only for verified https App Links; a non-exported ShortcutActivity; a confirmation trampoline; Android BookingInboxStore.EXTRA_ID behind the same parser. iOS: one parser and a confirmation sheet before addItems, recipe?code, joinList, or https /join writes; the gate applies regardless of the AI setting.
 5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: confirmed open High, App Store 5.1.2(i). Receipt scans on iOS (ClaudeReceiptService) and Android (ReceiptScannerViewModel). The sheet names Anthropic and says what's sent (image and OCR text), and is shown before the first send in receipt, bill and booking modes on both platforms. Bills (Android BillScanner, iOS BillScanService) share the same AI allowance and must be covered by the consent sheet too. Both scans and booking import store a revocable consent record, with a settings toggle to withdraw. The existing booking footnote stays as an extra reminder. Required tests: no upload before consent, a decline sends nothing, withdrawing re-gates.
 6. **iOS recipe-import SSRF** (residual Medium): port Android RecipePageFetcher/PublicAddress logic. Check the resolved IP, not just the hostname (to stop DNS rebinding or a public name resolving to a private IP), on every redirect. Enforce the 5 MB cap while streaming, not after buffering. Send the AsyncImage preview URL in the recipe import sheet through isPublicHost. Blocks iOS launch while Import Recipe ships.
@@ -46,6 +46,9 @@ CI, deploy facts, test baseline and release verdict: see [VERIFICATION.md](../VE
 
 Roadmap (pricing approved, rest draft): [ROADMAP.md](ROADMAP.md).
 
+## Backlog
+- Exclude shared-list copies from Android Auto Backup (data minimisation), a small Android PR, post-launch unless Compliance escalates.
+
 ## Waiting on Xavier
 Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - SFTP credentials and redeploy
@@ -54,6 +57,7 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Deletion-receipt retention
 - Frankfurter hosting
 - Approval of DRAFT wording
+- The published-only privacy page is not a UK GDPR Art. 13 notice. It can't be the Play or App Store privacy URL until Xavier approves the drafts and they're shown. The AI consent sheet (item 5) is needed before launch.
 - Per-provider transfer safeguards to confirm (Supabase, Anthropic, Apple, Google; Frankfurter receives no personal data; link previews are not a processor; CloudKit is the user's own iCloud)
 - Supabase backup / PITR window
 - Anthropic zero-data-retention status

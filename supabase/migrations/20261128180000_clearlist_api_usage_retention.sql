@@ -7,26 +7,14 @@
 -- the rollout.
 --
 -- Idempotent. `create extension if not exists` does nothing once pg_cron is
--- installed. The guard refuses to schedule if that still left no extension.
--- An existing job of each name is unscheduled, then scheduled again, so a
--- second apply leaves one of each. Usage rows go at 03:00 UTC. cron run
--- history is not cleaned by pg_cron itself, so a second job deletes
--- cron.job_run_details older than 7 days at 03:30 UTC.
+-- installed. If that statement fails, the migration stops before any job is
+-- scheduled, so there is no second guard. An existing job of each name is
+-- unscheduled, then scheduled again, so a second apply leaves one of each.
+-- Usage rows go at 03:00 UTC. cron run history is not cleaned by pg_cron
+-- itself, so a second job deletes cron.job_run_details older than 7 days
+-- at 03:30 UTC.
 
 create extension if not exists pg_cron;
-
-DO $guard$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron')
-     AND NOT EXISTS (
-       SELECT 1 FROM pg_proc p
-       JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'cron' AND p.proname = 'schedule'
-     ) THEN
-    RAISE EXCEPTION 'pg_cron is required to schedule clearlist_api_usage retention';
-  END IF;
-END
-$guard$;
 
 -- The purge filters on called_at alone. The indexes already on this table
 -- lead with user_id, so they do not serve a table-wide age delete.

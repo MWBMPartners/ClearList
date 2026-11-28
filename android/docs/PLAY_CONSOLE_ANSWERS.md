@@ -63,8 +63,9 @@ The app links the policy at Settings ▸ About ▸ Privacy Policy (Android). The
 
 ### 2.2 Data types to tick
 
-Tick exactly these eleven:
+Tick exactly these thirteen:
 
+- Location: **Approximate location**, **Precise location**
 - Personal info: **Name**, **Email address**, **User IDs**
 - Financial info: **Purchase history**, **Other financial info**
 - Photos and videos: **Photos**
@@ -73,7 +74,7 @@ Tick exactly these eleven:
 - App info and performance: **Diagnostics**
 - Device or other IDs: **Device or other IDs**
 
-Leave everything else unticked: Location (both), Address, Phone number, Race and ethnicity, Political or religious beliefs, Sexual orientation, Other info, User payment info, Credit score, Health info, Fitness info, Emails, SMS or MMS, Other in-app messages (see owner item 5), Videos, all Audio, Calendar events, Contacts, In-app search history, Installed apps, Other actions, Web browsing history, Crash logs, Other app performance data. Why each is not collected: PLAY_DATA_SAFETY §2.2 (location, calendar events and audio stay on the phone; there is no crash reporter or analytics SDK). Booking text that might be an email is a draft Emails row in PLAY_DATA_SAFETY §2.1 and stays unticked until the owner approves that reading.
+Leave everything else unticked: Address, Phone number, Race and ethnicity, Political or religious beliefs, Sexual orientation, Other info, User payment info, Credit score, Health info, Fitness info, Emails, SMS or MMS, Other in-app messages (see owner item 5), Videos, all Audio, Calendar events, Contacts, In-app search history, Installed apps, Other actions, Web browsing history, Crash logs, Other app performance data. Why each is not collected: PLAY_DATA_SAFETY §2.2 (the phone's live position for arrival reminders, calendar events and audio stay on the phone; there is no crash reporter or analytics SDK). Place coordinates that do leave the phone are the two Location ticks below, not that live position. Booking text that might be an email is a draft Emails row in PLAY_DATA_SAFETY §2.1 and stays unticked until the owner approves that reading.
 
 ### 2.3 Data usage and handling, per type
 
@@ -81,6 +82,8 @@ For every type Play asks four things: collected, shared or both; processed ephem
 
 | Data type | Collected / shared | Ephemeral? | Required or optional | Why collected | Why shared |
 |---|---|---|---|---|---|
+| Approximate location | **Collected and shared** | Yes | Optional | App functionality | App functionality |
+| Precise location | **Collected and shared** | No | Optional | App functionality | App functionality |
 | Name | Collected | No | Optional | App functionality; Account management | — |
 | Email address | Collected | No | Optional | Account management | — |
 | User IDs | Collected | No | Optional | App functionality; Account management; Fraud prevention, security, and compliance | — |
@@ -95,6 +98,8 @@ For every type Play asks four things: collected, shared or both; processed ephem
 
 What each covers (for your own check against the policy; not pasted):
 
+- **Approximate location:** a place on a list, rounded to about 1 km (2 decimal places) before it leaves the phone, sent to our `weather` function and then to Apple WeatherKit (`Weather.kt` `WeatherRequest.rounded`). Also the centre of an Android plan-place search: the phone sends the stop's coordinates, and our server rounds them to 0.1° (about 11 km) before the Apple Maps Server API (`places/handler.ts`). Not the phone's live GPS. Not stored as its own row; the request is not kept as coordinates. Ephemeral for that reason.
+- **Precise location:** a place the person saves on an event, trip or plan, at the precision it was geocoded. Android writes `place_lat` and `place_lng` to Supabase with the list (`SyncedPlace.kt`). A travel time sends those coordinates to our `places` function (`op: eta`); the server passes them to Apple at 6 decimal places (`places/handler.ts` `coord6`). A plan-place search also sends the stop's full coordinates to our server before that 0.1° rounding. Shared with members of a shared list, because the place is part of the list, and with Apple for the travel time. Optional: a list works with no place. The phone's live position for store arrival is not this tick.
 - **Name:** the display name from Google, shown to members of shared lists. **Email:** Google's address, kept by the sign-in service; never shown to others. **User IDs:** the account UUID on what the person writes, and the Google identity behind it.
 - **Purchase history:** shared and backed-up list items with quantities, prices and ticks; receipt items read by AI. **Shared** because product names from saved receipts and scanned barcodes go to Open Food Facts, which isn't our processor.
 - **Other financial info:** list budgets. **Draft, same type, not a new tick:** Monzo, PayPal and Revolut usernames (optional, shown only to co-members, deletable), settlements on shared lists (who paid whom, how much, when, and whether the recipient confirmed), and recurring shared bills. Personal payments stay on the phone. Frankfurter/ECB rates stored for everyone hold no information about the person; the request is a usage record (below). Policy wording for this is still the owner's draft in `Legal.tsx`.
@@ -110,7 +115,7 @@ Declare this with the Data safety answers. It is not a new data type and it is n
 
 `android:allowBackup="true"` is set on the app (`android/app/src/main/AndroidManifest.xml`), with `android:fullBackupContent="@xml/backup_rules"` and `android:dataExtractionRules="@xml/data_extraction_rules"`. Auto Backup and device transfer include only:
 
-- the on-device database `clearlist.db` (personal lists, receipts, loyalty cards, household, store locations);
+- the on-device database `clearlist.db` (personal lists, receipts, loyalty cards, household, store locations, and, until a restore drops them, shared-list copies that can include other members' names);
 - the backed-up settings file `datastore/clearlist.settings.preferences_pb`.
 
 The session and the personal Anthropic key are excluded. The copy sits in the person's Google Account under Android's backup. ClearList cannot read it. The privacy policy says this (`Legal.tsx`, "Your device's own backups"). PLAY_DATA_SAFETY treats it as the platform's backup rather than the app's collection, and VERIFICATION.md leaves the extra-tick question to Compliance. Until Compliance says otherwise, do not add ticks for the backup alone; the types the app itself sends are already ticked above. If the form has a notes field, paste: `Android Auto Backup is on (allowBackup=true). It includes clearlist.db and the backed-up settings in the user's Google Account. ClearList cannot read that backup. It is disclosed in the privacy policy and is not shared with ClearList.`
@@ -121,7 +126,11 @@ The session and the personal Anthropic key are excluded. The copy sits in the pe
 
 Play Console ▸ App content ▸ **Sensitive app permissions ▸ Location permissions**. `ACCESS_BACKGROUND_LOCATION` is requested by `core/platform` for store arrival reminders (geofences in Google Play services, `GmsGeofencing`; `StoreArrivalReceiver`).
 
-The in-app disclosure, the paste-ready declaration and the demo-video script are in [BACKGROUND_LOCATION_PLAY_DECLARATION.md](BACKGROUND_LOCATION_PLAY_DECLARATION.md): [what the disclosure says](BACKGROUND_LOCATION_PLAY_DECLARATION.md#what-the-disclosure-says), the [declaration](BACKGROUND_LOCATION_PLAY_DECLARATION.md#declaration), and the [demo video script](BACKGROUND_LOCATION_PLAY_DECLARATION.md#demo-video-script). Location is processed on the device and is not sent to ClearList. Data safety still leaves both Location types unticked (§2.2).
+The in-app disclosure, the paste-ready declaration and the demo-video script are in [BACKGROUND_LOCATION_PLAY_DECLARATION.md](BACKGROUND_LOCATION_PLAY_DECLARATION.md): [what the disclosure says](BACKGROUND_LOCATION_PLAY_DECLARATION.md#what-the-disclosure-says), the [declaration](BACKGROUND_LOCATION_PLAY_DECLARATION.md#declaration), and the [demo video script](BACKGROUND_LOCATION_PLAY_DECLARATION.md#demo-video-script).
+
+The phone's live position for those arrival reminders is processed on the device. `FusedLocationProvider` reads it (`AndroidLocation.kt`) and Google Play services watches the saved stores (`GmsGeofencing`). That position is not sent to ClearList.
+
+Place coordinates are a different path, and Data safety ticks both Location types for them (§2.2). **Approximate:** weather sends a place rounded to about 1 km. **Precise:** the saved place's latitude and longitude are stored on our server and sent for a travel time at the precision they were saved. A GPS-level coordinate counts as Precise. A rounded or city-level one (about 1 km, or the 11 km search centre Apple receives) counts as Approximate. Neither tick is the phone's live GPS.
 
 ### 3.4 Foreground location (no form)
 
@@ -158,7 +167,7 @@ Most of ClearList works without an account: choose "Continue without signing in"
 - Category: **All Other App Types** (a shopping list and household organiser; the "Utility, Productivity, Communication, or Other" type if the questionnaire offers it).
 - Violence, fear, sexuality, nudity, profanity or crude humour, drugs, alcohol or tobacco references, gambling (real or simulated), horror: **No** to all. (Item names are the user's own text.)
 - Does the app allow users to interact or exchange content with other users? **Yes**: invited members of a shared list see each other's items, notes, display names and activity. No public profiles, chat or open sharing.
-- Does the app share the user's current physical location with other users? **No.**
+- Does the app share the user's current physical location with other users? **No.** A saved place's coordinates can be on a shared list. That is the place the person set, not the phone's current position.
 - Does the app allow users to purchase digital goods? **No.**
 - Unrestricted web access or web browser? **No** (a pasted recipe link is fetched to read its ingredients; no browsing).
 - Expected result: Everyone / PEGI 3 / USK 0, with the "Users Interact" descriptor.
