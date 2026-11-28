@@ -2,7 +2,7 @@
 
 Clearlist is a local-first shopping and household-list app for iPhone, with an Apple Watch companion, widgets, Siri shortcuts, and a share extension. It supports shared shopping lists, reusable templates, receipt capture, purchase history, and spending insights.
 
-This repository holds both apps and what they share: the iPhone app in `ios/`, the Android app in `android/` (in early development, see [its README](android/README.md)), and the Supabase backend, website and project docs at the top level.
+This repository holds both apps and what they share: the iPhone app in `ios/`, the Android app in `android/` (a Kotlin and Jetpack Compose port of the iOS app; Firebase, Google sign-in and Play remain owner steps, see [its README](android/README.md)), and the Supabase backend, website and project docs at the top level.
 
 ## Build and test (iOS)
 
@@ -53,7 +53,7 @@ xcodebuild -project ios/Clearlist.xcodeproj \
 
 The historical SQL chain omitted manually created objects. The exact recovered baseline and 22 historical migration records are now in `supabase/bootstrap/`, with a guarded transactional fresh-environment restore. Follow [its instructions](supabase/bootstrap/README.md); do not replay the incomplete historical chain or overwrite live migration history. Embedded PostgreSQL regressions cover the recovered application schema, while hosted platform configuration still needs staging validation.
 
-Account-scoped collaboration preserves personal device/iCloud data across sign-out. Account deletion uses fresh Apple authorization and resumable cleanup. Pending companion edits are durable, scope-bound and recoverable from Settings. Build 15 (`f06cbfe`) passed 133 Swift unit tests and all four final UI cases across the signed run and a focused test-only correction rerun; the original full run had one test-input assertion failure. Watch simulator compilation passed as a test dependency. The 23 backend and 18 website tests also passed. The build 15 development-signed Release archive passed all four bundle signature, App Group, privacy and version checks. Local App Store distribution export failed for missing Xcode account/token and distribution certificate; no upload or device install occurred. Real-device/cloud and deployment gates remain in [VERIFICATION.md](VERIFICATION.md). **Production release remains blocked.**
+Account-scoped collaboration preserves personal device/iCloud data across sign-out. Account deletion uses fresh Apple authorization and resumable cleanup. Pending companion edits are durable, scope-bound and recoverable from Settings. Current code is `dbbfe48`. On 26 Sep, build 15 (`f06cbfe`) recorded 133 Swift unit tests, four UI cases, 23 backend tests, 18 website tests and a development-signed archive. That record was not re-run. Static counts at `dbbfe48`, checked in the tree: iOS unit 122 files / 1,806 cases, iOS UI 21 classes, Watch 12, web 31, proxy 3, Supabase 58 test files, Android 748 JVM test files, 2,893 screenshot goldens and 6 androidTest files. The `dbbfe48` commit message's Android 7,824 and backend 556 are author-reported, no CI run. Real-device, cloud and deployment gates remain in [VERIFICATION.md](VERIFICATION.md). **Production release remains blocked.**
 
 ```sh
 npm ci --prefix supabase/tests --ignore-scripts
@@ -79,7 +79,7 @@ See [PROJECT.md](PROJECT.md) for architecture and scope, [VERIFICATION.md](VERIF
 | `ios/ClearlistShare/` | Incoming share extension |
 | `ios/ClearlistWatch Watch App/` | Watch companion |
 | `ios/scripts/` | Apple checks run by CI |
-| `android/` | Android app (in early development) |
+| `android/` | Android app (Kotlin, Jetpack Compose). Firebase, Google sign-in and Play remain owner steps |
 | `supabase/` | Database migrations and edge functions, shared by both apps |
 | `proxy/` | Retired receipt proxy and regressions |
 | `web/` | Public website, invitation handoff and guarded deployment |
