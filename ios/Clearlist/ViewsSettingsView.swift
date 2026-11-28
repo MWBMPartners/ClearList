@@ -177,7 +177,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .confirmationDialog("Delete your Clearlist account permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
+            .confirmationDialog("Delete your ClearList account permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
                 Button("Delete Account", role: .destructive) { showDeleteAccountSheet = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
