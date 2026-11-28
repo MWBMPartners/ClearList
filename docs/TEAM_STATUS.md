@@ -18,7 +18,7 @@ Last updated: 2026-11-28 (Eng Lead).
 Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days. The purge is in [PR #6](https://github.com/MWBMPartners/ClearList/pull/6); the 90-day period still needs his confirmation.
 Decision (Xavier, 28 Nov): Background location: keep it, disclose it and complete the Play declaration (industry standard).
 Decision (Xavier, 28 Nov): CI: GitHub Actions billing won't be fixed; PRs are verified by local test runs, with results recorded in the PR. Ruleset: not while CI can't run.
-Known failures (local): 3 Android screenshot diffs on Linux; LinkFlowTest flake; AccountSwitchGraphTest; NetworkGuardTest DNS failure. Any further failures found while updating PR #6 are listed in that PR.
+Known failures (local): 3 Android screenshot diffs on Linux; LinkFlowTest flake; AccountSwitchGraphTest; NetworkGuardTest DNS failure. On Node 22.23.4, 46 Supabase handler tests in apple-logs, fx-handler, link-handler, places-handler and weather-handler are cancelledByParent ("Promise resolution is still pending but the event loop has already resolved"); the same cancellation happens on main ffd70a38. Details are in PR #6.
 Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Compliance (and UX for UI) have signed off (Xavier, 28 Nov).
 
 ## In progress
