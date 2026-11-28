@@ -2,7 +2,7 @@
 //  AppIntentsGetNutritionProfileIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "My nutrition profile in Clearlist"
+//  Siri Shortcut: "My nutrition profile in ClearList"
 //  Returns nutrition summary from scanned receipts.
 //
 
@@ -22,7 +22,7 @@ struct GetNutritionProfileIntent: AppIntent {
         try AISettings.require(AISettings.canReadSpending, for: "Reading nutrition data")
 
         guard let profile = aiExportBlob()?.nutrition else {
-            return .result(dialog: "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases.")
+            return .result(dialog: "No nutrition data available. Scan receipts in ClearList so it can analyse your purchases.")
         }
 
         // The export is external JSON to this intent: a huge or non-finite value must not trap.

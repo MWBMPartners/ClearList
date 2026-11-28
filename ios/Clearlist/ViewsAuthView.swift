@@ -103,7 +103,7 @@ struct AuthView: View {
                         }
                         .accessibilityHidden(true)
 
-                        Text("Clearlist")
+                        Text("ClearList")
                             .font(.app(.largeTitle, weight: .bold, design: .rounded))
                             .accessibilityAddTraits(.isHeader)
 

@@ -69,13 +69,13 @@ enum ClearlistIntentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noGroceryList:
-            return "No grocery list found. Open Clearlist first to sync your lists."
+            return "No grocery list found. Open ClearList first to sync your lists."
         case .noWritableList:
-            return "Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access."
+            return "Your lists are view-only, so nothing was changed. Open ClearList to refresh your access."
         case .noItems:
             return "No item names were provided."
         case .listNotFound(let name, let available):
-            let hint = available.isEmpty ? "Open Clearlist first to sync your lists." : "Available: \(available.joined(separator: ", "))"
+            let hint = available.isEmpty ? "Open ClearList first to sync your lists." : "Available: \(available.joined(separator: ", "))"
             return "No list named '\(name)' found. \(hint)"
         }
     }

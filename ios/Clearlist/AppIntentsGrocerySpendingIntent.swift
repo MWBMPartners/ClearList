@@ -22,7 +22,7 @@ struct GrocerySpendingIntent: AppIntent {
         try AISettings.require(AISettings.canReadSpending, for: "Reading spending data")
 
         guard let summary = AppGroupService.readSpendingSummary() else {
-            return .result(dialog: "No spending data available yet. Open Clearlist and scan some receipts first.")
+            return .result(dialog: "No spending data available yet. Open ClearList and scan some receipts first.")
         }
 
         let amount = summary.thisMonthTotal.asCurrency

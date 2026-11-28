@@ -33,7 +33,7 @@ struct StoreLocationsView: View {
         var message: String {
             switch self {
             case .denied:
-                return "Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts."
+                return "Location access is off for ClearList. Turn it on in Settings to save stores and get arrival alerts."
             case .needsAlways:
                 return "Arrival alerts need location access set to \u{201C}Always\u{201D}. You can change this in Settings."
             case .noFix:

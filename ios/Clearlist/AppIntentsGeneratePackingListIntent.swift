@@ -2,7 +2,7 @@
 //  AppIntentsGeneratePackingListIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "Pack for a trip in Clearlist"
+//  Siri Shortcut: "Pack for a trip in ClearList"
 //  Generates a smart packing list for a trip.
 //
 
@@ -48,6 +48,6 @@ struct GeneratePackingListIntent: AppIntent {
             rawText: "AI-generated packing list for \(destination)"
         ))
 
-        return .result(dialog: "Generating a \(numDays)-day packing list for \(destination). Open Clearlist to see it.")
+        return .result(dialog: "Generating a \(numDays)-day packing list for \(destination). Open ClearList to see it.")
     }
 }

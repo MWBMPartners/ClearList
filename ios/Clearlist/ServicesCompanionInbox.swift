@@ -56,7 +56,7 @@ final class CompanionInboxApplier {
         self.reportedStuckImports = reportedStuckImports
     }
 
-    private static let notSavedMessage = "Your imported changes are still queued. Free up storage or restart Clearlist, then try again."
+    private static let notSavedMessage = "Your imported changes are still queued. Free up storage or restart ClearList, then try again."
 
     /// The order the app has always drained in.
     func drainAll() {
@@ -104,7 +104,7 @@ final class CompanionInboxApplier {
         }
         if !stuck.isSubset(of: reportedStuckImports) {
             reportedStuckImports.formUnion(stuck)
-            errorMessage = "Items from Siri or the Share sheet are waiting for a list to go to. Create a list and they'll be added next time you open Clearlist."
+            errorMessage = "Items from Siri or the Share sheet are waiting for a list to go to. Create a list and they'll be added next time you open ClearList."
         }
     }
 

@@ -2,7 +2,7 @@
 //  AppIntentsAddItemsToListIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut / Spotlight intent: "Add items to a Clearlist list."
+//  Siri Shortcut / Spotlight intent: "Add items to a ClearList list."
 //  Uses the App Group queue so no SwiftData access is needed in the intent process.
 //  Items are processed into SwiftData the next time the main app is foregrounded.
 //
@@ -16,7 +16,7 @@ struct AddItemsToListIntent: AppIntent {
 
     static let title: LocalizedStringResource = "Add Items to List"
     static let description = IntentDescription(
-        "Add one or more grocery or to-do items to a list in Clearlist.",
+        "Add one or more grocery or to-do items to a list in ClearList.",
         categoryName: "Lists"
     )
 
@@ -54,6 +54,6 @@ struct AddItemsToListIntent: AppIntent {
         // 4. Confirm to the user.
         let countStr = names.count == 1 ? "1 item" : "\(names.count) items"
         let suffix = recipe.map { " from \($0)" } ?? ""
-        return .result(dialog: "Added \(countStr)\(suffix) to \(list.emoji) \(list.name). Open Clearlist to see them.")
+        return .result(dialog: "Added \(countStr)\(suffix) to \(list.emoji) \(list.name). Open ClearList to see them.")
     }
 }

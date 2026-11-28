@@ -32,7 +32,7 @@ struct EmojiPickerSheet: View {
                 .background(theme.field, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .accessibilityHidden(true)
 
-                Text("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.")
+                Text("Pick any emoji from the keyboard. ClearList uses it for this item from now on.")
                     .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

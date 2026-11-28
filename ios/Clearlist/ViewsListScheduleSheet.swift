@@ -25,7 +25,7 @@ struct ListScheduleSheet: View {
     
                     Section {
                         Text(canRepeat
-                             ? "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time."
+                             ? "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open ClearList after the scheduled time."
                              : "Reminders are delivered on this device. Only the list's owner can make a shared list repeat.")
                             .font(.app(.footnote))
                             .foregroundStyle(.secondary)

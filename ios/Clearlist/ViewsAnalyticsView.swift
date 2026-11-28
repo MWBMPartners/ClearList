@@ -68,7 +68,7 @@ struct AnalyticsView: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 AIHintBanner(
-                    message: "Ask Siri about your spending — try \"My grocery spending in Clearlist\"",
+                    message: "Ask Siri about your spending — try \"My grocery spending in ClearList\"",
                     dismissKey: "clearlist.ai.hint.analytics.dismissed"
                 )
 

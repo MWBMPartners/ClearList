@@ -71,9 +71,9 @@ enum AIPermissionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .aiDisabled:
-            return "AI & Automation is turned off. Enable it in Clearlist Settings → AI & Automation."
+            return "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."
         case .featureDisabled(let action):
-            return "\(action) is turned off. Enable it in Clearlist Settings → AI & Automation."
+            return "\(action) is turned off. Enable it in ClearList Settings → AI & Automation."
         }
     }
 }

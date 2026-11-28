@@ -397,7 +397,7 @@ struct ListDetailView: View {
             }
             Button("Cancel", role: .cancel) { newPersonName = "" }
         } message: {
-            Text("For someone without Clearlist, like a child. Everyone on the list sees the name.")
+            Text("For someone without ClearList, like a child. Everyone on the list sees the name.")
         }
     }
 
@@ -431,7 +431,7 @@ struct ListDetailView: View {
             ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
 
             AIHintBanner(
-                message: "Add items with Siri — try \"Add milk to my grocery list in Clearlist\"",
+                message: "Add items with Siri — try \"Add milk to my grocery list in ClearList\"",
                 dismissKey: "clearlist.ai.hint.listdetail.dismissed"
             )
 

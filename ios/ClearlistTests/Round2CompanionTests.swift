@@ -279,7 +279,7 @@ import Testing
         let operation = UUID()
         let refused = WatchConnectivityService.accept(tick(), operation: operation.uuidString, operationID: operation, scope: "bob")
         // Logged: docs/IOS_RECOMMENDED_CHANGES.md 1.23 (the phone shows these words, which are worded for the Watch).
-        let text = "Your Clearlist account changed. Reopen this action and try again."
+        let text = "Your ClearList account changed. Reopen this action and try again."
         #expect(refused.failure == text)
         #expect(refused.reply as NSDictionary == ["type": "queueRejected", "message": text, "operationID": operation.uuidString,
                                                    "accountScope": "bob"])

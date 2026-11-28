@@ -268,7 +268,7 @@ private struct WidgetEmptyStateView: View {
             Image(systemName: "checklist")
                 .font(.system(size: 30))
                 .foregroundStyle(.secondary)
-            Text("Open Clearlist\nto sync lists")
+            Text("Open ClearList\nto sync lists")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

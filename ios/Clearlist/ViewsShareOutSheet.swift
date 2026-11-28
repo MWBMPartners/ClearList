@@ -106,7 +106,7 @@ struct ShareOutSheet: View {
                 }
                 Button("Cancel", role: .cancel) { newPersonName = "" }
             } message: {
-                Text("For someone without Clearlist, like a child. Everyone on the list sees the name.")
+                Text("For someone without ClearList, like a child. Everyone on the list sees the name.")
             }
         }
         .presentationDetents([.large])

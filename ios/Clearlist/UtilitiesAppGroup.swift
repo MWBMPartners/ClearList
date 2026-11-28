@@ -704,11 +704,11 @@ nonisolated enum AppGroupInboxError: LocalizedError {
     case unavailable, accountChanged, readOnly, corrupt, unsupportedVersion
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "Open Clearlist before adding changes from another app."
-        case .accountChanged: return "Your Clearlist account changed. Reopen this action and try again."
-        case .readOnly: return "This list is read-only. Open Clearlist to refresh your access."
-        case .corrupt: return "Clearlist could not read its pending changes. The saved inbox has been preserved."
-        case .unsupportedVersion: return "Update Clearlist to read these pending changes."
+        case .unavailable: return "Open ClearList before adding changes from another app."
+        case .accountChanged: return "Your ClearList account changed. Reopen this action and try again."
+        case .readOnly: return "This list is read-only. Open ClearList to refresh your access."
+        case .corrupt: return "ClearList could not read its pending changes. The saved inbox has been preserved."
+        case .unsupportedVersion: return "Update ClearList to read these pending changes."
         }
     }
 }

@@ -2,4 +2,10 @@
 /join/ /invite.html 200
 /get /open-app.html 200
 /get/ /open-app.html 200
+/privacy /index.html 200
+/privacy/ /index.html 200
+/support /index.html 200
+/support/ /index.html 200
+/delete-account /index.html 200
+/delete-account/ /index.html 200
 /* /index.html 200

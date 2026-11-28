@@ -2,7 +2,7 @@
 //  AppIntentsReadListIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "Read a list in Clearlist"
+//  Siri Shortcut: "Read a list in ClearList"
 //  Reads items from any list by name via App Group snapshot data.
 //
 
@@ -13,7 +13,7 @@ struct ReadListIntent: AppIntent {
 
     static let title: LocalizedStringResource = "Read List"
     static let description = IntentDescription(
-        "Read items from any list in Clearlist.",
+        "Read items from any list in ClearList.",
         categoryName: "Lists"
     )
 

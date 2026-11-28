@@ -173,7 +173,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         read.listName = "Garden"
         #expect(said(try await read.perform()) == "No list named 'Garden' found. Available: 🛒 Groceries, 🛒 Trip")
         box.store([])
-        #expect(said(try await read.perform()) == "No list named 'Garden' found. Open Clearlist first to sync your lists.")
+        #expect(said(try await read.perform()) == "No list named 'Garden' found. Open ClearList first to sync your lists.")
     }
 
     @Test func readListReadsAViewOnlyList() async throws {
@@ -222,11 +222,11 @@ private func said(_ result: some ProvidesDialog) -> String {
         defer { box.restore() }
         await #expect(throws: ClearlistIntentError.self) { _ = try await GroceryCountIntent().perform() }
         do { _ = try await ReadGroceryListIntent().perform() }
-        catch { #expect(error.localizedDescription == "No grocery list found. Open Clearlist first to sync your lists.") }
+        catch { #expect(error.localizedDescription == "No grocery list found. Open ClearList first to sync your lists.") }
         box.store([list("Trip", readOnly: true)])
         var add = AddToGroceryListIntent(); add.itemNames = "milk"
         do { _ = try await add.perform(); Issue.record("wrote to a view-only list") }
-        catch { #expect(error.localizedDescription == "Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access.") }
+        catch { #expect(error.localizedDescription == "Your lists are view-only, so nothing was changed. Open ClearList to refresh your access.") }
         #expect(try AppGroupService.readQueue(accountScope: scope).isEmpty)
     }
 
@@ -274,7 +274,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         #expect(try AppGroupService.readQueue(accountScope: scope).isEmpty)
 
         add.listName = "groceries"; add.itemNames = "milk, eggs and bread"; add.recipeSource = "Pancakes"
-        #expect(said(try await add.perform()) == "Added 3 items from Pancakes to 🛒 Groceries. Open Clearlist to see them.")
+        #expect(said(try await add.perform()) == "Added 3 items from Pancakes to 🛒 Groceries. Open ClearList to see them.")
         let queued = try AppGroupService.readQueue(accountScope: scope)
         #expect(queued.count == 1)
         #expect(queued[0].payload.listID == "id-Groceries")
@@ -282,7 +282,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         #expect(queued[0].payload.recipeSource == "Pancakes")
 
         add.itemNames = "salt"; add.recipeSource = ""
-        #expect(said(try await add.perform()) == "Added 1 item to 🛒 Groceries. Open Clearlist to see them.")
+        #expect(said(try await add.perform()) == "Added 1 item to 🛒 Groceries. Open ClearList to see them.")
         #expect(try AppGroupService.readQueue(accountScope: scope).last?.payload.recipeSource == nil)
         #expect(try AppGroupService.readQueue(accountScope: scope).count == 2)
     }
@@ -368,12 +368,12 @@ private func said(_ result: some ProvidesDialog) -> String {
         defer { box.restore() }
         var create = CreateListIntent()
         create.listName = "Camping"
-        #expect(said(try await create.perform()) == "Creating Camping. Open Clearlist to see it.")
+        #expect(said(try await create.perform()) == "Creating Camping. Open ClearList to see it.")
         create.listName = "Party"; create.listType = "todo"; create.items = "cake, candles"
-        #expect(said(try await create.perform()) == "Creating Party with 2 items. Open Clearlist to see it.")
+        #expect(said(try await create.perform()) == "Creating Party with 2 items. Open ClearList to see it.")
         // Logged defect 1.10: "with 1 items".
         create.listName = "Gift"; create.items = "card"
-        #expect(said(try await create.perform()) == "Creating Gift with 1 items. Open Clearlist to see it.")
+        #expect(said(try await create.perform()) == "Creating Gift with 1 items. Open ClearList to see it.")
 
         let queued = try AppGroupService.readCreateListQueue(accountScope: scope).map(\.payload)
         #expect(queued.map(\.name) == ["Camping", "Party", "Gift"])
@@ -387,7 +387,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         defer { box.restore() }
         var pack = GeneratePackingListIntent()
         pack.destination = "Lisbon"
-        #expect(said(try await pack.perform()) == "Generating a 7-day packing list for Lisbon. Open Clearlist to see it.")
+        #expect(said(try await pack.perform()) == "Generating a 7-day packing list for Lisbon. Open ClearList to see it.")
         pack.days = 0
         #expect(said(try await pack.perform()).hasPrefix("Generating a 1-day packing list"))
         pack.days = 500; pack.tripType = "ski"; pack.weather = "cold"
@@ -440,7 +440,7 @@ private func said(_ result: some ProvidesDialog) -> String {
     @Test func grocerySpendingSpeaksTheMonthOrAsksForReceipts() async throws {
         let box = try sandbox()
         defer { box.restore() }
-        #expect(said(try await GrocerySpendingIntent().perform()) == "No spending data available yet. Open Clearlist and scan some receipts first.")
+        #expect(said(try await GrocerySpendingIntent().perform()) == "No spending data available yet. Open ClearList and scan some receipts first.")
         AppGroupService.writeSpendingSummary(spending(trips: 1), accountScope: scope)
         #expect(said(try await GrocerySpendingIntent().perform()) == "You've spent \((123.5).asCurrency) on groceries this month across 1 shopping trip.")
         AppGroupService.writeSpendingSummary(spending(trips: 4), accountScope: scope)
@@ -456,7 +456,7 @@ private func said(_ result: some ProvidesDialog) -> String {
     @Test func spendingDataSpeaksTripsAndTopCategories() async throws {
         let box = try sandbox()
         defer { box.restore() }
-        #expect(said(try await GetSpendingDataIntent().perform()) == "No spending data available. Scan some receipts in Clearlist first.")
+        #expect(said(try await GetSpendingDataIntent().perform()) == "No spending data available. Scan some receipts in ClearList first.")
         AppGroupService.writeSpendingSummary(spending(trips: 1), accountScope: scope)
         #expect(said(try await GetSpendingDataIntent().perform())
                 == "This month: \((123.5).asCurrency) across 1 trip. Last month: \((80.0).asCurrency).")
@@ -472,7 +472,7 @@ private func said(_ result: some ProvidesDialog) -> String {
     @Test func nutritionProfileSpeaksWholeNumbersOrAsksForReceipts() async throws {
         let box = try sandbox()
         defer { box.restore() }
-        #expect(said(try await GetNutritionProfileIntent().perform()) == "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases.")
+        #expect(said(try await GetNutritionProfileIntent().perform()) == "No nutrition data available. Scan receipts in ClearList so it can analyse your purchases.")
         let nutrition = AIExportNutrition(avgCaloriesPerShop: 2150.9, totalProtein: 80.5, totalCarbs: 10, totalFat: 0.4,
                                           nutriScoreDistribution: [:], receiptCount: 4)
         AppGroupService.writeAIExport(try export(nutrition: nutrition), accountScope: scope)
@@ -484,7 +484,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         defer { box.restore() }
         var price = GetItemPriceHistoryIntent()
         price.itemName = "Milk"
-        #expect(said(try await price.perform()) == "No price history found for \"Milk\". Scan receipts in Clearlist to track prices.")
+        #expect(said(try await price.perform()) == "No price history found for \"Milk\". Scan receipts in ClearList to track prices.")
         let points = [1.0, 2.0, 3.0].map { AIExportPricePoint(date: .now, price: $0) }
         AppGroupService.writeAIExport(try export(prices: ["milk": points]), accountScope: scope)
         // The history is keyed by the lower-cased name; the reply keeps the name as spoken.
@@ -495,7 +495,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         let empty = try await GetFullAnalyticsExportIntent().perform()
-        #expect(said(empty) == "No export data available. Open Clearlist to sync your data.")
+        #expect(said(empty) == "No export data available. Open ClearList to sync your data.")
         #expect(empty.value == "")
         let data = try export()
         AppGroupService.writeAIExport(data, accountScope: scope)

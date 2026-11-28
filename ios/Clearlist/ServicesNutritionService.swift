@@ -136,7 +136,7 @@ struct NutritionService {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
         config.httpAdditionalHeaders = [
-            "User-Agent": "Clearlist iOS App - github.com/clearlist"
+            "User-Agent": "ClearList iOS App - github.com/clearlist"
         ]
         return URLSession(configuration: config)
     }()

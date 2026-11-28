@@ -2,7 +2,7 @@
 //  AppIntentsCheckOffItemsIntent.swift
 //  Clearlist
 //
-//  Siri Shortcut: "Check off items in Clearlist"
+//  Siri Shortcut: "Check off items in ClearList"
 //  Checks off items from any list (not just grocery) via fuzzy matching.
 //
 
@@ -13,7 +13,7 @@ struct CheckOffItemsIntent: AppIntent {
 
     static let title: LocalizedStringResource = "Check Off Items"
     static let description = IntentDescription(
-        "Check off items from any list in Clearlist.",
+        "Check off items from any list in ClearList.",
         categoryName: "Lists"
     )
 

@@ -13,7 +13,7 @@ struct StartShoppingIntent: AppIntent {
 
     static let title: LocalizedStringResource = "Start Shopping"
     static let description = IntentDescription(
-        "Open Clearlist to start shopping.",
+        "Open ClearList to start shopping.",
         categoryName: "Lists"
     )
 

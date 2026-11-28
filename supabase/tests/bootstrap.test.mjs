@@ -10,6 +10,7 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { uuid_ossp } from "@electric-sql/pglite/contrib/uuid_ossp";
 import { DROP_UNUSED_SCHEMA, droppedFunctions, droppedTables, droppedViews, keptTables } from "./dropped-schema.mjs";
+import { sqlForPglite } from "./schema-fixture.mjs";
 
 test("guarded bootstrap restores snapshot, exact history, auth trigger, publications and pending patches (incl. the legacy-schema drop) atomically", async () => {
   const directory = await mkdtemp(join(tmpdir(), "clearlist-bootstrap-test-"));
@@ -17,7 +18,10 @@ test("guarded bootstrap restores snapshot, exact history, auth trigger, publicat
   try {
     const sqlFile = join(directory, "bootstrap.sql");
     execFileSync("python3", [fileURLToPath(new URL("../bootstrap/bootstrap.py", import.meta.url)), "--emit-sql", sqlFile]);
-    const sql = await readFile(sqlFile, "utf8");
+    // PGlite cannot load pg_cron. The emitted SQL still contains the real
+    // `create extension if not exists pg_cron`; only this test swaps that
+    // statement for the stand-in before executing it.
+    const sql = sqlForPglite(await readFile(sqlFile, "utf8"));
     await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
       CREATE SCHEMA auth; CREATE SCHEMA storage;
       CREATE TABLE auth.users(id uuid PRIMARY KEY,email text);
