@@ -32,7 +32,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 |---|---|---|
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
 
-## Engineer queue (release blockers, in order, from main dbbfe48)
+## Engineer queue (release blockers, in order, from main ffd70a3)
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: In review (PR #6, fc60e5f+).
 3. **Web PR**: remove the placeholder App Store link, return real 404s, add an SFTP preflight check in deploy-website.yml; strip or hide the unapproved DRAFT paragraphs in web/src/pages/Legal.tsx until owner-approved wording lands via PR #6; no deploy of main before this.
@@ -63,4 +63,4 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Lifetime supporter: undecided
 
 ## Open PRs
-[#2](https://github.com/MWBMPartners/ClearList/pull/2), [#6](https://github.com/MWBMPartners/ClearList/pull/6), [#9](https://github.com/MWBMPartners/ClearList/pull/9), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (config approved by QA, parked as draft while Actions has no runners)
+[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls). [#2](https://github.com/MWBMPartners/ClearList/pull/2), [#6](https://github.com/MWBMPartners/ClearList/pull/6), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (draft, parked: config approved by QA, parked as draft while Actions has no runners).

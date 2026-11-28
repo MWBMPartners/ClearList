@@ -121,39 +121,7 @@ The session and the personal Anthropic key are excluded. The copy sits in the pe
 
 Play Console ▸ App content ▸ **Sensitive app permissions ▸ Location permissions**. `ACCESS_BACKGROUND_LOCATION` is requested by `core/platform` for store arrival reminders (geofences in Google Play services, `GmsGeofencing`; `StoreArrivalReceiver`).
 
-### 3.1 The in-app disclosure (built)
-
-The disclosure is in the app: `BackgroundLocationDisclosure` in `android/feature/settings/.../StoreLocations.kt`, strings `stores_background_title`, `stores_background_message`, `stores_background_not_now` and `stores_background_continue`. It is shown after foreground location is granted and immediately before Android's "Allow all the time" page (Enable Location and Turn On Arrival Alerts on Settings ▸ Features ▸ Store Locations). Continue starts that request. Not Now, Back, or a tap outside asks for nothing.
-
-The words on screen, which the privacy policy quotes, are:
-
-```
-Location in the Background
-
-ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a store you saved and remind you of its list.
-
-[Not Now]  [Continue]
-```
-
-The declaration text to paste, and the demo-video script, are in `android/docs/BACKGROUND_LOCATION_PLAY_DECLARATION.md`. Location is processed on the device and is not sent to ClearList. Data safety still leaves both Location types unticked (§2.2).
-
-### 3.2 Declaration answers
-
-| Field | Paste |
-|---|---|
-| Does your app access location in the background? | **Yes** |
-| Feature that uses location in the background (name) | `Store arrival reminders` |
-| Describe the feature and why it needs location in the background | see block below (412 characters) |
-| Is this feature core to the app / does the user expect it? | Yes: it is an opt-in feature the user turns on in Settings ▸ Features ▸ Store Locations, after a prominent disclosure |
-| Video | the YouTube link (unlisted) of the video scripted in `BACKGROUND_LOCATION_PLAY_DECLARATION.md` |
-
-```
-Store arrival reminders: when the user arrives at a store they saved in ClearList, the app shows a notification reminding them of the list linked to that store, even when the app is closed. It is off until they turn it on in Settings > Features > Store Locations. Android reports a geofence entry only to an app allowed location all the time. Location is processed on the device and is never sent to our servers.
-```
-
-### 3.3 Video
-
-Record from the script in `android/docs/BACKGROUND_LOCATION_PLAY_DECLARATION.md`. It shows the existing "Location in the Background" disclosure, with Not Now and Continue, before Android's "Allow all the time" prompt, then a geofence reminder ("You're at Tesco Extra" / "Start shopping for Groceries?") with the app closed.
+The in-app disclosure, the paste-ready declaration and the demo-video script are in [BACKGROUND_LOCATION_PLAY_DECLARATION.md](BACKGROUND_LOCATION_PLAY_DECLARATION.md): [what the disclosure says](BACKGROUND_LOCATION_PLAY_DECLARATION.md#what-the-disclosure-says), the [declaration](BACKGROUND_LOCATION_PLAY_DECLARATION.md#declaration), and the [demo video script](BACKGROUND_LOCATION_PLAY_DECLARATION.md#demo-video-script). Location is processed on the device and is not sent to ClearList. Data safety still leaves both Location types unticked (§2.2).
 
 ### 3.4 Foreground location (no form)
 

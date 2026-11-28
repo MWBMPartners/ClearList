@@ -4,6 +4,8 @@ Paste-ready text for Play Console ▸ App content ▸ Sensitive app permissions 
 
 The privacy policy quotes the same sentence (`web/src/pages/Legal.tsx`, still marked `DRAFT, NOT YET APPROVED`). Location for this feature is processed on the device. It is not sent to ClearList's servers. Data safety leaves both Location types unticked.
 
+<a id="what-the-disclosure-says"></a>
+
 ## What the disclosure says
 
 Shown after foreground location is granted, and before Android's "Allow all the time" page. Only Continue goes on to that page. Not Now, Back, or a tap outside asks for nothing.
@@ -15,6 +17,8 @@ ClearList uses your location in the background, even when the app is closed, to 
 
 [Not Now]  [Continue]
 ```
+
+<a id="declaration"></a>
 
 ## Declaration
 
@@ -33,6 +37,8 @@ Store arrival reminders: when the user arrives at a store they saved in ClearLis
 ```
 
 How the user turns it off, if the form asks: Not Now on the disclosure; turn arrival alerts off under Settings › Features › Store Locations; delete the saved stores; or set ClearList's location permission to anything other than "Allow all the time" in Android settings.
+
+<a id="demo-video-script"></a>
 
 ## Demo video script
 
