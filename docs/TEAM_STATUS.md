@@ -13,20 +13,21 @@ Last updated: 2026-11-28 (Eng Lead).
 - 2026-11-28: main fast-forwarded from cba637b to dbbfe48 (feature/holiday-planning, 547 commits). Default branch is still main.
 - 2026-11-28: release-blocker audit (website deploy, Android M14h, store setup, PR #6, PR #2).
 - 2026-11-28: VERIFICATION.md refresh opened as PR #9 (docs only; verdict in [VERIFICATION.md](../VERIFICATION.md)).
-- Retention: 90-day delete (Xavier, 28 Nov)
+
+Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days; implementation pending, see queue item 2.
 
 ## In progress
 | Item | Owner | State |
 |---|---|---|
 | PR #6 privacy policy, delete-account page and Play answers | Engineer | BLOCKED by Compliance + conflicts; policy/delete-account URLs can't go into Play until deployed and checked live |
-| PR #9 VERIFICATION.md refresh | Release | ready for re-review at 3e68336; also edits README.md and PROJECT.md |
+| PR #9: reviewed by QA, Lean and Compliance at 562a78a; ready to merge (merge before #10). | Release | ready to merge |
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
 
 Merge #9 first, then rebase #10 (both touch README.md).
 
 ## Engineer queue (release blockers, in order, from main dbbfe48)
 1. **CI PR**: pull_request trigger only, `permissions: contents: read`, actions pinned to SHAs, concurrency and caching. Aggregator job named exactly "Android gate", existing ci.yml job names unchanged. Spec: docs/plans/ci-test-plans.md (committed in the CI PR).
-2. **PR #6 rebase plus privacy policy fixes**: PR #6 alone does not close the privacy gate. Controller details (company details stay placeholders until Xavier supplies them), Art. 6 lawful basis, international transfers including Anthropic (US), full rights plus ICO, children, localStorage, retention, refreshed PLAY_CONSOLE_ANSWERS.md, "ClearList" capitalisation. Name Apple Maps Server API, WeatherKit, Frankfurter/ECB and link-preview fetches; update Last updated; DRAFT paragraphs in Legal.tsx need owner wording approval. privacy-policy coverage; Data safety declaration per Compliance. Disclose clearlist_api_usage per-scan records (time, endpoint, model, tokens, success; linked to account; retention) in Legal.tsx, and add the PrivacyInfo.xcprivacy Product Interaction row. Implement a real 90-day delete job for clearlist_api_usage (pg_cron; today it is only a comment) and disclose the 90-day retention in Legal.tsx.
+2. **PR #6 rebase plus privacy policy fixes**: PR #6 alone does not close the privacy gate. Controller details (company details stay placeholders until Xavier supplies them), Art. 6 lawful basis, international transfers including Anthropic (US), full rights plus ICO, children, localStorage, retention, refreshed PLAY_CONSOLE_ANSWERS.md, "ClearList" capitalisation. Name Apple Maps Server API, WeatherKit, Frankfurter/ECB and link-preview fetches; update Last updated; DRAFT paragraphs in Legal.tsx need owner wording approval. android:allowBackup=true: privacy-policy coverage; Data safety declaration per Compliance (see VERIFICATION.md). Disclose clearlist_api_usage per-scan records (time, endpoint, model, tokens, success; linked to account; retention) in Legal.tsx, and add the PrivacyInfo.xcprivacy Product Interaction row. Implement a real 90-day delete job for clearlist_api_usage (pg_cron; the 90-day purge is only a comment in supabase/migrations/001_clearlist_schema.sql) and disclose the 90-day retention in Legal.tsx.
 3. **Web PR**: remove the placeholder App Store link, return real 404s, add an SFTP preflight check in deploy-website.yml; strip or hide the unapproved DRAFT paragraphs in web/src/pages/Legal.tsx until owner-approved wording lands via PR #6; no deploy of main before this.
 4. **Deep-link write gate (M14h), Android and iOS**: confirmation before any link write on both platforms. Android: MainActivity exported only for verified https App Links; a non-exported ShortcutActivity; a confirmation trampoline; Android BookingInboxStore.EXTRA_ID behind the same parser. iOS: one parser and a confirmation sheet before addItems, recipe?code, joinList, or https /join writes; the gate applies regardless of the AI setting.
 5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: confirmed open High, App Store 5.1.2(i). Receipt scans on iOS (ClaudeReceiptService) and Android (ReceiptScannerViewModel). The sheet names Anthropic and says what's sent (image and OCR text), and is shown before the first send in receipt, bill and booking modes on both platforms. Bills (Android BillScanner, iOS BillScanService) share the same AI allowance and must be covered by the consent sheet too. Both scans and booking import store a revocable consent record, with a settings toggle to withdraw. The existing booking footnote stays as an extra reminder. Required tests: no upload before consent, a decline sends nothing, withdrawing re-gates.

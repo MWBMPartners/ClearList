@@ -11,6 +11,6 @@
 ## Supporter plan (draft, not approved)
 - Optional "help keep ClearList ad-free" subscription. No ads, no badge in v1, core features stay free.
 - Perks: extra icons and themes plus higher AI limits (list and receipt scanning, grocery splitting). More recipe sharing and meal planning only once those ship.
-- Free tier has a proposed monthly AI receipt-scan allowance (the number in `supabase/migrations/20261106120000_indexed_push_audience_and_scan_window.sql`, `clearlist_scan_usage`), with the remaining allowance shown in the app. Monthly and annual.
+- Free tier: 4 AI receipt scans a month, set by owner decision on 16 Oct 2026 (supabase/migrations/20261016120000_receipt_scan_allowance.sql). It is not part of the 28 Nov pricing approval. The remaining allowance is shown in the app. Monthly and annual.
 - Optional proposed prompt after a check-off count, shown once and easy to dismiss. That count is not set in code yet.
 - Pricing approved by Xavier 2026-11-28: £0.99/month, £8/year. Lifetime: undecided, not offered for now.
