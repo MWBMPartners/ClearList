@@ -189,7 +189,7 @@ describe("route maps for /join and /get", () => {
       expect(apacheRules.find(rule => rule.pattern.test(path.slice(1)))?.page, `.htaccess ${path}`).toBe(pageFor(path));
     }
     expect(viteMap.size).toBe(4);
-    expect(netlify.size).toBe(5); // the four, plus the /* app fallback
+    expect(netlify.size).toBe(11); // four /join and /get paths, six /privacy /support /delete-account paths, plus the /* app fallback
     expect(netlify.get("/*")).toBe("/index.html");
     expect(apacheRules).toHaveLength(2); // QSA on both: the invite token survives the rewrite
   });

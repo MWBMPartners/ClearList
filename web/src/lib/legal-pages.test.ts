@@ -75,7 +75,35 @@ describe("privacy policy", () => {
   it("covers both apps and is dated", () => {
     expect(words).toContain("ClearList for iPhone");
     expect(words).toContain("ClearList for Android");
-    expect(words).toContain("Last updated 6 November 2026.");
+    expect(words).toContain("Last updated 28 November 2026.");
+    expect(words).toContain("data controller");
+    expect(words).toContain("[POSTAL ADDRESS — owner to supply]");
+    expect(words).toContain("[COMPANY NUMBER — owner to supply]");
+    expect(words).toContain("Article 6(1)(b)");
+    expect(words).toContain("Article 6(1)(a)");
+    expect(words).toContain("Article 6(1)(f)");
+    expect(words).toContain("eu-west-1");
+    expect(words).toContain("United States");
+    expect(words).toContain("https://ico.org.uk/make-a-complaint/");
+    expect(words).toContain("restrict how we use your personal information");
+    expect(words).toContain("portable copy");
+    expect(words).toContain("object to processing");
+    expect(words).toContain("withdraw consent");
+    expect(words).toContain("not directed at children");
+    expect(words).toContain("under 13");
+    expect(words).toContain("localStorage");
+    expect(words).toContain("no non-essential cookies");
+    expect(words).toContain("clearlist.db");
+    expect(words).toContain("allowBackup=true");
+    expect(words).toContain("90 days");
+    expect(words).toContain("Apple Maps Server API");
+    expect(words).toContain("WeatherKit");
+    expect(words).toContain("Location in the Background");
+    expect(words).toContain("processed on your device");
+    expect(legalSource).toContain("{/* DRAFT, NOT YET APPROVED */}");
+    expect(words).toContain("Monzo, PayPal or Revolut");
+    expect(words).toContain("If you import a booking");
+    expect(words).toContain("members can vote for ideas");
     expect(words).toContain(`developed by ${developerName}`);
   });
   it("describes Google sign-in on Android and Apple on iPhone only", () => {
@@ -102,8 +130,14 @@ describe("privacy policy", () => {
     expect(words).toContain("On Android, ClearList uses the system photo picker and asks for no photo permission.");
     expect(words).toContain("When you use a scanner, ML Kit sends Google");
   });
-  it("takes the app's name from one place", () => {
-    expect(legalSource).not.toContain("ClearList");
+  it("takes the app's name from one place, except owner-draft paragraphs kept verbatim", () => {
+    const stripped = legalSource
+      .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+      .replace(/<p>If you import a booking[\s\S]*?<\/p>/, "")
+      .replace(/<p>Balances and payment links\.[\s\S]*?<\/p>/, "")
+      .replace(/<p>On a shared trip[\s\S]*?<\/p>/, "");
+    expect(stripped).not.toContain("ClearList");
+    expect(legalSource).toContain("A booking you share into ClearList waits");
     expect(landingSource).not.toContain("ClearList");
   });
 });
