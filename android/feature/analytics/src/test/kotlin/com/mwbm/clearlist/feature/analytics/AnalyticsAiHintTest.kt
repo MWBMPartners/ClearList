@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Analytics' AI hint (iOS `AIHintBanner`, ViewsAnalyticsView.swift:63-66) through the tab's view model: only while AI &
+ * Analytics' AI hint (iOS `AIHintBanner`, ViewsAnalyticsView.swift:70-73) through the tab's view model: only while AI &
  * Automation is on, and once dismissed gone for good (`clearlist.ai.hint.analytics.dismissed`), apart from the list's.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

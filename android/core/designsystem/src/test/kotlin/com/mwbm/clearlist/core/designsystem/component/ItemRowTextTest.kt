@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
-/** What an item row says beside and under its name (ViewsComponentsItemRow.swift:136-203). */
+/** What an item row says beside and under its name (ViewsComponentsItemRow.swift:157-229). */
 class ItemRowTextTest {
     private val now = Instant.parse("2026-10-28T12:00:00Z")
 
@@ -80,6 +80,45 @@ class ItemRowTextTest {
         assertNull(ItemSecondLine.of(ClearlistStyle.COMPACT, false, isShared = true, addedText = "Added 5 min ago by Sam"))
         assertNull(ItemSecondLine.of(style, true, isShared = true, addedText = "Added"))
         assertNull(ItemSecondLine.of(style, false))
+    }
+
+    @Test
+    fun `the crossed-out line names who crossed it out`() {
+        val style = ClearlistStyle.NATIVE
+        // The first branch, ahead of whose it is, a due date, the recipe and who added it.
+        assertEquals(
+            ItemSecondLine.CrossedOutBy("Sam"),
+            ItemSecondLine.of(
+                style,
+                false,
+                me,
+                "Due",
+                notes = "n",
+                recipeSource = "Pesto",
+                isShared = true,
+                addedText = "Added",
+                isCrossedOut = true,
+                crossedOutBy = "  Sam\n",
+            ),
+        )
+        // No name (a personal list, or an older build): the row keeps its usual line.
+        assertEquals(ItemSecondLine.Assignee(me, null, false), ItemSecondLine.of(style, false, me, isCrossedOut = true))
+        assertEquals(
+            ItemSecondLine.Recipe("Pesto"),
+            ItemSecondLine.of(style, false, recipeSource = "Pesto", isCrossedOut = true, crossedOutBy = " "),
+        )
+        // Only while crossed out: a restored item keeps no line from a leftover name.
+        assertNull(ItemSecondLine.of(style, false, crossedOutBy = "Sam"))
+        // The name is trimmed as Swift trims it (NEL is blank to it).
+        assertNull(ItemSecondLine.of(style, false, isCrossedOut = true, crossedOutBy = "\u0085"))
+    }
+
+    @Test
+    fun `the fade is 45 percent, or 70 percent in high-contrast text`() {
+        assertEquals(1f, CrossOutFade.alpha(isCrossedOut = false, highContrast = false), 0f)
+        assertEquals(1f, CrossOutFade.alpha(isCrossedOut = false, highContrast = true), 0f)
+        assertEquals(0.45f, CrossOutFade.alpha(isCrossedOut = true, highContrast = false), 0f)
+        assertEquals(0.7f, CrossOutFade.alpha(isCrossedOut = true, highContrast = true), 0f)
     }
 
     @Test

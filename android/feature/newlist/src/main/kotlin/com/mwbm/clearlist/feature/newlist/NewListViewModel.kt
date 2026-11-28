@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.LocalizedStandardOrder
 import com.mwbm.clearlist.core.featureslogic.NewListForm
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -156,7 +157,12 @@ public class NewListViewModel
             val template = current.template?.let { key -> templates.value.firstOrNull { it.list.key == key }?.list }
             val created =
                 when {
-                    current.template == null -> current.newList(null, emptyList(), now)?.let { (list, _) -> repository.createList(list) }
+                    // The Trip kind makes an itinerary: stops, days and plans instead of items (iOS `createList`,
+                    // ViewsNewListSheet.swift `createList`; holiday plan M5 design 6.2).
+                    current.template == null ->
+                        current.newList(null, emptyList(), now)?.let { (list, _) ->
+                            repository.createList(if (current.kind?.id == "trip") list.copy(layout = TripLayout.ITINERARY) else list)
+                        }
                     template == null -> null
                     else -> repository.startList(template) { stored, items -> current.newList(stored, items, now) }
                 }

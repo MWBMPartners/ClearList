@@ -173,6 +173,133 @@ class RealtimeClientTest {
             assertEquals("2", track.getValue("ref").jsonPrimitive.content)
         }
 
+    /**
+     * Bills ride the list's channel only once the server is known to have them (holiday plan M7 §7.4, §8.3; iOS
+     * `BillWire.bindings`, ServicesSharedBills.swift:351-359): the four list bindings alone, then the five bill tables
+     * filtered on the list; a trip's lists bind as one sorted `in.(…)`, each once.
+     */
+    @Test
+    fun `bill bindings join only when bills are available`() =
+        runTest {
+            val sockets = sockets()
+            val client = client(sockets)
+
+            fun tables(join: JsonObject) =
+                join
+                    .getValue("payload")
+                    .jsonObject
+                    .getValue("config")
+                    .jsonObject
+                    .getValue("postgres_changes")
+                    .let { it as kotlinx.serialization.json.JsonArray }
+                    .map { it.jsonObject }
+            val channel = client.channel(CoopChannel.topic(list))
+            client.join(channel, CoopChannel.bindings(list), "user-a", CoopChannel.presencePayload("Sam", false, "user-a"))
+            runCurrent()
+            val socket = sockets.current
+            assertEquals(
+                listOf("list_items", "grocery_lists", "list_activity", "list_shares"),
+                tables(socket.last("phx_join")).map { it.getValue("table").jsonPrimitive.content },
+            )
+
+            client.join(
+                channel,
+                CoopChannel.bindings(list, billsAvailable = true),
+                "user-a",
+                CoopChannel.presencePayload("Sam", false, "user-a"),
+            )
+            runCurrent()
+            val bound = tables(socket.last("phx_join"))
+            assertEquals(9, bound.size)
+            val bills = bound.drop(4)
+            assertEquals(
+                listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements"),
+                bills.map {
+                    it.getValue("table").jsonPrimitive.content
+                },
+            )
+            for (binding in bills) {
+                assertEquals("*", binding.getValue("event").jsonPrimitive.content)
+                assertEquals("public", binding.getValue("schema").jsonPrimitive.content)
+                assertEquals("list_id=eq.0e8d2c4a-0000-4000-8000-00000000aaaa", binding.getValue("filter").jsonPrimitive.content)
+            }
+
+            val stop = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAA0")
+            val tree = CoopChannel.billBindings(listOf(list, stop, list))
+            assertEquals(5, tree.size)
+            assertTrue(
+                tree.all { it.filter == "list_id=in.(0e8d2c4a-0000-4000-8000-00000000aaa0,0e8d2c4a-0000-4000-8000-00000000aaaa)" },
+            )
+            assertTrue(CoopChannel.billBindings(emptyList()).isEmpty())
+        }
+
+    /** iOS SharedBillsBalancesTests.recurrenceBindingsWaitForTheBalancesProbe, the bindings half (holiday plan M8 §8.3). */
+    @Test
+    fun `recurrence bindings join only when balances are available`() {
+        val root = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAAA")
+        val stop = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAA0")
+        val bills = listOf("bills", "bill_lines", "bill_participants", "bill_claims", "bill_settlements")
+        assertEquals(bills + "bill_recurrences", CoopChannel.billBindings(listOf(root), balances = true).map { it.table })
+        assertEquals(
+            "list_id=eq.0e8d2c4a-0000-4000-8000-00000000aaaa",
+            CoopChannel.billBindings(listOf(root), balances = true).last().filter,
+        )
+        assertEquals(
+            "list_id=in.(0e8d2c4a-0000-4000-8000-00000000aaa0,0e8d2c4a-0000-4000-8000-00000000aaaa)",
+            CoopChannel.billBindings(listOf(root, stop), balances = true).last().filter,
+        )
+        // Without the probe's yes: M7's five, whatever else.
+        assertEquals(bills, CoopChannel.billBindings(listOf(root)).map { it.table })
+        assertEquals(bills, CoopChannel.billBindings(listOf(root), balances = false).map { it.table })
+        assertEquals(4 + 6, CoopChannel.bindings(root, billsAvailable = true, balancesAvailable = true).size)
+        assertEquals(4 + 5, CoopChannel.bindings(root, billsAvailable = true).size)
+        assertEquals(4, CoopChannel.bindings(root, billsAvailable = false, balancesAvailable = true).size, "No bills, no templates")
+    }
+
+    /**
+     * A trip's channel carries its votes as one `plan_votes` binding over the bills' list set (holiday plan M9.4, M9c §A4.4;
+     * iOS `VoteWire.bindings(listIDs:)`, ServicesSharedVotes.swift:107-112; `SharedVotesTests.bindingsWaitForAvailabilityAndAreForTripsOnly`):
+     * every event, `list_id=in.(…)` lowercase, sorted and once each, or `list_id=eq.<id>` for one list; nothing for no lists.
+     */
+    @Test
+    fun `vote bindings are one list_id filter over the trip's lists`() =
+        runTest {
+            val sockets = sockets()
+            val client = client(sockets)
+            val stop = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAA0")
+            val channel = client.channel(CoopChannel.topic(list))
+            client.join(
+                channel,
+                CoopChannel.bindings(list) + CoopChannel.voteBindings(listOf(list, stop, list)),
+                "user-a",
+                CoopChannel.presencePayload("Sam", false, "user-a"),
+            )
+            runCurrent()
+            val bound =
+                sockets.current
+                    .last("phx_join")
+                    .getValue("payload")
+                    .jsonObject
+                    .getValue("config")
+                    .jsonObject
+                    .getValue("postgres_changes")
+                    .let { it as kotlinx.serialization.json.JsonArray }
+                    .map { it.jsonObject }
+            assertEquals(5, bound.size)
+            assertEquals(
+                Json.parseToJsonElement(
+                    """{"event":"*","schema":"public","table":"plan_votes",
+                    "filter":"list_id=in.(0e8d2c4a-0000-4000-8000-00000000aaa0,0e8d2c4a-0000-4000-8000-00000000aaaa)"}""",
+                ),
+                bound.last(),
+            )
+            assertEquals(
+                listOf(RealtimePostgresBinding("*", "plan_votes", "list_id=eq.0e8d2c4a-0000-4000-8000-00000000aaaa")),
+                CoopChannel.voteBindings(listOf(list)),
+            )
+            assertTrue(CoopChannel.voteBindings(emptyList()).isEmpty())
+        }
+
     @Test
     fun `postgres changes reach the channel, and stale joins' frames don't`() =
         runTest {

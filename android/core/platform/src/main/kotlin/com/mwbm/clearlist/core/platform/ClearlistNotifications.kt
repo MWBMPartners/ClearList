@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
+import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import java.util.UUID
 
 /**
@@ -39,6 +40,18 @@ public object ClearlistNotifications {
     /** A shopping trip's or a receipt scan's ongoing notification (iOS's Live Activity, [AndroidShoppingNotices]). */
     public const val SHOPPING: String = "shopping"
 
+    /** The final hour before a list's event: "Starts soon · {name}" counting down (iOS's Live Activity, [AndroidEventCountdown]). */
+    public const val EVENT_COUNTDOWN: String = "event_countdown"
+
+    /**
+     * A trip's next plan in the hour before you must leave: "Next · Tower of London · 11:00" counting down (Android's stand-in for the
+     * Live Activity, M9a §2.4; [AndroidNowNext]).
+     */
+    public const val TRIP_NOW_NEXT: String = "trip_now_next"
+
+    /** "Leave in 10 min for Tower of London" (M9a §2.6; iOS's local notification, [AndroidNowNext]). */
+    public const val TRIP_LEAVE: String = "trip_leave"
+
     /** "You're at {store}" on entering a saved store's geofence (iOS `LocationService`, M12i). */
     public const val STORE_ARRIVAL: String = "store_arrival"
 
@@ -48,6 +61,10 @@ public object ClearlistNotifications {
     private const val LIST_REMINDER_NOTIFICATION: Int = 3
     private const val STORE_ARRIVAL_NOTIFICATION: Int = 4
 
+    /** The ongoing Now and next notification is id 6 (M3's event countdown is 5), tag "now-next"; a leave reminder is 7, tag its plan's id. */
+    internal const val TRIP_NOW_NEXT_NOTIFICATION: Int = 6
+    internal const val TRIP_LEAVE_NOTIFICATION: Int = 7
+
     /** What each channel is for, under its name in Android's settings. */
     private val DESCRIPTIONS: Map<String, Int> =
         mapOf(
@@ -56,6 +73,9 @@ public object ClearlistNotifications {
             SHARED_LISTS to R.string.channel_shared_lists_description,
             STORE_ARRIVAL to R.string.channel_store_arrival_description,
             SHOPPING to R.string.channel_shopping_description,
+            EVENT_COUNTDOWN to R.string.channel_event_countdown_description,
+            TRIP_NOW_NEXT to R.string.channel_trip_now_next_description,
+            TRIP_LEAVE to R.string.channel_trip_leave_description,
         )
 
     /**
@@ -65,7 +85,6 @@ public object ClearlistNotifications {
      * is default importance (a Live Update can't be promoted from a minimum one) with no sound, vibration or badge.
      */
     public fun createChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannels(
             listOf(
@@ -78,6 +97,27 @@ public object ClearlistNotifications {
                     enableVibration(false)
                     setShowBadge(false)
                 },
+                // Like the shopping one: a Live Activity makes no sound and isn't counted on the icon.
+                NotificationChannel(
+                    EVENT_COUNTDOWN,
+                    context.getString(R.string.channel_event_countdown),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
+                // Now and next's ongoing notification is quiet like the event countdown; a leave reminder drops down like a due item.
+                NotificationChannel(
+                    TRIP_NOW_NEXT,
+                    context.getString(R.string.channel_trip_now_next),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
+                NotificationChannel(TRIP_LEAVE, context.getString(R.string.channel_trip_leave), NotificationManager.IMPORTANCE_HIGH),
             ).onEach { channel -> channel.description = context.getString(DESCRIPTIONS.getValue(channel.id)) },
         )
     }
@@ -226,7 +266,8 @@ public object ClearlistNotifications {
     ) {
         createChannels(context)
         if (!canPost(context)) return
-        val tap = push.listId?.let { openList(context, it) } ?: openApp(context)
+        // A bill's alert opens its bill on the list (holiday plan M7 §4.3).
+        val tap = push.listId?.let { openList(context, it, push.billId, push.settlementId) } ?: openApp(context)
         val notification =
             NotificationCompat
                 .Builder(context, SHARED_LISTS)
@@ -246,12 +287,39 @@ public object ClearlistNotifications {
         }
     }
 
-    /** The link a notice opens: its list, in the app's own Activity, brought forward if it's running. */
+    /**
+     * The link a notice opens: its list (and a bill alert's bill, [SharedListPush.link]), in the app's own Activity, brought
+     * forward if it's running.
+     */
     public fun openListIntent(
         context: Context,
         listId: UUID,
+        billId: UUID? = null,
+        settlementId: UUID? = null,
+    ): Intent = openLinkIntent(context, SharedListPush.link(listId, billId, settlementId))
+
+    /**
+     * The tap on a Now and next notification (M9a §2.8): the trip's list with the day it names,
+     * `clearlist://list?id=<root>&stop=<stop>&day=<day>` ([TripDayLink.url]), which opens that day.
+     */
+    internal fun openTripDayPending(
+        context: Context,
+        rootId: String,
+        stopId: String,
+        day: String,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            openLinkIntent(context, TripDayLink.url(rootId, stopId, day)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun openLinkIntent(
+        context: Context,
+        link: String,
     ): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${listId.toString().uppercase()}"))
+        Intent(Intent.ACTION_VIEW, Uri.parse(link))
             .setPackage(context.packageName)
             .apply { AppEntry.launchIntent(context)?.component?.let(::setComponent) }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -262,14 +330,25 @@ public object ClearlistNotifications {
             PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
+    /** The tap on a notice about [listId]. */
+    internal fun openListPending(
+        context: Context,
+        listId: UUID,
+    ): PendingIntent = openList(context, listId)
+
+    /** A list's colour (`#RRGGBB`) as Android's notification accent. */
+    internal fun accentArgb(hex: String): Int = runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(0)
+
     private fun openList(
         context: Context,
         listId: UUID,
+        billId: UUID? = null,
+        settlementId: UUID? = null,
     ): PendingIntent =
         PendingIntent.getActivity(
             context,
             0,
-            openListIntent(context, listId),
+            openListIntent(context, listId, billId, settlementId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 }

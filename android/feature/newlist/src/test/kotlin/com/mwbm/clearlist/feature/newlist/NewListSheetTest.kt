@@ -174,7 +174,7 @@ class NewListSheetTest {
     @Test
     fun `every kind is a button TalkBack reads by its name, selected when chosen`() {
         show()
-        assertEquals(36, ListKind.all.size)
+        assertEquals(37, ListKind.all.size)
         for (kind in ListKind.all) {
             compose
                 .onNodeWithTag(kindTag(kind))

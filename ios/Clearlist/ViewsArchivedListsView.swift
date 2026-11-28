@@ -97,12 +97,15 @@ struct ArchivedListsView: View {
                 openedList = list
             } label: {
                 HStack(spacing: 12) {
-                    // Icon badge — muted to signal archived state
-                    Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
-                        .font(.app(size: 20, weight: .semibold))
-                        .foregroundStyle(accentColor.opacity(0.8))
-                        .frame(width: 48, height: 48)
-                        .background(accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    // Icon badge — muted to signal archived state. As on Lists (`ListMarker`), a row built after sync
+                    // or iCloud deleted its list draws none: a saved deletion leaves its type unloadable.
+                    if ListViewSafety.isAvailable(list, in: modelContext) {
+                        Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+                            .font(.app(size: 20, weight: .semibold))
+                            .foregroundStyle(accentColor.opacity(0.8))
+                            .frame(width: 48, height: 48)
+                            .background(accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(list.name)
@@ -111,7 +114,7 @@ struct ArchivedListsView: View {
                             .lineLimit(1)
 
                         HStack(spacing: 6) {
-                            let total = list.totalCount
+                            let total = list.countedCount
                             Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
                                 .font(.app(size: 13))
                                 .foregroundStyle(.secondary)
@@ -203,6 +206,12 @@ struct ArchivedListsView: View {
     /// The one restore action: the row's button and swipe, and the read-only view.
     private func restore(_ list: ClearList) {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        // An orphaned stop (its trip isn't on this device) is restored as a list of its own (M5 design 3.3).
+        if list.parentListID != nil {
+            let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+            // Refused (it has sub-stops, or isn't the owner's to reshape): leave it archived rather than strip it.
+            guard TripTreeEdits.moveOutOfTrip(list, lists: all) else { return }
+        }
         list.restoreFromArchive()
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)

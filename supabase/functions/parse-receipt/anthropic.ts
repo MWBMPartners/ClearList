@@ -1,15 +1,16 @@
 /** Claude request/response shape for receipt parsing (raw HTTP, no SDK). */
-import type { RequestBody } from "./validation.ts";
+import type { GroceryBody } from "./validation.ts";
 
 export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+export const COUNT_TOKENS_URL = "https://api.anthropic.com/v1/messages/count_tokens";
 export const MODEL = "claude-sonnet-5-5";
 // Thinking counts toward max_tokens even when its text is not returned; a
 // 300-item receipt fits with room to spare at low effort.
-const MAX_TOKENS = 8_000;
-const ANTHROPIC_TIMEOUT_MS = 75_000; // under the client's 90 s request timeout
+export const MAX_TOKENS = 8_000;
+export const ANTHROPIC_TIMEOUT_MS = 75_000; // under the client's 90 s request timeout
 // Server-side fallback (`fallbacks: "default"`, Claude API only): a declined
 // request is re-run on Anthropic's recommended fallback model in the same call.
-const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 const RECEIPT_PARSING_PROMPT = `You are a receipt parser. Look at the receipt image (or OCR text if no image) and extract all purchased items with their prices.
 
@@ -53,7 +54,7 @@ Output this exact JSON structure:
 // Structured outputs (`output_config.format`): the reply is guaranteed to be
 // JSON of this shape, so a malformed reply cannot waste a paid attempt. Numeric
 // and length bounds are not expressible here; validation.ts still enforces them.
-const nullable = (type: Record<string, unknown>) => ({ anyOf: [type, { type: "null" }] });
+export const nullable = (type: Record<string, unknown>) => ({ anyOf: [type, { type: "null" }] });
 export const RECEIPT_SCHEMA = {
   type: "object",
   properties: {
@@ -84,39 +85,45 @@ export const RECEIPT_SCHEMA = {
   additionalProperties: false,
 };
 
-/**
- * Claude Sonnet 5.5: adaptive thinking (no `thinking` field) at low effort,
- * the recommended setting for extraction. Never `thinking: {type: "disabled"}`
- * or a non-default `temperature` (both 400 on this model).
- */
-export function receiptRequest(body: RequestBody, apiKey: string): RequestInit {
-  const content: unknown = body.imageBase64
+/** The photo (with any OCR text as a supplement) or the OCR text alone: grocery and bill content. */
+export function photoOrOcr(body: { imageBase64?: string; ocrText?: string }, supplement: string, intro: string): unknown {
+  return body.imageBase64
     ? [
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: body.imageBase64 } },
-      ...(body.ocrText
-        ? [{ type: "text", text: `Supplementary Apple Vision OCR text (use for any unclear regions):\n\n${body.ocrText}` }]
-        : []),
+      ...(body.ocrText ? [{ type: "text", text: `${supplement}\n\n${body.ocrText}` }] : []),
     ]
-    : `Parse this receipt. OCR text lines extracted by Apple Vision:\n\n${body.ocrText}`;
-  return {
-    method: "POST",
-    signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS),
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-beta": FALLBACK_BETA,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: RECEIPT_SCHEMA } },
-      system: RECEIPT_PARSING_PROMPT,
-      messages: [{ role: "user", content }],
-    }),
-  };
+    : `${intro}\n\n${body.ocrText}`;
 }
+
+/**
+ * The Messages body every mode sends. Claude Sonnet 5.5: adaptive thinking (no
+ * `thinking` field) at low effort, the recommended setting for extraction. Never
+ * `thinking: {type: "disabled"}` or a non-default `temperature` (both 400 on this model).
+ */
+export const claudePayload = (system: string, schema: unknown, content: unknown) => ({
+  model: MODEL,
+  max_tokens: MAX_TOKENS,
+  fallbacks: "default",
+  output_config: { effort: "low", format: { type: "json_schema", schema } },
+  system,
+  messages: [{ role: "user", content }],
+});
+
+export const claudeRequest = (apiKey: string, payload: ReturnType<typeof claudePayload>): RequestInit => ({
+  method: "POST",
+  signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS),
+  headers: {
+    "x-api-key": apiKey,
+    "anthropic-version": "2023-06-01",
+    "anthropic-beta": FALLBACK_BETA,
+    "content-type": "application/json",
+  },
+  body: JSON.stringify(payload),
+});
+
+export const receiptRequest = (body: GroceryBody, apiKey: string): RequestInit => claudeRequest(apiKey, claudePayload(
+  RECEIPT_PARSING_PROMPT, RECEIPT_SCHEMA,
+  photoOrOcr(body, "Supplementary Apple Vision OCR text (use for any unclear regions):", "Parse this receipt. OCR text lines extracted by Apple Vision:")));
 
 export interface ProviderReply {
   stopReason: string | null;

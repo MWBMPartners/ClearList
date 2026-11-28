@@ -32,4 +32,31 @@ public data class RemoteListItem(
     @SerialName("assignee_id") val assigneeId: String? = null,
     @SerialName("assignee_name") val assigneeName: String? = null,
     @SerialName("due_at") val dueAt: String? = null,
+    /** The item's https link: servers before 20261107120000 don't send it (ServicesSupabaseManager.swift:448-449). */
+    val link: String? = null,
+    /** Crossed out, when and by whom: servers before 20261107130000 send neither (ServicesSupabaseManager.swift:450-452). */
+    @SerialName("crossed_out_at") val crossedOutAt: String? = null,
+    @SerialName("crossed_out_by") val crossedOutBy: String? = null,
+    // Plan fields: servers before 20261107150000 send none of them (iOS `RemoteListItem`, ServicesSupabaseManager.swift:453-468).
+    // `cost_minor` is a `bigint`, which PostgREST returns as a JSON number.
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+    @SerialName("duration_minutes") val durationMinutes: Int? = null,
+    @SerialName("day_date") val dayDate: String? = null,
+    @SerialName("place_name") val placeName: String? = null,
+    @SerialName("place_address") val placeAddress: String? = null,
+    @SerialName("place_lat") val placeLat: Double? = null,
+    @SerialName("place_lng") val placeLng: Double? = null,
+    @SerialName("place_maps_id") val placeMapsId: String? = null,
+    @SerialName("place_tz") val placeTz: String? = null,
+    @SerialName("booking_ref") val bookingRef: String? = null,
+    @SerialName("cost_minor") val costMinor: Long? = null,
+    val currency: String? = null,
+    @SerialName("travel_mode_to_next") val travelModeToNext: String? = null,
+    // The link's starting price (M9e §3.2): servers before 20261107200100 send none of them. `link_price_minor` is a `bigint`
+    // (a JSON number), `link_price_at` a timestamp string (iOS `RemoteListItem.linkPriceMinor`…`linkPriceKey`).
+    @SerialName("link_price_minor") val linkPriceMinor: Long? = null,
+    @SerialName("link_price_currency") val linkPriceCurrency: String? = null,
+    @SerialName("link_price_at") val linkPriceAt: String? = null,
+    @SerialName("link_price_key") val linkPriceKey: String? = null,
 )

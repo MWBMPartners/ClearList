@@ -38,10 +38,10 @@ public class StoreIntentData(
 
 /**
  * The intents' changes, made at once in the app's process where iOS queues them in its App Group for the app to apply
- * (ServicesClearlistAPI.swift, ContentView.swift:443-600), with the rules the app applies them by: items as a shared
+ * (ServicesClearlistAPI.swift, ServicesCompanionInbox.swift:73-203), with the rules the app applies them by: items as a shared
  * item arrives ([ShareImports.addItems]: the person's emoji, the aisle, the remembered amount, after the last item); a
  * tick as the widget's ([CompanionToggles], purchase history kept); a trip and its packing list as from the share
- * sheet ([ShareImports.createPackingList]); a new personal list as iOS's `processCreateListQueue` makes one. A change
+ * sheet ([ShareImports.createPackingList]); a new personal list as iOS's `CompanionInboxApplier.processCreateLists` makes one. A change
  * goes only to the account the lists were read for (iOS `mutationScope`). Use from the main thread.
  */
 public class StoreClearlistLocalApi(
@@ -67,7 +67,7 @@ public class StoreClearlistLocalApi(
     }
 
     /**
-     * iOS `processCreateListQueue`: the type read leniently ("To-do" is a to-do list, anything else a general one), its
+     * iOS `CompanionInboxApplier.processCreateLists`: the type read leniently ("To-do" is a to-do list, anything else a general one), its
      * emoji, iOS's blue, and the items in the order given, each with the person's emoji for its name and the aisle.
      */
     override suspend fun createList(

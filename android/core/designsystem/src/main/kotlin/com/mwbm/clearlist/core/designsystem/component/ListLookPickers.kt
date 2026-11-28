@@ -52,7 +52,7 @@ import com.mwbm.clearlist.core.model.AccentColors
 public fun listKindTag(kind: ListKind): String = "kind-${kind.id}"
 
 /**
- * The kinds (iOS `ListKindPicker`, ViewsComponentsListKinds.swift:193-240), as New List and Icon & Colour show them:
+ * The kinds (iOS `ListKindPicker`, ViewsComponentsListKinds.swift:197-244), as New List and Icon & Colour show them:
  * two rows of 78 swiped sideways, filled column by column, each kind 74 wide, 8 apart: a 42 × 42 tile (the tint, or a
  * 12% wash of it) with its icon, and its name, which is what TalkBack reads. The selected kind scrolls to the middle
  * (0.25 s) as the picker appears and whenever it changes.
@@ -147,7 +147,7 @@ private fun KindButton(
 }
 
 /**
- * The ten colours (ViewsNewListSheet.swift:234-248, 332-357; ViewsComponentsListKinds.swift:316-334): 34 circles 12
+ * The ten colours (ViewsNewListSheet.swift:234-248, 332-357; ViewsComponentsListKinds.swift): 34 circles 12
  * apart, swiped sideways; the chosen one (its hex compared ignoring case, as Icon & Colour compares a stored one)
  * ringed in the text colour at 70% and ticked in white. TalkBack reads each colour's name.
  */

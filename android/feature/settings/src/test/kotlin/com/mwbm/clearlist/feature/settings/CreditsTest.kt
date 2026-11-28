@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.settings
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:863-889) and the licences Android shows with it, over a
+ * About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:909-938) and the licences Android shows with it, over a
  * stand-in for the app's assets: the typefaces' and Material Symbols' texts, and a Licensee report (the app's own is
  * checked in `:app`'s OpenSourceNoticesTest).
  */
@@ -36,7 +37,9 @@ class CreditsTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val opened = mutableListOf<String>()
-    private val actions = SettingsActions(openLink = { opened += it })
+    private val temperatures = mutableListOf<String>()
+    private val actions =
+        SettingsActions(openLink = { opened += it }, setTemperatureUnit = { temperatures += it.raw })
 
     private fun show(page: SettingsPage = SettingsPage.MAIN) {
         compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
@@ -55,6 +58,42 @@ class CreditsTest {
     private fun back() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
+    }
+
+    /**
+     * Port of iOS `WeatherUITests.testSettingsHasTemperatureAndTheTimeZoneCredit` (picker `temperature-unit`, credit
+     * `credits-timezone`; ViewsSettingsView.swift:737-742, :918-920) and `WeatherViewTests.theTimeZoneCreditNamesOpenStreetMapAndItsLicence`.
+     */
+    @Test
+    fun testSettingsHasTemperatureAndTheTimeZoneCredit() {
+        show()
+        val picker = compose.onNodeWithTag("temperature-unit").performScrollTo()
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Temperature")))
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Automatic"))
+        picker.performClick()
+        for (name in listOf("Automatic", "Celsius (°C)", "Fahrenheit (°F)")) compose.onNodeWithText(name).assertExists()
+        compose.onNodeWithText("Fahrenheit (°F)").performClick()
+        assertEquals(listOf("fahrenheit"), temperatures)
+
+        compose.onNodeWithText("Credits").performScrollTo().performClick()
+        compose.waitForIdle()
+        val credit = "Time-zone data © OpenStreetMap contributors (ODbL)"
+        compose.onNodeWithTag("credits-timezone").assertExists()
+        compose.onNodeWithText(credit).assertIsDisplayed()
+        compose.onNodeWithText("Weather by Apple Weather.").assertIsDisplayed()
+    }
+
+    /** The Day map (M9a): OpenStreetMap's data and OpenFreeMap's tiles are credited, below the licences. */
+    @Test
+    fun `Credits names the map data and tiles the Day map draws`() {
+        show()
+        compose.onNodeWithText("Credits").performScrollTo().performClick()
+        compose.waitForIdle()
+        val credit = "Map data © OpenStreetMap contributors (ODbL); map tiles by OpenFreeMap © OpenMapTiles."
+        compose.onNodeWithTag("credits-map-data").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(credit).assertIsDisplayed()
+        // Not one of the page's first screen, which the screenshots pin: it follows the Licenses section.
+        compose.onNodeWithText("Open-Source Libraries").assertExists()
     }
 
     @Test

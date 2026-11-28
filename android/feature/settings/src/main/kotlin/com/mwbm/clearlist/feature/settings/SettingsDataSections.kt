@@ -23,13 +23,15 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 
-// Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815).
+// Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861).
 
 /** A learned route's row, by its stored store name (iOS gives the rows no identifier). */
 internal fun routeTag(storeName: String): String = "learned-route-$storeName"

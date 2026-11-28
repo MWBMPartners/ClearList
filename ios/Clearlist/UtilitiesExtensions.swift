@@ -94,6 +94,20 @@ extension Color {
     }
 }
 
+// MARK: - Warning text (bills)
+
+/// Orange as TEXT: the system orange is 2.0:1 on the pale orange row highlight and 2.2:1 on white, short of
+/// WCAG AA's 4.5:1. Light mode uses #B35300 (4.58:1 on the highlighted row #FFF2E0, 5.06:1 on white); dark mode
+/// keeps the system orange (#FF9F0A). The bright orange stays for fills and bars, which aren't text.
+enum WarningTextColor {
+    static let lightHex = "#B35300"
+    static let darkHex = "#FF9F0A"
+}
+
+extension Color {
+    static let warningText = Color(light: WarningTextColor.lightHex, dark: WarningTextColor.darkHex)
+}
+
 // MARK: - UIImage + JPEG Compression
 
 #if canImport(UIKit)

@@ -1,8 +1,5 @@
 plugins {
-    id("clearlist.android.library")
-    id("clearlist.android.compose")
-    id("clearlist.android.hilt")
-    id("clearlist.android.roborazzi")
+    id("clearlist.android.feature")
 }
 
 android {
@@ -12,15 +9,8 @@ android {
 }
 
 dependencies {
-    // The lookups (BarcodeLookup, BarcodeScanSession).
-    implementation(project(":core:data"))
     // The product, the code kinds and what a read code is looked up as (BarcodeProduct, ScannedCodes).
     implementation(project(":core:features-logic"))
-    implementation(project(":core:designsystem"))
-    implementation(libs.androidx.compose.foundation)
-    // Touch feedback (ripple) and the spinner.
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     // The camera permission prompt.
     implementation(libs.androidx.activity.compose)
@@ -33,11 +23,6 @@ dependencies {
     implementation(libs.androidx.camera.compose)
     // On-device barcode reading (PLAN §2.2), as iOS reads codes with AVFoundation; the model is bundled.
     implementation(libs.mlkit.barcode.scanning)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core)
-    testImplementation(libs.androidx.test.ext.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(testFixtures(project(":core:data")))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     // Draws the barcodes the device test reads.

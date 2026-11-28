@@ -6,8 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.NutritionRepository
@@ -16,6 +14,7 @@ import com.mwbm.clearlist.core.database.RoomAnalyticsStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.network.OffSearchResult
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -66,11 +65,7 @@ abstract class AnalyticsTestBase {
     protected suspend fun TestScope.database(receipts: List<Receipt> = AnalyticsSamples.receipts): ClearlistDatabase {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         for (receipt in receipts) save(receipt)
         return db

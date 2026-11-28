@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,8 +79,11 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.featureslogic.RelativeNamed
@@ -97,7 +99,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -388,7 +389,7 @@ private fun Confirmation(
 // 1. Signed out
 
 /**
- * "Sign in to share lists" (ViewsShareListSheet.swift:142-167): `person.2.circle` 56 in the list's colour, the title
+ * "Sign in to share lists" (ViewsShareListSheet.swift:152-177): `person.2.circle` 56 in the list's colour, the title
  * (20 bold rounded), the explanation, and "Sign In" in the brand colour, centred a little above the middle.
  */
 @Composable
@@ -942,9 +943,6 @@ private fun DangerSection(
             },
     )
 }
-
-@Composable
-internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
 
 /**
  * iOS 26's sheet with nothing of its own behind its content (the signed-out state): glass at the medium detent

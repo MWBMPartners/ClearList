@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,10 +23,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ripple
@@ -40,9 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +62,7 @@ import com.mwbm.clearlist.core.designsystem.component.AddItemBar
 import com.mwbm.clearlist.core.designsystem.component.MessageToast
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.QuickAddChipsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoToast
 import com.mwbm.clearlist.core.designsystem.component.glassPill
@@ -86,7 +93,7 @@ internal class AddBarInput(
 )
 
 /**
- * The foot of the screen (iOS `bottomBar`, ViewsListDetailView.swift:1100-1187, with `AddItemPanel`, 2147-2218):
+ * The foot of the screen (iOS `bottomBar`, ViewsListDetailView.swift:1440-1530, with `AddItemPanel`, 2147-2218):
  * Start Shopping on a grocery list with something to get (once shopping mode exists, M10); the Quick Add chips
  * while the bar isn't focused; while it is, autocomplete, the usual amount and receipt names; frequently bought
  * together until the next item is typed; "Added N items" after dictation; the deleted item's Undo; the add bar, or
@@ -97,6 +104,7 @@ internal fun BottomBar(
     content: ListDetailContent,
     pendingDelete: ListItem?,
     toast: ListToast?,
+    linkToast: ListItem?,
     panel: AddPanelState,
     input: AddBarInput,
     actions: ListDetailActions,
@@ -159,6 +167,13 @@ internal fun BottomBar(
             val item = Latest(pendingDelete) ?: return@ToastVisibility
             UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
+        ToastVisibility(linkToast != null) {
+            val item = Latest(linkToast) ?: return@ToastVisibility
+            LinkNamedToast(
+                onRename = { actions.onRenameItem?.invoke(item) },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+        }
         ToastMessage(toast)
         AddItemBar(
             input.text,
@@ -167,6 +182,7 @@ internal fun BottomBar(
             listColorHex = list.accentColorHex,
             liveEmoji = panel.liveEmoji,
             isRecording = panel.isRecording,
+            isBusy = panel.addingLink,
             onMicTap = input.onMicTap,
             onCameraTap = actions.onScanText ?: {},
             onBarcodeTap = actions.onScanBarcode ?: {},
@@ -228,7 +244,7 @@ private fun StartShopping(
     }
 }
 
-/** Autocomplete (iOS `SuggestionStrip`, ViewsListDetailView.swift:2517-2542): catalog names as pills. */
+/** Autocomplete (iOS `SuggestionStrip`, ViewsListDetailView.swift:3111-3137): catalog names as pills. */
 @Composable
 private fun SuggestionStrip(
     suggestions: List<ItemCatalog.Suggestion>,
@@ -245,7 +261,7 @@ private fun SuggestionStrip(
 }
 
 /**
- * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:2685-2710), in the
+ * "You usually buy 2 kg — tap to use" (iOS `QuantitySuggestionBar`, ViewsListDetailView.swift:3311-3336), in the
  * list's colour: tapping adds the typed item with that amount.
  */
 @Composable
@@ -269,7 +285,7 @@ private fun QuantitySuggestionBar(
 }
 
 /**
- * "From receipts:" (iOS `ReceiptVariantStrip`, ViewsListDetailView.swift:2552-2590): below a hairline, the receipt
+ * "From receipts:" (iOS `ReceiptVariantStrip`, ViewsListDetailView.swift:3147-3186): below a hairline, the receipt
  * names containing the text, in the list's colour on pills; tapping one adds it.
  */
 @Composable
@@ -318,7 +334,7 @@ private fun ReceiptVariantStrip(
 }
 
 /**
- * "Often with Pasta:" (iOS `FrequentlyBoughtStrip`, ViewsListDetailView.swift:2599-2653): below a hairline, items
+ * "Often with Pasta:" (iOS `FrequentlyBoughtStrip`, ViewsListDetailView.swift:3195-3250): below a hairline, items
  * often on the same receipts as the one just added, in the list's colour on its 8% wash, and ✕.
  */
 @Composable
@@ -401,5 +417,43 @@ private fun ToastMessage(toast: ListToast?) {
                 ListToast.Kind.CHORES_DONE -> stringResource(R.string.chores_done, shown.personName.orEmpty())
             }
         MessageToast(message, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    }
+}
+
+/**
+ * "Named from the link" with a Rename button, in the undo toast's style (iOS `LinkNamedToast`, ViewsListDetailView.swift:3280-3304;
+ * `link-toast` and `link-toast-rename`). The text is announced as the toast arrives (a polite live region).
+ */
+@Composable
+private fun LinkNamedToast(
+    onRename: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    Row(
+        modifier
+            .padding(bottom = 4.dp)
+            .fillMaxWidth()
+            .background(colors.surface, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("link-toast"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            stringResource(R.string.link_toast),
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = appText(14f, colors.textSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(16.dp))
+        BasicText(
+            stringResource(R.string.link_toast_rename),
+            Modifier
+                .testTag("link-toast-rename")
+                .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onRename),
+            style = appText(14f, tokens.system.blue, FontWeight.SemiBold),
+        )
     }
 }

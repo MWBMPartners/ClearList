@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.Recipe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
 
 /**
@@ -41,6 +42,26 @@ public interface ListStore {
      * completion-reminder notices are armed for ([ListReminders]) and which resets come due ([ListScheduleResets]).
      */
     public fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>>
+
+    /** A trip's lists as [scope] sees them, the root and every stop (iOS `@Query` of `id == rootID || rootListID == rootID`; M5 design §6.3). */
+    public fun observeTree(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ClearList>>
+
+    /** The plans of every list in that tree, by list id. */
+    public fun observeTreeItems(
+        rootId: UUID,
+        scope: String,
+    ): Flow<Map<UUID, List<ListItem>>>
+
+    /**
+     * Every live trip [scope] sees, each with its lists and plans: roots with `layout = itinerary`, not archived and not templates,
+     * plus every list whose `rootListId` is one of them (stops are filed in the Archive by convention, so they are not filtered by
+     * it). What Now and next reads (iOS `NowNextCollector.collect`'s fetch, ServicesNowNext.swift:84-90; [NowNextFeed]). A default,
+     * so the stores the tests fake need not change.
+     */
+    public fun tripTrees(scope: String): Flow<List<TripTreeRows>> = flowOf(emptyList())
 
     /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
     public fun householdMeName(): Flow<String?>
@@ -159,3 +180,9 @@ public interface CustomEmojiStore {
     /** Forgets every emoji chosen for [itemName]. */
     public suspend fun remove(itemName: String)
 }
+
+/** One trip's lists (the root and every stop) and the plans of each, by list id ([ListStore.tripTrees]). */
+public data class TripTreeRows(
+    val lists: List<ClearList>,
+    val items: Map<UUID, List<ListItem>>,
+)

@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.di
 
-import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -11,6 +10,7 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -30,7 +30,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -38,7 +37,8 @@ import javax.inject.Provider
 import kotlin.time.Duration
 
 /**
- * The name prompt before a join on the app's own Hilt graph (iOS ContentView.swift:77, :700): the invites the app
+ * The name prompt before a join on the app's own Hilt graph (iOS ContentView.swift's `.displayNamePrompt(before:)` and
+ * `join(token:)`): the invites the app
  * redeems wait for the prompter the shell shows, signed in to an account whose profile has no name, with only the
  * server scripted. (The sheet itself is `:feature:sharing`'s; Robolectric can't settle its text field in a dialog.)
  */
@@ -86,7 +86,7 @@ class JoinNamePromptGraphTest {
         val deadline = System.currentTimeMillis() + 10_000
         while (!condition()) {
             check(System.currentTimeMillis() < deadline) { "Timed out; sent ${project.sent}" }
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             Thread.sleep(5)
         }
     }

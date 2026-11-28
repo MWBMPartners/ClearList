@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -26,8 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -39,6 +36,7 @@ import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.NoPushMessaging
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
@@ -50,6 +48,7 @@ import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
@@ -57,10 +56,8 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -69,8 +66,7 @@ import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -88,7 +84,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.time.Instant
-import java.util.UUID
 
 /**
  * Settings as the app shows it, through its view model: a style chosen restyles the screen at once (the theme reads
@@ -104,10 +99,7 @@ class SettingsEntryTest {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val settings = InMemoryAppSettings()
     private val db: ClearlistDatabase =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>())
 
     /** The sheet's view model, cleared before the database closes. */
     private val viewModels = ViewModelStore()
@@ -139,26 +131,7 @@ class SettingsEntryTest {
                 scope,
             )
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ) = NotifyReply(200, "{}")
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) = Unit
-
-                override suspend fun unregisterPushDevice(token: String) = Unit
-
-                override fun hasUnsentItems(listId: UUID) = false
-            }
+            RecordingListAlertsHost(authenticated = { auth.isAuthenticated }, scope = { auth.accountScope })
         val engine = SharedListSyncEngine(auth, FakeBackend(), InMemoryStore(), InMemoryPreferenceStore(), scope)
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, scope)
         val factory =
@@ -199,7 +172,7 @@ class SettingsEntryTest {
     /** Waits for [condition], running the main looper meanwhile: Room's results resume there. */
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 

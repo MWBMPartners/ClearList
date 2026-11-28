@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
@@ -17,8 +18,10 @@ import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RecipeImports
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SupabaseSharedRecipes
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
@@ -56,12 +59,24 @@ object ListsModule {
         clock: Clock,
     ): ListRepository = ListRepository(store, engine, auth, clock::instant)
 
+    /** A trip's shape (holiday plan M5, design §8): stops added, moved and deleted, plans moved between stops. */
+    @Provides
+    @Singleton
+    fun tripRepository(
+        store: SharedListStore,
+        engine: SharedListSyncEngine,
+        auth: AuthClient,
+        clock: Clock,
+        deviceZone: DeviceZone,
+    ): TripRepository = TripRepository(store, engine, auth, clock::instant, deviceZone::current)
+
     @Provides
     @Singleton
     fun listDeleterFactory(
         repository: ListRepository,
         @ApplicationScope writes: CoroutineScope,
-    ): ListDeleterFactory = ListDeleterFactory(repository, writes)
+        trips: TripRepository,
+    ): ListDeleterFactory = ListDeleterFactory(repository, writes, trips)
 
     @Provides
     @Singleton

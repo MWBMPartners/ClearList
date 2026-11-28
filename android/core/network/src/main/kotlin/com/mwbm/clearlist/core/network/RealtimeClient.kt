@@ -56,6 +56,13 @@ public class RealtimeChannel internal constructor(
     /** Every tracked member's first meta, after each presence change. */
     public var onPresenceChange: ((List<JsonObject>) -> Unit)? = null
 
+    /**
+     * Called each time a join of this channel is acknowledged (a first join, a re-join with new bindings, a rejoin after a
+     * reconnect), after [RealtimeClient.onReconnected] when that fires (iOS `RealtimeChannel.onJoined`,
+     * ServicesRealtimeClient.swift:72-74; M5's tree catch-ups).
+     */
+    public var onJoined: (() -> Unit)? = null
+
     internal var bindings: List<RealtimePostgresBinding> = emptyList()
     internal var presenceKey: String? = null
     internal var presencePayload: JsonObject? = null
@@ -327,6 +334,7 @@ public class RealtimeClient(
                     awaitingRejoin = false
                     onReconnected?.invoke()
                 }
+                channel.onJoined?.invoke()
             }
             "postgres_changes" -> {
                 val data = payload["data"] as? JsonObject ?: return
@@ -466,14 +474,51 @@ public class RealtimeClient(
 public object CoopChannel {
     public fun topic(listId: UUID): String = "realtime:coop:${Ids.wire(listId)}"
 
-    public fun bindings(listId: UUID): List<RealtimePostgresBinding> {
+    /**
+     * A plain list's bindings, and its bills' once the server is known to have them ([billsAvailable]; M7 §7.4: a server
+     * without the bill tables could refuse the whole join).
+     */
+    public fun bindings(
+        listId: UUID,
+        billsAvailable: Boolean = false,
+        balancesAvailable: Boolean = false,
+    ): List<RealtimePostgresBinding> {
         val id = Ids.wire(listId)
-        return listOf(
-            RealtimePostgresBinding("*", "list_items", "list_id=eq.$id"),
-            RealtimePostgresBinding("*", "grocery_lists", "id=eq.$id"),
-            RealtimePostgresBinding("INSERT", "list_activity", "list_id=eq.$id"),
-            RealtimePostgresBinding("*", "list_shares", "list_id=eq.$id"),
-        )
+        val list =
+            listOf(
+                RealtimePostgresBinding("*", "list_items", "list_id=eq.$id"),
+                RealtimePostgresBinding("*", "grocery_lists", "id=eq.$id"),
+                RealtimePostgresBinding("INSERT", "list_activity", "list_id=eq.$id"),
+                RealtimePostgresBinding("*", "list_shares", "list_id=eq.$id"),
+            )
+        return if (billsAvailable) list + billBindings(listOf(listId), balancesAvailable) else list
+    }
+
+    /**
+     * The five bill tables a channel adds when bills are available (M7 §7.4; iOS `BillWire.bindings(listIDs:)`,
+     * ServicesSharedBills.swift:351-359): one list's `list_id=eq.<id>`, or a trip's lists' `list_id=in.(…)` (lowercase,
+     * sorted, once each), since the trip's one channel carries its stops' bills.
+     */
+    public fun billBindings(
+        listIds: List<UUID>,
+        balances: Boolean = false,
+    ): List<RealtimePostgresBinding> {
+        val ids = listIds.map(Ids::wire).toSortedSet().toList()
+        if (ids.isEmpty()) return emptyList()
+        val filter = if (ids.size == 1) "list_id=eq.${ids[0]}" else "list_id=in.(${ids.joinToString(",")})"
+        // With balances (the M8 probe said yes), bill_recurrences too (§8.3).
+        return (if (balances) BillRows.ALL_TABLES else BillRows.TABLES).map { RealtimePostgresBinding("*", it, filter) }
+    }
+
+    /**
+     * The one binding a trip's channel adds when votes are available (M9c §A4.4; iOS `VoteWire.bindings(listIDs:)`,
+     * ServicesSharedVotes.swift:107-112): one `list_id` filter over the trip's lists, the same set as the bills'
+     * ([billBindings]: lowercase, sorted, once each; `eq.` for one list). Plain lists never bind it (the engine's
+     * `treeBindings`).
+     */
+    public fun voteBindings(listIds: List<UUID>): List<RealtimePostgresBinding> {
+        if (listIds.isEmpty()) return emptyList()
+        return listOf(RealtimePostgresBinding("*", VoteRows.TABLE, "list_id=${VoteRows.listFilter(listIds)}"))
     }
 
     /** What this device tracks: `{"name", "shopping", "user_id"?}`. */

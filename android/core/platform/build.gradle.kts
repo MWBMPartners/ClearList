@@ -17,6 +17,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // Store arrival alerts (M12i): geofences around saved stores and the position a store is saved at.
     implementation(libs.play.services.location)
+    // Opening an item's link in Custom Tabs (M1, LinkOpener), as iOS opens it in SFSafariViewController.
+    implementation(libs.androidx.browser)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
@@ -24,4 +26,6 @@ dependencies {
     // The Activity a Compose test hosts its screen in (ShakeSensorTest's lifecycle).
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.kotlinx.coroutines.test)
+    // The main looper run with a deadline (MainLooper), as every Robolectric test runs it.
+    testImplementation(project(":testing:screenshot"))
 }

@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.sync
 
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
@@ -16,16 +17,19 @@ public object ItemAttribution {
     /**
      * The row for an item the server hasn't seen yet, attributing it to the
      * adder once, and only to a real display name (never a placeholder).
-     * Returns the item as attributed, and its row.
+     * Returns the item as attributed, and its row. [soleWriter] is for the first
+     * share, whose rows are still the owner's alone (`SupabaseRows.item`;
+     * ServicesSharedListItemMerge.swift:843-853).
      */
     public fun firstPushRow(
         item: ListItem,
         listId: UUID,
         userId: String?,
         adderName: String?,
+        soleWriter: Boolean = false,
     ): Pair<ListItem, JsonObject> {
         val attributed = if (item.addedBy == null) displayName(adderName)?.let { item.copy(addedBy = it) } ?: item else item
-        return attributed to SupabaseRows.item(attributed, listId, userId)
+        return attributed to SupabaseRows.item(attributed, listId, userId, soleWriter)
     }
 
     /** A remote row applied locally: its name fills a missing local one; a copy inserted now takes the server's creation time. */
@@ -49,6 +53,13 @@ public object ItemAttribution {
         server: Instant,
         insertedAt: Instant,
     ): Instant = Instant.ofEpochSecond(server.epochSecond, insertedAt.nano.toLong())
+
+    /**
+     * "Crossed out by Sam" for a trimmed, non-empty name (only shared lists sign a cross-out), else null: the row keeps its
+     * usual second line. Pass the name only while the item `isCrossedOut` (iOS `crossedOutText(by:)`,
+     * ServicesSharedListItemMerge.swift:877-883).
+     */
+    public fun crossedOutText(by: String?): String? = by?.let(SwiftText::trimmed)?.takeIf { it.isNotEmpty() }?.let { "Crossed out by $it" }
 
     /** "Added 2 min ago", plus "by Sam" on a shared list that knows who added it. */
     public fun addedText(

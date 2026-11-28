@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Account ▸ Back Up Unassigned Personal Lists as a tap and TalkBack meet it (iOS ViewsSettingsView.swift:190-200, :319):
+ * Account ▸ Back Up Unassigned Personal Lists as a tap and TalkBack meet it (iOS ViewsSettingsView.swift:199-209, :332):
  * shown signed in above Sign Out, asking first in iOS's words; Back Up to This Account backs up, Cancel doesn't. iOS's
  * recovery rows (:304-318) never show on Android (PLAN §6.3).
  */

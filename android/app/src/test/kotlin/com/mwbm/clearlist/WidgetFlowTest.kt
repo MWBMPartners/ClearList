@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -40,6 +39,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import com.mwbm.clearlist.widget.ClearlistWidget
 import com.mwbm.clearlist.widget.ClearlistWidgetReceiver
 import com.mwbm.clearlist.widget.SelectListActivity
@@ -128,7 +128,7 @@ class WidgetFlowTest {
         val work = WorkManager.getInstance(context)
         work.cancelAllWork().result.get(10, TimeUnit.SECONDS)
         // A cancelled session finishes on the main thread.
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         val left =
             work
                 .getWorkInfos(WorkQuery.fromStates(WorkInfo.State.entries))
@@ -138,17 +138,11 @@ class WidgetFlowTest {
         WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
+    /** Runs the main looper a task at a time until [condition] holds, failing after 10 s naming what keeps it busy (MainLooper). */
     private fun waitFor(
         what: String,
         condition: () -> Boolean,
-    ) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (!condition()) {
-            check(System.currentTimeMillis() < deadline) { "Timed out waiting for $what" }
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
-        }
-    }
+    ) = MainLooper.waitFor(what, condition = condition)
 
     private fun View.texts(): List<String> =
         when (this) {

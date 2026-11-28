@@ -15,7 +15,7 @@ struct CombineShoppingSheet: View {
     @Environment(\.modelContext) private var modelContext
 
     @Query(
-        filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == false },
+        filter: #Predicate<ClearList> { $0.isArchived == false && $0.parentListID == nil && $0.isTemplate == false },
         sort: \ClearList.updatedAt, order: .reverse
     ) private var allLists: [ClearList]
 
@@ -43,7 +43,7 @@ struct CombineShoppingSheet: View {
             list.id != primaryList.id &&
             !list.isSharedViewer &&
             list.listType == .grocery &&
-            list.items.contains(where: { !$0.isChecked })
+            list.items.contains(where: \.isOpen)
         }
     }
 

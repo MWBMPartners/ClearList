@@ -70,12 +70,16 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.PromptTextField
 import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -215,7 +219,7 @@ internal fun ShoppingMode(
 }
 
 /**
- * "Save Store Location?" (ViewsShoppingModeView.swift:284-310), over the summary after Finish: a "Store name" field,
+ * "Save Store Location?" (ViewsShoppingModeView.swift:303-329), over the summary after Finish: a "Store name" field,
  * Save (off while the name is blank) and Not Now; either closes shopping mode. [initialName] for screenshots.
  */
 @Composable
@@ -263,6 +267,7 @@ private fun ShoppingModeScaffold(
             unit = item.unit,
             isChecked = item.isChecked,
             canEdit = content.canEdit,
+            isCrossedOut = item.isCrossedOut,
         )
     }
     ShoppingScaffold(
@@ -305,6 +310,8 @@ internal data class ShoppingRowModel(
     val isChecked: Boolean,
     /** It can be collected or put back (iOS `canEdit`). */
     val canEdit: Boolean,
+    /** Crossed out: struck through and faded, still on the list (iOS `ShoppingModeItem.isCrossedOut`). */
+    val isCrossedOut: Boolean = false,
 )
 
 /** The running total of what's collected, beside the list's budget (solo shopping only, iOS `showsBasket`). */
@@ -561,15 +568,21 @@ private fun ShoppingRow(
         tween(300, easing = ClearlistEasing.EaseOut),
         label = "flash",
     )
+    // Crossed out: struck through and faded, 0.45 or 0.7 in high-contrast text (iOS `ShoppingModeRow.fade`).
+    val fade by animateFloatAsState(
+        CrossOutFade.alpha(row.isCrossedOut, rememberHighContrastText()),
+        tween(CROSS_OUT_MILLIS, easing = ClearlistEasing.EaseInOut),
+        label = "crossed out",
+    )
     Row(
         Modifier.fillMaxWidth().background(background).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.emoji != null) {
-            // Decorative, as iOS hides it from VoiceOver (ViewsShoppingModeView.swift:750): the name says what it is.
+            // Decorative, as iOS hides it from VoiceOver (ViewsShoppingModeView.swift:909): the name says what it is.
             Box(
-                Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else 1f).clearAndSetSemantics {},
+                Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else fade).clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(row.emoji, style = appText(40f, colors.text))
@@ -580,7 +593,8 @@ private fun ShoppingRow(
             val name = appText(AppTextStyle.TITLE3, if (row.isChecked) secondaryLabel() else colors.text, FontWeight.Bold)
             BasicText(
                 row.name,
-                style = if (row.isChecked) name.copy(textDecoration = TextDecoration.LineThrough) else name,
+                Modifier.alpha(fade),
+                style = if (row.isChecked || row.isCrossedOut) name.copy(textDecoration = TextDecoration.LineThrough) else name,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -588,6 +602,7 @@ private fun ShoppingRow(
                 // `.tertiary` in a full-screen cover is UIKit's tertiary label (the placeholder grey), not the style's.
                 BasicText(
                     it,
+                    Modifier.alpha(fade),
                     style = appText(subtitleStyle, tokens.system.placeholder, FontWeight.Normal),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -598,6 +613,7 @@ private fun ShoppingRow(
         if (quantity.isNotEmpty()) {
             BasicText(
                 quantity,
+                Modifier.alpha(fade),
                 style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Medium).copy(fontFeatureSettings = "tnum"),
             )
         }
@@ -833,3 +849,6 @@ internal fun ShoppingSummaryOverlay(
         }
     }
 }
+
+/** iOS `.animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)`: the fade when a row is crossed out or restored. */
+private const val CROSS_OUT_MILLIS = 200

@@ -470,19 +470,21 @@ private fun Countdown(
     }
 }
 
-/** A Chronometer counting down to [until], ticking on the home screen without the app (iOS `Text(timerInterval:countsDown:)`). */
+/** A Chronometer ([layout]) of [sizeDp] counting down to [until], ticking on the home screen without the app (iOS `Text(timerInterval:countsDown:)`). */
 internal fun timerViews(
     context: Context,
     until: Instant,
     now: Instant,
     color: Color,
+    sizeDp: Float = 12f,
+    layout: Int = R.layout.widget_countdown_timer,
 ): RemoteViews {
     val left = Duration.between(now, until).toMillis()
-    return RemoteViews(context.packageName, R.layout.widget_countdown_timer).apply {
+    return RemoteViews(context.packageName, layout).apply {
         setChronometer(R.id.widget_countdown_timer, SystemClock.elapsedRealtime() + left, null, true)
         setChronometerCountDown(R.id.widget_countdown_timer, true)
         setTextColor(R.id.widget_countdown_timer, color.toArgb())
-        setTextViewTextSize(R.id.widget_countdown_timer, android.util.TypedValue.COMPLEX_UNIT_DIP, 12f)
+        setTextViewTextSize(R.id.widget_countdown_timer, android.util.TypedValue.COMPLEX_UNIT_DIP, sizeDp)
     }
 }
 

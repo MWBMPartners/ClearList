@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.shopping
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -121,7 +122,7 @@ private data class Read(
 )
 
 /**
- * Solo shopping mode (iOS `ShoppingModeView`, ViewsShoppingModeView.swift:93-413) for the list [listId] names as this
+ * Solo shopping mode (iOS `ShoppingModeView`, ViewsShoppingModeView.swift:115-446) for the list [listId] names as this
  * account sees it, showing [filter]'s items (the list screen's person filter): aisle by aisle in the store's learned
  * route, collected by a swipe (and uncollected the same way), each collection recording a purchase on grocery
  * lists and the aisle's place in the trip; the basket's running total; on a shared list the realtime channel held
@@ -151,6 +152,7 @@ public class ShoppingModeViewModel
         aisleMemory: AisleMemoryStore,
         private val alerts: ListAlerts,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
         activities: ShoppingActivityService,
         private val location: LocationService,
     ) : ViewModel() {
@@ -371,7 +373,7 @@ public class ShoppingModeViewModel
         }
 
         /**
-         * The summary's Scan Receipt (iOS `onScanReceipt`, ViewsShoppingModeView.swift:267-270): the summary goes and the
+         * The summary's Scan Receipt (iOS `onScanReceipt`, ViewsShoppingModeView.swift:286-289): the summary goes and the
          * receipt scanner opens for this list; shopping mode doesn't start again. [receiptScanClosed] finishes the trip.
          */
         public fun scanReceipt() {
@@ -402,7 +404,9 @@ public class ShoppingModeViewModel
             val sequence = checkOffSequence
             checkOffSequence = emptyList()
             viewModelScope.launch {
-                finisher.finish(listOf(list), sequence, itemCount = items.value.size, zone = clock.zone, locale = locale)
+                // Crossed-out items aren't part of the trip (iOS `itemCount: list.countedCount`, ViewsShoppingModeView.swift:430).
+                val itemCount = items.value.count { !it.isCrossedOut }
+                finisher.finish(listOf(list), sequence, itemCount = itemCount, zone = deviceZone.current(), locale = locale)
                 if (location.offersToSaveStore()) {
                     session.update { it.copy(savingStore = true) }
                 } else {
@@ -412,7 +416,7 @@ public class ShoppingModeViewModel
         }
 
         /**
-         * "Save Store Location?" ▸ Save (ViewsShoppingModeView.swift:284-310): [typed] trimmed (Save is off while it's
+         * "Save Store Location?" ▸ Save (ViewsShoppingModeView.swift:303-329): [typed] trimmed (Save is off while it's
          * blank), a fresh position, and the store saved there linked to this list, while shopping mode closes (the
          * trip is already finished). No position, no store.
          */

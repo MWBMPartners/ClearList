@@ -201,6 +201,75 @@ class DisplayNamePrompterTest {
         }
 
     @Test
+    fun `an account change while the profile is read asks nothing`() =
+        runTest {
+            val app = harness()
+            // The profile has no name, so a prompt would show if the read were trusted after the account went.
+            backend.displayName = null
+            val gate = CompletableDeferred<Unit>()
+            backend.fetchNameGate = gate
+            var ran = 0
+            app.prompter.request { ran++ }
+            runCurrent()
+
+            app.auth.signOut()
+            gate.complete(Unit)
+            runCurrent()
+
+            assertNull(app.prompter.prompt.value)
+            assertFalse(asked(), "nothing is marked as asked for the account that left")
+            assertEquals(null, app.prompter.prefillIfNeeded())
+            assertEquals(1, ran, "the action itself still goes ahead")
+        }
+
+    @Test
+    fun `switching to another account while the profile is read asks nothing for either`() =
+        runTest {
+            var switching = 0
+            val other = "9F1C6A3E-0000-4000-8000-000000000001"
+            val transport =
+                HttpTransport { _, _ ->
+                    when (switching++) {
+                        0 -> HttpResponse(500, "")
+                        1 ->
+                            HttpResponse(
+                                200,
+                                """{"access_token":"a","refresh_token":"r","expires_in":3600,"user":{"id":"$other","email":"b@example.com"}}""",
+                            )
+                        else -> HttpResponse(201, "")
+                    }
+                }
+            val client =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    transport,
+                    InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, user)),
+                    backgroundScope,
+                )
+            val app = harness(auth = client)
+            backend.displayName = null
+            val gate = CompletableDeferred<Unit>()
+            backend.fetchNameGate = gate
+            var ran = 0
+            app.prompter.request { ran++ }
+            runCurrent()
+
+            switching = 1
+            client.signInWithIdToken(IdTokenProvider.GOOGLE, "id-token", "nonce")
+            assertEquals(other.lowercase(), client.accountScope)
+            gate.complete(Unit)
+            runCurrent()
+
+            assertNull(app.prompter.prompt.value)
+            assertFalse(asked(), "the account that left was not marked as asked")
+            assertFalse(
+                prefs.getString("clearlist.sharedSync.${other.lowercase()}.displayNamePrompted") == "true",
+                "the account that arrived was not marked as asked either",
+            )
+            assertEquals(1, ran)
+        }
+
+    @Test
     fun `a name the server would refuse stays on the prompt with the rule, until it is edited`() =
         runTest {
             val app = harness()

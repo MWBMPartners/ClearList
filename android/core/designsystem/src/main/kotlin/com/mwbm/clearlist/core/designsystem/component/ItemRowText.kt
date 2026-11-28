@@ -8,7 +8,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * What an item's row says under its name (iOS `ItemRow.secondLine`, ViewsComponentsItemRow.swift:156-203): at most
+ * What an item's row says under its name (iOS `ItemRow.secondLine`, ViewsComponentsItemRow.swift:177-229): at most
  * one line, chosen in this order.
  */
 public sealed interface ItemSecondLine {
@@ -36,6 +36,11 @@ public sealed interface ItemSecondLine {
         val name: String,
     ) : ItemSecondLine
 
+    /** "Crossed out by {name}" (iOS `ItemAttribution.crossedOutText(by:)`), the first branch while the item is crossed out. */
+    public data class CrossedOutBy(
+        val name: String,
+    ) : ItemSecondLine
+
     /** On a shared list outside Compact: "Added 5 min ago by Sam" (iOS `ItemAttribution.addedText`). */
     public data class Added(
         val text: String,
@@ -57,9 +62,13 @@ public sealed interface ItemSecondLine {
             checkedBy: String? = null,
             isShared: Boolean = false,
             addedText: String? = null,
+            isCrossedOut: Boolean = false,
+            crossedOutBy: String? = null,
         ): ItemSecondLine? {
             val note = notes?.let(SwiftText::trimmed).orEmpty()
+            val crossedOutName = if (isCrossedOut) crossedOutBy?.let(SwiftText::trimmed)?.takeIf { it.isNotEmpty() } else null
             return when {
+                crossedOutName != null -> CrossedOutBy(crossedOutName)
                 assignee != null && !isChecked -> Assignee(assignee, dueText, isOverdue)
                 !isChecked && (dueText != null || note.isNotEmpty()) -> DueAndNote(dueText, isOverdue, note)
                 !isChecked && recipeSource != null -> Recipe(recipeSource)
@@ -71,7 +80,7 @@ public sealed interface ItemSecondLine {
     }
 }
 
-/** The short texts an item row sets (iOS `ItemRow`, ViewsComponentsItemRow.swift:136-152). */
+/** The short texts an item row sets (iOS `ItemRow`, ViewsComponentsItemRow.swift:157-173). */
 public object ItemRowText {
     /** "51m", "3h", "2d", "5w": whole minutes, hours, days or weeks since [date]; at least "1m". */
     public fun shortAge(

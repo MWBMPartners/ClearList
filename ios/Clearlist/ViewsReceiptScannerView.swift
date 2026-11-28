@@ -11,12 +11,18 @@ import SwiftData
 
 // MARK: - Receipt Scanner View
 
+/// What the camera is for: a grocery receipt (the default), or a restaurant bill to split (holiday plan M7).
+enum ScanPurpose { case groceries, bill }
+
 struct ReceiptScannerView: View {
 
     /// A photo to parse immediately (e.g. the receipt found in the user's Photos).
     var initialImage: UIImage? = nil
     /// The list the scan was started from; receipt check-off targets it when set.
     var targetList: ClearList? = nil
+    var purpose: ScanPurpose = .groceries
+    /// A bill saved from the editor (`.bill` only); the scanner then closes.
+    var onBillSaved: ((BillRef) -> Void)? = nil
 
     @Environment(\.dismiss)      private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -25,6 +31,7 @@ struct ReceiptScannerView: View {
     /// Shown while parsing, then released: a receipt keeps only what was read from it.
     @State private var capturedImage: UIImage?
     @State private var parsedReceipt: ParsedReceipt?
+    @State private var billDraft: BillDraft?
     @State private var pickerSourceType: UIImagePickerController.SourceType = .photoLibrary
     @State private var showPicker = false
     @State private var showFilePicker = false
@@ -58,7 +65,12 @@ struct ReceiptScannerView: View {
                 case .processing:  processingView(showsPhoto: !posture.isFolded)
                 case .noItems:     noItemsView
                 case .review:
-                    if let receipt = parsedReceipt {
+                    if purpose == .bill, let draft = billDraft {
+                        BillEditorView(mode: .new(draft, list: targetList), aiFallbackMessage: claudeError) { ref in
+                            onBillSaved?(ref)
+                            dismiss()
+                        }
+                    } else if let receipt = parsedReceipt {
                         ReceiptReviewView(
                             parsed: receipt,
                             accentColor: accentColor,
@@ -74,7 +86,7 @@ struct ReceiptScannerView: View {
                     ScannerPhotoArea(image: photo)
                 }
             }
-            .navigationTitle(phase == .review ? "" : "Scan Receipt")
+            .navigationTitle(phase == .review ? (purpose == .bill ? "New Bill" : "") : purpose == .bill ? "Scan Bill" : "Scan Receipt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if phase != .review {
@@ -110,14 +122,31 @@ struct ReceiptScannerView: View {
 
     // MARK: Pick Source
 
+    private var pickTitle: String { purpose == .bill ? "Add Bill" : "Add Receipt" }
+
+    private var pickMessage: String {
+        purpose == .bill ? "Photograph the bill, or upload a photo or screenshot of it."
+            : "Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt."
+    }
+
+    private var billManualTitle: String? { purpose == .bill ? "Enter Bill Manually" : nil }
+
+    private var billManualAction: (() -> Void)? {
+        guard purpose == .bill else { return nil }
+        return { enterBillManually() }
+    }
+
     private var pickSourceView: some View {
         ImageSourcePicker(
-            title: "Add Receipt",
-            message: "Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.",
+            title: pickTitle,
+            message: pickMessage,
             accentColor: accentColor,
             cameraTitle: "Scan Paper Receipt",
             libraryTitle: "Upload Screenshot or Photo",
-            onFiles: { showFilePicker = true }
+            onFiles: { showFilePicker = true },
+            manualTitle: billManualTitle,
+            manualIdentifier: "scanner-bill-manual",
+            onManual: billManualAction
         ) { source in
             pickerSourceType = source
             showPicker = true
@@ -151,8 +180,18 @@ struct ReceiptScannerView: View {
                 pickerSourceType = .photoLibrary
                 showPicker = true
             },
-            onFiles: { showFilePicker = true }
+            onFiles: { showFilePicker = true },
+            manualTitle: billManualTitle,
+            manualIdentifier: "scanner-bill-manual",
+            onManual: billManualAction
         )
+    }
+
+    /// An empty bill to fill in by hand.
+    private func enterBillManually() {
+        billDraft = BillDraft(currency: CurrencyFormat.currencyCode)
+        claudeError = nil
+        withAnimation { phase = .review }
     }
 
     private func capture() {
@@ -191,19 +230,19 @@ struct ReceiptScannerView: View {
                         .font(.app(size: 24, weight: .medium))
                         .foregroundStyle(accentColor)
                 }
-                Text("Analysing with AI…")
+                Text(purpose == .bill ? "Reading your bill…" : "Analysing with AI…")
                     .font(.app(size: 17, weight: .medium))
                     .foregroundStyle(.primary)
-                Text("Claude Vision is reading your receipt")
+                Text(purpose == .bill ? "Finding lines, service and tip" : "Claude Vision is reading your receipt")
                     .font(.app(size: 14))
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()
                     .scaleEffect(1.4)
-                Text("Reading receipt…")
+                Text(purpose == .bill ? "Reading bill…" : "Reading receipt…")
                     .font(.app(size: 17))
                     .foregroundStyle(.secondary)
-                Text("Extracting items, prices, and totals")
+                Text(purpose == .bill ? "Extracting lines and prices" : "Extracting items, prices, and totals")
                     .font(.app(size: 14))
                     .foregroundStyle(.tertiary)
             }
@@ -230,9 +269,10 @@ struct ReceiptScannerView: View {
                 .foregroundStyle(.secondary)
 
             VStack(spacing: 8) {
-                Text("No Items Found")
+                Text(purpose == .bill ? "No Lines Found" : "No Items Found")
                     .font(.app(size: 22, weight: .bold))
-                Text("We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
+                Text(purpose == .bill ? "We couldn't read any lines on this bill. Try a sharper photo, or enter it by hand."
+                     : "We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
                     .font(.app(size: 15))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -246,6 +286,7 @@ struct ReceiptScannerView: View {
                 Button {
                     capturedImage = nil
                     parsedReceipt = nil
+                    billDraft = nil
                     photo = nil
                     phase = .pickSource
                 } label: {
@@ -259,9 +300,10 @@ struct ReceiptScannerView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button("Enter Items Manually") {
-                    withAnimation { phase = .review }
+                Button(purpose == .bill ? "Enter Bill Manually" : "Enter Items Manually") {
+                    if purpose == .bill { enterBillManually() } else { withAnimation { phase = .review } }
                 }
+                .accessibilityIdentifier(purpose == .bill ? "scanner-bill-manual" : "scanner-items-manual")
                 .font(.app(size: 15, weight: .medium))
                 .foregroundStyle(accentColor)
                 .frame(minHeight: 44)
@@ -282,8 +324,28 @@ struct ReceiptScannerView: View {
         phase = .processing
         let scanID = ShoppingActivityService.shared.startReceiptScan()
         self.scanID = scanID
-        usingClaudeVision = ClaudeReceiptService.isConfigured
+        usingClaudeVision = purpose == .bill ? SupabaseManager.shared.isAuthenticated : ClaudeReceiptService.isConfigured
         claudeError = nil
+
+        if purpose == .bill {
+            processingTask = Task {
+                let outcome = await BillScanService.scan(image: image)
+                // Dismissed (or replaced by another photo) while reading: touch nothing.
+                guard !Task.isCancelled else { return }
+                ShoppingActivityService.shared.updateReceiptScan(
+                    itemsFound: outcome.draft.lines.count,
+                    storeName: outcome.draft.merchant ?? "Bill",
+                    scanID: scanID
+                )
+                endScanActivity()
+                claudeError = outcome.aiFallbackMessage
+                billDraft = outcome.draft
+                capturedImage = nil
+                processingTask = nil
+                withAnimation { phase = outcome.draft.lines.isEmpty ? .noItems : .review }
+            }
+            return
+        }
 
         processingTask = Task {
             var aiParsed: ParsedReceipt?
@@ -375,7 +437,7 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
             guard let url = urls.first else { onImage(nil); return }
 
             if url.pathExtension.lowercased() == "pdf" {
-                onImage(renderPDFFirstPage(url: url))
+                onImage(ReceiptPDF.firstPage(url: url))
             } else if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
                 onImage(image)
             } else {
@@ -385,26 +447,6 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
             onImage(nil)
-        }
-
-        /// Renders the first page of a PDF as a UIImage for OCR processing.
-        private func renderPDFFirstPage(url: URL) -> UIImage? {
-            guard let doc = CGPDFDocument(url as CFURL),
-                  let page = doc.page(at: 1) else { return nil }
-
-            let rect = page.getBoxRect(.mediaBox)
-            guard let scale = ReceiptPDF.renderScale(for: rect.size) else { return nil }
-            let size = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
-
-            let renderer = UIGraphicsImageRenderer(size: size)
-            return renderer.image { ctx in
-                ctx.cgContext.setFillColor(UIColor.white.cgColor)
-                ctx.cgContext.fill(CGRect(origin: .zero, size: size))
-
-                ctx.cgContext.translateBy(x: 0, y: size.height)
-                ctx.cgContext.scaleBy(x: scale, y: -scale)
-                ctx.cgContext.drawPDFPage(page)
-            }
         }
     }
 }
@@ -419,6 +461,33 @@ enum ReceiptPDF {
     static func renderScale(for size: CGSize) -> CGFloat? {
         guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1 else { return nil }
         return min(2, maxPixelDimension / max(size.width, size.height))
+    }
+
+    /// Renders the first page of a PDF as a UIImage (for OCR, and for a booking PDF too long to send whole).
+    static func firstPage(url: URL) -> UIImage? {
+        CGPDFDocument(url as CFURL).flatMap(firstPage(document:))
+    }
+
+    static func firstPage(data: Data) -> UIImage? {
+        CGDataProvider(data: data as CFData).flatMap { CGPDFDocument($0) }.flatMap(firstPage(document:))
+    }
+
+    private static func firstPage(document doc: CGPDFDocument) -> UIImage? {
+        guard let page = doc.page(at: 1) else { return nil }
+
+        let rect = page.getBoxRect(.mediaBox)
+        guard let scale = renderScale(for: rect.size) else { return nil }
+        let size = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
+
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            ctx.cgContext.setFillColor(UIColor.white.cgColor)
+            ctx.cgContext.fill(CGRect(origin: .zero, size: size))
+
+            ctx.cgContext.translateBy(x: 0, y: size.height)
+            ctx.cgContext.scaleBy(x: scale, y: -scale)
+            ctx.cgContext.drawPDFPage(page)
+        }
     }
 }
 

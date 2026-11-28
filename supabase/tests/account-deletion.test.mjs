@@ -2,20 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDeletionHandler, supabaseDeletionStore } from "../functions/delete-account/handler.ts";
 import { DeletionError, sha256, verifyAppleToken } from "../functions/delete-account/apple.ts";
+import { editor, id, other, owner, p1, pR, pT, R, S1, T1, TREE, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
+import { ec, encode, jwk, signToken } from "./deletion-fixtures.mjs";
+import { billFixture, editor2, L } from "./bills-fixture.mjs";
 
-const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-const jwk = { ...await crypto.subtle.exportKey("jwk", rsa.publicKey), kid: "test-key", alg: "RS256" };
-const ec = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const config = { clientID: "com.example.test", teamID: "TESTTEAM", keyID: "TESTKEY", privateKey: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", ec.privateKey)).toString("base64")}\n-----END PRIVATE KEY-----` }; // gitleaks:allow -- ephemeral test key generated at runtime
+const config = { clientID: "com.example.test", teamID: "TESTTEAM", keyID: "TESTKEY", privateKey: ec.pem };
 const nonce = "fresh-test-nonce-with-entropy";
-const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 async function token(overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const head = encode({ alg: "RS256", kid: "test-key" });
-  const body = encode({ iss: "https://appleid.apple.com", aud: config.clientID, iat: now, exp: now + 300, sub: "apple-subject", nonce: await sha256(nonce), ...overrides });
-  const input = `${head}.${body}`;
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", rsa.privateKey, new TextEncoder().encode(input));
-  return `${input}.${Buffer.from(sig).toString("base64url")}`;
+  return signToken({ iss: "https://appleid.apple.com", aud: config.clientID, iat: now, exp: now + 300, sub: "apple-subject", nonce: await sha256(nonce), ...overrides });
 }
 
 async function harness(options = {}) {
@@ -26,6 +21,7 @@ async function harness(options = {}) {
   let failStorage = options.failStorage;
   let failFinish = options.failFinish;
   let failHandover = options.failHandover;
+  let failRelease = options.failRelease;
   let authenticated = !options.unauthenticated;
   const userID = "00000000-0000-4000-8000-000000000001";
   const store = {
@@ -36,6 +32,7 @@ async function harness(options = {}) {
     async signOut() { events.push("sessions"); },
     async removeStorage(id) { assert.equal(id, userID); events.push("storage"); if (failStorage) { failStorage = false; throw new Error("storage unavailable"); } },
     async handOverSharedItems(id) { assert.equal(id, userID); events.push("handover"); if (failHandover) { failHandover = false; throw new Error("database unavailable"); } },
+    async releaseBills(id) { assert.equal(id, userID); events.push("release"); if (failRelease) { failRelease = false; throw new Error("database unavailable"); } },
     async deleteUser(id) { assert.equal(id, userID); events.push("delete"); for (const row of rows.values()) row.user_id = null; },
   };
   const counts = { keys: 0 };
@@ -45,6 +42,7 @@ async function harness(options = {}) {
       events.push("exchange");
       assert.equal(init.body.get("code"), "fresh-code");
       const clientSecret = init.body.get("client_secret");
+      if (options.config?.clientSecret && !options.config.privateKey) { assert.equal(clientSecret, options.config.clientSecret); return Response.json({ id_token: exchangedToken, refresh_token: "test-refresh-token" }); }
       const [head, payload, signature] = clientSecret.split(".");
       assert.equal(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, ec.publicKey, Buffer.from(signature, "base64url"), new TextEncoder().encode(`${head}.${payload}`)), true);
       assert.equal(JSON.parse(Buffer.from(payload, "base64url")).sub, config.clientID);
@@ -57,7 +55,7 @@ async function harness(options = {}) {
     }
     throw new Error("Unexpected endpoint");
   };
-  const handler = createDeletionHandler(store, config, fetcher);
+  const handler = createDeletionHandler(store, options.config ?? config, fetcher);
   const request = (overrides = {}, bearer = "original-session") => new Request("https://example.test/delete-account", {
     method: "POST", headers: { Authorization: `Bearer ${bearer}` },
     body: JSON.stringify({ authorizationCode: "fresh-code", identityToken, nonce, ...overrides }),
@@ -70,7 +68,7 @@ test("fresh Apple proof revokes provider and sessions before storage/auth deleti
   const result = await h.handler(h.request({ userId: "victim-ignored" }));
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { deleted: true });
-  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "delete", "finish"]);
+  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
   // Both Apple tokens verify against one memoized JWKS fetch (G-13).
   assert.equal(h.counts.keys, 1);
   const before = h.events.length;
@@ -105,7 +103,14 @@ test("failed revocation leaves data intact; failed cleanup resumes without reusi
   assert.equal((await handover.handler(handover.request())).status, 500);
   assert.equal(handover.events.includes("delete"), false);
   assert.equal((await handover.handler(handover.request())).status, 200);
-  assert.deepEqual(handover.events.slice(-3), ["handover", "delete", "finish"]);
+  assert.deepEqual(handover.events.slice(-4), ["handover", "release", "delete", "finish"]);
+  // Nor are places on others' bills: a failed release stops before Auth deletion too, and the retry resumes.
+  const release = await harness({ failRelease: true });
+  assert.equal((await release.handler(release.request())).status, 500);
+  assert.equal(release.events.includes("delete"), false);
+  assert.equal((await release.handler(release.request())).status, 200);
+  assert.deepEqual(release.events.slice(-4), ["handover", "release", "delete", "finish"]);
+  assert.deepEqual(release.events.filter(e => e === "release" || e === "delete"), ["release", "release", "delete"]);
 });
 
 test("lost completion checkpoint after auth cascade is safely recognized on retry", async () => {
@@ -191,20 +196,23 @@ test("delete-account store: the ledger calls, and their errors propagate", async
   await store.remember("proof", user.id);
   await store.finish("proof");
   await store.handOverSharedItems(user.id);
+  await store.releaseBills(user.id);
   assert.deepEqual(ok.calls, [
     ["clearlist_find_deletion_request", { p_hash: "proof" }],
     ["upsert clearlist_account_deletions", { request_hash: "proof", user_id: user.id, phase: "apple_revoked" }, { onConflict: "request_hash", ignoreDuplicates: true }],
     ["update clearlist_account_deletions", { phase: "complete", user_id: null }, "request_hash", "proof"],
     ["clearlist_handover_shared_items", { p_user: user.id }],
+    ["clearlist_release_bills", { p_user: user.id }],
   ]);
   assert.equal(await supabaseDeletionStore(fakeClient({ clearlist_find_deletion_request: { data: [], error: null } }).client).find("proof"), null);
 
   const broken = failure(500);
   const failing = supabaseDeletionStore(fakeClient({
     clearlist_find_deletion_request: broken, "upsert clearlist_account_deletions": broken,
-    "update clearlist_account_deletions": broken, clearlist_handover_shared_items: broken,
+    "update clearlist_account_deletions": broken, clearlist_handover_shared_items: broken, clearlist_release_bills: broken,
   }).client);
-  for (const call of [() => failing.find("proof"), () => failing.remember("proof", user.id), () => failing.finish("proof"), () => failing.handOverSharedItems(user.id)]) {
+  for (const call of [() => failing.find("proof"), () => failing.remember("proof", user.id), () => failing.finish("proof"), () => failing.handOverSharedItems(user.id),
+    () => failing.releaseBills(user.id)]) {
     await assert.rejects(call(), error => error === broken.error);
   }
 });
@@ -295,4 +303,116 @@ test("delete-account store: storage goes in batches per bucket, any failure thro
   assert.deepEqual(await response.json(), { error: "Your photos are still being removed. Please try again to finish deletion.", retryWithFreshAppleAuthorization: false });
   assert.equal(retry.names().includes("deleteUser"), false);
   assert.equal(retry.names().includes("clearlist_handover_shared_items"), false);
+  assert.equal(retry.names().includes("clearlist_release_bills"), false);
+});
+
+// Trips (20261107150000): what delete-account's SQL steps do to a shared tree,
+// in the handler's order (handover, then the Auth delete and its cascades).
+test("an owner's deletion removes their trips and a member's plans in stops go to the owner", async () => {
+  const f = await tripFixture();
+  try {
+    const eddiesPlans = [id(40), id(41)];
+    await f.as(editor, "INSERT INTO list_items(id,list_id,user_id,name) VALUES($1,$3,$5,'Vatican'),($2,$4,$5,'Supplì')", [...eddiesPlans, S1, T1, editor]);
+    await f.as(owner, "UPDATE list_items SET assignee_id=$1 WHERE id=$2", [editor, pT]);
+    await f.db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked'),($3,$4,'apple_revoked')",
+      ["e".repeat(64), editor, "f".repeat(64), owner]);
+    // A member: his plans in the stops are handed to the trip's owner (bumped for delta pulls), then his membership goes.
+    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [editor]), [{ n: 2 }]);
+    for (const plan of eddiesPlans) assert.equal((await f.row("list_items", plan, "user_id")).user_id, owner, plan);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [editor]);
+    assert.deepEqual(await f.visible(viewer, "list_items", "id = ANY($1)", [eddiesPlans]), [...eddiesPlans].sort());
+    assert.deepEqual(await f.row("list_items", pT, "assignee_id, assignee_name"), { assignee_id: null, assignee_name: null });
+    // The owner: the whole tree goes with her account, by user_id and the tree's foreign keys, members' plans included.
+    assert.deepEqual(await f.service("SELECT clearlist_handover_shared_items($1) AS n", [owner]), [{ n: 0 }]);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [owner]);
+    assert.deepEqual((await f.db.query("SELECT id FROM grocery_lists WHERE id = ANY($1) OR root_list_id = $2", [TREE, R])).rows, []);
+    assert.deepEqual((await f.db.query("SELECT id FROM list_items WHERE id = ANY($1)", [[pR, p1, pT, ...eddiesPlans]])).rows, []);
+    assert.deepEqual((await f.db.query("SELECT id FROM list_shares WHERE list_id=$1", [R])).rows, []);
+    assert.deepEqual(await f.visible(viewer, "grocery_lists"), []);
+    // Another owner's trip is untouched.
+    assert.deepEqual(await f.visible(other, "grocery_lists"), [XR, XS].sort());
+  } finally { await f.db.close(); }
+});
+
+// Balances (20261107170000): what the release step now also does, in the
+// handler's order (handover, release, then the Auth delete).
+test("an account deletion clears the person's payment handles and releases their recurring templates", async () => {
+  const f = await billFixture();
+  try {
+    const shares = JSON.stringify([{ user_id: owner, weight: 1, parts: 360360 }, { user_id: editor2, weight: 1, parts: 360360 }]);
+    await f.db.query("UPDATE clearlist_profiles SET pay_monzo='evan', pay_paypal='evan', pay_revolut='evan' WHERE id=$1", [editor2]);
+    await f.as(owner, `INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares)
+      VALUES ($1,$2,'Rent','GBP',100000,'monthly',(now() AT TIME ZONE 'UTC')::date,$3,$4)`, [id(90), L, editor2, shares]);
+    await f.as(editor2, `INSERT INTO bill_recurrences(id,list_id,name,currency,amount_minor,repeats,anchor_date,payer_user_id,shares)
+      VALUES ($1,$2,'Wifi','GBP',3000,'monthly',(now() AT TIME ZONE 'UTC')::date,$3,$4)`, [id(91), L, owner, shares]);
+    await f.db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES ($1,$2,'apple_revoked')", ["9".repeat(64), editor2]);
+    // While the deletion is pending, co-members no longer get his handles.
+    assert.deepEqual(await f.as(owner, "SELECT clearlist_payment_links($1) AS r", [L]), [{ r: [] }]);
+    await f.service("SELECT clearlist_handover_shared_items($1)", [editor2]);
+    await f.service("SELECT clearlist_release_bills($1)", [editor2]);
+    assert.deepEqual(await f.row("clearlist_profiles", editor2, "pay_monzo, pay_paypal, pay_revolut"), { pay_monzo: null, pay_paypal: null, pay_revolut: null });
+    assert.deepEqual((await f.db.query("SELECT id, payer_user_id, created_by, paused, shares FROM bill_recurrences ORDER BY id")).rows, [
+      { id: id(90), payer_user_id: null, created_by: owner, paused: true, shares: [{ user_id: owner, weight: 1, parts: 360360 }] },
+      { id: id(91), payer_user_id: owner, created_by: null, paused: true, shares: [{ user_id: owner, weight: 1, parts: 360360 }] }]);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [editor2]);
+    assert.equal(await f.row("clearlist_profiles", editor2, "id"), undefined);
+    // The templates stay with the list (paused until a manager gives them a payer and whole shares).
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM bill_recurrences WHERE list_id=$1", [L])).rows[0].n, 2);
+  } finally { await f.db.close(); }
+});
+
+// BE-T05: the static client secret (ROLLOUT.md) is used only for the client it names, and only with time left.
+const staticSecret = claims => `${encode({ alg: "ES256" })}.${encode({ iss: "TESTTEAM", aud: "https://appleid.apple.com", sub: config.clientID, exp: Math.floor(Date.now() / 1000) + 3600, ...claims })}.sig`;
+const staticConfig = clientSecret => ({ clientID: config.clientID, clientSecret });
+
+test("a static Apple client secret with the right sub, aud and over a minute left is sent as it is", async () => {
+  const secret = staticSecret({ exp: Math.floor(Date.now() / 1000) + 120 });
+  const h = await harness({ config: staticConfig(secret) });
+  assert.equal((await h.handler(h.request())).status, 200);
+  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "release", "delete", "finish"]);
+});
+
+test("a static Apple client secret for another client, audience, or with 60 s or less left is a 500 before the code is exchanged", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const bad = [{ sub: "com.other.app" }, { aud: "https://attacker.test" }, { exp: now + 30 }, { exp: now - 5 }, { exp: now + 3600.5 }, { exp: "9999999999" }, { exp: undefined }];
+  for (const claims of bad) {
+    const h = await harness({ config: staticConfig(staticSecret(claims)) });
+    const res = await h.handler(h.request());
+    assert.equal(res.status, 500, JSON.stringify(claims));
+    assert.deepEqual(await res.json(), { error: "Account deletion is not configured. Please contact support.", retryWithFreshAppleAuthorization: true });
+    assert.deepEqual(h.events, ["user"], JSON.stringify(claims));
+    assert.equal(h.rows.size, 0);
+  }
+});
+
+test("a malformed static Apple client secret is a 500 before the code is exchanged", async () => {
+  for (const secret of ["not-a-jwt", "a.!!!.c", `a.${Buffer.from("[]").toString("base64url")}.c`, `a.${Buffer.from("not json").toString("base64url")}.c`]) {
+    const h = await harness({ config: staticConfig(secret) });
+    assert.equal((await h.handler(h.request())).status, 500, secret);
+    assert.deepEqual(h.events, ["user"], secret);
+  }
+});
+
+test("a signing key wins over a static secret, so the secret's claims are not read", async () => {
+  const h = await harness({ config: { ...config, clientSecret: "not-a-jwt" } });
+  assert.equal((await h.handler(h.request())).status, 200);
+});
+
+// BE-T06: delete-account reads the header with its own regex and caps the token, both before any store call.
+test("delete-account: a lowercase scheme, no token, extra words, odd spacing or a 16,385-char token is 401 with { error } before any store call", async () => {
+  const h = await harness();
+  const call = auth => h.handler(new Request("https://example.test/delete-account", {
+    method: "POST", headers: auth === undefined ? {} : { Authorization: auth },
+    body: JSON.stringify({ authorizationCode: "fresh-code", identityToken: "x", nonce }),
+  }));
+  const long = "a".repeat(16_385);
+  for (const auth of [undefined, "bearer original-session", "Bearer ", "Bearer", "Bearer  original-session", "Bearer a b", "Basic original-session", `Bearer ${long}`]) {
+    const res = await call(auth);
+    assert.equal(res.status, 401, String(auth).slice(0, 30));
+    assert.deepEqual(await res.json(), { error: "Sign in to delete your account." });
+  }
+  assert.deepEqual(h.events, []);
+  // The boundary: 16,384 characters pass the cap, so the store is asked and refuses the unknown token.
+  assert.equal((await call(`Bearer ${"a".repeat(16_384)}`)).status, 401);
+  assert.deepEqual(h.events, ["user"]);
 });

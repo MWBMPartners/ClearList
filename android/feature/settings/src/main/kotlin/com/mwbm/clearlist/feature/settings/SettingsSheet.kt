@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -68,9 +69,12 @@ import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.AndroidCalendarEvents
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
@@ -89,6 +93,9 @@ public class SettingsActions(
     public val setCurrency: (String) -> Unit = {},
     public val setSwitch: (AppSetting<Boolean>, Boolean) -> Unit = { _, _ -> },
     public val setDefaultListType: (ListType) -> Unit = {},
+    public val setCrossOutGesture: (CrossOutGesture) -> Unit = {},
+    public val setTemperatureUnit: (TemperatureUnit) -> Unit = {},
+    public val setDefaultTravelMode: (TravelMode) -> Unit = {},
     public val editName: (String) -> Unit = {},
     public val saveName: () -> Unit = {},
     /** Sign Out, once confirmed. */
@@ -219,6 +226,8 @@ internal class SettingsSubpages(
     val deleteAccount: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> DeleteAccountRoute(onDismiss) },
     /** AI & Automation ▸ AI Shortcuts Pack. */
     val aiShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> AiShortcutsRoute(onBack) },
+    /** Payments (signed in only; M8 §9.8), after Shared List Alerts: its own view model, so tests and screenshots give none. */
+    val payments: @Composable (signedIn: Boolean) -> FormSection? = { null },
 )
 
 /**
@@ -242,10 +251,13 @@ public fun SettingsSheet(
     val prompt = LocalNotificationPrompt.current
     val alerts = ClearlistNotifications.SHARED_LISTS
     var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)) }
+    // Leave Reminders' footnote: notifications refused for Clearlist, or the Leave reminders channel turned off (iOS `.denied`).
+    var leaveRefused by remember { mutableStateOf(leaveRemindersRefused(context, prompt?.hasAsked ?: true)) }
     val readAccess = {
         val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)
         if (now == NotificationAccess.ALLOWED && access != NotificationAccess.ALLOWED) viewModel.notificationsAllowed()
         access = now
+        leaveRefused = leaveRemindersRefused(context, prompt?.hasAsked ?: true)
     }
     // Calendar access (iOS `hasCalendarAccess`), read again as Settings comes back and once the prompt is answered.
     var calendarAccess by remember { mutableStateOf(AndroidCalendarEvents.hasAccess(context)) }
@@ -285,12 +297,15 @@ public fun SettingsSheet(
                 setCurrency = viewModel::setCurrency,
                 setSwitch = { setting, on ->
                     viewModel.setSwitch(setting, on)
-                    // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:702-708).
+                    // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:715-721).
                     if (setting == AppSetting.TRAVEL_DETECTION_ENABLED && on && !calendarReadable) {
                         askCalendar.launch(Manifest.permission.READ_CALENDAR)
                     }
                 },
                 setDefaultListType = viewModel::setDefaultListType,
+                setCrossOutGesture = viewModel::setCrossOutGesture,
+                setTemperatureUnit = viewModel::setTemperatureUnit,
+                setDefaultTravelMode = viewModel::setDefaultTravelMode,
                 editName = viewModel::editName,
                 saveName = viewModel::saveName,
                 signOut = viewModel::signOut,
@@ -326,7 +341,16 @@ public fun SettingsSheet(
                 },
             )
         }
-    SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access, calendarAccess = calendarAccess)
+    SettingsSheet(
+        state,
+        actions,
+        appVersion(),
+        onDismiss,
+        notificationAccess = access,
+        calendarAccess = calendarAccess,
+        leaveRemindersRefused = leaveRefused,
+        subpages = SettingsSubpages(payments = { signedIn -> rememberPaymentLinksSection(signedIn) }),
+    )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
     // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
@@ -352,6 +376,7 @@ internal fun SettingsSheet(
     initialLicense: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
     calendarAccess: Boolean = false,
+    leaveRemindersRefused: Boolean = false,
     initialConfirmingDelete: Boolean = false,
     initialDeletingAccount: Boolean = false,
     initialConfirmingBackup: Boolean = false,
@@ -401,6 +426,7 @@ internal fun SettingsSheet(
                         notificationAccess,
                         scroll,
                         calendarAccess = calendarAccess,
+                        leaveRemindersRefused = leaveRemindersRefused,
                         onDone = close,
                         onCurrency = {
                             query = ""
@@ -417,6 +443,7 @@ internal fun SettingsSheet(
                         onResumeDeletion = { deletingAccount = true },
                         onBackUpUnassigned = { confirmingBackup = true },
                         onAiShortcuts = { push(SettingsPage.AI_SHORTCUTS) },
+                        subpages = subpages,
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -460,7 +487,7 @@ internal fun SettingsSheet(
         }
     }
     if (confirmingSignOut) {
-        // iOS's confirmation dialog: the step in red, and Cancel (ViewsSettingsView.swift:177-189).
+        // iOS's confirmation dialog: the step in red, and Cancel (ViewsSettingsView.swift:186-198).
         AlertDialog(
             onDismissRequest = { confirmingSignOut = false },
             title = { Text(stringResource(R.string.settings_sign_out_title)) },
@@ -506,7 +533,7 @@ internal fun SettingsSheet(
         )
     }
     resetting?.let { storeName ->
-        // iOS's alert (ViewsSettingsView.swift:505-517): Reset in red, Cancel.
+        // iOS's alert (ViewsSettingsView.swift:518-530): Reset in red, Cancel.
         AlertDialog(
             onDismissRequest = { resetting = null },
             title = { Text(stringResource(R.string.settings_routes_reset_title)) },
@@ -556,6 +583,7 @@ private fun SettingsContent(
     notificationAccess: NotificationAccess,
     scroll: ScrollState,
     calendarAccess: Boolean,
+    leaveRemindersRefused: Boolean,
     onDone: () -> Unit,
     onCurrency: () -> Unit,
     onSignOut: () -> Unit,
@@ -569,8 +597,10 @@ private fun SettingsContent(
     onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
     onAiShortcuts: () -> Unit,
+    subpages: SettingsSubpages,
 ) {
     val title = stringResource(R.string.settings_title)
+    val payments = subpages.payments(state.alerts.isShown)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
             SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
@@ -595,12 +625,20 @@ private fun SettingsContent(
                     onBackUpUnassigned,
                     onAiShortcuts,
                     calendarAccess,
+                    leaveRemindersRefused,
+                    payments,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))
         }
     }
 }
+
+/** Notifications are refused for Leave Reminders (the app's, or its channel's): the footnote under the toggle (iOS `.denied`). */
+private fun leaveRemindersRefused(
+    context: Context,
+    hasAsked: Boolean,
+): Boolean = ClearlistNotifications.access(context, hasAsked, ClearlistNotifications.TRIP_LEAVE) == NotificationAccess.REFUSED
 
 /** About ▸ Version: the app's version and build (iOS `CFBundleShortVersionString (CFBundleVersion)`), "—" when unknown. */
 @Composable
@@ -623,7 +661,7 @@ private fun Context.open(intent: Intent) {
     }
 }
 
-/** iOS's Send Feedback link (ViewsSettingsView.swift:852). */
+/** iOS's Send Feedback link (ViewsSettingsView.swift:898). */
 internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"
 
 private const val UNKNOWN = "—"

@@ -322,3 +322,201 @@ import SwiftData
         #expect(remaining == ["You"])
     }
 }
+
+// MARK: - IOS-T15 / IOS-T16: role changes, a rejoined copy, and the queues read at launch (a real engine:
+// `TreeDevice`, TripTreeEngineTests.swift)
+
+private let listOwner = "00000000-0000-0000-0000-0000000000a1"
+private func lowered(_ id: UUID) -> String { id.uuidString.lowercased() }
+
+@MainActor
+@Suite(.serialized) final class SharedRoleChangeTests {
+    private let device: TreeDevice
+    private nonisolated let scope: String
+
+    init() throws {
+        device = try TreeDevice()
+        scope = device.scope
+    }
+
+    deinit { TreeDevice.removeDefaults(scope: scope) }
+
+    /// A copy revoked earlier whose membership was granted again: the pass that finds the membership makes it a live
+    /// copy (un-archived, the membership's role, the row's owner) with the server's metadata as its baseline and its
+    /// items' local copies as theirs, before any pull. So nothing of the stale copy is sent, and its first edit sends
+    /// only itself even while its items can't be pulled.
+    @Test func rejoinedCopyIsUnarchivedAndBaselined() async throws {
+        let list = device.sharedList("Weekly shop", role: "revoked", owner: listOwner)
+        list.isArchived = true
+        let milk = ListItem(name: "Milk")
+        device.context.insert(milk)
+        milk.list = list
+        let key = lowered(list.id)
+        device.server.put(list.id, name: "Xmas shop", parent: nil, root: nil, owner: listOwner, layout: nil)
+        device.server.putItem(milk.id, name: "Oat milk", in: list.id)
+        let me = device.membership("m-me", user: scope, role: "editor", of: list.id)
+        device.server.myShares = [me]
+        device.server.members[key] = [me, device.membership("m-owner", user: listOwner, role: "owner", of: list.id)]
+        device.server.answersItemPatches()
+        device.server.failsItemPulls = true
+        try await device.start()
+
+        device.engine.handleScenePhaseActive()
+        await device.engine.settle()
+        try device.context.save()                        // the autosave after the activation
+        await device.engine.settle()
+        #expect(!list.isArchived && list.archiveReason == nil && list.shareRole == "editor" && list.shareOwnerId == listOwner)
+        #expect(list.name == "Xmas shop" && device.engine.hasServerBaseline(list.id))
+        #expect(device.server.writes.isEmpty)
+
+        milk.quantity = 3
+        try device.context.save()
+        await device.engine.settle()
+        #expect(device.server.itemPatches.map { Set($0.keys) } == [["quantity"]])
+        #expect(device.server.count("POST /rest/v1/list_items") == 0)
+        #expect(device.server.items[key]?.first?["name"] as? String == "Oat milk")
+    }
+
+    /// The owner made this editor a viewer: its unsent item edit and rename are dropped, not retried, and the next
+    /// full pull puts the server's copy back. Made an editor again, the copy mirrors the server, so its first edit
+    /// sends only itself.
+    @Test func demotionDropsUnsentEdits() async throws {
+        let list = device.sharedList("Weekly shop", role: "editor", owner: listOwner)
+        let key = lowered(list.id)
+        let milkID = UUID()
+        device.server.put(list.id, name: "Weekly shop", parent: nil, root: nil, owner: listOwner, layout: nil)
+        device.server.putItem(milkID, name: "Milk", in: list.id, by: listOwner)
+        let owner = device.membership("m-owner", user: listOwner, role: "owner", of: list.id)
+        device.server.members[key] = [device.membership("m-me", user: scope, role: "editor", of: list.id), owner]
+        device.server.answersItemPatches()
+        try await device.start()
+        await device.engine.reconcileUnit(list.id)
+        await device.engine.settle()
+        let milk = try #require(list.items.first { $0.id == milkID })
+
+        device.server.offline = true
+        milk.name = "Oat milk"
+        list.name = "Shopping"
+        try device.context.save()
+        await device.engine.settle()
+        #expect(device.engine.hasUnsentItems(in: list.id))
+
+        device.server.offline = false
+        device.server.members[key] = [device.membership("m-me", user: scope, role: "viewer", of: list.id), owner]
+        device.server.clearLog()
+        try await device.engine.refreshMembers(listID: list.id)
+        #expect(list.shareRole == "viewer" && !device.engine.hasUnsentItems(in: list.id))
+
+        device.engine.handleScenePhaseActive()
+        await device.engine.settle()
+        try device.context.save()
+        await device.engine.settle()
+        #expect(device.server.writes.isEmpty)
+        #expect(milk.name == "Milk" && list.name == "Weekly shop")
+
+        device.server.members[key] = [device.membership("m-me", user: scope, role: "editor", of: list.id), owner]
+        try await device.engine.refreshMembers(listID: list.id)
+        #expect(list.shareRole == "editor")
+        device.server.clearLog()
+        milk.quantity = 2
+        try device.context.save()
+        await device.engine.settle()
+        #expect(device.server.itemPatches.map { Set($0.keys) } == [["quantity"]])
+        #expect(device.server.writes.count == 1)
+    }
+}
+
+@MainActor
+@Suite(.serialized) final class SharedQueueLoadingTests {
+    private let device: TreeDevice
+    private nonisolated let scope: String
+
+    init() throws {
+        device = try TreeDevice()
+        scope = device.scope
+    }
+
+    deinit { TreeDevice.removeDefaults(scope: scope) }
+
+    /// An upsert queued in the old id-only format (no journal entry) for an item edited offline. At launch the item
+    /// gets no assumed baseline; the first pass's full pull keeps the local edit (there's no ancestor to merge
+    /// against), and the queue then sends it as a field PATCH against the pulled row.
+    @Test func legacyIDOnlyUpsertKeepsLocalEdit() async throws {
+        let list = device.sharedList("Groceries", role: "editor", owner: listOwner)
+        let milk = ListItem(name: "Oat milk")
+        device.context.insert(milk)
+        milk.list = list
+        device.server.put(list.id, name: "Groceries", parent: nil, root: nil, owner: listOwner, layout: nil)
+        device.server.putItem(milk.id, name: "Milk", in: list.id, by: listOwner)
+        device.server.answersItemPatches()
+        UserDefaults.standard.set([milk.id.uuidString], forKey: "clearlist.coopQueue.\(scope).upserts")
+
+        try device.context.save()
+        device.engine.configure(context: device.context)  // online: the first pass pulls before the queue is sent
+        await device.engine.settle()
+
+        #expect(milk.name == "Oat milk")
+        #expect(device.server.itemPatches.map { $0 as NSDictionary } == [["name": "Oat milk"]])
+        #expect(device.server.items[lowered(list.id)]?.first?["name"] as? String == "Oat milk")
+        #expect(device.server.count("POST /rest/v1/list_items") == 0 && !device.engine.hasUnsentItems(in: list.id))
+    }
+
+    /// This account's queues that don't decode are dropped (and written back empty). Another account's queues, and
+    /// the unscoped ones from before accounts, are never read: their delete, edit and rename of this list's rows are
+    /// neither applied here nor sent with this account's token, and the other account's stay for it.
+    @Test func corruptOrForeignQueuesIgnored() async throws {
+        let list = device.sharedList("Groceries", role: "editor", owner: listOwner)
+        let apples = ListItem(name: "Apples"), bread = ListItem(name: "Bread")
+        for item in [apples, bread] {
+            device.context.insert(item)
+            item.list = list
+        }
+        device.server.put(list.id, name: "Groceries", parent: nil, root: nil, owner: listOwner, layout: nil)
+        device.server.putItem(apples.id, name: "Apples", in: list.id, by: listOwner)
+        device.server.putItem(bread.id, name: "Bread", in: list.id, by: listOwner)
+        device.server.answersItemPatches()
+
+        let defaults = UserDefaults.standard
+        for name in ["deletes", "itemJournal", "listMetadata", "listDeletes"] {
+            defaults.set(Data("{not json".utf8), forKey: "clearlist.coopQueue.\(scope).\(name)")
+        }
+        defaults.set("not a list", forKey: "clearlist.coopQueue.\(scope).upserts")
+
+        let foreign = UUID().uuidString.lowercased()
+        let legacyKeys = ["deletes", "upserts", "itemJournal", "listMetadata"].map { "clearlist.coopQueue.\($0)" }
+        let saved = legacyKeys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(legacyKeys, saved) {
+                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+            }
+            TreeDevice.removeDefaults(scope: foreign)
+        }
+        var journal = OfflineItemJournal()
+        var edited = SyncedItemFields(bread)
+        edited.name = "Hijacked"
+        journal.record(itemID: bread.id, listID: list.id, fields: edited, baseline: SyncedItemFields(bread))
+        var metadata = ListMetadataJournal()
+        var renamed = SyncedListMetadata(list)
+        renamed.name = "Hijacked list"
+        metadata.record(renamed, listID: list.id)
+        let deletes = try JSONSerialization.data(withJSONObject: [["itemID": apples.id.uuidString, "listID": list.id.uuidString]])
+        for prefix in ["clearlist.coopQueue.\(foreign).", "clearlist.coopQueue."] {
+            defaults.set(deletes, forKey: prefix + "deletes")
+            defaults.set([bread.id.uuidString], forKey: prefix + "upserts")
+            defaults.set(try JSONEncoder().encode(journal), forKey: prefix + "itemJournal")
+            defaults.set(try JSONEncoder().encode(metadata), forKey: prefix + "listMetadata")
+        }
+
+        try device.context.save()
+        device.engine.configure(context: device.context)
+        await device.engine.settle()
+
+        #expect(device.server.writes.isEmpty)
+        #expect(!apples.isDeleted && apples.name == "Apples" && bread.name == "Bread" && list.name == "Groceries")
+        #expect(list.items.count == 2 && !device.engine.hasUnsentItems(in: list.id))
+        let own = try #require(defaults.data(forKey: "clearlist.coopQueue.\(scope).deletes"))
+        #expect((try JSONSerialization.jsonObject(with: own) as? [Any])?.isEmpty == true)
+        #expect(defaults.stringArray(forKey: "clearlist.coopQueue.\(scope).upserts") == [])
+        #expect(defaults.data(forKey: "clearlist.coopQueue.\(foreign).deletes") == deletes)
+    }
+}

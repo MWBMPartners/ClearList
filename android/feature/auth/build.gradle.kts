@@ -1,8 +1,5 @@
 plugins {
-    id("clearlist.android.library")
-    id("clearlist.android.compose")
-    id("clearlist.android.hilt")
-    id("clearlist.android.roborazzi")
+    id("clearlist.android.feature")
 }
 
 android {
@@ -10,21 +7,10 @@ android {
 }
 
 dependencies {
-    // The sign-in flow (SignInFlow) and the settings it writes.
-    implementation(project(":core:data"))
     implementation(project(":core:network"))
-    implementation(project(":core:designsystem"))
-    implementation(libs.androidx.compose.foundation)
-    // The progress spinner while signing in.
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     // Sign in with Google through Credential Manager (Android's only sign-in).
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core)
-    testImplementation(libs.androidx.test.ext.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
 }

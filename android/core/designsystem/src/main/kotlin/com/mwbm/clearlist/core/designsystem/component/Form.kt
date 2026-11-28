@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -49,7 +52,7 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 
-// iOS 26's inset-grouped Form (`styledList` and `styledRow`, UtilitiesStyle.swift:492-517) as M12a measured it for
+// iOS 26's inset-grouped Form (`styledList` and `styledRow`, UtilitiesStyle.swift:565-590) as M12a measured it for
 // Settings (against docs/ios-reference/settings/settings-*; `:feature:settings` FormRows.kt adds Settings' own rows),
 // for the other Form sheets too: the Event sheet first (docs/ios-reference/components/event-*).
 
@@ -94,6 +97,13 @@ public class FormSection(
     public val footer: String? = null,
     /** The footer's colour, the text's when null (the Event sheet's "Couldn't save your reply" is red). */
     public val footerColor: Color? = null,
+    /** A stable key for each row, in order, for a lazy form (a row keeps its state when rows before it come and go). */
+    public val rowKeys: List<Any>? = null,
+    /**
+     * The footer drawn by the caller, for one whose lines each need their own identity (the grocery split's matched and offline lines):
+     * it takes the place of [footer]'s text, which still says there is a footer (and is what a plain reader sees).
+     */
+    public val footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 )
 
 /** The sections one after another, spaced as iOS spaces them (closer after a footer, which already leaves room). */
@@ -106,52 +116,93 @@ public fun FormSections(sections: List<FormSection>) {
     }
 }
 
+/**
+ * [FormSections] in a lazy list: each section's header, rows and footer are items of [this], so a long form (the bill editor at 300
+ * lines) composes only the rows on screen. A section's rows are keyed by [FormSection.rowKeys] when it has them.
+ */
+public fun LazyListScope.formSections(sections: List<FormSection>) {
+    sections.forEachIndexed { index, section ->
+        if (section.rows.isEmpty()) return@forEachIndexed
+        val first = index == 0
+        val afterFooter = index > 0 && sections[index - 1].footer != null
+        item(key = "form-$index-head") { SectionHead(section, first, afterFooter) }
+        itemsIndexed(section.rows, key = {
+            i,
+            _,
+            ->
+            section.rowKeys?.getOrNull(i)?.let { "form-$index-$it" } ?: "form-$index-row-$i"
+        }) { i, row ->
+            row(FormRowPosition.of(i, section.rows.size))
+        }
+        if (section.footer != null) item(key = "form-$index-foot") { SectionFoot(section) }
+    }
+}
+
 @Composable
 private fun Section(
     section: FormSection,
     first: Boolean,
     afterFooter: Boolean,
 ) {
-    val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxWidth()) {
-        val top =
-            when {
-                first -> FIRST_HEADER_TOP
-                afterFooter -> HEADER_TOP_AFTER_FOOTER
-                else -> HEADER_TOP
-            }
-        if (section.header != null) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = TEXT_INSET, end = TEXT_INSET, top = top, bottom = HEADER_BOTTOM)
-                    .semantics(mergeDescendants = true) { heading() },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                section.headerSymbol?.let { symbol ->
-                    Box(Modifier.width(HEADER_ICON_WIDTH), contentAlignment = Alignment.CenterStart) { Symbol(symbol, 17f, colors.text) }
-                }
-                BasicText(section.header, style = formBody(colors.text))
-            }
-        } else {
-            Spacer(
-                Modifier.height(
-                    if (first) {
-                        FIRST_HEADER_TOP
-                    } else if (afterFooter) {
-                        SECTION_GAP_AFTER_FOOTER
-                    } else {
-                        SECTION_GAP
-                    },
-                ),
-            )
-        }
+        SectionHead(section, first, afterFooter)
         section.rows.forEachIndexed { index, row -> row(FormRowPosition.of(index, section.rows.size)) }
-        if (section.footer != null) {
+        SectionFoot(section)
+    }
+}
+
+@Composable
+private fun SectionHead(
+    section: FormSection,
+    first: Boolean,
+    afterFooter: Boolean,
+) {
+    val colors = ClearlistTheme.colors
+    val top =
+        when {
+            first -> FIRST_HEADER_TOP
+            afterFooter -> HEADER_TOP_AFTER_FOOTER
+            else -> HEADER_TOP
+        }
+    if (section.header != null) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = TEXT_INSET, end = TEXT_INSET, top = top, bottom = HEADER_BOTTOM)
+                .semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            section.headerSymbol?.let { symbol ->
+                Box(Modifier.width(HEADER_ICON_WIDTH), contentAlignment = Alignment.CenterStart) { Symbol(symbol, 17f, colors.text) }
+            }
+            BasicText(section.header, style = formBody(colors.text))
+        }
+    } else {
+        Spacer(
+            Modifier.height(
+                if (first) {
+                    FIRST_HEADER_TOP
+                } else if (afterFooter) {
+                    SECTION_GAP_AFTER_FOOTER
+                } else {
+                    SECTION_GAP
+                },
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SectionFoot(section: FormSection) {
+    if (section.footer != null) {
+        val content = section.footerContent
+        if (content != null) {
+            Column(Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP), content = content)
+        } else {
             BasicText(
                 section.footer,
                 Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = FOOTER_TOP),
-                style = formBody(section.footerColor ?: colors.text),
+                style = formBody(section.footerColor ?: ClearlistTheme.colors.text),
             )
         }
     }
@@ -357,7 +408,7 @@ public fun formSecondaryText(): Color = ClearlistTheme.colors.text.copy(alpha = 
 @ReadOnlyComposable
 public fun formTertiaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x4DEBEBF5) else Color(0x4D3C3C43)
 
-/** The card's fill: the style's surface, Tint's field grey (its canvas is white; UtilitiesStyle.swift:513-514). */
+/** The card's fill: the style's surface, Tint's field grey (its canvas is white; UtilitiesStyle.swift:586-587). */
 @Composable
 @ReadOnlyComposable
 public fun formCardColor(): Color {

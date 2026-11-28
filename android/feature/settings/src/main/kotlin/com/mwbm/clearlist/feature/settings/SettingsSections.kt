@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,6 +39,8 @@ import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.FormValueRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -53,7 +56,7 @@ public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
- * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. Account's
+ * The form, in iOS's order (ViewsSettingsView.swift:120-136), Shared List Alerts only while signed in. Account's
  * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now is on only with Calendar
  * Scanning on and the calendar readable ([calendarAccess]). [onResetRoute], [onClearHistory], [onDeleteAccount] and
  * [onBackUpUnassigned] ask before they act; [onResumeDeletion] opens Delete Account.
@@ -77,10 +80,14 @@ internal fun settingsSections(
     onBackUpUnassigned: () -> Unit = {},
     onAiShortcuts: () -> Unit = {},
     calendarAccess: Boolean = false,
+    leaveRemindersRefused: Boolean = false,
+    /** Settings ▸ Payments (signed in only), right after Shared List Alerts (iOS `PaymentLinksSection`, ViewsSettingsView.swift:122). */
+    payments: FormSection? = null,
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
+        payments,
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
@@ -88,7 +95,7 @@ internal fun settingsSections(
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
         travelSection(state, actions, calendarAccess),
-        listsSection(state, actions),
+        listsSection(state, actions, leaveRemindersRefused),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
     )
@@ -415,7 +422,7 @@ private fun aiSection(
     )
 }
 
-// Travel (:697-733)
+// Travel (:697-742)
 
 @Composable
 private fun travelSection(
@@ -443,24 +450,66 @@ private fun travelSection(
                     enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
                 )
             },
+            { position -> TemperatureUnitPicker(position, state.temperatureUnit, actions.setTemperatureUnit) },
         ),
         headerSymbol = "airplane",
         footer = stringResource(R.string.settings_travel_footer),
     )
 
-// Lists (:738-749)
+// Lists (:743-763)
 
 @Composable
 private fun listsSection(
     state: SettingsState,
     actions: SettingsActions,
+    leaveRemindersRefused: Boolean,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_lists),
         listOf(
             { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
             switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
-        ),
+            { position -> CrossOutGesturePicker(position, state.crossOutGesture, actions.setCrossOutGesture) },
+            // iOS `Toggle("Shift Later Plans")`, accessibilityIdentifier "settings-shift-later" (ViewsSettingsView.swift:774-775).
+            { position ->
+                FormToggleRow(
+                    position,
+                    stringResource(R.string.settings_shift_later),
+                    state.isOn(AppSetting.SHIFT_LATER_PLANS),
+                    { actions.setSwitch(AppSetting.SHIFT_LATER_PLANS, it) },
+                    modifier = Modifier.testTag("settings-shift-later"),
+                )
+            },
+            // iOS `Picker("Default Travel Mode")`, identifier "settings-travel-mode" (ViewsSettingsView.swift:776-780).
+            { position -> TravelModePicker(position, state.defaultTravelMode, actions.setDefaultTravelMode) },
+            // iOS `Toggle("Leave Reminders")`, identifier "settings-leave-reminders" (ViewsSettingsView.swift:782-783).
+            { position ->
+                FormToggleRow(
+                    position,
+                    stringResource(R.string.settings_leave_reminders),
+                    state.isOn(AppSetting.LEAVE_REMINDERS),
+                    { actions.setSwitch(AppSetting.LEAVE_REMINDERS, it) },
+                    modifier = Modifier.testTag("settings-leave-reminders"),
+                )
+            },
+        ) +
+            // iOS shows the footnote under the toggle only while it is on and notifications are refused (:783-788).
+            if (state.isOn(AppSetting.LEAVE_REMINDERS) && leaveRemindersRefused) {
+                listOf<@Composable (RowPosition) -> Unit>(
+                    { position ->
+                        FormRow(position) {
+                            BasicText(
+                                stringResource(R.string.settings_leave_reminders_off),
+                                Modifier.testTag("settings-leave-reminders-off"),
+                                style = footnote(formSecondaryText()),
+                            )
+                        }
+                    },
+                )
+            } else {
+                emptyList()
+            },
+        footer = stringResource(R.string.settings_lists_footer),
     )
 
 // About (:828-861), with Android's Privacy Policy before Credits.

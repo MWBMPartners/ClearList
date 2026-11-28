@@ -20,8 +20,8 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.model.AccentColors
 
 /**
- * Everything one style draws with in one mode (iOS `Theme`, UtilitiesStyle.swift:119-228, plus `AppTheme`,
- * UtilitiesTheme.swift:13-72). Read it inside [ClearlistTheme] as `ClearlistTheme.tokens`.
+ * Everything one style draws with in one mode (iOS `Theme`, UtilitiesStyle.swift:147-255, plus `AppTheme`,
+ * UtilitiesTheme.swift:13-57). Read it inside [ClearlistTheme] as `ClearlistTheme.tokens`.
  */
 @Immutable
 public class ClearlistTokens private constructor(
@@ -30,7 +30,7 @@ public class ClearlistTokens private constructor(
     public val colors: ClearlistColors,
     public val metrics: StyleMetrics,
 ) {
-    /** Text on a list's colour: white, or Ledger's inverse of its ink (UtilitiesStyle.swift:166). */
+    /** Text on a list's colour: white, or Ledger's inverse of its ink (UtilitiesStyle.swift:194). */
     public val onListColor: Color get() = if (style == ClearlistStyle.LEDGER) colors.onCta else Color.White
 
     /** iOS `AppTheme.brand`: the style's accent (UtilitiesTheme.swift:19). */
@@ -66,8 +66,8 @@ public class ClearlistTokens private constructor(
         ): ClearlistTokens = cache.getValue(style).getValue(darkMode)
 
         /**
-         * The list colour picker's presets and the default per list type (iOS `AppTheme.presetColors` and
-         * `defaultAccentHex`, UtilitiesTheme.swift:47-71), shared with the JVM modules.
+         * The list colour picker's presets (iOS `AppTheme.presetColors`, UtilitiesTheme.swift), shared with
+         * the JVM modules.
          */
         public val listAccentPresets: List<AccentColors.Preset> get() = AccentColors.presets
     }

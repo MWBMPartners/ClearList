@@ -17,12 +17,14 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The chores cheer on the list screen (M9c; iOS ViewsListDetailView.swift:278-282), over Room, the real repository
+ * The chores cheer on the list screen (M9c; iOS ViewsListDetailView.swift:274-278), over Room, the real repository
  * and engine, its scripted server and a fake realtime socket: on a to-do list, the tick that finishes someone's jobs
  * shows "🌟 You finished all your jobs!" or "🌟 {name} finished every job!" for 2.5 s, a collaborator's tick arriving
  * too; nothing for what was already done when the screen opened, nor on any other list.
@@ -119,6 +121,42 @@ class ListDetailChoresViewModelTest : ViewModelTestBase() {
             screen.vm.toggle(cake.id)
             runCurrent()
             assertNull(screen.toast)
+        }
+
+    @Test
+    fun `a toast or a place query doesn't rebuild the list's content`() =
+        runTest {
+            val screen = openChores()
+            val opened = screen.content
+
+            // A keystroke in Find a Place, then Save Copy as Template's toast: the same content, not a copy of it.
+            screen.vm.placeQuery("Hall")
+            runCurrent()
+            assertEquals("Hall", screen.vm.state.value.placeSearch.query)
+            assertSame(opened, screen.content)
+            screen.vm.saveCopyAsTemplate()
+            runCurrent()
+            assertEquals(ListToast.Kind.TEMPLATE_SAVED, screen.toast?.kind)
+            assertSame(opened, screen.content)
+            advanceTimeBy(MESSAGE_TOAST_MILLIS + 1)
+            assertNull(screen.toast)
+            assertSame(opened, screen.content)
+
+            // Your last job: the content follows the tick, and the cheer shows once.
+            screen.vm.toggle(hall.id)
+            runCurrent()
+            val ticked = screen.content
+            assertNotSame(opened, ticked)
+            assertEquals(listOf("Book the hall", "Send invites"), ticked.collected.map { it.name })
+            val cheer = checkNotNull(screen.toast)
+            assertEquals(ListToast.Kind.CHORES_DONE_MINE, cheer.kind)
+            screen.vm.placeQuery("Hall park")
+            runCurrent()
+            assertSame(ticked, screen.content)
+            assertSame(cheer, screen.toast)
+            advanceTimeBy(MESSAGE_TOAST_MILLIS + 1)
+            assertNull(screen.toast)
+            assertSame(ticked, screen.content)
         }
 
     @Test

@@ -382,6 +382,10 @@ struct NewListSheet: View {
             newList.emoji = selectedEmoji
             newList.listType = selectedType
             newList.accentColorHex = selectedColorHex
+        } else if ListKind.matching(emoji: selectedEmoji)?.id == "trip" {
+            // The Trip kind makes an itinerary (M5 design 6.2): stops, days and plans instead of items.
+            newList = TripTreeEdits.newTrip(named: trimmed, emoji: selectedEmoji, listType: selectedType,
+                                            accentColorHex: selectedColorHex, in: modelContext)
         } else {
             newList = ClearList(
                 name: trimmed,

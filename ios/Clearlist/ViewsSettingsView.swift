@@ -29,6 +29,12 @@ struct SettingsView: View {
     // ── Lists ─────────────────────────────────────────────────────────────
     @AppStorage("clearlist.defaultListType")  private var defaultListTypeRaw = "grocery"
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions   = true
+    @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
+    @AppStorage("clearlist.trip.shiftLaterPlans") private var shiftLaterPlans = true
+    @AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue
+    @AppStorage(LeaveReminders.key) private var leaveReminders = true
+    /// Notifications are refused for Clearlist (the footnote under "Leave Reminders").
+    @State private var notificationsRefused = false
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -81,6 +87,7 @@ struct SettingsView: View {
 
     // ── Travel ──────────────────────────────────────────────────────────
     @AppStorage("clearlist.travelDetectionEnabled")  private var travelDetectionEnabled  = true
+    @AppStorage("clearlist.temperatureUnit")         private var temperatureUnitRaw      = "auto"
     @State private var travelService = TravelDetectionService()
     @State private var showTravelScanAlert = false
     @State private var travelScanCount = 0
@@ -113,6 +120,7 @@ struct SettingsView: View {
                 Group {
                     accountSection
                     if supabase.isAuthenticated { ListAlertsSection() }
+                    if supabase.isAuthenticated { PaymentLinksSection() }
                     appearanceSection
                     shoppingSection
                     learnedLayoutsSection
@@ -140,6 +148,7 @@ struct SettingsView: View {
             }
             .task { await loadiCloudStatus() }
             .task { await scanAllowance.refresh() }
+            .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
             .task {
                 guard supabase.isAuthenticated else { return }
                 await supabase.loadMyDisplayName()
@@ -724,6 +733,13 @@ struct SettingsView: View {
                 Label("Scan Calendar Now", systemImage: "magnifyingglass")
             }
             .disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())
+
+            Picker(selection: $temperatureUnitRaw) {
+                ForEach(TemperatureUnit.allCases) { Text($0.label).tag($0.rawValue) }
+            } label: {
+                Label("Temperature", systemImage: "thermometer.medium")
+            }
+            .accessibilityIdentifier("temperature-unit")
         } header: {
             Label("Travel", systemImage: "airplane")
         } footer: {
@@ -740,7 +756,7 @@ struct SettingsView: View {
     // MARK: – Lists
 
     private var listsSection: some View {
-        Section("Lists") {
+        Section {
             Picker("Default List Type", selection: $defaultListTypeRaw) {
                 ForEach(ListType.allCases) { type in
                     Label(type.displayName, systemImage: listTypeIcon(type))
@@ -749,6 +765,32 @@ struct SettingsView: View {
             }
 
             Toggle("Smart Quantity Suggestions", isOn: $smartSuggestions)
+
+            Picker("Cross Out With", selection: $crossOutGestureRaw) {
+                ForEach(CrossOutGesture.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier("cross-out-gesture")
+
+            Toggle("Shift Later Plans", isOn: $shiftLaterPlans)
+                .accessibilityIdentifier("settings-shift-later")
+
+            Picker("Default Travel Mode", selection: $defaultTravelMode) {
+                ForEach(TravelMode.allCases, id: \.rawValue) { Label(TravelText.modeName($0), systemImage: TravelText.symbol($0)).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier("settings-travel-mode")
+
+            Toggle("Leave Reminders", isOn: $leaveReminders)
+                .accessibilityIdentifier("settings-leave-reminders")
+            if leaveReminders && notificationsRefused {
+                Text("Turn on notifications for Clearlist in Settings to get them.")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings-leave-reminders-off")
+            }
+        } header: {
+            Text("Lists")
+        } footer: {
+            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.")
         }
     }
 
@@ -873,6 +915,9 @@ struct SettingsView: View {
                     Text("OCR powered by Apple Vision framework.")
                     Text("Voice input powered by Apple Speech framework.")
                     Text("Live Activities powered by ActivityKit.")
+                    Text("Weather by Apple Weather.")
+                    Text(WeatherCredits.timeZoneData)
+                        .accessibilityIdentifier("credits-timezone")
                 }
                 Section("Typefaces") {
                     Text("IBM Plex Sans and IBM Plex Mono by IBM (Ledger).")
@@ -912,16 +957,20 @@ struct SettingsView: View {
     }
 
     /// Plain-text export of every visible list, built only when the user taps Export.
-    private func exportText() -> String {
+    private func exportText() -> String { Self.exportText(of: allLists) }
+
+    /// The export's text: each list, most recently updated first, its items to get
+    /// (☐) in list order with crossed-out ones in place (✗), then what's collected (☑).
+    static func exportText(of lists: [ClearList]) -> String {
         var lines = ["Clearlist Export", ""]
-        for list in allLists.sorted(by: { $0.updatedAt > $1.updatedAt }) {
+        for list in lists.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             lines.append("\(list.emoji) \(list.name)")
             lines.append(String(repeating: "─", count: min(list.name.count + 4, 40)))
             let unchecked = list.items.filter { !$0.isChecked }.sorted { $0.sortOrder < $1.sortOrder }
             let checked   = list.items.filter {  $0.isChecked }.sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
             for item in unchecked {
                 let qty = QuantityFormat.text(item.quantity, unit: item.unit)
-                lines.append("☐ \(item.emoji) \(item.name)\(qty.isEmpty ? "" : " (\(qty))")")
+                lines.append("\(item.isCrossedOut ? "✗" : "☐") \(item.emoji) \(item.name)\(qty.isEmpty ? "" : " (\(qty))")")
             }
             for item in checked {
                 lines.append("☑ \(item.emoji) \(item.name)")

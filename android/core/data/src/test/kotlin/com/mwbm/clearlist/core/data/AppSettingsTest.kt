@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -29,9 +32,9 @@ class AppSettingsTest {
 
     private val expected: Map<String, Row> =
         mapOf(
-            // UtilitiesStyle.swift:51, :67
+            // UtilitiesStyle.swift:58, :95
             "clearlist.appStyle" to Row(AppStyle.NATIVE, StoredValue.Text::class),
-            // ClearlistApp.swift:69, ViewsSettingsView.swift:20
+            // ClearlistApp.swift:114, ViewsSettingsView.swift:20
             "clearlist.colorScheme" to Row(AppColorScheme.SYSTEM, StoredValue.Text::class),
             // ViewsSettingsView.swift:21, ViewsNewListSheet.swift:46
             "clearlist.defaultAccentHex" to Row("", StoredValue.Text::class),
@@ -40,37 +43,57 @@ class AppSettingsTest {
             // ViewsSettingsView.swift:26-27
             "clearlist.shakeEnabled" to Row(true, StoredValue.Bool::class),
             "clearlist.keepScreenOn" to Row(true, StoredValue.Bool::class),
-            // UtilitiesAISettings.swift:20-25, :36, :53; ViewsSettingsView.swift:64-80
+            // UtilitiesAISettings.swift:20-25, :36, :53; ViewsSettingsView.swift:70-86
             "clearlist.ai.enabled" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.addingItems" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.readingLists" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.readingSpending" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.creatingLists" to Row(true, StoredValue.Bool::class),
             "clearlist.ai.checkingOff" to Row(true, StoredValue.Bool::class),
-            // ViewsSettingsView.swift:83
+            // ViewsSettingsView.swift:89
             "clearlist.travelDetectionEnabled" to Row(true, StoredValue.Bool::class),
+            // UtilitiesWeather.swift:76-96 (M4 design §4.5)
+            "clearlist.temperatureUnit" to Row(TemperatureUnit.AUTO, StoredValue.Text::class),
             // ViewsSettingsView.swift:30, ViewsNewListSheet.swift:44-45
             "clearlist.defaultListType" to Row(ListType.GROCERY, StoredValue.Text::class),
             // ViewsSettingsView.swift:31
             "clearlist.smartSuggestions" to Row(true, StoredValue.Bool::class),
-            // ClearlistApp.swift:73
+            // UtilitiesCrossOut.swift:18-27
+            "clearlist.crossOutGesture" to Row(CrossOutGesture.DOUBLE_TAP, StoredValue.Text::class),
+            // M5 (ServicesTripPlanEdits.swift:16, ViewsSettingsView.swift:33).
+            "clearlist.trip.shiftLaterPlans" to Row(true, StoredValue.Bool::class),
+            // M6 (ViewsTravelGap.swift `TravelGapSlot`, ViewsSettingsView.swift:40).
+            "clearlist.trip.defaultTravelMode" to Row(TravelMode.WALK, StoredValue.Text::class),
+            // M9a (ServicesNowNext.swift:25, ViewsSettingsView.swift:35): Settings ▸ Lists ▸ Leave Reminders, on by default.
+            "clearlist.trip.leaveReminders" to Row(true, StoredValue.Bool::class),
+            // ClearlistApp.swift:118
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
-            // ClearlistApp.swift:77
+            // ClearlistApp.swift:81
             "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
             // ContentView.swift:33
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
+            // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:178 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
+            // (the dismissed pick banners, a string array on iOS).
+            "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
+            // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
+            "clearlist.openTripDay" to Row("", StoredValue.Text::class, backedUp = false),
+            // M8: ClearlistApp.swift AlertRoute.openSettlementKey (the payment a settlement alert opens, written before openListID).
+            "clearlist.openSettlementID" to Row("", StoredValue.Text::class, backedUp = false),
+            "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
             // ContentView.swift:19
             "clearlist.nativeGroceryListID" to Row("", StoredValue.Text::class),
-            // ViewsHomeView.swift:95
+            // ViewsHomeView.swift:121
             "clearlist.buyAgainDismissedReceiptID" to Row("", StoredValue.Text::class),
-            // ViewsListDetailView.swift:152-153, :173
+            // ViewsListDetailView.swift:164-165, :205
             "clearlist.tipShownCount" to Row(0, StoredValue.Whole::class),
             "clearlist.shakeLastTrigger" to Row(0.0, StoredValue.Decimal::class),
             "clearlist.shakeDismissNoAdd" to Row(0, StoredValue.Whole::class),
-            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:353 and ViewsAnalyticsView.swift:65
+            // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:352 and ViewsAnalyticsView.swift:72
             "clearlist.ai.hint.listdetail.dismissed" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.hint.analytics.dismissed" to Row(false, StoredValue.Bool::class),
-            // ServicesLocationService.swift:29, :76
+            // M9a: ServicesNowNext.swift:26, ViewsLeavePromptCard.swift:20 ("Not Now" on the "Know when to leave" card).
+            "clearlist.trip.leavePromptDismissed" to Row(false, StoredValue.Bool::class, backedUp = false),
+            // ServicesLocationService.swift:48, :103
             "clearlist.location.requestedAlways" to Row(false, StoredValue.Bool::class, backedUp = false),
         )
 
@@ -84,6 +107,9 @@ class AppSettingsTest {
             is AppStyle -> AppStyle.COMPACT
             is AppColorScheme -> AppColorScheme.DARK
             is ListType -> ListType.PACKING
+            is CrossOutGesture -> CrossOutGesture.LONG_PRESS
+            is TemperatureUnit -> TemperatureUnit.FAHRENHEIT
+            is TravelMode -> TravelMode.TRANSIT
             is List<*> -> listOf("A1", "b/2", "🧾")
             null -> Instant.parse("2026-10-28T09:15:30.123456789Z")
             else ->
@@ -150,11 +176,11 @@ class AppSettingsTest {
     fun `a value no setting can hold reads as the iOS default`() {
         fun <T> AppSetting<T>.reading(raw: Any): T = InMemoryAppSettings().also { it.putRaw(key, raw) }[this]
 
-        // `AppStyle(rawValue:) ?? .native` (UtilitiesStyle.swift:67); "ledger" is real.
+        // `AppStyle(rawValue:) ?? .native` (UtilitiesStyle.swift:95); "ledger" is real.
         assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("neon"))
         assertEquals(AppStyle.NATIVE, AppSetting.APP_STYLE.reading("Native"))
         assertEquals(AppStyle.LEDGER, AppSetting.APP_STYLE.reading("ledger"))
-        // Anything but "light" or "dark" follows the system (ClearlistApp.swift:85-91).
+        // Anything but "light" or "dark" follows the system (ClearlistApp.swift:89-95).
         assertEquals(AppColorScheme.SYSTEM, AppSetting.COLOR_SCHEME.reading("sepia"))
         assertEquals(AppColorScheme.DARK, AppSetting.COLOR_SCHEME.reading("dark"))
         // `ListType(rawValue:) ?? .grocery` (ViewsNewListSheet.swift:44-45): not ListType.fromRaw's General.
@@ -174,6 +200,23 @@ class AppSettingsTest {
         // Numbers that aren't finite.
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.NaN))
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.POSITIVE_INFINITY))
+    }
+
+    /** iOS `CrossOutModelTests.crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:591-600), as the setting reads it. */
+    @Test
+    fun `cross out gesture defaults to double tap`() {
+        fun reading(raw: Any): CrossOutGesture =
+            InMemoryAppSettings().also { it.putRaw("clearlist.crossOutGesture", raw) }[AppSetting.CROSS_OUT_GESTURE]
+
+        assertEquals("clearlist.crossOutGesture", AppSetting.CROSS_OUT_GESTURE.key)
+        assertEquals(CrossOutGesture.DOUBLE_TAP, InMemoryAppSettings()[AppSetting.CROSS_OUT_GESTURE])
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading(""))
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading("bogus"))
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading("DoubleTap"))
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading("doubleTap"))
+        assertEquals(CrossOutGesture.LONG_PRESS, reading("longPress"))
+        assertEquals(StoredValue.Text("longPress"), AppSetting.CROSS_OUT_GESTURE.encode(CrossOutGesture.LONG_PRESS))
+        assertTrue(AppSetting.CROSS_OUT_GESTURE.backedUp)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -200,6 +243,13 @@ class AppSettingsTest {
             setOf(
                 "clearlist.pendingInviteToken",
                 "clearlist.openListID",
+                // The bill a bill alert opens (M7), one-shot as the list is.
+                "clearlist.openBillID",
+                // M9a: the trip day a tap opens, one-shot; the "Know when to leave" card's dismissal, for this device.
+                "clearlist.openTripDay",
+                "clearlist.trip.leavePromptDismissed",
+                // The payment a settlement alert opens (M8), one-shot too.
+                "clearlist.openSettlementID",
                 "clearlist.location.requestedAlways",
             ),
             AppSetting.ALL
@@ -208,6 +258,6 @@ class AppSettingsTest {
                 .toSet(),
         )
         // Every Settings-screen choice moves with the app's data, as iOS restores UserDefaults.
-        assertTrue(AppSetting.ALL.take(16).all { it.backedUp })
+        assertTrue(AppSetting.ALL.take(17).all { it.backedUp })
     }
 }

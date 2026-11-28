@@ -90,6 +90,8 @@ public class ShareOut private constructor(
             deselected: Set<String> = emptySet(),
             strategy: ShareOutStrategy = ShareOutStrategy.BY_CATEGORY,
             keepsClaims: Boolean = true,
-        ): ShareOut = ShareOut(people, deselected, strategy, keepsClaims, ListDetail.uniqueById(items).filter { !it.isChecked })
+        ): ShareOut =
+            // What Share Out divides: each item still to get once, never a collected or crossed-out one (ViewsShareOutSheet.swift:35-39).
+            ShareOut(people, deselected, strategy, keepsClaims, ListDetail.uniqueById(items).filter { it.isOpen })
     }
 }

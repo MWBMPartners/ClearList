@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.lifecycleScope
 import com.mwbm.clearlist.core.data.AppIntent
+import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.designsystem.AppLocales
@@ -31,7 +32,7 @@ import javax.inject.Inject
 
 /**
  * The single Activity: the app shell, and the links that open the app (iOS `onOpenURL` and universal links,
- * ClearlistApp.swift:194-205, ContentView.swift:192-197): `clearlist://…` (launcher shortcuts and App Actions among
+ * ClearlistApp.swift:244-258, ContentView.swift:234-239): `clearlist://…` (launcher shortcuts and App Actions among
  * them, `clearlist://shortcut/…`) and the App Link `https://clearl1st.mwbm.io/join`. It is `singleTop`, so a link opened while the app runs reaches this Activity
  * (`onNewIntent`) rather than starting a second one.
  */
@@ -72,6 +73,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // A booking another app shared waits in the inbox until it is added or discarded (M9b design §1.12): this also covers a
+        // share whose launch intent the system didn't deliver to the running app.
+        shell.drainBookingInbox()
+    }
+
     override fun onStop() {
         super.onStop()
         // The launcher icon follows the style, changed once the app is off screen (LauncherIcon).
@@ -95,6 +103,8 @@ class MainActivity : ComponentActivity() {
 
     private fun openLink(intent: Intent?) {
         pushedList(intent)?.let(shell::openLink)
+        // The share target started the app with a shared booking's id: its Import Booking screen opens (M9b design §1.12).
+        intent?.getStringExtra(BookingInboxStore.EXTRA_ID)?.let(shell::openSharedBooking)
         if (intent?.action != Intent.ACTION_VIEW) return
         val link = intent.dataString ?: return
         // A browser marks what a web page opens, which may not run a shortcut (AppLinkRouter).
@@ -119,7 +129,13 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         /** What a tap on an alert FCM showed carries that [SharedListPush.openLink] reads. */
-        val PUSH_TAP_KEYS = listOf(SharedListPush.FCM_MESSAGE_ID_KEY, SharedListPush.LIST_ID_KEY)
+        val PUSH_TAP_KEYS =
+            listOf(
+                SharedListPush.FCM_MESSAGE_ID_KEY,
+                SharedListPush.LIST_ID_KEY,
+                SharedListPush.BILL_ID_KEY,
+                SharedListPush.SETTLEMENT_ID_KEY,
+            )
     }
 
     /** System bar icons follow the app's Light & Dark choice, not only the system's (iOS `preferredColorScheme`). */

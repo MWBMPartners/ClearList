@@ -63,7 +63,17 @@ class ReceiptScannerViewModelTest {
         val viewModel =
             ViewModelProvider.create(
                 store,
-                viewModelFactory { initializer { ReceiptScannerViewModel(graph.scanner, graph.allowance, images, activities) } },
+                viewModelFactory {
+                    initializer {
+                        ReceiptScannerViewModel(
+                            graph.scanner,
+                            graph.allowance,
+                            images,
+                            activities,
+                            graph.bills,
+                        )
+                    }
+                },
             )[
                 "scanner",
                 ReceiptScannerViewModel::class,
@@ -273,7 +283,7 @@ class ReceiptScannerViewModelTest {
             assertEquals(0, images.recognised)
         }
 
-    // The receipt-scan notification (iOS's receipt-scan Live Activity, ViewsReceiptScannerView.swift:227-279)
+    // The receipt-scan notification (iOS's receipt-scan Live Activity, ViewsReceiptScannerView.swift)
 
     @Test
     fun `reading a photo shows Scanning Receipt as a notification, gone once it's read`() =
@@ -330,5 +340,76 @@ class ReceiptScannerViewModelTest {
             runCurrent()
             vm.close()
             assertEquals(trip, notices.shopping?.start)
+        }
+
+    // Scan Bill (holiday plan M7, iOS ReceiptScannerView(purpose: .bill))
+
+    @Test
+    fun `enter bill manually opens an empty bill in the device currency`() =
+        runTest {
+            val (_, vm) = scanner(signedIn = false)
+            vm.purpose = ScanPurpose.BILL
+            vm.enterBillManually()
+            runCurrent()
+            vm.state.value.let {
+                assertEquals(ScanPhase.REVIEW, it.phase)
+                assertEquals("GBP", it.billDraft?.currency)
+                assertTrue(
+                    it.billDraft
+                        ?.lines
+                        .orEmpty()
+                        .isEmpty(),
+                )
+                assertNull(it.aiFallbackMessage)
+            }
+        }
+
+    @Test
+    fun `signed out, a bill photo is read on the device and goes to the editor`() =
+        runTest {
+            val (graph, vm) = scanner(signedIn = false)
+            vm.purpose = ScanPurpose.BILL
+            vm.process(photo)
+            runCurrent()
+            vm.state.value.let {
+                assertEquals(ScanPhase.REVIEW, it.phase)
+                assertNull("signed out there's no AI to explain", it.aiFallbackMessage)
+                assertTrue(
+                    "the till's lines are the bill's",
+                    it.billDraft
+                        ?.lines
+                        .orEmpty()
+                        .isNotEmpty(),
+                )
+                assertNull("the photo is released once read", it.photo)
+            }
+            assertTrue("no server was asked", graph.server.requests.isEmpty())
+        }
+
+    @Test
+    fun `a bill with no lines says so and try another photo drops it`() =
+        runTest {
+            images.lines = emptyList()
+            val (_, vm) = scanner(signedIn = false)
+            vm.purpose = ScanPurpose.BILL
+            vm.process(photo)
+            runCurrent()
+            assertEquals(ScanPhase.NO_ITEMS, vm.state.value.phase)
+            vm.tryAnotherPhoto()
+            runCurrent()
+            assertEquals(ScanPhase.PICK_SOURCE, vm.state.value.phase)
+            assertNull(vm.state.value.billDraft)
+        }
+
+    @Test
+    fun `a bill read uses the AI path only when signed in`() =
+        runTest {
+            val (_, signedIn) = scanner()
+            signedIn.purpose = ScanPurpose.BILL
+            signedIn.process(photo)
+            runCurrent()
+            // The scripted server has no bill reply: the AI read failed, so the device read it and says why.
+            assertTrue(signedIn.state.value.aiFallbackMessage != null)
+            assertEquals(ScanPhase.REVIEW, signedIn.state.value.phase)
         }
 }

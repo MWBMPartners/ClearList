@@ -23,6 +23,8 @@ enum ExtensionItemMutation {
         }
         // Independent sources (including direct phone edits) retain arrival
         // ordering. A sequence orders one Watch, not clocks across devices.
+        // A tick or an untick clears any cross-out, as `toggleChecked` does.
+        item.clearCrossOut()
         item.isChecked = toggle.targetChecked
         item.checkedAt = toggle.targetChecked ? toggle.requestedAt : nil
         // Same attribution as an in-app check: collaborators see who ticked it.

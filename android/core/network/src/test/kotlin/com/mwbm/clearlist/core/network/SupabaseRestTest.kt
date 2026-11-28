@@ -12,8 +12,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.QueueDispatcher
 import mockwebserver3.RecordedRequest
 import java.net.URLDecoder
 import java.time.Instant
@@ -27,6 +29,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Every PostgREST call's exact request (API_CONTRACT §0.1, §5), over real HTTP. */
 class SupabaseRestTest {
@@ -106,6 +110,36 @@ class SupabaseRestTest {
                 assertEquals(json("""[{"id":"$itemPath"},{"id":"$itemPath"}]"""), json())
             }
             assertEquals(2, server.requestCount)
+        }
+
+    /**
+     * Design M1 §0 (iOS `upsertListItemRows`/`upsertListRows`, ServicesSupabaseManager.swift:1215-1245): PostgREST refuses
+     * an array whose objects have different keys (PGRST102), so rows go one POST per key set, in order of first
+     * appearance, each with the same Prefer.
+     */
+    @Test
+    fun `bulk upserts send one POST per column group`() =
+        runBlocking<Unit> {
+            val plain = buildJsonObject { put("id", "a") }
+            val linked =
+                buildJsonObject {
+                    put("id", "b")
+                    put("link", "https://example.com/kettle")
+                }
+            val plainToo = buildJsonObject { put("id", "c") }
+            repeat(3) { reply(code = 201) }
+            rest.upsertListItemRows(listOf(plain, linked, plainToo))
+            rest.upsertListRows(listOf(buildJsonObject { put("id", listPath) }))
+            take().apply {
+                assertCall("POST", "/rest/v1/list_items", SupabaseRest.UPSERT)
+                assertEquals(json("""[{"id":"a"},{"id":"c"}]"""), json())
+            }
+            take().apply {
+                assertCall("POST", "/rest/v1/list_items", SupabaseRest.UPSERT)
+                assertEquals(json("""[{"id":"b","link":"https://example.com/kettle"}]"""), json())
+            }
+            take().assertCall("POST", "/rest/v1/grocery_lists", SupabaseRest.UPSERT)
+            assertEquals(3, server.requestCount)
         }
 
     @Test
@@ -433,5 +467,71 @@ class SupabaseRestTest {
             assertFailsWith<SupabaseError.NotAuthenticated> { guest.fetchListMembers(list) }
             guest.logActivity(list, ActivityAction.ADDED, "Sam")
             assertEquals(0, server.requestCount)
+        }
+
+    /**
+     * iOS SharedBillsExtrasTests.itemAddersAreAskedFiftyAtATime (ServicesSupabaseManager.swift `itemAdders`): who added each item
+     * of a shared list, `list_items.user_id` by item id: 50 ids a request, one after another, 10 s each, each id once and in
+     * lowercase; any failure fails the whole ask.
+     */
+    @Test
+    fun `item adders are asked fifty at a time`() =
+        runBlocking<Unit> {
+            val timeouts = mutableListOf<Duration>()
+            val config = SupabaseConfig(server.url("/").toString().trimEnd('/'), "anon-key")
+            val okhttp = OkHttpTransport()
+            val recording =
+                HttpTransport { request, timeout ->
+                    timeouts += timeout
+                    okhttp.send(request, timeout)
+                }
+            val session = SupabaseSession("access-1", "refresh-1", now.epochSecond + 3600, "USER-A")
+            val auth = AuthClient(config, recording, InMemorySessionStore(session), scope, clock = { now })
+            val adders = SupabaseRest(config, auth, tokens, clock = { now })
+            val me = "00000000-0000-4000-8000-0000000000a1"
+            val sam = "00000000-0000-4000-8000-00000000005a"
+            val items = (0 until 120).map { UUID.randomUUID() }
+            // The server has rows for all but the last five (still waiting to upload); adders are any case.
+            val held =
+                items.dropLast(5).withIndex().associate { (index, id) -> id.toString() to if (index % 2 == 0) me.uppercase() else sam }
+
+            fun ids(target: String): List<String> =
+                target
+                    .substringAfter("&id=in.(")
+                    .substringBefore(")")
+                    .split(',')
+                    .filter { it.isNotEmpty() }
+            // Each request is answered from what it asked, in the order they arrive.
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val rows = ids(request.target).mapNotNull { id -> held[id]?.let { """{"id":"$id","user_id":"$it"}""" } }
+                        return MockResponse
+                            .Builder()
+                            .code(200)
+                            .body(rows.joinToString(prefix = "[", postfix = "]", separator = ","))
+                            .build()
+                    }
+                }
+            val result = adders.itemAdders(list, items + items[0])
+            val requests = List(server.requestCount) { take() }
+            assertEquals(3, requests.size, "50, 50, then 20 ids, one after another")
+            assertEquals(listOf(50, 50, 20), requests.map { ids(it.target).size })
+            assertEquals(items.map { it.toString() }, requests.flatMap { ids(it.target) }, "Each id once, in order")
+            assertTrue(requests.all { it.method == "GET" })
+            assertTrue(requests.all { it.target.startsWith("/rest/v1/list_items?select=id,user_id&list_id=eq.$listPath&id=in.(") })
+            assertEquals(List(3) { 10.seconds }, timeouts, "10 s each")
+            assertEquals(115, result.size)
+            assertEquals(me, result[items[0]])
+            assertEquals(sam, result[items[1]])
+            assertNull(result[items[119]], "No row on the server: not yet uploaded")
+
+            // Any failure fails the whole ask (the split then reads no adders); nothing to ask, nothing asked.
+            server.dispatcher = QueueDispatcher()
+            reply("[]")
+            reply("""{"message":"unavailable"}""", code = 503)
+            assertFailsWith<SupabaseError.Http> { adders.itemAdders(list, items) }
+            assertTrue(adders.itemAdders(list, emptyList()).isEmpty())
+            assertEquals(5, server.requestCount)
         }
 }

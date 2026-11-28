@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.BillScanner
 import com.mwbm.clearlist.core.data.ReceiptScanner
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.ShoppingActivityService
+import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
 import com.mwbm.clearlist.core.network.ScanBalance
 import dagger.Binds
@@ -40,6 +42,12 @@ public enum class ScanPhase {
     REVIEW,
 }
 
+/** What the camera is for: a grocery receipt (the default), or a restaurant bill to split (holiday plan M7; iOS `ScanPurpose`). */
+public enum class ScanPurpose {
+    GROCERIES,
+    BILL,
+}
+
 /** What the scanner shows. */
 @Immutable
 public data class ReceiptScannerState(
@@ -52,12 +60,14 @@ public data class ReceiptScannerState(
     val aiFallbackMessage: String? = null,
     /** The receipt read, once reading has finished (iOS `parsedReceipt`). */
     val parsed: ParsedReceipt? = null,
+    /** The bill read, or an empty one to fill in by hand, for the editor (iOS `billDraft`; [ScanPurpose.BILL] only). */
+    val billDraft: BillDraft? = null,
     /** The account's AI scans this month, once the server has said (iOS `scanAllowance.current`). */
     val allowance: ScanBalance? = null,
 )
 
 /**
- * The receipt scanner (iOS `ReceiptScannerView`, ViewsReceiptScannerView.swift:14-279): a photo from the camera, the
+ * The receipt scanner (iOS `ReceiptScannerView`, ViewsReceiptScannerView.swift:17-392): a photo from the camera, the
  * library or Files is read with AI when an AI path is open ([ReceiptScanner]), else, or when that fails, on the device;
  * then to review, or "No Items Found" when nothing was read. A new photo replaces the read under way, and [close]
  * (the sheet going) stops it. The allowance is asked for when the scanner opens ([shown]).
@@ -70,7 +80,10 @@ public class ReceiptScannerViewModel
         private val allowance: ScanAllowance,
         private val images: ReceiptImages,
         private val activities: ShoppingActivityService,
+        private val bills: BillScanner,
     ) : ViewModel() {
+        /** What the camera is for; the scanner's sheet sets it when it shows. */
+        public var purpose: ScanPurpose = ScanPurpose.GROCERIES
         private val scan = MutableStateFlow(ReceiptScannerState())
         private var processing: Job? = null
 
@@ -95,7 +108,7 @@ public class ReceiptScannerViewModel
         /** A photo or document picked from the library or Files: read once it's open; one that won't open goes back. */
         public fun process(uri: Uri) {
             processing?.cancel()
-            scan.value = ReceiptScannerState(phase = ScanPhase.PROCESSING, usingAi = scanner.usesAi)
+            scan.value = ReceiptScannerState(phase = ScanPhase.PROCESSING, usingAi = usesAi)
             processing =
                 viewModelScope.launch {
                     val photo = images.load(uri)
@@ -104,10 +117,24 @@ public class ReceiptScannerViewModel
         }
 
         private suspend fun read(photo: Bitmap) {
-            scan.value = ReceiptScannerState(phase = ScanPhase.PROCESSING, photo = photo, usingAi = scanner.usesAi)
+            scan.value = ReceiptScannerState(phase = ScanPhase.PROCESSING, photo = photo, usingAi = usesAi)
             // "Scanning Receipt" shows as an ongoing notification while it reads (iOS `startReceiptScan`).
             endScanActivity()
             val token = activities.startReceiptScan().also { scanId = it }
+            if (purpose == ScanPurpose.BILL) {
+                val outcome = bills.scan(images.photo(photo))
+                activities.updateReceiptScan(outcome.draft.lines.size, outcome.draft.merchant ?: "Bill", token)
+                endScanActivity()
+                scan.update {
+                    it.copy(
+                        phase = if (outcome.draft.lines.isEmpty()) ScanPhase.NO_ITEMS else ScanPhase.REVIEW,
+                        photo = null,
+                        aiFallbackMessage = outcome.aiFallbackMessage,
+                        billDraft = outcome.draft,
+                    )
+                }
+                return
+            }
             // A newer photo ends it before starting its own, and closing ends it ([close]).
             val parsed =
                 scanner.read(images.photo(photo)) { message ->
@@ -127,8 +154,15 @@ public class ReceiptScannerViewModel
 
         /** "Try Another Photo": back to the sources, the read dropped. */
         public fun tryAnotherPhoto() {
-            scan.update { it.copy(phase = ScanPhase.PICK_SOURCE, photo = null, parsed = null) }
+            scan.update { it.copy(phase = ScanPhase.PICK_SOURCE, photo = null, parsed = null, billDraft = null) }
         }
+
+        /** "Enter Bill Manually": an empty bill in the device's currency, to fill in by hand (iOS `enterBillManually`). */
+        public fun enterBillManually() {
+            scan.update { it.copy(phase = ScanPhase.REVIEW, aiFallbackMessage = null, billDraft = bills.emptyDraft()) }
+        }
+
+        private val usesAi: Boolean get() = if (purpose == ScanPurpose.BILL) bills.usesAi else scanner.usesAi
 
         /** "Enter Items Manually": review the receipt as read, with no items. */
         public fun enterManually() {

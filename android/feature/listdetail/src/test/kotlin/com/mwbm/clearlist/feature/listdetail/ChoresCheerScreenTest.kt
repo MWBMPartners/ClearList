@@ -27,7 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The chores cheer as the list screen shows it (iOS `showTemplateToast`, ViewsListDetailView.swift:279-282,
+ * The chores cheer as the list screen shows it (iOS `showTemplateToast`, ViewsListDetailView.swift:275-278,
  * 1069-1081): iOS's words above the add bar with its tick, announced politely, arriving with the success haptic; a
  * newer cheer replaces it.
  */

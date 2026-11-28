@@ -11,60 +11,22 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
-import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.designsystem.component.appText
 
 /** The receipt scanner's accent (iOS `Color(hex: "#2DD4BF")`, teal; inventory §2.19). */
 internal val ScannerAccent = Color(0xFF2DD4BF)
-
-/**
- * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
- * four fifths of their box, so the box is 1.25 × the point size, as the design system draws them.
- */
-@Composable
-internal fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
-    SymbolIcon(symbol, contentDescription, tint, modifier, with(LocalDensity.current) { (pointSize * SYMBOL_BOX).sp.toDp() })
-}
-
-private const val SYMBOL_BOX = 1.25f
-
-/** `Font.app(size:weight:)` in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    size: Float,
-    color: Color,
-    weight: FontWeight = FontWeight.Normal,
-): TextStyle = AppFont.app(size, weight).copy(color = color)
-
-/** `Font.app(_:)`: a SwiftUI text style at the size the current style sets it, in [color]. */
-@Composable
-@ReadOnlyComposable
-internal fun appText(
-    textStyle: AppTextStyle,
-    color: Color,
-): TextStyle = AppFont.app(textStyle).copy(color = color)
 
 /**
  * UIKit's label colours (SwiftUI `.primary`, `.secondary`, `.tertiary`), which the scanner's text is drawn in whatever

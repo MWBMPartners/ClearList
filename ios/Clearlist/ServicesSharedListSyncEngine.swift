@@ -48,6 +48,9 @@ enum SharedListError: LocalizedError {
     case joinFailed(String)
     /// Stop Sharing failed before anything changed locally.
     case stopSharingFailed
+    /// A stop with bills stays in its trip (the server's `has_bills`, seams review S3): its bills, claims and
+    /// settlements belong to the trip's people. Nothing changed.
+    case stopHasBills
 
     var errorDescription: String? {
         switch self {
@@ -59,6 +62,8 @@ enum SharedListError: LocalizedError {
             return message
         case .stopSharingFailed:
             return "Couldn't stop sharing, so the list is still shared. Check your connection and try again."
+        case .stopHasBills:
+            return "This stop has bills, so it can't move out of the trip."
         }
     }
 }
@@ -82,8 +87,20 @@ final class SharedListSyncEngine: ObservableObject {
     @Published private(set) var recentlyChangedItemIDs: Set<UUID> = []
 
     // ── Internals ──────────────────────────────────────────────────────────
-    private let supabase = SupabaseManager.shared
-    private let realtime = RealtimeClient()
+    private let supabase: SupabaseManager
+    private let realtime: RealtimeClient
+    /// False for a test's engine: its channels register and join, but the client never opens a socket.
+    private let connectsRealtime: Bool
+    /// Shared-list bills (M7 §7): their bindings ride on each list's channel once the server has bills.
+    /// Nil for a test engine that doesn't exercise them.
+    private let bills: SharedBills?
+    /// Co-members' payment links (M8 §5.2, memory only) and the exchange rates' back-off (§4.4): forgotten
+    /// with the account (and a list's links with the list). Nil for a test engine.
+    private let paymentLinks: PaymentLinksService?
+    private let fxRates: FxRates?
+    /// Ideas board votes (M9c §A4): their binding rides on each trip's channel once the server has votes.
+    /// Nil for a test engine that doesn't exercise them.
+    private let votes: SharedVotes?
 
     private var storedContext: ModelContext?
     private var configuredLease: AccountLease?
@@ -108,6 +125,14 @@ final class SharedListSyncEngine: ObservableObject {
         realtime.disconnect()
         pushFlushTask?.cancel()
         pushFlushTask = nil
+        bills?.suspend()
+        votes?.suspend()
+    }
+
+    /// The bills and the payment links of lists the user is no longer on (removed from, or left).
+    private func forgetMoney(_ listIDs: [UUID]) {
+        bills?.forget(listIDs: listIDs)
+        paymentLinks?.forget(listIDs: listIDs)
     }
 
     func saveBeforeAccountTransition() throws {
@@ -135,10 +160,21 @@ final class SharedListSyncEngine: ObservableObject {
         recentlyChangedItemIDs = []
         lastAppliedRemoteHash = [:]; serverFields = [:]; remotelyDeletedIDs = []
         identifierIndex = [:]; pendingPushItemIDs = []; pendingPushListIDs = []
-        queuedDeletes = []; queuedUpsertItemIDs = []
+        queuedDeletes = []; queuedUpsertItemIDs = QueuedItemIDs()
         itemJournal = OfflineItemJournal(); listMetadataJournal = ListMetadataJournal()
         itemPushCoordinator = SerialItemPushCoordinator()
         deletesInFlight = []; metadataPushesInFlight = []
+        treeOf = [:]; sharedRootIDs = []; presenterRoots = [:]; boundTreeBindings = [:]; treeCatchUps = TreeCatchUps()
+        listDeleteQueue = ListDeleteQueue(); listDeletesInFlight = []
+        pendingTreeUploads = []; treeEvents = [:]; treePullsRunning = []; treePullsOwed = []
+        // Other people's financial details: the bill cache and outbox go with the account (M7 §7.1), and so do
+        // co-members' payment links and the account's exchange-rate back-off (M8; the rates themselves are
+        // public and stay).
+        bills?.resetForAccountTransition()
+        paymentLinks?.resetForAccountTransition()
+        fxRates?.resetForAccountTransition()
+        // Votes are the trip members' opinions: their cache and outbox go with the account too (M9c §A4.6).
+        votes?.resetForAccountTransition()
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -151,9 +187,16 @@ final class SharedListSyncEngine: ObservableObject {
             context.delete(marker)
         }
         try context.save()
-        queuedDeletes = []; queuedUpsertItemIDs = []
+        queuedDeletes = []; queuedUpsertItemIDs = QueuedItemIDs()
         itemJournal = OfflineItemJournal(); listMetadataJournal = ListMetadataJournal()
         pendingPushItemIDs = []; pendingPushListIDs = []
+        listDeleteQueue = ListDeleteQueue(); treeOf = [:]; sharedRootIDs = []
+        pendingTreeUploads = []; treeEvents = [:]
+        // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
+        bills?.removeDeletedAccountData(scope: scope)
+        paymentLinks?.resetForAccountTransition()
+        // The server deleted the account's votes by cascade; their cache and outbox go (M9c §A4.6).
+        votes?.removeDeletedAccountData(scope: scope)
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where
             key.hasPrefix("clearlist.coopQueue.\(scope).") || key.hasPrefix("clearlist.sharedSync.\(scope).")
@@ -173,6 +216,21 @@ final class SharedListSyncEngine: ObservableObject {
             }
         }
     }
+
+    /// Runs `operation` under the enclosing operation's lease, or the account's current one when there's none: once
+    /// that account generation ends, every request it makes is refused and `isCurrentOperation` turns false.
+    private func leased<R>(_ operation: () async throws -> R) async rethrows -> R {
+        try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease, operation: operation)
+    }
+
+    /// `leased`, throwing `CancellationError` before `operation` starts when that lease is no longer the account's.
+    private func validatedLease<R>(_ operation: () async throws -> R) async throws -> R {
+        try await leased {
+            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
+            return try await operation()
+        }
+    }
+
     private var saveObserver: SharedListSaveObserver?
     private var refreshObserver: NSObjectProtocol?
     /// Lists whose realtime channel is currently joined.
@@ -203,14 +261,46 @@ final class SharedListSyncEngine: ObservableObject {
         let itemID: String
         let listID: String
     }
-    private var queuedDeletes: [QueuedDelete] = []
-    private var queuedUpsertItemIDs: [String] = []
+    private var queuedDeletes: [QueuedDelete] = [] {
+        didSet { deletingItemIDs = Set(queuedDeletes.map(\.itemID)) }
+    }
+    /// The items `queuedDeletes` holds: looked up per item (a pulled row, a seeded baseline), changed seldom.
+    private var deletingItemIDs: Set<String> = []
+    private var queuedUpsertItemIDs = QueuedItemIDs()
     private var itemJournal = OfflineItemJournal()
     private var itemPushCoordinator = SerialItemPushCoordinator()
     private var deletesInFlight: Set<String> = []
     private var listMetadataJournal = ListMetadataJournal()
     private var metadataPushesInFlight: Set<UUID> = []
     private lazy var queueWriter = CoalescedWrite { [weak self] in self?.writeQueues() }
+
+    // ── Trips (M5 design §4) ───────────────────────────────────────────────
+    /// Each synced shared list → the root of its tree: the trip for a stop whose trip is a local shared copy,
+    /// else the list itself (a plain list, a trip, an orphaned stop).
+    private var treeOf: [UUID: UUID] = [:]
+    /// The units a reconcile pass pulls: the distinct values of `treeOf`.
+    private var sharedRootIDs: Set<UUID> = []
+    /// A presenter's list → the channel it holds (a stop's screen holds its trip's).
+    private var presenterRoots: [UUID: UUID] = [:]
+    /// The bindings each joined channel last joined with (`rebindTreeChannelIfNeeded`).
+    private var boundTreeBindings: [UUID: [RealtimePostgresBinding]] = [:]
+    /// Channels that joined again with new bindings and owe a tree pull once acknowledged.
+    private var treeCatchUps = TreeCatchUps()
+    /// Stop deletes waiting to be sent (persisted).
+    private var listDeleteQueue = ListDeleteQueue()
+    private var listDeletesInFlight: Set<String> = []
+    private var listDeletesQueueKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").listDeletes" }
+    /// Lists this device put in a shared tree (an add, a move in, a re-adoption) whose upload hasn't landed
+    /// (persisted, lowercase ids): its upload is authoritative (`TripTreeSync.uploadCheck`).
+    private var pendingTreeUploads: Set<String> = []
+    private var treeUploadsKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").treeUploads" }
+    /// Tree pulls compare their fetch's start with `treeEvents` (the generation of each list's last confirm,
+    /// adopt, add, remove or detach): the snapshot is older than those (`TripTreeSync.plan(changedDuringPull:)`).
+    private var treeGeneration = 0
+    private var treeEvents: [UUID: Int] = [:]
+    /// Tree pulls started for own-account rows (`requestTreePull`), and those owed one more.
+    private var treePullsRunning: Set<UUID> = []
+    private var treePullsOwed: Set<UUID> = []
 
     private var deletesQueueKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").deletes" }
     private var upsertsQueueKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").upserts" }
@@ -223,7 +313,25 @@ final class SharedListSyncEngine: ObservableObject {
     var myDisplayNameIfLoaded: String? { supabase.cachedDisplayName }
     private var myUserID: String? { supabase.currentUserId }
 
-    private init() {}
+    private convenience init() {
+        self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
+                  paymentLinks: .shared, fxRates: .shared, votes: .shared)
+    }
+
+    /// For tests (`TripTreeEngineTests`): an engine whose requests go through `supabase` (a manager with a
+    /// scripted transport) and whose channels join on `realtime` without a socket, so a test delivers their
+    /// events itself (`RealtimeChannel.onPostgresChange`, `onJoined`). `bills` (`SharedBillsTests`) joins
+    /// shared bills to its channels, and `votes` (`SharedVotesTests`) the Ideas board's votes to its trips' channels.
+    init(supabase: SupabaseManager, realtime: RealtimeClient, connectsRealtime: Bool, bills: SharedBills? = nil,
+         paymentLinks: PaymentLinksService? = nil, fxRates: FxRates? = nil, votes: SharedVotes? = nil) {
+        self.supabase = supabase
+        self.realtime = realtime
+        self.connectsRealtime = connectsRealtime
+        self.bills = bills
+        self.paymentLinks = paymentLinks
+        self.fxRates = fxRates
+        self.votes = votes
+    }
 
     // MARK: - Configuration
 
@@ -233,19 +341,30 @@ final class SharedListSyncEngine: ObservableObject {
         configuredLease = supabase.accountLease
         self.context = context
 
-        realtime.configure(
-            projectURL: SupabaseManager.Config.supabaseURL,
-            apiKey:     SupabaseManager.Config.anonKey,
-            tokenProvider: { SupabaseManager.shared.session?.accessToken }
-        )
+        let manager = supabase
+        if connectsRealtime {
+            realtime.configure(
+                projectURL: SupabaseManager.Config.supabaseURL,
+                apiKey:     SupabaseManager.Config.anonKey,
+                tokenProvider: { manager.session?.accessToken }
+            )
+        }
         realtime.onReconnected = { [weak self] in
             guard let self else { return }
             launch { [self] in
                 await self.supabase.refreshIfNeeded()
                 await self.reconcileAllShared()
                 await self.flushQueues()
+                await self.catchUpBills()
+                await self.catchUpVotes()
             }
         }
+        bills?.listRole = { [weak self] listID in self?.fetchList(listID)?.shareRole }
+        bills?.onAvailable = { [weak self] in self?.billsBecameAvailable() }
+        votes?.listRole = { [weak self] listID in self?.fetchList(listID)?.shareRole }
+        votes?.onAvailable = { [weak self] in self?.votesBecameAvailable() }
+        // A vote waits until its plan is on the server: this device holds the plan's server baseline (M9c §A4.5).
+        votes?.isItemOnServer = { [weak self] itemID in self?.serverFields[itemID] != nil }
         refreshObserver = NotificationCenter.default.addObserver(
             forName: .supabaseSessionRefreshed, object: nil, queue: .main
         ) { [weak self] _ in
@@ -261,6 +380,8 @@ final class SharedListSyncEngine: ObservableObject {
             await supabase.loadMyDisplayName()
             await reconcileAllShared()
             await flushQueues()
+            await bills?.probeIfNeeded()
+            await votes?.probeIfNeeded()
         }
     }
 
@@ -272,6 +393,10 @@ final class SharedListSyncEngine: ObservableObject {
             realtime.refreshAccessToken()
             await reconcileAllShared()
             await flushQueues()
+            await bills?.flush()
+            // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
+            await bills?.materializeDue(listIDs: subscribedLists.flatMap { liveTreeIDs($0) })
+            await votes?.flush()
         }
     }
 
@@ -281,27 +406,87 @@ final class SharedListSyncEngine: ObservableObject {
     /// Reference-counted per list: every call must be balanced by one
     /// `unsubscribe(from:)`, and the channel stays open until the last
     /// presenter unsubscribes. A repeat call only reconciles.
+    /// Presenters are counted by tree (M5 §4.5): a stop's screen holds its trip's channel.
     func subscribe(to list: ClearList) {
-        subscriberCounts.add(list.id)
-        openChannel(for: list)
+        let root = channelRoot(of: list)
+        presenterRoots[list.id] = root.id
+        subscriberCounts.add(root.id)
+        openChannel(for: root)
     }
 
     /// Leaves the channel once no presenter holds it. Also closes a channel
     /// opened by share/join before any presenter subscribed.
     func unsubscribe(from listID: UUID) {
-        guard subscriberCounts.remove(listID) else { return }
-        closeChannel(listID)
+        let rootID = presenterRoots[listID] ?? treeOf[listID] ?? listID
+        guard subscriberCounts.remove(rootID) else { return }
+        closeChannel(rootID)
+    }
+
+    /// The list whose channel, members, presence and feed a list's screen reads: for a stop of a shared trip
+    /// that's on this device, the trip's root; otherwise the list itself.
+    func channelRoot(of list: ClearList) -> ClearList {
+        guard list.isSharedRemotely, let rootID = list.rootListID, let root = fetchList(rootID),
+              root.isSharedRemotely, root.parentListID == nil else { return list }
+        return root
+    }
+
+    /// `channelRoot(of:)`'s id: read `membersByList`, `onlineUserIDs` and `activityByList` with it.
+    func channelRootID(of list: ClearList) -> UUID { channelRoot(of: list).id }
+
+    /// The list whose memberships `listID`'s are: a synced stop's are its trip's root's (memberships exist only on
+    /// the root), anything else's its own. For screens that hold only a list id (a bill's).
+    func memberListID(of listID: UUID) -> UUID { treeOf[listID] ?? listID }
+
+    /// A list's members: a stop's are its trip's (a stop's bill names and picks its trip's people).
+    func members(of listID: UUID) -> [ListShareMember] { membersByList[memberListID(of: listID)] ?? [] }
+
+    #if DEBUG
+    /// UI tests only (`-ClearlistGallery receiptsplit`): `members` stand in for `listID`'s members, with no server.
+    func seedMembersForUITests(_ members: [ListShareMember], of listID: UUID) { membersByList[listID] = members }
+
+    /// UI tests only (`-ClearlistGallery sharesheet`): `invites` stand in for `listID`'s invite links and `me` for the
+    /// signed-in account on its share sheet, with no server. Reading the links gives these; revoking one drops it
+    /// (and its token) here only.
+    func seedInvitesForUITests(_ invites: [ShareInvite], of listID: UUID, me: String) {
+        uiTestInvites[listID] = invites
+        uiTestAccounts[listID] = me.lowercased()
+    }
+
+    /// The account that stands in for the signed-in one on `listID`'s share sheet (`seedInvitesForUITests`).
+    func uiTestAccount(of listID: UUID) -> String? { uiTestAccounts[listID] }
+
+    private var uiTestInvites: [UUID: [ShareInvite]] = [:]
+    private var uiTestAccounts: [UUID: String] = [:]
+    #endif
+
+    // MARK: - Alerts (mute)
+
+    /// Whether this member muted the alerts of `listID`'s unit: a trip's are read on its root (seams review S2).
+    func alertsMuted(listID: UUID) -> Bool {
+        let me = myUserID?.lowercased()
+        return members(of: listID).first { $0.userId.lowercased() == me }?.alertsMuted == true
+    }
+
+    /// Mutes or unmutes this member's alerts for `listID`'s unit, then re-reads its members. The server reads a
+    /// trip's mutes on its root only, so a stop sends its trip's root id (seams review S2).
+    func setAlertsMuted(_ muted: Bool, listID: UUID) async throws {
+        let rootID = memberListID(of: listID)
+        try await supabase.setListMuted(listID: rootID, muted: muted)
+        try? await refreshMembers(listID: rootID)
     }
 
     private func openChannel(for list: ClearList) {
         guard supabase.isAuthenticated, !supabase.hasPendingAccountDeletion, list.isSharedRemotely,
-              list.isVisibleToCurrentAccount, list.shareRole != "revoked" else { return }
+              list.isVisible(in: supabase.accountScope), list.shareRole != "revoked" else { return }
         let listID = list.id
         if sharedListIDs.insert(listID).inserted { seedMissingBaselines(of: list) }
+        if treeOf[listID] == nil { treeOf[listID] = listID }
         indexItems(of: list)
+        let isTree = isTreeRoot(list)
+        if isTree { for stop in treeLists(listID) where stop.id != listID { indexItems(of: stop) } }
 
         guard !subscribedLists.contains(listID) else {
-            launch { [self] in await reconcile(listID: listID) }
+            launch { [self] in await reconcileUnit(listID) }
             return
         }
         subscribedLists.insert(listID)
@@ -324,20 +509,35 @@ final class SharedListSyncEngine: ObservableObject {
             }
         }
 
+        // A join after a rebind owes the tree a pull (M5 §4.5): events during the switch are only in a pull.
+        channel.onJoined = { [weak self] in
+            guard let self, self.supabase.accountLease == channelLease, !self.supabase.hasPendingAccountDeletion,
+                  self.treeCatchUps.joined(listID) else { return }
+            self.launch { [self] in
+                await self.reconcileUnit(listID)
+                await self.refreshBills(of: listID)
+                await self.refreshVotes(of: listID)
+            }
+        }
+
+        // One channel per tree (M5 §4.5): a plain list keeps the single-list bindings; a trip, even without
+        // stops, binds the tree so its first stop arrives live.
+        let bindings = treeBindings(listID)
+        boundTreeBindings[listID] = bindings
+        // A bill pull that starts from here on (the list's screen asks for one too) is the channel's catch-up.
+        let billsMark = bills?.pullMark()
+        let votesMark = votes?.pullMark()
         realtime.join(
             channel,
-            postgresChanges: [
-                RealtimePostgresBinding(event: "*",      table: "list_items",    filter: "list_id=eq.\(idString)"),
-                RealtimePostgresBinding(event: "*",      table: "grocery_lists", filter: "id=eq.\(idString)"),
-                RealtimePostgresBinding(event: "INSERT", table: "list_activity", filter: "list_id=eq.\(idString)"),
-                RealtimePostgresBinding(event: "*",      table: "list_shares",   filter: "list_id=eq.\(idString)")
-            ],
+            postgresChanges: bindings,
             presenceKey: myUserID,
             presencePayload: presencePayload(for: listID)
         )
 
         launch { [self] in
-            await reconcile(listID: listID)
+            await reconcileUnit(listID)
+            await refreshBills(of: listID, unlessPulledAfter: billsMark)
+            await refreshVotes(of: listID, unlessPulledAfter: votesMark)
             try? await refreshMembers(listID: listID)
             await refreshActivity(listID: listID)
             await flushQueues()
@@ -349,6 +549,125 @@ final class SharedListSyncEngine: ObservableObject {
         realtime.leave(topic: "realtime:coop:\(listID.uuidString.lowercased())")
         onlineUserIDs.removeValue(forKey: listID)
         shoppersByList.removeValue(forKey: listID)
+        boundTreeBindings.removeValue(forKey: listID)
+        treeCatchUps.forget(listID)
+    }
+
+    /// A unit's channel bindings: its live lists, as a tree when the root is one (`isTreeRoot`), their bills once
+    /// the server is known to have them (M7 §7.4: a server without the tables could refuse the join), and, on a
+    /// trip only, its votes once the server is known to have them (M9c §A4.4; plain lists never bind them).
+    private func treeBindings(_ rootID: UUID) -> [RealtimePostgresBinding] {
+        let ids = liveTreeIDs(rootID)
+        let isTree = fetchList(rootID).map(isTreeRoot) ?? false
+        var bindings = TripTreeSync.bindings(rootID: rootID, listIDs: ids, isTree: isTree)
+        if let bills, bills.isAvailable == true {
+            bindings += BillWire.bindings(listIDs: ids + [rootID], balances: bills.balancesAvailable == true)
+        }
+        if isTree, votes?.isAvailable == true { bindings += VoteWire.bindings(listIDs: ids + [rootID]) }
+        return bindings
+    }
+
+    // MARK: Bills (M7 §7)
+
+    /// Pulls the bills of a channel's lists (a trip's stops ride on its root's channel); with `mark`, not
+    /// a list whose pull started after it (`SharedBills.pullMark`).
+    private func refreshBills(of rootID: UUID, unlessPulledAfter mark: Int? = nil) async {
+        guard let bills, bills.isAvailable == true, isCurrentOperation, subscribedLists.contains(rootID) else { return }
+        await bills.refresh(listIDs: liveTreeIDs(rootID), unlessPulledAfter: mark)
+    }
+
+    /// Reconnect: ask again whether the server has bills if that's unknown, pull every open channel's
+    /// bills, and send the outbox.
+    private func catchUpBills() async {
+        guard let bills else { return }
+        await bills.probeIfNeeded()
+        for rootID in subscribedLists { await refreshBills(of: rootID) }
+        await bills.flush()
+    }
+
+    /// The probe found bills: open channels join again with the bill bindings, then pull their bills.
+    private func billsBecameAvailable() {
+        for rootID in subscribedLists {
+            rebindTreeChannelIfNeeded(rootID)
+            launch { [self] in await refreshBills(of: rootID) }
+        }
+    }
+
+    // MARK: Votes (M9c §A4)
+
+    /// Pulls the votes of a trip channel's lists (its stops ride on its root's channel); with `mark`, not a list
+    /// whose pull started after it (`SharedVotes.pullMark`). Plain lists have no votes.
+    private func refreshVotes(of rootID: UUID, unlessPulledAfter mark: Int? = nil) async {
+        guard let votes, votes.isAvailable == true, isCurrentOperation, subscribedLists.contains(rootID),
+              let root = fetchList(rootID), isTreeRoot(root) else { return }
+        await votes.refresh(listIDs: liveTreeIDs(rootID), unlessPulledAfter: mark)
+    }
+
+    /// Reconnect: ask again whether the server has votes if that's unknown, pull every open trip channel's votes,
+    /// and send the outbox.
+    private func catchUpVotes() async {
+        guard let votes else { return }
+        await votes.probeIfNeeded()
+        for rootID in subscribedLists { await refreshVotes(of: rootID) }
+        await votes.flush()
+    }
+
+    /// The probe found votes: open trip channels join again with the vote binding, then pull their votes.
+    private func votesBecameAvailable() {
+        for rootID in subscribedLists {
+            rebindTreeChannelIfNeeded(rootID)
+            launch { [self] in await refreshVotes(of: rootID) }
+        }
+    }
+
+    /// When a joined channel's bindings changed (a stop created, adopted, uploaded or removed; a list turned
+    /// into a trip or back), joins it again with the new bindings, keeping its presenters, and owes it a tree
+    /// pull once the join is acknowledged (`TreeCatchUps`: a re-join isn't a reconnect, so `RealtimeClient`
+    /// reports nothing missed). A repeated join supersedes the old one (`RealtimeClient.join`), so the socket
+    /// stays up.
+    private func rebindTreeChannelIfNeeded(_ rootID: UUID) {
+        guard subscribedLists.contains(rootID) else { return }
+        let wanted = treeBindings(rootID)
+        guard TripTreeSync.needsRebind(bound: boundTreeBindings[rootID], wanted: wanted) else { return }
+        boundTreeBindings[rootID] = wanted
+        treeCatchUps.rebound(rootID)
+        realtime.join(realtime.channel(topic: "realtime:coop:\(rootID.uuidString.lowercased())"),
+                      postgresChanges: wanted, presenceKey: myUserID, presencePayload: presencePayload(for: rootID))
+    }
+
+    // MARK: Tree generations (finding 4: a pull older than what the device knows)
+
+    /// Marks the start of a tree pull's fetch; returns the generation to compare events with.
+    private func beginTreePull() -> Int {
+        let started = treeGeneration
+        treeGeneration += 1
+        return started
+    }
+
+    /// `listID` was confirmed, adopted, added, removed or detached now.
+    private func noteTreeEvent(_ listID: UUID) {
+        treeEvents[listID] = treeGeneration
+    }
+
+    /// The lists with an event after a pull that began at `started`.
+    private func treeChanges(since started: Int) -> Set<UUID> {
+        Set(treeEvents.filter { $0.value > started }.keys)
+    }
+
+    /// Pulls `rootID`'s tree for an own-account row (S4), one pull at a time per tree: rows arriving during it
+    /// (a burst of reorders, say) owe it exactly one more.
+    private func requestTreePull(_ rootID: UUID) {
+        guard treePullsRunning.insert(rootID).inserted else {
+            treePullsOwed.insert(rootID)
+            return
+        }
+        launch { [self] in
+            repeat {
+                treePullsOwed.remove(rootID)
+                await reconcileUnit(rootID)
+            } while treePullsOwed.contains(rootID) && isCurrentOperation
+            treePullsRunning.remove(rootID)
+        }
     }
 
     /// Requests can outlive a local deletion or a transition back to a personal
@@ -368,14 +687,14 @@ final class SharedListSyncEngine: ObservableObject {
     /// marks the local model shared, subscribes, and returns an invite.
     @discardableResult
     func shareList(_ list: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        // Sharing a trip shares the whole tree, from its root (M5 §4.2).
+        if list.isTripNode { return try await shareTree(of: list, inviteRole: inviteRole) }
+        return try await validatedLease {
             guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
             try requireAvailableList(list)
             let listID = list.id
 
-            guard list.isVisibleToCurrentAccount,
+            guard list.isVisible(in: supabase.accountScope),
                   list.backupAccountScope == AccountDataMigration.unassignedBackup || list.backupAccountScope == supabase.accountScope else {
                 throw SharedListError.joinFailed("This list belongs to another backup account. Make a personal copy before sharing it from this account.")
             }
@@ -386,9 +705,12 @@ final class SharedListSyncEngine: ObservableObject {
             for item in list.items { item.fitServerBounds() }
             try context.save()
 
+            // The rows are still the owner's alone (nobody has joined), so they
+            // carry every optional column, null when unset: a value cleared since
+            // the personal backup (the same ids) must not survive on the server.
             let items = list.items.map { outbound($0, listID: listID) }
             let sentMetadata = SyncedListMetadata(list)
-            try await supabase.upsertListRows([SupabaseRows.list(list, userID: myUserID)])
+            try await supabase.upsertListRows([SupabaseRows.list(list, userID: myUserID, soleWriter: true)])
             try requireAvailableList(list, id: listID)
             _ = listMetadataJournal.receive(sentMetadata, local: SyncedListMetadata(list), listID: listID)
             persistQueues()
@@ -439,14 +761,12 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Mints an additional invite link for an already-shared list.
     func createInvite(for list: ClearList, role: String) async throws -> ShareInvite {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             try requireAvailableList(list)
-            guard list.isVisibleToCurrentAccount else { throw CancellationError() }
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
             guard supabase.isAuthenticated else { throw SharedListError.notAuthenticated }
-            return try await supabase.createShareInvite(listId: list.id.uuidString, role: role)
-
+            // Invites exist only on a trip's root (a stop's is refused: "Share the whole trip instead.").
+            return try await supabase.createShareInvite(listId: channelRoot(of: list).id.uuidString, role: role)
         }
     }
 
@@ -455,9 +775,7 @@ final class SharedListSyncEngine: ObservableObject {
     /// Returns the joined list's id for navigation.
     @discardableResult
     func joinList(token: String) async throws -> UUID {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             guard let context else { throw SharedListError.notConfigured }
             guard supabase.isAuthenticated else { throw SharedListError.notAuthenticated }
 
@@ -487,45 +805,53 @@ final class SharedListSyncEngine: ObservableObject {
             }
             // The server's name/emoji/colour/budget replace a stale local copy
             // (a revoked copy joined again) and become the merge baseline.
+            // The invite reply has no shape; the copy keeps its own until the first pull (a trip's layout).
             let metadata = SyncedListMetadata(
                 name: result.listName ?? list.name, emoji: result.listEmoji ?? list.emoji,
                 accentColorHex: result.accentColorHex ?? list.accentColorHex, budget: result.budget)
+                .adoptingStructure(of: SyncedListMetadata(list))
             activateSharedCopy(list, role: result.role ?? "editor", ownerID: result.ownerId, metadata: metadata)
 
             // Full pull (no lastSync yet) happens inside openChannel → reconcile.
             openChannel(for: list)
             return listID
-
         }
     }
 
     /// Collaborator leaves a shared list. The local copy is deleted (it's the
     /// owner's list — same behaviour as leaving a shared iOS Reminders list).
     func leaveList(_ list: ClearList) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             try requireAvailableList(list)
-            guard list.isVisibleToCurrentAccount else { throw CancellationError() }
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
             guard let context else { throw SharedListError.notConfigured }
-            let listID = list.id
+            // Leaving a trip leaves the whole tree (memberships exist only on its root).
+            let root = channelRoot(of: list)
+            let listID = root.id
+            let tree = unitLists(root)
             try await supabase.leaveSharedList(listId: listID.uuidString)
-            try requireAvailableList(list, id: listID)
-            forgetList(listID)
-            context.delete(list)
-
+            try requireAvailableList(root, id: listID)
+            // Their bills are other people's financial details: off the list, they go (M7 review N8).
+            forgetMoney(tree.map(\.id) + [listID])
+            votes?.forget(listIDs: tree.map(\.id) + [listID])
+            for member in tree.reversed() where !member.isDeleted {
+                forgetList(member.id)
+                treeOf.removeValue(forKey: member.id)
+                context.delete(member)
+            }
         }
     }
 
     /// Owner stops sharing: removes all members + invites server-side.
     /// The list itself survives everywhere as a local copy.
     func stopSharing(_ list: ClearList) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             try requireAvailableList(list)
-            guard list.isVisibleToCurrentAccount else { throw CancellationError() }
-            let listID = list.id
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
+            // A trip stops sharing as a whole: one DELETE of the root's memberships cuts the tree (M5 §4.7).
+            let root = channelRoot(of: list)
+            let listID = root.id
+            let tree = unitLists(root)
             do {
                 try await supabase.unshareList(listId: listID.uuidString)
             } catch is CancellationError {
@@ -535,17 +861,22 @@ final class SharedListSyncEngine: ObservableObject {
                 // Sharing can simply be retried.
                 throw SharedListError.stopSharingFailed
             }
-            try requireAvailableList(list, id: listID)
-            forgetList(listID)
-            list.isSharedRemotely = false
-            list.sharedAccountScope = nil
-            list.shareRole = nil
-            list.shareOwnerId = nil
-            // The detached personal copy must not collide with another account's
-            // cached collaboration row in widget/deep-link UUID lookups.
-            list.id = UUID()
-            for item in list.items { item.id = UUID() }
-
+            try requireAvailableList(root, id: listID)
+            let detached = tree.filter { !$0.isDeleted }
+            for member in detached {
+                forgetList(member.id)
+                treeOf.removeValue(forKey: member.id)
+                listDeleteQueue.remove(listID: member.id.uuidString)
+                member.isSharedRemotely = false
+                member.sharedAccountScope = nil
+                member.shareRole = nil
+                member.shareOwnerId = nil
+            }
+            // The detached personal copies must not collide with another account's
+            // cached collaboration rows in widget/deep-link UUID lookups; a tree keeps
+            // its shape under the new ids.
+            TripTreeEdits.reidentify(detached)
+            schedulePersist()
         }
     }
 
@@ -557,61 +888,79 @@ final class SharedListSyncEngine: ObservableObject {
         // Callers hop to a Task first; the list may already be gone.
         let context = try requireAvailableList(list)
         guard list.isSharedRemotely else { throw SharedListError.notConfigured }
+        // A stop of a shared trip on this device is deleted as a stop (owner only), not as the trip.
+        let root = channelRoot(of: list)
+        if root !== list {
+            guard list.shareRole == "owner" || list.shareRole == "revoked" else { throw SharedListError.notConfigured }
+            let subtree = TripTreeEdits.subtree(of: list, in: unitLists(root))
+            if list.shareRole == "owner" { treeListsWillBeDeleted(list) } else { for member in subtree { forgetList(member.id) } }
+            for member in subtree where !member.isDeleted { context.delete(member) }
+            rebindTreeChannelIfNeeded(root.id)
+            return
+        }
+        let tree = unitLists(list)
         switch list.shareRole {
         case "revoked":
-            forgetList(list.id)
-            context.delete(list)
+            for member in tree.reversed() where !member.isDeleted {
+                forgetList(member.id)
+                treeOf.removeValue(forKey: member.id)
+                context.delete(member)
+            }
         case "owner":
             let remoteID = list.id.uuidString
             try await stopSharing(list)
             // stopSharing re-ids this copy; don't leave its memberless server row behind.
+            // For a trip the server deletes every stop and their plans too (M5 §4.7).
             try? await supabase.softDeleteList(id: remoteID)
             try requireAvailableList(list)
-            context.delete(list)
+            for member in tree.reversed() where !member.isDeleted { context.delete(member) }
         default:
             try await leaveList(list)
         }
     }
 
     func removeMember(_ member: ListShareMember, from list: ClearList) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             try requireAvailableList(list)
-            guard list.isVisibleToCurrentAccount else { throw CancellationError() }
-            let listID = list.id
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
+            let listID = channelRoot(of: list).id   // memberships are the trip's root's
             try await supabase.removeMember(listId: listID.uuidString, userId: member.userId)
-            try requireAvailableList(list, id: listID)
+            try requireAvailableList(list)
             try? await refreshMembers(listID: listID)
-
         }
     }
 
     func updateRole(of member: ListShareMember, to role: String, in list: ClearList) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             try requireAvailableList(list)
-            guard list.isVisibleToCurrentAccount else { throw CancellationError() }
-            let listID = list.id
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
+            let listID = channelRoot(of: list).id   // memberships are the trip's root's
             try await supabase.updateMemberRole(listId: listID.uuidString, userId: member.userId, role: role)
-            try requireAvailableList(list, id: listID)
+            try requireAvailableList(list)
             try? await refreshMembers(listID: listID)
-
         }
     }
 
     func refreshInvites(for list: ClearList) async throws -> [ShareInvite] {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
+        #if DEBUG
+        if let seeded = uiTestInvites[list.id] { return seeded }
+        #endif
+        return try await leased {
             try requireAvailableList(list)
-            guard list.isVisibleToCurrentAccount else { throw CancellationError() }
-            return try await supabase.fetchShareInvites(listId: list.id.uuidString)
+            guard list.isVisible(in: supabase.accountScope) else { throw CancellationError() }
+            return try await supabase.fetchShareInvites(listId: channelRoot(of: list).id.uuidString)
         }
     }
 
     func revokeInvite(_ invite: ShareInvite) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
+        #if DEBUG
+        if let listID = UUID(uuidString: invite.listId), uiTestInvites[listID] != nil {
+            uiTestInvites[listID]?.removeAll { $0.id == invite.id }
+            InviteTokenStore.remove(forInvite: invite.id)
+            return
+        }
+        #endif
+        return try await validatedLease {
             try await supabase.revokeShareInvite(id: invite.id)
         }
     }
@@ -620,7 +969,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Call right after inserting a new item into a shared list.
     func itemAdded(_ item: ListItem, in list: ClearList) {
-        guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
         let listID = list.id
         indexItem(item, listID: listID)
         let name = item.name, emoji = item.emoji
@@ -630,7 +979,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Call right after toggling an item's checked state.
     func itemToggled(_ item: ListItem, in list: ClearList) {
-        guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
         let listID = list.id
         let action = item.isChecked ? "checked" : "unchecked"
         let name = item.name, emoji = item.emoji
@@ -640,7 +989,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Call right after giving an item to someone, or to nobody.
     func itemAssigned(_ item: ListItem, in list: ClearList) {
-        guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
         let listID = list.id
         let isMine = item.assignedToUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased()
         let action = item.assigneeKey == nil ? "unassigned" : isMine ? "claimed" : "assigned"
@@ -655,7 +1004,7 @@ final class SharedListSyncEngine: ObservableObject {
     /// Call after giving several items out at once (Share Out, Take Turns):
     /// one push each, no feed entries.
     func itemsAssigned(_ items: [ListItem], in list: ClearList) {
-        guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
         for item in items { pushItem(item, listID: list.id) }
     }
 
@@ -663,7 +1012,7 @@ final class SharedListSyncEngine: ObservableObject {
     /// Pass `from:` when the item has already been orphaned from its list
     /// (e.g. undo-delete flows call `list.removeItem` first, nilling `item.list`).
     func itemWillBeDeleted(_ item: ListItem, from listOverride: ClearList? = nil) {
-        guard let list = listOverride ?? item.list, list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        guard let list = listOverride ?? item.list, list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
         // A viewer can't delete for everyone: no tombstone, no feed entry. The
         // next full pull restores the server's item to the read-only copy.
         guard !list.isSharedViewer else {
@@ -678,9 +1027,7 @@ final class SharedListSyncEngine: ObservableObject {
         identifierIndex.removeValue(forKey: item.persistentModelID)
         lastAppliedRemoteHash.removeValue(forKey: item.id)
         remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
-        itemJournal.remove(itemID: item.id)
-        queuedUpsertItemIDs.removeAll { $0 == item.id.uuidString }
-        enqueueDelete(delete)
+        enqueueDelete(delete)   // also drops the item's unsent edit
         persistQueues()
 
         launch { [self] in
@@ -708,29 +1055,275 @@ final class SharedListSyncEngine: ObservableObject {
     /// to someone else, or a note on their item (see `ListAlerts`, which batches them).
     private func noteAlerts(_ item: ListItem, fields: SyncedItemFields, baseline: SyncedItemFields?, listID: UUID) {
         guard let list = item.list, !list.isSharedViewer else { return }
-        if let baseline, fields.isChecked, !baseline.isChecked {
-            ListAlerts.shared.itemCollected(in: listID, listIsDone: list.items.allSatisfy(\.isChecked))
+        for kind in Self.alerts(in: list, fields: fields, baseline: baseline, me: myUserID) {
+            switch kind {
+            // Crossed-out items don't hold the list open (as the server's `all_done`).
+            case .collected: ListAlerts.shared.itemCollected(in: listID, listIsDone: list.allCollected)
+            case .given: ListAlerts.shared.itemGiven(item.id, in: listID)
+            case .noted: ListAlerts.shared.itemNoted(item.id, in: listID)
+            case .shopping: break
+            }
         }
-        let me = myUserID?.lowercased()
-        if let to = fields.assigneeID, to != baseline?.assigneeID, to != me {
-            ListAlerts.shared.itemGiven(item.id, in: listID)
-        }
+    }
+
+    /// The alerts an edit raises: a tick ("collected", never for a trip's plans: M5 §4.6), an item given to
+    /// someone else, or a note on their item.
+    static func alerts(in list: ClearList, fields: SyncedItemFields, baseline: SyncedItemFields?, me: String?) -> [ListAlerts.Kind] {
+        var kinds: [ListAlerts.Kind] = []
+        if let baseline, fields.isChecked, !baseline.isChecked, !list.isTripNode { kinds.append(.collected) }
+        let me = me?.lowercased()
+        if let to = fields.assigneeID, to != baseline?.assigneeID, to != me { kinds.append(.given) }
         if let baseline, fields.notes != baseline.notes, let to = fields.assigneeID, to != me,
            !(fields.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ListAlerts.shared.itemNoted(item.id, in: listID)
+            kinds.append(.noted)
+        }
+        return kinds
+    }
+
+    // MARK: - Trips (outbound, M5 design §4.6-4.7)
+
+    /// Call after saving a new stop (`TripTreeEdits.addStop`) or a list moved into a trip
+    /// (`TripTreeEdits.moveIntoTrip`). On a shared trip it's uploaded at once, then its items, and the trip's
+    /// channel binds it. Offline or failed, the next tree pull uploads it (absent remotely, no baseline).
+    func treeListAdded(_ list: ClearList) {
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope), list.shareRole == "owner",
+              let rootID = list.rootListID else { return }
+        treeOf[list.id] = rootID
+        indexItems(of: list)
+        let listID = list.id
+        // This device put it here: its upload is authoritative until it lands (persisted), and a pull already
+        // under way mustn't act on its absence.
+        pendingTreeUploads.insert(listID.uuidString.lowercased())
+        noteTreeEvent(listID)
+        persistQueues()
+        launch { [self] in
+            await uploadTreeLists([listID], rootID: rootID)
+            await pullItems(listID: listID)
+        }
+    }
+
+    /// Call BEFORE deleting a stop's subtree locally (`TripTreeEdits.subtree`; owner only). Queues one
+    /// tombstone for the stop, always (`TripTreeSync.stopDelete`: a row the server never had answers 204):
+    /// the server deletes its sub-stops and tombstones their plans for everyone. The subtree's own items send
+    /// no tombstones.
+    func treeListsWillBeDeleted(_ list: ClearList) {
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope), list.shareRole == "owner", list.isStop else { return }
+        let root = channelRoot(of: list)
+        let (forget, delete) = TripTreeSync.stopDelete(of: list, unit: unitLists(root), at: Date())
+        for id in forget {
+            forgetList(id)
+            treeOf.removeValue(forKey: id)
+            listDeleteQueue.remove(listID: id.uuidString)
+            noteTreeEvent(id)
+        }
+        listDeleteQueue.enqueue(delete)
+        persistQueues()
+        let rootID = root.id
+        launch { [self] in
+            await sendQueuedListDelete(delete)
+            rebindTreeChannelIfNeeded(rootID)
+        }
+    }
+
+    /// Moves a leaf stop out of a shared trip (owner, online only: §4.7). The server's row goes to the top
+    /// level (members lose the stop at their next pull), then this copy becomes a personal top-level list with
+    /// new ids. Throws, changing nothing, when offline, refused or not allowed; a stop with bills throws
+    /// `SharedListError.stopHasBills` (the server keeps it in its trip, seams review S3), at once when this device
+    /// already holds some of them.
+    func moveStopOutOfSharedTrip(_ stop: ClearList) async throws {
+        return try await validatedLease {
+            try requireAvailableList(stop)
+            let root = channelRoot(of: stop)
+            guard supabase.isAuthenticated, stop.isSharedRemotely, stop.isVisible(in: supabase.accountScope), stop.shareRole == "owner",
+                  stop.isStop, TripTree.children(of: stop.id, in: unitLists(root)).isEmpty else {
+                throw SharedListError.notConfigured
+            }
+            let stopID = stop.id
+            if bills?.bills(listID: stopID).isEmpty == false { throw SharedListError.stopHasBills }
+            let layout = ServerBounds.layout(stop.layout)
+            do {
+                try await supabase.patchListMetadataRow(id: stopID.uuidString, fields: [
+                    "layout": layout.map { $0 as Any } ?? NSNull(), "parent_list_id": NSNull(), "root_list_id": NSNull(),
+                    "sort_order_in_parent": NSNull()])
+            } catch let error as SupabaseError where error.isStopWithBillsRefusal {
+                throw SharedListError.stopHasBills
+            }
+            try requireAvailableList(stop, id: stopID)
+            forgetList(stopID)
+            treeOf.removeValue(forKey: stopID)
+            listDeleteQueue.remove(listID: stopID.uuidString)
+            noteTreeEvent(stopID)
+            detachLocally([stop])
+            schedulePersist()
+            if root !== stop { rebindTreeChannelIfNeeded(root.id) }
+        }
+    }
+
+    /// Stop Sharing's local detach for lists leaving a tree (§4.4, §4.7): top level, no longer filed, personal,
+    /// and new ids so the copies can't collide with the server's rows. Children first.
+    private func detachLocally(_ lists: [ClearList]) {
+        TripTreeSync.detach(lists)
+    }
+
+    /// A stop the server refused to take (HTTP 400 `23514 clearlist_tree:`, a race with another owner
+    /// device; the UI can't cause it) becomes a personal top-level list instead of being retried forever.
+    private func detachRefusedStop(_ listID: UUID) {
+        guard let list = fetchList(listID) else { return }
+        forgetList(listID)
+        treeOf.removeValue(forKey: listID)
+        listDeleteQueue.remove(listID: listID.uuidString)
+        noteTreeEvent(listID)
+        detachLocally([list])
+        schedulePersist()
+    }
+
+    /// Uploads lists of a shared tree the server lacks (§4.4 `upload`, §4.6), parents first, as the owner's
+    /// sole-writer rows (the server has none of them under this tree, or only this device's own earlier
+    /// copy). First each list's row is read (`fetchListRows`) and checked (`TripTreeSync.uploadChecks`):
+    /// tombstoned here → deleted here; tombstoned elsewhere → new ids, then sent (only for lists this device
+    /// put here: `pendingTreeUploads`, or `intended`); another device's upload → adopted; living elsewhere and
+    /// not put here by this device → left alone. The upsert's reply is read too (an upsert that meets a
+    /// tombstone "succeeds"). A refused bulk is retried row by row, and each refused stop is detached. Then
+    /// the accepted lists' items, as sole-writer rows.
+    private func uploadTreeLists(_ ids: [UUID], rootID: UUID, intended: Set<UUID> = []) async {
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated, let uid = myUserID else { return }
+            @MainActor func eligible(_ list: ClearList) -> Bool {
+                !list.isDeleted && list.isSharedRemotely && list.isVisible(in: supabase.accountScope) && list.shareRole == "owner"
+                    && list.rootListID == rootID
+            }
+            let candidates = ids.compactMap(fetchList).filter(eligible)
+            guard !candidates.isEmpty else { return }
+            let rows: [RemoteList]
+            do { rows = try await supabase.fetchListRows(ids: candidates.map(\.id)) } catch { return }
+            guard isCurrentOperation, let root = fetchList(rootID) else { return }
+            let lists = candidates.filter(eligible)
+            let checks = TripTreeSync.uploadChecks(lists, rows: rows, rootID: rootID, intended: {
+                intended.contains($0) || self.pendingTreeUploads.contains($0.uuidString.lowercased())
+            })
+            var toSend: [ClearList] = []
+            for (id, check) in checks {
+                guard let list = fetchList(id), eligible(list) else { continue }
+                switch check {
+                case .upload:
+                    toSend.append(list)
+                case .reidentify:
+                    toSend.append(reidentifyForUpload(list, root: root))
+                case .adopt:
+                    if let row = rows.first(where: { $0.id.lowercased() == id.uuidString.lowercased() }) {
+                        adopt(row, existing: list, under: root)
+                    }
+                case .remove:
+                    deleteLocalSubtree(id, root: root)
+                case .wait:
+                    break
+                }
+            }
+            if !toSend.isEmpty {
+                for list in toSend {
+                    list.fitServerBounds()
+                    for item in list.items { item.fitServerBounds() }
+                }
+                // Sole-writer rows (finding 11): nobody else has written them in this tree, so a list moved in
+                // doesn't keep its backup's stale values (an old `event_at`).
+                let sent = toSend.map { (id: $0.id, row: SupabaseRows.list($0, userID: uid, soleWriter: true), fields: SyncedListMetadata($0)) }
+                let result = await TripTreeSync.uploadRows(sent.map { ($0.id, $0.row) }) { rows in
+                    guard self.isCurrentOperation else { throw CancellationError() }
+                    return try await self.supabase.upsertTreeListRows(rows)
+                }
+                guard isCurrentOperation else { return }
+                for upload in sent where result.accepted.contains(upload.id) {
+                    acceptUploaded(upload.id, sent: upload.fields, rootID: rootID)
+                }
+                for id in result.refused { detachRefusedStop(id) }
+                // Tombstoned under this root (it was just written there): deletion wins.
+                for id in result.tombstoned { deleteLocalSubtree(id, root: root) }
+                await uploadItems(of: result.accepted)
+                guard isCurrentOperation else { return }
+            }
+            persistQueues()
+            try? context?.save()
+            rebindTreeChannelIfNeeded(rootID)
+        }
+    }
+
+    /// A list whose id is a tombstone outside this tree takes new ids (`TripTreeSync.readoptedID`, the same on
+    /// every device) before it's sent; its children follow, and this device's intent moves with it.
+    private func reidentifyForUpload(_ list: ClearList, root: ClearList) -> ClearList {
+        let old = list.id
+        let children = unitLists(root).filter { $0.parentListID == old }
+        forgetList(old)
+        treeOf.removeValue(forKey: old)
+        noteTreeEvent(old)
+        let map = TripTreeEdits.reidentify([list], using: TripTreeSync.readoptedID)
+        for child in children { if let new = map[old] { child.parentListID = new } }
+        treeOf[list.id] = root.id
+        pendingTreeUploads.insert(list.id.uuidString.lowercased())
+        indexItems(of: list)
+        return list
+    }
+
+    /// Deletes a stop and everything below it on this device, no server writes (the server already deleted
+    /// it), deepest first.
+    private func deleteLocalSubtree(_ id: UUID, root: ClearList) {
+        guard let list = fetchList(id) else { return }
+        for member in TripTreeEdits.subtree(of: list, in: unitLists(root)) { deleteLocalList(member.id) }
+    }
+
+    /// The items of lists just uploaded into a tree, as the first share sends them (sole-writer rows: nobody
+    /// else has written them yet), so a list moved in with a backup's older rows isn't overwritten by them at
+    /// its first pull. Failed, the first pull pushes them instead.
+    private func uploadItems(of listIDs: [UUID]) async {
+        let lists = listIDs.compactMap(fetchList).filter { $0.isSharedRemotely && $0.shareRole == "owner" }
+        let items = lists.flatMap { list in list.items.map { (listID: list.id, item: outbound($0, listID: list.id)) } }
+        guard !items.isEmpty else { return }
+        do { try await supabase.upsertListItemRows(items.map(\.item.fullBody)) } catch { return }
+        guard isCurrentOperation else { return }
+        for (listID, item) in items {
+            serverFields[item.itemID] = item.fields
+            itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
+        }
+        persistQueues()
+        votes?.plansReachedServer(items.map(\.item.itemID))
+    }
+
+    /// The server now holds `sent`: it's the baseline, and anything edited since is pending.
+    private func acceptUploaded(_ listID: UUID, sent: SyncedListMetadata, rootID: UUID) {
+        guard isCurrentOperation, let list = fetchList(listID), list.isSharedRemotely else { return }
+        listMetadataJournal.adopt(sent, listID: listID)
+        listMetadataJournal.record(SyncedListMetadata(list), listID: listID)
+        sharedListIDs.insert(listID)
+        treeOf[listID] = rootID
+        pendingTreeUploads.remove(listID.uuidString.lowercased())
+        noteTreeEvent(listID)
+        indexItems(of: list)
+        pullCursor.restart(listID)
+        persistQueues()
+    }
+
+    private func sendQueuedListDelete(_ delete: QueuedListDelete) async {
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated, listDeleteQueue.contains(delete.listID),
+                  listDeletesInFlight.insert(delete.listID).inserted else { return }
+            defer { if isCurrentOperation { listDeletesInFlight.remove(delete.listID) } }
+            var failure: Error?
+            do { try await supabase.softDeleteListOnly(id: delete.listID, deletedAt: delete.deletedAt) } catch { failure = error }
+            guard isCurrentOperation else { return }
+            if TripTreeSync.listDeleteOutcome(after: failure) != .keep {
+                listDeleteQueue.remove(listID: delete.listID)
+                schedulePersist()
+            }
         }
     }
 
     /// Whether edits to `listID`'s items are still on their way to the server.
     func hasUnsentItems(in listID: UUID) -> Bool {
-        queuedUpsertItemIDs.contains { itemJournal.entries[$0]?.listID == listID }
+        queuedUpsertItemIDs.ordered.contains { itemJournal.entries[$0]?.listID == listID }
     }
 
     private func sendQueuedItem(_ itemID: UUID) async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated else { return }
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated else { return }
             await itemPushCoordinator.flush(itemID: itemID, next: {
                 self.isCurrentOperation ? self.itemJournal.entries[itemID.uuidString] : nil
             }, send: { entry in
@@ -738,7 +1331,7 @@ final class SharedListSyncEngine: ObservableObject {
                 let isInsert = entry.baseline == nil
                 if isInsert, self.myDisplayNameIfLoaded == nil { await self.supabase.loadMyDisplayName() }
                 guard let item = self.fetchItem(itemID), let list = item.list,
-                      list.id == entry.listID, list.isSharedRemotely, list.isVisibleToCurrentAccount, !list.isSharedViewer else {
+                      list.id == entry.listID, list.isSharedRemotely, list.isVisible(in: supabase.accountScope), !list.isSharedViewer else {
                     throw SharedListError.notConfigured
                 }
                 // Full-body insert and field PATCH must describe the same captured
@@ -752,19 +1345,20 @@ final class SharedListSyncEngine: ObservableObject {
                 guard self.isCurrentOperation else { return }
                 self.itemJournal.acknowledge(itemID: itemID, sent: entry)
                 if self.itemJournal.entries[itemID.uuidString] == nil {
-                    self.queuedUpsertItemIDs.removeAll { $0 == itemID.uuidString }
+                    self.queuedUpsertItemIDs.remove(itemID.uuidString)
                 }
                 if let item = self.fetchItem(itemID), SyncedItemFields(item) == entry.fields {
                     self.lastAppliedRemoteHash[itemID] = self.contentHash(of: item)
                 }
                 self.schedulePersist()
             })
-
+            // A vote cast on the plan while it was uploading goes right after it (M9c §A4.5).
+            if isCurrentOperation, serverFields[itemID] != nil { votes?.plansReachedServer([itemID]) }
         }
     }
 
     func pushListMetadata(_ list: ClearList) {
-        guard list.isSharedRemotely, list.isVisibleToCurrentAccount, !list.isSharedViewer else { return }
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope), !list.isSharedViewer else { return }
         listMetadataJournal.record(outgoingMetadata(list), listID: list.id)
         persistQueues()
         let id = list.id
@@ -772,13 +1366,12 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     private func sendListMetadata(listID: UUID) async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated, metadataPushesInFlight.insert(listID).inserted else { return }
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated,
+                  metadataPushesInFlight.insert(listID).inserted else { return }
             defer { if isCurrentOperation { metadataPushesInFlight.remove(listID) } }
             while let entry = listMetadataJournal.pending[listID.uuidString] {
-                guard let list = fetchList(listID), list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+                guard let list = fetchList(listID), list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
                 // A viewer's edit can never be sent; retrying it forever would
                 // also keep merging it over the server's copy.
                 guard !list.isSharedViewer else {
@@ -786,14 +1379,46 @@ final class SharedListSyncEngine: ObservableObject {
                     return
                 }
                 do {
-                    let patch = entry.fields.changes(since: entry.baseline)
-                    if !patch.isEmpty { try await supabase.patchListMetadataRow(id: listID.uuidString, fields: patch) }
-                    listMetadataJournal.acknowledge(entry, listID: listID)
+                    // Only the owner shapes a tree (M5 §4.6): nobody else ever sends structure columns.
+                    let patch = entry.fields.changes(since: entry.baseline, includeStructure: list.shareRole == "owner")
+                    var stored: RemoteListShape?
+                    if !patch.isEmpty { stored = try await supabase.patchListMetadataRow(id: listID.uuidString, fields: patch) }
+                    guard isCurrentOperation else { return }
+                    if let stored, !entry.fields.adoptingStructure(of: stored).hasSameStructure(as: entry.fields) {
+                        // The server stored another shape (a corrected root, a kept layout): it snaps back.
+                        listMetadataJournal.acknowledge(entry, listID: listID, storedShape: stored)
+                        snapBackStructure(of: listID)
+                    } else {
+                        listMetadataJournal.acknowledge(entry, listID: listID)
+                    }
                     schedulePersist()
+                    // The owner made it a trip, or a plain list again: its channel's bindings follow.
+                    if patch.keys.contains("layout") { rebindTreeChannelIfNeeded(treeOf[listID] ?? listID) }
+                } catch let error as SupabaseError where error.isTreeRefusal {
+                    // A refused shape is dropped, not retried; the rest goes again, and a tree pull brings
+                    // the server's shape.
+                    guard isCurrentOperation else { return }
+                    _ = listMetadataJournal.dropStructure(listID: listID)
+                    snapBackStructure(of: listID)
+                    schedulePersist()
+                    let unit = treeOf[listID] ?? listID
+                    launch { [self] in await reconcileUnit(unit) }
                 } catch { return } // Keep the durable entry for foreground/reconnect.
             }
-
         }
+    }
+
+    /// Puts the list's shape back to what the journal now holds for it (its pending entry, else its
+    /// baseline), filing or un-filing it, after the server refused or corrected a structure edit.
+    private func snapBackStructure(of listID: UUID) {
+        let key = listID.uuidString
+        guard let list = fetchList(listID),
+              let target = listMetadataJournal.pending[key]?.fields ?? listMetadataJournal.acknowledged[key] else { return }
+        let wasStop = list.isStop
+        target.applyStructure(to: list)
+        TripTreeSync.refile(list, wasStop: wasStop)
+        treeOf[listID] = list.rootListID.flatMap { sharedListIDs.contains($0) ? $0 : nil } ?? listID
+        rebindTreeChannelIfNeeded(treeOf[listID] ?? listID)
     }
 
     // MARK: - didSave observer (outbound safety net)
@@ -809,13 +1434,13 @@ final class SharedListSyncEngine: ObservableObject {
         guard context != nil, !sharedListIDs.isEmpty else { return }
 
         for item in changes.items {
-            guard let list = item.list, list.isSharedRemotely, list.isVisibleToCurrentAccount else { continue }
+            guard let list = item.list, list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { continue }
             indexItem(item, listID: list.id)
             // Viewers can't write; skip the echo of a change applied FROM remote.
             if list.isSharedViewer || lastAppliedRemoteHash[item.id] == contentHash(of: item) { continue }
             schedulePush(itemID: item.id)
         }
-        for list in changes.lists where list.isSharedRemotely && list.isVisibleToCurrentAccount {
+        for list in changes.lists where list.isSharedRemotely && list.isVisible(in: supabase.accountScope) {
             guard !list.isSharedViewer else { continue }
             listMetadataJournal.record(outgoingMetadata(list), listID: list.id)
             schedulePersist()
@@ -851,7 +1476,7 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     private func schedulePush(itemID: UUID) {
-        if let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely && list.isVisibleToCurrentAccount {
+        if let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely && list.isVisible(in: supabase.accountScope) {
             itemJournal.record(itemID: itemID, listID: list.id, fields: outgoingFields(item),
                                baseline: itemPushCoordinator.sentFields[itemID] ?? serverFields[itemID])
             enqueueUpsert(itemID)
@@ -877,7 +1502,7 @@ final class SharedListSyncEngine: ObservableObject {
         let listIDs = pendingPushListIDs; pendingPushListIDs = []
 
         for itemID in itemIDs {
-            guard let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely, list.isVisibleToCurrentAccount else { continue }
+            guard let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { continue }
             pushItem(item, listID: list.id)
         }
         for listID in listIDs {
@@ -888,17 +1513,48 @@ final class SharedListSyncEngine: ObservableObject {
 
     // MARK: - Inbound (realtime)
 
+    /// `listID` is the channel's list: a tree's root, whose one channel carries every list of the tree. Events
+    /// are routed by row (M5 §4.5, `TripTreeSync.route`).
     private func handleRemoteChange(_ change: RealtimePostgresChange, listID: UUID) {
-        switch change.table {
-        case "list_items":
+        if SharedBills.tableNames.contains(change.table) {
+            bills?.apply(change)   // keyed by the row's own list_id (a stop's bills arrive on its trip's channel)
+            return
+        }
+        if change.table == VoteWire.table {
+            votes?.apply(change)   // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
+            return
+        }
+        switch TripTreeSync.route(table: change.table, record: change.record, rootID: listID, treeRootOf: { self.treeOf[$0] }) {
+        case .item(let itemListID):
             guard let remote: RemoteListItem = decodeRecord(change.record) else { return }
             if let mine = myUserID, remote.lastModifiedBy == mine { return }   // echo
             // Deliberately leaves lastSync alone: only a completed pull may
             // advance it, or events racing a reconnect would hide the outage.
-            guard let list = fetchList(listID) else { return }
+            guard let list = fetchList(itemListID) else { return }
             applyRemoteItem(remote, to: list, pulse: true)
 
-        case "grocery_lists":
+        case .treeList:
+            // A stop's row (created, edited, moved or deleted): the tree plan of that one row.
+            guard let remote: RemoteList = decodeRecord(change.record) else { return }
+            guard let root = fetchList(listID), root.isSharedRemotely, root.shareRole != "revoked" else { return }
+            // This account's own row: this device's echo, or another of its devices' change, which iCloud doesn't
+            // bring when that device is an Android phone (review 2, S4). The tree is pulled instead of the row
+            // applied: the pull reads it against what this device knows since its fetch began (an upload this
+            // device's echo races is newer than the snapshot), where a lone row would overwrite it.
+            if let mine = myUserID, remote.lastModifiedBy?.lowercased() == mine.lowercased() {
+                requestTreePull(listID)
+                return
+            }
+            let plan = applyTreePlan(rows: [remote], root: root, complete: false)
+            // A new stop's plans: their events were filtered out until the rebind (finding 5).
+            for created in TripTreeSync.itemPulls(after: plan, complete: false) {
+                launch { [self] in await pullItems(listID: created) }
+            }
+
+        case .drop:
+            break
+
+        case .root:
             guard let remote: RemoteList = decodeRecord(change.record) else { return }
             // Suppress our own echo unconditionally, like the item path above.
             // Keying on metadataPushesInFlight was racy: the PATCH's await clears
@@ -907,15 +1563,17 @@ final class SharedListSyncEngine: ObservableObject {
             if let mine = myUserID, remote.lastModifiedBy == mine { return }
             guard let list = fetchList(listID) else { return }
             applyRemoteList(remote, to: list)
+            rebindTreeChannelIfNeeded(listID)   // the list may have become a trip, or stopped being one
 
-        case "list_activity":
+        case .activity:
+            // A tree's feed is its root's: every list's entries (M5 §6.3 Activity).
             guard let row: ListActivityRow = decodeRecord(change.record),
                   let entry = activityEntry(from: row) else { return }
             var feed = activityByList[listID] ?? []
             feed.insert(entry, at: 0)
             activityByList[listID] = Array(feed.prefix(50))
 
-        case "list_shares":
+        case .shares:
             // Under RLS a DELETE carries only the primary key and reaches every
             // list's channel, so react only to a row known to be this list's.
             // refreshMembers detects our own removal (never for the owner).
@@ -924,9 +1582,6 @@ final class SharedListSyncEngine: ObservableObject {
                       membersByList[listID]?.contains(where: { $0.id.lowercased() == rowID }) == true else { return }
             }
             launch { [self] in try? await refreshMembers(listID: listID) }
-
-        default:
-            break
         }
     }
 
@@ -949,9 +1604,10 @@ final class SharedListSyncEngine: ObservableObject {
                                  prefetched: PrefetchedItems? = nil) {
         guard let context, let itemID = UUID(uuidString: remote.id) else { return }
         let listID = list.id
+        let key = itemID.uuidString
 
         // A local delete waiting to be sent wins over any remote edit.
-        if queuedDeletes.contains(where: { $0.itemID == itemID.uuidString }) { return }
+        if deletingItemIDs.contains(key) { return }
 
         let existing: ListItem?
         if let known = prefetched?.take(itemID) { existing = known } else { existing = fetchItem(itemID) }
@@ -960,7 +1616,7 @@ final class SharedListSyncEngine: ObservableObject {
         if remote.deletedAt != nil {
             serverFields.removeValue(forKey: itemID)
             itemJournal.remove(itemID: itemID)
-            queuedUpsertItemIDs.removeAll { $0 == itemID.uuidString }
+            queuedUpsertItemIDs.remove(key)
             schedulePersist()
             if let item = existing {
                 remotelyDeletedIDs.insert(itemID)
@@ -983,7 +1639,7 @@ final class SharedListSyncEngine: ObservableObject {
         ItemAttribution.receive(remote, into: item, isNew: existing == nil)
 
         let incoming = SyncedItemFields(remote, fallback: item)
-        let isQueued = queuedUpsertItemIDs.contains(itemID.uuidString)
+        let isQueued = queuedUpsertItemIDs.contains(key)
         let hasUnsentEdits = isQueued || (serverFields[itemID].map { SyncedItemFields(item) != $0 } ?? false)
         let merged: SyncedItemFields
         if let pending = itemJournal.merge(remote: incoming, itemID: itemID) {
@@ -1021,24 +1677,44 @@ final class SharedListSyncEngine: ObservableObject {
 
         // Revoked copies remain archived under their original account scope.
         if remote.deletedAt != nil {
-            if list.shareRole != "owner" { handleRevocation(listID: listID) }
+            if list.shareRole != "owner" { handleRevocation(listID: treeOf[listID] ?? listID) }
             return
         }
 
-        let merged = listMetadataJournal.receive(SyncedListMetadata(remote), local: SyncedListMetadata(list), listID: listID)
+        let incoming = SyncedListMetadata(remote)
+        var local = SyncedListMetadata(list)
+        // Only the owner shapes a tree (M5 §4.8): anyone else's copy takes the server's shape, always.
+        if list.shareRole != "owner" { local = local.adoptingStructure(of: incoming) }
+        let wasStop = list.isStop
+        let parentBefore = list.parentListID
+        let merged = listMetadataJournal.receive(incoming, local: local, listID: listID)
         merged.apply(to: list)
+        if list.parentListID != parentBefore {
+            // Filed when it joined a trip, an everyday list again when it left one.
+            TripTreeSync.refile(list, wasStop: wasStop)
+            treeOf[listID] = list.rootListID.flatMap { sharedListIDs.contains($0) ? $0 : nil } ?? listID
+        }
         schedulePersist()
         // is_pinned / is_archived are personal — deliberately not applied.
     }
 
     /// We lost access (removed by owner, or the share was torn down).
     /// Preserve offline data as an archived, read-only account-owned copy.
+    /// `listID` is a unit's root: a trip's revocation reaches every stop
+    /// (M5 §4.7), which stay filed under it.
     private func handleRevocation(listID: UUID) {
-        forgetList(listID)
-        if let list = fetchList(listID) {
-            list.shareRole = "revoked"
-            list.isArchived = true
+        guard let root = fetchList(listID) else {
+            forgetList(listID)
+            forgetMoney([listID])
+            votes?.forget(listIDs: [listID])
+            return
         }
+        let tree = unitLists(root)
+        for list in tree { forgetList(list.id) }
+        // Their bills are other people's financial details: off the list, they go (M7 review N8). So do the votes.
+        forgetMoney(tree.map(\.id) + [listID])
+        votes?.forget(listIDs: tree.map(\.id) + [listID])
+        TripTreeSync.revoke(tree)
     }
 
     // MARK: - Reconcile (pull)
@@ -1046,7 +1722,7 @@ final class SharedListSyncEngine: ObservableObject {
     /// Overlapping triggers (configure, foreground, reconnect) share one pass,
     /// so the import can't race itself into duplicate lists.
     private func reconcileAllShared() async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
+        return await leased {
             // The pass runs in a task that inherits this lease.
             await reconcileAllRunner.run { [self] in
                 guard isCurrentOperation else { return }
@@ -1054,11 +1730,25 @@ final class SharedListSyncEngine: ObservableObject {
                 guard isCurrentOperation else { return }
                 removeCloudKitDuplicates()
                 rebuildSharedListCache()
-                for listID in sharedListIDs {
-                    await reconcile(listID: listID)
+                // A tree is reconciled once, through its root (M5 §4.1).
+                for listID in sharedRootIDs {
+                    await reconcileUnit(listID)
                 }
             }
         }
+    }
+
+    /// A tree's root pulls its whole tree; any other list (an orphaned stop too) pulls alone.
+    func reconcileUnit(_ listID: UUID) async {
+        if let list = fetchList(listID), isTreeRoot(list) {
+            await reconcileTree(rootID: listID)
+            return
+        }
+        await reconcile(listID: listID)
+        // A fresh join learns that the list is a trip from its first pull (the invite carries no layout).
+        if let list = fetchList(listID), isTreeRoot(list) { await reconcileTree(rootID: listID) }
+        guard isCurrentOperation else { return }
+        rebindTreeChannelIfNeeded(listID)   // a list that stopped being a trip binds as a plain list again
     }
 
     /// Collapses CloudKit-mirrored duplicates of shared rows before the pulls,
@@ -1083,16 +1773,15 @@ final class SharedListSyncEngine: ObservableObject {
     /// restores a revoked copy whose membership was granted again.
     /// An existing local list stays private unless it is already shared.
     private func importRemoteSharedLists() async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated else { return }
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated else { return }
             let shares = (try? await supabase.fetchMyShares()) ?? []
             guard isCurrentOperation else { return }
             for share in shares {
                 guard let listID = UUID(uuidString: share.listId) else { continue }
                 if let existing = fetchList(listID), existing.shareRole != "revoked" {
-                    if existing.isSharedRemotely { setShareRole(share.role, of: existing) }
+                    // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7).
+                    if existing.isSharedRemotely { setTreeShareRole(share.role, of: existing) }
                     continue
                 }
                 guard let remote = try? await supabase.fetchRemoteList(listId: share.listId),
@@ -1118,7 +1807,6 @@ final class SharedListSyncEngine: ObservableObject {
                 context.insert(list)
                 activateSharedCopy(list, role: share.role, ownerID: remote.userId, metadata: SyncedListMetadata(remote))
             }
-
         }
     }
 
@@ -1134,55 +1822,238 @@ final class SharedListSyncEngine: ObservableObject {
         list.sharedAccountScope = supabase.accountScope
         setShareRole(role, of: list)
         list.shareOwnerId = ownerID
-        list.isArchived = false
-        list.archiveReason = nil
+        Self.showActivatedCopy(list)
         metadata.apply(to: list)
         list.fitServerBounds()
         listMetadataJournal.adopt(SyncedListMetadata(list), listID: list.id)
         sharedListIDs.insert(list.id)
+        if treeOf[list.id] == nil { treeOf[list.id] = list.id }
         seedMissingBaselines(of: list)
         pullCursor.restart(list.id)
         persistQueues()
+    }
+
+    /// An activated copy is un-archived so it shows up, except a stop, which stays filed under its trip
+    /// (M5 §3.3): it must never land on Home.
+    static func showActivatedCopy(_ list: ClearList) {
+        list.isArchived = false
+        list.archiveReason = nil
+        if list.isStop { list.fileUnderTrip() }
     }
 
     /// Viewers can't write: a downgrade discards unsent edits and re-pulls
     /// instead of retrying them forever. A promotion seeds baselines (the
     /// read-only copy mirrors the server), so the first edit sends only itself.
     private func setShareRole(_ role: String, of list: ClearList) {
-        let couldEdit = list.shareRole != nil && !list.isSharedViewer
-        list.shareRole = role
-        if couldEdit && list.isSharedViewer { resetSyncState(of: list.id) }
-        if !couldEdit && !list.isSharedViewer && sharedListIDs.contains(list.id) { seedMissingBaselines(of: list) }
+        let change = TripTreeSync.setRole(role, of: list)
+        if change == .demoted { resetSyncState(of: list.id) }
+        if change == .promoted && sharedListIDs.contains(list.id) { seedMissingBaselines(of: list) }
+    }
+
+    /// A role on a trip's root is the role on every stop (memberships exist only on the root, M5 §4.7).
+    private func setTreeShareRole(_ role: String, of root: ClearList) {
+        for list in TripTreeSync.roleTargets(of: root, unit: unitLists(root)) { setShareRole(role, of: list) }
     }
 
     /// Delta-pull (or full pull on first run) + push of local-only rows.
     private func reconcile(listID: UUID) async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
+        let pulled: Bool = await leased {
+            guard isCurrentOperation, supabase.isAuthenticated, let list = fetchList(listID), list.isSharedRemotely,
+                  list.isVisible(in: supabase.accountScope) else { return false }
 
-            guard supabase.isAuthenticated, let list = fetchList(listID), list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+            do {
+                // List metadata (also detects revocation: RLS hides the row).
+                let remoteList = try await supabase.fetchRemoteList(listId: listID.uuidString)
+                try requireAvailableList(list, id: listID)
+                guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return false }
+                if let remoteList {
+                    applyRemoteList(remoteList, to: list)
+                } else if list.shareRole != "owner" {
+                    handleRevocation(listID: listID)
+                    return false
+                }
+                return true
+            } catch {
+                return false   // Network failure — realtime/reconnect/foreground will retry.
+            }
+        }
+        if pulled { await pullItems(listID: listID) }
+    }
+
+    /// A tree's pull (M5 §4.4): the root's row (revocation, metadata), then every row below it, whose plan
+    /// creates, updates, removes, detaches and uploads stops; then each live list's items, root first.
+    private func reconcileTree(rootID: UUID) async {
+        let pulled: Bool = await leased {
+            guard isCurrentOperation, supabase.isAuthenticated, let root = fetchList(rootID), root.isSharedRemotely,
+                  root.isVisible(in: supabase.accountScope) else { return false }
+            do {
+                let remoteRoot = try await supabase.fetchRemoteList(listId: rootID.uuidString)
+                try requireAvailableList(root, id: rootID)
+                guard root.isSharedRemotely, root.isVisible(in: supabase.accountScope) else { return false }
+                if let remoteRoot {
+                    applyRemoteList(remoteRoot, to: root)
+                } else if root.shareRole != "owner" {
+                    handleRevocation(listID: rootID)
+                    return false
+                }
+                guard root.shareRole != "revoked", sharedListIDs.contains(rootID) else { return false }
+                // Owner: personal lists iCloud brought under this shared root (finding 3) are fetched with the tree.
+                let isOwner = root.shareRole == "owner"
+                let candidates = isOwner ? readoptCandidates(rootID) : []
+                let started = beginTreePull()
+                let known = unitLists(root).map(\.id) + candidates.map(\.id)
+                let fetched = try await supabase.fetchTree(rootID: rootID, knownIDs: known)
+                try requireAvailableList(root, id: rootID)
+                guard root.isSharedRemotely, root.shareRole != "revoked", sharedListIDs.contains(rootID) else { return false }
+                // Only those the fetch asked about (one that arrived meanwhile waits for the next pull).
+                let asked = Set(candidates.map(\.id))
+                if isOwner { readopt(readoptCandidates(rootID).filter { asked.contains($0.id) }, rows: fetched.rows, under: root) }
+                // A member's absences count only for lists the fetch asked about (S2): one iCloud brought from
+                // their other iPhone since was on the server after this snapshot was taken.
+                let plan = applyTreePlan(rows: fetched.rows, root: root, complete: fetched.complete, since: started,
+                                         asked: Set(known))
+                if !plan.upload.isEmpty { await uploadTreeLists(plan.upload, rootID: rootID) }
+                return true
+            } catch {
+                return false   // A network failure stops here: realtime, reconnect and foreground retry.
+            }
+        }
+        guard pulled else { return }
+        for list in liveTreeIDs(rootID) {
+            guard isCurrentOperation else { return }
+            await pullItems(listID: list)
+        }
+    }
+
+    /// Applies a tree pull's plan (`TripTreeSync.plan`) and returns it (its `upload` is the caller's: owner,
+    /// complete pulls). `since` is the generation the pull's fetch began at (nil for a realtime row): lists
+    /// with an event after it are newer than the snapshot. `asked` is the lists the fetch asked about.
+    @discardableResult
+    private func applyTreePlan(rows: [RemoteList], root: ClearList, complete: Bool, since started: Int? = nil,
+                               asked: Set<UUID>? = nil) -> TreePlan {
+        guard let context else { return TreePlan() }
+        let rootID = root.id
+        let plan = TripTreeSync.plan(rootID: rootID, remote: rows, local: unitLists(root),
+                                     hasBaseline: { self.listMetadataJournal.hasServerBaseline($0) },
+                                     isOwner: root.shareRole == "owner", complete: complete,
+                                     changedDuringPull: started.map(treeChanges(since:)) ?? [], asked: asked)
+        guard !plan.isEmpty else { return plan }
+        // Deletion wins (§4.8): a removed stop's unsent edits and queued item edits go with it.
+        for id in plan.remove { deleteLocalList(id) }
+        for id in plan.detach {
+            guard let list = fetchList(id) else { continue }
+            forgetList(id)
+            treeOf.removeValue(forKey: id)
+            listDeleteQueue.remove(listID: id.uuidString)
+            noteTreeEvent(id)
+            detachLocally([list])
+        }
+        for remote in plan.create { adopt(remote, existing: nil, under: root) }
+        for update in plan.update {
+            guard let list = fetchList(update.local) else { continue }
+            switch TripTreeSync.updateAction(for: list, root: root, isTracked: sharedListIDs.contains(list.id)) {
+            case .adopt: adopt(update.remote, existing: list, under: root)
+            case .merge: applyRemoteList(update.remote, to: list)
+            }
+        }
+        persistQueues()
+        try? context.save()
+        rebindTreeChannelIfNeeded(rootID)
+        return plan
+    }
+
+    /// A stop of the tree this device doesn't sync yet (§4.4 `create`), or a copy taken anew
+    /// (`TripTreeSync.adoptRemote`): the server's copy is its baseline, and its items come with its first
+    /// (full) pull.
+    private func adopt(_ remote: RemoteList, existing: ClearList?, under root: ClearList) {
+        guard let context, let id = UUID(uuidString: remote.id),
+              let list = TripTreeSync.adoptRemote(remote, existing: existing ?? fetchList(id), under: root, in: context) else { return }
+        listMetadataJournal.adopt(SyncedListMetadata(list), listID: id)
+        sharedListIDs.insert(id)
+        treeOf[id] = root.id
+        pendingTreeUploads.remove(id.uuidString.lowercased())
+        noteTreeEvent(id)
+        indexItems(of: list)
+        seedMissingBaselines(of: list)
+        pullCursor.restart(id)
+    }
+
+    /// Deletes a stop the tree plan removed: no server writes (the server already has it) and no item
+    /// tombstones (its items' deletes reach `handleDidSave` with the list forgotten).
+    private func deleteLocalList(_ id: UUID) {
+        guard let context, let list = fetchList(id) else { return }
+        forgetList(id)
+        treeOf.removeValue(forKey: id)
+        listDeleteQueue.remove(listID: id.uuidString)
+        noteTreeEvent(id)
+        context.delete(list)
+    }
+
+    /// Personal lists of this account under `rootID` (a shared trip this device owns) that iCloud brought after
+    /// the share (`TripTreeSync.readoptCandidates`).
+    private func readoptCandidates(_ rootID: UUID) -> [ClearList] {
+        guard let context else { return [] }
+        let root: UUID? = rootID
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate<ClearList> { $0.isSharedRemotely == false && $0.rootListID == root })
+        return TripTreeSync.readoptCandidates(rootID: rootID, in: (try? context.fetch(descriptor)) ?? [], scope: supabase.accountScope)
+    }
+
+    /// The candidates join the shared tree (`TripTreeSync.readopt`): new ids for those the pull shows tombstoned
+    /// (the share's clean-up tombstoned what this device didn't have), the root's sharing, and this device's
+    /// intent, so the pull's `upload` sends them whatever their rows say.
+    private func readopt(_ candidates: [ClearList], rows: [RemoteList], under root: ClearList) {
+        guard !candidates.isEmpty else { return }
+        let ids = Set(candidates.map(\.id))
+        let tombstoned = Set(rows.filter { $0.deletedAt != nil }.compactMap { UUID(uuidString: $0.id) }).intersection(ids)
+        TripTreeSync.readopt(candidates, tombstoned: tombstoned, under: root)
+        for list in candidates {
+            treeOf[list.id] = root.id
+            pendingTreeUploads.insert(list.id.uuidString.lowercased())
+            indexItems(of: list)
+        }
+        persistQueues()
+        try? context?.save()
+    }
+
+    /// Whether `list` is pulled as a tree: a top-level trip, or a top-level list with synced children.
+    private func isTreeRoot(_ list: ClearList) -> Bool {
+        list.parentListID == nil && (list.isItinerary || treeOf.contains { $0.value == list.id && $0.key != list.id })
+    }
+
+    /// This account's synced copies of `rootID`'s tree on this device (`TripTreeSync.unit`): the root first
+    /// (when it's here), then its stops by depth, then those whose parent isn't here. Revoked copies included.
+    private func treeLists(_ rootID: UUID) -> [ClearList] {
+        guard let context else { return [] }
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate<ClearList> { $0.isSharedRemotely == true })
+        let synced = ((try? context.fetch(descriptor)) ?? []).filter { $0.sharedAccountScope == supabase.accountScope }
+        return TripTreeSync.unit(rootID: rootID, in: synced)
+    }
+
+    /// A lifecycle unit's lists: `root` and its synced stops by depth (just `root` outside a tree).
+    private func unitLists(_ root: ClearList) -> [ClearList] {
+        [root] + treeLists(root.id).filter { $0.id != root.id }
+    }
+
+    /// The live (not revoked) list ids of a unit, root first: what its channel binds and pulls.
+    private func liveTreeIDs(_ rootID: UUID) -> [UUID] {
+        guard let root = fetchList(rootID) else { return [rootID] }
+        return [rootID] + unitLists(root).dropFirst().filter { $0.shareRole != "revoked" && !$0.isDeleted }.map(\.id)
+    }
+
+    /// One list's item delta pull (or full pull on first run) + push of local-only rows.
+    private func pullItems(listID: UUID) async {
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated, let list = fetchList(listID), list.isSharedRemotely,
+                  list.isVisible(in: supabase.accountScope), list.shareRole != "revoked",
+                  sharedListIDs.contains(listID) else { return }
 
             let cursor = pullCursor
             let lastSync = cursor.lastSync(for: listID)
             let since = cursor.pullStart(for: listID)
             do {
-                // List metadata (also detects revocation: RLS hides the row).
-                let remoteList = try await supabase.fetchRemoteList(listId: listID.uuidString)
-                try requireAvailableList(list, id: listID)
-                guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
-                if let remoteList {
-                    applyRemoteList(remoteList, to: list)
-                } else if list.shareRole != "owner" {
-                    handleRevocation(listID: listID)
-                    return
-                }
-                // A tombstoned list revokes this copy: its items must stay as
-                // they are in the archived read-only copy.
-                guard list.shareRole != "revoked", sharedListIDs.contains(listID) else { return }
-
                 let remoteItems = try await supabase.fetchRemoteListItems(listId: listID.uuidString, since: since)
                 try requireAvailableList(list, id: listID)
-                guard list.isSharedRemotely, list.isVisibleToCurrentAccount,
+                guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope),
                       list.shareRole != "revoked", sharedListIDs.contains(listID) else { return }
                 // The cursor only ever moves to a server timestamp this pull
                 // received; an empty first pull stays a full pull next time.
@@ -1214,7 +2085,6 @@ final class SharedListSyncEngine: ObservableObject {
             } catch {
                 // Network failure — realtime/reconnect/foreground will retry.
             }
-
         }
     }
 
@@ -1244,10 +2114,10 @@ final class SharedListSyncEngine: ObservableObject {
     /// Throws when the member list couldn't be fetched, so the share sheet can
     /// offer a retry; background callers ignore the error.
     func refreshMembers(listID: UUID) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated else { return }
+        // A stop's members are its trip's (memberships exist only on the root): never read a stop's own.
+        let listID = treeOf[listID] ?? listID
+        return try await leased {
+            guard isCurrentOperation, supabase.isAuthenticated else { return }
             let members = try await supabase.fetchListMembers(listId: listID.uuidString)
             guard isCurrentOperation else { return }
             membersByList[listID] = members
@@ -1258,24 +2128,29 @@ final class SharedListSyncEngine: ObservableObject {
                 // The owner changed our role: apply it now, not at the next
                 // foreground (a demoted editor would keep queuing refused writes).
                 if own.role != list.shareRole, ["owner", "editor", "viewer"].contains(own.role) {
-                    setShareRole(own.role, of: list)
+                    setTreeShareRole(own.role, of: list)
                 }
             } else if list.shareRole != "owner" {
                 // Our own row vanished and we're not the owner: we've been removed.
                 handleRevocation(listID: listID)
             }
-
         }
     }
 
     func refreshActivity(listID: UUID) async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated else { return }
-            guard let rows = try? await supabase.fetchActivity(listId: listID.uuidString) else { return }
+        let listID = treeOf[listID] ?? listID   // a trip's feed is its root's
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated else { return }
+            // A trip's feed is every list of its tree (M5 §4.9).
+            let ids = liveTreeIDs(listID)
+            let fetched: [ListActivityRow]?
+            if ids.count > 1 {
+                fetched = try? await supabase.fetchActivity(listIDs: ids)
+            } else {
+                fetched = try? await supabase.fetchActivity(listId: listID.uuidString)
+            }
+            guard let rows = fetched, isCurrentOperation else { return }
             activityByList[listID] = rows.compactMap { activityEntry(from: $0) }
-
         }
     }
 
@@ -1307,7 +2182,7 @@ final class SharedListSyncEngine: ObservableObject {
     private func enqueueDelete(_ delete: QueuedDelete) {
         if let itemID = UUID(uuidString: delete.itemID), let listID = UUID(uuidString: delete.listID) {
             itemJournal.recordDeletion(itemID: itemID, listID: listID)
-            queuedUpsertItemIDs.removeAll { $0 == delete.itemID }
+            queuedUpsertItemIDs.remove(delete.itemID)
             pendingPushItemIDs.remove(itemID)
             serverFields.removeValue(forKey: itemID)
         }
@@ -1321,10 +2196,8 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     private func sendQueuedDelete(_ delete: QueuedDelete) async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated, let itemID = UUID(uuidString: delete.itemID),
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated, let itemID = UUID(uuidString: delete.itemID),
                   deletesInFlight.insert(delete.itemID).inserted else { return }
             defer { if isCurrentOperation { deletesInFlight.remove(delete.itemID) } }
             // An insert must finish before DELETE: otherwise a zero-row PATCH
@@ -1338,7 +2211,6 @@ final class SharedListSyncEngine: ObservableObject {
                     try await resolveUnappliedDelete(delete)
                 }
             } catch { /* Keep the durable tombstone for the next retry. */ }
-
         }
     }
 
@@ -1358,20 +2230,22 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     private func enqueueUpsert(_ itemID: UUID) {
-        if !queuedUpsertItemIDs.contains(itemID.uuidString) {
-            queuedUpsertItemIDs.append(itemID.uuidString)
-        }
+        queuedUpsertItemIDs.append(itemID.uuidString)
     }
 
     private func flushQueues() async {
-        return await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            guard isCurrentOperation else { return }
-
-            guard supabase.isAuthenticated else { return }
+        return await leased {
+            guard isCurrentOperation, supabase.isAuthenticated else { return }
 
             for key in Array(listMetadataJournal.pending.keys) {
                 guard isCurrentOperation else { return }
                 if let listID = UUID(uuidString: key) { await sendListMetadata(listID: listID) }
+            }
+
+            // Stop deletes before item deletes (M5 §4.6): the server tombstones a deleted stop's plans.
+            for delete in listDeleteQueue.listDeletes {
+                guard isCurrentOperation else { return }
+                await sendQueuedListDelete(delete)
             }
 
             for delete in queuedDeletes {
@@ -1379,11 +2253,11 @@ final class SharedListSyncEngine: ObservableObject {
                 await sendQueuedDelete(delete)
             }
 
-            for idString in queuedUpsertItemIDs {
+            for idString in queuedUpsertItemIDs.ordered {
                 guard isCurrentOperation else { return }
                 guard queuedUpsertItemIDs.contains(idString), let itemID = UUID(uuidString: idString) else { continue }
-                guard let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely, list.isVisibleToCurrentAccount else {
-                    queuedUpsertItemIDs.removeAll { $0 == idString }
+                guard let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else {
+                    queuedUpsertItemIDs.remove(idString)
                     itemJournal.remove(itemID: itemID)
                     continue
                 }
@@ -1400,6 +2274,9 @@ final class SharedListSyncEngine: ObservableObject {
 
             schedulePersist()
 
+            // Votes go after the plans they're for (M9c §A4.5): one cast on a plan that was still uploading goes now.
+            guard isCurrentOperation else { return }
+            await votes?.flush()
         }
     }
 
@@ -1422,9 +2299,11 @@ final class SharedListSyncEngine: ObservableObject {
     private func writeQueues() {
         guard isCurrentOperation else { return }
         persist(queuedDeletes, forKey: deletesQueueKey)
-        UserDefaults.standard.set(queuedUpsertItemIDs, forKey: upsertsQueueKey)
+        UserDefaults.standard.set(queuedUpsertItemIDs.ordered, forKey: upsertsQueueKey)
         persist(itemJournal, forKey: itemJournalKey)
         persist(listMetadataJournal, forKey: listMetadataJournalKey)
+        persist(listDeleteQueue, forKey: listDeletesQueueKey)
+        UserDefaults.standard.set(pendingTreeUploads.sorted(), forKey: treeUploadsKey)
     }
 
     private func persist<Value: Encodable>(_ value: Value, forKey key: String) {
@@ -1443,31 +2322,39 @@ final class SharedListSyncEngine: ObservableObject {
            let journal = try? Self.jsonDecoder.decode(ListMetadataJournal.self, from: data) {
             listMetadataJournal = journal
             for (key, entry) in journal.pending {
-                if let id = UUID(uuidString: key), let list = fetchList(id), list.isSharedRemotely && list.isVisibleToCurrentAccount {
-                    entry.fields.apply(to: list)
+                if let id = UUID(uuidString: key), let list = fetchList(id), list.isSharedRemotely && list.isVisible(in: supabase.accountScope) {
+                    // The list keeps its own shape: an entry from before M5 has none, and must not flatten a
+                    // trip another device made meanwhile (the next pull brings the server's).
+                    entry.fields.adoptingStructure(of: SyncedListMetadata(list)).apply(to: list)
                 }
             }
         }
+        if let data = defaults.data(forKey: listDeletesQueueKey),
+           let queue = try? Self.jsonDecoder.decode(ListDeleteQueue.self, from: data) {
+            listDeleteQueue = queue
+        }
+        // Older stores have no such key: no intents.
+        pendingTreeUploads = Set((defaults.stringArray(forKey: treeUploadsKey) ?? []).map { $0.lowercased() })
         if let data = defaults.data(forKey: deletesQueueKey),
            let deletes = try? Self.jsonDecoder.decode([QueuedDelete].self, from: data) {
             queuedDeletes = deletes
         }
-        queuedUpsertItemIDs = defaults.stringArray(forKey: upsertsQueueKey) ?? []
+        queuedUpsertItemIDs = QueuedItemIDs(defaults.stringArray(forKey: upsertsQueueKey) ?? [])
         if let data = defaults.data(forKey: itemJournalKey),
            let journal = try? Self.jsonDecoder.decode(OfflineItemJournal.self, from: data) {
             itemJournal = journal
             for (itemID, listID) in journal.deletions {
                 let delete = QueuedDelete(itemID: itemID, listID: listID.uuidString)
                 if !queuedDeletes.contains(delete) { queuedDeletes.append(delete) }
-                queuedUpsertItemIDs.removeAll { $0 == itemID }
+                queuedUpsertItemIDs.remove(itemID)
             }
             for (key, baseline) in journal.acknowledged {
                 if let itemID = UUID(uuidString: key) { serverFields[itemID] = baseline.fields }
             }
             for (idString, entry) in journal.entries {
                 guard let itemID = UUID(uuidString: idString),
-                      !queuedDeletes.contains(where: { $0.itemID == idString }),
-                      let list = fetchList(entry.listID), list.isSharedRemotely, list.isVisibleToCurrentAccount else { continue }
+                      !deletingItemIDs.contains(idString),
+                      let list = fetchList(entry.listID), list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { continue }
                 let item: ListItem
                 if let existing = fetchItem(itemID) {
                     guard existing.list?.id == entry.listID else { continue }
@@ -1479,7 +2366,7 @@ final class SharedListSyncEngine: ObservableObject {
                 }
                 entry.fields.apply(to: item)
                 serverFields[itemID] = entry.baseline
-                if !queuedUpsertItemIDs.contains(idString) { queuedUpsertItemIDs.append(idString) }
+                queuedUpsertItemIDs.append(idString)
             }
         }
     }
@@ -1558,9 +2445,16 @@ final class SharedListSyncEngine: ObservableObject {
         let descriptor = FetchDescriptor<ClearList>(
             predicate: #Predicate<ClearList> { $0.isSharedRemotely == true }
         )
-        let lists = ((try? context.fetch(descriptor)) ?? []).filter { $0.isVisibleToCurrentAccount && $0.shareRole != "revoked" }
+        let lists = ((try? context.fetch(descriptor)) ?? []).filter { $0.isVisible(in: supabase.accountScope) && $0.shareRole != "revoked" }
         let previous = sharedListIDs
         sharedListIDs = Set(lists.map(\.id))
+        // Trees (M5 §4.1): a stop whose trip is a synced copy here belongs to the trip's unit; anything else
+        // (a plain list, a trip, an orphaned stop) is its own.
+        let ids = sharedListIDs
+        treeOf = Dictionary(lists.map { list in
+            (list.id, list.rootListID.flatMap { list.parentListID != nil && ids.contains($0) ? $0 : nil } ?? list.id)
+        }, uniquingKeysWith: { first, _ in first })
+        sharedRootIDs = Set(treeOf.values)
         for list in lists { indexItems(of: list) }
         // Through fetchList: of CloudKit duplicates, the copy the engine syncs.
         for listID in sharedListIDs.subtracting(previous) {
@@ -1581,8 +2475,8 @@ final class SharedListSyncEngine: ObservableObject {
         var requiresFullPull = false
         for item in list.items {
             let fields = SyncedItemFields(item)
-            let pending = queuedUpsertItemIDs.contains(item.id.uuidString)
-                || queuedDeletes.contains { $0.itemID == item.id.uuidString }
+            let key = item.id.uuidString
+            let pending = queuedUpsertItemIDs.contains(key) || deletingItemIDs.contains(key)
             if itemJournal.seedMissingBaseline(fields, itemID: item.id, listID: listID,
                                                hasLegacyPendingEdit: pending) {
                 serverFields[item.id] = fields
@@ -1602,8 +2496,12 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     /// Stops syncing a list entirely: closes its channel regardless of
-    /// presenters and drops every piece of sync state.
+    /// presenters and drops every piece of sync state. Its bills go too (memory, cache file and outbox; seams
+    /// review S4): every caller abandons the id (leave, Stop Sharing, delete, a stop removed, moved out or
+    /// detached, a re-id for upload, revocation), so they're other people's details it no longer shows.
     private func forgetList(_ listID: UUID) {
+        bills?.forget(listIDs: [listID])
+        votes?.forget(listIDs: [listID])
         subscriberCounts.forget(listID)
         closeChannel(listID)
         sharedListIDs.remove(listID)
@@ -1611,6 +2509,7 @@ final class SharedListSyncEngine: ObservableObject {
         activityByList.removeValue(forKey: listID)
         resetSyncState(of: listID)
         pullCursor.forget(listID)
+        pendingTreeUploads.remove(listID.uuidString.lowercased())
     }
 
     /// Drops unsent edits, queued deletes, baselines and the pull cursor, so
@@ -1621,7 +2520,7 @@ final class SharedListSyncEngine: ObservableObject {
         queuedDeletes.removeAll { $0.listID == listID.uuidString }
         let items = fetchList(listID)?.items ?? []
         let queued = Set(items.map(\.id.uuidString) + itemJournal.entries.filter { $0.value.listID == listID }.map(\.key))
-        queuedUpsertItemIDs.removeAll { queued.contains($0) }
+        queuedUpsertItemIDs.remove(queued)
         for item in items { serverFields.removeValue(forKey: item.id) }
         itemJournal.remove(listID: listID)
         schedulePersist()
@@ -1636,17 +2535,16 @@ final class SharedListSyncEngine: ObservableObject {
         let fullBody: [String: Any]
     }
 
-    /// Snapshot of an item the server hasn't seen yet, taken synchronously:
-    /// the model may be deleted mid-request.
+    /// Snapshot of an item the first share uploads, taken synchronously: the
+    /// model may be deleted mid-request. Its row is still the owner's alone.
     private func outbound(_ item: ListItem, listID: UUID) -> OutboundItem {
         OutboundItem(itemID: item.id, fields: SyncedItemFields(item),
-                     fullBody: ItemAttribution.firstPushRow(item, listID: listID, userID: myUserID, adderName: myDisplayNameIfLoaded))
+                     fullBody: ItemAttribution.firstPushRow(item, listID: listID, userID: myUserID,
+                                                            adderName: myDisplayNameIfLoaded, soleWriter: true))
     }
 
     private func send(_ out: OutboundItem, baseline: SyncedItemFields?) async throws {
-        return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
-            try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
-
+        return try await validatedLease {
             guard let base = baseline else {
                 try await supabase.upsertListItemRows([out.fullBody])
                 serverFields[out.itemID] = out.fields
@@ -1659,7 +2557,6 @@ final class SharedListSyncEngine: ObservableObject {
                 try await supabase.upsertListItemRows([out.fullBody])
             }
             serverFields[out.itemID] = out.fields
-
         }
     }
 
@@ -1680,8 +2577,154 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(item.assignedTo)
         hasher.combine(item.assignedToUserID)
         hasher.combine(item.dueDate.flatMap(ServerBounds.epochSeconds))
+        hasher.combine(item.link)
+        // Without these a local cross-out would look like a remote echo and never push.
+        hasher.combine(item.crossedOutAt.flatMap(ServerBounds.epochSeconds))
+        hasher.combine(item.crossedOutBy)
+        // Plan fields (M5): without them a local plan edit would look like a remote echo and never push.
+        hasher.combine(item.startAt.flatMap(ServerBounds.epochSeconds))
+        hasher.combine(item.endAt.flatMap(ServerBounds.epochSeconds))
+        hasher.combine(item.durationMinutes)
+        hasher.combine(item.dayDate)
+        hasher.combine(item.place)
+        hasher.combine(item.bookingRef)
+        hasher.combine(item.costMinor)
+        hasher.combine(item.currency)
+        hasher.combine(item.travelModeToNext)
+        // The link price (M9e): without it a baseline saved on an item last written by a pull would look like a
+        // remote echo and never push.
+        hasher.combine(item.linkPriceBaseline)
         return hasher.finalize()
     }
+
+    // MARK: - Trips (sharing a tree, M5 design §4.2)
+
+    /// The first share of a trip: the whole tree from its root, every row the owner's alone (sole-writer rows).
+    /// List rows go parents first (`listBatches`), then the root's owner membership (a stop's would be
+    /// refused), then every list's items, then every list is marked shared and the root's channel opens.
+    private func shareTree(of node: ClearList, inviteRole: String) async throws -> ShareInvite {
+        return try await validatedLease {
+            guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
+            let context = try requireAvailableList(node)
+            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            let mine = lists.filter { list in
+                list.isSharedRemotely ? list.sharedAccountScope == supabase.accountScope && list.shareRole == "owner"
+                    : list.backupAccountScope == AccountDataMigration.unassignedBackup || list.backupAccountScope == supabase.accountScope
+            }
+            let root = TripTree.root(of: node, in: mine) ?? node
+            let rootID = root.id
+            guard root.isVisible(in: supabase.accountScope), root.canShapeTree,
+                  root.isSharedRemotely || root.backupAccountScope == AccountDataMigration.unassignedBackup
+                    || root.backupAccountScope == supabase.accountScope else {
+                throw SharedListError.joinFailed("This list belongs to another backup account. Make a personal copy before sharing it from this account.")
+            }
+            let tree = TripTree.tree(rootID: rootID, in: mine)
+            await supabase.loadMyDisplayName()
+            try requireAvailableList(root, id: rootID)
+            for list in tree {
+                list.backupAccountScope = supabase.accountScope
+                list.fitServerBounds()
+                for item in list.items { item.fitServerBounds() }
+            }
+            try context.save()
+
+            // Every row is still the owner's alone: each carries every optional column, null when unset.
+            let treeIDs = Set(tree.map { $0.id.uuidString.lowercased() })
+            let sent = tree.map { (id: $0.id, fields: SyncedListMetadata($0)) }
+            let items = tree.flatMap { list in list.items.map { (listID: list.id, item: outbound($0, listID: list.id)) } }
+            try await supabase.upsertListRows(tree.map { SupabaseRows.list($0, userID: uid, soleWriter: true) })
+            try requireAvailableList(root, id: rootID)
+            for (id, fields) in sent {
+                guard let list = tree.first(where: { $0.id == id }), !list.isDeleted else { continue }
+                _ = listMetadataJournal.receive(fields, local: SyncedListMetadata(list), listID: id)
+            }
+            persistQueues()
+            try await supabase.bootstrapOwnerMembership(listId: rootID.uuidString, displayName: supabase.cachedDisplayName)
+            do {
+                // The personal backup never deletes: a stop deleted, or moved away, while the trip was personal
+                // can still be a live row under this root. Members must not get it, nor this device re-create it
+                // (`TripTreeSync.shareCleanup`). A list that's on this device, whatever its sharing, keeps its own
+                // shape and is never tombstoned; a stop iCloud hasn't brought yet is re-adopted when it arrives.
+                let byID = TripTree.index(mine)
+                let stale = try await supabase.fetchTree(rootID: rootID, knownIDs: [])
+                for action in TripTreeSync.shareCleanup(rows: stale.rows, treeIDs: treeIDs, local: { byID[$0] }) {
+                    switch action {
+                    case .reshape(let id):
+                        guard let moved = byID[id], !moved.isDeleted else { continue }
+                        moved.fitServerBounds()   // cut where it's kept, so the row is what this device holds
+                        do {
+                            try await supabase.upsertListRows([SupabaseRows.list(moved, userID: uid, soleWriter: true)])
+                        } catch let error as SupabaseError where error.isTreeRefusal {
+                            continue   // its own shape can't be stored (its new parent isn't backed up yet): left as is
+                        }
+                    case .upload(let id, let other):
+                        pendingTreeUploads.insert(id.uuidString.lowercased())
+                        persistQueues()
+                        await uploadTreeLists([id], rootID: other, intended: [id])
+                    case .tombstone(let id):
+                        try await supabase.softDeleteListOnly(id: id, deletedAt: SupabaseTimestamp.string(from: Date()))
+                    }
+                }
+                try requireAvailableList(root, id: rootID)
+                try await supabase.upsertListItemRows(items.map(\.item.fullBody))
+                try requireAvailableList(root, id: rootID)
+                for (listID, item) in items {
+                    serverFields[item.itemID] = item.fields
+                    itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
+                }
+                persistQueues()
+                markTreeShared(tree, rootID: rootID, ownerID: uid)
+                openChannel(for: root)
+                return try await supabase.createShareInvite(listId: rootID.uuidString, role: inviteRole)
+            } catch {
+                // Past the membership the tree is shared server-side: mark it so, as `shareList` does.
+                if let context = try? requireAvailableList(root, id: rootID) {
+                    markTreeShared(tree, rootID: rootID, ownerID: uid)
+                    try? context.save()
+                    openChannel(for: root)
+                }
+                throw error
+            }
+        }
+    }
+
+    private func markTreeShared(_ tree: [ClearList], rootID: UUID, ownerID: String) {
+        for list in tree where !list.isDeleted {
+            list.isSharedRemotely = true
+            list.sharedAccountScope = supabase.accountScope
+            list.shareRole = "owner"
+            list.shareOwnerId = ownerID
+            if list.isStop { list.fileUnderTrip() }
+            sharedListIDs.insert(list.id)
+            treeOf[list.id] = rootID
+        }
+        sharedRootIDs.insert(rootID)
+    }
+
+    // MARK: - Test hooks (`TripTreeEngineTests`)
+
+    /// Waits until every launched operation, and the debounced push, has finished.
+    func settle() async {
+        for _ in 0..<1_000 {
+            if let task = operations.values.first {
+                await task.value
+            } else if let flush = pushFlushTask {
+                await flush.value
+                if pushFlushTask == flush { return }
+            } else {
+                return
+            }
+        }
+    }
+
+    /// The bindings `rootID`'s channel last joined with (nil when it isn't joined).
+    func boundBindings(_ rootID: UUID) -> [RealtimePostgresBinding]? { boundTreeBindings[rootID] }
+
+    /// Lists this device put in a shared tree whose upload hasn't landed (lowercase ids).
+    var treeUploadIntents: Set<String> { pendingTreeUploads }
+
+    /// Whether the server was seen to hold `listID`'s metadata.
+    func hasServerBaseline(_ listID: UUID) -> Bool { listMetadataJournal.hasServerBaseline(listID) }
 }
 
 // The notification contains identifiers for every saved entity, not just items.
@@ -1754,6 +2797,35 @@ enum SharedListModelLifetime {
     static func require(_ list: ClearList, in context: ModelContext, id: UUID? = nil) throws {
         guard list.modelContext === context, !list.isDeleted else { throw CancellationError() }
         if let id, list.id != id { throw CancellationError() }
+    }
+}
+
+/// Item ids in the order they were queued (stored as that array), with a set beside them: looking an id up, or
+/// adding or removing one that isn't queued, doesn't walk the queue.
+struct QueuedItemIDs {
+    private(set) var ordered: [String]
+    private var members: Set<String>
+
+    init(_ ordered: [String] = []) {
+        self.ordered = ordered
+        members = Set(ordered)
+    }
+
+    func contains(_ id: String) -> Bool { members.contains(id) }
+
+    /// Queues `id` last, unless it's queued already.
+    mutating func append(_ id: String) {
+        if members.insert(id).inserted { ordered.append(id) }
+    }
+
+    mutating func remove(_ id: String) {
+        if members.remove(id) != nil { ordered.removeAll { $0 == id } }
+    }
+
+    mutating func remove(_ ids: Set<String>) {
+        guard !members.isDisjoint(with: ids) else { return }
+        ordered.removeAll(where: ids.contains)
+        members.subtract(ids)
     }
 }
 

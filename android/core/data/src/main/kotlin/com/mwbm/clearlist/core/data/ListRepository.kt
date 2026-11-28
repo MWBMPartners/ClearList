@@ -10,13 +10,16 @@ import com.mwbm.clearlist.core.featureslogic.ListSchedule
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
 import com.mwbm.clearlist.core.featureslogic.ToggleRequest
+import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.fitServerBounds
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -129,17 +132,22 @@ public class ListRepository(
     ): ClearList? = writeList(list, editable = true, change)
 
     /**
-     * The Event sheet's Done or Remove Event Details (iOS `ListEventSheet.save`): the list's event date and place, as
-     * given. Nothing is written (and null comes back) when the list as stored has them already, so the list isn't
-     * marked updated for nothing, or on a view-only copy.
+     * The event with its range and structured place (holiday plan M4, design §5): the start, the end, the text and the
+     * place, written together so the text names the place (`EventPlace.effective`) and the two sync groups travel whole.
+     * Nothing is written when they're what the list has already; a shared copy's are fitted where they're written
+     * ([fitServerBounds]: an end that doesn't count, or a place outside the server's checks, is dropped).
      */
     public suspend fun setEvent(
         list: ClearList,
         date: Instant?,
-        place: String?,
+        end: Instant?,
+        placeText: String?,
+        place: Place?,
     ): ClearList? =
         writeList(list, editable = true) { current ->
-            current.copy(eventDate = date, eventPlace = place).takeIf { date != current.eventDate || place != current.eventPlace }
+            current
+                .copy(eventDate = date, eventEndDate = end, eventPlace = placeText, place = place)
+                .takeIf { it != current }
         }
 
     /** Pin or unpin (also on a view-only copy: pinning is this device's). */
@@ -161,8 +169,23 @@ public class ListRepository(
     ): ClearList? = writeList(list, editable = false) { if (it.isPermanent) null else it.copy(isArchived = true, archiveReason = reason) }
 
     /** Back from the archive, an open list again: no "done, archive it?" nudge (iOS `restoreFromArchive`). */
-    public suspend fun restoreFromArchive(list: ClearList): ClearList? =
-        writeList(list, editable = false) { it.copy(isArchived = false, completedAt = null) }
+    public suspend fun restoreFromArchive(list: ClearList): ClearList? {
+        // An orphaned stop (its trip isn't on this device) is restored as a list of its own (iOS `restore`,
+        // ViewsArchivedListsView.swift:206-218; M5 design 3.3): out of its trip first. When that refuses (a member's copy,
+        // a stop with stops of its own) it keeps its place in the tree, still filed, and nothing is restored.
+        val lists = if (list.parentListId != null) store.observeTree(list.treeRootId, auth.accountScope).first() else emptyList()
+        return writeList(list, editable = false) { current ->
+            val out =
+                if (current.parentListId !=
+                    null
+                ) {
+                    TripTreeEdits.moveOutOfTrip(current, lists, clock()) ?: return@writeList null
+                } else {
+                    current
+                }
+            out.copy(isArchived = false, completedAt = null)
+        }
+    }
 
     /**
      * "Save Copy as Template" (iOS `ListTemplates.saveAsTemplate`): a new personal template copied from [list] and its
@@ -196,7 +219,7 @@ public class ListRepository(
         return written
     }
 
-    /** "Move to Lists": a template becomes an everyday list again (ViewsHomeView.swift:1229-1236). Not on a view-only copy. */
+    /** "Move to Lists": a template becomes an everyday list again (ViewsHomeView.swift:1377-1384). Not on a view-only copy. */
     public suspend fun moveToLists(template: ClearList): ClearList? =
         writeList(template, editable = true) { if (it.isTemplate) it.copy(isTemplate = false) else null }
 
@@ -236,7 +259,7 @@ public class ListRepository(
         }
 
     /**
-     * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:419-451): a dated
+     * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:468-500): a dated
      * copy of what was collected goes to the archive ("Groceries · 29 Oct 2026", archived as Completed, a new personal
      * list backed up by the signed-in account), then the collected items are cleared from the list as Clear Collected
      * clears them, each sent as a deletion first on a shared list. Only a permanent list this user can edit; null,
@@ -328,7 +351,8 @@ public class ListRepository(
      * Adds the items [make] builds from the list and its items as stored now (so new sort orders follow the last
      * one). With [announce] each is sent at once with "added" in a shared list's feed (the add bar, chips, Buy
      * Again, recipes); without, each is sent like any edit and the feed says nothing (a link's items: iOS inserts
-     * them and only its save observer sends them). Nothing on a view-only copy.
+     * them and only its save observer sends them). Nothing on a view-only copy; when [make] builds nothing, the list
+     * stays as it was, in its place in Home order.
      */
     public suspend fun addItems(
         list: ClearList,
@@ -362,6 +386,9 @@ public class ListRepository(
                     val added = make(current, items()).map { it.asStored(current) }
                     added.forEach { saveItem(it) }
                     recipe?.let { saveRecipe(it) }
+                    // The list moves in Home order only when something was added: iOS marks it updated as each item is added
+                    // (`ClearList.addItem`).
+                    if (added.isEmpty()) return@edit null
                     current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
                 } ?: return@localEdit emptyList()
             for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
@@ -391,8 +418,8 @@ public class ListRepository(
      * attributed as [toggle] sends it. Null when nothing changed.
      *
      * With [signedOnPersonalLists] a tick on a personal list is signed with the user's name too: combined shopping
-     * signs every list's ticks (iOS hands `myName` to every source, ViewsCombinedShoppingModeView.swift:207,
-     * ModelsCombinedSession.swift:91-99), so the list's row reads "Collected by Sam" afterwards.
+     * signs every list's ticks (iOS hands `myName` to every source, ViewsCombinedShoppingModeView.swift:203,
+     * ModelsCombinedSession.swift:87-95), so the list's row reads "Collected by Sam" afterwards.
      */
     public suspend fun setChecked(
         list: ClearList,
@@ -419,7 +446,7 @@ public class ListRepository(
 
     /**
      * A tap on the shopping notification's row (iOS `ExtensionItemMutation.apply` on a queued `ToggleQueueItem`, which
-     * `ContentView.processToggleQueue` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
+     * `CompanionInboxApplier.processToggles` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
      * ticked at the moment of the tap and, on a shared list, signed with the user's name once it has loaded, and the
      * list is marked updated. On a shared list it goes as iOS's save observer sends such a change: after the pause, with
      * nothing in the list's feed ([SharedListSyncEngine.itemEdited]). Returns the item before and after; null when
@@ -446,7 +473,36 @@ public class ListRepository(
             change
         }
 
-    /** One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. */
+    /**
+     * Crosses an item out or restores it (iOS `ListDetailView.toggleCrossOut`, docs/plans/designs/M2-cross-out.md §5.1;
+     * `ListItem.toggledCrossedOut`): signed with the user's name on a shared list (as a tick is), unsigned on a personal
+     * one, and sent at once with no feed entry (decision D8), as a chip's bump is. A collected item, a view-only copy or a
+     * gone item: nothing changes, null.
+     */
+    public suspend fun toggleCrossedOut(
+        list: ClearList,
+        itemId: UUID,
+    ): ListItem? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val name = engine.myName
+            val (written, item) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val item = item(itemId)?.takeIf { !it.isChecked } ?: return@edit null
+                    val changed = item.toggledCrossedOut(current, name, clock()).asStored(current)
+                    saveItem(changed)
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
+                } ?: return@localEdit null
+            engine.pushItem(item, written)
+            engine.listEdited(written)
+            item
+        }
+
+    /**
+     * One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. A crossed-out
+     * one comes back instead (iOS `bumpOrRestore`, [ListAdd.bumped]).
+     */
     public suspend fun bump(
         list: ClearList,
         itemId: UUID,
@@ -470,7 +526,7 @@ public class ListRepository(
             item
         }
 
-    // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1467-1493)
+    // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1966-1992)
 
     /**
      * Gives an item to [person], or to nobody with null (the row's person button, its long-press menu, Item Details'

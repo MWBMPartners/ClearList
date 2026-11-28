@@ -33,7 +33,7 @@ public sealed interface ShareResult {
 
     /**
      * The list chosen was deleted, archived or made view-only meanwhile: added to the primary list instead (iOS's
-     * "Added to {list}" notice, ContentView.swift:492-495).
+     * "Added to {list}" notice, `ContentView.drainCompanionInbox`, ContentView.swift:501-504).
      */
     public data class Redirected(
         val list: ClearList,
@@ -49,7 +49,7 @@ public sealed interface ShareResult {
 
 /**
  * Items and travel bookings shared from another app (iOS ClearlistShare: `ShareView` queues them in the App Group, and
- * the app applies them with `ContentView.processImportQueue` and `processTravelImportQueue`, ContentView.swift:443-566).
+ * the app applies them with `CompanionInboxApplier.processImports` and `processTravelImports`, ServicesCompanionInbox.swift:73-175).
  * Android's share target runs in the app's process and writes through the repository at once (PLAN §6.3), with iOS's
  * rules: items go to an open list the account can change, else the primary list; each gets the person's own emoji for
  * its name, the catalog's aisle and the remembered amount, after the list's last item, from the recipe named; on a
@@ -70,7 +70,7 @@ public class ShareImports(
     /** The account's open lists in Home's order. */
     private suspend fun openLists(scope: String): List<ClearList> = ListDetail.inHomeOrder(store.activeLists(scope).first())
 
-    /** The primary writable list (iOS `primaryWritableList`). */
+    /** The primary writable list (iOS `CompanionInboxApplier.primaryWritableList`). */
     private fun primary(lists: List<ClearList>): ClearList? =
         RecipeImport.primaryWritableList(lists, settings[AppSetting.NATIVE_GROCERY_LIST_ID])
 
@@ -122,7 +122,7 @@ public class ShareImports(
     }
 
     /**
-     * "Create Packing List" (iOS `processTravelImportQueue`): the booking kept as a trip from the share sheet, its
+     * "Create Packing List" (iOS `CompanionInboxApplier.processTravelImports`): the booking kept as a trip from the share sheet, its
      * packing list made with the person's own emoji for its items, and the trip marked as made into it.
      */
     public suspend fun createPackingList(travel: TravelImport): ClearList {

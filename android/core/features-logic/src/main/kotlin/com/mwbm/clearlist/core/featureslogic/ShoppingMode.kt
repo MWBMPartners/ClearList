@@ -10,7 +10,7 @@ import java.util.UUID
 
 /**
  * What solo shopping mode shows (iOS `ShoppingModeView`'s derived data and what it hands `ShoppingModeScaffold`,
- * ViewsShoppingModeView.swift:150-219, 313-321, 488-523): the list's items for the person filter, each id once
+ * ViewsShoppingModeView.swift:172-231, 313-321, 488-523): the list's items for the person filter, each id once
  * ([rows]); the ones still to get, plus any still flashing after a check-off, by aisle in the store's order (a manual
  * layout, else a confident learned route, else the default) with each aisle's rows in the list's order ([sections]);
  * the collected ones, most recently collected first ([collected]); and the header's count, which iOS takes over
@@ -21,7 +21,10 @@ public data class ShoppingModeContent(
     val rows: List<ListItem>,
     val sections: List<ItemSection>,
     val collected: List<ListItem>,
-    /** Every item on the list, whoever it's for (iOS `list.totalCount`). */
+    /**
+     * Every item on the list that counts, whoever it's for: crossed-out items aren't part of the trip (iOS
+     * `list.countedCount`, ViewsShoppingModeView.swift:221).
+     */
     val totalCount: Int,
     /** The aisle order the sections follow. */
     val aisleOrder: List<AisleCategory>,
@@ -52,11 +55,12 @@ public data class ShoppingModeContent(
     val offersTellEveryone: Boolean get() = list.isSharedRemotely && !list.isSharedViewer
 
     /**
-     * What the ongoing notification shows (iOS `updateLiveActivity`, ViewsShoppingModeView.swift:375-389): the
+     * What the ongoing notification shows (iOS `updateLiveActivity`, ViewsShoppingModeView.swift:407-424): the
      * rows, with the first aisle that still has something to get as the current one; a row still flashing never
-     * holds it on a finished aisle.
+     * holds it on a finished aisle, nor a crossed-out row (the notification leaves them out).
      */
     public fun liveState(remembered: Map<String, String> = emptyMap()): ShoppingLiveState {
+        val rows = rows.filter { !it.isCrossedOut }
         val current =
             ShoppingItemOrdering
                 .sections(rows, emptySet(), aisleOrder, BY_LIST_ORDER)
@@ -90,7 +94,7 @@ public data class ShoppingModeContent(
                 sections = ShoppingItemOrdering.sections(rows, flashing, preferred, BY_LIST_ORDER),
                 // A check-off without a time counts as long ago (iOS `.distantPast`).
                 collected = rows.filter { it.isChecked }.sortedByDescending { it.checkedAt ?: Instant.MIN },
-                totalCount = items.size,
+                totalCount = ListStats(items, list.budget).countedCount,
                 aisleOrder = preferred,
                 showsLearnedRoute = storeLayout == null && ShoppingItemOrdering.confidentRoute(learned) != null,
                 flashing = flashing,
@@ -111,7 +115,7 @@ public data class ShoppingSummary(
     val clearsCollected: Boolean,
 ) {
     public companion object {
-        /** The summary for [list] and its [items] (every item, whoever it's for) at Done. */
+        /** The summary for [list] and its [items] (every item, whoever it's for) at Done; crossed-out ones don't count (ViewsShoppingModeView.swift:347-348). */
         public fun of(
             list: ClearList,
             items: List<ListItem>,
@@ -119,7 +123,7 @@ public data class ShoppingSummary(
             val collected = items.count { it.isChecked }
             return ShoppingSummary(
                 collectedCount = collected,
-                totalCount = items.size,
+                totalCount = ListStats(items, list.budget).countedCount,
                 isGrocery = list.listType == ListType.GROCERY,
                 clearsCollected = list.isPermanent && collected > 0,
             )

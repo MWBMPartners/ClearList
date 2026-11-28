@@ -14,7 +14,7 @@ public interface AnthropicKeyStore {
 
     /**
      * Saves what was typed, trimmed of spaces and tabs; nothing left removes
-     * the key (iOS `saveAPIKey`, `ViewsSettingsView.swift:650-653`).
+     * the key (iOS `saveAPIKey`, `ViewsSettingsView.swift:663-666`).
      */
     public fun save(entered: String)
 
@@ -23,14 +23,5 @@ public interface AnthropicKeyStore {
 
         /** The key to store for [entered], or null to remove it. Swift `.whitespaces`: tab and the space separators. */
         public fun trimmed(entered: String): String? = SwiftText.trimmedOfSpaces(entered).ifEmpty { null }
-    }
-}
-
-public class InMemoryAnthropicKeyStore : AnthropicKeyStore {
-    override var apiKey: String? = null
-        private set
-
-    override fun save(entered: String) {
-        apiKey = AnthropicKeyStore.trimmed(entered)
     }
 }

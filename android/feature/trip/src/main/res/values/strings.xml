@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Trips (holiday plan M5, docs/plans/designs/M5-trips.md §6.4), verbatim from ViewsTrip*.swift, ViewsStopAgendaView.swift and
+         ViewsPlanCard.swift. The words TripText builds (dates, plan labels, counts, "Now · …") are in core/features-logic. -->
+
+    <!-- Android only: the back button, which UIKit's navigation bar labels "Back" itself. -->
+    <string name="list_back">Back</string>
+
+    <!-- The trip's toolbar and More menu (ViewsTripRootView.swift:262-306). -->
+    <string name="trip_reorder_done">Done</string>
+    <string name="trip_share">Share</string>
+    <string name="trip_more">More options</string>
+    <string name="stop_details">Stop Details</string>
+    <string name="trip_details">Trip Details</string>
+    <string name="trip_add_stop">Add Stop</string>
+    <string name="trip_reorder_stops">Reorder Stops</string>
+    <string name="settings_shift_later">Shift Later Plans</string>
+    <string name="trip_activity">Activity</string>
+    <string name="trip_turn_back">Turn Back into a List</string>
+    <string name="trip_move_out">Move Out of Trip</string>
+    <string name="trip_delete_stop">Delete Stop</string>
+
+    <!-- Alerts and the undo toast (ViewsTripRootView.swift:204-250, :330-355). -->
+    <string name="trip_cancel">Cancel</string>
+    <string name="trip_delete_stop_title">Delete %1$s?</string>
+    <string name="trip_delete_stop_shared">Its plans and sub-stops are deleted for everyone on the trip.</string>
+    <string name="trip_delete_stop_personal">Its plans and sub-stops are deleted.</string>
+    <string name="trip_move_out_confirm">Move Out</string>
+    <string name="trip_move_out_message">%1$s becomes a list of its own.</string>
+    <string name="trip_move_out_failed_title">Couldn\'t Move the Stop</string>
+    <string name="trip_ok">OK</string>
+    <string name="trip_first_stop_title">Move the trip\'s plans into %1$s?</string>
+    <string name="trip_first_stop_move">Move Plans</string>
+    <string name="trip_first_stop_keep">Keep Them in the Trip</string>
+    <string name="trip_undo">Undo</string>
+
+    <!-- Why Move Out of Trip failed (seams review S3): TripMoveOut (UtilitiesTripBills.swift:83) and SharedListError.stopHasBills
+         (ServicesSharedListSyncEngine.swift:66), a stop that holds bills staying in its trip. -->
+    <string name="trip_move_out_offline">Connect to the internet to move a stop out of a shared trip.</string>
+    <string name="trip_move_out_has_bills">This stop has bills, so it can\'t move out of the trip.</string>
+
+    <!-- Bills on trips and stops (seams review S1) and the trip's alerts (S2), as a list's More menu has them. -->
+    <!-- ViewsTripRootView.swift:412 -->
+    <string name="trip_scan_bill">Scan Bill</string>
+    <!-- ViewsTripRootView.swift:418 -->
+    <string name="trip_bills">Bills (%1$d)</string>
+    <!-- ViewsTripRootView.swift:364 -->
+    <string name="trip_mute_alerts">Mute Alerts</string>
+    <!-- ViewsTripRootView.swift:364 -->
+    <string name="trip_unmute_alerts">Unmute Alerts</string>
+    <!-- ViewsTripRootView.swift:434 -->
+    <string name="trip_alerts_muted">Alerts muted for this trip</string>
+    <!-- ViewsTripRootView.swift:434 -->
+    <string name="trip_alerts_on">Alerts back on for this trip</string>
+    <!-- ViewsTripRootView.swift:436 -->
+    <string name="trip_alerts_failed">Couldn\'t change alerts. Check your connection.</string>
+
+    <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
+    <string name="trip_countdown_label">until the trip</string>
+    <string name="trip_progress" tools:ignore="PluralsCandidate">Day %1$d of %2$d</string>
+    <string name="trip_owner_only">Only the trip\'s owner can add stops.</string>
+    <string name="trip_not_in_stop">Not in a Stop</string>
+    <string name="stop_card_hint">open the stop</string>
+    <string name="trip_edit_stop">Edit Stop</string>
+    <string name="trip_add_substop">Add Sub-stop</string>
+    <string name="trip_move_up">Move Up</string>
+    <string name="trip_move_down">Move Down</string>
+    <string name="trip_move_stop_up">Move %1$s Up</string>
+    <string name="trip_move_stop_down">Move %1$s Down</string>
+
+    <!-- The stop's agenda (ViewsStopAgendaView.swift:95-507). -->
+    <string name="stop_ideas">Ideas</string>
+    <string name="stop_ideas_empty">Ideas without a day go here. Drag one onto a day to plan it.</string>
+    <string name="stop_ideas_label">Ideas, %1$d</string>
+    <!-- The ideas board's votes (M9c §A6): ViewsStopAgendaView.swift:299, :312. -->
+    <string name="stop_ideas_by_votes">Most votes first</string>
+    <string name="stop_ideas_label_by_votes">Ideas, %1$d, most votes first</string>
+    <string name="day_empty">Nothing planned</string>
+    <!-- The strip's chips (F1 §1.1): ViewsStopAgendaView.swift:453-468, :596; the hints follow TalkBack's "Double-tap to". -->
+    <string name="day_chip_hint">show the day</string>
+    <string name="stop_chip_ideas_hint">show the ideas</string>
+    <string name="stop_chip_all">All</string>
+    <string name="stop_chip_all_label">All Days</string>
+    <string name="stop_chip_all_hint">show the full itinerary</string>
+    <string name="day_open">Open Day %1$d</string>
+    <string name="day_open_action">Open Day</string>
+    <string name="stop_no_dates">Add dates to plan by day</string>
+    <string name="stop_add_dates">Add Dates</string>
+    <string name="trip_empty_title">Where and when?</string>
+    <string name="trip_empty_message">Add the trip\'s place and dates, then plan by day or add stops.</string>
+    <string name="trip_add_details">Add Dates and Place</string>
+
+    <!-- The Day screen (ViewsTripDayView.swift:34-371). -->
+    <string name="day_previous">Previous Day</string>
+    <string name="day_next">Next Day</string>
+    <string name="day_free_time">%1$s free</string>
+    <string name="day_add_plan">Add a plan…</string>
+    <string name="plan_any_time">Any time</string>
+    <string name="plan_any_time_button">Any Time</string>
+    <string name="plan_time">Time</string>
+    <string name="day_time_at">Time, %1$s</string>
+    <string name="day_time_any">Time, any time</string>
+    <string name="swipe_done">Done</string>
+    <string name="swipe_not_done">Not Done</string>
+
+    <!-- A plan card (ViewsPlanCard.swift:30-200). -->
+    <string name="plan_done">Done</string>
+    <string name="plan_not_done">Not done</string>
+    <string name="menu_view_details">View Details</string>
+    <!-- The vote button's label and the card menu's entries (ViewsPlanCard.swift:166, :216). -->
+    <string name="plan_vote">Vote</string>
+    <string name="plan_vote_remove">Remove Vote</string>
+    <string name="menu_cross_out">Cross Out</string>
+    <string name="menu_restore_crossed_out">Restore</string>
+    <string name="plan_move_earlier">Move Earlier</string>
+    <string name="plan_move_later">Move Later</string>
+    <string name="plan_move_to_day">Move to Day…</string>
+    <string name="plan_move_to_ideas">Move to Ideas</string>
+    <string name="plan_move_to_stop">Move to Stop…</string>
+    <string name="plan_move_to_action">Move to %1$s</string>
+    <string name="plan_delete">Delete</string>
+
+    <!-- Stop Details (ViewsStopDetailsSheet.swift:27-136). -->
+    <string name="stop_name">Name</string>
+    <string name="stop_place">Place</string>
+    <string name="stop_dates_toggle">Add Dates</string>
+    <string name="stop_first_day">First Day</string>
+    <string name="stop_last_day">Last Day</string>
+    <string name="stop_add">Add</string>
+    <string name="event_find_on_map">Find on Map</string>
+    <string name="event_remove_place">Remove Place</string>
+    <string name="event_place_hint">change the place</string>
+
+    <!-- Add to Trip… (ViewsAddToTripSheet.swift:20-45). -->
+    <string name="list_add_to_trip_title">Add to Trip</string>
+    <string name="list_add_to_trip_none">No trips yet</string>
+    <string name="list_add_to_trip_none_message">Make a list a trip first, then add lists to it.</string>
+
+    <!-- Travel time between plans (holiday plan M6): the gap row and its menu (ViewsTravelGap.swift:111, :131, :156, :160), the
+         mode names (UtilitiesTravel.swift:299-301). The words TravelText builds ("14 min", "8 min late", "Leave by 10:42" and the
+         spoken sentence) are in core/features-logic. -->
+    <string name="travel_directions">Directions</string>
+    <string name="travel_hint">Change how you travel, or open directions</string>
+    <string name="travel_apple_maps">Directions in Apple Maps</string>
+    <string name="travel_google_maps">Directions in Google Maps</string>
+    <string name="travel_walk">Walk</string>
+    <string name="travel_drive">Drive</string>
+    <string name="travel_transit">Transit</string>
+
+    <!-- The "Know when to leave" card on today's Day page (ViewsLeavePromptCard.swift:32-33, :56, :64; holiday plan M9a §2.6). -->
+    <string name="leave_prompt_title">Know when to leave</string>
+    <string name="leave_prompt_message">Get a reminder 10 minutes before you need to set off for your next plan.</string>
+    <string name="leave_prompt_on">Turn On</string>
+    <string name="leave_prompt_not_now">Not Now</string>
+
+    <!-- The Day map (holiday plan M9a §3.5): the toolbar's accessibility label (ViewsTripDayView.swift:124), the sheet (ViewsDayMapSheet.swift:83,
+         :195) and its words (UtilitiesDayMap.swift:70-71, :94-101). "Any time" is plan_any_time. -->
+    <string name="day_map">Map</string>
+    <string name="day_map_done">Done</string>
+    <string name="day_map_open">Open in Maps</string>
+    <string name="day_map_next_stop">Next stop</string>
+    <string name="day_map_stop_of" tools:ignore="PluralsCandidate">Stop %1$d of %2$d</string>
+    <string name="day_map_pin_label">Stop %1$d, %2$s</string>
+    <plurals name="day_map_unplaced">
+        <item quantity="one">%1$d plan without a place isn\'t on the map.</item>
+        <item quantity="other">%1$d plans without a place aren\'t on the map.</item>
+    </plurals>
+    <string name="day_map_empty_title">No places on this day</string>
+    <string name="day_map_empty_message">Add a place to a plan to see it on the map.</string>
+
+    <!-- Android only: OpenFreeMap's attribution over the map, the note when the tiles can't load, and the map's description for TalkBack. -->
+    <string name="day_map_attribution">OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
+    <string name="day_map_fallback">The map couldn\'t load. Your stops are listed below.</string>
+    <plurals name="day_map_description">
+        <item quantity="one">Map of %1$d stop</item>
+        <item quantity="other">Map of %1$d stops</item>
+    </plurals>
+
+    <!-- Optimise Day (holiday plan M9a §4.6): the toolbar button's label and the sheet's words (ServicesDayOptimise.swift OptimiseText :341-:360, the sheet's
+         "Cancel" and "OK" ViewsOptimiseDaySheet.swift:56, :69). "Any time" is plan_any_time. -->
+    <string name="optimise_day">Optimise Day</string>
+    <string name="optimise_close">Cancel</string>
+    <string name="optimise_loading">Checking travel times…</string>
+    <string name="optimise_saving">Saves about %1$s of travel</string>
+    <string name="optimise_new_order">New order</string>
+    <string name="optimise_moved">Moved</string>
+    <string name="optimise_apply">Use This Order</string>
+    <string name="optimise_keep">Keep Current Order</string>
+    <string name="optimise_done">Done</string>
+    <string name="optimise_already">Your plans are already in the quickest order.</string>
+    <string name="optimise_rules">Only plans without a time move. Plans with a time, done plans and plans without a place stay where they are.</string>
+    <string name="optimise_some_estimates">Some travel times are estimates.</string>
+    <string name="optimise_all_estimates">Travel times aren\'t available right now, so this order uses straight-line estimates.</string>
+    <string name="optimise_changed_title">The Day Changed</string>
+    <string name="optimise_changed_message">Plans on this day changed while you were looking. Try again.</string>
+    <string name="optimise_changed_ok">OK</string>
+    <string name="optimise_undo_message">New order saves about %1$s</string>
+
+    <!-- Import Booking… (holiday plan M9b, docs/plans/designs/M9b-bookings-ics-offline.md §1.13): the More menu item
+         (ViewsTripRootView.swift:353) and the Import sheet (ViewsBookingImportView.swift:57-292). -->
+    <string name="booking_import_menu">Import Booking…</string>
+    <string name="booking_import_title">Import Booking</string>
+    <string name="booking_intro">Paste a booking email, or scan a ticket or PDF. ClearList reads it with AI and shows you the plans before adding anything.</string>
+    <string name="booking_text_placeholder">Paste the booking here</string>
+    <string name="booking_scan">Scan Ticket</string>
+    <string name="booking_photo">Choose Photo</string>
+    <string name="booking_pdf">Choose PDF</string>
+    <string name="booking_remove">Remove</string>
+    <string name="booking_read">Read Booking</string>
+    <string name="booking_footnote">Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it, and isn\'t kept.</string>
+    <string name="booking_signed_out">Sign in to import bookings. Reading one uses one of your free AI scans.</string>
+    <string name="booking_text_cut">The text is long, so only the start will be read.</string>
+    <string name="booking_pdf_first_page">This PDF is long, so only its first page will be read.</string>
+    <string name="booking_pdf_locked">This PDF is locked or damaged, so it can\'t be read.</string>
+    <string name="booking_hint_text">Paste the whole confirmation email.</string>
+    <string name="booking_hint_sign_in">Sign in first.</string>
+    <string name="booking_reading_title">Reading your booking…</string>
+    <string name="booking_reading_detail">Finding flights, trains, hotels and events</string>
+    <string name="booking_finding_places">Finding places…</string>
+    <string name="booking_reading_announcement">Reading your booking</string>
+    <string name="booking_error_title">Couldn\'t Read the Booking</string>
+    <string name="booking_refunded">This didn\'t use one of your free AI scans.</string>
+    <string name="booking_try_again">Try Again</string>
+    <string name="booking_ok">OK</string>
+    <string name="booking_cancel">Cancel</string>
+    <string name="booking_photo_unreadable">Couldn\'t read that photo.</string>
+    <string name="booking_pdf_too_large">That PDF is too large to read.</string>
+    <!-- The words the service says for a failure (ServicesBookingImportService.swift:25, :160): BookingImporter's constants are
+         the data; these are what the screen shows when it has no server message. -->
+    <string name="booking_unavailable">Booking import isn\'t available yet.</string>
+    <string name="booking_offline">Couldn\'t reach ClearList. Check your connection and try again.</string>
+    <!-- Android only: iOS's system PasteButton labels itself; Android's button reads the clipboard. -->
+    <string name="booking_paste">Paste</string>
+
+    <!-- Review Booking (ViewsBookingImportView.swift:57; ViewsBookingReviewView.swift:28-219). -->
+    <string name="booking_review_title">Review Booking</string>
+    <string name="booking_review_note">Read by AI from what you shared. Check times and places before you travel.</string>
+    <string name="booking_truncated">Only the first 20 bookings were read.</string>
+    <string name="booking_add_to">Add to</string>
+    <string name="booking_new_trip">New Trip</string>
+    <string name="booking_trip_dates_header">Trip Dates</string>
+    <string name="booking_trip_dates">Set the trip\'s dates to %1$s</string>
+    <string name="booking_trip_place">in %1$s</string>
+    <string name="booking_new_stops">New Stops</string>
+    <string name="booking_new_stop">Add a stop for %1$s, %2$s</string>
+    <string name="booking_plans">Plans</string>
+    <string name="booking_duplicate">Already in the trip</string>
+    <string name="booking_zone_guessed">Check the time: the time zone was guessed</string>
+    <string name="booking_included">included</string>
+    <string name="booking_not_included">not included</string>
+    <string name="booking_include_action">Include</string>
+    <string name="booking_exclude_action">Exclude</string>
+    <string name="booking_edit_action">Edit</string>
+    <string name="booking_edit_title">Edit Plan</string>
+    <string name="booking_name">Name</string>
+    <string name="booking_stop">Stop</string>
+    <string name="booking_include">Include</string>
+    <string name="booking_done">Done</string>
+    <!-- The row's lines, and the toast (ServicesBookingImportService.swift:278, :760-817; the range :811). -->
+    <string name="booking_target_day">%1$s · Day %2$d</string>
+    <string name="booking_target_ideas">%1$s · Ideas</string>
+    <string name="booking_target_trip">%1$s · not in a stop</string>
+    <string name="booking_no_date">No date</string>
+    <string name="booking_local_time">%1$s local time</string>
+    <string name="booking_time_range">%1$s to %2$s</string>
+    <string name="booking_goes_to">goes to %1$s</string>
+    <!-- What the row reads aloud after its label: the two badges, which are only drawn (ServicesBookingImportService.swift:826-833). -->
+    <string name="booking_duplicate_label">, already in the trip</string>
+    <string name="booking_zone_guessed_label">, check the time: the time zone was guessed</string>
+    <!-- The row's lines, and the toast, again (ServicesBookingImportService.swift:278). -->
+    <plurals name="booking_added">
+        <item quantity="one">Added %1$d plan to %2$s</item>
+        <item quantity="other">Added %1$d plans to %2$s</item>
+    </plurals>
+    <!-- A chosen photo's row names it (ServicesBookingImportService.swift:523). -->
+    <string name="booking_photo_row">Photo</string>
+    <!-- The shared booking's discard dialog (ViewsBookingImportView.swift:91-100). -->
+    <string name="booking_discard_title">Discard the shared booking?</string>
+    <string name="booking_discard">Discard</string>
+    <string name="booking_keep_later">Keep for Later</string>
+    <string name="booking_keep_editing">Keep Editing</string>
+    <!-- The zone-less note and its button (UtilitiesTripZone.swift:176-177; ViewsTripZoneNote.swift:32-45). -->
+    <string name="trip_zone_none">Times follow this phone\'s time zone.</string>
+    <string name="trip_zone_add_place">Add a Place</string>
+
+    <!-- Export to Calendar (ViewsTripRootView.swift:375, ViewsTripDayView.swift:112-114; the alerts ServicesTripCalendarExport.swift:121-129). -->
+    <string name="trip_export_calendar">Export to Calendar</string>
+    <string name="day_export_calendar">Export Day to Calendar</string>
+    <string name="trip_export_nothing_title">Nothing to Export</string>
+    <string name="trip_export_nothing_message">Give plans a day first: plans in Ideas aren\'t exported.</string>
+    <string name="trip_export_failed_title">Couldn\'t Export</string>
+    <string name="trip_export_failed_message">The calendar file couldn\'t be written.</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsTripRootView.swift:473 -->
+    <string name="trip_add_expense">Add Expense</string>
+    <!-- ViewsTripRootView.swift:483 -->
+    <string name="trip_balances">Balances</string>
+</resources>

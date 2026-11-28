@@ -7,11 +7,15 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.LinkPreviews
+import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
+import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
@@ -22,13 +26,21 @@ import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ItemStats
+import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
+import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.LinkImageFetcher
+import com.mwbm.clearlist.core.network.LinkPreview
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -37,14 +49,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -68,6 +83,16 @@ public class ItemPhotoImage(
     override fun hashCode(): Int = jpeg.contentHashCode()
 }
 
+/** A link preview's picture: the page's image bytes (any type but SVG), compared by its bytes. */
+@Immutable
+public class LinkPicture(
+    public val bytes: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean = other is LinkPicture && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = bytes.contentHashCode()
+}
+
 /** What Item Details draws (iOS `ItemDetailSheet`'s item and `@State`). */
 public data class ItemDetailState(
     /** False until the list and its items have been read once. */
@@ -89,9 +114,22 @@ public data class ItemDetailState(
      * aren't given out: a view-only copy, a template, or a personal list with nobody but the user (iOS `canAssign`).
      */
     val people: List<AssignablePerson> = emptyList(),
+    /** What the link-preview function found on the item's link, once known (iOS `LinkPreviews.shared.previews[link]`); null shows none. */
+    val linkPreview: LinkPreview? = null,
+    /** The preview's picture, once fetched; null where there is none or it failed (iOS `LinkImageView` shows nothing then). */
+    val linkPicture: LinkPicture? = null,
+    /** A plan's trip: its lists (the plan's stop among them), the plans of every list in it, and Settings ▸ Shift Later Plans. */
+    val trip: PlanTrip? = null,
+    /** The Link section's price block (iOS `priceBlock`); null where there is none to show (no link, no baseline, no check to make). */
+    val linkPrice: LinkPriceUi? = null,
+    /** The item shows but can't be changed (an archived trip, a trip the person can't edit; iOS `forceReadOnly`). */
+    val forceReadOnly: Boolean = false,
 ) {
+    /** iOS `ListItem.isPlan` (ModelsTrip.swift:68): the item is in a trip's list, so Item Details shows the Plan section. */
+    val isPlan: Boolean get() = list?.isTripNode == true && trip != null
+
     /** iOS `isReadOnly`: a view-only shared copy (or nothing to edit) shows its details but changes nothing. */
-    val isReadOnly: Boolean get() = item == null || list == null || list.isSharedViewer
+    val isReadOnly: Boolean get() = forceReadOnly || item == null || list == null || list.isSharedViewer
 
     /** The item's emoji as it shows: one someone chose, else none (iOS `ItemEmoji.shown(for:)`). */
     val shownEmoji: String? get() = item?.let { ItemEmoji.shown(it.emoji, it.name, rememberedEmoji) }
@@ -110,6 +148,50 @@ public data class ItemDetailState(
             )
     }
 }
+
+/**
+ * What the price block shows for the item's link (M9e §5.2; iOS `priceBlock`, ViewsItemLinkSection.swift:215-244): the
+ * baseline that applies to the link, the link's last check with what it found against the baseline, whether a check is
+ * running, when the 60 s cooldown ends, and whether a check can be made at all (signed in).
+ */
+@Immutable
+public data class LinkPriceUi(
+    /** The starting price, only when it applies to the item's link (§2.5). */
+    val baseline: LinkPriceBaseline?,
+    /** The link's last Check Price Now answer, until the process ends (§4.2). */
+    val record: LinkPriceCheckRecord?,
+    /** What [record]'s preview found against the item's baseline; null unless it is a preview. */
+    val comparison: LinkPriceCheck.Comparison?,
+    /** The check saved the starting price in this presentation, so it reads as the saved sentence (iOS `savedStartingPriceAt`). */
+    val startingPriceSaved: Boolean,
+    val checking: Boolean,
+    /** When the cooldown ends, for the answer that started one (iOS `cooldownEnds`); the button is disabled until then. */
+    val coolingDownUntil: Instant?,
+    val canCheck: Boolean,
+)
+
+/** What the price block reads besides the item: the checks, the ones running, and the record whose check saved the price. */
+private data class PriceInputs(
+    val records: Map<String, LinkPriceCheckRecord>,
+    val checking: Set<String>,
+    val savedAt: Instant?,
+)
+
+/** A plan's trip as Item Details reads it (iOS `TripTreeReader`, ViewsPlanDetailsSection.swift:69-78). */
+public data class PlanTrip(
+    val lists: List<ClearList>,
+    val items: Map<UUID, List<ListItem>>,
+    /** Settings ▸ Lists ▸ Shift Later Plans. */
+    val shiftLaterPlans: Boolean = true,
+)
+
+/** What the state combines besides the list, the item, the photo, the emoji and the figures. */
+private data class Extras(
+    val people: People,
+    val preview: LinkPreview?,
+    val picture: LinkPicture?,
+    val prices: PriceInputs,
+)
 
 /** The list and the item as last read, with the list's items (who they're given to counts among its people). */
 private data class Read(
@@ -152,7 +234,11 @@ public class ItemDetailViewModel
         private val receipts: ReceiptSuggestionStore,
         private val photoEncoder: ItemPhotoEncoder,
         private val dueReminders: DueReminders,
+        private val linkPreviews: LinkPreviews,
+        private val linkImages: LinkImageFetcher,
         private val clock: Clock,
+        /** The phone's zone: due dates and a plan's days are read in it (the app's clock is UTC, so its zone is never this). */
+        private val deviceZone: DeviceZone,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -172,8 +258,18 @@ public class ItemDetailViewModel
         /** The name as the sheet opened (iOS `originalName`): an emptied name is put back on closing. */
         private var originalName: String? = null
 
+        /** The link this view model committed: only such a link may get a baseline from its loaded preview (§2.4 rule 2). */
+        private var committedLink: String? = null
+
+        /** The record whose check saved the starting price in this presentation (reopened later, it reads as "same"). */
+        private val savedStartingPriceAt = MutableStateFlow<Instant?>(null)
+
         /** The name last typed, which may not be stored yet. */
         private var typedName: String? = null
+
+        /** Set by the screen that shows the item read-only (iOS `forceReadOnly`). */
+        @Volatile
+        public var forceReadOnly: Boolean = false
 
         private val writes = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val writeOrder = Mutex()
@@ -209,6 +305,55 @@ public class ItemDetailViewModel
             }
         }
 
+        /** The item's link, which the preview follows (iOS `.task(id: link)`, ViewsItemLinkSection.swift:51-53). */
+        private val link: Flow<String?> = read.map { it?.item?.link }.distinctUntilChanged()
+
+        init {
+            // Loading is silent: a failed preview just doesn't appear, and nothing renames the item (unlike the add bar's).
+            // Once loaded, a link this sheet committed may save its price (iOS `.task(id: link)`, ViewsItemLinkSection.swift:47-50).
+            viewModelScope.launch {
+                link.collectLatest { link ->
+                    if (link != null) saveCommittedLinkPrice(linkPreviews.load(link).await(), link)
+                }
+            }
+        }
+
+        private val priceInputs: Flow<PriceInputs> =
+            combine(linkPreviews.lastChecks, linkPreviews.checking, savedStartingPriceAt, ::PriceInputs)
+
+        private val preview: Flow<LinkPreview?> =
+            link.flatMapLatest { link -> if (link == null) flowOf(null) else linkPreviews.previews.map { it[link] } }.distinctUntilChanged()
+
+        /** The picture is fetched only for a person who opened the item, and only from a public https link (`LinkImageFetcher`). */
+        private val picture: Flow<LinkPicture?> =
+            preview
+                .map { it?.imageUrl }
+                .distinctUntilChanged()
+                .flatMapLatest { url ->
+                    flow {
+                        emit(null)
+                        if (url != null) emit(linkImages.fetch(url)?.let(::LinkPicture))
+                    }
+                }
+
+        /** The plan's trip, followed while its list is one (iOS `TripTreeReader`'s `@Query`). */
+        private val trip: Flow<PlanTrip?> =
+            store
+                .observeList(listId, scope)
+                .map { it?.takeIf { list -> list.isTripNode }?.treeRootId }
+                .distinctUntilChanged()
+                .flatMapLatest { rootId ->
+                    if (rootId == null) {
+                        flowOf(null)
+                    } else {
+                        combine(
+                            store.observeTree(rootId, scope),
+                            store.observeTreeItems(rootId, scope),
+                            settings.flow(AppSetting.SHIFT_LATER_PLANS),
+                        ) { lists, items, shift -> PlanTrip(lists, items, shift) }
+                    }
+                }
+
         private val people =
             combine(store.householdMembers(), engine.members) { household, members ->
                 People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
@@ -220,8 +365,9 @@ public class ItemDetailViewModel
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                people,
-            ) { current, image, emoji, (figures, currency), everyone ->
+                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, ::Pair),
+            ) { current, image, emoji, (figures, currency), (extras, planTrip) ->
+                val (everyone, found, linkImage, prices) = extras
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
@@ -232,8 +378,37 @@ public class ItemDetailViewModel
                     stats = figures,
                     currencyCode = currency,
                     people = current?.list?.let { list -> assignable(list, current.items, everyone) }.orEmpty(),
+                    linkPreview = found.takeIf { current?.item != null },
+                    linkPicture = linkImage.takeIf { current?.item != null },
+                    trip = planTrip.takeIf { current?.item != null },
+                    linkPrice = current?.item?.let { linkPriceUi(it, prices) },
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
+
+        /** The block of §5.2: shown when the item has a link and either a baseline applies or a check can be made. */
+        private fun linkPriceUi(
+            item: ListItem,
+            inputs: PriceInputs,
+        ): LinkPriceUi? {
+            val link = item.link ?: return null
+            val baseline = item.linkPrice?.takeIf { it.appliesTo(link) }
+            val canCheck = linkPreviews.canFetch
+            if (baseline == null && !canCheck) return null
+            val record = inputs.records[link]
+            val comparison =
+                (record?.fetch as? LinkPriceFetch.Preview)?.let {
+                    LinkPriceCheck.compare(item.linkPrice, link, it.preview.price?.amountMinor, it.preview.price?.currency)
+                }
+            return LinkPriceUi(
+                baseline = baseline,
+                record = record,
+                comparison = comparison,
+                startingPriceSaved = record != null && inputs.savedAt == record.at,
+                checking = link in inputs.checking,
+                coolingDownUntil = record?.cooldownEnds,
+                canCheck = canCheck,
+            )
+        }
 
         /** iOS `canAssign ? everyone : []` (ViewsListDetailView.swift:424-427). */
         private fun assignable(
@@ -250,7 +425,7 @@ public class ItemDetailViewModel
         /** The list and item when they can be changed: shown, and not a viewer's copy. */
         private fun editable(): Pair<ClearList, ListItem>? {
             val current = state.value
-            if (current.isReadOnly) return null
+            if (current.isReadOnly || forceReadOnly) return null
             return checkNotNull(current.list) to checkNotNull(current.item)
         }
 
@@ -350,12 +525,12 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return
             if ((item.dueDate != null) == on) return
             val now = clock.instant()
-            edit { it.copy(dueDate = ItemDetail.dueToggled(on, it.dueDate, now, ZoneId.systemDefault())) }
+            edit { it.copy(dueDate = ItemDetail.dueToggled(on, it.dueDate, now, deviceZone.current())) }
         }
 
         /** "Due by"'s date picked: that day, the time kept. */
         public fun setDueDate(date: LocalDate) {
-            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueOn(it, date, ZoneId.systemDefault())) } ?: item }
+            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueOn(it, date, deviceZone.current())) } ?: item }
         }
 
         /** "Due by"'s time picked: that hour and minute, the day kept. */
@@ -363,7 +538,7 @@ public class ItemDetailViewModel
             hour: Int,
             minute: Int,
         ) {
-            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueAt(it, hour, minute, ZoneId.systemDefault())) } ?: item }
+            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueAt(it, hour, minute, deviceZone.current())) } ?: item }
         }
 
         /** "Who's getting it": the item goes to [person], or to nobody with null (iOS `onAssign`). */
@@ -371,6 +546,167 @@ public class ItemDetailViewModel
             val (list, _) = editable() ?: return
             if (state.value.people.isEmpty()) return
             write { repository.assign(list, itemId, person) }
+        }
+
+        // Plan (iOS `PlanDetailsFields`, ViewsPlanDetailsSection.swift; holiday plan M5 design 6.3)
+
+        /** The plan's zone, as its stop reads it (iOS `TripTree.zone(of:in:)`), and the stop's days. */
+        private fun planZone(
+            list: ClearList,
+            trip: PlanTrip,
+        ): ZoneId = TripTree.zone(list, trip.lists, deviceZone.current())
+
+        /** Runs [change] on the stop's plans as the screen has them, writing only the items it changed. */
+        private fun planEdit(change: (PlanEditing, ListItem) -> List<ListItem>) {
+            val (list, item) = editable() ?: return
+            val trip = state.value.trip ?: return
+            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }
+            val zone = planZone(list, trip)
+            val editing =
+                PlanEditing(
+                    stopItems,
+                    itemId,
+                    zone,
+                    TripTree.days(list, trip.lists, deviceZone.current()),
+                    trip.shiftLaterPlans,
+                ) { TripTime.localDate(clock.instant(), zone) }
+            val changed = change(editing, item)
+            val before = stopItems.associateBy { it.id }
+            for (edited in changed) {
+                val original = before[edited.id] ?: continue
+                if (original == edited) continue
+                write { repository.editItem(list, edited.id) { stored -> PlanEditing.applying(stored, original, edited) } }
+            }
+        }
+
+        /** "Day": a day of the stop, or Ideas with null. */
+        public fun setPlanDay(day: String?): Unit = planEdit { editing, _ -> editing.setDay(day) }
+
+        /** "Time" switched on or off. */
+        public fun setPlanTimed(on: Boolean): Unit = planEdit { editing, _ -> editing.setTimed(on) }
+
+        /** "Starts": the minute of the day (0…1439) in the stop's zone. */
+        public fun setPlanStart(minute: Int): Unit = planEdit { editing, _ -> editing.setStart(minute) }
+
+        /** "Length": 0 No End, 1 Ends At, 2 Duration. */
+        public fun setPlanLength(index: Int): Unit = planEdit { editing, _ -> editing.setLength(PlanLength.entries[index]) }
+
+        /** "Ends": the minute of the day (never before the start). */
+        public fun setPlanEnd(minute: Int): Unit = planEdit { editing, _ -> editing.setEnd(minute) }
+
+        /** "Duration": minutes, 15 to 1440 in steps of 15. */
+        public fun setPlanDuration(minutes: Int): Unit = planEdit { editing, _ -> editing.setDuration(minutes.coerceIn(15, 1440)) }
+
+        /** A place picked in Find on Map, or null for Remove Place. */
+        public fun setPlanPlace(place: Place?): Unit = planEdit { _, item -> listOf(PlanEditing.placed(item, place)) }
+
+        /** "Booking reference". */
+        public fun setPlanBookingRef(text: String): Unit = planEdit { _, item -> listOf(PlanEditing.booked(item, text)) }
+
+        /** "Cost" and "Currency": what [text] and [currency] mean together, or nothing while [text] isn't an amount. */
+        public fun setPlanCost(
+            text: String,
+            currency: String,
+            locale: Locale = Locale.getDefault(),
+        ): Unit = planEdit { _, item -> listOf(PlanEditing.costed(item, text, currency, locale)) }
+
+        // Link (iOS `ItemLinkSection`, ViewsItemLinkSection.swift)
+
+        /**
+         * The link field committed (iOS `ItemLinkSection.commit`): [link] is the normalised https link the section got from
+         * `LinkUrl.edit`, or null to remove it. The page's preview loads by itself once it's stored. A viewer's copy
+         * changes nothing.
+         */
+        public fun setLink(link: String?) {
+            if (editable() == null) return
+            committedLink = link
+            // A different link, or none, clears the baseline in the same write (iOS `baselineAfterLinkChange`, §2.6).
+            edit { it.copy(link = link, linkPrice = LinkPriceRules.baselineAfterLinkChange(it.link, link, it.linkPrice)) }
+        }
+
+        /**
+         * The Link section's load returned (iOS `saveCommittedLinkPrice`, ViewsItemLinkSection.swift:219-225): a preview with a
+         * price for the link this sheet committed, with a fresh fetch and no baseline that applies, saves it. Never for a link
+         * merely on view, so opening Item Details writes nothing; checked again against the stored row as it is written.
+         */
+        private fun saveCommittedLinkPrice(
+            preview: LinkPreview?,
+            link: String,
+        ) {
+            val price = preview?.price
+            saveBaseline { stored ->
+                LinkPriceRules.toSaveAfterCommit(
+                    committedLink,
+                    price?.amountMinor,
+                    price?.currency,
+                    link,
+                    linkPreviews.fetchedAt(link),
+                    clock.instant(),
+                    stored.linkPrice,
+                    stored.link,
+                    isEditable = true,
+                )
+            }
+        }
+
+        /**
+         * Writes the baseline [decide] gives for the stored item, when it gives one and the sheet can edit: nothing is written
+         * (no row write, no queued upsert) otherwise. [decide] runs again on the row as it is stored when the write happens.
+         */
+        private fun saveBaseline(decide: (ListItem) -> LinkPriceBaseline?) {
+            val (list, _) = editable() ?: return
+            write { savedBaseline(list, decide) }
+        }
+
+        /** [saveBaseline]'s write, true when something was written. */
+        private suspend fun savedBaseline(
+            list: ClearList,
+            decide: (ListItem) -> LinkPriceBaseline?,
+        ): Boolean {
+            val stored = store.items(list.key).firstOrNull { it.id == itemId } ?: return false
+            if (decide(stored) == null) return false
+            var written = false
+            repository.editItem(list, itemId) { latest ->
+                decide(latest)?.let { baseline ->
+                    written = true
+                    latest.copy(linkPrice = baseline)
+                } ?: latest
+            }
+            return written
+        }
+
+        /**
+         * "Check Price Now" (iOS `checkPrice`, ViewsItemLinkSection.swift:~340): one tap, one request
+         * ([LinkPreviews.check]). The only thing it may write is the starting price, and only when the item has none that
+         * applies and this person can edit it; a viewer checks and never saves. Never the name, whatever title came back.
+         */
+        public fun checkPrice() {
+            val link = state.value.item?.link ?: return
+            writes.launch {
+                val answer = linkPreviews.check(link) as? LinkPriceFetch.Preview ?: return@launch
+                val price = answer.preview.price
+                val (list, _) = editable() ?: return@launch
+                val saved =
+                    writeOrder.withLock {
+                        savedBaseline(list) { item ->
+                            LinkPriceRules
+                                .toSave(
+                                    price?.amountMinor,
+                                    price?.currency,
+                                    link,
+                                    answer.fetchedAt,
+                                    clock.instant(),
+                                    item.linkPrice,
+                                    item.link,
+                                    isEditable = true,
+                                ).takeIf {
+                                    LinkPriceCheck.compare(item.linkPrice, item.link, price?.amountMinor, price?.currency) ==
+                                        LinkPriceCheck.Comparison.FirstPrice
+                                }
+                        }
+                    }
+                if (saved) savedStartingPriceAt.value = linkPreviews.lastCheck(link)?.at
+            }
         }
 
         // Delete and closing

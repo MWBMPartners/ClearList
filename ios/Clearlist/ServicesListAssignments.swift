@@ -67,6 +67,12 @@ enum PersonFilter: Hashable {
     case person(String)
     case nobody
 
+    /// The filter a screen applies: this one, unless it names a person none of `items` is given to any more.
+    func active(in items: [ListItem]) -> PersonFilter {
+        guard case .person(let key) = self, !items.contains(where: { $0.assigneeKey == key }) else { return self }
+        return .everyone
+    }
+
     func includes(_ item: ListItem) -> Bool {
         switch self {
         case .everyone: return true
@@ -178,14 +184,14 @@ enum ListAssignments {
         return AssignablePerson(name: name, userID: nil, colorHex: color, isMe: false)
     }
 
-    /// How many open items on `list` are the user's: by account on a shared
-    /// list, by household name on a personal one.
+    /// How many open items (`ListItem.isOpen`: not checked, not crossed out) on
+    /// `list` are the user's: by account on a shared list, by household name on a personal one.
     static func openItemsForMe(on list: ClearList, myUserID: String?, myHouseholdName: String?) -> Int {
         let key = list.isSharedRemotely
             ? myUserID.map { AssignablePerson.key(name: nil, userID: $0) }
             : AssignablePerson.key(name: myHouseholdName ?? "You", userID: nil)
         guard let key else { return 0 }
-        return ListViewSafety.uniqueByID(list.items).filter { !$0.isChecked && $0.assigneeKey == key }.count
+        return ListViewSafety.uniqueByID(list.items).filter { $0.isOpen && $0.assigneeKey == key }.count
     }
 
     /// Whether rows offer assigning: always on a shared list, otherwise once
@@ -195,16 +201,18 @@ enum ListAssignments {
     }
 
     /// How many of the items given to `key` (nil: to nobody) are done.
+    /// Crossed-out items count in neither.
     static func progress(of key: String?, in items: [ListItem]) -> (done: Int, total: Int) {
-        let theirs = items.filter { $0.assigneeKey == key }
+        let theirs = items.filter { $0.assigneeKey == key && !$0.isCrossedOut }
         return (theirs.filter(\.isChecked).count, theirs.count)
     }
 
     /// Done/total per assignee key in a single pass, so `leader`/`finished` don't
     /// re-scan all items once per person (these run in chores-list view bodies).
+    /// Crossed-out items count in neither.
     static func progressByKey(_ items: [ListItem]) -> [String: (done: Int, total: Int)] {
         var byKey: [String: (done: Int, total: Int)] = [:]
-        for item in items {
+        for item in items where !item.isCrossedOut {
             guard let key = item.assigneeKey else { continue }
             var entry = byKey[key, default: (0, 0)]
             entry.total += 1

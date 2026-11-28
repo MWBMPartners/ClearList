@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -216,7 +217,7 @@ class ListDetailScreenTest {
     @Test
     fun `swiping an item right collects it, and TalkBack offers Collect`() {
         show()
-        assertEquals(listOf("Collect"), row("Milk").fetchSemanticsNode().actionLabels())
+        assertEquals(listOf("Collect", "Cross Out"), row("Milk").fetchSemanticsNode().actionLabels())
         row("Milk").performTouchInput { swipeRight(startX = left + 10f, endX = left + 10f + 300.dp.toPx()) }
         compose.waitForIdle()
         assertEquals(listOf("toggle Milk"), calls)
@@ -240,6 +241,65 @@ class ListDetailScreenTest {
         compose.onNodeWithText("View Details").performClick()
         assertEquals(listOf("Milk", "Milk"), opened)
         assertTrue(calls.isEmpty())
+    }
+
+    /** F1: the long-press menu's Rename, with the pencil, right after View Details (ViewsListDetailView.swift:984). */
+    @Test
+    fun `a long press offers Rename right after View Details, which opens the item for renaming`() {
+        val renamed = mutableListOf<String>()
+        showWith(state, ListDetailActions(onOpenItem = {}, onRenameItem = { renamed += it.name }))
+        row("Milk").performTouchInput { longClick() }
+        val details =
+            compose
+                .onNodeWithText("View Details")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val rename =
+            compose
+                .onNodeWithText("Rename")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val collected =
+            compose
+                .onNodeWithText("Mark Collected")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        assertTrue("Rename follows View Details: $details, $rename", rename > details)
+        assertTrue("and comes before Mark Collected: $rename, $collected", rename < collected)
+        compose.onNodeWithText("Rename").performClick()
+        assertEquals(listOf("Milk"), renamed)
+    }
+
+    @Test
+    fun `a view-only copy's menu has no Rename`() {
+        showWith(
+            Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers),
+            ListDetailActions(onOpenItem = {}, onRenameItem = { calls += "rename" }),
+        )
+        row(Gallery.viewerItems.first().name).performTouchInput { longClick() }
+        compose.onNodeWithText("View Details").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(calls.isEmpty())
+    }
+
+    /** F1: "Named from the link" with Rename in the undo toast's style (ViewsListDetailView.swift:3255-3279). */
+    @Test
+    fun `the link toast says Named from the link and its Rename names the item`() {
+        val renamed = mutableListOf<String>()
+        val milk = Gallery.groceryItems.first()
+        showWith(state.copy(linkToastItem = milk), ListDetailActions(onRenameItem = { renamed += it.name }))
+        compose.onNodeWithTag("link-toast").assertIsDisplayed()
+        compose.onNodeWithText("Named from the link").assertIsDisplayed()
+        compose
+            .onNodeWithTag("link-toast-rename")
+            .assertIsDisplayed()
+            .assert(hasText("Rename"))
+            .performClick()
+        assertEquals(listOf(milk.name), renamed)
+
+        state = state.copy(linkToastItem = null)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("link-toast").fetchSemanticsNodes().isEmpty())
     }
 
     private fun showWith(
@@ -426,7 +486,7 @@ class ListDetailScreenTest {
     }
 
     /**
-     * iOS's `List` scrolls while a row is dragged near its edge (`.onMove`, ViewsListDetailView.swift:785-787): the
+     * iOS's `List` scrolls while a row is dragged near its edge (`.onMove`, ViewsListDetailView.swift:784-786): the
      * first row of a 30-item aisle, held at the bottom of a short window, stays under the finger as the list scrolls,
      * passes the rows that scroll in, and stops at the aisle's last row (the next aisle is still below). Dropped there,
      * it's last: iOS onMove from 0 to 30.
@@ -756,7 +816,7 @@ class ListDetailScreenTest {
 
         assertEquals(listOf("someone else Order the cake Kim"), calls)
         assertTrue(compose.onAllNodesWithText("Someone Else").fetchSemanticsNodes().isEmpty())
-        // Given out with the light haptic, as the menu's own choices are (iOS `assign`, ViewsListDetailView.swift:1466-1470).
+        // Given out with the light haptic, as the menu's own choices are (iOS `assign`, ViewsListDetailView.swift:1465-1469).
         assertEquals(HapticFeedbackConstants.CLOCK_TICK, lastHaptic())
     }
 
@@ -876,7 +936,7 @@ class ListDetailScreenTest {
             }
         }
         compose.onNodeWithContentDescription("More options").performClick()
-        // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:989-1002).
+        // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:988-1001).
         val entries =
             compose
                 .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe") or hasText("Scan Receipt") or hasText("Set Budget")))

@@ -1,7 +1,9 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -13,9 +15,11 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.SupabaseRows
+import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
@@ -107,6 +111,66 @@ class PersonalBackupTest {
             assertNull(uploaded[bad]) // retried next foreground
         }
 
+    /**
+     * Seams review S3: a shape the tree guard refuses (`23514 clearlist_tree:`; here `has_bills`, a stale copy that would move a
+     * stop with bills out of its shared trip) doesn't keep the list from backing up: it goes again without its four structure
+     * columns, which the server keeps, then its items, and it's recorded under its fingerprint, so the refused shape isn't sent
+     * again at the next foreground. Any other rejection still waits for the next one.
+     */
+    @Test
+    fun `a backup that can't move a stop backs up the rest`() =
+        runTest {
+            val trip = ClearList(name = "Italy", layout = TripLayout.ITINERARY)
+            val stop =
+                ClearList(name = "Rome", layout = TripLayout.ITINERARY, parentListId = trip.id, rootListId = trip.id, sortOrderInParent = 0)
+            val lists =
+                listOf(
+                    PersonalBackup.Snapshot.of(trip, emptyList(), "user-1"),
+                    PersonalBackup.Snapshot.of(stop, listOf(ListItem(name = "Colosseum")), "user-1"),
+                )
+            val refusal =
+                SupabaseError.http(
+                    400,
+                    """{"code":"23514","message":"clearlist_tree: a list with bills can't change trips","hint":"has_bills"}""",
+                )
+            val sent = mutableListOf<List<JsonObject>>()
+            var itemRequests = 0
+            val uploader =
+                PersonalBackup.Uploader(
+                    lists = { rows ->
+                        sent += rows
+                        if (rows.any { it["id"] == JsonPrimitive(stop.id.toString()) && "parent_list_id" in it }) throw refusal
+                    },
+                    items = { itemRequests += 1 },
+                )
+            val uploaded = mutableMapOf<String, String>()
+            PersonalBackup.upload(lists, uploaded, uploader)
+
+            // The bulk, then the trip on its own, the stop on its own (refused), and the stop without its shape.
+            assertEquals(4, sent.size)
+            val shapeless = sent.last().single()
+            assertEquals(JsonPrimitive("Rome"), shapeless["name"])
+            assertTrue(SyncedListMetadata.STRUCTURE_COLUMN_NAMES.none { it in shapeless })
+            assertEquals(JsonPrimitive("itinerary"), sent[1].single()["layout"], "The trip's own shape still goes")
+            assertEquals(1, itemRequests, "The stop's items still back up")
+            assertEquals(lists.associate { it.listId to it.fingerprint }, uploaded)
+
+            sent.clear()
+            itemRequests = 0
+            PersonalBackup.upload(lists, uploaded, uploader)
+            assertTrue(sent.isEmpty() && itemRequests == 0, "Recorded: not sent (and refused) again at every foreground")
+            // Only once it changes.
+            val renamed =
+                PersonalBackup.Snapshot.of(
+                    stop.copy(name = "Roma"),
+                    listOf(ListItem(name = "Colosseum")),
+                    "user-1",
+                    uploaded[stop.id.toString()],
+                )
+            PersonalBackup.upload(listOf(lists[0], renamed), uploaded, uploader)
+            assertEquals(JsonPrimitive("Roma"), sent.last().single()["name"])
+        }
+
     @Test
     fun `only changed lists are sent and deleted ones leave the ledger`() =
         runTest {
@@ -157,7 +221,8 @@ class PersonalBackupTest {
     /**
      * The whole fingerprint pipeline on fixed rows: JSON (numbers by `Double.toString`), UTF-8, SHA-256 and Base64.
      * `:compat:device` runs this on ART, whose number printing, digest and encoder must agree with the JDK's. A
-     * deliberate change to the rows changes the value.
+     * deliberate change to the rows changes the value (M4: a sole-writer list row gained `event_end_at` and the six `place_*`;
+     * M5: a sole-writer item row gained the fourteen plan columns, as nulls; M9e: the four `link_price_*` columns, as nulls).
      */
     @Test
     fun `a fingerprint is the same on every platform`() {
@@ -178,7 +243,62 @@ class PersonalBackupTest {
                 estimatedPrice = 2.675,
                 createdAt = at,
             )
-        assertEquals("B9UiFcA9Y9ppT/RGf0QwvTekt4bF4/9wYoOLWDKh/wY=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+        assertEquals("wGGIRzssXIkzRgZ4I7zRt83lVRfZanQ5whh2UsrOWYc=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+    }
+
+    /**
+     * The backup's counterpart of iOS `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed` (M9e §3.1, the echo hash at
+     * ServicesSharedListSyncEngine.swift:2596): a starting price saved on a personal list's item changes the list's
+     * fingerprint, so the next backup sends it, and a rename keeps it.
+     */
+    @Test
+    fun `a baseline saved on a personal list changes its fingerprint`() {
+        val list = ClearList(name = "Wedding gifts")
+        val link = "https://www.johnlewis.com/le-creuset-casserole/p123"
+        val casserole = ListItem(name = "Casserole", link = link)
+        val baseline = LinkPriceBaseline(23_900, "GBP", Instant.parse("2026-10-03T09:41:00Z"), "427696a74965f92b")
+
+        fun fingerprint(item: ListItem) = PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint
+        val priced = casserole.copy(linkPrice = baseline)
+        assertNotEquals(fingerprint(casserole), fingerprint(priced))
+        assertNotEquals(fingerprint(priced), fingerprint(priced.copy(linkPrice = baseline.copy(amountMinor = 19_900))))
+        assertEquals(fingerprint(priced), fingerprint(priced.copy(linkPrice = baseline.copy(at = baseline.at.plusMillis(400)))))
+        val row =
+            PersonalBackup.Snapshot
+                .of(list, listOf(priced), "user-1")
+                .items
+                .single()
+        assertEquals(JsonPrimitive("427696a74965f92b"), row["link_price_key"])
+    }
+
+    /**
+     * iOS `CrossOutSyncTests.bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (CrossOutTests.swift:395-401), the backup's
+     * part: a personal list's rows are the owner's alone, so every row sends every optional column (null when unset) and
+     * the snapshot is one column group; a cross-out is unsigned, and a restore sends the nulls (`SoleWriterRowsTest`).
+     */
+    @Test
+    fun `a personal backup's rows send every optional column in one column group`() {
+        val at = Instant.parse("2026-11-07T09:00:00Z")
+        val list = ClearList(name = "Party")
+        val items =
+            listOf(
+                ListItem(name = "Cups"),
+                ListItem(name = "Cake").toggledCrossedOut(list, "Sam", at),
+                ListItem(name = "Dip", dueDate = at),
+                ListItem(name = "Plates"),
+                ListItem(name = "Candles").withCrossedOut(true, null, at),
+            )
+        val snapshot = PersonalBackup.Snapshot.of(list, items, "user-1")
+        val groups = SupabaseRows.columnGroups(snapshot.items)
+        assertEquals(1, groups.size)
+        assertEquals(5, groups.single().size)
+        val crossed = snapshot.items.filter { it["crossed_out_at"] is JsonPrimitive && it["crossed_out_at"] != JsonNull }
+        assertEquals(2, crossed.size)
+        assertTrue(crossed.all { it["crossed_out_at"] == JsonPrimitive("2026-11-07T09:00:00Z") && it["crossed_out_by"] == JsonNull })
+        assertEquals(3, snapshot.items.count { it["crossed_out_at"] == JsonNull && it["crossed_out_by"] == JsonNull })
+        val restored = PersonalBackup.Snapshot.of(list, items.map { it.withCrossOutCleared() }, "user-1")
+        assertNotEquals(snapshot.fingerprint, restored.fingerprint)
+        assertTrue(restored.items.all { it["crossed_out_at"] == JsonNull && it["crossed_out_by"] == JsonNull })
     }
 
     @Test
@@ -264,8 +384,9 @@ class PersonalBackupTest {
             val storedItem = store.item(milk.id)!!
             assertEquals(mine.copy(name = "n".repeat(998), budget = 99_999_999.99), storedList)
             assertEquals(milk.copy(name = "n".repeat(998), quantity = 1.0, estimatedPrice = 0.0), storedItem)
-            assertEquals(listOf(SupabaseRows.list(storedList, "user-a")), listsSent)
-            assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a")), itemsSent)
+            // A backup row is a sole-writer row whose tree structure goes only once set (M5 §4.10, ServicesSupabaseService.swift:37-40).
+            assertEquals(listOf(SupabaseRows.list(storedList, "user-a", soleWriter = true, backup = true)), listsSent)
+            assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a", soleWriter = true)), itemsSent)
             // Another account's list isn't taken, so it isn't cut either.
             assertEquals(long, store.lists.getValue(theirs.id).name)
         }
@@ -285,7 +406,7 @@ class PersonalBackupTest {
             backgroundScope,
         )
 
-    /** iOS `syncAll` works for its `AccountOperation`'s account and returns when that isn't current (ServicesSupabaseService.swift:58-61). */
+    /** iOS `syncAll` works for its `AccountOperation`'s account and returns when that isn't current (ServicesSupabaseService.swift:101-104). */
     @Test
     fun `a backup started for an account that has since changed sends nothing and keeps no ledger`() =
         runTest {

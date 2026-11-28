@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.wear
 
-import android.os.Looper
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -19,6 +18,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.google.common.util.concurrent.ListenableFuture
 import com.mwbm.clearlist.core.wear.InMemoryBlobStore
 import com.mwbm.clearlist.core.wear.PhoneListsContext
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import com.mwbm.clearlist.wear.tile.ClearlistTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +32,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.Executor
 
@@ -62,7 +61,7 @@ class ClearlistTileTest(
         val deadline = System.currentTimeMillis() + 10_000
         while (!isDone) {
             check(System.currentTimeMillis() < deadline) { "The Tile didn't answer" }
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             Thread.sleep(5)
         }
         return get()
@@ -171,7 +170,7 @@ class ClearlistTileTest(
                     )
             }
             drawn.await()
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             // The capture copies the frame the window last committed: wait for one of what's there now
             // (`:testing:screenshot`'s awaitWindowsDrawn, for a window without Compose).
             var committed = false
@@ -185,7 +184,7 @@ class ClearlistTileTest(
                 }
                 repeat(20) {
                     if (!committed) {
-                        shadowOf(Looper.getMainLooper()).idle()
+                        MainLooper.idle()
                         Thread.sleep(1)
                     }
                 }

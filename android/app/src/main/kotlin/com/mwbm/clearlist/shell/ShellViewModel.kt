@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
@@ -21,8 +22,10 @@ import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.startup.AppSession
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,7 +35,7 @@ import javax.inject.Inject
 /** The design system's style for a saved style: the same choice, matched by its iOS raw value. */
 fun AppStyle.clearlistStyle(): ClearlistStyle = ClearlistStyle.fromRaw(raw)
 
-/** Settings ▸ Appearance: the style, and Light & Dark (iOS `appStyled()` and `preferredColorScheme`, ClearlistApp.swift:85-91). */
+/** Settings ▸ Appearance: the style, and Light & Dark (iOS `appStyled()` and `preferredColorScheme`, ClearlistApp.swift:126-135). */
 data class ThemeChoice(
     val style: ClearlistStyle,
     val colorScheme: AppColorScheme,
@@ -84,9 +87,11 @@ class ShellViewModel
         private val recipeLinks: RecipeLinkImports,
         private val session: AppSession,
         private val shortcuts: ShortcutRunner,
-        /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
+        /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:88). */
         val joinNamePrompter: DisplayNamePrompter,
         private val watch: WatchCompanion,
+        /** A booking another app shared waits here for review (M9b design §1.12). */
+        private val bookingInbox: BookingInboxStore,
     ) : ViewModel() {
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
@@ -97,13 +102,48 @@ class ShellViewModel
             combine(auth.account, settings.flow(AppSetting.SKIPPED_AUTH), Gate::of)
                 .stateIn(viewModelScope, SharingStarted.Eagerly, Gate.of(auth.account.value, settings[AppSetting.SKIPPED_AUTH]))
 
-        /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:188-191). */
+        /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:230-233). */
         val openListId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_LIST_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_LIST_ID])
 
+        private val sharedBookingId = MutableStateFlow<String?>(null)
+
+        /** The shared booking whose Import Booking screen is up (its id in [BookingInboxStore]), if any. */
+        val sharedBooking: StateFlow<String?> = sharedBookingId.asStateFlow()
+
+        /** Entries the person chose "Keep for Later" for: not shown again until the app next starts or is opened by a share. */
+        private val keptBookings = HashSet<String>()
+
+        /**
+         * A share opened the app with [id] (iOS can't: its extension only queues, ContentView presents the oldest on
+         * foreground; M9b design §1.12, D11): that entry's screen comes up at once, unless another is being reviewed. An id that
+         * isn't this account's, or is gone, shows nothing.
+         */
+        fun openSharedBooking(id: String) {
+            if (sharedBookingId.value != null) return
+            keptBookings.remove(id)
+            if (bookingInbox.entry(id, auth.accountScope) != null) sharedBookingId.value = id
+        }
+
+        /** The app started (or the tabs appeared): old shared files are swept, and the oldest waiting booking is shown. */
+        fun drainBookingInbox() {
+            viewModelScope.launch {
+                bookingInbox.sweep()
+                if (sharedBookingId.value != null) return@launch
+                sharedBookingId.value = bookingInbox.entries(auth.accountScope).firstOrNull { it.id !in keptBookings }?.id
+            }
+        }
+
+        /** The booking's screen closed: it was added or discarded (the next waiting one is shown), or put off. */
+        fun bookingClosed(keepForLater: Boolean = false) {
+            sharedBookingId.value?.let { if (keepForLater) keptBookings += it }
+            sharedBookingId.value = null
+            drainBookingInbox()
+        }
+
         val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
 
-        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:784, :814). */
+        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:633, :647). */
         val recipeNotice: StateFlow<RecipeLinkNotice?> get() = recipeLinks.notice
 
         /** A launcher shortcut's or App Action's reply (iOS: what Siri shows and says for an App Intent). */
@@ -112,7 +152,7 @@ class ShellViewModel
         /** Export Analytics Data's JSON, for the share sheet. */
         val shortcutExport: StateFlow<String?> get() = shortcuts.export
 
-        /** Why the phone refused a watch's tick: "Couldn't Save Changes" (ContentView.swift:180-182, :206-212). */
+        /** Why the phone refused a watch's tick: "Couldn't Save Changes" (ContentView.swift:222-224, :248-254). */
         val watchRefusal: StateFlow<String?> get() = watch.refusal
 
         fun watchRefusalSeen() = watch.refusalSeen()

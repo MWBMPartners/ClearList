@@ -69,6 +69,10 @@ struct ListKind: Identifiable, Equatable {
               keywords: ["holiday", "vacation", "beach", "getaway"]),
         .init(id: "camping", name: "Camping", symbol: "tent", emoji: "🏕️", type: .packing, colorHex: "#34C759",
               keywords: ["camping", "camp", "hike", "hiking"]),
+        // A trip (holiday plan M5, docs/plans/designs/M5-trips.md 6.2): its list is created with the itinerary layout.
+        // `.general` keeps shopping, packing suggestions and purchase history off. Older builds see a General list.
+        .init(id: "trip", name: "Trip", symbol: "signpost.right.and.left", emoji: "🧭", type: .general, colorHex: "#2DD4BF",
+              keywords: ["itinerary", "road trip", "city break", "interrail", "tour"]),
         .init(id: "moving", name: "Moving house", symbol: "shippingbox", emoji: "📦", type: .todo, colorHex: "#FF9500",
               keywords: ["moving", "move house", "removals", "new house", "new flat"]),
         .init(id: "home", name: "Home", symbol: "house", emoji: "🏠", type: .todo, colorHex: "#007AFF",

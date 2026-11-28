@@ -73,16 +73,18 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.tactile
+import com.mwbm.clearlist.core.designsystem.currentLocale
+import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.SpendingExport
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.UUID
 
 /** iOS has no identifiers on the sheet; these are the tags tests find its parts by. */
@@ -278,7 +280,8 @@ private fun DateButton(
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val locale = currentLocale()
-    val text = remember(day, locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day) }
+    val dates = rememberMediumDate(locale)
+    val text = remember(day, dates) { dates.format(day) }
     val shape = RoundedCornerShape(50)
     BasicText(
         text,
@@ -348,7 +351,7 @@ private fun OptionCard(
 }
 
 /**
- * iOS `cardStyle(accentColor:)` (UtilitiesTheme.swift:78-108): the style's card, Tint's washed in [accent] at 12%, Ledger's
+ * iOS `cardStyle(accentColor:)` (UtilitiesTheme.swift:63-93): the style's card, Tint's washed in [accent] at 12%, Ledger's
  * and Compact's ringed; full width unless it hugs its content.
  */
 @Composable

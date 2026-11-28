@@ -1,28 +1,18 @@
 package com.mwbm.clearlist.core.designsystem.component
 
 import com.mwbm.clearlist.core.designsystem.iosSource
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * The components' words and timings against the Swift views they come from, so a change on iOS fails here until
  * Android follows. Strings are read from res/values/strings.xml and found, as Swift writes them, in the source.
  */
 class ComponentSourcesTest {
-    private val strings: Map<String, String> by lazy {
-        val file = File("src/main/res/values/strings.xml")
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
-        val nodes = document.getElementsByTagName("string")
-        (0 until nodes.length).associate { index ->
-            val node = nodes.item(index)
-            val raw = node.textContent
-            // Android's resource escapes: surrounding quotes keep spaces, \' is an apostrophe.
-            node.attributes.getNamedItem("name").nodeValue to raw.removeSurrounding("\"").replace("\\'", "'")
-        }
-    }
+    // Android's resource escapes: surrounding quotes keep spaces, \' is an apostrophe.
+    private val strings: Map<String, String> by lazy { AndroidStrings.read { it.removeSurrounding("\"").replace("\\'", "'") } }
 
     private fun swift(file: String) = iosSource("Clearlist/$file").readText()
 
@@ -111,12 +101,89 @@ class ComponentSourcesTest {
             ".font(.appNumber(size: 14, weight: .semibold))",
             ".padding(.horizontal, 10)",
             ".padding(.vertical, 5)",
-            "accentColor.opacity(0.14)",
-            "accentColor.opacity(0.18), lineWidth: 0.5",
+            ".glassPill(accent: accentColor, selected: true)",
             ".snappy(duration: 0.2)",
-            "by: soon ? 1 : 60",
+            "TimelineView(CountdownSchedule(date: date))",
+            // Seconds except on the always-on display (`isLuminanceReduced`; Android has no such cadence).
+            "@Environment(\\.isLuminanceReduced) private var luminanceReduced",
+            "let showsSeconds = !luminanceReduced",
+            // Spoken with its units spelled out, "Countdown: 5 hours, 12 minutes, 3 seconds".
+            "EventText.spokenCountdown(to: date, now: context.date, showsSeconds: showsSeconds)",
+            ".map { \"Countdown: \\($0)\" } ?? \"Event time reached\")",
+            "if phase != .over {",
         )) {
             assertTrue(text, pill.contains(text))
+        }
+    }
+
+    @Test
+    fun `the flip clock matches the iOS source`() {
+        val units = swift("UtilitiesFlipClock.swift")
+        for (text in listOf(
+            "case .days: return \"Days\"",
+            "case .hours: return \"Hours\"",
+            "case .minutes: return \"Minutes\"",
+            "case .seconds: return \"Seconds\"",
+            "static let flipDuration: TimeInterval = 0.35",
+            "static let crossFadeDuration: TimeInterval = 0.25",
+            "static let pulseWindow: TimeInterval = 10",
+            "static let pulseScale: Double = 1.06",
+            // ActivityKit's 8-hour limit; Android's notification keeps its final hour (EventCountdownWindow).
+            "static let length: TimeInterval = 8 * 3_600",
+            "var spokenText: String {",
+            "return \"\\(group.value) \\(noun)\\(group.value == 1 ? \"\" : \"s\")\"",
+            "FlipClockCard(id: \"\\(unit.rawValue).\\(digits.count - 1 - index)\", digit: digit)",
+            "return remaining > 0 && remaining <= length",
+            "if digits.count < 2 { digits.insert(0, at: 0) }",
+        )) {
+            assertTrue(text, units.contains(text))
+        }
+        val clock = swift("ViewsFlipClock.swift").substringAfter("private struct FlipClockFaceView").substringBefore("#Preview")
+        for (text in listOf(
+            "@ScaledMetric(relativeTo: .title) private var fontSize: CGFloat = 30",
+            "CGSize(width: fontSize * 0.84, height: fontSize * 1.18)",
+            "HStack(alignment: .top, spacing: 4)",
+            "HStack(spacing: 3)",
+            "VStack(spacing: fontSize * 0.2)",
+            "@ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 11",
+            "@ScaledMetric(relativeTo: .title) private var dotSize: CGFloat = 3",
+            ".font(.app(size: captionSize, weight: .medium))",
+            "Circle().frame(width: dotSize, height: dotSize)",
+            "ForEach(group.cards) { card in",
+            "CubicKeyframe(FlipClockMotion.pulseScale, duration: 0.12)",
+            "CubicKeyframe(1, duration: 0.3)",
+            ".environment(\\.layoutDirection, .leftToRight)",
+            "Rectangle().fill(theme.separator).frame(height: 1)",
+            ".foregroundStyle(theme.textTertiary)",
+            "min(theme.chipRadius, 8)",
+            "if theme.style == .ledger { shape.strokeBorder(theme.separator, lineWidth: 1) }",
+            ".font(.appNumber(size: fontSize, weight: .semibold))",
+            ".textCase(theme.capitalHeaders ? .uppercase : nil)",
+            ".foregroundStyle(theme.textSecondary)",
+            ".easeIn(duration: FlipClockMotion.flipDuration)",
+            "let shade = 0.28 * sin(progress * .pi)",
+            "top ? 0 : FlipClockInk.bottomShade",
+            "rotation3DEffect(.degrees(-180 * progress)",
+            "rotation3DEffect(.degrees(180 * (1 - progress))",
+            "anchor: .bottom, perspective: 0.5",
+            "anchor: .top, perspective: 0.5",
+        )) {
+            assertTrue(text, clock.contains(text))
+        }
+        val view = swift("ViewsFlipClock.swift").substringBefore("private struct FlipClockFaceView")
+        for (text in listOf(
+            ".accessibilityIdentifier(\"event-countdown\")",
+            "private var accent: Color { FlipClockInk.digit(accentHex, style: style) }",
+            "let showsSeconds = !luminanceReduced",
+            "ViewThatFits(in: .horizontal) {",
+            ".accessibilityLabel(\"Countdown: \\(face.spokenText)\")",
+            "CountdownPill(date: date, accentColor: accent)",
+            ".accessibilityLabel(\"Event time reached\")",
+            "Text(\"It's time!\")",
+            "HapticFeedback.notification(.success)",
+            "if old == .upcoming && new == .celebrating { celebrate() }",
+        )) {
+            assertTrue(text, view.contains(text))
         }
     }
 

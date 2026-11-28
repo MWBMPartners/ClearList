@@ -76,10 +76,13 @@ private struct AuthUser: Decodable {
     let email: String?
 }
 
-private struct SupabaseErrorBody: Decodable {
+nonisolated private struct SupabaseErrorBody: Decodable {
     let message: String?
     let error:   String?
     let msg:     String?
+    /// PostgREST's SQLSTATE and hint (a tree refusal: `23514` and `has_children`, `too_deep`, …).
+    var code:    String? = nil
+    var hint:    String? = nil
 
     var displayMessage: String {
         message ?? error ?? msg ?? "Unknown Supabase error"
@@ -131,19 +134,128 @@ struct SharedRecipeIngredient: Decodable, Identifiable {
 
 // MARK: - Edge Function Receipt Response
 
-/// Allowance fields are optional: servers before the monthly allowance send only the receipt.
-struct SupabaseReceiptResponse: Decodable {
-    let receipt:            SupabaseReceipt
-    let freeScansRemaining: Int?
-    let freeScansPerMonth:  Int?
-    let resetsAt:           String?
+/// The allowance fields every parse-receipt reply carries, and the balance they make.
+protocol ScanAllowanceReply {
+    var freeScansRemaining: Int? { get }
+    var freeScansPerMonth: Int? { get }
+    var resetsAt: String? { get }
+}
 
+extension ScanAllowanceReply {
     var balance: ScanBalance? {
         guard let freeScansRemaining else { return nil }
         return ScanBalance(remaining: freeScansRemaining,
                            perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
                            resetsAt: SupabaseTimestamp.parse(resetsAt))
     }
+}
+
+/// Allowance fields are optional: servers before the monthly allowance send only the receipt.
+struct SupabaseReceiptResponse: Decodable, ScanAllowanceReply {
+    let receipt:            SupabaseReceipt
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let resetsAt:           String?
+}
+
+/// parse-receipt's `mode: "bill"` reply (M7 §3.4). `bill` is nil from a server before bill mode, which
+/// answers with a grocery `receipt` instead (`billResponse` then throws `BillScanError.unavailable`).
+struct SupabaseBillResponse: Decodable, ScanAllowanceReply {
+    let bill:               SupabaseBill?
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let resetsAt:           String?
+}
+
+/// parse-receipt's `mode: "booking"` reply (M9b §1.6). `booking` is nil from a server before booking mode, which
+/// answers with a grocery `receipt` instead (`bookingResponse` then throws `BookingImportError.unavailable`).
+struct SupabaseBookingResponse: Decodable, ScanAllowanceReply {
+    struct Booking: Decodable {
+        var entries: [BookingEntry]
+        var truncated: Bool
+
+        private struct Lossy: Decodable {
+            let entry: BookingEntry?
+            init(from decoder: Decoder) throws { entry = try? BookingEntry(from: decoder) }
+        }
+
+        private enum Keys: String, CodingKey { case entries, truncated }
+
+        /// An entry that doesn't decode is skipped rather than failing the scan.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            entries = try c.decode([Lossy].self, forKey: .entries).compactMap(\.entry)
+            truncated = (try? c.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
+        }
+
+        init(entries: [BookingEntry], truncated: Bool = false) {
+            self.entries = entries
+            self.truncated = truncated
+        }
+    }
+
+    let booking:            Booking?
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let resetsAt:           String?
+
+    init(booking: Booking?, freeScansRemaining: Int? = nil, freeScansPerMonth: Int? = nil, resetsAt: String? = nil) {
+        self.booking = booking
+        self.freeScansRemaining = freeScansRemaining
+        self.freeScansPerMonth = freeScansPerMonth
+        self.resetsAt = resetsAt
+    }
+}
+
+/// A scanned bill in integer minor units of `currency` (the server's `parseBillJson`). A line that doesn't
+/// decode is skipped rather than failing the scan; `BillScanService.draft(from:hint:)` bounds the rest.
+struct SupabaseBill: Decodable {
+    let merchant:            String?
+    let date:                String?
+    let currency:            String?
+    let currencyFromReceipt: Bool?
+    let lines:               [SupabaseBillLine]
+    let subtotalMinor:       Int64?
+    let serviceMinor:        Int64?
+    let tipMinor:            Int64?
+    let taxMinor:            Int64?
+    let taxIncludedMinor:    Int64?
+    let discountMinor:       Int64?
+    let totalMinor:          Int64?
+
+    private enum CodingKeys: String, CodingKey {
+        case merchant, date, currency, currencyFromReceipt, lines, subtotalMinor, serviceMinor, tipMinor, taxMinor,
+             taxIncludedMinor, discountMinor, totalMinor
+    }
+
+    private struct Lossy: Decodable {
+        let line: SupabaseBillLine?
+        init(from decoder: Decoder) throws { line = try? SupabaseBillLine(from: decoder) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func minor(_ key: CodingKeys) -> Int64? { (try? c.decodeIfPresent(Int64.self, forKey: key)) ?? nil }
+        merchant = (try? c.decodeIfPresent(String.self, forKey: .merchant)) ?? nil
+        date = (try? c.decodeIfPresent(String.self, forKey: .date)) ?? nil
+        currency = (try? c.decodeIfPresent(String.self, forKey: .currency)) ?? nil
+        currencyFromReceipt = (try? c.decodeIfPresent(Bool.self, forKey: .currencyFromReceipt)) ?? nil
+        lines = try c.decode([Lossy].self, forKey: .lines).compactMap(\.line)
+        subtotalMinor = minor(.subtotalMinor)
+        serviceMinor = minor(.serviceMinor)
+        tipMinor = minor(.tipMinor)
+        taxMinor = minor(.taxMinor)
+        taxIncludedMinor = minor(.taxIncludedMinor)
+        discountMinor = minor(.discountMinor)
+        totalMinor = minor(.totalMinor)
+    }
+}
+
+struct SupabaseBillLine: Decodable {
+    let name:           String
+    let quantity:       Int64?
+    let unitPriceMinor: Int64?
+    let totalMinor:     Int64
 }
 
 struct SupabaseReceipt: Decodable {
@@ -333,9 +445,36 @@ struct RemoteListItem: Decodable {
     var assigneeName:   String? = nil
     /// When it's due (servers before 20261019120000 don't send it).
     var dueAt:          String? = nil
+    /// The item's https link (servers before 20261107120000 don't send it).
+    var link:           String? = nil
+    /// Crossed out, when and by whom (servers before 20261107130000 send neither).
+    var crossedOutAt:   String? = nil
+    var crossedOutBy:   String? = nil
+    /// Plan fields (servers before 20261107150000 send none of them). `cost_minor` is a `bigint`,
+    /// which PostgREST returns as a JSON number.
+    var startAt:          String? = nil
+    var endAt:            String? = nil
+    var durationMinutes:  Int?    = nil
+    var dayDate:          String? = nil
+    var placeName:        String? = nil
+    var placeAddress:     String? = nil
+    var placeLat:         Double? = nil
+    var placeLng:         Double? = nil
+    var placeMapsID:      String? = nil
+    var placeTz:          String? = nil
+    var bookingRef:       String? = nil
+    var costMinor:        Int?    = nil
+    var currency:         String? = nil
+    var travelModeToNext: String? = nil
+    /// The link's starting price, one group (servers before 20261107200100 send none of them). `link_price_minor`
+    /// is a `bigint` (a JSON number), `link_price_at` a timestamp (`SupabaseTimestamp.parse`).
+    var linkPriceMinor:    Int64?  = nil
+    var linkPriceCurrency: String? = nil
+    var linkPriceAt:       String? = nil
+    var linkPriceKey:      String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, quantity, unit, category, notes, price
+        case id, name, emoji, quantity, unit, category, notes, price, link, currency
         case listId         = "list_id"
         case sortOrder      = "sort_order"
         case isChecked      = "is_checked"
@@ -350,6 +489,25 @@ struct RemoteListItem: Decodable {
         case assigneeID     = "assignee_id"
         case assigneeName   = "assignee_name"
         case dueAt          = "due_at"
+        case crossedOutAt   = "crossed_out_at"
+        case crossedOutBy   = "crossed_out_by"
+        case startAt          = "start_at"
+        case endAt            = "end_at"
+        case durationMinutes  = "duration_minutes"
+        case dayDate          = "day_date"
+        case placeName        = "place_name"
+        case placeAddress     = "place_address"
+        case placeLat         = "place_lat"
+        case placeLng         = "place_lng"
+        case placeMapsID      = "place_maps_id"
+        case placeTz          = "place_tz"
+        case bookingRef       = "booking_ref"
+        case costMinor        = "cost_minor"
+        case travelModeToNext = "travel_mode_to_next"
+        case linkPriceMinor    = "link_price_minor"
+        case linkPriceCurrency = "link_price_currency"
+        case linkPriceAt       = "link_price_at"
+        case linkPriceKey      = "link_price_key"
     }
 }
 
@@ -368,9 +526,25 @@ struct RemoteList: Decodable {
     /// Event details (servers before 20261019120000 send neither).
     var eventAt:        String? = nil
     var eventPlace:     String? = nil
+    /// The event's end and structured place (servers before 20261107140000 send none of them).
+    var eventEndAt:     String? = nil
+    var placeName:      String? = nil
+    var placeAddress:   String? = nil
+    var placeLat:       Double? = nil
+    var placeLng:       Double? = nil
+    var placeMapsID:    String? = nil
+    var placeTz:        String? = nil
+    /// The tree columns (servers before 20261107150000 send none of them; `root_list_id` is the server's).
+    var layout:            String? = nil
+    var parentListID:      String? = nil
+    var rootListID:        String? = nil
+    var sortOrderInParent: Int?    = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, budget
+        case id, name, emoji, budget, layout
+        case parentListID      = "parent_list_id"
+        case rootListID        = "root_list_id"
+        case sortOrderInParent = "sort_order_in_parent"
         case userId         = "user_id"
         case listType       = "list_type"
         case accentColorHex = "accent_color_hex"
@@ -379,16 +553,61 @@ struct RemoteList: Decodable {
         case lastModifiedBy = "last_modified_by"
         case eventAt        = "event_at"
         case eventPlace     = "event_place"
+        case eventEndAt     = "event_end_at"
+        case placeName      = "place_name"
+        case placeAddress   = "place_address"
+        case placeLat       = "place_lat"
+        case placeLng       = "place_lng"
+        case placeMapsID    = "place_maps_id"
+        case placeTz        = "place_tz"
     }
+}
+
+/// A `grocery_lists` row's tree columns, as `patchListMetadataRow` asks for them back
+/// (`select=id,layout,parent_list_id,root_list_id,sort_order_in_parent`): the shape the server stored.
+struct RemoteListShape: Decodable, Equatable {
+    var id:                String? = nil
+    var layout:            String? = nil
+    var parentListID:      String? = nil
+    var rootListID:        String? = nil
+    var sortOrderInParent: Int?    = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, layout
+        case parentListID      = "parent_list_id"
+        case rootListID        = "root_list_id"
+        case sortOrderInParent = "sort_order_in_parent"
+    }
+
+    /// The `select` that returns it.
+    static let select = "id,layout,parent_list_id,root_list_id,sort_order_in_parent"
 }
 
 /// The one body shape per table this app writes. Shared pushes, the first
 /// share and the personal backup all build rows here; callers bring the
 /// models within `ServerBounds` first.
+///
+/// `soleWriter`: the row is the owner's alone, so it sends every optional
+/// column, null when unset (API_CONTRACT §5.2, §8). Only the first share and
+/// the personal backup pass it: they upsert the same ids, so without the nulls
+/// a value cleared since the last backup would survive on the server and come
+/// back to every member with the next pull. Any other full row (a shared
+/// list's insert or PATCH fallback) leaves unset optional columns out, so it
+/// never erases what another member set.
 enum SupabaseRows {
     /// A `grocery_lists` row. Pin and archive are personal: only a personal
-    /// list or the owner's copy writes them.
-    @MainActor static func list(_ list: ClearList, userID: String?) -> [String: Any] {
+    /// list or the owner's copy writes them. `backup` (the personal backup's
+    /// sole-writer rows) sends the tree's structure only once set, never as
+    /// nulls: a device that hasn't yet received a move of the list into a
+    /// shared trip must not move it back out (M5 review finding 8). The first
+    /// share sends all four, null when unset, so its row is reshaped.
+    /// `structureBackedUp` (a backup only): this device's last backup of the
+    /// list sent a shape, so a list it has since moved out of a personal trip,
+    /// or turned back into a plain list, sends the four nulls (review 2, S3):
+    /// otherwise its row stays live under the old root and counts toward that
+    /// trip's 50 lists.
+    @MainActor static func list(_ list: ClearList, userID: String?, soleWriter: Bool = false, backup: Bool = false,
+                                structureBackedUp: Bool = false) -> [String: Any] {
         var row: [String: Any] = [
             "id":               list.id.uuidString,
             "name":             list.name,
@@ -398,12 +617,18 @@ enum SupabaseRows {
             "is_permanent":     list.isPermanent,
             "budget":           ServerBounds.amount(list.budget).map { $0 as Any } ?? NSNull()
         ]
+        // Only once set (a server without these columns still takes every other
+        // list), unless the owner is the only writer: then all of them.
+        let metadata = SyncedListMetadata(list)
         if list.shareRole == nil || list.shareRole == "owner" {
             row["is_pinned"] = list.isPinned
             row["is_archived"] = list.isArchived
+            // Only the owner's or a personal copy ever writes a tree's shape (M5 §1.7), as one group.
+            let structure = soleWriter && (!backup || structureBackedUp)
+                ? metadata.soleWriterStructureFields : metadata.structureFields
+            for (column, value) in structure { row[column] = value }
         }
-        // Only once set: a server without these columns still takes every other list.
-        for (column, value) in SyncedListMetadata(list).eventFields { row[column] = value }
+        for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
         if let userID { row["user_id"] = userID }
         return row
     }
@@ -411,9 +636,11 @@ enum SupabaseRows {
     /// A `list_items` row with every synced column (explicit NULLs). deleted_at
     /// is left out so a stale upsert can't revive an item a collaborator
     /// deleted; updated_at (the pull cursor) is server-stamped. added_by is
-    /// only ever stored on insert (the server freezes it afterwards).
-    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?) -> [String: Any] {
-        var row = SyncedItemFields(item).fullBodyFields
+    /// only ever stored on insert (the server freezes it afterwards). The
+    /// optional columns only once set, or all of them for a `soleWriter` row.
+    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?, soleWriter: Bool = false) -> [String: Any] {
+        let fields = SyncedItemFields(item)
+        var row = soleWriter ? fields.soleWriterBodyFields : fields.fullBodyFields
         row["id"] = item.id.uuidString
         row["list_id"] = listID.uuidString
         row["source"] = "manual"
@@ -444,8 +671,10 @@ enum SupabaseTimestamp {
         return f
     }()
 
+    /// Nil for nil, unreadable text, and PostgREST's `"infinity"` / `"-infinity"`
+    /// (valid timestamptz input that no instant represents): absent, never a date.
     static func parse(_ string: String?) -> Date? {
-        guard let s = string else { return nil }
+        guard let s = string, !isInfinite(s) else { return nil }
         return isoFractional.date(from: s)
             ?? isoPlain.date(from: s)
             ?? microFormatter.date(from: s)
@@ -455,6 +684,12 @@ enum SupabaseTimestamp {
     /// UTC "Z" form — deliberately avoids '+' so values are query-string safe.
     static func string(from date: Date) -> String {
         isoPlain.string(from: date)
+    }
+
+    /// Postgres' infinite timestamps, in any case, with an optional sign.
+    private static func isInfinite(_ s: String) -> Bool {
+        let word = s.trimmingCharacters(in: .whitespaces).lowercased()
+        return word == "infinity" || word == "-infinity" || word == "+infinity"
     }
 }
 
@@ -491,6 +726,46 @@ enum SupabaseError: LocalizedError {
         case .invalidInput(let m):     return m
         }
     }
+
+    /// The message every tree refusal starts with (`grocery_lists_tree_guard`, 20261107150000).
+    static let treeRefusalPrefix = "clearlist_tree:"
+
+    /// The server refused a tree shape (M5 §4.9): HTTP 400 whose body has `code` 23514 and a message
+    /// starting `clearlist_tree:` (`sharingRequest` keeps only such a message under that prefix; a plain
+    /// CHECK violation, also 23514, names its constraint instead).
+    var isTreeRefusal: Bool {
+        guard case .httpError(400, let message) = self else { return false }
+        return message.hasPrefix(Self.treeRefusalPrefix)
+    }
+
+    /// The refusal's hint (`has_children`, `parent_missing`, `other_owner`, `not_a_trip`, `too_deep`,
+    /// `shared`, `too_many`, `has_bills`), or nil when `data` with `status` isn't a tree refusal.
+    static func treeRefusalHint(status: Int, data: Data) -> String? {
+        guard status == 400, let body = try? JSONDecoder().decode(SupabaseErrorBody.self, from: data),
+              body.code == "23514", body.message?.hasPrefix(treeRefusalPrefix) == true else { return nil }
+        return body.hint ?? ""
+    }
+
+    /// The guard's hint for a stop that holds bills moving to another trip or out of its tree (20261107160100):
+    /// its bills, claims and settlements stay with the trip's people (seams review S3).
+    static let stopHasBillsHint = "has_bills"
+
+    /// A tree refusal's message with its hint kept at the end, as " [hint]" (`sharingRequest`), so callers can
+    /// tell the refusals apart (`treeRefusalReason`); still prefixed `clearlist_tree:`.
+    static func treeRefusalMessage(_ message: String, hint: String) -> String {
+        hint.isEmpty ? message : "\(message) [\(hint)]"
+    }
+
+    /// The tree refusal's hint (`has_bills`, `too_deep`, …), nil for any other error or a refusal without one.
+    var treeRefusalReason: String? {
+        guard isTreeRefusal, case .httpError(_, let message) = self, message.hasSuffix("]"),
+              let open = message.range(of: " [", options: .backwards) else { return nil }
+        let hint = message[open.upperBound..<message.index(before: message.endIndex)]
+        return hint.isEmpty ? nil : String(hint)
+    }
+
+    /// The server kept a stop in its trip because it has bills.
+    var isStopWithBillsRefusal: Bool { treeRefusalReason == Self.stopHasBillsHint }
 }
 
 // MARK: - SupabaseManager
@@ -509,7 +784,7 @@ final class SupabaseManager: ObservableObject {
     // Published so Views can react to sign-in/out without explicit observation.
     @Published private(set) var session: SupabaseSession?
     @Published private(set) var accountGeneration = UUID()
-    private let identity = AccountRequestGate()
+    private let identity: AccountRequestGate
     private(set) var initialAccountScope = "guest"
     @Published private(set) var pendingDeletionAttempt: AccountDeletionAttempt?
     var hasPendingAccountDeletion: Bool { pendingDeletionAttempt?.scope == accountScope }
@@ -537,17 +812,32 @@ final class SupabaseManager: ObservableObject {
         guard completingDeletion || !hasPendingAccountDeletion else {
             throw SupabaseError.accountLifecycle("Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available.")
         }
-        try SharedListSyncEngine.shared.saveBeforeAccountTransition()
+        try syncEngine.saveBeforeAccountTransition()
         try AppGroupService.deactivateAccountScope()
-        UserDefaults.standard.removeObject(forKey: "clearlist.openListID")
+        Self.forgetOpenRequests(in: .standard)
         WidgetCenter.shared.reloadAllTimelines()
         ShoppingActivityService.shared.endAll()
         WatchConnectivityService.shared.sendListsToWatch()
     }
 
+    /// The list, the bill and the payment a notification, widget or link asked to open: the old account's, so an
+    /// account transition forgets them (M7 review N8: the bill was left behind; M8 §9.10 adds the payment).
+    nonisolated static func forgetOpenRequests(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: "clearlist.openListID")
+        defaults.removeObject(forKey: "clearlist.openBillID")
+        defaults.removeObject(forKey: AlertRoute.openSettlementKey)
+    }
+
+    /// For tests: what an account switch does to the requests already under way (a new generation of the
+    /// same account, so their replies are refused), touching nothing stored.
+    func startNewAccountGenerationForTesting() {
+        identity.transition(to: accountScope)
+        accountGeneration = identity.lease.generation
+    }
+
     /// No fallible work belongs after the secure auth-state commit.
     private func commitIdentityTransition(to scope: String) {
-        SharedListSyncEngine.shared.resetForAccountTransition()
+        syncEngine.resetForAccountTransition()
         refreshTask?.cancel()
         refreshTask = nil
         proactiveRefresh?.cancel()
@@ -571,8 +861,28 @@ final class SupabaseManager: ObservableObject {
     /// display-name prompt offers it.
     private(set) var appleProvidedName: String?
 
-    private init() {
+    private convenience init() {
+        self.init(launchingWith: { try await URLSession.shared.data(for: $0) })
+    }
+
+    /// The app's launch (`shared`), or a test's relaunch whose requests go through `transport`: the session and any
+    /// pending account deletion are read back from the Keychain.
+    init(launchingWith transport: @escaping (URLRequest) async throws -> (Data, URLResponse)) {
+        identity = AccountRequestGate(transport: transport)
         loadSessionFromKeychain()
+        initialAccountScope = accountScope
+    }
+
+    /// The sync engine an account transition saves, suspends, resets and clears: the app's, unless a test names its
+    /// own (an engine that runs on this manager).
+    weak var syncEngineForTesting: SharedListSyncEngine?
+    private var syncEngine: SharedListSyncEngine { syncEngineForTesting ?? .shared }
+
+    /// For tests: a manager whose requests go through `transport`, signed in
+    /// with `session`, reading and writing no stored session.
+    init(transport: @escaping (URLRequest) async throws -> (Data, URLResponse), session: SupabaseSession) {
+        identity = AccountRequestGate(scope: session.userId.lowercased(), transport: transport)
+        self.session = session
         initialAccountScope = accountScope
     }
 
@@ -719,6 +1029,33 @@ final class SupabaseManager: ObservableObject {
                                      method: "PATCH", body: body, prefer: "return=minimal")
     }
 
+    /// Soft-deletes one list row only (M5 §4.9): a stop, whose sub-stops and plans the server deletes
+    /// (`grocery_lists_tree_delete`). `deletedAt` is the queued instant, so a retry sends the same one. Any
+    /// 2xx is done (a row already gone matches nothing and still answers 204).
+    func softDeleteListOnly(id: String, deletedAt: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/grocery_lists?id=eq.\(id.lowercased())", method: "PATCH",
+                                     body: ["deleted_at": deletedAt], prefer: "return=minimal")
+    }
+
+    /// A trip's tree below its root (M5 §4.9, `TripTreeSync.treePath`): every live row, plus the tombstones of
+    /// `knownIDs` (the tree's lists on this device; deleted stops pile up without bound, so never all of them).
+    /// `complete` is false for a full page, whose absences prove nothing (`TripTreeSync.isCompletePull`).
+    func fetchTree(rootID: UUID, knownIDs: [UUID]) async throws -> (rows: [RemoteList], complete: Bool) {
+        let data = try await sharingRequest(path: TripTreeSync.treePath(rootID: rootID, knownIDs: knownIDs), method: "GET")
+        let rows = try decoder.decode([RemoteList].self, from: data)
+        return (rows, TripTreeSync.isCompletePull(rowCount: rows.count))
+    }
+
+    /// The rows of `ids`, live or tombstoned, wherever they live (an upload's check, M5 §4.6). The owner reads
+    /// all of their own rows; ids the caller can't read are simply absent.
+    func fetchListRows(ids: [UUID]) async throws -> [RemoteList] {
+        let list = Set(ids.map { $0.uuidString.lowercased() }).sorted()
+        guard !list.isEmpty else { return [] }
+        let data = try await sharingRequest(path: "/rest/v1/grocery_lists?id=in.(\(list.joined(separator: ",")))&select=*",
+                                            method: "GET")
+        return try decoder.decode([RemoteList].self, from: data)
+    }
+
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
 
     /// Sends a base64 receipt image to the Supabase Edge Function.
@@ -746,6 +1083,95 @@ final class SupabaseManager: ObservableObject {
         } catch {
             throw SupabaseError.decodingFailed(error.localizedDescription)
         }
+    }
+
+    /// Reads a restaurant bill (parse-receipt `mode: "bill"`, M7 §3.1). It reserves one of the same
+    /// monthly AI scans as a receipt, and the server gives it back on any failure. `currencyHint` (the
+    /// device's currency) is sent only when it's three letters A-Z; the server uses it only when the bill
+    /// doesn't show its currency. Throws as `parseReceipt` does, and `BillScanError.unavailable` when the
+    /// server has no bill mode yet.
+    func parseBill(imageBase64: String, currencyHint: String?) async throws -> SupabaseBillResponse {
+        let reply = try await edgeFunction("parse-receipt", body: Self.billScanBody(imageBase64: imageBase64, currencyHint: currencyHint),
+                                           timeout: 90)
+        return try Self.billResponse(status: reply.status, data: reply.data)
+    }
+
+    /// `{"mode":"bill","imageBase64":…,"currencyHint":…}`, the hint only when it's valid.
+    nonisolated static func billScanBody(imageBase64: String, currencyHint: String?) -> [String: Any] {
+        var body: [String: Any] = ["mode": "bill", "imageBase64": imageBase64]
+        if let hint = BillDraft.validCurrency(currencyHint), hint == currencyHint { body["currencyHint"] = hint }
+        return body
+    }
+
+    /// `receiptResponse`'s mapping (402 `scan_limit`, 429, other statuses), for a bill; a 200 without a
+    /// `bill` (an older server's grocery `receipt`) is `BillScanError.unavailable`.
+    static func billResponse(status: Int, data: Data) throws -> SupabaseBillResponse {
+        let decoder = JSONDecoder()
+        if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
+        let message = { (fallback: String) in
+            (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
+        }
+        if status == 429 { throw SupabaseError.rateLimited(message("Too many scan attempts. Try again later.")) }
+        guard status == 200 else { throw SupabaseError.httpError(statusCode: status, message: message("HTTP \(status)")) }
+        let response: SupabaseBillResponse
+        do {
+            response = try decoder.decode(SupabaseBillResponse.self, from: data)
+        } catch {
+            throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+        guard response.bill != nil else { throw BillScanError.unavailable }
+        return response
+    }
+
+    /// Reads a booking (parse-receipt `mode: "booking"`, M9b §1.4): one of the same monthly AI scans, given back by
+    /// the server on any failure. `body` is `bookingScanBody`. Throws as `parseReceipt` does, and
+    /// `BookingImportError.unavailable` when the server has no booking mode yet.
+    func parseBooking(_ body: [String: Any]) async throws -> SupabaseBookingResponse {
+        let reply = try await edgeFunction("parse-receipt", body: body, timeout: 90)
+        return try Self.bookingResponse(status: reply.status, data: reply.data)
+    }
+
+    /// §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}`. An absent
+    /// value is left out, never `null`; nothing else (no `ocrText`, `currencyHint` or `mimeType`) is sent.
+    /// `locale` is language-REGION of `locale` when both exist; the trip dates go together or not at all.
+    nonisolated static func bookingScanBody(source: BookingScanSource, today: String, locale: Locale,
+                                            trip: (start: String, end: String)?) -> [String: Any] {
+        var body: [String: Any] = ["mode": "booking", "today": today]
+        switch source {
+        case .text(let text): body["text"] = text
+        case .imageBase64(let image): body["imageBase64"] = image
+        case .pdfBase64(let pdf): body["pdfBase64"] = pdf
+        }
+        if let language = locale.language.languageCode?.identifier, let region = locale.region?.identifier,
+           !language.isEmpty, !region.isEmpty {
+            body["locale"] = "\(language)-\(region)"
+        }
+        if let trip {
+            body["tripStart"] = trip.start
+            body["tripEnd"] = trip.end
+        }
+        return body
+    }
+
+    /// `billResponse`'s mapping (402 `scan_limit`, 429, other statuses), for a booking; 422 `Unsupported mode`
+    /// and a 200 without a `booking` (an older server's grocery `receipt`) are `BookingImportError.unavailable`.
+    static func bookingResponse(status: Int, data: Data) throws -> SupabaseBookingResponse {
+        let decoder = JSONDecoder()
+        if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
+        let message = { (fallback: String) in
+            (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
+        }
+        if status == 429 { throw SupabaseError.rateLimited(message("Too many scan attempts. Try again later.")) }
+        if status == 422, message("") == BookingImportError.unsupportedModeMessage { throw BookingImportError.unavailable }
+        guard status == 200 else { throw SupabaseError.httpError(statusCode: status, message: message("HTTP \(status)")) }
+        let response: SupabaseBookingResponse
+        do {
+            response = try decoder.decode(SupabaseBookingResponse.self, from: data)
+        } catch {
+            throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+        guard response.booking != nil else { throw BookingImportError.unavailable }
+        return response
     }
 
     /// The signed-in account's AI scan allowance this month.
@@ -806,6 +1232,69 @@ final class SupabaseManager: ObservableObject {
         var body: [String: Any] = ["listId": listID.uuidString.lowercased(), "kind": kind]
         if !itemIDs.isEmpty { body["itemIds"] = itemIDs.map { $0.uuidString.lowercased() } }
         return try await edgeFunction("list-notify", body: body, timeout: 20)
+    }
+
+    /// Asks list-notify to announce a shared bill to its other members (kind `bill`, M7 §4.1):
+    /// `{listId, kind: "bill", billId}`. The server sends it once per bill, for its creator only.
+    func notifyBill(listID: UUID, billID: UUID) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "bill",
+                                                     "billId": billID.uuidString.lowercased()], timeout: 20)
+    }
+
+    /// Asks list-notify to announce a payment's step (kind `settlement`, M8 §3.5.6): `{listId, kind:
+    /// "settlement", settlementId}` (any row of the payment). The server picks the step and its hearer.
+    func notifySettlement(listID: UUID, settlementID: UUID) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("list-notify", body: ["listId": listID.uuidString.lowercased(), "kind": "settlement",
+                                                     "settlementId": settlementID.uuidString.lowercased()], timeout: 20)
+    }
+
+    /// The ECB's daily rates (the `fx` function, M8 §4.3): `POST {}`; `FxReplies` reads the reply.
+    func fx() async throws -> (status: Int, data: Data) {
+        try await edgeFunction("fx", body: [:], timeout: 15)
+    }
+
+    // ── MARK: Payment links (M8 §5) ──────────────────────────────────────────
+
+    /// The signed-in user's own handles: `GET clearlist_profiles?id=eq.<me>&select=pay_monzo,pay_paypal,pay_revolut`.
+    func fetchPaymentHandles() async throws -> (status: Int, data: Data) {
+        guard let me = currentUserId?.lowercased() else { throw SupabaseError.notAuthenticated }
+        return try await billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(me)&select=pay_monzo,pay_paypal,pay_revolut",
+                                     method: "GET")
+    }
+
+    /// One of the signed-in user's own handles (`null` clears it): `PATCH clearlist_profiles?id=eq.<me>`,
+    /// always the signed-in id, `Prefer: return=representation` (an empty reply is a refusal).
+    func setPaymentHandle(_ provider: PaymentProvider, handle: String?) async throws -> (status: Int, data: Data) {
+        guard let me = currentUserId?.lowercased() else { throw SupabaseError.notAuthenticated }
+        return try await billRequest(path: "/rest/v1/clearlist_profiles?id=eq.\(me)", method: "PATCH",
+                                     body: ["pay_\(provider.rawValue)": handle.map { $0 as Any } ?? NSNull()],
+                                     prefer: "return=representation")
+    }
+
+    /// The co-members' handles of a list's tree: `rpc/clearlist_payment_links {"p_list"}`.
+    func fetchPaymentLinks(listID: UUID) async throws -> (status: Int, data: Data) {
+        try await billRequest(path: "/rest/v1/rpc/clearlist_payment_links", method: "POST",
+                              body: ["p_list": listID.uuidString.lowercased()])
+    }
+
+    /// Asks link-preview for a page's title, picture and price (see
+    /// `LinkPreviews.outcome`, which reads the reply). `language` is a BCP 47
+    /// tag for the page's Accept-Language; the server falls back to en-GB.
+    func linkPreview(url: String, language: String) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("link-preview", body: ["url": url, "language": language], timeout: 12)
+    }
+
+    /// Asks the weather function for a place's days or one day's hours (see
+    /// `WeatherReplies`, which reads the reply; `WeatherRequest` builds the body).
+    func weather(_ body: [String: Any]) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("weather", body: body, timeout: 15)
+    }
+
+    /// Asks the places function for travel times, the `eta` op (see `PlacesETAReply`, which builds the body and
+    /// reads the reply). Optimise Day is the only caller: iPhone searches for places with MapKit and gets the gap
+    /// rows' times from MKDirections.
+    func places(_ body: [String: Any]) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("places", body: body, timeout: 15)
     }
 
     /// POSTs to an Edge Function as the signed-in account and hands back the raw reply.
@@ -1075,6 +1564,16 @@ final class SupabaseManager: ObservableObject {
         return try decoder.decode([ListActivityRow].self, from: data)
     }
 
+    /// One feed for a whole trip (M5 §4.9): every list of the tree, newest first.
+    func fetchActivity(listIDs: [UUID], limit: Int = 50) async throws -> [ListActivityRow] {
+        let ids = listIDs.map { $0.uuidString.lowercased() }.sorted().joined(separator: ",")
+        let data = try await sharingRequest(
+            path: "/rest/v1/list_activity?list_id=in.(\(ids))&order=created_at.desc&limit=\(limit)&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListActivityRow].self, from: data)
+    }
+
     // ── Pull / reconcile primitives ──────────────────────────────────────────
 
     func fetchRemoteList(listId: String) async throws -> RemoteList? {
@@ -1186,40 +1685,133 @@ final class SupabaseManager: ObservableObject {
         return !(rows?.isEmpty ?? true)
     }
 
-    /// Shared metadata patches exclude ownership and personal pin/archive flags.
-    func patchListMetadataRow(id: String, fields: [String: Any]) async throws {
+    /// Shared metadata patches exclude ownership and personal pin/archive flags. A patch with structure
+    /// columns (M5 §4.6) asks for the stored shape back and returns it: the server may have corrected the
+    /// root, kept a trip's layout, or kept the old shape for a non-owner. Nil for a patch without them.
+    @discardableResult
+    func patchListMetadataRow(id: String, fields: [String: Any]) async throws -> RemoteListShape? {
+        let hasStructure = !SyncedListMetadata.structureColumnNames.isDisjoint(with: fields.keys)
         let data = try await sharingRequest(
-            path: "/rest/v1/grocery_lists?id=eq.\(id)&deleted_at=is.null&select=id",
+            path: "/rest/v1/grocery_lists?id=eq.\(id)&deleted_at=is.null&select=\(hasStructure ? RemoteListShape.select : "id")",
             method: "PATCH", body: fields, prefer: "return=representation"
         )
         guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], !rows.isEmpty else {
             throw SupabaseError.httpError(statusCode: 403, message: "This shared list is no longer editable.")
         }
+        guard hasStructure else { return nil }
+        return try decoder.decode([RemoteListShape].self, from: data).first
     }
 
     // ── Upserts ──────────────────────────────────────────────────────────────
     // PostgREST takes a JSON array on POST, so one request writes any number
     // of rows (built by `SupabaseRows`). A batch is one statement: if any row
-    // is rejected, the whole batch fails.
+    // is rejected, the whole batch fails. PostgREST also refuses an array whose
+    // objects have different keys (400 PGRST102 "All object keys must match"),
+    // and full rows carry optional columns (`assignee_*`, `due_at`, `link`,
+    // `event_*`) only once set, so rows go in one POST per key set
+    // (`columnGroups`). Upserts are idempotent (merge-duplicates): a group that
+    // fails after an earlier one landed is simply retried as before.
 
+    /// Parents before children across POSTs (`listBatches`): the tree guard reads a stop's parent as the
+    /// earlier rows of the statement left it.
     func upsertListRows(_ bodies: [[String: Any]]) async throws {
-        guard !bodies.isEmpty else { return }
-        _ = try await sharingRequest(
-            path:   "/rest/v1/grocery_lists",
-            method: "POST",
-            body:   bodies,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
+        for group in Self.listBatches(bodies) {
+            _ = try await sharingRequest(
+                path:   "/rest/v1/grocery_lists",
+                method: "POST",
+                body:   group,
+                prefer: "resolution=merge-duplicates,return=minimal"
+            )
+        }
+    }
+
+    /// `upsertListRows` for a tree's uploads (M5 §4.6), returning the stored rows (`return=representation`,
+    /// `select=*`): an upsert that meets a tombstone "succeeds" (merge-duplicates keeps `deleted_at`), and only
+    /// the reply shows it.
+    func upsertTreeListRows(_ bodies: [[String: Any]]) async throws -> [RemoteList] {
+        var stored: [RemoteList] = []
+        for group in Self.listBatches(bodies) {
+            let data = try await sharingRequest(
+                path:   "/rest/v1/grocery_lists?select=*",
+                method: "POST",
+                body:   group,
+                prefer: "resolution=merge-duplicates,return=representation"
+            )
+            stored += try decoder.decode([RemoteList].self, from: data)
+        }
+        return stored
     }
 
     func upsertListItemRows(_ bodies: [[String: Any]]) async throws {
-        guard !bodies.isEmpty else { return }
-        _ = try await sharingRequest(
-            path:   "/rest/v1/list_items",
-            method: "POST",
-            body:   bodies,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
+        for group in Self.columnGroups(bodies) {
+            _ = try await sharingRequest(
+                path:   "/rest/v1/list_items",
+                method: "POST",
+                body:   group,
+                prefer: "resolution=merge-duplicates,return=minimal"
+            )
+        }
+    }
+
+    /// Rows in layers by their parents within this batch (a row whose parent isn't here goes in layer 0),
+    /// then each layer split by key set (`columnGroups`). One POST per element, in order: a parent is always
+    /// written before a child in another POST. Rows keep their order within a group. A row in a parent
+    /// cycle, which can't happen, goes last (M5 §1.7).
+    nonisolated static func listBatches(_ rows: [[String: Any]]) -> [[[String: Any]]] {
+        func key(_ value: Any?) -> String? { (value as? String)?.lowercased() }
+        let ids = Set(rows.compactMap { key($0["id"]) })
+        var layerOf: [String: Int] = [:]
+        var layers: [[[String: Any]]] = []
+        var waiting: [[String: Any]] = []
+        for row in rows {
+            if let parent = key(row["parent_list_id"]), ids.contains(parent) {
+                waiting.append(row)
+            } else {
+                if let id = key(row["id"]) { layerOf[id] = 0 }
+                if layers.isEmpty { layers.append([]) }
+                layers[0].append(row)
+            }
+        }
+        while !waiting.isEmpty {
+            var next: [[String: Any]] = []
+            var placed = false
+            var layer: [[String: Any]] = []
+            let depth = layers.count
+            for row in waiting {
+                if let parent = key(row["parent_list_id"]), let parentLayer = layerOf[parent], parentLayer == depth - 1 {
+                    layer.append(row)
+                    placed = true
+                } else {
+                    next.append(row)
+                }
+            }
+            for row in layer { if let id = key(row["id"]) { layerOf[id] = depth } }
+            guard placed else {
+                layers.append(next)   // a cycle
+                break
+            }
+            layers.append(layer)
+            waiting = next
+        }
+        return layers.flatMap(columnGroups)
+    }
+
+    /// `rows` split into groups whose rows have identical key sets, in order of
+    /// each key set's first appearance (rows keep their order within a group).
+    /// Each group is one bulk body PostgREST accepts. Empty input, no groups.
+    nonisolated static func columnGroups(_ rows: [[String: Any]]) -> [[[String: Any]]] {
+        var groups: [[[String: Any]]] = []
+        var index: [Set<String>: Int] = [:]
+        for row in rows {
+            let keys = Set(row.keys)
+            if let at = index[keys] {
+                groups[at].append(row)
+            } else {
+                index[keys] = groups.count
+                groups.append([row])
+            }
+        }
+        return groups
     }
 
     /// Updates the user's display name everywhere it appears (profile +
@@ -1285,18 +1877,83 @@ final class SupabaseManager: ObservableObject {
         return data
     }
 
+    /// A shared bill's REST request (M7 §7), answered with its status and body whatever the status: the bill
+    /// outbox decides per status and PostgREST code what to do (`SharedBills`). Throws only when the request
+    /// couldn't be made or sent (no session, an account transition, the network).
+    func billRequest(path: String, method: String, body: Any? = nil,
+                     prefer: String? = nil) async throws -> (status: Int, data: Data) {
+        let reply = try await sharingResponse(path: path, method: method, body: body, prefer: prefer)
+        return (reply.http.statusCode, reply.data)
+    }
+
+    /// Who added each of a shared list's items (grocery splits, M9d §1.6.4): `list_items.user_id` by item id,
+    /// lowercase. `GET list_items?select=id,user_id&list_id=eq.<L>&id=in.(…)`, at most 50 ids a request, one after
+    /// another, 10 s each. An id missing from the reply has no server row (an item still waiting to upload). Any
+    /// failure throws, and the caller reads no adders for the whole split. Members already read these rows.
+    func itemAdders(listID: UUID, itemIDs: [UUID]) async throws -> [UUID: String] {
+        var seen: Set<UUID> = []
+        let ids = itemIDs.filter { seen.insert($0).inserted }.map { $0.uuidString.lowercased() }
+        var adders: [UUID: String] = [:]
+        for start in stride(from: 0, to: ids.count, by: Self.itemAddersPerRequest) {
+            let batch = ids[start..<min(start + Self.itemAddersPerRequest, ids.count)]
+            let data = try await sharingRequest(
+                path: "/rest/v1/list_items?select=id,user_id&list_id=eq.\(listID.uuidString.lowercased())&id=in.(\(batch.joined(separator: ",")))",
+                method: "GET", timeout: 10)
+            guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                throw SupabaseError.decodingFailed("list_items adders")
+            }
+            for row in rows {
+                guard let id = (row["id"] as? String).flatMap(UUID.init(uuidString:)),
+                      let user = (row["user_id"] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+                adders[id] = user.uuidString.lowercased()
+            }
+        }
+        return adders
+    }
+
+    /// The ids one `itemAdders` request asks about.
+    static let itemAddersPerRequest = 50
+
     /// Shared request runner for the sharing endpoints. Throws on non-2xx.
     private func sharingRequest(
         path: String,
         method: String,
         body: Any? = nil,
-        prefer: String? = nil
+        prefer: String? = nil,
+        timeout: TimeInterval = 30
     ) async throws -> Data {
+        let (data, http) = try await sharingResponse(path: path, method: method, body: body, prefer: prefer, timeout: timeout)
+        guard (200..<300).contains(http.statusCode) else {
+            let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
+            var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
+            if let hint = SupabaseError.treeRefusalHint(status: http.statusCode, data: data) {
+                #if DEBUG
+                print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")
+                #endif
+                // The hint names which rule refused it (a stop with bills is explained, not just snapped back).
+                msg = SupabaseError.treeRefusalMessage(msg, hint: hint)
+            } else if msg.hasPrefix(SupabaseError.treeRefusalPrefix) {
+                // Only the guard's 23514 refusals may read as one (`isTreeRefusal`).
+                msg = "HTTP \(http.statusCode): \(msg)"
+            }
+            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
+        }
+        return data
+    }
+
+    /// One sharing request, answered whatever its status (`sharingRequest` throws on non-2xx).
+    private func sharingResponse(
+        path: String,
+        method: String,
+        body: Any?,
+        prefer: String?,
+        timeout: TimeInterval = 30
+    ) async throws -> (data: Data, http: HTTPURLResponse) {
         let lease = accountLease
         try validate(lease)
         guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
 
-        var request = URLRequest(url: url, timeoutInterval: 30)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1310,12 +1967,7 @@ final class SupabaseManager: ObservableObject {
 
         let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
-        guard (200..<300).contains(http.statusCode) else {
-            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage
-                ?? "HTTP \(http.statusCode)"
-            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
-        }
-        return data
+        return (data, http)
     }
 
     private func checkedData(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -1365,7 +2017,10 @@ final class SupabaseManager: ObservableObject {
         }
         try validate(lease)
         try AccountDeletionFinalizer.finish(prepare: {
-            try SharedListSyncEngine.shared.removeDeletedAccountData(scope: lease.scope)
+            TravelETAStore.shared.clearCache() // where they went: travel times and forecasts are caches of the places
+            EtaCallControls.shared.quota.clear() // Optimise's eta call count, as Android's TravelEtaStore.clear drops its quota
+            WeatherCache.removeAll()
+            try syncEngine.removeDeletedAccountData(scope: lease.scope)
             try AppGroupService.removeAccountData(scope: lease.scope)
             try prepareIdentityTransition(completingDeletion: true)
         }, persistSignedOutState: {
@@ -1384,7 +2039,7 @@ final class SupabaseManager: ObservableObject {
             proactiveRefresh?.cancel()
             refreshTask?.cancel()
             refreshTask = nil
-            SharedListSyncEngine.shared.suspendNetworking()
+            syncEngine.suspendNetworking()
         } else if let session { scheduleProactiveRefresh(for: session) }
     }
 

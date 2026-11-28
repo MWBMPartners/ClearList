@@ -25,7 +25,7 @@ class ListKindTest {
     @Test
     fun `every kind is distinct`() {
         val kinds = ListKind.all
-        assertEquals(36, kinds.size)
+        assertEquals(37, kinds.size)
         assertEquals(kinds.size, kinds.map { it.id }.toSet().size)
         assertEquals(kinds.size, kinds.map { ListIcon.normalized(it.emoji) }.toSet().size)
         assertEquals(kinds.size, kinds.map { it.symbol }.toSet().size)
@@ -62,8 +62,18 @@ class ListKindTest {
 
     @Test
     fun `type defaults match iOS`() {
-        assertEquals("#34C759", AccentColors.defaultFor(ListType.GROCERY))
-        assertEquals("#636366", AccentColors.defaultFor(ListType.GENERAL))
+        // The colour each type starts with in the New List sheet is its standard kind's (what iOS's
+        // removed `defaultAccentHex(for:)` returned, and no live code read), and each is a preset.
+        assertEquals(
+            mapOf(
+                ListType.GROCERY to "#34C759",
+                ListType.TODO to "#007AFF",
+                ListType.PACKING to "#5856D6",
+                ListType.GIFT to "#FF2D55",
+                ListType.GENERAL to "#636366",
+            ),
+            ListType.entries.associateWith { ListKind.standard(it).colorHex },
+        )
         assertEquals(10, AccentColors.presets.size)
     }
 }

@@ -1,0 +1,19 @@
+/** A non-null, non-array object. */
+export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** A model reply's JSON: at most [max] characters, a ```json fence stripped. Throws [message] when it isn't text or is too long, SyntaxError when it isn't JSON. */
+export function modelJson(raw: unknown, max: number, message: string): unknown {
+  if (typeof raw !== "string" || raw.length > max) throw new Error(message);
+  return JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+}
+
+/** Padded standard base64 that starts with [magic] ("/9j/" is a JPEG, "JVBERi0" a PDF). */
+export const base64Of = (value: string, magic: string): boolean =>
+  value.startsWith(magic) && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+
+/** A real Gregorian YYYY-MM-DD as epoch days, else null. [minYear] rejects earlier years. */
+export function epochDay(value: unknown, minYear = 0): number | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < minYear) return null;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? parsed.getTime() / 86_400_000 : null;
+}

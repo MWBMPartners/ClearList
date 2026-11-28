@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Sending an invite link from the share sheet (iOS `ShareInvite.joinURLString` and `OutgoingShare.present`,
- * ServicesSupabaseManager.swift:221-226, UtilitiesOutgoingShare.swift:37-49). The link exists only on the device that
+ * ServicesSupabaseManager.swift:333-338, UtilitiesOutgoingShare.swift:37-49). The link exists only on the device that
  * made the invite: the server keeps a hash of its token, which [tokens] holds here. While it's being shared its token
  * is never taken as a join, until shortly after the share sheet closes; that release runs on [scope], the app's, so it
  * happens even if the sheet that started it has gone.

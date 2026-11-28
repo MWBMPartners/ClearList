@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.core.database
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
@@ -15,9 +13,11 @@ import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -35,11 +35,14 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +50,7 @@ import java.time.Instant
 
 /**
  * M8i: this device keeps what the server got. iOS cuts its own models to the server's bounds whenever it sends them
- * (`outgoingFields`/`outgoingMetadata`, ServicesSharedListSyncEngine.swift:1486-1494; `shareList` :385-386;
+ * (`outgoingFields`/`outgoingMetadata`, ServicesSharedListSyncEngine.swift:1500-1508; `shareList` :385-386;
  * `activateSharedCopy` :1137; the personal backup's `Snapshot`, ServicesSupabaseService.swift:30-32), so its copy is
  * the server's and every other member's. Here over Room, with the real engine, repository and backup, for a name of
  * more than 1000 Unicode scalars whose last character, a family emoji, straddles the limit (modelled on iOS
@@ -97,11 +100,7 @@ class ServerBoundsOverRoomTest {
     /** Signed in as account A over what [seed] stored; the engine configured offline, then online with the profile name. */
     private suspend fun TestScope.start(seed: suspend RoomListStore.() -> Unit = {}): App {
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         RoomListStore(db).seed()
         val auth =
@@ -176,6 +175,41 @@ class ServerBoundsOverRoomTest {
             assertEquals(listOf(Logged(ActivityAction.ADDED, CUT_NAME)), backend.activity)
         }
 
+    /**
+     * Links on items (M1, iOS `fitServerBounds`, ServicesSharedListItemMerge.swift:364-365): a link the server's CHECK
+     * would refuse is dropped where a shared row is written, never cut, so the row goes without it; a valid one is
+     * PATCHed alone, and one that breaks the CHECK later clears it with an explicit null.
+     */
+    @Test
+    fun `a link outside the server's check is dropped where the row is written`() =
+        runTest {
+            val app = start { put(shared, milk) }
+            val kettle = "https://example.com/kettle"
+
+            val added =
+                app.repository.addItem(
+                    shared,
+                    ListItem(id = id(12), name = "Kettle", link = "https://example.com/a b", createdAt = now),
+                )!!
+            runCurrent()
+
+            assertNull(added.link)
+            assertFalse("link" in backend.upserted.single())
+            assertNull(app.items(shared).single { it.id == id(12) }.link)
+
+            app.repository.editItem(shared, milk.id) { it.copy(link = kettle) }
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertEquals(JsonObject(mapOf("link" to JsonPrimitive(kettle))), backend.patches.last().second)
+            assertEquals(kettle, app.items(shared).single { it.id == milk.id }.link)
+
+            app.repository.editItem(shared, milk.id) { it.copy(link = "https://example.com/" + "a".repeat(ServerBounds.LINK_LENGTH)) }
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertEquals(JsonObject(mapOf("link" to JsonNull)), backend.patches.last().second)
+            assertNull(app.items(shared).single { it.id == milk.id }.link)
+        }
+
     @Test
     fun `an item edited on a shared list is stored exactly as its patch sent it`() =
         runTest {
@@ -232,6 +266,42 @@ class ServerBoundsOverRoomTest {
             assertEquals(0.0, stored.budget!!, 0.0)
             assertEquals(CUT_PERSON, stored.eventPlace)
             assertEquals(stored, edited)
+        }
+
+    /**
+     * Places and dates (M4 design §1.5): a shared list's place is fitted where its row is written, with the text naming
+     * it (iOS `ClearList.fitServerBounds`, ServicesSharedListItemMerge.swift:394-414): trimmed, rounded to 6 decimals, an
+     * invalid Maps ID dropped; an end more than 366 days after the start is dropped, so it's never sent; a place outside
+     * the coordinates' range is dropped and the text kept.
+     */
+    @Test
+    fun `a place outside the server's checks is dropped where the row is written`() =
+        runTest {
+            val app = start { put(shared) }
+
+            val raw = Place(" Park Güell ", null, 41.41449251, 2.15269731, "bad id", "Europe/Madrid")
+            val edited = app.repository.setEvent(shared, T0, T0.plusSeconds(367L * 86_400), " Park Güell ", raw)!!
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+
+            val patch = backend.metadataPatches.single().second
+            assertEquals("Park Güell", patch.text("event_place"))
+            assertEquals("Park Güell", patch.text("place_name"))
+            assertEquals("41.414493", patch.text("place_lat"))
+            assertEquals("2.152697", patch.text("place_lng"))
+            assertEquals(JsonNull, patch["place_maps_id"])
+            assertEquals("Europe/Madrid", patch.text("place_tz"))
+            assertFalse("event_end_at" in patch)
+            val stored = app.list(shared)
+            assertEquals("Park Güell", stored.eventPlace)
+            assertEquals(Place("Park Güell", null, 41.414493, 2.152697, null, "Europe/Madrid"), stored.place)
+            assertNull(stored.eventEndDate)
+            assertEquals(stored, edited)
+
+            val pole = app.repository.setEvent(stored, T0, null, "North Pole", Place("North Pole", latitude = 91.0, longitude = 0.0))!!
+            assertNull(pole.place)
+            assertEquals("North Pole", pole.eventPlace)
+            assertNull(app.list(shared).place)
         }
 
     @Test
@@ -322,8 +392,9 @@ class ServerBoundsOverRoomTest {
             val storedItem = app.items(personal).single()
             assertEquals(CUT_LIST_NAME, stored.name)
             assertCut(storedItem)
-            assertEquals(listOf(SupabaseRows.list(stored, ACCOUNT_A)), lists)
-            assertEquals(listOf(SupabaseRows.item(storedItem, personal.id, ACCOUNT_A)), items)
+            // A backup row: sole-writer, its tree structure only once set (M5 §4.10, ServicesSupabaseService.swift:37-40).
+            assertEquals(listOf(SupabaseRows.list(stored, ACCOUNT_A, soleWriter = true, backup = true)), lists)
+            assertEquals(listOf(SupabaseRows.item(storedItem, personal.id, ACCOUNT_A, soleWriter = true)), items)
             // Nothing else on the list moved: the cut isn't an edit.
             assertEquals(now, stored.updatedAt)
 

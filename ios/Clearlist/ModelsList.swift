@@ -27,6 +27,16 @@ final class ClearList {
     /// Event details shown on the list (a party's date and place).
     var eventDate: Date? = nil
     var eventPlace: String? = nil
+    /// When the event ends (a trip's last day); counts only when it isn't before `eventDate` (`effectiveEventEnd`).
+    var eventEndDate: Date? = nil
+    /// The event's structured place (see `place`, ModelsPlace.swift). Counts only while `eventPlace` is its
+    /// name (`effectivePlace`). Flat optionals, never in `init`, so older CloudKit builds keep decoding.
+    var placeName: String? = nil
+    var placeAddress: String? = nil
+    var placeLatitude: Double? = nil
+    var placeLongitude: Double? = nil
+    var placeMapsID: String? = nil
+    var placeTimeZoneID: String? = nil
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -77,7 +87,11 @@ final class ClearList {
     var legacyRecoveryCompleted: Bool = false
 
     func isVisible(in scope: String) -> Bool {
-        !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
+        #if DEBUG
+        // `-clearlist.uiTestSeedVotes` (ServicesTripSeed.swift): a seeded shared trip shows while signed out.
+        if isSharedRemotely, sharedAccountScope == "uitest-votes" { return true }
+        #endif
+        return !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
     }
 
     func isEligibleForBackup(in scope: String) -> Bool {
@@ -135,6 +149,22 @@ final class ClearList {
     var reminderWeekday: Int? = nil
     /// Exact fire date for a one-time reminder on a non-recurring list.
     var reminderDate: Date? = nil
+
+    // MARK: Trips (holiday plan M5, ModelsTrip.swift)
+    //
+    // CloudKit: deploy the schema (`CD_layout`, `CD_parentListID`, `CD_rootListID`,
+    // `CD_sortOrderInParent` on `CD_ClearList`) to Production before a build with them ships.
+
+    /// How the list is shown: nil for a plain list, "itinerary" for a trip or a stop (`TripLayout`).
+    /// Unknown values read as a plain list. Optional, no enum: older builds keep decoding.
+    var layout: String? = nil
+    /// The trip or stop this list sits in; nil at the top level. A plain id, not a relationship:
+    /// CloudKit can deliver a stop before its trip, and older builds must be able to delete either alone.
+    var parentListID: UUID? = nil
+    /// The trip at the top of this list's tree; nil at the top level.
+    var rootListID: UUID? = nil
+    /// Order among the parent's stops (nil reads as 0).
+    var sortOrderInParent: Int? = nil
 
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
 
@@ -248,13 +278,20 @@ extension ClearList {
     }
 
     /// Un-ticks what was ticked before the reset at `due` (keeping the items and
-    /// who's doing them). Ticks made since belong to the new cycle and stay, so
-    /// running the same reset twice (two of the owner's devices) changes nothing.
+    /// who's doing them), and restores what was crossed out before it. Ticks and
+    /// cross-outs made since belong to the new cycle and stay, so running the
+    /// same reset twice (two of the owner's devices) changes nothing.
     func resetForNewCycle(due: Date = Date(), now: Date = Date()) {
-        for item in items where item.isChecked && (item.checkedAt ?? .distantPast) < due {
-            item.isChecked = false
-            item.checkedAt = nil
-            item.checkedBy = nil
+        for item in items {
+            if item.isChecked && (item.checkedAt ?? .distantPast) < due {
+                item.isChecked = false
+                item.checkedAt = nil
+                item.checkedBy = nil
+                // An untick never brings a leftover cross-out back (as `toggleChecked`).
+                item.clearCrossOut()
+            } else if let crossedOutAt = item.crossedOutAt, crossedOutAt < due {
+                item.clearCrossOut()
+            }
         }
         completedAt = nil
         lastResetAt = now
@@ -265,30 +302,47 @@ extension ClearList {
 // MARK: - Computed Properties
 
 extension ClearList {
-    /// Number of unchecked items
+    /// Items still to get: neither checked nor crossed out (`ListItem.isOpen`).
+    /// Every "remaining" / "N to get" count uses this.
     var uncheckedCount: Int {
-        items.filter { !$0.isChecked }.count
+        items.filter(\.isOpen).count
     }
     
     /// Number of checked items
     var checkedCount: Int {
         items.filter { $0.isChecked }.count
     }
-    
-    /// Progress as a value between 0 and 1
-    var progress: Double {
-        guard !items.isEmpty else { return 0 }
-        return Double(checkedCount) / Double(items.count)
+
+    /// The items that count toward "c of t" and progress: every item but the
+    /// crossed-out ones (a checked item always counts, as a tick wins).
+    var countedCount: Int {
+        items.filter { !$0.isCrossedOut }.count
     }
     
-    /// Total number of items
+    /// Progress as a value between 0 and 1: checked of counted, so crossed-out
+    /// items are left out. 0 when nothing counts.
+    var progress: Double {
+        let counted = countedCount
+        guard counted > 0 else { return 0 }
+        return Double(checkedCount) / Double(counted)
+    }
+
+    /// Nothing left to get: every item is checked or crossed out (true for an
+    /// empty list; callers that need items check `totalCount > 0`). Drives the
+    /// "list is done" alert and the reminder cancel, as the server's `all_done`.
+    var allCollected: Bool {
+        items.allSatisfy { $0.isChecked || $0.isCrossedOut }
+    }
+    
+    /// Every item, crossed out or not: what a template's "N items" copies.
     var totalCount: Int {
         items.count
     }
     
-    /// Estimated total price of all items
+    /// Estimated total price of the items that count (crossed-out ones are left
+    /// out: the budget bar and widget spend, decision D7).
     var estimatedTotal: Double? {
-        let prices = items.compactMap { $0.estimatedPrice }
+        let prices = items.filter { !$0.isCrossedOut }.compactMap { $0.estimatedPrice }
         guard !prices.isEmpty else { return nil }
         return prices.moneySum
     }
@@ -331,13 +385,14 @@ extension ClearList {
     /// Items in the order the list shows them. Ties (merged from two devices)
     /// break on id, so snapshots built from them are byte-stable.
     var orderedItems: [ListItem] {
-        items.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        items.sorted { $0.sortOrder != $1.sortOrder ? $0.sortOrder < $1.sortOrder : $0.id.sortsBefore($1.id) }
     }
 
     /// The Lists screen's order: pinned first, then most recently updated.
     static func inHomeOrder(_ lists: [ClearList]) -> [ClearList] {
         lists.sorted {
-            ($0.isPinned ? 0 : 1, $1.updatedAt, $0.id.uuidString) < ($1.isPinned ? 0 : 1, $0.updatedAt, $1.id.uuidString)
+            if $0.isPinned != $1.isPinned { return $0.isPinned }
+            return $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id.sortsBefore($1.id)
         }
     }
 
@@ -564,6 +619,23 @@ enum ListTemplates {
         // A chores template keeps who does what.
         copy.assignedTo = item.assignedTo
         copy.assignedToUserID = item.assignedToUserID
+        // Templates, archives and account copies keep the item's web page.
+        copy.link = item.link
+        // With its starting price: the same link, so the same key (M9e §2.3).
+        copy.linkPriceMinor = item.linkPriceMinor
+        copy.linkPriceCurrency = item.linkPriceCurrency
+        copy.linkPriceAt = item.linkPriceAt
+        copy.linkPriceKey = item.linkPriceKey
+        // And a plan's fields (M5: `TripTreeEdits.movePlan`; nil on every plain list's items).
+        copy.startAt = item.startAt
+        copy.endAt = item.endAt
+        copy.durationMinutes = item.durationMinutes
+        copy.dayDate = item.dayDate
+        copy.place = item.place
+        copy.bookingRef = item.bookingRef
+        copy.costMinor = item.costMinor
+        copy.currency = item.currency
+        copy.travelModeToNext = item.travelModeToNext
         return copy
     }
 

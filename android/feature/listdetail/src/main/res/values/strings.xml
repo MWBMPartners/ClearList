@@ -20,6 +20,9 @@
     <string name="menu_scan_receipt">Scan Receipt</string>
     <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
     <string name="menu_start_from_template">Start List from Template</string>
+    <!-- More ▸ Trips (ViewsListDetailView.swift:1213-1226; holiday plan M5, design 6.2). -->
+    <string name="list_make_trip">Make This a Trip</string>
+    <string name="list_add_to_trip">Add to Trip…</string>
     <string name="menu_save_as_template">Save Copy as Template</string>
     <string name="template_saved">Saved %1$s as a template</string>
     <!-- More's last section on a shared list (ViewsListDetailView.swift:1052-1059) and its toasts (:1414-1431). -->
@@ -80,6 +83,37 @@
     <string name="event_reply_failed">Couldn\'t save your reply. Check your connection.</string>
     <string name="event_remove">Remove Event Details</string>
 
+    <!-- The Event sheet's M4 rows (ViewsListEventSheet.swift:298-427). -->
+    <string name="event_end_date">End Date</string>
+    <string name="event_ends">Ends</string>
+    <string name="event_find_on_map">Find on Map</string>
+    <string name="event_remove_place">Remove Place</string>
+    <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Changes the place" (ViewsListEventSheet.swift:401). -->
+    <string name="event_place_hint">change the place</string>
+
+    <!-- Find a Place (ViewsPlaceSearchView.swift:25-81). -->
+    <string name="place_search_title">Find a Place</string>
+    <string name="place_search_prompt">Search for a place</string>
+    <string name="place_search_unavailable">Place search isn\'t available right now.</string>
+    <string name="place_search_empty">No places found</string>
+    <string name="place_search_failed">Couldn\'t find that place. Try another.</string>
+
+    <!-- The weather strip and the day sheet (ViewsWeatherStrip.swift:60-315). -->
+    <string name="weather_strip_label">Weather for %1$s</string>
+    <string name="weather_typical">Typical</string>
+    <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Shows the day's weather" (ViewsWeatherStrip.swift:131). -->
+    <string name="weather_day_hint">show the day\'s weather</string>
+    <string name="weather_other_sources">Other data sources</string>
+    <string name="weather_attribution_label">%1$s. Other data sources</string>
+    <!-- A chip's high and low: iOS builds "\(high) / \(low)" inline (ViewsWeatherStrip.swift:98). -->
+    <string name="weather_temperatures">%1$s / %2$s</string>
+    <string name="weather_rain_percent">%1$d%%</string>
+    <!-- "\(day.precipChance)% chance of rain" (ViewsWeatherStrip.swift:255), the percentage as weather_rain_percent. -->
+    <string name="weather_rain_chance">%1$s chance of rain</string>
+    <string name="weather_typical_detail" tools:ignore="PluralsCandidate">Typical for this time of year, from the same dates in the last %1$d years.</string>
+    <string name="weather_hourly">Hourly</string>
+    <string name="weather_hourly_unavailable">Hourly forecast isn\'t available for this day yet.</string>
+
     <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
     <string name="empty_title">Your list is empty</string>
     <string name="empty_message">Tap below to start adding items</string>
@@ -106,8 +140,18 @@
     <string name="swipe_restore">Restore</string>
     <string name="swipe_delete">Delete</string>
     <string name="menu_view_details">View Details</string>
+    <!-- The row's long-press menu: Rename, right after View Details (ViewsListDetailView.swift:985). -->
+    <string name="menu_rename">Rename</string>
+    <!-- The toast after a pasted link is added (UtilitiesLinkURL.swift:199) and its button (ViewsListDetailView.swift:3269). -->
+    <string name="link_toast">Named from the link</string>
+    <string name="link_toast_rename">Rename</string>
+    <!-- The row's context menu and its accessibility action (ViewsListDetailView.swift:873, :903). -->
+    <string name="menu_open_link">Open Link</string>
     <string name="menu_mark_collected">Mark Collected</string>
     <string name="menu_mark_uncollected">Mark Uncollected</string>
+    <!-- Cross Out / Restore: the context menu's label and the row's accessibility action (ViewsListDetailView.swift:885, :924). -->
+    <string name="menu_cross_out">Cross Out</string>
+    <string name="menu_restore_crossed_out">Restore</string>
     <!-- Android only: UIKit's reorder control reads "Reorder" and the row itself; TalkBack gets actions to move a row. -->
     <string name="reorder_item">Reorder %1$s</string>
     <string name="reorder_up">Move Up</string>
@@ -280,4 +324,30 @@
     <string name="look_title">Icon &amp; Colour</string>
     <string name="look_icon">Icon</string>
     <string name="look_colour">Colour</string>
+
+
+
+
+
+
+
+    <!-- Bills (holiday plan M7): the More menu and the pick banner. -->
+    <!-- ViewsListDetailView.swift:1208 -->
+    <string name="menu_scan_bill">Scan Bill</string>
+    <!-- ViewsListDetailView.swift:1214 -->
+    <string name="menu_bills">Bills (%1$d)</string>
+    <!-- UtilitiesBillText.swift:264 -->
+    <string name="bill_pick_banner_at">Pick what you had at %1$s</string>
+    <!-- UtilitiesBillText.swift:263 -->
+    <string name="bill_pick_banner">Pick what you had</string>
+    <!-- BillPickBanner, shared with the trip screens (seams review S1): ViewsBillsListView.swift:295 -->
+    <string name="bill_pick">Pick</string>
+    <!-- ViewsBillsListView.swift:306 -->
+    <string name="bill_pick_dismiss">Dismiss</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsListDetailView.swift:1219 -->
+    <string name="menu_add_expense">Add Expense</string>
+    <!-- ViewsListDetailView.swift:1229 -->
+    <string name="menu_balances">Balances</string>
 </resources>

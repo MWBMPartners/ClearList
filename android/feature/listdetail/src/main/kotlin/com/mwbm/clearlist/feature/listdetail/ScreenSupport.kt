@@ -1,46 +1,31 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.TextToken
-import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.time.ZoneId
-
-/**
- * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
- * four fifths of their box, so the box is 1.25 × the point size, as the design system draws them. [scales]: it sits
- * in a line of text and follows the font scale.
- */
-@Composable
-internal fun Symbol(
-    symbol: String,
-    pointSize: Float,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    scales: Boolean = true,
-    contentDescription: String? = null,
-) {
-    val box = pointSize * SYMBOL_BOX
-    val size: Dp = if (scales) with(LocalDensity.current) { box.sp.toDp() } else box.dp
-    SymbolIcon(symbol, contentDescription, tint, modifier, size)
-}
-
-private const val SYMBOL_BOX = 1.25f
 
 /** `Font.app(size:weight:)` in [color], with SwiftUI `tracking` in sp. */
 @Composable
@@ -61,7 +46,7 @@ internal fun TextToken.textStyle(color: Color): TextStyle {
 }
 
 /**
- * Behind a list's whole screen (iOS `ListDetailView.screenBackground`, ViewsListDetailView.swift:724-731): Tint washes
+ * Behind a list's whole screen (iOS `ListDetailView.screenBackground`, ViewsListDetailView.swift:816-823): Tint washes
  * it in the list's colour (the items sit on a sheet over it), Native's is pure white or black, the rest their canvas.
  */
 @Composable
@@ -96,3 +81,26 @@ internal val LocalNow: ProvidableCompositionLocal<() -> Instant> = staticComposi
 
 /** The zone due dates are read in ("Due today, 18:00"): the device's; fixed in screenshots. */
 internal val LocalZone: ProvidableCompositionLocal<() -> ZoneId> = staticCompositionLocalOf { ZoneId::systemDefault }
+
+/** A tap that does nothing while [disabled] (iOS `.disabled`), as a button for TalkBack. */
+internal fun Modifier.clickableUnless(
+    disabled: Boolean,
+    onClick: () -> Unit,
+): Modifier = clickable(enabled = !disabled, role = Role.Button, onClick = onClick)
+
+/**
+ * A screen reader (touch exploration, as TalkBack turns on) is running, as iOS reads `accessibilityVoiceOverEnabled`; it
+ * follows the setting while the screen shows.
+ */
+@Composable
+internal fun rememberScreenReaderOn(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager }
+    var on by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return on
+}

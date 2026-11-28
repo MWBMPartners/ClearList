@@ -160,7 +160,10 @@ public object ListAssignments {
         return AddedPerson(AssignablePerson(name, null, color), HouseholdMember(id = newId(), name = name, colorHex = color))
     }
 
-    /** How many open items are the user's: by account on a shared list, by household name on a personal one. */
+    /**
+     * How many open items ([ListItem.isOpen]: not checked, not crossed out) are the user's: by account on a shared list,
+     * by household name on a personal one (ServicesListAssignments.swift:187-195).
+     */
     public fun openItemsForMe(
         list: ClearList,
         items: List<ListItem>,
@@ -173,7 +176,7 @@ public object ListAssignments {
             } else {
                 AssignablePerson.key(myHouseholdName ?: "You", null)
             } ?: return 0
-        return ListDetail.uniqueById(items).count { !it.isChecked && it.assigneeKey == key }
+        return ListDetail.uniqueById(items).count { it.isOpen && it.assigneeKey == key }
     }
 
     /** Whether rows offer assigning: always on a shared list, otherwise once there's someone besides the user. */
@@ -182,18 +185,22 @@ public object ListAssignments {
         people: List<AssignablePerson>,
     ): Boolean = list.isSharedRemotely || people.any { !it.isMe }
 
-    /** How many of the items given to [key] (null: to nobody) are done. */
+    /** How many of the items given to [key] (null: to nobody) are done. Crossed-out items count in neither (ServicesListAssignments.swift:203-207). */
     public fun progress(
         key: String?,
         items: List<ListItem>,
     ): AssigneeProgress {
-        val theirs = items.filter { it.assigneeKey == key }
+        val theirs = items.filter { it.assigneeKey == key && !it.isCrossedOut }
         return AssigneeProgress(theirs.count { it.isChecked }, theirs.size)
     }
 
-    /** Done/total per assignee key in one pass, so [leader] and [finished] don't rescan the items per person. */
+    /**
+     * Done/total per assignee key in one pass, so [leader] and [finished] don't rescan the items per person. Crossed-out
+     * items count in neither (ServicesListAssignments.swift:209-215).
+     */
     private fun progressByKey(items: List<ListItem>): Map<String, AssigneeProgress> =
         items
+            .filter { !it.isCrossedOut }
             .mapNotNull { item ->
                 item.assigneeKey?.let { it to item.isChecked }
             }.groupBy({ it.first }, { it.second })

@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,6 +35,9 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ListMarker
 import com.mwbm.clearlist.core.designsystem.component.StyleProgressBar
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.ClearList
@@ -45,7 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /**
- * One list on the Lists screen, drawn the current style's way (iOS `HomeListRow`, ViewsComponentsListCard.swift:30-226):
+ * One list on the Lists screen, drawn the current style's way (iOS `HomeListRow`, ViewsComponentsListCard.swift:11-220):
  * Native a grouped row with an icon tile, Ledger a ruled entry with a large count, Tint a card washed in the list's
  * colour, Soft a row with a progress bar (or a pinned card, [asCard]), Compact a dense row with a colour square
  * ([isHighlighted]: the list the quick-add field adds to). [showsDivider]: a Soft row inside a grouped card draws its
@@ -269,7 +271,7 @@ private fun SharedIcon(
     Symbol("person.2", pointSize, tint, Modifier.semantics { contentDescription = shared })
 }
 
-// What the rows say (ViewsComponentsListCard.swift:246-271).
+// What the rows say (ViewsComponentsListCard.swift:240-265).
 
 @Composable
 @ReadOnlyComposable
@@ -343,10 +345,6 @@ internal fun softLine(summary: HomeRowSummary): String =
                 yoursPart(summary),
             )
     }
-
-@Composable
-@ReadOnlyComposable
-internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
 
 /**
  * [age] in words, as iOS's `RelativeDateTimeFormatter` with `.abbreviated` units says it ("1 hr ago", "6 days ago",

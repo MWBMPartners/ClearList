@@ -3,8 +3,8 @@ package com.mwbm.clearlist.core.designsystem
 import androidx.annotation.StringRes
 
 /**
- * The five looks people pick in Settings ▸ Appearance ▸ Style (iOS `AppStyle`, UtilitiesStyle.swift:20-44).
- * [raw] is the value iOS saves under `clearlist.appStyle` (UtilitiesStyle.swift:51).
+ * The five looks people pick in Settings ▸ Appearance ▸ Style (iOS `AppStyle`, UtilitiesStyle.swift:20-51).
+ * [raw] is the value iOS saves under `clearlist.appStyle` (UtilitiesStyle.swift:58).
  */
 public enum class ClearlistStyle(
     public val raw: String,
@@ -19,7 +19,7 @@ public enum class ClearlistStyle(
     ;
 
     public companion object {
-        /** A saved style; anything else is Native, as on iOS (UtilitiesStyle.swift:67). */
+        /** A saved style; anything else is Native, as on iOS (UtilitiesStyle.swift:95). */
         public fun fromRaw(raw: String?): ClearlistStyle = entries.firstOrNull { it.raw == raw } ?: NATIVE
     }
 }

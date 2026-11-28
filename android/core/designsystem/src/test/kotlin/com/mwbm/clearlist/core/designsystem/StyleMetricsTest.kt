@@ -11,10 +11,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Each style's shapes and layout against the iOS views that draw them: radii (UtilitiesStyle.swift:348-444,
- * UtilitiesTheme.swift:31), cards and chips (UtilitiesTheme.swift:76-170, UtilitiesGlass.swift), the add bar
- * (ViewsListDetailView.swift:2404-2509), Lists (ViewsHomeView.swift, ViewsComponentsListCard.swift), a list's
- * screen (ViewsListDetailView.swift:1710-1890), rows and checkboxes (ViewsComponentsItemRow.swift), the tab bar,
+ * Each style's shapes and layout against the iOS views that draw them: radii (UtilitiesStyle.swift:381-477,
+ * UtilitiesTheme.swift:31), cards and chips (UtilitiesTheme.swift, UtilitiesGlass.swift), the add bar
+ * (ViewsListDetailView.swift:2403-2508), Lists (ViewsHomeView.swift, ViewsComponentsListCard.swift), a list's
+ * screen (ViewsListDetailView.swift:1709-1889), rows and checkboxes (ViewsComponentsItemRow.swift), the tab bar,
  * section titles, markers and header buttons (ViewsComponentsStyleKit.swift).
  */
 class StyleMetricsTest {

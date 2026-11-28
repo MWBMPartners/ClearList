@@ -68,6 +68,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.featureslogic.ShareForm
 import com.mwbm.clearlist.core.featureslogic.ShareImport
@@ -90,6 +91,8 @@ internal const val SHARE_ADD_ITEM_TAG = "share-add-item"
 internal const val SHARE_SWITCH_TAG = "share-switch-to-items"
 internal const val SHARE_DESTINATION_TAG = "share-destination"
 internal const val SHARE_TRIP_TYPE_TAG = "share-trip-type"
+internal const val SHARE_IMPORT_BOOKING_TAG = "share-import-booking"
+internal const val SHARE_BOOKING_TOO_LARGE_TAG = "share-booking-too-large"
 
 /** An item row's tick, and its name field, by the row's key. */
 internal fun shareItemToggleTag(key: Long): String = "share-item-toggle-$key"
@@ -112,6 +115,7 @@ internal class ShareActions(
     val createPackingList: () -> Unit = {},
     val dismissError: () -> Unit = {},
     val dismissRedirect: () -> Unit = {},
+    val importBooking: () -> Unit = {},
 )
 
 /** The share sheet on its [viewModel]; [onClose] once it has gone (added, made, or cancelled). */
@@ -119,6 +123,8 @@ internal class ShareActions(
 public fun ShareScreen(
     viewModel: ShareViewModel,
     onClose: () -> Unit,
+    /** The booking is in the inbox: open the app on it (M9b design §1.12). */
+    onOpenApp: (inboxId: String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions =
@@ -138,8 +144,11 @@ public fun ShareScreen(
                 viewModel::createPackingList,
                 viewModel::dismissError,
                 viewModel::dismissRedirect,
+                viewModel::importBooking,
             )
         }
+    val openApp by rememberUpdatedState(onOpenApp)
+    LaunchedEffect(state.importedId) { state.importedId?.let { openApp(it) } }
     ShareSheet(state, actions, onClose)
 }
 
@@ -165,7 +174,15 @@ internal fun ShareSheet(
         }
     }
     LaunchedEffect(state.finished) { if (state.finished) close() }
-    val title = stringResource(if (form.isTravelBooking) R.string.share_travel_title else R.string.share_target_title)
+    val isPdf = state.pdfName != null
+    val title =
+        stringResource(
+            when {
+                isPdf -> R.string.share_booking_title
+                form.isTravelBooking -> R.string.share_travel_title
+                else -> R.string.share_target_title
+            },
+        )
     LocalSheetWindow.current.Show(sheet, onClose, false, ShareColors.sheet()) {
         val inPlace = LocalSheetsInPlace.current
         // Clear of the navigation bar, and of the keyboard while it shows.
@@ -195,7 +212,9 @@ internal fun ShareSheet(
                     )
                 },
                 trailing = {
-                    if (form.isTravelBooking) {
+                    if (isPdf) {
+                        // The Import Booking form's only button is in its list, as iOS's is: nothing is added here.
+                    } else if (form.isTravelBooking) {
                         SheetButton(
                             stringResource(R.string.share_create_packing_list),
                             bold,
@@ -217,7 +236,17 @@ internal fun ShareSheet(
                 },
             )
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                if (form.isTravelBooking) TravelBookingForm(form, actions) else ItemImportForm(form, actions)
+                when {
+                    isPdf -> BookingFileForm(state, actions)
+                    form.isTravelBooking -> {
+                        if (state.canImportBooking) ImportBookingSection(state, actions, first = true)
+                        TravelBookingForm(form, actions, first = !state.canImportBooking)
+                    }
+                    else -> {
+                        ItemImportForm(form, actions)
+                        if (state.canImportBooking) ImportBookingSection(state, actions, first = false)
+                    }
+                }
                 Spacer(Modifier.padding(bottom = 24.dp))
             }
         }
@@ -226,7 +255,19 @@ internal fun ShareSheet(
         AlertDialog(
             onDismissRequest = actions.dismissError,
             title = { Text(stringResource(R.string.share_target_error_title)) },
-            text = { Text(stringResource(R.string.share_account_changed)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (state.error ==
+                            ShareError.BOOKING_NOT_SAVED
+                        ) {
+                            R.string.share_booking_not_saved
+                        } else {
+                            R.string.share_account_changed
+                        },
+                    ),
+                )
+            },
             confirmButton = { TextButton(actions.dismissError) { Text(stringResource(R.string.share_ok)) } },
         )
     }
@@ -238,6 +279,70 @@ internal fun ShareSheet(
             confirmButton = { TextButton(actions.dismissRedirect) { Text(stringResource(R.string.share_ok)) } },
         )
     }
+}
+
+/**
+ * "Import into a Trip" (iOS `importBookingSection`, ShareView.swift:204-211; `share-import-booking`): the booking is kept for the
+ * app, which opens on it. Off while it is being kept.
+ */
+@Composable
+private fun ImportBookingSection(
+    state: ShareState,
+    actions: ShareActions,
+    first: Boolean,
+) {
+    Section(
+        header = null,
+        first = first,
+        rows =
+            listOf { position ->
+                FormRow(
+                    position,
+                    Modifier
+                        .testTag(SHARE_IMPORT_BOOKING_TAG)
+                        .clickable(
+                            enabled = !state.isImporting,
+                            interactionSource = null,
+                            indication = ripple(),
+                            role = Role.Button,
+                            onClick = actions.importBooking,
+                        ),
+                ) {
+                    Symbol("suitcase", 17f, ShareColors.blue())
+                    Spacer(Modifier.width(16.dp))
+                    BasicText(stringResource(R.string.share_import_booking), style = systemText(17f, ShareColors.blue()))
+                }
+            },
+    )
+}
+
+/** A shared PDF's form (iOS `bookingFileForm`, ShareView.swift:213-232): its name, the 10 MB note, and Import into a Trip. */
+@Composable
+private fun BookingFileForm(
+    state: ShareState,
+    actions: ShareActions,
+) {
+    Section(
+        header = null,
+        first = true,
+        rows =
+            listOf { position ->
+                FormRow(position) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // The file's own name, shown as plain text.
+                        BasicText(state.pdfName.orEmpty(), style = systemText(17f, ShareColors.label()), maxLines = 2)
+                        if (state.pdfTooLarge) {
+                            BasicText(
+                                stringResource(R.string.share_booking_too_large),
+                                Modifier.testTag(SHARE_BOOKING_TOO_LARGE_TAG),
+                                style = systemText(13f, ShareColors.secondary()),
+                            )
+                        }
+                    }
+                }
+            },
+    )
+    if (state.canImportBooking) ImportBookingSection(state, actions, first = false)
 }
 
 /** The item import form (iOS `itemImportForm`): Add to, From recipe (optional), Items to add. */
@@ -391,12 +496,13 @@ private fun androidx.compose.foundation.layout.RowScope.TextInput(
 private fun TravelBookingForm(
     form: ShareForm,
     actions: ShareActions,
+    first: Boolean = true,
 ) {
     val zone = ZoneId.systemDefault()
     val locale = LocalConfiguration.current.locales[0]
     Section(
         header = null,
-        first = true,
+        first = first,
         rows =
             listOf { position ->
                 FormRow(position) {

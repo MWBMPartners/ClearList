@@ -25,6 +25,7 @@ struct ListDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     /// Open beside Lists (a wide layout) rather than pushed over it.
     @Environment(\.listsBesideList) private var isBesideLists
@@ -49,6 +50,8 @@ struct ListDetailView: View {
     @State private var isCollectedExpanded = false
     @State private var sortOrder: ItemSortOrder = .category
     @State private var detailItem: ListItem?
+    /// The link open in the in-app browser.
+    @State private var linkTarget: LinkTarget?
     @State private var editMode: EditMode = .inactive
 
     // ── Undo delete ───────────────────────────────────────────────────
@@ -81,6 +84,8 @@ struct ListDetailView: View {
     @State private var showEventSheet = false
     /// Who's coming, by user id (shared lists with an event).
     @State private var eventReplies: [String: String] = [:]
+    /// The weather day whose sheet is open.
+    @State private var weatherDay: WeatherDay?
 
     // ── Cooperative sharing (Supabase) ────────────────────────────────
     @ObservedObject private var syncEngine = SharedListSyncEngine.shared
@@ -106,12 +111,13 @@ struct ListDetailView: View {
 
     /// True while any sheet, cover, alert or dialog from this screen is up.
     private var isPresentingSomething: Bool {
-        detailItem != nil || combinedSession != nil || templateStart != nil || [
+        detailItem != nil || combinedSession != nil || templateStart != nil || linkTarget != nil || [
             showQuickAddMore, showShoppingMode, showCombineSheet, showShareOut, showClearAssignments, itemForNewPerson != nil,
-            showEventSheet,
+            showEventSheet, weatherDay != nil,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showLookSheet,
+            showBillScanner, showBills, openBill != nil, showExpense, showBalances,
         ].contains(true)
     }
 
@@ -159,6 +165,19 @@ struct ListDetailView: View {
     @AppStorage("clearlist.shakeDismissNoAdd") private var shakeDismissNoAdd: Int   = 0
     @AppStorage("clearlist.shakeEnabled")      private var shakeEnabled: Bool        = true
 
+    // ── Bills (M7) ────────────────────────────────────────────────────
+    @State private var showBillScanner = false
+    @State private var showBills = false
+    /// The bill whose claim screen is open, and the one just saved that opens when the scanner has closed.
+    @State private var openBill: BillRef?
+    @State private var pendingBill: BillRef?
+    @State private var personalBillCount = 0
+    @State private var personalSettlementCount = 0
+    @State private var showExpense = false
+    @State private var showBalances = false
+    @AppStorage("clearlist.openBillID") private var openBillID: String = ""
+    @State private var dismissedBillBanners = BillBannerStore.dismissed()
+
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
     @State private var budgetEditText = ""
@@ -166,10 +185,17 @@ struct ListDetailView: View {
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
     @State private var showLookSheet = false
+    @State private var showAddToTrip = false
 
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
     @State private var templateToast: String?
+    /// The link item the "Named from the link" toast offers to rename (the last one added).
+    @State private var linkToastItem: ListItem?
+    @State private var linkToastTask: Task<Void, Never>?
+    /// The item Item Details opens for renaming (name focused and selected).
+    @State private var renameItemID: UUID?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var templateToastTask: Task<Void, Never>?
     @State private var templateStart: TemplateStartRequest?
     /// HomeView opens the list named here (used to open a list started from this template).
@@ -179,20 +205,22 @@ struct ListDetailView: View {
     @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
     /// Settings ▸ "Smart Quantity Suggestions": off means new items never take a remembered quantity.
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
+    /// Settings ▸ Lists ▸ "Cross Out With": Double Tap (the default) or the long-press menu only.
+    @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
+    /// Double Tap mode: a row's first tap waits for a second one (UtilitiesCrossOut.swift).
+    @State private var tapGate = RowTapGate()
 
     /// The list's colour as this style draws it (Ledger: its ink).
     private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
 
     // MARK: Derived data
 
-    private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        let filter = activeFilter
-        return groupByCategory(list.items.filter { !$0.isChecked && filter.includes($0) })
+    private func uncheckedSections(_ filter: PersonFilter) -> [(category: AisleCategory, items: [ListItem])] {
+        groupByCategory(list.items.filter { !$0.isChecked && filter.includes($0) })
     }
 
-    private var checkedItems: [ListItem] {
-        let filter = activeFilter
-        return ListViewSafety.uniqueByID(list.collectedItems).filter(filter.includes)
+    private func checkedItems(_ filter: PersonFilter) -> [ListItem] {
+        ListViewSafety.uniqueByID(list.collectedItems).filter(filter.includes)
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
@@ -205,12 +233,10 @@ struct ListDetailView: View {
     }
 
     /// `personFilter`, unless the person it names no longer has anything.
-    private var activeFilter: PersonFilter {
-        guard case .person(let key) = personFilter, !list.items.contains(where: { $0.assigneeKey == key }) else {
-            return personFilter
-        }
-        return .everyone
-    }
+    private var activeFilter: PersonFilter { personFilter.active(in: list.items) }
+
+    /// The links the items carry, whose previews the screen primes.
+    static func links(of items: [ListItem]) -> Set<String> { Set(items.compactMap(\.link)) }
 
     /// Aisle sections in the list's store order (manual, then learned, then default).
     private func groupByCategory(_ items: [ListItem]) -> [(category: AisleCategory, items: [ListItem])] {
@@ -279,7 +305,10 @@ struct ListDetailView: View {
         let people = self.people
         let finishedChores = list.listType == .todo
             ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []
-        return collaborationModifiers(detailScreen(people: people), finishedChores: finishedChores)
+        // And the filter and the links, once for the bar, the rows and the previews.
+        let filter = activeFilter
+        let links = Self.links(of: list.items)
+        return collaborationModifiers(detailScreen(people: people, filter: filter, links: links), finishedChores: finishedChores)
     }
 
     /// Who's getting what, events and chores (split out of `detailScreen` to
@@ -294,9 +323,27 @@ struct ListDetailView: View {
         .sheet(isPresented: $showEventSheet) {
             ListEventSheet(list: list, people: people, replies: $eventReplies)
         }
+        .sheet(item: $weatherDay) { day in
+            if let request = WeatherRequest.forList(list) {
+                WeatherDaySheet(day: day, request: request, placeName: list.effectivePlace?.name ?? "")
+            }
+        }
         .sheet(isPresented: $showLookSheet) {
             ListLookSheet(list: list)
         }
+        .sheet(isPresented: $showAddToTrip) {
+            AddToTripSheet(list: list)
+        }
+        .modifier(BillSheets(list: list, showScanner: $showBillScanner, showBills: $showBills, openBill: $openBill,
+                             pendingBill: $pendingBill, onDismiss: refreshPersonalBillCount))
+        .modifier(BalanceSheets(scope: .list(list), expenseList: list, routeListIDs: list.isSharedRemotely ? [list.id] : [],
+                                showBalances: $showBalances, showExpense: $showExpense,
+                                onDismiss: refreshPersonalBillCount))
+        .task(id: list.id) {
+            refreshPersonalBillCount()
+            if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
+        }
+        .task(id: openBillID) { await openRequestedBill() }
         #if DEBUG
         .task {
             guard StyleGallery.screen != nil else { return }
@@ -354,7 +401,31 @@ struct ListDetailView: View {
         }
     }
 
-    private func detailScreen(people: [AssignablePerson]) -> some View {
+    /// A packing list's "For the Weather" chips, from the forecast the store holds (nil elsewhere).
+    private var weatherChipOverride: [SuggestionBankItem]? {
+        PackingWeather.suggestions(for: list, dark: colorScheme == .dark)
+    }
+
+    /// Builds the quick-add chip pool from SuggestionBankService (all list types); a packing list with a
+    /// forecast shows the forecast's items where the month's seasonal ones go.
+    private func rebuildChips(override: [SuggestionBankItem]?) {
+        let onList = Set(list.items.map { $0.name.lowercased() })
+        let customItems = (try? modelContext.fetch(UserCustomItem.descriptor(for: list.listType))) ?? []
+        let frequent: [String] = list.listType == .grocery
+            ? PurchaseHistoryService.frequentItems(limit: 20, in: modelContext)
+                .filter { !onList.contains($0) }
+            : []
+        dynamicChips = SuggestionBankService.chips(
+            for: list.listType,
+            excluding: onList,
+            customItems: customItems,
+            frequentNames: frequent,
+            limit: 20,
+            seasonalOverride: override
+        )
+    }
+
+    private func detailScreen(people: [AssignablePerson], filter: PersonFilter, links: Set<String>) -> some View {
         let theme = Theme.current
         return VStack(spacing: 0) {
             ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
@@ -379,14 +450,23 @@ struct ListDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            if let bill = billToPick {
+                billPickBanner(bill)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             if list.eventDate != nil || !(list.eventPlace ?? "").isEmpty {
                 ListEventCard(list: list, replies: eventReplies, accentColor: accentColor) { showEventSheet = true }
+            }
+
+            if let request = WeatherRequest.forList(list) {
+                WeatherStrip(request: request, placeName: list.effectivePlace?.name ?? "", accentColor: accentColor) { weatherDay = $0 }
             }
 
             if list.items.contains(where: { $0.assigneeKey != nil }) {
                 PeopleFilterBar(people: people, items: ListViewSafety.uniqueByID(list.items),
                                 accentColor: accentColor, isChores: list.listType == .todo,
-                                selection: $personFilter, active: activeFilter)
+                                selection: $personFilter, active: filter)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -394,7 +474,7 @@ struct ListDetailView: View {
                 if list.items.isEmpty {
                     emptyState
                 } else {
-                    listContent(people: people)
+                    listContent(people: people, filter: filter)
                 }
             }
             .modifier(TintSheet(isOn: theme.style == .tint))
@@ -436,18 +516,23 @@ struct ListDetailView: View {
             Text("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
         }
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
-        .sheet(item: $detailItem) { item in
+        .linkPresenter($linkTarget)
+        .task(id: links) {
+            await LinkPreviews.shared.prime(links)
+        }
+        .sheet(item: $detailItem, onDismiss: { renameItemID = nil }) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
                 let everyone = people
                 let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
                 ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
-                                onAssign: { assign(item, to: $0) })
+                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id })
             }
         }
         .sheet(isPresented: $showQuickAddMore) {
             QuickAddMoreSheet(
                 listType: list.listType,
                 accentColor: accentColor,
+                seasonalOverride: weatherChipOverride,
                 onAdd: { quickAddFromBank($0) }
             )
         }
@@ -484,20 +569,11 @@ struct ListDetailView: View {
 
             learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
 
-            // Build chip pool from SuggestionBankService (all list types)
-            let onList = Set(list.items.map { $0.name.lowercased() })
-            let customItems = (try? modelContext.fetch(UserCustomItem.descriptor(for: list.listType))) ?? []
-            let frequent: [String] = list.listType == .grocery
-                ? PurchaseHistoryService.frequentItems(limit: 20, in: modelContext)
-                    .filter { !onList.contains($0) }
-                : []
-            dynamicChips = SuggestionBankService.chips(
-                for: list.listType,
-                excluding: onList,
-                customItems: customItems,
-                frequentNames: frequent,
-                limit: 20
-            )
+            rebuildChips(override: weatherChipOverride)
+        }
+        .onChange(of: weatherChipOverride?.map(\.name)) {
+            guard hasLoaded else { return }
+            rebuildChips(override: weatherChipOverride)
         }
         .onAppear {
             isOnScreen = true
@@ -511,6 +587,8 @@ struct ListDetailView: View {
         }
         .onDisappear {
             isOnScreen = false
+            hideLinkToast()
+            tapGate.cancel()
             commitPendingDelete()
             if let id = subscribedListID {
                 syncEngine.unsubscribe(from: id)
@@ -744,12 +822,12 @@ struct ListDetailView: View {
         }
     }
 
-    private func listContent(people: [AssignablePerson]) -> some View {
+    private func listContent(people: [AssignablePerson], filter: PersonFilter) -> some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
                                       isShared: list.isSharedRemotely)
         return ScrollViewReader { reader in
         List {
-            normalListContent(roster)
+            normalListContent(roster, filter)
 
             // Breathing room above the add bar
             Color.clear
@@ -773,11 +851,11 @@ struct ListDetailView: View {
     // MARK: Normal List Content
 
     @ViewBuilder
-    private func normalListContent(_ roster: AssignmentRoster) -> some View {
-        let sections = uncheckedSections
-        let collected = checkedItems
-        if sections.isEmpty && collected.isEmpty && activeFilter != .everyone {
-            Text(activeFilter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
+    private func normalListContent(_ roster: AssignmentRoster, _ filter: PersonFilter) -> some View {
+        let sections = uncheckedSections(filter)
+        let collected = checkedItems(filter)
+        if sections.isEmpty && collected.isEmpty && filter != .everyone {
+            Text(filter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -791,7 +869,7 @@ struct ListDetailView: View {
         ForEach(sections, id: \.category) { group in
             let renderedIDs = group.items.map(\.id)
             Section {
-                CategorySectionHeader(category: group.category, count: group.items.count)
+                CategorySectionHeader(category: group.category, count: group.items.filter { !$0.isCrossedOut }.count)
                     .modifier(DetailTitleChrome())
                 ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
                     itemRow(item, roster, position: RowPosition(index: index, count: group.items.count))
@@ -834,7 +912,13 @@ struct ListDetailView: View {
     private func itemRow(_ item: ListItem, _ roster: AssignmentRoster, position: RowPosition) -> some View {
         let assignee = item.assigneeKey.flatMap { roster.byKey[$0] }
         Button {
-            detailItem = item
+            if usesDoubleTap(item) {
+                tapGate.tap(item.id, single: {
+                    if ListViewSafety.isAvailable(item, in: modelContext) { detailItem = item }
+                }, double: { toggleCrossOut(item) })
+            } else {
+                detailItem = item
+            }
         } label: {
             ItemRow(
                 item: item,
@@ -842,7 +926,7 @@ struct ListDetailView: View {
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
                 assignControl: {
-                    if roster.showsControls && !item.isChecked {
+                    if roster.showsControls && !item.isChecked && !item.isCrossedOut {
                         Menu {
                             assignMenu(for: item, roster)
                         } label: {
@@ -852,7 +936,8 @@ struct ListDetailView: View {
                         .accessibilityHint("Choose who's getting it")
                         .accessibilityIdentifier("assign-\(item.name)")
                     }
-                }
+                },
+                onOpenLink: { linkTarget = LinkTarget(url: $0) }
             ) {
                 toggleCheck(item)
             }
@@ -861,6 +946,14 @@ struct ListDetailView: View {
         .buttonStyle(.plain)
         // Distinct from the checkbox inside it, which reads the name alone.
         .accessibilityLabel("\(item.name), details")
+        .accessibilityValue(item.isCrossedOut ? "Crossed out" : "")
+        .modifier(CrossOutRowAccessibility(
+            opensDirectly: usesDoubleTap(item),
+            crossOutLabel: canCrossOut(item) ? (item.isCrossedOut ? "Restore" : "Cross Out") : nil,
+            openLink: item.link.flatMap(LinkURL.openURL).map { url in { linkTarget = LinkTarget(url: url) } },
+            open: { detailItem = item },
+            crossOut: { toggleCrossOut(item) }
+        ))
         .modifier(DetailRowChrome(position: position))
         // Swipe right → check / uncheck (green, medium haptic)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -887,13 +980,31 @@ struct ListDetailView: View {
                 Label("View Details", systemImage: "info.circle")
             }
             if !isReadOnlyShare {
+                Button { rename(item) } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
+            }
+            if !isReadOnlyShare {
                 Button {
                     toggleCheck(item)
                 } label: {
                     Label(item.isChecked ? "Mark Uncollected" : "Mark Collected",
                           systemImage: item.isChecked ? "circle" : "checkmark.circle")
                 }
-                if roster.offersAssigning {
+                if !item.isChecked {
+                    Button { toggleCrossOut(item) } label: {
+                        Label(item.isCrossedOut ? "Restore" : "Cross Out",
+                              systemImage: item.isCrossedOut ? "arrow.uturn.backward" : "strikethrough")
+                    }
+                }
+            }
+            if let url = item.link.flatMap(LinkURL.openURL) {
+                Button { linkTarget = LinkTarget(url: url) } label: {
+                    Label("Open Link", systemImage: "safari")
+                }
+            }
+            if !isReadOnlyShare {
+                if roster.offersAssigning && !item.isCrossedOut {
                     Menu {
                         assignMenu(for: item, roster)
                     } label: {
@@ -1107,6 +1218,31 @@ struct ListDetailView: View {
                 }
             }
 
+            if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate {
+                Section {
+                    if billScanShown {
+                        Button { showBillScanner = true } label: {
+                            Label("Scan Bill", systemImage: "person.2.crop.square.stack")
+                        }
+                        .accessibilityIdentifier("list-scan-bill")
+                    }
+                    if expenseShown {
+                        Button { showExpense = true } label: { Label("Add Expense", systemImage: "plus.circle") }
+                            .accessibilityIdentifier("list-add-expense")
+                    }
+                    if billCount > 0 {
+                        Button { showBills = true } label: {
+                            Label("Bills (\(billCount))", systemImage: "list.bullet.rectangle")
+                        }
+                        .accessibilityIdentifier("list-bills")
+                    }
+                    if billCount > 0 || hasSettlements {
+                        Button { showBalances = true } label: { Label("Balances", systemImage: "arrow.left.arrow.right") }
+                            .accessibilityIdentifier("list-balances")
+                    }
+                }
+            }
+
             if !list.isTemplate && !isReadOnlyShare {
                 Section {
                     Button { showScheduleSheet = true } label: {
@@ -1135,6 +1271,21 @@ struct ListDetailView: View {
                         Button(role: .destructive) { showClearAssignments = true } label: {
                             Label("Clear Who's Getting What", systemImage: "person.crop.circle.badge.xmark")
                         }
+                    }
+                }
+            }
+
+            if tripActionsShown {
+                Section {
+                    Button { makeTrip() } label: {
+                        Label("Make This a Trip", systemImage: "signpost.right.and.left")
+                    }
+                    .accessibilityIdentifier("list-make-trip")
+                    if addToTripShown {
+                        Button { showAddToTrip = true } label: {
+                            Label("Add to Trip…", systemImage: "suitcase")
+                        }
+                        .accessibilityIdentifier("list-add-to-trip")
                     }
                 }
             }
@@ -1169,10 +1320,96 @@ struct ListDetailView: View {
         .accessibilityLabel("More options")
     }
 
+    // MARK: Bills (M7 design 5.2)
+
+    /// Bills can be made here: a personal list always (signed in or not), a shared list once the server has
+    /// bills, for its owners and editors.
+    private var billScanShown: Bool {
+        guard !isReadOnlyShare, !list.isTemplate else { return false }
+        return list.isSharedRemotely ? SharedBills.shared.canCreate(listID: list.id) : true
+    }
+
+    private var billCount: Int {
+        list.isSharedRemotely ? SharedBills.shared.bills(listID: list.id).count : personalBillCount
+    }
+
+    /// "Add Expense" (M8 §9.2): wherever bills can be started, and on a shared list once the server has balances.
+    private var expenseShown: Bool {
+        guard billScanShown else { return false }
+        return list.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true
+    }
+
+    /// The list has payments, so Balances is worth opening even with no bill left.
+    private var hasSettlements: Bool {
+        list.isSharedRemotely ? !SharedBills.shared.settlements(listID: list.id).isEmpty : personalSettlementCount > 0
+    }
+
+    private func refreshPersonalBillCount() {
+        let id = list.id
+        personalBillCount = (try? modelContext.fetchCount(FetchDescriptor<Bill>(predicate: #Predicate { $0.listID == id }))) ?? 0
+        personalSettlementCount = LocalBillStore(context: modelContext).settlementCount(listID: id)
+    }
+
+    /// The newest open bill of this shared list that the device's user is on and has picked nothing of.
+    private var billToPick: BillSnapshot? {
+        guard list.isSharedRemotely else { return nil }
+        return BillText.billToPick(in: SharedBills.shared.bills(listID: list.id), myUserID: SupabaseManager.shared.currentUserId,
+                                   dismissed: dismissedBillBanners)
+    }
+
+    private func billPickBanner(_ bill: BillSnapshot) -> some View {
+        BillPickBanner(bill: bill, accent: accentColor) {
+            openBill = BillRef(id: bill.id, listID: list.id, isShared: true)
+        } onDismiss: {
+            withAnimation {
+                dismissedBillBanners.insert(bill.id)
+                BillBannerStore.dismiss(bill.id)
+            }
+        }
+    }
+
+    /// A notification tap stored the bill to open (`clearlist.openBillID`): open it once this list's bills have
+    /// loaded, or forget it after a while.
+    private func openRequestedBill() async {
+        guard list.isSharedRemotely, !openBillID.isEmpty, let id = UUID(uuidString: openBillID) else { return }
+        for _ in 0..<40 {
+            if let bill = SharedBills.shared.bill(id: id) {
+                guard bill.listID == list.id else { return }
+                openBillID = ""
+                openBill = BillRef(id: id, listID: list.id, isShared: true)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            if Task.isCancelled { return }
+        }
+        if SharedBills.shared.bill(id: id) == nil { openBillID = "" }
+    }
+
+    // MARK: Trips (M5 design 6.2)
+
+    /// "Make This a Trip": personal lists and the owner's shared lists that aren't templates, archived,
+    /// permanent or recurring.
+    private var tripActionsShown: Bool {
+        !isReadOnlyShare && !list.isTemplate && !list.isArchived && !list.isPermanent && list.recurrenceFrequency == 0
+            && list.canShapeTree && !list.isTripNode
+    }
+
+    /// "Add to Trip…": personal, childless lists only.
+    private var addToTripShown: Bool { !list.isSharedRemotely }
+
+    private func makeTrip() {
+        guard TripTreeEdits.makeTrip(list) else { return }
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        try? modelContext.save()
+    }
+
     private func showTemplateToast(_ message: String) {
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
+        hideLinkToast()
         withAnimation { templateToast = message }
         // A newer toast restarts the timer rather than being cut short by the old one.
         templateToastTask?.cancel()
@@ -1256,6 +1493,7 @@ struct ListDetailView: View {
                         bulkItems = names.map { BulkItem(name: $0) }
                         showBulkSheet = true
                     },
+                    onAddLink: addLinkItem,
                     onMicPermissionDenied: { showMicPermissionAlert = true },
                     onCameraTap: { showScanSheet = true },
                     onBarcodeTap: { showBarcodeScanner = true }
@@ -1287,6 +1525,7 @@ struct ListDetailView: View {
         .background { Self.screenBackground(for: list).ignoresSafeArea(edges: .bottom) }
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: addBarFocused)
         .animation(.easeInOut(duration: 0.2), value: showUndoToast)
+        .animation(.easeInOut(duration: 0.2), value: linkToastItem?.id)
         .animation(.easeInOut(duration: 0.2), value: showVoiceConfirmation)
     }
 
@@ -1334,6 +1573,14 @@ struct ListDetailView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
 
+        // Link toast (the item it names may have been deleted since)
+        if let item = ListViewSafety.available(linkToastItem, in: modelContext), !showUndoToast {
+            LinkNamedToast(onRename: { rename(item) })
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+
         if let templateToast {
             Label(templateToast, systemImage: "checkmark.circle.fill")
                 .font(.app(size: 14, weight: .medium))
@@ -1361,12 +1608,23 @@ struct ListDetailView: View {
     }
 
     /// The item a chip or "More" tap bumps instead of adding a duplicate: one still
-    /// to get with the same name. A collected one is left alone (a new row is added).
+    /// to get (or crossed out) with the same name. A collected one is left alone (a
+    /// new row is added).
     static func incrementTarget(named name: String, in list: ClearList, context: ModelContext) -> ListItem? {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return list.items.first {
             ListViewSafety.isAvailable($0, in: context) && !$0.isChecked
                 && $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
+    }
+
+    /// A chip for an item already on the list: a crossed-out one comes back as it
+    /// was (decision D5), anything else gets one more.
+    static func bumpOrRestore(_ item: ListItem) {
+        if item.isCrossedOut {
+            item.clearCrossOut()
+        } else {
+            item.quantity = ServerBounds.quantity(item.quantity + 1)
         }
     }
 
@@ -1390,6 +1648,7 @@ struct ListDetailView: View {
     /// this screen. Its emoji is only the user's own remembered choice for the
     /// name; quantity defaults come from purchase history unless given (and unless
     /// Smart Quantity Suggestions is off). `assignee` gets it before it's inserted;
+    /// so does `link` (an https link, `LinkURL`), and so does `linkPrice` (M9e), so the first push carries both;
     /// `animation` animates the append. Nil when the name is blank.
     @discardableResult
     static func insertItem(
@@ -1398,6 +1657,8 @@ struct ListDetailView: View {
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         assignee: AssignablePerson? = nil,
+        link: String? = nil,
+        linkPrice: LinkPriceBaseline? = nil,
         smartSuggestions: Bool,
         learnsCustomItem: Bool,
         animation: Animation? = nil,
@@ -1416,6 +1677,8 @@ struct ListDetailView: View {
             sortOrder: list.nextSortOrder
         )
         if let assignee { item.assign(to: assignee) }
+        item.link = link
+        item.linkPriceBaseline = linkPrice   // before itemAdded, so the first push carries it
         context.insert(item)
         if let animation {
             withAnimation(animation) { list.items.append(item) }
@@ -1438,6 +1701,8 @@ struct ListDetailView: View {
         name rawName: String,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
+        link: String? = nil,
+        linkPrice: LinkPriceBaseline? = nil,
         learnsCustomItem: Bool = false
     ) -> ListItem? {
         guard !isReadOnlyShare else { return nil }
@@ -1445,8 +1710,8 @@ struct ListDetailView: View {
         var assignee: AssignablePerson?
         if case .person(let key) = activeFilter { assignee = people.first { $0.id == key } }
         guard let item = Self.insertItem(
-            named: rawName, into: list, category: category, quantity: quantity, assignee: assignee,
-            smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
+            named: rawName, into: list, category: category, quantity: quantity, assignee: assignee, link: link,
+            linkPrice: linkPrice, smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
             animation: .spring(response: 0.38, dampingFraction: 0.7), in: modelContext
         ) else { return nil }
         lastAddedID = item.id
@@ -1485,6 +1750,94 @@ struct ListDetailView: View {
         return true
     }
 
+    /// Adds an item for a pasted link, named after the page title when it
+    /// arrives within 3 s, else after the host (a title that comes later renames
+    /// it while the name is untouched). False when nothing was added.
+    private func addLinkItem(_ link: String) async -> Bool {
+        guard !isReadOnlyShare else { return false }
+        let host = LinkURL.displayHost(link) ?? link
+        let preview = await LinkPreviews.shared.within(link, limit: .seconds(3))
+        // A price read within the preview cache's freshness is the price "when added" (M9e §2.4 rule 1).
+        let fetchedAt = LinkPreviews.shared.fetchedAt(link)
+        guard let item = insertItem(
+            name: LinkItemNaming.name(title: preview?.title, host: host),
+            link: link,
+            linkPrice: LinkPriceRules.toSave(price: preview?.price, link: link, fetchedAt: fetchedAt, now: Date(),
+                                             existing: nil, itemLink: link, isEditable: true),
+            learnsCustomItem: false
+        ) else { return false }
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        showLinkToast(for: item)
+        if preview == nil {
+            let itemID = item.id
+            Task {
+                let late = await LinkPreviews.shared.load(link).value
+                // One write, one push.
+                guard let item = Self.applyLatePreview(late, fetchedAt: LinkPreviews.shared.fetchedAt(link), link: link,
+                                                       host: host, toItem: itemID, in: list, context: modelContext)
+                else { return }
+                if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
+            }
+        }
+        return true
+    }
+
+    /// The add bar's late task once the link's preview came (M9e §2.4 rule 1, F1): the late name (only while the item
+    /// is still named after the host) and the late price, independently, in one write. The item it changed, or nil
+    /// when the list is gone, left or view-only now, the item is gone, or there was nothing to write; the caller
+    /// pushes it.
+    @discardableResult
+    static func applyLatePreview(_ late: LinkPreview?, fetchedAt: Date?, link: String, host: String, toItem itemID: UUID,
+                                 in list: ClearList, context: ModelContext, now: Date = Date()) -> ListItem? {
+        guard LinkItemNaming.mayApplyLateName(listAvailable: ListViewSafety.isAvailable(list, in: context),
+                                              isViewer: list.isSharedViewer),
+              let item = list.items.first(where: { $0.id == itemID }),
+              ListViewSafety.isAvailable(item, in: context),
+              case let edits = LinkPriceRules.lateEdits(
+                  current: item.name, host: host, itemLink: item.link, link: link, preview: late, fetchedAt: fetchedAt,
+                  now: now, existing: item.linkPriceBaseline, isEditable: true),
+              edits.name != nil || edits.baseline != nil
+        else { return nil }
+        // The late name and the late price are independent: a rename the person made leaves no late name, and the
+        // price is still saved.
+        if let name = edits.name { item.name = name }
+        if let baseline = edits.baseline { item.linkPriceBaseline = baseline }
+        list.markAsUpdated()
+        return item
+    }
+
+    /// Offers to rename the item just named from its link; a newer toast replaces it.
+    private func showLinkToast(for item: ListItem) {
+        commitPendingDelete()          // the newest toast wins
+        templateToastTask?.cancel()
+        templateToast = nil
+        withAnimation { linkToastItem = item }
+        AccessibilityNotification.Announcement(LinkItemNaming.toastText).post()
+        linkToastTask?.cancel()
+        let seconds = LinkItemNaming.toastSeconds(voiceOver: voiceOverEnabled)
+        linkToastTask = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            hideLinkToast()
+        }
+    }
+
+    private func hideLinkToast() {
+        linkToastTask?.cancel()
+        linkToastTask = nil
+        if linkToastItem != nil { withAnimation { linkToastItem = nil } }
+    }
+
+    /// Opens Item Details for the item with its name focused and selected.
+    private func rename(_ item: ListItem) {
+        guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        hideLinkToast()
+        renameItemID = item.id
+        detailItem = item
+    }
+
     /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
     private func addOrIncrement(name: String, category: AisleCategory) {
         guard !isReadOnlyShare else { return }
@@ -1492,7 +1845,7 @@ struct ListDetailView: View {
             insertItem(name: name, category: category)
             return
         }
-        withAnimation { existing.quantity = ServerBounds.quantity(existing.quantity + 1) }
+        withAnimation { Self.bumpOrRestore(existing) }
         list.markAsUpdated()
         if list.isSharedRemotely { syncEngine.pushItem(existing, listID: list.id) }
     }
@@ -1500,6 +1853,34 @@ struct ListDetailView: View {
     /// Adds items from the SuggestionBank "More" sheet.
     private func quickAddFromBank(_ bankItem: SuggestionBankItem) {
         addOrIncrement(name: bankItem.name, category: bankItem.category)
+    }
+
+    // MARK: Cross out
+
+    private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
+
+    /// Only an unchecked item, on a list you can edit.
+    private func canCrossOut(_ item: ListItem) -> Bool { !isReadOnlyShare && !item.isChecked }
+
+    /// Double Tap mode defers the row's single tap; collected rows, viewers and edit mode stay instant.
+    private func usesDoubleTap(_ item: ListItem) -> Bool {
+        RowActivation.usesDoubleTap(gesture: crossOutGesture, isChecked: item.isChecked,
+                                    isViewer: isReadOnlyShare, isEditing: editMode == .active)
+    }
+
+    /// Crosses an item out or restores it (Settings ▸ Lists ▸ Cross Out With).
+    /// Signs with `myName` on a shared list, as `toggleCheck` signs `checked_by`.
+    private func toggleCrossOut(_ item: ListItem) {
+        guard canCrossOut(item), ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        #if canImport(UIKit)
+        HapticFeedback.impact(.light)
+        #endif
+        withAnimation(.easeInOut(duration: 0.2)) {
+            item.toggleCrossedOut(in: list, myName: syncEngine.myName)
+            list.markAsUpdated()
+        }
+        if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
+        if list.reminderEnabled { NotificationService.shared.cancelReminderIfComplete(list) }
     }
 
     // MARK: Toggle Check (with purchase recording)
@@ -1534,17 +1915,13 @@ struct ListDetailView: View {
     // MARK: Alerts
 
     /// This member muted the shared list's alerts.
-    private var alertsMuted: Bool {
-        let me = SupabaseManager.shared.currentUserId?.lowercased()
-        return (syncEngine.membersByList[list.id] ?? []).first { $0.userId.lowercased() == me }?.alertsMuted == true
-    }
+    private var alertsMuted: Bool { syncEngine.alertsMuted(listID: list.id) }
 
     private func setAlertsMuted(_ muted: Bool) {
         let listID = list.id
         Task {
             do {
-                try await SupabaseManager.shared.setListMuted(listID: listID, muted: muted)
-                try? await syncEngine.refreshMembers(listID: listID)
+                try await syncEngine.setAlertsMuted(muted, listID: listID)
                 showTemplateToast(muted ? "Alerts muted for this list" : "Alerts back on for this list")
             } catch {
                 showTemplateToast("Couldn't change alerts. Check your connection.")
@@ -1624,6 +2001,7 @@ struct ListDetailView: View {
     private func deleteWithUndo(_ item: ListItem) {
         guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         commitPendingDelete()          // commit any previous pending delete
+        hideLinkToast()                // the newest toast wins
         #if canImport(UIKit)
         HapticFeedback.notification(.warning)
         #endif
@@ -1776,6 +2154,49 @@ struct ListDetailView: View {
 }
 
 // MARK: - Category Section Header
+
+/// The row's VoiceOver actions for crossing out: "Cross Out" / "Restore" as a
+/// custom action, and (Double Tap mode, where the tap waits) an activate that
+/// opens the item at once.
+private struct CrossOutRowAccessibility: ViewModifier {
+    let opensDirectly: Bool
+    let crossOutLabel: String?
+    /// Opens the item's link; nil when it has none (or none worth opening).
+    let openLink: (() -> Void)?
+    let open: () -> Void
+    let crossOut: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            // One block: separate `.accessibilityActions` modifiers would each be
+            // a candidate set, so Open Link and Cross Out share this one.
+            .accessibilityActions {
+                if let crossOutLabel {
+                    Button(crossOutLabel, action: crossOut)
+                }
+                if let openLink {
+                    Button("Open Link", action: openLink)
+                }
+            }
+            .modifier(OpensDirectlyAction(opensDirectly: opensDirectly, open: open))
+    }
+}
+
+/// Adds the activate-opens action only when the tap is deferred: an
+/// `.accessibilityAction(.default)` replaces the Button's own activation, so
+/// every other row must not carry one.
+private struct OpensDirectlyAction: ViewModifier {
+    let opensDirectly: Bool
+    let open: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if opensDirectly {
+            content.accessibilityAction(.default) { open() }
+        } else {
+            content
+        }
+    }
+}
 
 /// An aisle's section title in the style, with its item count; also used by
 /// the read-only archived list.
@@ -1939,7 +2360,8 @@ private struct ListDetailHeader: View {
     var body: some View {
         let theme = Theme.current
         let colors = theme.listColors(list.accentColorHex)
-        let total = list.totalCount
+        // Crossed-out items aren't part of the count (ClearList.countedCount).
+        let total = list.countedCount
         let checked = list.checkedCount
         Group {
             switch theme.style {
@@ -2165,7 +2587,7 @@ private struct PeopleFilterBar: View {
     var body: some View {
         let byKey = ListAssignments.progressByKey(items)
         let withItems = people.filter { byKey[$0.id] != nil }
-        let open = items.filter { !$0.isChecked }
+        let open = items.filter(\.isOpen)
         let upForGrabs = open.filter { $0.assigneeKey == nil }.count
         let leader = isChores ? ListAssignments.leader(among: withItems, in: items) : nil
         ScrollView(.horizontal, showsIndicators: false) {
@@ -2240,6 +2662,8 @@ private struct AddItemPanel<Toasts: View>: View {
     /// Adds dictated items; false when none were added.
     let onVoiceItems: ([String]) -> Bool
     let onBulkPaste: ([String]) -> Void
+    /// Adds an item for a pasted or typed https link; false when nothing was added.
+    let onAddLink: (String) async -> Bool
     let onMicPermissionDenied: () -> Void
     let onCameraTap: () -> Void
     let onBarcodeTap: () -> Void
@@ -2262,6 +2686,10 @@ private struct AddItemPanel<Toasts: View>: View {
     @State private var receiptVariants: [String] = []
     @State private var lookupTask: Task<Void, Never>?
     @FocusState private var focused: Bool
+    /// True while a pasted link waits (up to 3 s) for its page title.
+    @State private var addingLink = false
+    /// Focus returns once the field is enabled again (it is disabled while busy).
+    @State private var refocusAfterLink = false
     #if canImport(UIKit)
     @StateObject private var voice = VoiceInputService()
     /// Permission prompts and start-up; cancelled if the panel goes away first.
@@ -2304,6 +2732,7 @@ private struct AddItemPanel<Toasts: View>: View {
                 focused:      _focused,
                 onSubmit:     { add(text) },
                 isRecording:  isRecording,
+                isBusy:       addingLink,
                 onMicTap:     toggleDictation,
                 onCameraTap:  onCameraTap,
                 onBarcodeTap: onBarcodeTap
@@ -2315,6 +2744,12 @@ private struct AddItemPanel<Toasts: View>: View {
             hasText = !text.isEmpty
         }
         .onChange(of: focused) { isFocused = focused }
+        .onChange(of: addingLink) {
+            if !addingLink, refocusAfterLink {
+                refocusAfterLink = false
+                focused = true
+            }
+        }
         .onChange(of: text.isEmpty) { hasText = !text.isEmpty }
         .onChange(of: text) { previous, _ in textChanged(from: previous) }
         #if canImport(UIKit)
@@ -2344,11 +2779,29 @@ private struct AddItemPanel<Toasts: View>: View {
     // MARK: Adding
 
     private func add(_ name: String, category: AisleCategory? = nil, quantity: Quantity? = nil) {
+        if category == nil, quantity == nil, let link = LinkURL.pastedLink(name) {
+            addLink(link)
+            return
+        }
         guard onAdd(name, category, quantity) else { return }
         // Clear the text and keep the keyboard up for rapid entry: submitting
         // would otherwise end editing and drop the keyboard after every item.
         text = ""
         focused = true
+    }
+
+    /// A whole https link becomes an item named after its page (or host).
+    private func addLink(_ link: String) {
+        guard !addingLink else { return }
+        addingLink = true
+        Task {
+            let added = await onAddLink(link)
+            if added {
+                text = ""
+                refocusAfterLink = true
+            }
+            addingLink = false
+        }
     }
 
     // MARK: Typing
@@ -2363,6 +2816,11 @@ private struct AddItemPanel<Toasts: View>: View {
             suggestions        = []
             liveEmoji          = ""
             receiptVariants    = []
+            return
+        }
+        // A pasted link is one item, never a bulk paste.
+        if !isRecording, let link = AddBarPaste.link(from: previous, to: text) {
+            addLink(link)
             return
         }
         // Bulk paste (skipped while dictating): only text that arrives in one go,
@@ -2520,6 +2978,8 @@ private struct AddItemBar: View {
     @FocusState var focused: Bool
     let onSubmit: () -> Void
     var isRecording: Bool = false
+    /// A link is being added: the field waits and the scan buttons give way to a spinner.
+    var isBusy: Bool = false
     var onMicTap: () -> Void = {}
     var onCameraTap: () -> Void = {}
     var onBarcodeTap: () -> Void = {}
@@ -2548,6 +3008,7 @@ private struct AddItemBar: View {
 
             TextField(theme.style == .tint ? "Add something…" : "Add an item…", text: $text)
                 .accessibilityIdentifier("add-item")
+                .disabled(isBusy)
                 .font(.app(size: theme.style == .compact ? 15 : 16))
                 .focused($focused)
                 .submitLabel(.done)
@@ -2555,8 +3016,16 @@ private struct AddItemBar: View {
                 .padding(.leading, 6)
 
             #if canImport(UIKit)
-            iconButton("camera", label: "Scan text with camera", action: onCameraTap)
-            iconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
+            if isBusy {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 76, height: 44)
+                    .accessibilityLabel("Adding link")
+                    .accessibilityIdentifier("add-item-link-progress")
+            } else {
+                iconButton("camera", label: "Scan text with camera", action: onCameraTap)
+                iconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
+            }
             #endif
             micButton(theme)
         }
@@ -2621,6 +3090,7 @@ private struct AddItemBar: View {
                 }
         }
         .buttonStyle(.plain)
+        .disabled(isBusy)   // dictation would fill the disabled field, then the link's add clears it
         .accessibilityLabel(isRecording ? "Stop voice input" : "Add items by voice")
     }
 
@@ -2802,6 +3272,35 @@ private struct UndoToast: View {
         .padding(.vertical, 10)
         .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.bottom, 4)
+    }
+}
+
+// MARK: - Link Named Toast
+
+/// "Named from the link" with a Rename button, in the undo toast's style.
+private struct LinkNamedToast: View {
+    let onRename: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(LinkItemNaming.toastText)
+                .font(.app(size: 14))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button("Rename", action: onRename)
+                .font(.app(size: 14, weight: .semibold))
+                .foregroundStyle(.blue)
+                .accessibilityIdentifier("link-toast-rename")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("link-toast")
     }
 }
 

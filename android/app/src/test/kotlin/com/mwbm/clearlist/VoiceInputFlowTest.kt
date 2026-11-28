@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
 import android.speech.SpeechRecognizer
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +25,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -93,7 +93,7 @@ class VoiceInputFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            MainLooper.idleFor(Duration.ofMillis(50))
             condition()
         }
 
@@ -119,8 +119,10 @@ class VoiceInputFlowTest {
         compose.onNodeWithContentDescription("Add items by voice").performClick()
         waitFor { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null && described("Stop voice input") }
         val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         recognizer.triggerOnReadyForSpeech(Bundle())
+        // The view model writes it from a coroutine when the session starts, so it lands a moment after the mic reports ready.
+        waitFor { settings[AppSetting.TIP_SHOWN_COUNT] == 6 }
         assertEquals(6, settings[AppSetting.TIP_SHOWN_COUNT])
 
         recognizer.triggerOnPartialResults(results("pasta and"))

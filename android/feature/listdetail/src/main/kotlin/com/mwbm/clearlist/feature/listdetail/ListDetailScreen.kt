@@ -34,10 +34,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,12 +66,14 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
 import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -82,12 +86,17 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
+import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.platform.AskForNotifications
 import com.mwbm.clearlist.core.platform.ListenForShakes
+import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
 import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
@@ -101,6 +110,7 @@ import com.mwbm.clearlist.feature.shopping.StartShopping
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -117,6 +127,8 @@ import java.util.UUID
 public class ListDetailActions(
     public val onBack: () -> Unit = {},
     public val toggle: (itemId: UUID) -> Unit = {},
+    /** Cross Out / Restore on a row (double tap, the menu or a TalkBack action). */
+    public val toggleCrossOut: (itemId: UUID) -> Unit = {},
     public val reorder: (category: AisleCategory, shown: List<UUID>, from: Int, to: Int) -> Unit = { _, _, _, _ -> },
     public val setSortOrder: (ItemSortOrder) -> Unit = {},
     public val setReordering: (Boolean) -> Unit = {},
@@ -157,9 +169,15 @@ public class ListDetailActions(
     public val onShare: (() -> Unit)? = null,
     public val onStartShopping: (() -> Unit)? = null,
     public val onOpenItem: ((ListItem) -> Unit)? = null,
+    /** The row menu's Rename and the link toast's Rename button: Item Details with the name selected (null: none offered). */
+    public val onRenameItem: ((ListItem) -> Unit)? = null,
     public val onStartFromTemplate: (() -> Unit)? = null,
     /** More's "Save Copy as Template", with its toast. */
     public val onSaveCopyAsTemplate: (() -> Unit)? = null,
+    /** More ▸ "Make This a Trip" (iOS `makeTrip`): null where the list can't become one. */
+    public val onMakeTrip: (() -> Unit)? = null,
+    /** More ▸ "Add to Trip…" (iOS `showAddToTrip`): a personal list only. */
+    public val onAddToTrip: (() -> Unit)? = null,
     /** The Event sheet is showing: a shared list's replies are read again (iOS the sheet's `loadReplies`). */
     public val eventShown: () -> Unit = {},
     /** A change in Schedule & Reminders: the list as stored and the time give the list to write. */
@@ -170,6 +188,18 @@ public class ListDetailActions(
     public val replyToEvent: (RsvpStatus?) -> Unit = {},
     /** "Open in Maps": the place, in a maps app. */
     public val openMaps: (place: String) -> Unit = {},
+    /** "Open in Maps" for a place picked on the map: its coordinate and name. */
+    public val openPlaceInMaps: (Place) -> Unit = {},
+    /** Find a Place's text changed: searched after the pause. */
+    public val placeQuery: (String) -> Unit = {},
+    /** A suggestion tapped in Find a Place: the place it resolves to, or null. */
+    public val resolvePlace: suspend (PlaceSearch.Suggestion) -> Place? = { null },
+    /** The weather strip is on screen for this request in this appearance (true: dark): the forecast, then Apple's mark. */
+    public val loadWeather: suspend (WeatherRequest, Boolean) -> Unit = { _, _ -> },
+    /** One forecast day's hours for the day sheet. */
+    public val weatherHours: suspend (WeatherRequest, String) -> List<WeatherHour>? = { _, _ -> null },
+    /** "Other data sources": Apple's legal page (https only). */
+    public val openLink: (String) -> Unit = {},
     /** More ▸ "Activity" on a shared list: the activity feed. */
     public val onOpenActivity: (() -> Unit)? = null,
     /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
@@ -197,6 +227,18 @@ public class ListDetailActions(
     /** The add bar's camera, "Scan text with camera": Scan List. */
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
+    /** More ▸ "Scan Bill" (holiday plan M7): the bill scanner for this list. */
+    public val onScanBill: (() -> Unit)? = null,
+    /** More ▸ "Bills (n)": the list's bills. */
+    public val onOpenBills: (() -> Unit)? = null,
+    /** More ▸ "Add Expense" (holiday plan M8): a quick expense on this list. */
+    public val onAddExpense: (() -> Unit)? = null,
+    /** More ▸ "Balances": who owes whom on this list. */
+    public val onOpenBalances: (() -> Unit)? = null,
+    /** The pick banner's Pick: that bill's claim screen. */
+    public val onPickBill: (UUID) -> Unit = {},
+    /** The pick banner's close button. */
+    public val dismissBillPick: (UUID) -> Unit = {},
 )
 
 /**
@@ -221,9 +263,10 @@ public fun ListDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onStartFromTemplate: (() -> Unit)? = null,
-    itemDetail: @Composable (listId: UUID, itemId: UUID, onDismiss: () -> Unit) -> Unit = { listId, itemId, onDismiss ->
-        ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss)
-    },
+    itemDetail: @Composable (listId: UUID, itemId: UUID, renaming: Boolean, onDismiss: () -> Unit) -> Unit =
+        { listId, itemId, renaming, onDismiss ->
+            ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss, startsRenaming = renaming)
+        },
     shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
         ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
     },
@@ -249,10 +292,32 @@ public fun ListDetailScreen(
     receiptScanner: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
         ReceiptScanner(onDismiss, targetListId = listId)
     },
+    /** More ▸ Add to Trip… (iOS `AddToTripSheet`, ViewsAddToTripSheet.swift): the caller supplies the sheet. */
+    addToTripSheet: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { _, _ -> },
+    /**
+     * More ▸ Scan Bill (iOS `ReceiptScannerView(targetList:, purpose: .bill, onBillSaved:)`): the bill scanner for the list;
+     * [onBillSaved] hands over the saved bill, whose claim screen opens once the scanner has closed.
+     */
+    billScanner: @Composable (listId: UUID, shared: Boolean, onBillSaved: (UUID) -> Unit, onDismiss: () -> Unit) -> Unit =
+        { _, _, _, _ -> },
+    /** More ▸ Bills (n) (iOS `BillsListView(scope: .list(list))`). */
+    billsSheet: @Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
+    /** More ▸ Balances (iOS `BalancesView(scope: .list(list), focus:)`); [focus] is a tapped alert's payment. */
+    balancesSheet: @Composable (listId: UUID, shared: Boolean, focus: UUID?, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
+    /** More ▸ Add Expense (iOS `QuickExpenseSheet(list:)`). */
+    expenseSheet: @Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _ -> },
+    /**
+     * The route a tapped payment alert takes (iOS `BalanceSheets.openRequestedPayment`): for this shared list, once its payments
+     * have loaded, [onOpen] gets the payment to focus.
+     */
+    settlementRoute: @Composable (listId: UUID, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
+    /** A bill's claim screen (iOS `BillClaimView(ref:)`): the pick banner's Pick, a saved bill, a notification's. */
+    billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val bills by viewModel.bills.collectAsStateWithLifecycle()
     val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
     val listensForShakes by viewModel.listensForShakes.collectAsStateWithLifecycle()
     val aiHint by viewModel.aiHint.collectAsStateWithLifecycle()
@@ -271,10 +336,14 @@ public fun ListDetailScreen(
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
     // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
-    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:458-462).
+    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:560-564).
     AskForNotifications(state.content?.list?.isSharedRemotely == true)
     // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
     var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The item Item Details opens for renaming, name focused and selected (iOS `renameItemID`); cleared when it closes.
+    var renameItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val screenReaderOn = rememberScreenReaderOn()
+    LaunchedEffect(screenReaderOn) { viewModel.setScreenReaderOn(screenReaderOn) }
     // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a
     // new id, which the sheet follows itself.
     var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -286,10 +355,26 @@ public fun ListDetailScreen(
     var scanningBarcode by rememberSaveable { mutableStateOf(false) }
     // The add bar's camera, Scan text with camera (iOS `showScanSheet`).
     var scanningText by rememberSaveable { mutableStateOf(false) }
+    // More ▸ Add to Trip… (iOS `showAddToTrip`), for the list as it was when opened.
+    var addingToTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tripScope = rememberCoroutineScope()
+    val tripHaptics = rememberClearlistHaptics()
+    // More ▸ Make This a Trip (iOS `makeTrip`): the success haptic once it changed.
+    val makeTrip: () -> Unit = { tripScope.launch { if (viewModel.makeTrip()) tripHaptics(ClearlistHaptic.SUCCESS) } }
     // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
     var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
     // More ▸ Scan Receipt (iOS `showReceiptScanner`), for the list as it was when opened.
     var scanningReceiptFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Scan Bill, Bills (n) and a bill's claim screen (iOS `showBillScanner`, `showBills`, `openBill`, `pendingBill`).
+    var scanningBillFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingBillsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Add Expense and Balances, and the payment a tapped alert named (iOS `showExpense`, `showBalances`, `BalanceSheets.focus`).
+    var addingExpenseFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingBalancesFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var balancesFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var openBill by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBill by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(viewModel) { viewModel.requestedBill.collect { openBill = it.toString() } }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
@@ -297,6 +382,7 @@ public fun ListDetailScreen(
             ListDetailActions(
                 onBack = { back() },
                 toggle = viewModel::toggle,
+                toggleCrossOut = viewModel::toggleCrossOut,
                 reorder = viewModel::reorder,
                 setSortOrder = viewModel::setSortOrder,
                 setReordering = viewModel::setReordering,
@@ -322,10 +408,18 @@ public fun ListDetailScreen(
                 onDeleteItem = viewModel::deleteItem,
                 undoDelete = viewModel::undoDelete,
                 onOpenItem = { detailItemId = it.id.toString() },
+                onRenameItem = { item ->
+                    if (viewModel.rename(item)) {
+                        renameItemId = item.id.toString()
+                        detailItemId = item.id.toString()
+                    }
+                },
                 onShare = { currentListId?.let { sharingListId = it.toString() } },
                 onStartShopping = { currentListId?.let { shoppingListId = it.toString() } },
                 onStartFromTemplate = onStartFromTemplate,
                 onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+                onMakeTrip = { makeTrip() },
+                onAddToTrip = { currentListId?.let { addingToTripId = it.toString() } },
                 onOpenActivity = { showingActivity = true },
                 setAlertsMuted = viewModel::setAlertsMuted,
                 eventShown = viewModel::eventShown,
@@ -333,6 +427,12 @@ public fun ListDetailScreen(
                 saveEvent = viewModel::saveEvent,
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
+                openPlaceInMaps = { place -> context.openPlaceInMaps(place) },
+                placeQuery = viewModel::placeQuery,
+                resolvePlace = viewModel::resolvePlace,
+                loadWeather = viewModel::loadWeather,
+                weatherHours = viewModel::weatherHours,
+                openLink = { url -> context.openLink(url) },
                 onVoiceInput = viewModel::toggleDictation,
                 shaken = viewModel::shaken,
                 addShakeSuggestion = viewModel::addShakeSuggestion,
@@ -341,6 +441,12 @@ public fun ListDetailScreen(
                 onScanText = { scanningText = true },
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
                 onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
+                onScanBill = { currentListId?.let { scanningBillFor = it.toString() } },
+                onOpenBills = { currentListId?.let { showingBillsFor = it.toString() } },
+                onAddExpense = { currentListId?.let { addingExpenseFor = it.toString() } },
+                onOpenBalances = { currentListId?.let { showingBalancesFor = it.toString() } },
+                onPickBill = { openBill = it.toString() },
+                dismissBillPick = viewModel::dismissBillPick,
                 setListKind = viewModel::setKind,
                 setListColour = viewModel::setColour,
                 dismissAiHint = viewModel::dismissAiHint,
@@ -356,7 +462,13 @@ public fun ListDetailScreen(
             scanningBarcode ||
             scanningText ||
             scanningReceiptFor != null ||
+            scanningBillFor != null ||
+            showingBillsFor != null ||
+            addingExpenseFor != null ||
+            showingBalancesFor != null ||
+            openBill != null ||
             importingRecipeFor != null ||
+            addingToTripId != null ||
             callerPresenting
     ListDetailScreen(
         state,
@@ -365,21 +477,29 @@ public fun ListDetailScreen(
         panel = panel,
         addedItems = viewModel.addedItems,
         voice = viewModel.voice,
+        linkAdded = viewModel.linkAdded,
         shakeSheet = shakeSheet,
         listensForShakes = listensForShakes,
         presentingOver = presentingOver,
         aiHint = aiHint,
+        bills = bills,
     )
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
-        key(itemId) { itemDetail(listId, itemId) { detailItemId = null } }
+        key(itemId) {
+            itemDetail(listId, itemId, renameItemId == itemId.toString()) {
+                detailItemId = null
+                renameItemId = null
+            }
+        }
     }
     // Leaving the list (or it going) closes its screen too (iOS `ShareListSheet(list:onLeave: { dismiss() })`).
     sharingListId?.let(UUID::fromString)?.let { sharing ->
         key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
     }
     if (showingActivity) activitySheet(activity) { showingActivity = false }
+    addingToTripId?.let(UUID::fromString)?.let { adding -> key(adding) { addToTripSheet(adding) { addingToTripId = null } } }
     shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
@@ -403,6 +523,39 @@ public fun ListDetailScreen(
     scanningReceiptFor?.let(UUID::fromString)?.let { receiptListId ->
         key(receiptListId) { receiptScanner(receiptListId) { scanningReceiptFor = null } }
     }
+    val shared = state.content?.list?.isSharedRemotely == true
+    scanningBillFor?.let(UUID::fromString)?.let { billListId ->
+        key(billListId) {
+            billScanner(billListId, shared, { pendingBill = it.toString() }) {
+                scanningBillFor = null
+                // A just-saved bill's claim screen opens once the scanner has closed (iOS `openPending`).
+                pendingBill?.let { saved -> openBill = saved }
+                pendingBill = null
+            }
+        }
+    }
+    showingBillsFor?.let(UUID::fromString)?.let { billsListId ->
+        key(billsListId) { billsSheet(billsListId, shared) { showingBillsFor = null } }
+    }
+    addingExpenseFor?.let(UUID::fromString)?.let { expenseListId ->
+        key(expenseListId) { expenseSheet(expenseListId, shared) { addingExpenseFor = null } }
+    }
+    showingBalancesFor?.let(UUID::fromString)?.let { balancesListId ->
+        key(balancesListId) {
+            balancesSheet(balancesListId, shared, balancesFocus?.let(UUID::fromString)) {
+                showingBalancesFor = null
+                balancesFocus = null
+            }
+        }
+    }
+    if (listId != null && shared) {
+        settlementRoute(listId) { focus ->
+            balancesFocus = focus.toString()
+            showingBalancesFor = listId.toString()
+        }
+    }
+    val billOpen = openBill?.let(UUID::fromString)
+    if (listId != null && billOpen != null) key(billOpen) { billSheet(billOpen, listId, shared) { openBill = null } }
 }
 
 /**
@@ -419,6 +572,8 @@ internal fun ListDetailScreen(
     addedItems: Flow<UUID> = emptyFlow(),
     /** What dictation asks of the screen: empty the add bar, the error haptic, the microphone alert. */
     voice: Flow<VoiceEvent> = emptyFlow(),
+    /** A pasted link became an item: the bar empties and keeps the keyboard up, with the success haptic. */
+    linkAdded: Flow<Unit> = emptyFlow(),
     /** "Forgotten something?" after a shake, or none. */
     shakeSheet: ShakeSuggest.Sheet? = null,
     /** Shakes are read (a grocery list the user can add to, with Shake to Suggest on). */
@@ -435,6 +590,10 @@ internal fun ListDetailScreen(
     initialShareOut: ShareOutChoices? = null,
     /** The Event sheet open at once, at this detent. */
     initialEventSheet: SheetDetent? = null,
+    /** The Event sheet opens on Find a Place. */
+    initialPlaceSearch: Boolean = false,
+    /** The day sheet of this weather date opens at once. */
+    initialWeatherDay: String? = null,
     /** "Microphone Access Required" up at once. */
     initialMicAlert: Boolean = false,
     /** Schedule & Reminders open at once. */
@@ -443,6 +602,8 @@ internal fun ListDetailScreen(
     initialLookSheet: Boolean = false,
     /** The AI hint under the header (AI & Automation on, not dismissed). */
     aiHint: Boolean = false,
+    /** Scan Bill, Bills (n) and the pick banner. */
+    bills: ListBills = ListBills(),
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -462,6 +623,8 @@ internal fun ListDetailScreen(
     var sharingOut by remember { mutableStateOf(initialShareOut) }
     // The event card's tap, or More ▸ Add Event Details / Event Details (iOS `showEventSheet`).
     var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
+    // The weather day whose sheet is open (iOS `weatherDay`), by its date.
+    var weatherDay by rememberSaveable { mutableStateOf<String?>(initialWeatherDay) }
     // More ▸ Schedule & Reminders (iOS `showScheduleSheet`).
     var showingSchedule by rememberSaveable { mutableStateOf(initialSchedule) }
     // More ▸ Icon & Colour (iOS `showLookSheet`).
@@ -500,6 +663,16 @@ internal fun ListDetailScreen(
     LaunchedEffect(panel.transcript) { if (panel.isRecording) setText(panel.transcript) }
     LaunchedEffect(panel.voiceAdded) { if (panel.voiceAdded != null) haptics(ClearlistHaptic.SUCCESS) }
     val currentSetText by rememberUpdatedState(setText)
+    // A link became an item (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2799-2806): like any add, but the field was
+    // disabled while it waited, so the keyboard is asked back once it's enabled again.
+    LaunchedEffect(linkAdded) {
+        linkAdded.collect {
+            haptics(ClearlistHaptic.SUCCESS)
+            currentSetText("")
+            withFrameNanos {}
+            focusRequester.requestFocus()
+        }
+    }
     LaunchedEffect(voice) {
         voice.collect { event ->
             when (event) {
@@ -518,6 +691,7 @@ internal fun ListDetailScreen(
             sheet != null ||
             sharingOut != null ||
             showingEvent ||
+            weatherDay != null ||
             showingSchedule ||
             showingLook ||
             askingBudget ||
@@ -552,6 +726,7 @@ internal fun ListDetailScreen(
                 state.currencyCode,
                 state.alertsMuted,
                 actions,
+                bills,
                 onSetBudget = { askingBudget = true },
                 onClearCollected = { askingClear = true },
                 onClearAssignments = { askingClearAssignments = true },
@@ -563,12 +738,29 @@ internal fun ListDetailScreen(
                 initialSortMenuOpen = initialSortMenuOpen,
             )
             ListDetailHeader(content, actions.onShare)
-            // iOS `AIHintBanner` (ViewsListDetailView.swift:351-354): Siri's words, Android's assistant (an owner decision).
+            // iOS `AIHintBanner` (ViewsListDetailView.swift:433-436): Siri's words, Android's assistant (an owner decision).
             if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
+            bills.pick?.let { pick ->
+                BillPickBanner(pick, listAccent(content.list), { actions.onPickBill(pick.id) }, { actions.dismissBillPick(pick.id) })
+            }
             if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
+            // The weather under the event card (iOS `WeatherStrip`, ViewsListDetailView.swift:462-464).
+            state.weather?.let { weather ->
+                WeatherStrip(
+                    weather,
+                    listAccent(content.list),
+                    tokens.darkMode,
+                    actions.loadWeather,
+                    actions.openLink,
+                    deviceZone = LocalZone.current(),
+                    now = LocalNow.current(),
+                ) {
+                    weatherDay = it.date
+                }
+            }
             if (content.showsPeopleFilter) PeopleFilterBar(content, actions.setFilter)
             val body: @Composable (Modifier) -> Unit = { bodyModifier ->
                 if (content.isEmpty) {
@@ -586,7 +778,17 @@ internal fun ListDetailScreen(
                     )
                 }
             }
-            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.toast, panel, input, actions) }
+            val bottom: @Composable () -> Unit = {
+                BottomBar(
+                    content,
+                    state.pendingDelete,
+                    state.toast,
+                    state.linkToastItem,
+                    panel,
+                    input,
+                    actions,
+                )
+            }
             if (tint) {
                 // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
                 // the add bar (iOS `TintSheet`).
@@ -646,6 +848,21 @@ internal fun ListDetailScreen(
                 actions,
                 onDismiss = { showingEvent = false },
                 initialDetent = initialEventSheet ?: SheetDetent.Medium,
+                placeSearch = state.placeSearch,
+                canFindPlace = state.canFindPlace,
+                initialPlaceSearch = initialPlaceSearch,
+            )
+        }
+        val weather = state.weather
+        val pickedDay = weather?.forecast?.days?.firstOrNull { it.date == weatherDay }
+        if (weather != null && pickedDay != null) {
+            WeatherDaySheet(
+                pickedDay,
+                weather,
+                tokens.darkMode,
+                actions.weatherHours,
+                actions.openLink,
+                onDismiss = { weatherDay = null },
             )
         }
         if (showingSchedule) {
@@ -763,6 +980,7 @@ private fun TopBar(
     currencyCode: String,
     alertsMuted: Boolean,
     actions: ListDetailActions,
+    bills: ListBills,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
@@ -829,6 +1047,7 @@ private fun TopBar(
                         currencyCode,
                         alertsMuted,
                         actions,
+                        bills,
                         onSetBudget,
                         onClearCollected,
                         onClearAssignments,
@@ -871,6 +1090,7 @@ private fun MoreMenu(
     currencyCode: String,
     alertsMuted: Boolean,
     actions: ListDetailActions,
+    bills: ListBills,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
@@ -951,6 +1171,61 @@ private fun MoreMenu(
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = size == lookStart, onClick = onSetBudget))
                 }
+                // Scan Bill and Bills (n), one section (iOS :1204-1219; templates have none).
+                val scanBill = actions.onScanBill?.takeIf { bills.offersScan }
+                val addExpense = actions.onAddExpense?.takeIf { bills.offersExpense }
+                val openBills = actions.onOpenBills?.takeIf { bills.count > 0 }
+                val openBalances = actions.onOpenBalances?.takeIf { bills.count > 0 || bills.hasSettlements }
+                if ((scanBill != null || addExpense != null || openBills != null || openBalances != null) && !content.list.isTemplate) {
+                    var first = true
+                    scanBill?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_scan_bill),
+                                "person.2.crop.square.stack",
+                                divided = true,
+                                tag = "list-scan-bill",
+                                onClick = run,
+                            ),
+                        )
+                        first = false
+                    }
+                    addExpense?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_add_expense),
+                                "plus.circle",
+                                divided = first,
+                                tag = "list-add-expense",
+                                onClick = run,
+                            ),
+                        )
+                        first = false
+                    }
+                    openBills?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_bills, bills.count),
+                                "list.bullet.rectangle",
+                                divided = first,
+                                tag = "list-bills",
+                                onClick = run,
+                            ),
+                        )
+                        first = false
+                    }
+                    openBalances?.let { run ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_balances),
+                                "arrow.left.arrow.right",
+                                divided = first,
+                                tag = "list-balances",
+                                onClick = run,
+                            ),
+                        )
+                    }
+                }
                 // Schedule & Reminders and the event, one section.
                 if (content.offersSchedule) {
                     val title = stringResource(if (content.hasSchedule) R.string.menu_schedule_set else R.string.menu_schedule)
@@ -984,6 +1259,31 @@ private fun MoreMenu(
                             onClick = onClearAssignments,
                         ),
                     )
+                }
+                // "Make This a Trip" and "Add to Trip…" (ViewsListDetailView.swift:1278-1291, `tripActionsShown`, `addToTripShown`).
+                val list = content.list
+                val makeTrip = actions.onMakeTrip
+                if (makeTrip != null &&
+                    !content.isReadOnly &&
+                    !list.isTemplate &&
+                    !list.isArchived &&
+                    !list.isPermanent &&
+                    list.recurrence == RecurrenceFrequency.OFF &&
+                    list.canShapeTree &&
+                    !list.isTripNode
+                ) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.list_make_trip),
+                            "signpost.right.and.left",
+                            divided = true,
+                            tag = "list-make-trip",
+                            onClick = makeTrip,
+                        ),
+                    )
+                    actions.onAddToTrip?.takeIf { !list.isSharedRemotely }?.let { open ->
+                        add(MenuEntry(stringResource(R.string.list_add_to_trip), "suitcase", tag = "list-add-to-trip", onClick = open))
+                    }
                 }
                 // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
                 val sectionStart = size
@@ -1091,7 +1391,7 @@ private fun GlassButton(
 }
 
 /**
- * "Set Budget" (ViewsListDetailView.swift:399-420): the amount (iOS's decimal pad), Save, Remove Budget when there is
+ * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is
  * one, Cancel.
  */
 @Composable
@@ -1139,7 +1439,7 @@ private fun BudgetAlert(
     )
 }
 
-/** "Clear 3 collected items?" (ViewsListDetailView.swift:503-514), saying whether it's for everyone on the list. */
+/** "Clear 3 collected items?" (ViewsListDetailView.swift:598-609), saying whether it's for everyone on the list. */
 @Composable
 private fun ClearCollectedAlert(
     count: Int,

@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSectionData
@@ -123,7 +125,7 @@ internal fun AnalyticsFrame(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // iOS `AIHintBanner` (ViewsAnalyticsView.swift:63-66): Siri's words, Android's assistant (an owner decision).
+                // iOS `AIHintBanner` (ViewsAnalyticsView.swift:70-73): Siri's words, Android's assistant (an owner decision).
                 if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_analytics), actions.onDismissAiHint)
                 SectionPicker(state.section, actions.onSelectSection)
                 if (state.loaded) SectionContent(state, actions)

@@ -38,7 +38,10 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.Collaborator
 import kotlinx.coroutines.launch
@@ -46,7 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The activity feed (iOS `ActivityFeedSheet`, ViewsComponentsCollaborationUI.swift:51-131), from a shared list's
+ * The activity feed (iOS `ActivityFeedSheet`, ViewsComponentsCollaborationUI.swift:51-130), from a shared list's
  * More ▸ "Activity": at the medium and large detents with a grabber, "Activity" and Done; the list's entries newest
  * first, each with its author's avatar, their name and what they did in iOS's words ([ActivityEntry.description]),
  * and how long ago; or "No activity yet". [entries] are the engine's feed (the newest 50, added to as they happen),

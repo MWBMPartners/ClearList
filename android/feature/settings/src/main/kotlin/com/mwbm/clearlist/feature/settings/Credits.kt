@@ -35,6 +35,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
@@ -44,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-// About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:863-889) and the licences Android shows with it.
+// About ▸ Credits (iOS `creditsView`, ViewsSettingsView.swift:909-938) and the licences Android shows with it.
 
 /** Reads a bundled text from the app's assets by its path (`licenses/…`); null when it isn't there. */
 internal fun interface CreditsAssets {
@@ -158,6 +159,12 @@ internal fun CreditsPage(
                             line(R.string.credits_ocr),
                             line(R.string.credits_voice),
                             line(R.string.credits_live_updates),
+                            line(R.string.credits_weather),
+                            { position ->
+                                FormRow(position, Modifier.testTag("credits-timezone")) {
+                                    BasicText(stringResource(R.string.credits_timezone), style = formBody(text))
+                                }
+                            },
                         ),
                     ),
                     FormSection(
@@ -178,6 +185,15 @@ internal fun CreditsPage(
                             listOf { position ->
                                 ActionRow(position, stringResource(R.string.credits_libraries), onLibraries, chevron = true)
                             },
+                    ),
+                    // The Day map's credit (M9a): below the licences, where the page's first screen is unchanged.
+                    FormSection(
+                        null,
+                        listOf { position ->
+                            FormRow(position, Modifier.testTag("credits-map-data")) {
+                                BasicText(stringResource(R.string.credits_map_data), style = formBody(text))
+                            }
+                        },
                     ),
                 ),
             )

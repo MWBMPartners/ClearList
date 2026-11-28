@@ -1,9 +1,8 @@
 package com.mwbm.clearlist.core.database
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import org.junit.After
 import org.junit.Before
 
@@ -14,10 +13,7 @@ abstract class DatabaseTest {
     @Before
     fun openDatabase() {
         db =
-            Room
-                .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .build()
+            inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>())
     }
 
     @After

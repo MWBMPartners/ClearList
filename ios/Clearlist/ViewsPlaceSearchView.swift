@@ -1,0 +1,103 @@
+//
+//  ViewsPlaceSearchView.swift
+//  Clearlist
+//
+//  Find a Place (holiday plan M4, docs/plans/designs/M4-places-weather.md §4.2): the event sheet's
+//  place picker. Type, tap a suggestion, and it comes back as a Place with its own time zone.
+//  Search runs on the device (MapKit), so there's no network of ours and no quota.
+//
+
+import SwiftUI
+
+struct PlaceSearchView: View {
+    /// The place's text so far: a legacy typed place is the first query, which is how it gets upgraded.
+    let initialQuery: String
+    let onPick: (Place) -> Void
+
+    @State private var search = PlaceSearch.standard()
+    @State private var started = false
+
+    var body: some View {
+        List {
+            Group {
+                if search.failed {
+                    Section {
+                        Text("Place search isn't available right now.")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("place-search-error")
+                    }
+                } else if search.showsNoResults {
+                    Section {
+                        Text("No places found")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("place-search-empty")
+                    }
+                }
+                if !search.suggestions.isEmpty {
+                    Section {
+                        ForEach(search.suggestions) { suggestion in
+                            Button { pick(suggestion) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(suggestion.title)
+                                        .font(.app(.body))
+                                        .foregroundStyle(.primary)
+                                    if !suggestion.subtitle.isEmpty {
+                                        Text(suggestion.subtitle)
+                                            .font(.app(.footnote))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("place-result-\(suggestion.id)")
+                        }
+                    } footer: {
+                        if search.resolveFailed {
+                            Text("Couldn't find that place. Try another.")
+                                .foregroundStyle(.red)
+                                .accessibilityIdentifier("place-search-error")
+                        }
+                    }
+                    .disabled(search.isResolving)
+                } else if search.resolveFailed {
+                    Section {
+                        Text("Couldn't find that place. Try another.")
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("place-search-error")
+                    }
+                }
+            }
+            .styledRow()
+        }
+        .styledList()
+        .navigationTitle("Find a Place")
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search for a place")
+        #else
+        .searchable(text: $search.query, placement: .automatic, prompt: "Search for a place")
+        #endif
+        .accessibilityIdentifier("place-search-field")
+        .toolbar {
+            if search.isResolving {
+                ToolbarItem(placement: .confirmationAction) {
+                    ProgressView().accessibilityIdentifier("place-search-progress")
+                }
+            }
+        }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            search.query = initialQuery
+        }
+    }
+
+    private func pick(_ suggestion: PlaceSearch.Suggestion) {
+        Task {
+            if let place = await search.resolve(suggestion) { onPick(place) }
+        }
+    }
+}

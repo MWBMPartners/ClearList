@@ -43,7 +43,7 @@ enum RecipeImportError: LocalizedError {
 
 /// Cancels any redirect to a non-https or private/internal host, so a recipe URL
 /// can't be used to bounce the device into an SSRF request.
-private final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
                                 willPerformHTTPRedirection response: HTTPURLResponse,
                                 newRequest request: URLRequest,
@@ -155,7 +155,7 @@ struct RecipeImportService {
 
     // MARK: - JSON-LD Extraction
 
-    private static func extractJSONLD(from html: String) -> [String] {
+    static func extractJSONLD(from html: String) -> [String] {
         guard let regex = jsonLDRegex else { return [] }
 
         var blocks: [String] = []
@@ -262,7 +262,7 @@ struct RecipeImportService {
     }
 
     /// Convert ISO 8601 duration (e.g., "PT30M", "PT1H15M") to human-readable string.
-    private static func formatISODuration(_ iso: String?) -> String? {
+    static func formatISODuration(_ iso: String?) -> String? {
         guard let iso = iso, iso.hasPrefix("PT") else { return iso }
         let str = String(iso.dropFirst(2))
 

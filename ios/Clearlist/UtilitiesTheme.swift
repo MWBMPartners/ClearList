@@ -54,19 +54,6 @@ enum AppTheme {
         ("#FF9500", "Orange"),
         ("#636366", "Slate"),
     ]
-
-    // MARK: Default accent per list type
-
-    /// Returns the default accent hex for a given list type.
-    static func defaultAccentHex(for type: ListType) -> String {
-        switch type {
-        case .grocery:  return "#34C759"   // emerald
-        case .todo:     return "#007AFF"   // blue
-        case .packing:  return "#5856D6"   // indigo
-        case .gift:     return "#FF2D55"   // rose
-        case .general:  return "#636366"   // slate
-        }
-    }
 }
 
 // MARK: - Card Style

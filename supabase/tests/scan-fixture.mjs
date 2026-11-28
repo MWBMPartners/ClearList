@@ -9,7 +9,7 @@ export const alice = id(1), bob = id(2), pending = id(3);
 const tokens = { "alice-session": alice, "bob-session": bob, "pending-session": pending };
 
 export async function scanFixture() {
-  const { db, asUser, admin } = await baseDb();
+  const { db, asUser, admin, as, service, refusal } = await baseDb();
   await db.exec(`INSERT INTO auth.users(id,email) VALUES ('${alice}','alice@example.test'),('${bob}','bob@example.test'),('${pending}','pending@example.test');
     INSERT INTO clearlist_profiles(id,display_name,email) SELECT id,'Test person',email FROM auth.users;
     INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES ('${"d".repeat(64)}','${pending}','apple_revoked');`);
@@ -47,7 +47,7 @@ export async function scanFixture() {
   const seedScans = (uid, n, { at = "now()", success = true, code = null } = {}) =>
     db.query(`INSERT INTO clearlist_api_usage(user_id,endpoint,success,error_code,called_at)
       SELECT $1,'parse-receipt',$2,$3,${at} FROM generate_series(1,$4)`, [uid, success, code, n]);
-  return { db, asUser, admin, client, call, balance, seedScans };
+  return { db, asUser, admin, as, service, refusal, client, call, balance, seedScans };
 }
 
 /** First instant of the next UTC calendar month, as the contract formats it. */
@@ -75,10 +75,7 @@ export async function sharedList() {
     INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES
       ('${id(21)}','${list}','${alice}','Cake',1),('${id(22)}','${list}','${alice}','Crisps',2),
       ('${id(23)}','${list}','${alice}','Dip',3),('${id(24)}','${list}','${alice}','Lemonade',4);`);
-  const as = async (uid, sql, params = []) => {
-    await f.asUser(uid);
-    try { return (await f.db.query(sql, params)).rows; } finally { await f.admin(); }
-  };
+  const { as } = f;
   // As the iPhone app calls it (two arguments), or with a platform as Android does.
   const register = (uid, t, env = "production", platform) => platform === undefined
     ? as(uid, "SELECT clearlist_register_push_device($1,$2)", [t, env])
@@ -93,5 +90,5 @@ export async function sharedList() {
       ALTER TABLE list_items ENABLE TRIGGER trg_list_items_updated_at;
       UPDATE clearlist_list_notifications SET sent_at = sent_at - interval '2 minutes';`);
   };
-  return { ...f, as, register, tick, prepare, later };
+  return { ...f, register, tick, prepare, later };
 }

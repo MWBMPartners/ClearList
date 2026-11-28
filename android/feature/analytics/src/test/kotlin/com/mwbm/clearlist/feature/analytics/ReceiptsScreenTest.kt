@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.feature.analytics
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,6 +38,8 @@ class ReceiptsScreenTest : LondonTest() {
     private fun showList(
         state: ReceiptsState = AnalyticsSamples.receiptsState(),
         onScanReceipt: (() -> Unit)? = null,
+        onSplitBill: (() -> Unit)? = null,
+        onOpenBills: (() -> Unit)? = null,
     ) {
         val actions =
             ReceiptsActions(
@@ -43,6 +48,8 @@ class ReceiptsScreenTest : LondonTest() {
                 onSort = { asked += it },
                 onOpenReceipt = { asked += it },
                 onScanReceipt = onScanReceipt,
+                onSplitBill = onSplitBill,
+                onOpenBills = onOpenBills,
             )
         compose.setContent { ClearlistTheme(style = ClearlistStyle.LEDGER, darkMode = false) { ReceiptsFrame(state, actions) } }
     }
@@ -72,6 +79,41 @@ class ReceiptsScreenTest : LondonTest() {
         assertEquals(listOf("🧾", "UI Test Superstore", "27 Oct 2026", "·", "16 items", "£42.17"), read)
         card.performClick()
         assertEquals(listOf<Any>(AnalyticsSamples.superstore.id), asked)
+    }
+
+    @Test
+    fun `split a bill sits in the bar before scan receipt`() {
+        showList(onScanReceipt = { asked += "scan" }, onSplitBill = { asked += "split" })
+        compose.onNodeWithTag(AnalyticsTags.SPLIT_BILL).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Split a Bill").performClick()
+        assertEquals(listOf<Any>("split"), asked)
+    }
+
+    @Test
+    fun `the bills row shows while there are personal bills, first, with their count`() {
+        showList(AnalyticsSamples.receiptsState().copy(billCount = 3), onOpenBills = { asked += "bills" })
+        val row = compose.onNodeWithTag(AnalyticsTags.BILLS)
+        row.assertIsDisplayed()
+        row.assertContentDescriptionEquals("Bills, 3")
+        row.performClick()
+        assertEquals(listOf<Any>("bills"), asked)
+    }
+
+    @Test
+    fun `the bills row is read once, by its label and not again by its words`() {
+        showList(AnalyticsSamples.receiptsState().copy(billCount = 3), onOpenBills = { asked += "bills" })
+        val config = compose.onNodeWithTag(AnalyticsTags.BILLS).fetchSemanticsNode().config
+        assertEquals("Bills, 3", config.getOrNull(SemanticsProperties.ContentDescription)?.single())
+        assertTrue(
+            "TalkBack would read these words after the label (iOS: children .ignore): ${config.getOrNull(SemanticsProperties.Text)}",
+            config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
+    }
+
+    @Test
+    fun `without personal bills there is no bills row`() {
+        showList(onOpenBills = { asked += "bills" })
+        assertEquals(0, compose.onAllNodes(hasTestTag(AnalyticsTags.BILLS)).fetchSemanticsNodes().size)
     }
 
     @Test

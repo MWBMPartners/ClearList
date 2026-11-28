@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -15,6 +16,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
@@ -36,6 +38,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -72,7 +77,7 @@ internal data class StoredLists(
     val all: List<ClearList> get() = active + templates + archived
 }
 
-/** What the cards above the lists show (iOS `HomeView`, ViewsHomeView.swift:152-174). */
+/** What the cards above the lists show (iOS `HomeView`, ViewsHomeView.swift:277-299). */
 public data class HomeCards(
     /** The receipt Buy Again offers, or none. */
     val buyAgain: Receipt? = null,
@@ -108,10 +113,10 @@ public data class HomeState(
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
 
-    /** The lists Compact's quick add can add to: every one that isn't view-only (ViewsHomeView.swift:770). */
+    /** The lists Compact's quick add can add to: every one that isn't view-only (ViewsHomeView.swift:904). */
     val quickAddLists: List<ClearList> get() = content.lists.filter { !it.isSharedViewer }
 
-    /** Where Compact's quick add puts items: the list chosen, else the primary grocery list (ViewsHomeView.swift:1542-1544). */
+    /** Where Compact's quick add puts items: the list chosen, else the primary grocery list (ViewsHomeView.swift:1748-1750). */
     val quickAddTarget: ClearList? get() =
         quickAddListId?.let { id -> quickAddLists.firstOrNull { it.id == id } } ?: content.primaryWritableList
 
@@ -134,6 +139,7 @@ public class HomeViewModel
         private val settings: AppSettings,
         deleters: ListDeleterFactory,
         private val repository: ListRepository,
+        private val trips: TripRepository,
         private val cardsStore: HomeCardsStore,
         engine: SharedListSyncEngine,
         private val rememberedEmoji: RememberedEmoji,
@@ -191,7 +197,10 @@ public class HomeViewModel
                             Locale.getDefault(),
                         )
                     } ?: HomeContent.EMPTY
-                val archive = lists?.let { ArchiveContent.of(it.archived, it.items, scope, deletion.hiddenIds) } ?: ArchiveContent.EMPTY
+                // Stops are filed in the archive but never listed there; orphaned ones (their trip isn't here) are (ViewsHomeView.swift:102-110).
+                val archive =
+                    lists?.let { ArchiveContent.of(it.archived, it.items, scope, deletion.hiddenIds, allLists = it.all) }
+                        ?: ArchiveContent.EMPTY
                 Shown(lists, content, text, archive)
             }
 
@@ -240,10 +249,11 @@ public class HomeViewModel
 
         /**
          * The lists to open, as `clearlist.openListID` names them (a widget, a link, a join, a notification;
-         * ViewsHomeView.swift:243-256): each once it's on this device and active, retried on every change to the
+         * ViewsHomeView.swift:364-377): each once it's on this device and active, retried on every change to the
          * stored lists, the request cleared once it's used and dropped if it hasn't resolved after
          * [OpenListRequest.EXPIRY]. Ids compare ignoring case. Collect while the Lists tab shows, and open each.
          */
+        @OptIn(ExperimentalCoroutinesApi::class)
         public val openRequests: Flow<UUID> =
             channelFlow {
                 launch {
@@ -253,9 +263,15 @@ public class HomeViewModel
                         if (settings[AppSetting.OPEN_LIST_ID] == id) clearOpenRequest()
                     }
                 }
-                combine(settings.flow(AppSetting.OPEN_LIST_ID), stored.filterNotNull()) { id, lists ->
-                    OpenListRequest.resolve(id, lists.open, scope)?.let { id to it.id }
-                }.distinctUntilChanged()
+                settings
+                    .flow(AppSetting.OPEN_LIST_ID)
+                    .flatMapLatest { id ->
+                        // A stop's id (a shared trip's alert) opens its trip: the stop isn't among Home's lists, so it's looked up.
+                        val stop = Ids.parse(id)?.let { store.observeList(it, scope) } ?: flowOf(null)
+                        combine(stored.filterNotNull(), stop) { lists, stop ->
+                            OpenListRequest.resolve(id, lists.open, scope, stop)?.let { id to it.id }
+                        }
+                    }.distinctUntilChanged()
                     .filterNotNull()
                     .map { (_, listId) -> listId }
                     .collect { listId ->
@@ -268,7 +284,7 @@ public class HomeViewModel
             query.value = text
         }
 
-        // List actions (ViewsHomeView.swift:1101-1165, 1262-1336). Each acts on the copy the row shows; a list sync
+        // List actions (ViewsHomeView.swift:1247-1311, 1262-1336). Each acts on the copy the row shows; a list sync
         // removed meanwhile is left alone by the repository.
 
         /** Swipe right or the menu: Pin / Unpin. */
@@ -328,7 +344,7 @@ public class HomeViewModel
         /** The emoji the person chose per item name: only those show on the read-only view's rows (iOS `ItemEmoji.shown`). */
         public suspend fun rememberedEmoji(): Map<String, String> = rememberedEmoji.remembered()
 
-        // Templates (ViewsHomeView.swift:1010-1024, 1167-1262, 1401-1460).
+        // Templates (ViewsHomeView.swift:1153-1167, 1167-1262, 1401-1460).
 
         /**
          * "Start from Template" → Start (iOS `TemplateStartRequest.start`): a new list copied from [template] as stored
@@ -377,7 +393,7 @@ public class HomeViewModel
         }
 
         /**
-         * The calendar scan Home runs each time it shows (iOS `HomeView`'s `.task`, ViewsHomeView.swift:257-264): with
+         * The calendar scan Home runs each time it shows (iOS `HomeView`'s `.task`, ViewsHomeView.swift:378-385): with
          * Calendar Scanning on and the calendar readable, the next 60 days' trips never suggested before are kept, and
          * the first pending one shows as the trip card.
          */
@@ -406,7 +422,7 @@ public class HomeViewModel
             return created
         }
 
-        // Compact's quick add (ViewsHomeView.swift:1530-1603).
+        // Compact's quick add (ViewsHomeView.swift:1736-1809).
 
         public fun chooseQuickAddList(list: ClearList) {
             quickAddListId.value = list.id
@@ -414,7 +430,7 @@ public class HomeViewModel
 
         /**
          * Adds [name] to [list] as the add bar does (iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`,
-         * ViewsListDetailView.swift:1278-1292): trimmed, the person's own emoji for it and the catalog's aisle, the
+         * ViewsListDetailView.swift:1640-1645): trimmed, the person's own emoji for it and the catalog's aisle, the
          * usual amount from purchase history with Smart Quantity Suggestions on, placed last, and learnt for "Your
          * Items". False when nothing was added (a blank name, a view-only or gone list), so the field keeps its text.
          */

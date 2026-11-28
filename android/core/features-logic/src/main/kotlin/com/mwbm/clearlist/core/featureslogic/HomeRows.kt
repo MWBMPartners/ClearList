@@ -11,7 +11,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The counts and facts a Lists-screen row shows (iOS `HomeListRow`'s `Summary`, ViewsComponentsListCard.swift:228-272).
+ * The counts and facts a Lists-screen row shows (iOS `HomeListRow`'s `Summary`, ViewsComponentsListCard.swift:222-266).
  * The screen words them from its strings; this decides which words.
  */
 public data class HomeRowSummary(
@@ -64,7 +64,9 @@ public data class HomeRowSummary(
             stats: ListStats,
             yours: Int,
             otherMember: String?,
-        ): HomeRowSummary = HomeRowSummary(list, stats.totalCount, stats.checkedCount, yours, otherMember)
+        ): HomeRowSummary =
+            // Crossed-out items aren't counted (design §7, list cards).
+            HomeRowSummary(list, stats.countedCount, stats.checkedCount, yours, otherMember)
 
         /**
          * The first member of a shared list who isn't the user, by display name (iOS `otherMember`: the first such
@@ -125,7 +127,7 @@ public data class RelativeAge(
     }
 }
 
-/** Soft's time-of-day greeting (iOS `HomeView.heroGreeting`, ViewsHomeView.swift:686-693). */
+/** Soft's time-of-day greeting (iOS `HomeView.heroGreeting`, ViewsHomeView.swift:820-827). */
 public enum class Greeting {
     MORNING,
     AFTERNOON,
@@ -146,7 +148,7 @@ public enum class Greeting {
 }
 
 /**
- * The cards above Home's lists (iOS `HomeView`, ViewsHomeView.swift:152-174, 444-556): Buy Again for the newest
+ * The cards above Home's lists (iOS `HomeView`, ViewsHomeView.swift:277-299, 444-556): Buy Again for the newest
  * receipt, and the nudge to archive a list finished half an hour ago. (The trip card shows the first pending trip;
  * the receipt-detected card comes with the photo scan, M11.)
  */
@@ -194,7 +196,8 @@ public object HomeTopCards {
                 val completedAt = list.completedAt ?: return@filter false
                 val counts = stats(list)
                 !list.isPermanent &&
-                    counts.totalCount > 0 &&
+                    // Something that counts: a list of crossed-out items only is never "done" (design §7, completion nudge).
+                    counts.countedCount > 0 &&
                     counts.progress >= 1.0 &&
                     java.time.Duration
                         .between(completedAt, now)

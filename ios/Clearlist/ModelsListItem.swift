@@ -20,6 +20,13 @@ final class ListItem {
     var isChecked: Bool = false
     var checkedBy: String?
     var checkedAt: Date?
+    /// When it was crossed out: still on the list, not collected (see `isCrossedOut`).
+    /// Optional with a default so older builds keep decoding; never set in `init`.
+    /// CloudKit: deploy the schema (`CD_crossedOutAt`, `CD_crossedOutBy` on `CD_ListItem`) to
+    /// Production before a build with it ships.
+    var crossedOutAt: Date? = nil
+    /// Who crossed it out (display name), on shared lists; nil on personal lists.
+    var crossedOutBy: String? = nil
     var notes: String?
     var estimatedPrice: Double?
     var isRecurring: Bool = false
@@ -33,6 +40,54 @@ final class ListItem {
     var assignedToUserID: String? = nil
     /// When it should be done by (a chore, a party job); the person it's for is reminded.
     var dueDate: Date? = nil
+    /// The item's web page: an https link (`LinkURL`), nil for none. Synced on shared lists (`list_items.link`).
+    /// Optional with a default so older builds keep decoding; set after construction (not in `init`).
+    /// CloudKit: deploy the schema (`CD_link` on `CD_ListItem`) to Production before a build with it ships.
+    var link: String? = nil
+    /// The price the link's page had when the link was added, or first checked (holiday plan M9e §2.3): one value
+    /// in four fields, read and written through `linkPriceBaseline` (all four or none), synced on shared lists as
+    /// `list_items.link_price_*` (20261107200100). It belongs to the link whose key it holds; a baseline whose key
+    /// isn't `link`'s is stale and ignored. Optional with nil defaults, never in `init`, so older builds keep
+    /// decoding. CloudKit: deploy `CD_linkPriceMinor`, `CD_linkPriceCurrency`, `CD_linkPriceAt` and
+    /// `CD_linkPriceKey` on `CD_ListItem` to Production before a build with them ships.
+    var linkPriceMinor: Int64? = nil
+    /// ISO 4217 code of `linkPriceMinor`.
+    var linkPriceCurrency: String? = nil
+    /// When the price was read, in whole seconds.
+    var linkPriceAt: Date? = nil
+    /// `LinkPriceBaseline.key` of the link the price was read from.
+    var linkPriceKey: String? = nil
+
+    // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
+    // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,
+    // `CD_placeName`, `CD_placeAddress`, `CD_placeLatitude`, `CD_placeLongitude`, `CD_placeMapsID`,
+    // `CD_placeTimeZoneID`, `CD_bookingRef`, `CD_costMinor`, `CD_currency` and `CD_travelModeToNext` on
+    // `CD_ListItem` to Production before a build with them ships.
+
+    /// When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`).
+    var startAt: Date? = nil
+    /// When it ends: nil without a start, before it, or more than 7 days after it (`ServerBounds.planTimes`).
+    var endAt: Date? = nil
+    /// How long it takes, 1…10 080 minutes; nil whenever `endAt` is set.
+    var durationMinutes: Int? = nil
+    /// The plan's local day, "yyyy-MM-dd" in its stop's zone; nil puts it in Ideas.
+    var dayDate: String? = nil
+    /// The plan's place, flat as the list's (see `place`, ModelsTrip.swift).
+    var placeName: String? = nil
+    var placeAddress: String? = nil
+    var placeLatitude: Double? = nil
+    var placeLongitude: Double? = nil
+    var placeMapsID: String? = nil
+    var placeTimeZoneID: String? = nil
+    /// A booking reference: one line, at most 200 characters (`ServerBounds.bookingRef`).
+    var bookingRef: String? = nil
+    /// The cost in minor units (pence, cents), with `currency`; both or neither (`ServerBounds.cost`).
+    var costMinor: Int? = nil
+    /// ISO 4217 code ("GBP") of `costMinor`.
+    var currency: String? = nil
+    /// How to get to the next plan ("walk", "drive", "transit"; M6). No UI in M5.
+    var travelModeToNext: String? = nil
+
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?
@@ -91,8 +146,56 @@ extension ListItem {
     /// Full display text for quantity and unit
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
     
-    /// Toggle checked state
+    /// Crossed out: kept on the list, struck through, never collected and left
+    /// out of every count. A tick wins: a checked item is never crossed out, even
+    /// with a leftover `crossedOutAt` (an older build ticked it).
+    var isCrossedOut: Bool { crossedOutAt != nil && !isChecked }
+
+    /// Still to get: neither collected nor crossed out. Every "remaining" count uses this.
+    /// Reads the raw `crossedOutAt`: unchecked with a leftover one is crossed out, so not open.
+    var isOpen: Bool { !isChecked && crossedOutAt == nil }
+
+    /// The link's starting price (M9e §2.3): the four fields through `LinkPriceBaseline.bounded`, nil unless all
+    /// four are within bounds. Setting it writes all four, or four nils, each only when it changes (CloudKit and
+    /// the save observer see real edits only). Whether it applies to `link` is `applies(to:)`'s question.
+    var linkPriceBaseline: LinkPriceBaseline? {
+        get {
+            LinkPriceBaseline.bounded(minor: linkPriceMinor, currency: linkPriceCurrency, at: linkPriceAt, key: linkPriceKey)
+        }
+        set {
+            if linkPriceMinor != newValue?.amountMinor { linkPriceMinor = newValue?.amountMinor }
+            if linkPriceCurrency != newValue?.currency { linkPriceCurrency = newValue?.currency }
+            if linkPriceAt != newValue?.at { linkPriceAt = newValue?.at }
+            if linkPriceKey != newValue?.key { linkPriceKey = newValue?.key }
+        }
+    }
+
+    /// A collected item can't be crossed out; restoring clears who and when.
+    func setCrossedOut(_ crossedOut: Bool, by userName: String?, at date: Date = Date()) {
+        guard crossedOut else { clearCrossOut(); return }
+        guard !isChecked else { return }
+        crossedOutAt = date
+        crossedOutBy = userName
+    }
+
+    /// Writes only what changes (CloudKit and the save observer see real edits only).
+    func clearCrossOut() {
+        if crossedOutAt != nil { crossedOutAt = nil }
+        if crossedOutBy != nil { crossedOutBy = nil }
+    }
+
+    /// The list screen's action: crosses out an unchecked item, or restores a
+    /// crossed-out one. Signed with `myName` on a shared list (as `checkedBy`
+    /// is), unsigned on a personal one. A checked item is left alone.
+    func toggleCrossedOut(in list: ClearList, myName: String, at date: Date = Date()) {
+        setCrossedOut(!isCrossedOut, by: list.isSharedRemotely ? myName : nil, at: date)
+    }
+
+    /// Toggle checked state. Either way the cross-out is cleared, as the
+    /// server's `list_items_cross_out` trigger does: a collected item is never
+    /// crossed out, and an untick never brings a cross-out back.
     func toggleChecked(by userName: String? = nil) {
+        clearCrossOut()
         isChecked.toggle()
         if isChecked {
             checkedBy = userName

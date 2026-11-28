@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
@@ -30,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Links that open the app and invites (iOS ClearlistApp.swift:185-205, ContentView.swift:661-723). */
+/** Links that open the app and invites (iOS ClearlistApp.swift:189-209, ContentView.swift `handleDeepLink` to `redeemPendingInviteIfPossible`). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppLinksTest {
     private val settings = InMemoryAppSettings()
@@ -119,6 +120,34 @@ class AppLinksTest {
         }
 
     @Test
+    fun `a link with a stop and a day stores the trip day lowercase before the list`() =
+        runTest {
+            val app = app(signedIn = false)
+            val root = "11111111-2222-3333-4444-555555555555"
+            val stop = "66666666-7777-8888-9999-AAAAAAAAAAAA"
+            app.router.open("clearlist://list?id=$root&stop=$stop&day=2026-06-02")
+            assertEquals("66666666-7777-8888-9999-aaaaaaaaaaaa|2026-06-02", settings[AppSetting.OPEN_TRIP_DAY])
+            assertEquals(root, settings[AppSetting.OPEN_LIST_ID])
+            // The link text TripDayLink.url makes is the one this reads.
+            val url = TripDayLink.url(root, stop, "2026-06-03")
+            app.router.open(url)
+            assertEquals(TripDayLink.stored(TripDayLink.parse(stop, "2026-06-03")!!), settings[AppSetting.OPEN_TRIP_DAY])
+        }
+
+    @Test
+    fun `a plain list link or a bad day stores no trip day`() =
+        runTest {
+            val app = app(signedIn = false)
+            val stop = "66666666-7777-8888-9999-AAAAAAAAAAAA"
+            app.router.open("clearlist://list?id=ABC")
+            app.router.open("clearlist://list?id=ABC&stop=$stop&day=2026-02-30")
+            app.router.open("clearlist://list?id=ABC&stop=not-a-uuid&day=2026-06-02")
+            app.router.open("clearlist://list?id=ABC&stop=$stop")
+            assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
+            assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID], "The list itself still opens")
+        }
+
+    @Test
     fun `a shortcut runs its intent, unless a web page opened it, and never on the sign-in screen`() =
         runTest {
             val app = app(signedIn = false)
@@ -199,7 +228,7 @@ class AppLinksTest {
 
     /**
      * A join refused or unanswered, through the real PostgREST client and backend: "Couldn't Join List" says what iOS's
-     * `error.localizedDescription` says (ContentView.swift:710-712): the server's reason, iOS's account-unavailable
+     * `error.localizedDescription` says (ContentView.swift `join(token:)`): the server's reason, iOS's account-unavailable
      * text, `SupabaseError`'s wording for a refused request, and `NSURLError`'s for one that got no reply, never the
      * exception's own text.
      */

@@ -5,9 +5,13 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.RemoteListShape
+import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -24,6 +28,8 @@ import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * PostgREST calls for shared lists, exactly as iOS makes them
@@ -44,13 +50,14 @@ public class SupabaseRest(
         method: String,
         body: JsonElement? = null,
         prefer: String? = null,
+        timeout: Duration = HttpTransport.DEFAULT_TIMEOUT,
     ): String {
         val lease = auth.accountLease
         auth.validate(lease)
         body?.let(::requireFinite)
         val token = auth.validToken()
         auth.validate(lease)
-        val response = auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+        val response = auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer), timeout)
         if (response.status !in 200..299) throw SupabaseError.http(response.status, response.body)
         return response.body
     }
@@ -59,6 +66,272 @@ public class SupabaseRest(
         path: String,
         decoder: DeserializationStrategy<T>,
     ): T = decode(request(path, "GET"), decoder)
+
+    // Bills (holiday plan M7 §7; API_CONTRACT §5.20)
+
+    /**
+     * One shared-bill call, answered with its status and body whatever the status (iOS `billRequest`,
+     * ServicesSupabaseManager.swift:1880-1887): the bill outbox decides per status and PostgREST code what to do. A 401
+     * refreshes the session once and repeats the call (iOS `SharedBills.request`, ServicesSharedBills.swift:1050-1056).
+     * Throws only when the call couldn't be made or answered: no session, the account changed (a CancellationException),
+     * the network (an IOException).
+     */
+    public suspend fun billRequest(
+        path: String,
+        method: String,
+        body: JsonElement? = null,
+        prefer: String? = null,
+    ): HttpResponse {
+        val reply = send(path, method, body, prefer)
+        if (reply.status != 401) return reply
+        auth.refreshSession()
+        return send(path, method, body, prefer)
+    }
+
+    /**
+     * A bill's new rows of [table] (`ignore-duplicates`, `return=representation`), one POST per column group
+     * ([SupabaseRows.columnGroups]: members and guests, lines with and without a unit price; iOS `send(.insertMany)`,
+     * ServicesSharedBills.swift:1681-1695). Every group's reply, in order: the first that isn't 2xx ends them, for its code;
+     * each 2xx one carries the rows it stored (none for rows ignored as duplicates).
+     */
+    public suspend fun insertBillRows(
+        table: String,
+        rows: List<JsonObject>,
+    ): List<HttpResponse> {
+        val replies = mutableListOf<HttpResponse>()
+        for (group in SupabaseRows.columnGroups(rows)) {
+            val reply = billRequest("/rest/v1/$table", "POST", JsonArray(group), BillRows.INSERT_PREFER)
+            replies += reply
+            if (reply.status !in 200..299) break
+        }
+        return replies
+    }
+
+    /**
+     * A payment's rows in ONE request (a JSON array, `ignore-duplicates`, `return=representation`): the server refuses a group
+     * written by two requests (M8 §3.5.5), and every row has the same keys, so no column grouping (iOS `send(.insertMany)` for
+     * `bill_settlements`, ServicesSharedBills.swift:1683-1685).
+     */
+    public suspend fun insertBillRowsTogether(
+        table: String,
+        rows: List<JsonObject>,
+    ): HttpResponse = billRequest("/rest/v1/$table", "POST", JsonArray(rows), BillRows.INSERT_PREFER)
+
+    /** One row inserted alone (a bill, a settlement), `ignore-duplicates`, `return=representation` (iOS `send(.insert)`, :1073-1076). */
+    public suspend fun insertBillRow(
+        table: String,
+        row: JsonObject,
+    ): HttpResponse = billRequest("/rest/v1/$table", "POST", row, BillRows.INSERT_PREFER)
+
+    /** Only [fields] of the row [rowId] of [table] (`return=representation`: `[]` means RLS refused it; iOS `send(.patch)`, :1090-1094). */
+    public suspend fun patchBillRow(
+        table: String,
+        rowId: String,
+        fields: JsonObject,
+        byGroup: Boolean = false,
+    ): HttpResponse =
+        // A payment's rows by their group, in one request (M8 §3.5.4: a payment is taken back whole; iOS `send(.patch)`, :1646-1652).
+        billRequest("/rest/v1/$table?${if (byGroup) "group_id" else "id"}=eq.${rowId.lowercase()}", "PATCH", fields, BillRows.PATCH_PREFER)
+
+    /**
+     * `rpc/<name>` with [body] as the bill outbox sends one (no `Prefer`): the answer RPCs `clearlist_confirm_settlement` and
+     * `clearlist_decline_settlement` (M8 §3.20), `clearlist_add_recurring_bill` (§3.18) and `clearlist_payment_links`. The
+     * status and body come back whatever they are (iOS `request("/rest/v1/rpc/…")`).
+     */
+    public suspend fun billRpc(
+        name: String,
+        body: JsonObject,
+    ): HttpResponse = billRequest("/rest/v1/rpc/$name", "POST", body)
+
+    /**
+     * Whether the server has M8's balances (M8 §8.1; iOS `balancesProbePath`): the same primary-key miss on `bill_recurrences`,
+     * which stands for the whole of `20261107170000`.
+     */
+    public suspend fun probeBalances(): HttpResponse = billRequest(BALANCES_PROBE_PATH, "GET")
+
+    // Payment links (holiday plan M8 §5; API_CONTRACT §1.8, §3.19)
+
+    /** The signed-in user's own handles: `GET clearlist_profiles?id=eq.<me>&select=pay_monzo,pay_paypal,pay_revolut` (iOS `fetchPaymentHandles`). */
+    public suspend fun fetchPaymentHandles(): HttpResponse {
+        val me = auth.currentUserId?.lowercase() ?: throw SupabaseError.NotAuthenticated()
+        return billRequest("/rest/v1/clearlist_profiles?id=eq.$me&select=pay_monzo,pay_paypal,pay_revolut", "GET")
+    }
+
+    /**
+     * One of the signed-in user's own handles (`null` clears it): `PATCH clearlist_profiles?id=eq.<me>`, always the signed-in id,
+     * `Prefer: return=representation` (an empty reply is a refusal; iOS `setPaymentHandle`).
+     */
+    public suspend fun setPaymentHandle(
+        column: String,
+        handle: String?,
+    ): HttpResponse {
+        val me = auth.currentUserId?.lowercase() ?: throw SupabaseError.NotAuthenticated()
+        val body = buildJsonObject { put(column, handle?.let(::JsonPrimitive) ?: JsonNull) }
+        return billRequest("/rest/v1/clearlist_profiles?id=eq.$me", "PATCH", body, BillRows.PATCH_PREFER)
+    }
+
+    /** The co-members' handles of a list's tree: `rpc/clearlist_payment_links {"p_list"}` (iOS `fetchPaymentLinks`). */
+    public suspend fun fetchPaymentLinks(listId: UUID): HttpResponse =
+        billRpc("clearlist_payment_links", buildJsonObject { put("p_list", Ids.wire(listId)) })
+
+    /** An absolute claim on (`line_id`, `participant_id`), its stored row back (iOS `send(.claim)`, :1095-1098). */
+    public suspend fun upsertBillClaim(claim: JsonObject): HttpResponse =
+        billRequest("/rest/v1/bill_claims?${BillRows.CLAIM_CONFLICT}", "POST", claim, BillRows.CLAIM_PREFER)
+
+    /**
+     * Whether the server has bills (M7 §7.1; iOS `probeIfNeeded`, :1316-1334): a primary-key lookup that matches nothing
+     * ([BILLS_PROBE_PATH]), so the probe costs one index probe whatever the account can see (the M7 backend review's S2:
+     * `select=id&limit=1` made Postgres scan every bill through the RLS functions for someone who sees none). 200 means
+     * the table is there.
+     */
+    public suspend fun probeBills(): HttpResponse = billRequest(BILLS_PROBE_PATH, "GET")
+
+    /**
+     * The extras probe (M9d §1.6.3; iOS `extrasProbePath`): the same primary-key miss on `bills`, asking for the column that stands
+     * for the whole of `20261107200000_bill_extras`. 200 means grocery splits and "I didn't have any" are there; 400 `42703` means
+     * a server without it.
+     */
+    public suspend fun probeExtras(): HttpResponse = billRequest(EXTRAS_PROBE_PATH, "GET")
+
+    /**
+     * Who added each of a shared list's items (grocery splits, M9d §1.6.4; iOS `itemAdders`): `list_items.user_id` by item id,
+     * lowercase. `GET list_items?select=id,user_id&list_id=eq.<L>&id=in.(…)`, at most [ITEM_ADDERS_PER_REQUEST] ids a request, one
+     * after another, [ITEM_ADDERS_TIMEOUT] each. An id missing from the reply has no server row (an item still waiting to upload).
+     * Any failure throws, and the caller reads no adders for the whole split. Members already read these rows.
+     */
+    public suspend fun itemAdders(
+        listId: UUID,
+        itemIds: List<UUID>,
+    ): Map<UUID, String> {
+        val ids = itemIds.distinct().map(Ids::wire)
+        val adders = LinkedHashMap<UUID, String>()
+        for (batch in ids.chunked(ITEM_ADDERS_PER_REQUEST)) {
+            val body =
+                request(
+                    "/rest/v1/list_items?select=id,user_id&list_id=eq.${Ids.wire(listId)}&id=in.(${batch.joinToString(",")})",
+                    "GET",
+                    timeout = ITEM_ADDERS_TIMEOUT,
+                )
+            val rows =
+                try {
+                    (Json.parseToJsonElement(body) as? JsonArray)?.map { it as? JsonObject ?: throw IllegalArgumentException("row") }
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "list_items adders")
+                } ?: throw SupabaseError.DecodingFailed("list_items adders")
+            for (row in rows) {
+                val item = Ids.parse(row.string("id")) ?: continue
+                val user = Ids.parse(row.string("user_id")) ?: continue
+                adders[item] = Ids.wire(user)
+            }
+        }
+        return adders
+    }
+
+    /** A bill's places with their accounts, removed ones too: a duplicate member's remap (iOS `remapDuplicateMembers`, ServicesSharedBills.swift:1809-1813). */
+    public suspend fun fetchBillParticipants(billId: String): HttpResponse =
+        billRequest("/rest/v1/bill_participants?bill_id=eq.${billId.lowercase()}&select=id,user_id,deleted_at", "GET")
+
+    /**
+     * Every row of [table] matching [filter] (`list_id=eq.<L>&deleted_at=is.null`, …), in keyset pages of
+     * [PagedPull.ITEM_PAGE_SIZE] ordered by id, claims by (`line_id`, `participant_id`) with an `or=` keyset (iOS
+     * `fetchAll`, ServicesSharedBills.swift:2387-2417). Throws [SupabaseError.Http] for a page that isn't 2xx and
+     * [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
+     */
+    public suspend fun fetchBillRows(
+        table: String,
+        filter: String,
+    ): List<JsonObject> {
+        val isClaims = table == "bill_claims"
+        val order = if (isClaims) "line_id.asc,participant_id.asc" else "id.asc"
+        val pageSize = PagedPull.ITEM_PAGE_SIZE
+        val rows = ArrayList<JsonObject>()
+        var cursor: String? = null
+        repeat(PagedPull.MAX_PAGES) {
+            var path = "/rest/v1/$table?$filter&select=*&order=$order&limit=$pageSize"
+            if (cursor != null) path += "&$cursor"
+            val reply = billRequest(path, "GET")
+            if (reply.status !in 200..299) throw SupabaseError.http(reply.status, reply.body)
+            val page =
+                try {
+                    (Json.parseToJsonElement(reply.body) as? JsonArray)?.map { it as? JsonObject ?: throw IllegalArgumentException(table) }
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "$table pull")
+                } ?: throw SupabaseError.DecodingFailed("$table pull returned no rows")
+            rows += page
+            val last = page.lastOrNull()
+            if (page.size < pageSize || last == null) return rows
+            val next =
+                if (isClaims) {
+                    val line = Ids.parse(last.string("line_id"))?.let(Ids::wire)
+                    val person = Ids.parse(last.string("participant_id"))?.let(Ids::wire)
+                    if (line != null && person != null) "or=(line_id.gt.$line,and(line_id.eq.$line,participant_id.gt.$person))" else null
+                } else {
+                    Ids.parse(last.string("id"))?.let { "id=gt.${Ids.wire(it)}" }
+                }
+            if (next == null || next == cursor) throw SupabaseError.DecodingFailed("$table paging made no progress")
+            cursor = next
+        }
+        throw SupabaseError.DecodingFailed("$table paging exceeded its pages")
+    }
+
+    // Plan votes (holiday plan M9.4, M9c §A4; API_CONTRACT §2.13, §3.21)
+
+    /** Whether the server has votes: [VoteRows.PROBE_PATH], answered as the bills' probe is (iOS `probeIfNeeded`, ServicesSharedVotes.swift:351-368). */
+    public suspend fun probeVotes(): HttpResponse = billRequest(VoteRows.PROBE_PATH, "GET")
+
+    /**
+     * This account's vote on a plan of [listId] (`clearlist_set_plan_vote`, [VoteRows.body]; no Prefer header: an RPC returns
+     * its stored row as a JSON object), with its status and body whatever the status (iOS `send`, ServicesSharedVotes.swift:286-297).
+     */
+    public suspend fun setPlanVote(
+        listId: UUID,
+        itemId: UUID,
+        voted: Boolean,
+    ): HttpResponse = billRequest(VoteRows.RPC_PATH, "POST", VoteRows.body(listId, itemId, voted))
+
+    /**
+     * Every vote of [listIds], `voted = false` rows too, in keyset pages of [VoteRows.PAGE_SIZE] ordered by id
+     * ([VoteRows.pullPath]; iOS `fetchAll`, ServicesSharedVotes.swift:463-481). Throws [SupabaseError.Http] for a page that isn't
+     * 2xx and [SupabaseError.DecodingFailed] for one that isn't an array of rows or doesn't move on.
+     */
+    public suspend fun fetchVoteRows(listIds: List<UUID>): List<JsonObject> {
+        val rows = ArrayList<JsonObject>()
+        var cursor: String? = null
+        repeat(PagedPull.MAX_PAGES) {
+            val reply = billRequest(VoteRows.pullPath(listIds, cursor), "GET")
+            if (reply.status !in 200..299) throw SupabaseError.http(reply.status, reply.body)
+            val page =
+                try {
+                    (Json.parseToJsonElement(reply.body) as? JsonArray)?.map {
+                        it as? JsonObject ?: throw IllegalArgumentException(VoteRows.TABLE)
+                    }
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "votes pull")
+                } ?: throw SupabaseError.DecodingFailed("votes pull returned no rows")
+            rows += page
+            val last = page.lastOrNull()
+            if (page.size < VoteRows.PAGE_SIZE || last == null) return rows
+            val next = Ids.parse(last.string("id"))?.let(Ids::wire)
+            if (next == null || next == cursor) throw SupabaseError.DecodingFailed("plan_votes paging made no progress")
+            cursor = next
+        }
+        throw SupabaseError.DecodingFailed("plan_votes paging exceeded its pages")
+    }
+
+    /** One authenticated call, whatever its status. */
+    private suspend fun send(
+        path: String,
+        method: String,
+        body: JsonElement?,
+        prefer: String?,
+    ): HttpResponse {
+        val lease = auth.accountLease
+        auth.validate(lease)
+        body?.let(::requireFinite)
+        val token = auth.validToken()
+        auth.validate(lease)
+        return auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+    }
 
     // Lists and items
 
@@ -83,15 +356,66 @@ public class SupabaseRest(
             get(path, ListSerializer(RemoteListItem.serializer()))
         }
 
-    /** Upserts list rows in one statement: one rejected row fails the batch. */
+    /**
+     * Upserts list rows, parents before children across statements, then one statement per group of rows with the same
+     * keys ([SupabaseRows.listBatches]; M5 §1.7): the tree guard reads a stop's parent as the earlier rows of the statement
+     * left it, and one rejected row fails its group. PostgREST refuses an array whose objects have different keys (400
+     * PGRST102), and full rows carry optional columns (`event_*`, the tree's; on items `assignee_*`, `due_at`, `link`) only
+     * once set (ServicesSupabaseManager.swift:1715-1726). Upserts are idempotent (merge-duplicates): a group that fails
+     * after an earlier one landed is retried as before. Nothing is sent for no rows.
+     */
     public suspend fun upsertListRows(rows: List<JsonObject>) {
-        if (rows.isEmpty()) return
-        request("/rest/v1/grocery_lists", "POST", JsonArray(rows), UPSERT)
+        for (group in SupabaseRows.listBatches(rows)) request("/rest/v1/grocery_lists", "POST", JsonArray(group), UPSERT)
     }
 
+    /**
+     * [upsertListRows] for a tree's uploads (M5 §4.6; iOS `upsertTreeListRows`, ServicesSupabaseManager.swift:1728-1743),
+     * returning the stored rows (`return=representation`, `select=*`): an upsert that meets a tombstone "succeeds"
+     * (merge-duplicates keeps `deleted_at`), and only the reply shows it.
+     */
+    public suspend fun upsertTreeListRows(rows: List<JsonObject>): List<RemoteList> =
+        SupabaseRows.listBatches(rows).flatMap { group ->
+            decode(request("/rest/v1/grocery_lists?select=*", "POST", JsonArray(group), UPSERT_REPRESENTATION), LIST_ROWS)
+        }
+
+    /**
+     * A trip's tree below its root (M5 §4.9; iOS `fetchTree`, ServicesSupabaseManager.swift:1039-1048): every live row, plus
+     * the tombstones of [knownIds] (the tree's lists on this device; deleted stops pile up without bound, so never all of
+     * them), one page ([treePath]). `complete` is false for a full page, whose absences prove nothing.
+     */
+    public suspend fun fetchTree(
+        rootId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows {
+        val rows = get(treePath(rootId, knownIds), LIST_ROWS)
+        return TreeRows(rows, isCompletePull(rows.size))
+    }
+
+    /**
+     * The rows of [ids], live or tombstoned, wherever they live (an upload's check, M5 §4.6; iOS `fetchListRows`,
+     * ServicesSupabaseManager.swift:1050-1057). The owner reads all of their own rows; ids the caller can't read are absent.
+     */
+    public suspend fun fetchListRows(ids: List<UUID>): List<RemoteList> {
+        val list = ids.map(Ids::wire).toSortedSet()
+        if (list.isEmpty()) return emptyList()
+        return get("/rest/v1/grocery_lists?id=in.(${list.joinToString(",")})&select=*", LIST_ROWS)
+    }
+
+    /**
+     * Soft-deletes one list row only (M5 §4.9; iOS `softDeleteListOnly`, ServicesSupabaseManager.swift:1032-1037): a stop,
+     * whose sub-stops and plans the server deletes (`grocery_lists_tree_delete`). [deletedAt] is the queued instant, so a
+     * retry sends the same one. Any 2xx is done (a row already gone matches nothing and still answers 204).
+     */
+    public suspend fun softDeleteListOnly(
+        listId: String,
+        deletedAt: String,
+    ) {
+        request("/rest/v1/grocery_lists?id=eq.${listId.lowercase()}", "PATCH", buildJsonObject { put("deleted_at", deletedAt) }, MINIMAL)
+    }
+
+    /** Upserts item rows, one statement per group of rows with the same keys, as [upsertListRows]. */
     public suspend fun upsertListItemRows(rows: List<JsonObject>) {
-        if (rows.isEmpty()) return
-        request("/rest/v1/list_items", "POST", JsonArray(rows), UPSERT)
+        for (group in SupabaseRows.columnGroups(rows)) request("/rest/v1/list_items", "POST", JsonArray(group), UPSERT)
     }
 
     /** Updates only the given columns of a live item. False when no live row matched (never uploaded, or deleted). */
@@ -101,14 +425,23 @@ public class SupabaseRest(
     ): Boolean =
         matchedAny(request("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&deleted_at=is.null&select=id", "PATCH", fields, REPRESENTATION))
 
-    /** Shared metadata; never `user_id`, pin, archive or `deleted_at`. No matching row means it's no longer editable. */
+    /**
+     * Shared metadata; never `user_id`, pin, archive or `deleted_at`. No matching row means it's no longer editable. A patch
+     * with structure columns (M5 §4.6) asks for the stored shape back and returns it: the server may have corrected the
+     * root, kept a trip's layout, or kept the old shape for a non-owner. Null for a patch without them (iOS
+     * `patchListMetadataRow`, ServicesSupabaseManager.swift:1688-1703).
+     */
     public suspend fun patchListMetadataRow(
         listId: UUID,
         fields: JsonObject,
-    ) {
+    ): RemoteListShape? {
+        val hasStructure = fields.keys.any { it in SyncedListMetadata.STRUCTURE_COLUMN_NAMES }
+        val select = if (hasStructure) RemoteListShape.SELECT else "id"
         val reply =
-            request("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&deleted_at=is.null&select=id", "PATCH", fields, REPRESENTATION)
+            request("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&deleted_at=is.null&select=$select", "PATCH", fields, REPRESENTATION)
         if (!matchedAny(reply)) throw SupabaseError.Http(403, "This shared list is no longer editable.")
+        if (!hasStructure) return null
+        return decode(reply, ListSerializer(RemoteListShape.serializer())).firstOrNull()
     }
 
     /**
@@ -289,6 +622,17 @@ public class SupabaseRest(
             ListSerializer(ListActivityRow.serializer()),
         )
 
+    /** One feed for a whole trip (M5 §4.9; iOS `fetchActivity(listIDs:)`, ServicesSupabaseManager.swift:1567-1575): every list of the tree, newest first. */
+    public suspend fun fetchActivity(
+        listIds: List<UUID>,
+        limit: Int = 50,
+    ): List<ListActivityRow> =
+        get(
+            "/rest/v1/list_activity?list_id=in.(${listIds.map(Ids::wire).sorted().joinToString(",")})" +
+                "&order=created_at.desc&limit=$limit&select=*",
+            ListSerializer(ListActivityRow.serializer()),
+        )
+
     // Events
 
     /** Replies to a list's event: lowercase user id → `going`, `maybe` or `not_going`. The first row per user wins. */
@@ -375,6 +719,45 @@ public class SupabaseRest(
 
     public companion object {
         public const val UPSERT: String = "resolution=merge-duplicates,return=minimal"
+        public const val UPSERT_REPRESENTATION: String = "resolution=merge-duplicates,return=representation"
+        private val LIST_ROWS = ListSerializer(RemoteList.serializer())
+
+        /** A tree pull's page: a tree holds at most 50 live lists, and only the tombstones of lists this device has are asked for. */
+        public const val TREE_PAGE_LIMIT: Int = 2 * TripLayout.MAX_LISTS
+
+        /**
+         * `fetchTree`'s request (iOS `TripTreeSync.treePath`, ServicesTripTreeSync.swift:303-311): the live rows below
+         * [rootId], plus the tombstones of [knownIds] (lowercase, sorted, the root left out), ordered by id, one page.
+         */
+        public fun treePath(
+            rootId: UUID,
+            knownIds: List<UUID>,
+        ): String {
+            val root = Ids.wire(rootId)
+            val known = (knownIds.map(Ids::wire).toSortedSet() - root)
+            val rows = if (known.isEmpty()) "deleted_at=is.null" else "or=(deleted_at.is.null,id.in.(${known.joinToString(",")}))"
+            return "/rest/v1/grocery_lists?root_list_id=eq.$root&$rows&select=*&order=id.asc&limit=$TREE_PAGE_LIMIT"
+        }
+
+        /** Whether a pull's rows are the whole answer: a full page may have cut some off (iOS `isCompletePull`, :301-303). */
+        public fun isCompletePull(rowCount: Int): Boolean = rowCount < TREE_PAGE_LIMIT
+
+        /** The bills availability probe: an id no bill has (M7 §7.1, review S2). */
+        public const val BILLS_PROBE_PATH: String = "/rest/v1/bills?select=id&id=eq.00000000-0000-0000-0000-000000000000"
+
+        /** The balances availability probe (M8 §8.1): an id no template has. */
+        public const val BALANCES_PROBE_PATH: String =
+            "/rest/v1/bill_recurrences?select=id&id=eq.00000000-0000-0000-0000-000000000000"
+
+        /** The extras probe (M9d §1.6.3): the same primary-key miss, naming the column `20261107200000` adds. */
+        public const val EXTRAS_PROBE_PATH: String = "/rest/v1/bills?select=receipt_id&id=eq.00000000-0000-0000-0000-000000000000"
+
+        /** The ids one [itemAdders] request asks about. */
+        public const val ITEM_ADDERS_PER_REQUEST: Int = 50
+
+        /** iOS `sharingRequest(…, timeout: 10)`. */
+        public val ITEM_ADDERS_TIMEOUT: Duration = 10.seconds
+
         public const val REPRESENTATION: String = "return=representation"
         public const val MINIMAL: String = "return=minimal"
         private const val INVITE_LIFETIME_SECONDS = 7L * 24 * 3600
@@ -415,3 +798,9 @@ public class SupabaseRest(
         }
     }
 }
+
+/** A tree pull's rows, and whether they're the whole answer (`fetchTree`). */
+public data class TreeRows(
+    val rows: List<RemoteList>,
+    val complete: Boolean,
+)

@@ -5,6 +5,8 @@ plugins {
 
 android {
     namespace = "com.mwbm.clearlist.core.database"
+    // inMemoryClearlistDatabase, the one in-memory database every test of the stores and screens opens.
+    testFixtures.enable = true
 }
 
 dependencies {
@@ -14,11 +16,17 @@ dependencies {
     api(project(":core:data"))
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.robolectric)
+    // One cursor window filled at a time (SerializedSQLiteConnection), as every Robolectric test runs Room; the module
+    // brings Compose's test rule, whose version is the BOM's.
+    testImplementation(project(":testing:screenshot"))
+    testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     // The engine's fake server, and DataStore preferences, for the engine-over-Room tests.
     testImplementation(testFixtures(project(":core:data")))
+    testImplementation(testFixtures(project(":core:network")))
+    testImplementation(testFixtures(project(":core:database")))
     testImplementation(project(":core:datastore"))
 }

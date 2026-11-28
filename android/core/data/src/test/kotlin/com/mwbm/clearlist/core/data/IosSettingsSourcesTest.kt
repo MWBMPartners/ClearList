@@ -1,9 +1,13 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
+import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.model.CrossOutGesture
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.sync.ListAlerts
-import java.io.File
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,8 +25,7 @@ import kotlin.test.fail
 class IosSettingsSourcesTest {
     private val sources: Map<String, String> by lazy {
         val directory =
-            System.getProperty("clearlist.iosSources")?.let(::File)
-                ?: fail("clearlist.iosSources isn't set (core/data/build.gradle.kts sets it)")
+            IosSources.inputDir()
         val files = directory.listFiles { file -> file.extension == "swift" }.orEmpty()
         assertTrue(files.size > 100, "the iOS app's Swift files are at $directory")
         files.associate { it.name to it.readText() }
@@ -41,45 +44,99 @@ class IosSettingsSourcesTest {
             PendingItemDelete.KEY to "PendingItemDelete",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
+            // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
+            // id and the notification tag (LeaveNotices.PREFIX).
+            LeaveNotices.PREFIX to "LeaveNotices.PREFIX (alarm id, notification tag)",
+            // ServicesNowNext.swift (M9a T2b): Android's NowNextNotices keeps the same two ledgers in prefs, with the same keys and JSON.
+            NowNextNotices.SCHEDULED_KEY to "NowNextNotices scheduled ledger (iOS leaveScheduled)",
+            NowNextNotices.FIRED_KEY to "NowNextNotices fired ledger (iOS leaveFired)",
             // Notification request identifiers, not stored values.
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
             ListNotifications.DUE_PREFIX to "ListNotifications.dueId",
+            // ServicesWeatherService.swift:467-469: until when the weather function said it can't answer (a 503's
+            // retryAfter). Device state, not a setting: never backed up, not cleared on sign-out (M4 design §5).
+            WeatherStore.GATE_KEY to "WeatherStore gate (ServiceGate, sync-state preferences)",
         )
 
     /** iOS keys with no Android counterpart, and why. */
     private val iosOnly: Map<String, String> =
         mapOf(
-            // ServicesAccountLifecycle.swift:76-120: moving data from before account scopes, which Android never had.
+            // ServicesAccountLifecycle.swift:76-121: moving data from before account scopes, which Android never had.
             "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
             "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",
             "clearlist.coopQueue.itemJournal" to "pre-scope queue, migrated",
             "clearlist.coopQueue.listMetadata" to "pre-scope queue, migrated",
             // ServicesClaudeReceiptService.swift:47-54: an old plain copy moved into the Keychain; Android stores it encrypted only.
             "clearlist.anthropicAPIKey" to "legacy plain copy of the Keychain item",
-            // ClearlistApp.swift:53-57: which SwiftData/CloudKit container fallback opened.
+            // ClearlistApp.swift:57-61: which SwiftData/CloudKit container fallback opened.
             "clearlist.cloudKitStoreFailure" to "CloudKit container fallback",
             "clearlist.localStoreFailure" to "SwiftData container fallback",
             // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
-            // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
+            "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift:22, :122, :134 (M4): canned place search and weather for XCUITest, and the
+            // weather seed's defaults suite.
+            "clearlist.uiTestSeedPlaces" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedWeather" to "iOS UI-test launch flag",
+            "clearlist.uitest.weather" to "iOS UI-test defaults suite",
+            // UtilitiesCrossOut.swift:35-38: the double-tap window widened for XCUITest (CrossOutUITests); Compose's own
+            // double-tap timeout serves Android's tests.
+            "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift (M6): the trip's plans get places and travel times come from a stub, for XCUITest.
+            "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
+            "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
+            // UI tests. Android's zone tests set the device zone and the stop's place in-process (TripZoneScreenTest), so there is no
+            // launch flag to port. (The weather seed's "stale" value and the travel seed's "none"/"stale" values are in the same flags.)
+            "clearlist.uiTestSeedTripZone" to "iOS UI-test launch flag",
+            // M9b T6 (UtilitiesBookingUITestSeed.swift): canned booking replies and a queued shared booking for the iOS UI tests.
+            // Android's tests script the backend in-process (BookingImportRoomTest), so there is no launch flag to port.
+            "clearlist.uiTestSeedBooking" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedBookingInbox" to "iOS UI-test launch flag",
+            // ServicesTripSeed.swift:27 (M9c §A8.2): the votes seed for XCUITest (a shared "Spring tour", ideas with other people's
+            // votes, `SharedVotes` seeded in memory). Android has no launch seed for it: its votes screens are driven in Compose tests
+            // over a fake source (`TripVotesScreenTest`), and `SharedVotes.seedForUiTests` is for instrumented tests only.
+            "clearlist.uiTestSeedVotes" to "iOS UI-test launch flag",
+            // ServicesLinkPreviewService.swift `UITestLinkPriceReplies` (M9e §11.3): stubbed link-preview replies for the iOS price
+            // check UI tests. Android's tests stub `LinkPreviews`' fetch in-process (LinkPreviewsTest, the item-detail tests), so
+            // there is no launch flag to port.
+            "clearlist.uiTestLinkPriceReplies" to "iOS UI-test launch flag",
+            // ServicesTripTreeSync.swift:376 (M5): not a stored key but the text a re-adopted id is hashed from, which Android's
+            // TripTreeSync.readoptedId hashes too.
+            "clearlist.readopt." to "the seed of re-adopted ids, not a key",
+            // UtilitiesAppGroup.swift:623-631: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
             "clearlist.sharedLists" to "App Group inbox",
             "clearlist.importQueue" to "App Group inbox",
             "clearlist.widgetData" to "App Group inbox",
             "clearlist.toggleQueue" to "App Group inbox",
             "clearlist.travelImportQueue" to "App Group inbox",
+            // M9b T4b: a shared booking waits here on iOS; Android's share intent opens the import screen directly.
+            "clearlist.bookingImportQueue" to "App Group inbox",
             "clearlist.spendingSummary" to "App Group inbox",
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
             "clearlist.aiExport" to "App Group inbox",
-            // ServicesReceiptPhotoDetector.swift:41-43; ViewsSettingsView.swift:34: Find Receipts in Photos is iPhone-only
+            // ServicesReceiptPhotoDetector.swift:72-74; ViewsSettingsView.swift:40: Find Receipts in Photos is iPhone-only
             // (owner decision 2026-11-06, PLAN §6.3).
             "clearlist.autoDetectReceipts" to "Find Receipts in Photos, iPhone-only",
             "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
             "clearlist.lastReceiptDetectionDate" to "Find Receipts in Photos, iPhone-only",
             "clearlist.receiptDismissalCount" to "Find Receipts in Photos, iPhone-only",
+            // UtilitiesAppGroup.swift (M9a): the widget's snapshot of upcoming plans in the App Group; Android's widget reads
+            // NowNextFeed in-process (PLAN §2.3).
+            "clearlist.tripNowNext" to "App Group snapshot, not ported",
+            // ServicesTripSeed.swift, ViewsLeavePromptCard.swift (M9a T2b): iOS UI-test launch flags.
+            "clearlist.uiTestSeedTripToday" to "iOS UI-test launch flag",
+            "clearlist.uiTestLeavePrompt" to "iOS UI-test launch flag",
+            "clearlist.uiTestOpenTripDay" to "iOS UI-test launch flag",
+            // ViewsDayMapSheet.swift (M9a T3): swaps MapKit for a plain surface; Android's tests provide RouteSchematic through
+            // LocalDayMapRenderer instead, so no launch flag.
+            "clearlist.uiTestMapStub" to "iOS UI-test launch flag",
             // Notification names (NotificationCenter), not stored values.
+            "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",
             "clearlist.deviceDidShake" to "notification name",
             "clearlist.companionInboxChanged" to "notification name",
@@ -109,14 +166,57 @@ class IosSettingsSourcesTest {
                     Triple("$file: $key", key, stored(literal.trim(), type))
                 }
             }
-        // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree.
-        assertEquals(22, declarations.map { it.second }.toSet().size, declarations.joinToString { it.first })
+        // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree. Cross Out With
+        // (M2) is counted apart: UtilitiesCrossOut.swift names its key, and the list and settings screens declare it once
+        // their UI reads it (docs/plans/designs/M2-cross-out.md §4); its default is checked below wherever it's declared.
+        // Temperature (M4) likewise: UtilitiesWeather.swift names its key, and the strip and Settings declare it once their
+        // UI lands (docs/plans/designs/M4-places-weather.md §4.4-§4.5).
+        // The payment a settlement alert opens (M8, `clearlist.openSettlementID`) is counted apart too: ClearlistApp.swift's `AlertRoute`
+        // names its key, and the screens' `BalanceSheets` modifier declares it with @AppStorage (ViewsBalancesView.swift, which is in
+        // the tree now; the next test pins that declaration); its default is checked below wherever it's declared.
+        val declared =
+            declarations.map { it.second }.toSet() -
+                AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
+        // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
+        // ViewsListDetailView.swift:178, `clearlist.openBillID`).
+        assertEquals(24, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue
             val setting = AppSetting.forKey(key) ?: fail("$where isn't a setting")
             assertEquals(literal, setting.encode(setting.default), where)
         }
+    }
+
+    /**
+     * What M8's data layer keeps in files, not defaults (iOS ServicesSharedBills.swift `dismissedURL`, ServicesFxRates.swift): the
+     * declined payments this account dismissed (`Application Support/bill-dismissed.json`, per account, deleted on sign-out) and the
+     * ECB's rates (`Library/Caches/fx-rates.json`, public data, kept on sign-out). Android keeps them in `filesDir` and `cacheDir`
+     * under the same names; neither is a setting, neither is backed up (backup_rules.xml lists what is). The settlement alert's
+     * `clearlist.openSettlementID` is [AppSetting.OPEN_SETTLEMENT_ID] (written before the list's, cleared with the open requests).
+     */
+    @Test
+    fun `M8's files and its settlement key are kept as iOS keeps them`() {
+        assertTrue("\"bill-dismissed.json\"" in sources.getValue("ServicesSharedBills.swift"))
+        assertTrue("\"fx-rates.json\"" in sources.getValue("ServicesFxRates.swift"))
+        assertEquals("bill-dismissed.json", BillDismissed.FILE_NAME)
+        assertEquals("fx-rates.json", FxRates.FILE_NAME)
+        val route = sources.getValue("ClearlistApp.swift")
+        assertTrue("static let openSettlementKey = \"clearlist.openSettlementID\"" in route)
+        assertTrue(
+            "@AppStorage(\"clearlist.openSettlementID\") private var openSettlementID: String = \"\"" in
+                sources.getValue("ViewsBalancesView.swift"),
+            "The Balances screens read the key the alert wrote, an empty string when none",
+        )
+        assertEquals("clearlist.openSettlementID", AppSetting.OPEN_SETTLEMENT_ID.key)
+        assertEquals(false, AppSetting.OPEN_SETTLEMENT_ID.backedUp)
+        assertEquals("", AppSetting.OPEN_SETTLEMENT_ID.default)
+        // The alert's tap writes the payment before the list, and an account change clears it with the others.
+        assertTrue(
+            route.indexOf("defaults.set(settlementID, forKey: Self.openSettlementKey)") <
+                route.indexOf("defaults.set(listID, forKey: Self.openListKey)"),
+        )
+        assertTrue("defaults.removeObject(forKey: AlertRoute.openSettlementKey)" in sources.getValue("ServicesSupabaseManager.swift"))
     }
 
     @Test
@@ -141,6 +241,44 @@ class IosSettingsSourcesTest {
         swift("ServicesLocationService.swift", "UserDefaults.standard.bool(forKey: Self.requestedAlwaysKey)")
         swift("ViewsComponentsAIHintBanner.swift", "AppStorage(wrappedValue: false, dismissKey, store: AIHintBanner.aiSuite)")
         swift("ModelsList.swift", "static let notSeeded = \"none\"")
+        // Cross Out With (UtilitiesCrossOut.swift:21, :27): the key, and anything unknown is Double Tap.
+        swift("UtilitiesCrossOut.swift", "static let defaultsKey = \"clearlist.crossOutGesture\"")
+        swift("UtilitiesCrossOut.swift", "CrossOutGesture(rawValue: raw) ?? .doubleTap")
+        swift("UtilitiesCrossOut.swift", "case doubleTap, longPress")
+        assertEquals("doubleTap", AppSetting.CROSS_OUT_GESTURE.default.raw)
+        assertEquals(listOf("doubleTap", "longPress"), CrossOutGesture.entries.map { it.raw })
+        // Temperature (UtilitiesWeather.swift:74-96): the key, the values, and anything unknown is Automatic.
+        swift("UtilitiesWeather.swift", "static let defaultsKey = \"clearlist.temperatureUnit\"")
+        swift("UtilitiesWeather.swift", "TemperatureUnit(rawValue: raw) ?? .auto")
+        swift("UtilitiesWeather.swift", "case auto, celsius, fahrenheit")
+        assertEquals("auto", AppSetting.TEMPERATURE_UNIT.default.raw)
+        assertEquals(listOf("auto", "celsius", "fahrenheit"), TemperatureUnit.entries.map { it.raw })
+        // Default Travel Mode (M6, ViewsTravelGap.swift `TravelGapSlot`; ViewsSettingsView.swift:40): the key, Walk by default, anything unknown is Walk.
+        // Its @AppStorage names the key through `TravelDefaults.key`, so the declaration check above doesn't count it.
+        swift("ViewsTravelGap.swift", "static let key = \"clearlist.trip.defaultTravelMode\"")
+        swift("ViewsTravelGap.swift", "TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk)")
+        swift("ViewsSettingsView.swift", "@AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue")
+        swift("UtilitiesTravel.swift", "case walk, drive, transit")
+        assertEquals("walk", AppSetting.DEFAULT_TRAVEL_MODE.default.raw)
+        assertEquals(TravelMode.DRIVE, AppSetting.DEFAULT_TRAVEL_MODE.decode("drive"))
+        assertEquals(TravelMode.WALK, AppSetting.DEFAULT_TRAVEL_MODE.decode("hover"))
+        // Leave Reminders (M9a, ServicesNowNext.swift:25-31): the keys, on by default; the card's dismissal and the day a tap opens are
+        // not backed up. The settings names its key through `LeaveReminders.key`, so the declaration check above doesn't count it.
+        swift("ServicesNowNext.swift", "static let key = \"clearlist.trip.leaveReminders\"")
+        swift("ServicesNowNext.swift", "static let dismissedKey = \"clearlist.trip.leavePromptDismissed\"")
+        swift("ServicesNowNext.swift", "static let scheduledKey = \"clearlist.trip.leaveScheduled\"")
+        swift("ServicesNowNext.swift", "static let firedKey = \"clearlist.trip.leaveFired\"")
+        swift("ServicesNowNext.swift", "static let openTripDayKey = \"clearlist.openTripDay\"")
+        swift("ServicesNowNext.swift", "defaults.object(forKey: key) as? Bool ?? true")
+        swift("ViewsSettingsView.swift", "@AppStorage(LeaveReminders.key) private var leaveReminders = true")
+        swift("ViewsLeavePromptCard.swift", "@AppStorage(LeaveReminders.dismissedKey) private var dismissed = false")
+        assertEquals(true, AppSetting.LEAVE_REMINDERS.default)
+        assertEquals(false, AppSetting.LEAVE_PROMPT_DISMISSED.default)
+        assertEquals("", AppSetting.OPEN_TRIP_DAY.default)
+        assertEquals(
+            listOf(true, false, false),
+            listOf(AppSetting.LEAVE_REMINDERS, AppSetting.LEAVE_PROMPT_DISMISSED, AppSetting.OPEN_TRIP_DAY).map { it.backedUp },
+        )
     }
 
     /** A Swift default literal as the setting would store it. */

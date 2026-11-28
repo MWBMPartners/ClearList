@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.model.ClearList
 
@@ -21,7 +22,7 @@ import com.mwbm.clearlist.core.model.ClearList
 internal const val ROW_MENU_TAG: String = "home-row-menu"
 
 /**
- * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1101-1165): Rename (not on a view-only
+ * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1247-1311): Rename (not on a view-only
  * copy), Pin or Unpin, Make or Remove Permanent (not view-only), Clear Collected (n) when something is collected on
  * a list that can be changed; then Save Copy as Template (a list with items) and Move to Templates (not a shared
  * list), under "Template" when both apply; then, unless the list is permanent, Archive and Delete. Destructive
@@ -94,7 +95,7 @@ internal fun ListMenu(
 }
 
 /**
- * A template's long-press menu (ViewsHomeView.swift:1213-1243): Start List ("Start from Template"), Edit Template
+ * A template's long-press menu (ViewsHomeView.swift:1361-1391): Start List ("Start from Template"), Edit Template
  * (opens it), Rename, Move to Lists, then Delete Template.
  */
 @Composable

@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The people filter bar's chips (iOS `PeopleFilterBar`, ViewsListDetailView.swift:2033-2066). */
+/** The people filter bar's chips (iOS `PeopleFilterBar`, ViewsListDetailView.swift:2032-2065). */
 class PeopleFilterChipTest {
     private val sam = HouseholdMember(name = "Sam", colorHex = "#FF6B6B")
     private val jo = HouseholdMember(name = "Jo", colorHex = "#2DD4BF")

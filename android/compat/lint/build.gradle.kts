@@ -23,8 +23,6 @@ dependencies {
     // What the JVM modules use, as their build files declare it (a missing one fails the compile here).
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.okhttp)
     implementation(libs.okhttp)
     implementation(libs.zxing.core)
 }

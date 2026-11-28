@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.RealtimeSocket
@@ -77,10 +78,6 @@ class FakeRealtimeSockets : RealtimeSocketFactory {
         onFailure: () -> Unit,
     ): RealtimeSocket {
         opened += url
-        return object : RealtimeSocket {
-            override fun send(text: String): Boolean = sent.add(text)
-
-            override fun close(code: Int) = Unit
-        }
+        return RecordingRealtimeSocket(sent)
     }
 }

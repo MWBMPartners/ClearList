@@ -96,6 +96,26 @@ class SettingsScreenshotTest(
         capture("settings-ai")
     }
 
+    /**
+     * Lists with its new Cross Out With row and the footer under it (M2; no iOS capture of it: iOS's pages don't scroll to
+     * it, so the header sits where Travel's does).
+     */
+    @Test
+    fun lists() {
+        scrolledTo("Lists", TRAVEL_HEADER_TOP, SettingsSamples.opened(style, dark))
+        capture("settings-lists")
+    }
+
+    /**
+     * Lists with Leave Reminders on and notifications refused for Clearlist, so the footnote shows under the toggle (M9a §2.6; iOS
+     * ViewsSettingsView.swift:782-789, no iOS capture of it): the header where Travel's sits, as `settings-lists`.
+     */
+    @Test
+    fun leaveRemindersOff() {
+        scrolledTo("Lists", TRAVEL_HEADER_TOP, SettingsSamples.opened(style, dark), leaveRemindersRefused = true)
+        capture("settings-leave-reminders-off")
+    }
+
     /** iOS `settings-routes-*`: the Learned Shopping Routes header where the iOS capture has it. */
     @Test
     fun routes() {
@@ -157,9 +177,12 @@ class SettingsScreenshotTest(
         top: Float,
         state: SettingsState,
         calendarAccess: Boolean = false,
+        leaveRemindersRefused: Boolean = false,
     ) {
         val scroll = ScrollState(0)
-        compose.showSettings(style, dark) { SettingsFrame(state, scroll = scroll, calendarAccess = calendarAccess) }
+        compose.showSettings(style, dark) {
+            SettingsFrame(state, scroll = scroll, calendarAccess = calendarAccess, leaveRemindersRefused = leaveRemindersRefused)
+        }
         val header =
             compose
                 .onNode(hasText(title) and isHeading())

@@ -5,6 +5,7 @@ import { createNotifyHandler, itemPhrase, message, supabaseNotifyStore } from ".
 import { resetProviderToken } from "../functions/list-notify/apns.ts";
 import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
 import { pemBytes } from "../functions/_shared/jwt.ts";
+import { ecKey, rsaKey } from "./test-keys.mjs";
 
 // Shared-list push (20261018120000) against the recovered live schema and
 // every pending migration, then the real list-notify handler with a stubbed
@@ -238,11 +239,25 @@ test("wording: names, counts and the finished list", () => {
   assert.equal(message("noted", send, { ...batch, count: 2, names: ["Cake", "Dip"], note: "x" }).body, "James left notes on Cake and Dip");
 });
 
-async function testKey() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-  return { publicKey: pair.publicKey, pem: `-----BEGIN PRIVATE KEY-----\\n${pkcs8.match(/.{1,64}/g).join("\\n")}\\n-----END PRIVATE KEY-----` };
-}
+test("wording: the actor's name and the list's name are cleaned for every kind", () => {
+  // Display names and list names are people's own text: bidi overrides, line breaks and zero-width characters
+  // would otherwise reach the lock screen (an override can make "Sam" read as someone else).
+  const send = { status: "send", actor: " Sam\u202E\n\u200Bbank ", list: { name: "Curry\u202E\nnight\u2066", emoji: " \u{1F35B}\u200B ", type: "grocery" },
+    bill: { id: id(60), merchant: "Dishoom", source: "scan" }, batches: [] };
+  const batch = { count: 1, names: ["Dal"], all_done: false, note: "extra spicy", devices: [] };
+  const bodies = {
+    collected: "Sam bank collected Dal", given: "Sam bank gave you Dal", shopping: "Sam bank is at the shop. Add anything you need now.",
+    noted: "Sam bank on Dal: \u201Cextra spicy\u201D", bill: "Sam bank scanned a receipt at Dishoom \u2014 pick what you had",
+  };
+  for (const [kind, body] of Object.entries(bodies)) assert.deepEqual(message(kind, send, batch), { title: "\u{1F35B} Curry night", body }, kind);
+  // Nothing left of the name is "Someone", as with no display name; emoji sequences and joined scripts are kept.
+  assert.equal(message("collected", { ...send, actor: "\u200B\u202E\u2060" }, batch).body, "Someone collected Dal");
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", persian = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+  assert.deepEqual(message("shopping", { ...send, actor: persian, list: { ...send.list, name: "Holiday", emoji: family } }, batch),
+    { title: `${family} Holiday`, body: `${persian} is at the shop. Add anything you need now.` });
+});
+
+const testKey = () => ecKey({ escaped: true });
 
 function harness(config, result) {
   const h = { prepared: [], forgotten: [], pushes: [], result, apns: () => new Response(null, { status: 200 }) };
@@ -344,20 +359,12 @@ test("list-notify store adapter reads the SQL result and rejects malformed ones"
   } finally { await f.db.close(); }
 });
 
-async function rsaKey() {
-  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
-    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-  // As in a service-account JSON: real line breaks and a trailing one.
-  return { publicKey: pair.publicKey, pem: `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n` };
-}
-
 test("list-notify: Android devices go through FCM with a service-account token; iPhones still through APNs", async () => {
   resetProviderToken();
   resetFcmAccessToken();
   const tokenURL = "https://oauth2.googleapis.com/token";
   const decode = part => JSON.parse(Buffer.from(part, "base64url").toString());
-  const rsa = await rsaKey();
+  const rsa = await rsaKey({ trailing: true }); // as in a service-account JSON: real line breaks and a trailing one
   const apns = { teamID: "TEAM123456", keyID: "KEY1234567", privateKey: (await testKey()).pem, bundleID: "com.mwbm.Clearlist" };
   const fcm = { projectID: "clearlist-test", clientEmail: "push@clearlist-test.iam.gserviceaccount.com", privateKey: rsa.pem };
   const send = { status: "send", actor: "Bob", list: { name: "Party", emoji: "🎉", type: "grocery" }, batches: [

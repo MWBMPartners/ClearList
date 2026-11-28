@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
+import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.catalog.graphemePrefix
 import com.mwbm.clearlist.core.common.QuantityFormat
@@ -16,7 +17,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The list screen's add panel and Quick Add strip (iOS `AddItemPanel`, `ListDetailView.visibleChips` and the chip
- * pool its `.task` builds, ViewsListDetailView.swift:236-249, 463-484, 2104-2299): what typing shows, the chips, the
+ * pool its `.task` builds, ViewsListDetailView.swift:268-281, 463-484, 2104-2299): what typing shows, the chips, the
  * receipt names, frequently bought together and Bulk Add's rows.
  */
 public object AddPanel {
@@ -59,7 +60,8 @@ public object AddPanel {
     /**
      * The chip pool (iOS `SuggestionBankService.chips` as the screen's `.task` calls it): items learned twice or
      * more, then on grocery lists the most bought names not on the list, then this [month]'s seasonal items, then
-     * the bank, none of them on the list, at most [CHIP_POOL_SIZE].
+     * the bank, none of them on the list, at most [CHIP_POOL_SIZE]. A packing list's forecast items ([seasonalOverride],
+     * `PackingWeather.suggestions`) stand in for the month's seasonal ones (ViewsListDetailView.swift:`rebuildChips(override:)`).
      */
     public fun chipPool(
         listType: ListType,
@@ -67,6 +69,7 @@ public object AddPanel {
         learned: List<UserCustomItem>,
         history: List<PurchaseRecord>,
         month: Int,
+        seasonalOverride: List<SuggestionBankItem>? = null,
     ): List<QuickAddChip> {
         val onList = namesOnList(items)
         val frequent =
@@ -75,7 +78,7 @@ public object AddPanel {
             } else {
                 emptyList()
             }
-        return SuggestionBank.chips(listType, onList, learned, frequent, month, CHIP_POOL_SIZE)
+        return SuggestionBank.chips(listType, onList, learned, frequent, month, CHIP_POOL_SIZE, seasonalOverride)
     }
 
     /**

@@ -6,39 +6,41 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.LinkImageFetcher
+import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
@@ -90,7 +92,19 @@ abstract class ItemDetailTestBase {
     /** Each `list-notify` the alert batcher made: the list, the kind and the items. */
     protected val notified: MutableList<Triple<UUID, ListAlertKind, List<UUID>>> = mutableListOf()
 
-    protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    /** What `link-preview` answers, for the test to set (nothing found by default). */
+    protected var linkFetch: suspend (String) -> LinkPreviewOutcome = { LinkPreviewOutcome.Unavailable }
+    protected val linkAsked: MutableList<String> = mutableListOf()
+
+    /** Whether the account is signed in: only then can a check (or any preview) ask the network. */
+    protected var signedIn: Boolean = true
+
+    private suspend fun askForPreview(link: String): LinkPreviewOutcome {
+        linkAsked += link
+        return linkFetch(link)
+    }
+
+    protected fun id(n: Int): UUID = testId(n)
 
     protected val groceries: ClearList =
         ClearList(id = id(1), name = "Groceries", listType = ListType.GROCERY, accentColorHex = "#34C759", createdAt = t0, updatedAt = t0)
@@ -146,11 +160,7 @@ abstract class ItemDetailTestBase {
     ): Sheet {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.insertList(list, listOf(item) + others)
@@ -164,29 +174,12 @@ abstract class ItemDetailTestBase {
             )
         lateinit var engine: SharedListSyncEngine
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ): NotifyReply {
-                    notified += Triple(listId, kind, itemIds)
-                    return NotifyReply(200, "{}")
-                }
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) = Unit
-
-                override suspend fun unregisterPushDevice(token: String) = Unit
-
-                override fun hasUnsentItems(listId: UUID) = engine.hasUnsentItems(listId)
-            }
+            RecordingListAlertsHost(
+                authenticated = { auth.isAuthenticated },
+                scope = { auth.accountScope },
+                unsent = { engine.hasUnsentItems(it) },
+                onNotify = { listId, kind, itemIds -> notified += Triple(listId, kind, itemIds) },
+            )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts = alerts)
         backend.offline = true
@@ -206,6 +199,13 @@ abstract class ItemDetailTestBase {
                 clock = { now },
                 zone = { ZoneId.systemDefault() },
             )
+        // One for the process, as the app's is: a reopened sheet sees the last check. On the sheet's clock, so a fetch counts as
+        // fresh against the time the view model saves at (M9e §2.4).
+        val previews =
+            LinkPreviews(backgroundScope, { signedIn }, { link ->
+                linkAsked += link
+                linkFetch(link)
+            }, cache = null, clock = { now })
         val make = { itemId: UUID ->
             ItemDetailViewModel(
                 list.id,
@@ -220,7 +220,10 @@ abstract class ItemDetailTestBase {
                 RoomReceiptSuggestionStore(db),
                 { uri -> encoded(uri) },
                 reminders,
+                previews,
+                LinkImageFetcher(),
                 Clock.fixed(now, ZoneOffset.UTC),
+                DeviceZone { ZoneId.systemDefault() },
             )
         }
         val viewModels = ViewModelStore()

@@ -180,6 +180,16 @@ class AttributionAndRowsTest {
         assertEquals("Added 2 min ago", ItemAttribution.addedText("2 min ago", null, isShared = false))
     }
 
+    /** iOS `CrossOutModelTests.theCrossedOutLineNamesWhoCrossedItOut` (CrossOutTests.swift:488-494). */
+    @Test
+    fun `the crossed out line names who crossed it out`() {
+        assertEquals("Crossed out by Sam", ItemAttribution.crossedOutText("Sam"))
+        assertEquals("Crossed out by Sam Lee", ItemAttribution.crossedOutText("  Sam Lee \n"))
+        assertNull(ItemAttribution.crossedOutText(" \n "))
+        assertNull(ItemAttribution.crossedOutText(""))
+        assertNull(ItemAttribution.crossedOutText(null))
+    }
+
     @Test
     fun `unchecking clears who and when`() {
         val checked = ListItem(name = "Milk").withChecked(true, "Sam", Instant.ofEpochSecond(1))
@@ -188,5 +198,26 @@ class AttributionAndRowsTest {
         assertFalse(unchecked.isChecked)
         assertNull(unchecked.checkedBy)
         assertNull(unchecked.checkedAt)
+    }
+
+    /**
+     * iOS `LinkPreviewTests.insertedLinksArePushedWithTheFirstRow` (LinkPreviewTests.swift:306-333), its rows: an insert
+     * (no baseline) carries the link in its full row, through the journal and the first push; an item without one adds
+     * nothing. The add bar's insert with a link is `ListDetailViewModel`'s.
+     */
+    @Test
+    fun `inserted links are pushed with the first row`() {
+        val kettle = "https://example.com/kettle"
+        val item = ListItem(name = "example.com", link = kettle)
+        val journal = OfflineItemJournal()
+        journal.record(item.id, listId, SyncedItemFields.from(item), baseline = null)
+        val stored = SyncJson.decodeFromString<OfflineItemJournal>(SyncJson.encodeToString(journal))
+        val entry = stored.entry(item.id)!!
+        assertNull(entry.baseline)
+        assertEquals(JsonPrimitive(kettle), entry.fields.fullBodyFields()["link"])
+        val (_, row) = ItemAttribution.firstPushRow(item, listId, "user-1", adderName = null)
+        assertEquals(JsonPrimitive(kettle), row["link"])
+        // Without a link, nothing is added to the row.
+        assertFalse("link" in SupabaseRows.item(ListItem(name = "Card"), listId, null))
     }
 }

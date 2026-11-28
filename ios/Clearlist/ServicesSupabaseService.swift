@@ -24,26 +24,69 @@ enum SupabaseSyncService {
         let listID: String
         let list: [String: Any]
         let items: [[String: Any]]
-        /// Content hash of the rows; unchanged means nothing to upload.
+        /// Content hash of the rows; unchanged means nothing to upload. Marked (`structureMark`) when the row
+        /// carries a shape, so the next backup knows the server holds one.
         let fingerprint: String
 
-        init(_ list: ClearList, userID: String) {
+        /// `previous` is this device's last backed-up fingerprint of the list (nil for none).
+        init(_ list: ClearList, userID: String, previous: String? = nil) {
             list.fitServerBounds()
             for item in list.items { item.fitServerBounds() }
             listID = list.id.uuidString
-            self.list = SupabaseRows.list(list, userID: userID)
+            // Only the owner writes these rows, so each carries every optional
+            // column, null when unset: a value cleared since the last backup is
+            // cleared on the server too, and can't return if the list is shared.
+            // The tree's structure goes only once set (`backup`): a device that
+            // hasn't yet received a move into a shared trip must never move the
+            // list back out. The one exception is this device's own last backup
+            // having sent a shape: the four nulls then reshape the row, so a list
+            // moved out of a personal trip leaves it (review 2, S3).
+            let row = SupabaseRows.list(list, userID: userID, soleWriter: true, backup: true)
+            self.list = Self.hadStructure(previous)
+                ? SupabaseRows.list(list, userID: userID, soleWriter: true, backup: true, structureBackedUp: true) : row
             // Relationship order isn't stable across launches; the fingerprint must be.
             items = list.items.sorted { $0.id.uuidString < $1.id.uuidString }
-                .map { SupabaseRows.item($0, listID: list.id, userID: userID) }
+                .map { SupabaseRows.item($0, listID: list.id, userID: userID, soleWriter: true) }
             // `try?` can't catch JSONSerialization's exception for an invalid
             // object, so check first (rows are bounded; this is a backstop, and
-            // jsonBody refuses such rows at upload time).
-            let rows = [self.list, items] as [Any]
+            // jsonBody refuses such rows at upload time). The hash leaves the
+            // nulls out: once they've landed, the next backup's row (without
+            // them) is unchanged.
+            let rows = [row, items] as [Any]
             let canonical = JSONSerialization.isValidJSONObject(rows)
                 ? (try? JSONSerialization.data(withJSONObject: rows, options: .sortedKeys)) ?? Data()
                 : Data()
-            fingerprint = Data(SHA256.hash(data: canonical)).base64EncodedString()
+            let hash = Data(SHA256.hash(data: canonical)).base64EncodedString()
+            fingerprint = SyncedListMetadata(list).hasStructure ? Self.structureMark + hash : hash
         }
+
+        private init(listID: String, list: [String: Any], items: [[String: Any]], fingerprint: String) {
+            self.listID = listID
+            self.list = list
+            self.items = items
+            self.fingerprint = fingerprint
+        }
+
+        /// The same rows without the tree's structure columns: what a backup sends when the server keeps the row's
+        /// shape (a tree refusal: a stop with bills stays in its trip, a shape a stale copy would undo). The rest of
+        /// the list and its items still back up, under the same fingerprint, so the refused shape isn't sent again
+        /// until the list changes (seams review S3).
+        func droppingStructure() -> Snapshot {
+            Snapshot(listID: listID, list: list.filter { !SyncedListMetadata.structureColumnNames.contains($0.key) },
+                     items: items, fingerprint: fingerprint)
+        }
+
+        /// Prefixes the fingerprint of a row that sent a shape (base64 never holds a ":"). Fingerprints from
+        /// before it read as shapeless: no nulls are sent for them.
+        static let structureMark = "tree:"
+
+        /// Whether the backup that recorded `fingerprint` sent a shape.
+        static func hadStructure(_ fingerprint: String?) -> Bool { fingerprint?.hasPrefix(structureMark) == true }
+    }
+
+    /// The snapshots a backup sends, each against this device's last backed-up fingerprint of its list.
+    static func backupSnapshots(of lists: [ClearList], scope: String, userID: String, uploaded: [String: String]) -> [Snapshot] {
+        backedUp(lists, scope: scope).map { Snapshot($0, userID: userID, previous: uploaded[$0.id.uuidString]) }
     }
 
     /// The table writers, injectable so tests can count requests.
@@ -61,15 +104,12 @@ enum SupabaseSyncService {
         guard (try? manager.validate(lease)) != nil else { return }
         await AccountOperation.$lease.withValue(lease) {
             guard manager.isAuthenticated, let userID = manager.currentUserId else { return }
-            let lists = (try? context.fetch(
-                FetchDescriptor<ClearList>(predicate: #Predicate { $0.isArchived == false && $0.isTemplate == false })
-            )) ?? []
+            let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
             // Shared lists sync through SharedListSyncEngine. Backing them up here
             // would push stale local snapshots over collaborators' newer edits.
-            let snapshots = lists.filter { $0.isEligibleForBackup(in: manager.accountScope) }
-                .map { Snapshot($0, userID: userID) }
             let key = "clearlist.backup.\(lease.scope).fingerprints"
             var uploaded = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+            let snapshots = backupSnapshots(of: lists, scope: manager.accountScope, userID: userID, uploaded: uploaded)
             await upload(snapshots, uploaded: &uploaded,
                          using: Uploader(lists: manager.upsertListRows, items: manager.upsertListItemRows))
             guard (try? manager.validate(lease)) != nil else { return }
@@ -77,12 +117,27 @@ enum SupabaseSyncService {
         }
     }
 
+    /// The lists a backup sends, parents first (M5 §4.10): every eligible top-level list that isn't archived
+    /// or a template, each followed by its eligible live stops by depth, whatever their (filed) archive flag.
+    /// A stop of an ineligible trip, or an orphan, is never backed up; `upsertListRows` sends them by depth.
+    static func backedUp(_ lists: [ClearList], scope: String) -> [ClearList] {
+        let roots = lists.filter {
+            !$0.isDeleted && !$0.isArchived && !$0.isTemplate && $0.parentListID == nil && $0.isEligibleForBackup(in: scope)
+        }
+        var seen: Set<UUID> = []
+        return roots.flatMap { root in
+            [root] + TripTree.descendants(of: root.id, in: lists).filter { !$0.isTemplate && $0.isEligibleForBackup(in: scope) }
+        }.filter { seen.insert($0.id).inserted }
+    }
+
     /// Sends every snapshot whose fingerprint differs from `uploaded` in one
     /// bulk upsert per table and records what landed. A bulk statement is
     /// all-or-nothing, so when the server rejects it (HTTP 4xx: one bad row)
-    /// each list is retried as its own bulk upsert; offline or a server error
-    /// stops the run and the next foreground retries. Lists that no longer
-    /// exist are dropped from `uploaded`.
+    /// each list is retried as its own bulk upsert; one whose shape the tree
+    /// guard refuses goes again without it (`droppingStructure`), so the rest
+    /// of it still backs up and it isn't retried every foreground. Offline or a
+    /// server error stops the run and the next foreground retries. Lists that
+    /// no longer exist are dropped from `uploaded`.
     static func upload(_ snapshots: [Snapshot], uploaded: inout [String: String], using uploader: Uploader) async {
         let current = Set(snapshots.map(\.listID))
         uploaded = uploaded.filter { current.contains($0.key) }
@@ -96,6 +151,15 @@ enum SupabaseSyncService {
                 do {
                     try await send([snapshot], using: uploader)
                     uploaded[snapshot.listID] = snapshot.fingerprint
+                } catch let error as SupabaseError where error.isTreeRefusal {
+                    do {
+                        try await send([snapshot.droppingStructure()], using: uploader)
+                        uploaded[snapshot.listID] = snapshot.fingerprint
+                    } catch where isRejection(error) {
+                        continue
+                    } catch {
+                        return
+                    }
                 } catch where isRejection(error) {
                     continue
                 } catch {

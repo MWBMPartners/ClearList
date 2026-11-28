@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptSort
 import java.util.UUID
@@ -58,6 +62,10 @@ internal data class ReceiptsActions(
     val onSort: (ReceiptSort) -> Unit = {},
     val onOpenReceipt: (UUID) -> Unit = {},
     val onScanReceipt: (() -> Unit)? = null,
+    /** Split a Bill in the bar (holiday plan M7); null hides it. */
+    val onSplitBill: (() -> Unit)? = null,
+    /** The Bills row, shown while there are personal bills; null hides it. */
+    val onOpenBills: (() -> Unit)? = null,
 )
 
 /**
@@ -72,11 +80,13 @@ public fun ReceiptsScreen(
     onOpenReceipt: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     onScanReceipt: (() -> Unit)? = null,
+    onSplitBill: (() -> Unit)? = null,
+    onOpenBills: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions =
-        remember(viewModel, onBack, onOpenReceipt, onScanReceipt) {
-            ReceiptsActions(onBack, viewModel::search, viewModel::sortBy, onOpenReceipt, onScanReceipt)
+        remember(viewModel, onBack, onOpenReceipt, onScanReceipt, onSplitBill, onOpenBills) {
+            ReceiptsActions(onBack, viewModel::search, viewModel::sortBy, onOpenReceipt, onScanReceipt, onSplitBill, onOpenBills)
         }
     ReceiptsFrame(state, actions, modifier)
 }
@@ -97,13 +107,19 @@ internal fun ReceiptsFrame(
                 BarButton("arrow.up.arrow.down.circle", stringResource(R.string.receipts_sort), { sorting = true })
                 SortMenu(sorting, state.sort, onPick = actions.onSort, onDismiss = { sorting = false })
             }
+            actions.onSplitBill?.let {
+                BarButton("person.2", stringResource(R.string.receipts_split_bill), it, Modifier.testTag(AnalyticsTags.SPLIT_BILL))
+            }
             actions.onScanReceipt?.let { BarButton("camera.fill", stringResource(R.string.scan_receipt), it) }
         }
         LargeTitle(stringResource(R.string.receipts_title))
         SearchField(state.query, actions.onSearch)
         when {
             !state.loaded -> Unit
-            state.isEmpty -> ReceiptsEmptyState(actions.onScanReceipt, Modifier.weight(1f))
+            state.isEmpty -> {
+                BillsRow(state.billCount, actions.onOpenBills, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                ReceiptsEmptyState(actions.onScanReceipt, Modifier.weight(1f))
+            }
             else ->
                 Column(
                     Modifier
@@ -114,6 +130,7 @@ internal fun ReceiptsFrame(
                         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    BillsRow(state.billCount, actions.onOpenBills)
                     MonthSummaryCard(state)
                     for (receipt in state.shown) {
                         ReceiptCard(receipt, state.currencyCode) { actions.onOpenReceipt(receipt.id) }
@@ -122,6 +139,37 @@ internal fun ReceiptsFrame(
                     Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
         }
+    }
+}
+
+/**
+ * Personal bills, while there are any: the first row, before the receipts (iOS `billsRow`, ViewsReceiptsHistoryView.swift:
+ * 164-188). `receipts-bills`.
+ */
+@Composable
+private fun BillsRow(
+    count: Int,
+    onOpen: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    if (count <= 0 || onOpen == null) return
+    val colors = ClearlistTheme.colors
+    val title = stringResource(R.string.receipts_bills)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .testTag(AnalyticsTags.BILLS)
+            .analyticsCard(16.dp)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = "$title, $count" },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The row's label has the words: TalkBack reads them once, not again after it (iOS `.accessibilityElement(children: .ignore)`).
+        Symbol("person.2", 17f, colors.text)
+        Line(title, appText(17f, colors.text, FontWeight.SemiBold), Modifier.weight(1f).clearAndSetSemantics {})
+        Line("$count", appText(17f, colors.textSecondary), Modifier.clearAndSetSemantics {})
+        Symbol("chevron.forward", 13f, colors.textTertiary)
     }
 }
 

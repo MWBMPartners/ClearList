@@ -23,9 +23,19 @@ struct ItemRow<AssignControl: View>: View {
     var assignee: AssignablePerson? = nil
     /// The "who's getting this" button, beside the checkbox.
     @ViewBuilder var assignControl: AssignControl
+    /// Opens the item's link; nil hides the link chip.
+    var onOpenLink: ((URL) -> Void)? = nil
     let onToggle: () -> Void
 
-    private var isMine: Bool { assignee?.isMe == true && !item.isChecked }
+    private var isMine: Bool { assignee?.isMe == true && !item.isChecked && !item.isCrossedOut }
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// A crossed-out row fades (0.45, or 0.7 under Increase Contrast / Reduce
+    /// Transparency); the strike carries the meaning. The checkbox and assign
+    /// control stay opaque: they're live controls.
+    private var fade: Double { RowFade.opacity(for: item, highContrast: reduceTransparency || contrast == .increased) }
 
     @State private var glowOpacity: Double = 0
 
@@ -41,7 +51,7 @@ struct ItemRow<AssignControl: View>: View {
             if let emoji = ItemEmoji.shown(for: item) {
                 Text(emoji)
                     .font(.app(size: compact ? 17 : 20))
-                    .opacity(item.isChecked ? 0.45 : 1)
+                    .opacity(item.isChecked ? 0.45 : fade)
                     .accessibilityHidden(true)
             }
 
@@ -50,17 +60,21 @@ struct ItemRow<AssignControl: View>: View {
                     Text(item.name)
                         .font(nameFont(theme))
                         .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
-                        .strikethrough(item.isChecked, color: theme.textSecondary)
+                        .strikethrough(item.isChecked || item.isCrossedOut,
+                                       color: item.isCrossedOut ? theme.text : theme.textSecondary)
+                        .opacity(fade)
                         .lineLimit(2)
                     if item.photoData != nil {
                         Image(systemName: "camera.fill")
                             .font(.app(size: 11))
                             .foregroundStyle(theme.textTertiary)
+                            .opacity(fade)
                             .accessibilityLabel("Has a photo")
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 secondLine(theme, base)
+                    .opacity(fade)
             }
 
             Spacer(minLength: 6)
@@ -70,6 +84,14 @@ struct ItemRow<AssignControl: View>: View {
                     .font(.appNumber(size: 12))
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
+                    .opacity(fade)
+            }
+
+            // ── Link ──────────────────────────────────────────────────
+            if let onOpenLink, let link = item.link, let url = LinkURL.openURL(link),
+               let host = LinkURL.displayHost(link) {
+                LinkChip(link: link, host: host, itemName: item.name, isChecked: item.isChecked) { onOpenLink(url) }
+                    .opacity(fade)
             }
 
             // ── Quantity ───────────────────────────────────────────────
@@ -80,6 +102,7 @@ struct ItemRow<AssignControl: View>: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(theme.field, in: Capsule())
+                    .opacity(fade)
             }
 
             assignControl
@@ -104,6 +127,7 @@ struct ItemRow<AssignControl: View>: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: item.isChecked)
+        .animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)
         .onAppear {
             guard isNewFromCollaborator else { return }
             glowOpacity = 0.22
@@ -155,7 +179,12 @@ struct ItemRow<AssignControl: View>: View {
     @ViewBuilder
     private func secondLine(_ theme: Theme, _ base: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let assignee, !item.isChecked {
+        if let text = ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil) {
+            Text(text)
+                .font(.app(size: 12))
+                .foregroundStyle(theme.textTertiary)
+                .lineLimit(1)
+        } else if let assignee, !item.isChecked {
             HStack(spacing: 4) {
                 PersonAvatar(person: assignee, size: 14)
                 Text(assignee.isMe ? "Yours" : assignee.name)
@@ -202,9 +231,63 @@ struct ItemRow<AssignControl: View>: View {
 
 extension ItemRow where AssignControl == EmptyView {
     init(item: ListItem, isShared: Bool = false, isNewFromCollaborator: Bool = false,
-         onToggle: @escaping () -> Void) {
+         onOpenLink: ((URL) -> Void)? = nil, onToggle: @escaping () -> Void) {
         self.init(item: item, isShared: isShared,
-                  isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() }, onToggle: onToggle)
+                  isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() },
+                  onOpenLink: onOpenLink, onToggle: onToggle)
+    }
+}
+
+// MARK: - Link Chip
+
+/// The item's link as a capsule: its site's icon when a cached preview has one,
+/// else a link glyph, then the host. A button nested in the row's, like the
+/// checkbox. Rows never touch the network for the icon.
+struct LinkChip: View {
+    let link: String
+    let host: String
+    let itemName: String
+    let isChecked: Bool
+    let onOpen: () -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        Button(action: onOpen) {
+            HStack(spacing: 4) {
+                icon
+                Text(host)
+                    .font(.app(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(theme.field, in: Capsule())
+            .frame(maxWidth: 140)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isChecked ? 0.45 : 1)
+        .accessibilityLabel("Open \(host)")
+        .accessibilityIdentifier("item-link-\(itemName)")
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        #if canImport(UIKit)
+        if let image = LinkPreviews.shared.iconImage(for: link) {
+            Image(uiImage: image)
+                .resizable()
+                .frame(width: 14, height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        } else {
+            Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+        }
+        #else
+        Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+        #endif
     }
 }
 

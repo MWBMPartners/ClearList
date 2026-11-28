@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.home
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
@@ -15,6 +13,8 @@ import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
+import com.mwbm.clearlist.core.data.TripRepository
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.database.entity.HouseholdMemberEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
@@ -38,6 +39,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.TripType
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -66,7 +68,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -99,16 +100,14 @@ class HomeViewModelTest {
     private val accountA = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     private val accountB = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
 
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
-    private val groceries = ClearList(id = id(1), name = "Groceries", isPinned = true, createdAt = t0, updatedAt = t0)
-    private val party = ClearList(id = id(2), name = "Party", createdAt = t0, updatedAt = t0.plusSeconds(60))
-    private val old = ClearList(id = id(3), name = "Old", createdAt = t0, updatedAt = t0)
-    private val basics = ClearList(id = id(4), name = "Basics", isTemplate = true, createdAt = t0, updatedAt = t0)
-    private val done = ClearList(id = id(5), name = "Done", isArchived = true, createdAt = t0, updatedAt = t0)
+    private val groceries = ClearList(id = testId(1), name = "Groceries", isPinned = true, createdAt = t0, updatedAt = t0)
+    private val party = ClearList(id = testId(2), name = "Party", createdAt = t0, updatedAt = t0.plusSeconds(60))
+    private val old = ClearList(id = testId(3), name = "Old", createdAt = t0, updatedAt = t0)
+    private val basics = ClearList(id = testId(4), name = "Basics", isTemplate = true, createdAt = t0, updatedAt = t0)
+    private val done = ClearList(id = testId(5), name = "Done", isArchived = true, createdAt = t0, updatedAt = t0)
     private val ours =
         ClearList(
-            id = id(6),
+            id = testId(6),
             name = "Ours",
             isSharedRemotely = true,
             sharedAccountScope = accountA,
@@ -116,9 +115,9 @@ class HomeViewModelTest {
             createdAt = t0,
             updatedAt = t0.minusSeconds(60),
         )
-    private val theirs = ours.copy(id = id(7), name = "Theirs", sharedAccountScope = accountB, updatedAt = t0.plusSeconds(600))
-    private val milk = ListItem(id = id(10), name = "Milk", createdAt = t0)
-    private val eggs = ListItem(id = id(11), name = "Eggs", isChecked = true, sortOrder = 1, createdAt = t0)
+    private val theirs = ours.copy(id = testId(7), name = "Theirs", sharedAccountScope = accountB, updatedAt = t0.plusSeconds(600))
+    private val milk = ListItem(id = testId(10), name = "Milk", createdAt = t0)
+    private val eggs = ListItem(id = testId(11), name = "Eggs", isChecked = true, sortOrder = 1, createdAt = t0)
 
     private class Home(
         val vm: HomeViewModel,
@@ -140,11 +139,7 @@ class HomeViewModelTest {
     ): Home {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.seed(db)
@@ -159,13 +154,15 @@ class HomeViewModelTest {
         backend.offline = true
         engine.configure()
         val repository = ListRepository(store, engine, auth, clock = { now })
+        val trips = TripRepository(RoomSharedListStore(db), engine, auth, { now })
         val vm =
             HomeViewModel(
                 store,
                 auth,
                 settings,
-                ListDeleterFactory(repository, backgroundScope),
+                ListDeleterFactory(repository, backgroundScope, trips),
                 repository,
+                trips,
                 RoomHomeCardsStore(db),
                 engine,
                 RoomRememberedEmoji(db),
@@ -267,7 +264,7 @@ class HomeViewModelTest {
             val home =
                 home {
                     insertList(groceries, listOf(milk))
-                    insertList(party, listOf(ListItem(id = id(12), name = "Milkshake")))
+                    insertList(party, listOf(ListItem(id = testId(12), name = "Milkshake")))
                     insertList(basics)
                 }
 
@@ -301,9 +298,14 @@ class HomeViewModelTest {
         runTest {
             val home =
                 home { db ->
-                    db.householdMemberDao().upsert(HouseholdMemberEntity(id = id(40), name = "Xavi", isCurrentUser = true, createdAt = t0))
-                    insertList(groceries, listOf(milk.copy(assignedTo = "Xavi"), ListItem(id = id(13), name = "Bread", assignedTo = "Sam")))
-                    insertList(ours, listOf(milk.copy(id = id(14), assignedTo = "Me", assignedToUserId = accountA.uppercase())))
+                    db.householdMemberDao().upsert(
+                        HouseholdMemberEntity(id = testId(40), name = "Xavi", isCurrentUser = true, createdAt = t0),
+                    )
+                    insertList(
+                        groceries,
+                        listOf(milk.copy(assignedTo = "Xavi"), ListItem(id = testId(13), name = "Bread", assignedTo = "Sam")),
+                    )
+                    insertList(ours, listOf(milk.copy(id = testId(14), assignedTo = "Me", assignedToUserId = accountA.uppercase())))
                 }
             assertEquals(1, home.content.yours(groceries))
             assertEquals(1, home.content.yours(ours))
@@ -489,12 +491,12 @@ class HomeViewModelTest {
     @Test
     fun `Buy Again offers the newest receipt from the last 30 days, until its card is dismissed`() =
         runTest {
-            val receipt = Receipt(id = id(30), storeName = "Tesco", receiptDate = now.minusSeconds(86_400), total = 12.0)
+            val receipt = Receipt(id = testId(30), storeName = "Tesco", receiptDate = now.minusSeconds(86_400), total = 12.0)
             val home =
                 home { db ->
                     insertList(groceries)
                     db.receiptDao().save(
-                        Receipt(id = id(31), storeName = "Aldi", receiptDate = now.minusSeconds(40 * 86_400), total = 3.0).toEntity(),
+                        Receipt(id = testId(31), storeName = "Aldi", receiptDate = now.minusSeconds(40 * 86_400), total = 3.0).toEntity(),
                         emptyList(),
                     )
                 }
@@ -524,7 +526,7 @@ class HomeViewModelTest {
             val home =
                 home {
                     insertList(finished, listOf(eggs))
-                    insertList(fresh, listOf(eggs.copy(id = id(15))))
+                    insertList(fresh, listOf(eggs.copy(id = testId(15))))
                 }
             assertEquals(
                 listOf("Party"),
@@ -544,7 +546,7 @@ class HomeViewModelTest {
         runTest {
             val trip =
                 DetectedTrip(
-                    id = id(50),
+                    id = testId(50),
                     destination = "Lisbon",
                     startDate = now.plusSeconds(10 * 86_400),
                     endDate = now.plusSeconds(13 * 86_400),
@@ -574,13 +576,13 @@ class HomeViewModelTest {
             )
 
             // Travel Detection off: no card for a pending trip.
-            home.db.detectedTripDao().upsert(trip.copy(id = id(51)).toEntity())
+            home.db.detectedTripDao().upsert(trip.copy(id = testId(51)).toEntity())
             settings.set(AppSetting.TRAVEL_DETECTION_ENABLED, false)
             runCurrent()
             assertNull(home.vm.state.value.cards.trip)
         }
 
-    /** iOS HomeView's `.task` (ViewsHomeView.swift:257-264): the calendar's trips become the card, once per event. */
+    /** iOS HomeView's `.task` (ViewsHomeView.swift:260-267): the calendar's trips become the card, once per event. */
     @Test
     fun `Home's calendar scan offers the next trip, only with Calendar Scanning on and the calendar readable`() =
         runTest {
@@ -659,7 +661,7 @@ class HomeViewModelTest {
     @Test
     fun `Compact's quick add takes the usual amount and learns the item for Your Items, as the add bar does`() =
         runTest {
-            // iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`, ViewsListDetailView.swift:1278-1292.
+            // iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`, ViewsListDetailView.swift:1277-1291.
             val name = "Granny's chutney"
             val home =
                 home { db ->
@@ -689,14 +691,73 @@ class HomeViewModelTest {
             assertEquals("each", plain.unit)
         }
 
+    // Trips (holiday plan M5, design 3.3; iOS ViewsHomeView.swift `archiveShown`, ViewsArchivedListsView.swift restore)
+
+    private val trip = ClearList(id = testId(30), name = "Spring tour", layout = TripLayout.ITINERARY, createdAt = t0, updatedAt = t0)
+    private val stop =
+        ClearList(
+            id = testId(31),
+            name = "London",
+            layout = TripLayout.ITINERARY,
+            parentListId = trip.id,
+            rootListId = trip.id,
+            isArchived = true,
+            archiveReason = TripLayout.FILED_REASON,
+            createdAt = t0,
+            updatedAt = t0,
+        )
+    private val orphan =
+        stop.copy(id = testId(32), name = "Paris", parentListId = testId(99), rootListId = testId(99), updatedAt = t0.plusSeconds(5))
+
+    @Test
+    fun `stops never show on home or in the archive`() =
+        runTest {
+            val home =
+                home {
+                    insertList(trip)
+                    insertList(stop, listOf(milk))
+                    insertList(orphan)
+                }
+            // Home lists the trip, never its stops.
+            assertEquals(listOf("Spring tour"), home.names(home.content.sections.regular))
+            // The archive lists no stop of a trip that is here; an orphan (its trip isn't) shows.
+            assertEquals(
+                listOf("Paris"),
+                home.vm.state.value.archive.entries
+                    .map { it.list.name },
+            )
+        }
+
+    @Test
+    fun `restoring an orphaned stop makes it an everyday list`() =
+        runTest {
+            val home =
+                home {
+                    insertList(trip)
+                    insertList(orphan)
+                }
+            home.vm.restore(orphan)
+            runCurrent()
+            val restored = home.store.list(orphan.key)!!
+            assertFalse(restored.isArchived)
+            assertNull(restored.parentListId)
+            assertNull(restored.rootListId)
+            assertTrue(restored.isEverydayList)
+            assertEquals(listOf("Paris", "Spring tour"), home.names(home.content.sections.regular).sorted())
+            assertTrue(
+                home.vm.state.value.archive.entries
+                    .isEmpty(),
+            )
+        }
+
     // The archive (iOS ArchivedListsView, fed by Home's archive query and deleter)
 
     @Test
     fun `the archive shows this account's archived lists newest first, and restores one as an open list`() =
         runTest {
             val finished = done.copy(completedAt = t0, archiveReason = "Completed")
-            val older = done.copy(id = id(20), name = "Christmas", updatedAt = t0.minusSeconds(86_400), archiveReason = "Seasonal")
-            val notOurs = theirs.copy(id = id(21), name = "Their archive", isArchived = true)
+            val older = done.copy(id = testId(20), name = "Christmas", updatedAt = t0.minusSeconds(86_400), archiveReason = "Seasonal")
+            val notOurs = theirs.copy(id = testId(21), name = "Their archive", isArchived = true)
             val home =
                 home {
                     insertList(finished, listOf(milk, eggs))
@@ -777,12 +838,12 @@ class HomeViewModelTest {
     fun `a copy whose access ended sits in the archive like any other, comes back read-only, and is deleted here only`() =
         runTest {
             // What iOS's handleRevocation leaves: the shared copy, archived, its role "revoked".
-            val revoked = ours.copy(id = id(30), name = "Their party", shareRole = ShareRole.REVOKED, isArchived = true)
-            val gone = revoked.copy(id = id(31), name = "Old party", updatedAt = t0.minusSeconds(3_600))
+            val revoked = ours.copy(id = testId(30), name = "Their party", shareRole = ShareRole.REVOKED, isArchived = true)
+            val gone = revoked.copy(id = testId(31), name = "Old party", updatedAt = t0.minusSeconds(3_600))
             val home =
                 home {
                     insertList(revoked, listOf(milk, eggs))
-                    insertList(gone, listOf(milk.copy(id = id(32))))
+                    insertList(gone, listOf(milk.copy(id = testId(32))))
                 }
             val archive = home.vm.state.value.archive
             assertEquals(listOf("Their party", "Old party"), archive.entries.map { it.list.name })
@@ -892,7 +953,7 @@ class HomeViewModelTest {
             val home =
                 home {
                     insertList(pinnedParty, listOf(milk, eggs))
-                    insertList(ours, listOf(milk.copy(id = id(12))))
+                    insertList(ours, listOf(milk.copy(id = testId(12))))
                 }
 
             home.vm.saveCopyAsTemplate(pinnedParty)

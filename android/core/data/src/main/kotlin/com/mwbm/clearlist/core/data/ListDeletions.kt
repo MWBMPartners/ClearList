@@ -15,15 +15,21 @@ public class RepositoryListDeletion(
     private val writes: CoroutineScope,
     /** Every list the screen has now: active, templates and archived, including any it hides while a delete waits. */
     private val shown: () -> Collection<ClearList>,
+    /** A trip goes with its stops and their plans ([TripRepository.deleteTrip], iOS `ListDeletion.delete`, ViewsHomeView.swift:1552-1559). */
+    private val trips: TripRepository? = null,
 ) : ListDeletionPort {
     override fun isAvailable(list: ClearList): Boolean = shown().any { it.key == list.key }
 
     override fun deletePersonal(list: ClearList) {
-        writes.launch { repository.deleteList(list) }
+        writes.launch { delete(list) }
     }
 
     override suspend fun deleteShared(list: ClearList) {
-        repository.deleteList(list)
+        delete(list)
+    }
+
+    private suspend fun delete(list: ClearList) {
+        if (trips != null && list.isItinerary && !list.isStop) trips.deleteTrip(list) else repository.deleteList(list)
     }
 }
 
@@ -57,11 +63,12 @@ public class RepositoryItemDeletion(
 public class ListDeleterFactory(
     private val repository: ListRepository,
     private val writes: CoroutineScope,
+    private val trips: TripRepository? = null,
 ) {
     public fun create(
         scope: CoroutineScope,
         shown: () -> Collection<ClearList>,
-    ): ListDeleter = ListDeleter(scope, RepositoryListDeletion(repository, writes, shown))
+    ): ListDeleter = ListDeleter(scope, RepositoryListDeletion(repository, writes, shown, trips))
 }
 
 /** Makes a list screen's [ItemDeleteUndo], recorded in [pendingItemDelete] so a deletion the app dies during finishes at launch. */

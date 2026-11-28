@@ -55,9 +55,14 @@ normal authenticated table access while cleanup is pending. The handler then
 revokes Supabase sessions, removes owned storage through the Storage API, hands
 items the user added to other owners' shared lists to those list owners
 (`clearlist_handover_shared_items`, so other members keep them and their delta
-pulls see the change), and hard-deletes the Auth user. Verified FK cascades remove owned app data; activity
+pulls see the change), leaves the user's places on other people's shared bills
+as unnamed former members and removes their name from settlements
+(`clearlist_release_bills`, so co-members' splits still add up; bills on the
+user's own lists go with those lists), and hard-deletes the Auth user. Verified FK cascades remove owned app data; activity
 and receipt device logs now cascade, authored invitations cascade, and used-by
-references are anonymized without resetting invite usage counts.
+references are anonymized without resetting invite usage counts. Plan votes
+(`plan_votes.user_id`, `20261107190000`) cascade at the Auth delete the same way, so
+the person's votes go with the account; the handler needs no change for them.
 
 **Retry:** retain and resend the exact original request/bearer even after long offline periods, including after session revocation. Do not refresh or replace it for
 that retry. The saved phase skips a consumed code. If the Auth delete committed
@@ -70,7 +75,11 @@ Gateway JWT verification is disabled solely to support these completion
 retries; first requests still require server `getUser` validation and verified
 fresh Apple credentials. A hash lookup alone cannot initiate a new deletion.
 
-Deploy `20260926182918_account_deletion_lifecycle.sql` first. Incomplete jobs
+Deploy `20260926182918_account_deletion_lifecycle.sql` first, and
+`20261107160000_bills.sql` before this version: without `clearlist_release_bills`
+every deletion stops before the Auth delete (retryable, nothing removed). An
+older version deployed after the bills migration still anonymises through the
+foreign keys (`ON DELETE SET NULL` and `bill_participants_guard`). Incomplete jobs
 remain durable. Completed receipts retain only the proof hash, phase and timestamp,
 with no user UUID or raw credentials, so a lost success response remains recoverable.
 The service-only session fallback requires a pending verified ledger job and

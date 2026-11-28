@@ -39,17 +39,13 @@ struct ClearlistProvider: AppIntentTimelineProvider {
     /// timer), at the event ("It's time!") and when the celebration ends. All of
     /// them, not just those before `nextDate`, as the system may reload late.
     static func eventBoundaries(_ eventDate: Date?, after now: Date) -> [Date] {
-        guard let eventDate else { return [] }
-        return [eventDate.addingTimeInterval(-86_400), eventDate,
-                eventDate.addingTimeInterval(EventPhase.celebrationWindow)]
-            .filter { $0 > now }
+        EventPhase.boundaries(of: eventDate, after: now)
     }
 
     /// The configured list; if none is set, or it was deleted or archived, the primary list.
     private func resolveList(for configuration: SelectListIntent) -> WidgetListSnapshot? {
         let all = AppGroupService.readWidgetData()
-        return all.first { $0.id == configuration.list?.id }
-            ?? WidgetListSnapshot.primary(in: all, groceryID: AppGroupService.readGroceryListID())
+        return WidgetListSnapshot.resolve(configuredID: configuration.list?.id, in: all, groceryID: AppGroupService.readGroceryListID())
     }
 }
 

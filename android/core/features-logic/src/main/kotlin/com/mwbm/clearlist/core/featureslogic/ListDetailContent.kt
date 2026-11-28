@@ -57,7 +57,7 @@ public data class ListDetailContent(
 
     /**
      * More ▸ "Add Event Details" (or "Event Details" once [hasEventDetails]): on any list but a template that this user
-     * can change (ViewsListDetailView.swift:1006-1017). A view-only copy's card still opens the sheet, to reply.
+     * can change (ViewsListDetailView.swift:1246-1257). A view-only copy's card still opens the sheet, to reply.
      */
     val offersEventDetails: Boolean get() = !isReadOnly && !list.isTemplate
 
@@ -92,7 +92,7 @@ public data class ListDetailContent(
     val sharesOut: Boolean get() = stats.uncheckedCount > 0
 
     /**
-     * More ▸ "Take Turns" (ViewsListDetailView.swift:1025-1029): everyone's items moved on to the next person, offered
+     * More ▸ "Take Turns" (ViewsListDetailView.swift:1265-1269): everyone's items moved on to the next person, offered
      * once two or more people have items, where Share Out is; null otherwise.
      */
     val takeTurnsPlan: Map<UUID, AssignablePerson>? get() =
@@ -101,7 +101,7 @@ public data class ListDetailContent(
     /** The people filter bar's chips. */
     val peopleFilterChips: List<PeopleFilterChip> get() = PeopleFilterChip.of(people, items, isChores = list.listType == ListType.TODO)
 
-    /** What replaces an empty filtered list, or null (ViewsListDetailView.swift:765-773). */
+    /** What replaces an empty filtered list, or null (ViewsListDetailView.swift `normalListContent`). */
     val filterEmpty: FilterEmpty? get() =
         when {
             sections.isNotEmpty() || collected.isNotEmpty() || filter == PersonFilter.Everyone -> null
@@ -126,7 +126,7 @@ public data class ListDetailContent(
     val offersBudget: Boolean get() = !isReadOnly
 
     /**
-     * More ▸ "Scan Receipt": on a grocery list this user can change (ViewsListDetailView.swift:984-996), whose items the
+     * More ▸ "Scan Receipt": on a grocery list this user can change (ViewsListDetailView.swift:1199-1211), whose items the
      * receipt then checks off (iOS `ReceiptScannerView(targetList:)`, :544-546). A grocery template offers it too, as
      * iOS checks only the list's type there.
      */
@@ -141,7 +141,7 @@ public data class ListDetailContent(
     /** Whose [item] is, if anyone's. */
     public fun assignee(item: ListItem): AssignablePerson? = item.assigneeKey?.let { roster.byKey[it] }
 
-    /** What a filtered list says when it has nothing (iOS strings at ViewsListDetailView.swift:766). */
+    /** What a filtered list says when it has nothing (iOS strings at ViewsListDetailView.swift `normalListContent`). */
     public enum class FilterEmpty {
         /** "Everything is someone's." */
         NOBODY,
@@ -201,7 +201,7 @@ public data class ListDetailContent(
     }
 }
 
-/** The budget banner's trailing edge (ViewsListDetailView.swift:632-652). */
+/** The budget banner's trailing edge (ViewsListDetailView.swift:724-744). */
 public sealed interface BudgetTrailing {
     /** Spend has reached the budget: the "Over budget" capsule. */
     public data object OverBudget : BudgetTrailing
@@ -219,7 +219,7 @@ public sealed interface BudgetTrailing {
 }
 
 /**
- * The budget banner (iOS `ListDetailView.budgetBanner`, ViewsListDetailView.swift:593-664): the estimated spend, "of
+ * The budget banner (iOS `ListDetailView.budgetBanner`, ViewsListDetailView.swift:685-756): the estimated spend, "of
  * {budget} budget" (or "Tap to set a budget", "estimated" for viewers), and on the right the bar, "Over budget" or a
  * chevron, in the status colour.
  */

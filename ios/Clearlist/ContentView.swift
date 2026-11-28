@@ -46,6 +46,8 @@ struct ContentView: View {
     private let storeIsTemporary = StoreHealth.isTemporary
     @State private var companionRefreshTask: Task<Void, Never>?
     @State private var lastAIPermissions: [Bool] = []
+    @State private var nowNextRefreshTask: Task<Void, Never>?
+    @State private var lastLeaveReminders = LeaveReminders.isOn
     /// Receipts or AI permissions changed since the spending summary and the AI
     /// export's receipt sections were computed; list edits leave them alone.
     @State private var receiptDataIsStale = true
@@ -53,6 +55,13 @@ struct ContentView: View {
     @State private var exportedAILists: [AIExportList]?
     /// Process-wide (survives the account remount): see `endStaleLiveActivitiesOnce`.
     private static var hasEndedStaleLiveActivities = false
+    #if canImport(UIKit)
+    /// A booking shared from the share sheet, waiting to be reviewed (M9b §1.12), and the ones put off until the
+    /// next foreground.
+    @State private var pendingBooking: InboxEntry<BookingImportItem>?
+    @State private var keptBookings: Set<UUID> = []
+    @State private var bookingToast: String?
+    #endif
 
     var body: some View {
         // Native keeps the system tab bar; the other styles draw their own on
@@ -77,6 +86,20 @@ struct ContentView: View {
             if storeIsTemporary { TemporaryStoreBanner() }
         }
         .displayNamePrompt(before: $joinAfterNamePrompt)
+        #if canImport(UIKit)
+        .sheet(item: $pendingBooking) { entry in
+            BookingImportView(target: .shared(entry), onAdded: { bookingToast = $0 }, onKeepForLater: { keptBookings.insert(entry.id) })
+        }
+        .overlay(alignment: .bottom) {
+            if let message = bookingToast {
+                BookingAddedToast(message: message) { bookingToast = nil }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bookingToast)
+        #endif
         .task {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce() }
@@ -84,6 +107,7 @@ struct ContentView: View {
             RememberedEmoji.shared.reload(from: modelContext)
             #if DEBUG
             StyleGallery.seedIfNeeded(in: modelContext)
+            UITestTripSeed.seedIfRequested(in: modelContext)
             if StyleGallery.screen == "analytics" { selectedTab = 1 }
             #endif
             activateAccountData(reportingFailure: true)
@@ -92,12 +116,19 @@ struct ContentView: View {
             // lists, and replay any offline mutation queues.
             SharedListSyncEngine.shared.configure(context: modelContext)
             seedOrSettleStarterList()
-            deleteOrphanedItems()
+            CompanionInboxApplier.deleteOrphanedItem(in: modelContext)
             ReceiptMaintenance.runAtLaunch(in: modelContext)
+            AppGroupService.sweepBookingFiles()
+            #if DEBUG
+            if accountDataReady { UITestBookingSeed.enqueueInboxIfRequested(accountScope: accountScope) }
+            #endif
             applyExtensionQueues()
             archiveEndedPermanentTrips()
             updateListCompletionDates()
-            if accountDataReady { pruneAppliedInboxMarkers() }
+            if accountDataReady {
+                CompanionInboxApplier(context: modelContext, accountScope: accountScope,
+                               nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions).pruneAppliedMarkers()
+            }
             refreshCompanionData()
             // Push all local lists to Supabase as initial backup (no-op if not
             // signed in) once per activation: a launch that isn't active yet is
@@ -130,6 +161,9 @@ struct ContentView: View {
                 activateAccountData(reportingFailure: false)
                 // Widget, Siri, Watch and Share Extension changes must land in
                 // SwiftData before the snapshot below overwrites the App Group.
+                #if canImport(UIKit)
+                keptBookings.removeAll()
+                #endif
                 applyExtensionQueues()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
                 seedOrSettleStarterList()
@@ -172,12 +206,18 @@ struct ContentView: View {
             if scenePhase != .active { scheduleCompanionRefresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            if LeaveReminders.isOn != lastLeaveReminders {
+                lastLeaveReminders = LeaveReminders.isOn
+                scheduleNowNextRefresh()
+            }
             let permissions = aiPermissions
             guard permissions != lastAIPermissions else { return }
             lastAIPermissions = permissions
             receiptDataIsStale = true
             scheduleCompanionRefresh()
         }
+        .onChange(of: TravelETAStore.shared.revision) { scheduleNowNextRefresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .nowNextRefreshRequested)) { _ in scheduleNowNextRefresh() }
         .onReceive(NotificationCenter.default.publisher(for: .appGroupQueueFailure)) { notification in
             queueErrorMessage = notification.userInfo?["message"] as? String
         }
@@ -257,17 +297,6 @@ struct ContentView: View {
         }
     }
 
-    /// Finishes an undo-delete the app was killed in the middle of. Only the
-    /// recorded item is touched: CloudKit can deliver items before their list
-    /// relationship, so "has no list" alone doesn't mean abandoned.
-    private func deleteOrphanedItems() {
-        guard let pendingID = PendingItemDelete.recordedID else { return }
-        PendingItemDelete.clear()
-        let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == pendingID })
-        guard let item = try? modelContext.fetch(descriptor).first, item.list == nil else { return }
-        modelContext.delete(item)
-    }
-
     // MARK: - Permanent Lists
 
     /// Archives and clears permanent lists shopped without pressing Finish, once
@@ -285,6 +314,18 @@ struct ContentView: View {
 
     private var aiPermissions: [Bool] {
         [AISettings.isEnabled, AISettings.canReadLists, AISettings.canReadSpending]
+    }
+
+    /// A travel answer arrived, the Leave Reminders setting changed or notifications were just allowed: Now and next is
+    /// recomputed after a second (answers come in bursts).
+    private func scheduleNowNextRefresh() {
+        nowNextRefreshTask?.cancel()
+        nowNextRefreshTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return }
+            guard isCurrentAccount, !storeIsTemporary, (try? AppGroupService.activeAccountScope()) == accountScope else { return }
+            await NowNextService.shared.refresh(in: modelContext, accountScope: accountScope, isActive: scenePhase == .active)
+        }
     }
 
     private func scheduleCompanionRefresh() {
@@ -320,6 +361,12 @@ struct ContentView: View {
         companionRefreshTask = nil
         let lists = activeLists()
         syncListsToAppGroup(lists)
+        // A trip root's eventDate is an arbitrary noon on day 1; Now and next covers trips instead (M9a §2.8).
+        EventCountdownActivityService.shared.sync(EventCountdownEvent.events(of: lists))
+
+        Task {
+            await NowNextService.shared.refresh(in: modelContext, accountScope: accountScope, isActive: scenePhase == .active)
+        }
 
         let recomputed = receiptDataIsStale
         if recomputed {
@@ -336,39 +383,15 @@ struct ContentView: View {
         AIExportService.write(lists: aiLists, sections: aiReceiptSections, accountScope: accountScope)
     }
 
-    /// This account's open lists (not archived, not templates) in Home order, so
-    /// companions show them as Home does and unchanged data encodes identically.
     private func activeLists() -> [ClearList] {
-        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { !$0.isArchived && !$0.isTemplate })
-        return ClearList.inHomeOrder(((try? modelContext.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) })
+        CompanionInboxApplier.activeLists(in: modelContext, accountScope: accountScope)
     }
 
-    /// The list Siri, widgets and the Watch treat as groceries — this device's own
-    /// Groceries while it is writable, else the first writable grocery list — and
-    /// failing that, for imports with nowhere else to go, the first writable list.
-    static func primaryWritableList(in lists: [ClearList], preferredID: String) -> ClearList? {
-        let writable = lists.filter { !$0.isSharedViewer }
-        let groceries = writable.filter { $0.listType == .grocery }
-        return groceries.first { $0.id.uuidString == preferredID } ?? groceries.first ?? writable.first
-    }
-
-    /// Where a queued import lands: its own list while that is open and writable,
-    /// else `fallback`; nil keeps it queued.
-    static func importDestination(listID: String, in lists: [ClearList], fallback: ClearList?) -> ClearList? {
-        let id = UUID(uuidString: listID)
-        return lists.first { $0.id == id && !$0.isSharedViewer } ?? fallback
-    }
-
-    /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
-    /// (for widget and Watch) to the shared App Group.
-    private func syncListsToAppGroup(_ allLists: [ClearList]) {
-        // List summaries — Share Extension / AppIntent picker
-        AppGroupService.syncLists(allLists.filter { !$0.isSharedViewer }.map {
-            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
-        }, accountScope: accountScope)
-
-        // Full snapshots — widget rendering
-        let snapshots = allLists.map { list in
+    /// What widgets, the Watch and Siri see of `lists`, in list order. Crossed-out
+    /// items are left out (decision D3), so every companion row and count ignores
+    /// them with no change to the snapshot format or to older Watch builds.
+    static func widgetSnapshots(of lists: [ClearList], accountScope: String) -> [WidgetListSnapshot] {
+        lists.map { list in
             WidgetListSnapshot(
                 id:             list.id.uuidString,
                 name:           list.name,
@@ -379,7 +402,7 @@ struct ContentView: View {
                 budget:         ServerBounds.amount(list.budget),
                 estimatedSpend: ServerBounds.amount(list.estimatedTotal),
                 eventDate:      list.eventDate,
-                items:          list.orderedItems.map { item in
+                items:          list.orderedItems.filter { !$0.isCrossedOut }.map { item in
                     WidgetItemSnapshot(
                         id:        item.id.uuidString,
                         name:      item.name,
@@ -394,9 +417,21 @@ struct ContentView: View {
                 isReadOnly: list.isSharedViewer
             )
         }
+    }
+
+    /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
+    /// (for widget and Watch) to the shared App Group.
+    private func syncListsToAppGroup(_ allLists: [ClearList]) {
+        // List summaries — Share Extension / AppIntent picker
+        AppGroupService.syncLists(allLists.filter { !$0.isSharedViewer }.map {
+            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
+        }, accountScope: accountScope)
+
+        // Full snapshots — widget rendering
+        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope)
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
-        let primary = Self.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
+        let primary = CompanionInboxApplier.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
         let primaryID = primary.flatMap { $0.listType == .grocery ? $0.id.uuidString : nil } ?? ""
 
         let widgetChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
@@ -414,7 +449,7 @@ struct ContentView: View {
     private func updateListCompletionDates() {
         let descriptor = FetchDescriptor<ClearList>(
             predicate: #Predicate<ClearList> {
-                $0.isArchived == false && $0.isPermanent == false && $0.isTemplate == false
+                $0.isArchived == false && $0.parentListID == nil && $0.isPermanent == false && $0.isTemplate == false
             }
         )
         guard let activeLists = try? modelContext.fetch(descriptor) else { return }
@@ -437,226 +472,55 @@ struct ContentView: View {
 
     private func applyExtensionQueues() {
         guard accountDataReady else { return }
-        processImportQueue()
-        processToggleQueue()
-        processTravelImportQueue()
-        processCreateListQueue()
+        drainCompanionInbox()
+        presentBookingImports()
     }
 
-    // MARK: - Import Queue
-
-    /// Processes items queued by the Share Extension or AppIntent into SwiftData.
-    /// Items whose list was deleted, archived or became read-only go to the
-    /// primary list (with a notice) rather than wait forever.
-    private func processImportQueue() {
-        guard isCurrentAccount, let queue = readInbox({ try AppGroupService.readQueue(accountScope: accountScope) }) else { return }
-        guard !queue.isEmpty else { return }
-        guard prepareQueueChanges() else { return }
-
-        let lists = activeLists()
-        let fallback = Self.primaryWritableList(in: lists, preferredID: nativeGroceryListID)
-        guard let applied = appliedInboxIDs(in: queue) else { return }
-        var completed = applied
-        var stuck: Set<UUID> = []
-        var redirectedCount = 0
-        for envelope in queue where !applied.contains(envelope.id) {
-            let entry = envelope.payload
-            guard let list = Self.importDestination(listID: entry.listID, in: lists, fallback: fallback) else {
-                stuck.insert(envelope.id)
-                continue
-            }
-            if list.id != UUID(uuidString: entry.listID) { redirectedCount += entry.items.count }
-            modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
-            completed.insert(envelope.id)
-            var sortOrder = list.nextSortOrder
-            for imp in entry.items {
-                // An import without its own amount gets the remembered one, as typed adds do.
-                let amount = imp.quantity == 1 && imp.unit == "each"
-                    ? ListDetailView.defaultAmount(for: imp.name, smartSuggestions: smartSuggestions, in: modelContext)
-                    : (quantity: imp.quantity, unit: imp.unit)
-                let resolved = CustomEmojiService.listItemStyle(imp.name, in: modelContext)
-                let item = ListItem(
-                    name:         imp.name,
-                    emoji:        resolved.emoji,
-                    quantity:     amount.quantity,
-                    unit:         amount.unit,
-                    category:     resolved.category,
-                    recipeSource: entry.recipeSource,
-                    sortOrder:    sortOrder
-                )
-                sortOrder += 1
-                item.list = list
-                modelContext.insert(item)
-            }
-            list.markAsUpdated()
-        }
-        if commitQueueChanges() {
-            acknowledgeInbox(completed) { try AppGroupService.clearQueue(processedIDs: $0, accountScope: accountScope) }
-            if redirectedCount > 0, let fallback {
-                notice = ("Added to \(fallback.name)",
-                          "\(redirectedCount) \(redirectedCount == 1 ? "item" : "items") from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
-            }
-        }
-        if !stuck.isSubset(of: reportedStuckImports) {
-            reportedStuckImports.formUnion(stuck)
-            queueErrorMessage = "Items from Siri or the Share sheet are waiting for a list to go to. Create a list and they'll be added next time you open Clearlist."
-        }
+    private func drainCompanionInbox() {
+        guard isCurrentAccount else { return }
+        let result = Self.drainCompanionInbox(context: modelContext, accountScope: accountScope,
+                                              nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions,
+                                              reportedStuckImports: reportedStuckImports)
+        reportedStuckImports = result.reportedStuckImports
+        if let notice = result.notice { self.notice = notice }
+        if let message = result.errorMessage { queueErrorMessage = message }
     }
 
-    // MARK: - Widget Toggle Queue
-
-    /// Applies check/uncheck taps from the widget, Watch, Siri and Live Activity
-    /// to SwiftData, keeping purchase history in step like in-app check-offs.
-    private func processToggleQueue() {
-        guard isCurrentAccount, let queue = readInbox({ try AppGroupService.readToggleQueue(accountScope: accountScope) }) else { return }
-        guard !queue.isEmpty else { return }
-        guard prepareQueueChanges() else { return }
-
-        let targetIDs = queue.compactMap { UUID(uuidString: $0.payload.itemID) }
-        guard let targets = try? modelContext.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { targetIDs.contains($0.id) })) else { return }
-        let itemsByID = Dictionary(targets.filter { $0.list?.isVisible(in: accountScope) == true }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        guard let applied = appliedInboxIDs(in: queue) else { return }
-        for envelope in queue where !applied.contains(envelope.id) {
-            modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
-            let toggle = envelope.payload
-            guard let itemID = UUID(uuidString: toggle.itemID), let item = itemsByID[itemID] else { continue }
-            let wasChecked = item.isChecked
-            guard ExtensionItemMutation.apply(toggle, to: item), item.isChecked != wasChecked,
-                  let list = item.list, list.listType == .grocery else { continue }
-            if item.isChecked {
-                PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
-            } else {
-                PurchaseHistoryService.unrecord(item, in: modelContext)
-            }
+    /// One drain of the companion inbox and what the view shows for it. `reportedStuckImports` goes back to the
+    /// view so the "waiting for a list" alert appears once per batch, not on every activation.
+    static func drainCompanionInbox(context: ModelContext, accountScope: String, nativeGroceryListID: String,
+                                    smartSuggestions: Bool, reportedStuckImports: Set<UUID>,
+                                    queues: CompanionInboxQueues = CompanionInboxQueues())
+        -> (reportedStuckImports: Set<UUID>, notice: (String, String)?, errorMessage: String?) {
+        let inbox = CompanionInboxApplier(context: context, accountScope: accountScope,
+                                          nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions,
+                                          reportedStuckImports: reportedStuckImports)
+        inbox.queues = queues
+        inbox.drainAll()
+        var notice: (String, String)?
+        if let (redirectedCount, fallback) = inbox.redirect {
+            notice = ("Added to \(fallback.name)",
+                      "\(redirectedCount) \(redirectedCount == 1 ? "item" : "items") from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
         }
-        if commitQueueChanges() { acknowledgeInbox(Set(queue.map(\.id))) { try AppGroupService.clearToggleQueue(processedIDs: $0, accountScope: accountScope) } }
+        return (inbox.reportedStuckImports, notice, inbox.errorMessage)
     }
 
-    // MARK: - Travel Import Queue
+    // MARK: - Booking Import Queue
 
-    /// Processes travel bookings shared from the Share Extension into DetectedTrips + packing lists.
-    private func processTravelImportQueue() {
-        guard isCurrentAccount, let travelItems = readInbox({ try AppGroupService.readTravelQueue(accountScope: accountScope) }) else { return }
-        guard !travelItems.isEmpty else { return }
-        guard prepareQueueChanges() else { return }
-
-        guard let applied = appliedInboxIDs(in: travelItems) else { return }
-        for envelope in travelItems where !applied.contains(envelope.id) {
-            modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
-            let item = envelope.payload
-            let startDate = item.startDate ?? .now
-            let trip = DetectedTrip(
-                destination: item.destination,
-                startDate: startDate,
-                endDate: item.endDate ?? startDate.addingTimeInterval(7 * 24 * 60 * 60),
-                tripTypeRaw: item.tripTypeRaw,
-                weatherCategoryRaw: item.weatherCategoryRaw,
-                source: "shareSheet",
-                rawText: item.rawText
-            )
-            modelContext.insert(trip)
-
-            let list = PackingListGenerator.generate(for: trip, in: modelContext)
-            trip.isConvertedToList = true
-            trip.convertedListID = list.id
-        }
-
-        if commitQueueChanges() { acknowledgeInbox(Set(travelItems.map(\.id))) { try AppGroupService.clearTravelQueue(processedIDs: $0, accountScope: accountScope) } }
-    }
-
-    // MARK: - Create List Queue
-
-    /// Processes list-creation requests queued by AI intents.
-    private func processCreateListQueue() {
-        guard isCurrentAccount, let queue = readInbox({ try AppGroupService.readCreateListQueue(accountScope: accountScope) }) else { return }
-        guard !queue.isEmpty else { return }
-        guard prepareQueueChanges() else { return }
-
-        guard let applied = appliedInboxIDs(in: queue) else { return }
-        for envelope in queue where !applied.contains(envelope.id) {
-            modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
-            let entry = envelope.payload
-            let listType = ListType(lenientRawValue: entry.listTypeRaw) ?? .general
-            let emoji = entry.emoji ?? listType.defaultEmoji
-            let list = ClearList(
-                name: entry.name,
-                emoji: emoji,
-                listType: listType,
-                accentColorHex: "#007AFF"
-            )
-            AccountDataMigration.bindNewPersonalList(list)
-            modelContext.insert(list)
-
-            for (index, itemName) in entry.itemNames.enumerated() {
-                let resolved = CustomEmojiService.listItemStyle(itemName, in: modelContext)
-                let item = ListItem(
-                    name:      itemName,
-                    emoji:     resolved.emoji,
-                    category:  resolved.category,
-                    sortOrder: index
-                )
-                item.list = list
-                modelContext.insert(item)
-            }
-        }
-        if commitQueueChanges() { acknowledgeInbox(Set(queue.map(\.id))) { try AppGroupService.clearCreateListQueue(processedIDs: $0, accountScope: accountScope) } }
-    }
-
-    /// Markers of batch operations already applied by a pass whose acknowledgment
-    /// failed, so the retry never applies them twice. Fetches only this batch's IDs.
-    static func appliedInboxMarkers(for ids: [UUID], accountScope: String, in context: ModelContext) throws -> [AppliedInboxOperation] {
-        try context.fetch(FetchDescriptor<AppliedInboxOperation>(predicate: #Predicate {
-            ids.contains($0.operationID) && $0.accountScope == accountScope
-        }))
-    }
-
-    private func appliedInboxIDs<T>(in queue: [InboxEntry<T>]) -> Set<UUID>? {
-        readInbox { Set(try Self.appliedInboxMarkers(for: queue.map(\.id), accountScope: accountScope, in: modelContext).map(\.operationID)) }
+    /// Shows the oldest shared booking not put off (M9b §1.12) when nothing else is being reviewed. It stays queued
+    /// until the person adds it or discards it, and nothing is written to a trip before then.
+    private func presentBookingImports() {
+        #if canImport(UIKit)
+        guard isCurrentAccount, pendingBooking == nil,
+              let queue = readInbox({ try AppGroupService.readBookingQueue(accountScope: accountScope) }),
+              let next = queue.first(where: { !keptBookings.contains($0.id) }) else { return }
+        pendingBooking = next
+        #endif
     }
 
     private func readInbox<T>(_ read: () throws -> T) -> T? {
         do { return try read() }
         catch { queueErrorMessage = error.localizedDescription; return nil }
-    }
-
-    /// Acknowledged operations can't be read again, so their markers go too.
-    private func acknowledgeInbox(_ ids: Set<UUID>, _ acknowledge: (Set<UUID>) throws -> Void) {
-        do { try acknowledge(ids) }
-        catch { queueErrorMessage = error.localizedDescription; return }
-        let markers = (try? Self.appliedInboxMarkers(for: Array(ids), accountScope: accountScope, in: modelContext)) ?? []
-        for marker in markers { modelContext.delete(marker) }
-    }
-
-    /// Earlier builds kept every marker: drop those whose operation has left the inbox.
-    private func pruneAppliedInboxMarkers() {
-        let scope = accountScope
-        guard let pending = try? AppGroupService.pendingOperationIDs(accountScope: scope),
-              let markers = try? modelContext.fetch(FetchDescriptor<AppliedInboxOperation>(predicate: #Predicate { $0.accountScope == scope }))
-        else { return }
-        for marker in markers where !pending.contains(marker.operationID) { modelContext.delete(marker) }
-    }
-
-    /// Preserve unrelated edits before applying a queue batch, so a failed
-    /// batch can be rolled back and safely retried without duplicate imports.
-    private func prepareQueueChanges() -> Bool {
-        do {
-            if modelContext.hasChanges { try modelContext.save() }
-            return true
-        } catch {
-            queueErrorMessage = "Your imported changes are still queued. Free up storage or restart Clearlist, then try again."
-            return false
-        }
-    }
-
-    private func commitQueueChanges() -> Bool {
-        do {
-            try modelContext.save()
-            return true
-        } catch {
-            modelContext.rollback()
-            queueErrorMessage = "Your imported changes are still queued. Free up storage or restart Clearlist, then try again."
-            return false
-        }
     }
 
     // MARK: - Deep Link Handler
@@ -735,29 +599,9 @@ struct ContentView: View {
             let itemsParam = params["items"],  !itemsParam.isEmpty
         else { return }
 
-        let recipe   = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
-        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        guard let list = allLists.first(where: { $0.id.uuidString == listId && $0.isVisible(in: accountScope) && !$0.isSharedViewer }) else { return }
-
-        var sortOrder = list.nextSortOrder
-        itemsParam
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .forEach { name in
-                let resolved = CustomEmojiService.listItemStyle(name, in: modelContext)
-                let item = ListItem(
-                    name:         name,
-                    emoji:        resolved.emoji,
-                    category:     resolved.category,
-                    recipeSource: recipe,
-                    sortOrder:    sortOrder
-                )
-                sortOrder += 1
-                item.list = list
-                modelContext.insert(item)
-            }
-        list.markAsUpdated()
+        let recipe = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
+        CompanionInboxApplier.addLinkedItems(listID: listId, itemsParam: itemsParam, recipe: recipe,
+                                             accountScope: accountScope, in: modelContext)
     }
 
     /// `clearlist://list?id=UUID` — tapping a widget opens the specific list.
@@ -765,6 +609,8 @@ struct ContentView: View {
         var params: [String: String] = [:]
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
         guard let id = params["id"], !id.isEmpty else { return }
+        // A Now and next tap also names the trip day (`&stop=…&day=…`); the trip's screen opens it once (M9a §2.8).
+        TripDayLink.record(stop: params["stop"], day: params["day"])
         openListID = id   // HomeView observes and navigates
     }
 
@@ -783,29 +629,13 @@ struct ContentView: View {
                 let ingredients = try await SupabaseManager.shared.fetchIngredients(for: recipe.id)
                 try supabase.validate(producingLease)
 
-                guard let list = Self.primaryWritableList(in: activeLists(), preferredID: nativeGroceryListID) else {
+                guard let list = CompanionInboxApplier.primaryWritableList(in: activeLists(), preferredID: nativeGroceryListID) else {
                     notice = ("Couldn't Import Recipe", "Create a list first, then open the recipe link again.")
                     return
                 }
                 let listID = list.id.uuidString
 
-                var sortOrder = list.nextSortOrder
-                for ingredient in ingredients {
-                    let style = Self.itemStyle(for: ingredient, in: modelContext)
-                    let item = ListItem(
-                        name:         ingredient.name,
-                        emoji:        style.emoji,
-                        quantity:     ingredient.quantity ?? 1,
-                        unit:         ingredient.unit ?? "each",
-                        category:     style.category,
-                        recipeSource: recipe.title,
-                        sortOrder:    sortOrder
-                    )
-                    sortOrder += 1
-                    item.list = list
-                    modelContext.insert(item)
-                }
-                list.markAsUpdated()
+                CompanionInboxApplier.addIngredients(ingredients, recipeTitle: recipe.title, to: list, in: modelContext)
                 openListID = listID
 
                 // Logging the import is best-effort and needn't hold up the list.

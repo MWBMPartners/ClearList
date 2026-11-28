@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Item Details (ViewsItemDetailSheet.swift:107, :114), verbatim. -->
     <string name="item_title">Item Details</string>
     <string name="item_done">Done</string>
@@ -9,12 +9,54 @@
     <string name="item_change_emoji">Change Emoji</string>
     <string name="item_emoji_none">None</string>
     <string name="item_name_placeholder">Item name</string>
+    <!-- The pencil beside the name (ViewsItemDetailSheet.swift:280). -->
+    <string name="item_rename">Rename</string>
 
     <!-- Photo (:238-293). -->
     <string name="item_add_photo">Add Photo</string>
     <string name="item_remove_photo">Remove Photo</string>
 
-    <!-- Details (:378-494). -->
+    <!-- Link (ViewsItemLinkSection.swift:27, :53, :73, :96, :159, :169, :172, :178, :187, :252). -->
+    <string name="item_link">Link</string>
+    <string name="item_add_link">Add Link</string>
+    <string name="item_link_placeholder">Paste or type a link</string>
+    <string name="item_link_invalid">Enter a link starting with https://</string>
+    <string name="item_open_link">Open Link</string>
+    <string name="item_link_options">Link Options</string>
+    <string name="item_edit_link">Edit Link</string>
+    <string name="item_copy_link">Copy Link</string>
+    <string name="item_remove_link">Remove Link</string>
+    <!-- Follows TalkBack's "Double-tap to" (onClickLabel), iOS's "Opens the page" (ViewsItemLinkSection.swift:252). -->
+    <string name="item_link_preview_hint">open the page</string>
+    <!-- The Paste button beside the link field (iOS's PasteButton labels itself). -->
+    <string name="item_link_paste">Paste</string>
+
+    <!-- Check Price Now and its results (M9e; ViewsItemLinkSection.swift:290, :302; UtilitiesLinkPrice.swift:160-200), verbatim. -->
+    <string name="item_link_check_price">Check Price Now</string>
+    <string name="item_link_checking_price">Checking price…</string>
+    <!-- UtilitiesLinkPrice.swift:160 -->
+    <string name="item_link_price_when_added">Price when added: %1$s on %2$s</string>
+    <!-- UtilitiesLinkPrice.swift:174, :177, :179, :181 -->
+    <string name="item_link_price_now">Now %1$s</string>
+    <string name="item_link_price_lower">%1$s less than when added</string>
+    <string name="item_link_price_higher">%1$s more than when added</string>
+    <string name="item_link_price_same">Same as when added</string>
+    <!-- UtilitiesLinkPrice.swift:181, :183, :184 -->
+    <string name="item_link_price_saved">Saved as the starting price.</string>
+    <string name="item_link_price_no_baseline">No starting price was saved for this link.</string>
+    <!-- UtilitiesLinkPrice.swift:186 -->
+    <string name="item_link_price_other_currency">The price was in %1$s when added, so it can\'t be compared.</string>
+    <!-- UtilitiesLinkPrice.swift:188, :190 -->
+    <string name="item_link_price_none">No price found on the page.</string>
+    <string name="item_link_price_was">It was %1$s when added on %2$s.</string>
+    <!-- UtilitiesLinkPrice.swift:198, :199, :200: minutes are counted as iOS counts them, never pluralised -->
+    <string name="item_link_price_failed">Couldn\'t check the price. Try again later.</string>
+    <string name="item_link_price_offline">You\'re offline. Try again when you\'re connected.</string>
+    <string name="item_link_price_rate_limited" tools:ignore="PluralsCandidate">Too many checks. Try again in %1$d min.</string>
+    <!-- UtilitiesLinkPrice.swift:166 -->
+    <string name="item_link_price_checked_at">Checked at %1$s</string>
+
+    <!-- Details (ViewsItemDetailSheet.swift:378-494). -->
     <string name="item_details">Details</string>
     <!-- "Who's getting it" (ViewsItemDetailSheet.swift:334-375) -->
     <string name="item_whos_getting_it">Who\'s getting it</string>
@@ -62,4 +104,26 @@
     <string name="emoji_title">Emoji</string>
     <string name="emoji_message">Pick any emoji from the keyboard. Clearlist uses it for this item from now on.</string>
     <string name="emoji_remove">Remove Emoji</string>
+
+    <!-- Plan (ViewsPlanDetailsSection.swift:92-307; holiday plan M5, design 6.3). -->
+    <string name="plan_section">Plan</string>
+    <string name="plan_day">Day</string>
+    <string name="stop_ideas">Ideas</string>
+    <string name="plan_time">Time</string>
+    <string name="plan_starts">Starts</string>
+    <string name="plan_length">Length</string>
+    <string name="plan_length_none">No End</string>
+    <string name="plan_length_end">Ends At</string>
+    <string name="plan_length_duration">Duration</string>
+    <string name="plan_ends">Ends</string>
+    <string name="plan_booking_ref">Booking reference</string>
+    <string name="plan_booking_placeholder">Optional</string>
+    <string name="plan_cost">Cost</string>
+    <string name="plan_cost_placeholder" translatable="false">0.00</string>
+    <string name="plan_currency">Currency</string>
+    <string name="plan_remove_place">Remove Place</string>
+    <string name="plan_find_on_map">Find on Map</string>
+    <string name="plan_find_query_on_map">Find “%1$s” on Map</string>
+    <!-- Follows TalkBack's "Double-tap to": iOS's "Changes the place" (ViewsPlanDetailsSection.swift:267). -->
+    <string name="event_place_hint">change the place</string>
 </resources>

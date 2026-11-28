@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -51,7 +52,7 @@ import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 
-// Who's getting what (iOS ViewsListDetailView.swift:316-342, 820-842, 883-888, 1018-1035, 1436-1465, 2012-2108)
+// Who's getting what (iOS ViewsListDetailView.swift:374-400, 820-842, 883-888, 1018-1035, 1436-1465, 2012-2108)
 
 /**
  * Who's getting [item] (iOS `assignMenu`): "I'll Get It" ("I'll Do It" on a to-do list) unless it's already the
@@ -60,20 +61,20 @@ import com.mwbm.clearlist.core.model.ListType
 @Composable
 internal fun assignEntries(
     item: ListItem,
-    content: ListDetailContent,
+    content: RowsContent,
     onAssign: (AssignablePerson?) -> Unit,
     onSomeoneElse: () -> Unit,
 ): List<MenuEntry> {
     val current = item.assigneeKey
-    val me = content.roster.people.firstOrNull { it.isMe }
-    val claim = stringResource(if (content.list.listType == ListType.TODO) R.string.assign_me_do else R.string.assign_me_get)
+    val me = content.people.firstOrNull { it.isMe }
+    val claim = stringResource(if (content.listType == ListType.TODO) R.string.assign_me_do else R.string.assign_me_get)
     val giveTo = stringResource(R.string.assign_give_to)
     val someoneElse = stringResource(R.string.assign_someone_else)
     val nobody = stringResource(R.string.assign_nobody)
     return buildList {
         if (me != null && current != me.id) add(MenuEntry(claim, "hand.raised.fill") { onAssign(me) })
         add(MenuEntry(giveTo, null, divided = isNotEmpty(), header = true))
-        content.roster.people.filter { !it.isMe }.forEach { person ->
+        content.people.filter { !it.isMe }.forEach { person ->
             add(MenuEntry(person.name, if (current == person.id) "checkmark" else null) { onAssign(person) })
         }
         add(MenuEntry(someoneElse, "person.badge.plus", onClick = onSomeoneElse))
@@ -82,20 +83,20 @@ internal fun assignEntries(
 }
 
 /**
- * The row's person button (iOS `AssignButtonLabel` in a `Menu`, ViewsListDetailView.swift:828-842, 2012-2031): whose
+ * The row's person button (iOS `AssignButtonLabel` in a `Menu`, ViewsListDetailView.swift `itemRow`, 2012-2031): whose
  * it is, their 26 avatar, or an empty slot to claim, a dashed circle with `person.badge.plus`; 34 × 44, beside the
- * amount. TalkBack reads "Milk: Sam" or "Who's getting Milk", and the menu it opens.
+ * amount. TalkBack reads "Milk: Sam" or "Who's getting Milk", and the menu it opens. [assignee] is whose it is, if anyone's.
  */
 @Composable
 internal fun AssignButton(
     item: ListItem,
-    content: ListDetailContent,
+    assignee: AssignablePerson?,
+    content: RowsContent,
     onAssign: (AssignablePerson?) -> Unit,
     onSomeoneElse: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val gray3 = ClearlistTheme.tokens.system.gray3
-    val assignee = content.assignee(item)
     var open by remember { mutableStateOf(false) }
     val label =
         assignee?.let { stringResource(R.string.assign_label_person, item.name, it.displayName) }
@@ -133,8 +134,8 @@ internal fun AssignButton(
 }
 
 /**
- * "Someone Else" (ViewsListDetailView.swift:325-342): a name for someone without Clearlist, added to the household
- * (or the person of that name reused) and given the item. Share Out's "Add Someone" (ViewsShareOutSheet.swift:96-105)
+ * "Someone Else" (ViewsListDetailView.swift:383-400): a name for someone without Clearlist, added to the household
+ * (or the person of that name reused) and given the item. Share Out's "Add Someone" (ViewsShareOutSheet.swift:101-110)
  * is the same alert under its own [title].
  */
 @Composable
@@ -168,7 +169,7 @@ internal fun SomeoneElseAlert(
     )
 }
 
-/** "Clear Who's Getting What?" (ViewsListDetailView.swift:316-324): every item back to nobody, the items kept. */
+/** "Clear Who's Getting What?" (ViewsListDetailView.swift:374-382): every item back to nobody, the items kept. */
 @Composable
 internal fun ClearAssignmentsAlert(
     onConfirm: () -> Unit,
@@ -189,7 +190,7 @@ internal fun ClearAssignmentsAlert(
 }
 
 /**
- * The people filter bar (iOS `PeopleFilterBar`, ViewsListDetailView.swift:2033-2108), once anything is someone's:
+ * The people filter bar (iOS `PeopleFilterBar`, ViewsListDetailView.swift:2577-2654), once anything is someone's:
  * capsules at least 36 high, 8 apart, scrolling sideways, for Everyone, each person with items and Up for Grabs. The
  * chosen one is filled with the list's colour; choosing it again goes back to Everyone, with a light haptic.
  */
@@ -240,7 +241,7 @@ private fun FilterChip(
                     (if (chip.isChores) "⭐️$progress" else progress)
             }
         }
-    // TalkBack reads the crown and the star as words, as iOS swaps them for VoiceOver (ViewsListDetailView.swift:2093).
+    // TalkBack reads the crown and the star as words, as iOS swaps them for VoiceOver (ViewsListDetailView.swift:2639).
     val leader = (chip as? PeopleFilterChip.Person)?.takeIf { it.isLeader }
     val chores = (chip as? PeopleFilterChip.Person)?.takeIf { it.isChores }
     val spokenLabel = if (leader != null) stringResource(R.string.filter_chip_leader, leader.person.displayName) else label

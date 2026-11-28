@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -88,6 +89,11 @@ public data class SwipeAction(
  * checkbox) stay their own elements. Presses show a ripple, unless [interactionSource] is given: then the caller
  * draws its own press feedback from it (Home's rows shrink as iOS's `CardPressStyle` does).
  *
+ * [extraActions] are further TalkBack actions beside the swipe ones (iOS `accessibilityActions`, such as "Cross Out" and
+ * "Open Link"). [onDoubleClick] makes a double tap its own gesture (Compose then holds [onClick] for the 300 ms
+ * double-tap window; TalkBack's activate still runs it at once). [stateDescription] is what TalkBack adds after the
+ * row's words ("Crossed out", iOS's `accessibilityValue`).
+ *
  * Leading is the start side, so the buttons swap sides in right-to-left layouts.
  */
 @Composable
@@ -103,6 +109,9 @@ public fun SwipeActionsRow(
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
     contentDescription: String? = null,
+    extraActions: List<CustomAccessibilityAction> = emptyList(),
+    onDoubleClick: (() -> Unit)? = null,
+    stateDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     SwipeActionsRowLayout(
@@ -118,6 +127,9 @@ public fun SwipeActionsRow(
         onLongClickLabel,
         interactionSource,
         contentDescription,
+        extraActions,
+        onDoubleClick,
+        stateDescription,
         content,
     )
 }
@@ -137,6 +149,9 @@ internal fun SwipeActionsRowLayout(
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
     contentDescription: String? = null,
+    extraActions: List<CustomAccessibilityAction> = emptyList(),
+    onDoubleClick: (() -> Unit)? = null,
+    stateDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -178,7 +193,7 @@ internal fun SwipeActionsRowLayout(
             }
         }
     val actions =
-        (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { true.also { action.onClick() } } }
+        (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { true.also { action.onClick() } } } + extraActions
 
     Box(
         modifier
@@ -187,7 +202,7 @@ internal fun SwipeActionsRowLayout(
                 width = it.width
                 height = it.height
             }.then(
-                if (onClick != null || onLongClick != null) {
+                if (onClick != null || onLongClick != null || onDoubleClick != null) {
                     Modifier.combinedClickable(
                         interactionSource = interactionSource,
                         indication = if (interactionSource != null) null else ripple(),
@@ -195,6 +210,7 @@ internal fun SwipeActionsRowLayout(
                         role = Role.Button,
                         onLongClickLabel = onLongClickLabel,
                         onLongClick = onLongClick,
+                        onDoubleClick = onDoubleClick,
                         onClick = onClick ?: {},
                     )
                 } else {
@@ -205,6 +221,7 @@ internal fun SwipeActionsRowLayout(
                 // What TalkBack reads for the whole row. Compose reads it before the row's words, not in place of them
                 // as an iOS label does, so content under a label hides its words (ItemRow's labelledByRow).
                 contentDescription?.let { this.contentDescription = it }
+                stateDescription?.let { this.stateDescription = it }
             },
     ) {
         val value = offset.value

@@ -64,12 +64,15 @@ struct SuggestionBankService {
 
     /// Returns prioritised chips for the given list type.
     /// Priority: custom items (useCount >= 2) → purchase history → seasonal → bank defaults.
+    /// A non-nil `seasonalOverride` (a packing list's forecast, `PackingWeather.suggestions`)
+    /// replaces the month's seasonal items.
     static func chips(
         for listType: ListType,
         excluding onList: Set<String>,
         customItems: [UserCustomItem],
         frequentNames: [String] = [],
-        limit: Int = 20
+        limit: Int = 20,
+        seasonalOverride: [SuggestionBankItem]? = nil
     ) -> [QuickAddChip] {
         var result: [QuickAddChip] = []
         var seen = onList
@@ -96,9 +99,9 @@ struct SuggestionBankService {
             if result.count >= limit { return result }
         }
 
-        // 3. Seasonal
+        // 3. Seasonal (or the forecast's items)
         let month = Calendar.current.component(.month, from: .now)
-        let seasonal = seasonalItems(for: listType, month: month)
+        let seasonal = seasonalOverride ?? seasonalItems(for: listType, month: month)
         for item in seasonal {
             let norm = item.name.lowercased()
             guard !seen.contains(norm) else { continue }
@@ -122,7 +125,9 @@ struct SuggestionBankService {
 
     /// All items grouped by subcategory for the "More" sheet: the user's learned
     /// items, then this month's seasonal items, then the bank in aisle order.
-    static func allItems(for listType: ListType, customItems: [UserCustomItem] = []) -> [Section] {
+    /// A non-nil `seasonalOverride` replaces the seasonal group with "For the Weather".
+    static func allItems(for listType: ListType, customItems: [UserCustomItem] = [],
+                         seasonalOverride: [SuggestionBankItem]? = nil) -> [Section] {
         var groups: [Section] = []
 
         // One row per name (two devices can each learn "Oat Biscuits"), and never a
@@ -142,10 +147,14 @@ struct SuggestionBankService {
             }))
         }
 
-        let month = Calendar.current.component(.month, from: .now)
-        let seasonal = seasonalItems(for: listType, month: month)
-        if !seasonal.isEmpty {
-            groups.append(("Seasonal", seasonal))
+        if let seasonalOverride {
+            if !seasonalOverride.isEmpty { groups.append((PackingWeather.subcategory, seasonalOverride)) }
+        } else {
+            let month = Calendar.current.component(.month, from: .now)
+            let seasonal = seasonalItems(for: listType, month: month)
+            if !seasonal.isEmpty {
+                groups.append(("Seasonal", seasonal))
+            }
         }
 
         return groups + sections(for: listType)

@@ -17,7 +17,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The receipt review screen's state and edits (iOS `ReceiptReviewView`, ViewsReceiptReviewView.swift:27-707): how a
+ * The receipt review screen's state and edits (iOS `ReceiptReviewView`, ViewsReceiptReviewView.swift:27-758): how a
  * receipt just read opens, each edit of a line, the totals and their mismatch warning, verifying, the loyalty card and
  * shopper suggested, and the receipt Save Receipt stores. iOS's own review tests (Round2ReceiptReviewTests,
  * ReceiptHistoryDisplayTests' new-line keys and payment picker) are ported in [ReceiptsTest].

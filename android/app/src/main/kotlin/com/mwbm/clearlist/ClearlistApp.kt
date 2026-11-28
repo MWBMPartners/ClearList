@@ -3,8 +3,10 @@ package com.mwbm.clearlist
 import android.app.Application
 import android.content.res.Configuration
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
+import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.designsystem.AppLocales
@@ -25,6 +27,10 @@ class ClearlistApp : Application() {
     @Inject lateinit var dueReminders: DueReminders
 
     @Inject lateinit var listReminders: ListReminders
+
+    @Inject lateinit var eventCountdown: EventCountdownNotices
+
+    @Inject lateinit var nowNext: NowNextNotices
 
     @Inject lateinit var widgetUpdates: WidgetUpdates
 
@@ -53,6 +59,10 @@ class ClearlistApp : Application() {
         dueReminders.follow(scope)
         // And each list's own notices: a schedule set, the last item ticked, a list archived.
         listReminders.follow(scope)
+        // And the final hour before a list's event: a countdown notification, posted by an alarm at T-60 or as lists change.
+        eventCountdown.follow(scope)
+        // And a trip's next plan: the ongoing notification in the hour before you must leave, and "Leave in 10 min for ..." reminders.
+        nowNext.follow(scope)
         // Placed widgets redraw as the lists change (iOS reloads its widget timelines when the App Group's lists do).
         widgetUpdates.follow(scope)
         // The stores' geofences, set at every launch as iOS registers its regions when the location manager starts

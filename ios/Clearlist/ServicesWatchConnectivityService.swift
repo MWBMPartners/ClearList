@@ -134,6 +134,17 @@ final class WatchConnectivityService: NSObject {
     /// app was launched in the background just to receive it: nothing applies the queue
     /// until the app is opened, and the Watch's resync must not undo its own tick.
     private func receiveToggle(_ toggle: ToggleQueueItem, operation: String, operationID: UUID, scope: String) {
+        let outcome = Self.accept(toggle, operation: operation, operationID: operationID, scope: scope)
+        deliver(outcome.reply)
+        if let failure = outcome.failure {
+            NotificationCenter.default.post(name: .appGroupQueueFailure, object: nil, userInfo: ["message": failure])
+        }
+    }
+
+    /// `receiveToggle`'s queueing and mirroring, and the reply the Watch gets; `failure` is the refusal's text,
+    /// which the phone also shows. Internal for tests (`Round2CompanionTests`), which have no Watch session.
+    static func accept(_ toggle: ToggleQueueItem, operation: String, operationID: UUID,
+                       scope: String) -> (reply: [String: Any], failure: String?) {
         do {
             let inserted = try AppGroupService.enqueueToggle(toggle, accountScope: scope, operationID: operationID)
             // Mirrored before the acknowledgement, so the resync the Watch asks for
@@ -145,14 +156,12 @@ final class WatchConnectivityService: NSObject {
             }
             // Acknowledge once the phone has durably accepted it — a redelivery
             // too, since the Watch keeps a toggle until it hears back.
-            deliver(["type": "queueAccepted", "operationID": operation, "accountScope": scope])
+            return (["type": "queueAccepted", "operationID": operation, "accountScope": scope], nil)
         } catch {
             // The Watch matches the rejection to its toggle, and drops one for an
             // account it no longer uses: that can never be accepted.
-            deliver(["type": "queueRejected", "message": error.localizedDescription,
-                     "operationID": operation, "accountScope": scope])
-            NotificationCenter.default.post(name: .appGroupQueueFailure, object: nil,
-                                            userInfo: ["message": error.localizedDescription])
+            return (["type": "queueRejected", "message": error.localizedDescription,
+                     "operationID": operation, "accountScope": scope], error.localizedDescription)
         }
     }
 }
@@ -204,19 +213,10 @@ extension WatchConnectivityService: WCSessionDelegate {
 
         switch type {
         case "toggle":
-            guard let listID = message["listID"] as? String,
-                  let itemID = message["itemID"] as? String,
-                  let isChecked = message["isChecked"] as? Bool,
-                  let scope = message["accountScope"] as? String,
-                  let operation = message["operationID"] as? String, let operationID = UUID(uuidString: operation)
-            else { return }
-            let requestedAt = (message["requestedAt"] as? TimeInterval)
-                .flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil } ?? .now
-            let toggle = ToggleQueueItem(listID: listID, itemID: itemID, targetChecked: isChecked, requestedAt: requestedAt,
-                                         sourceID: message["sourceID"] as? String,
-                                         sourceSequence: (message["sourceSequence"] as? NSNumber)?.int64Value)
+            guard let parsed = Self.toggle(in: message) else { return }
             Task { @MainActor in
-                self.receiveToggle(toggle, operation: operation, operationID: operationID, scope: scope)
+                self.receiveToggle(parsed.toggle, operation: parsed.operation, operationID: parsed.operationID,
+                                   scope: parsed.scope)
             }
 
         case "requestSync":
@@ -227,6 +227,24 @@ extension WatchConnectivityService: WCSessionDelegate {
         default:
             break
         }
+    }
+
+    /// A Watch "toggle" message's toggle, its operation id (as sent, and parsed) and account; nil when a field is
+    /// missing or the id isn't a UUID. A missing or non-finite request time is now. Internal for tests.
+    nonisolated static func toggle(in message: [String: Any])
+        -> (toggle: ToggleQueueItem, operation: String, operationID: UUID, scope: String)? {
+        guard let listID = message["listID"] as? String,
+              let itemID = message["itemID"] as? String,
+              let isChecked = message["isChecked"] as? Bool,
+              let scope = message["accountScope"] as? String,
+              let operation = message["operationID"] as? String, let operationID = UUID(uuidString: operation)
+        else { return nil }
+        let requestedAt = (message["requestedAt"] as? TimeInterval)
+            .flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil } ?? .now
+        let toggle = ToggleQueueItem(listID: listID, itemID: itemID, targetChecked: isChecked, requestedAt: requestedAt,
+                                     sourceID: message["sourceID"] as? String,
+                                     sourceSequence: (message["sourceSequence"] as? NSNumber)?.int64Value)
+        return (toggle, operation, operationID, scope)
     }
 }
 

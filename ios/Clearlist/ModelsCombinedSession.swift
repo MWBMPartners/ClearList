@@ -61,7 +61,7 @@ final class CombinedShoppingSession: Identifiable {
         self.selectedLists = editableLists
         self.originallyPersistedLists = Set(editableLists.filter { $0.modelContext != nil }.map(ObjectIdentifier.init))
         self.originallySharedListIDs = Set(editableLists.filter(\.isSharedRemotely).map(\.id))
-        self.participatingItemIDs = Set(editableLists.flatMap(\.items).filter { !$0.isChecked }.map(\.id))
+        self.participatingItemIDs = Set(editableLists.flatMap(\.items).filter(\.isOpen).map(\.id))
     }
 
     /// Reading this value observes relationship, permission and item changes in
@@ -69,7 +69,7 @@ final class CombinedShoppingSession: Identifiable {
     var membershipFingerprint: [String] {
         sourceLists.flatMap { list in
             [list.id.uuidString + list.name] + list.items.filter { !$0.isDeleted }.map { item in
-                "\(item.id)|\(item.name)|\(item.unit)|\(item.quantity)|\(item.isChecked)|\(item.category.rawValue)"
+                "\(item.id)|\(item.name)|\(item.unit)|\(item.quantity)|\(item.isChecked)|\(item.isCrossedOut)|\(item.category.rawValue)"
             }
         }
     }
@@ -77,7 +77,7 @@ final class CombinedShoppingSession: Identifiable {
     func refreshMembership() {
         let liveItems = sourceLists.flatMap(\.items).filter { !$0.isDeleted }
         participatingItemIDs.formIntersection(Set(liveItems.map(\.id)))
-        participatingItemIDs.formUnion(liveItems.filter { !$0.isChecked }.map(\.id))
+        participatingItemIDs.formUnion(liveItems.filter(\.isOpen).map(\.id))
     }
 
     // MARK: Actions
@@ -113,8 +113,10 @@ final class CombinedShoppingSession: Identifiable {
     private static func mergeItems(from lists: [ClearList], participatingIDs: Set<UUID>) -> [CombinedItem] {
         var seen: [String: CombinedItem] = [:]
         for list in lists {
-            // Each id once: CloudKit can briefly mirror a shared row twice.
-            for item in ListViewSafety.uniqueByID(list.items) where !item.isChecked || participatingIDs.contains(item.id) {
+            // Each id once: CloudKit can briefly mirror a shared row twice. Crossed-out
+            // items are left out (decision D4): a merged row can't show a partial cross-out.
+            for item in ListViewSafety.uniqueByID(list.items)
+            where !item.isCrossedOut && (!item.isChecked || participatingIDs.contains(item.id)) {
                 let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
                 // Length-prefixing keeps names/units containing separators distinct.
                 let key = "\(name.utf8.count):\(name)\(item.unit)"
@@ -148,6 +150,8 @@ struct CombinedItem: Identifiable {
     var category: AisleCategory
     /// Derive state from the live source models, including collaborator updates.
     var isChecked: Bool { !sourceItems.isEmpty && sourceItems.allSatisfy(\.isChecked) }
+    /// Never: crossed-out source items aren't merged in (decision D4).
+    var isCrossedOut: Bool { false }
     var canEdit: Bool {
         !sourceItems.isEmpty && sourceItems.allSatisfy { $0.isDeleted == false && $0.list?.isSharedViewer == false }
     }

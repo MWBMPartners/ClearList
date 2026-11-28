@@ -5,11 +5,11 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
-import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,19 +66,27 @@ class DueReminderNotificationsTest {
     private fun goesOff() {
         val shadow = shadowOf(alarmManager)
         shadow.fireAlarm(checkNotNull(shadow.peekNextScheduledAlarm()))
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
     }
 
     @Test
     fun `the channels are iOS's kinds of notice, each shown as a banner with a sound, and the silent shopping one`() {
         ClearlistNotifications.createChannels(context)
         val channels = notifications.notificationChannels.associateBy { it.id }
-        assertEquals(setOf("reminders", "due_items", "shared_lists", "store_arrival", "shopping"), channels.keys)
+        assertEquals(
+            setOf("reminders", "due_items", "shared_lists", "store_arrival", "shopping", "event_countdown", "trip_now_next", "trip_leave"),
+            channels.keys,
+        )
         assertEquals("Reminders", channels.getValue("reminders").name)
         assertEquals("Due items", channels.getValue("due_items").name)
         assertEquals("Shared lists", channels.getValue("shared_lists").name)
         assertEquals("Store arrival", channels.getValue("store_arrival").name)
-        assertTrue((channels - "shopping").values.all { it.importance == NotificationManager.IMPORTANCE_HIGH })
+        assertTrue(
+            (channels - "shopping" - "event_countdown" - "trip_now_next").values.all {
+                it.importance ==
+                    NotificationManager.IMPORTANCE_HIGH
+            },
+        )
         // A Live Activity makes no sound and never drops down as a banner.
         val shopping = channels.getValue("shopping")
         assertEquals("Shopping progress", shopping.name)

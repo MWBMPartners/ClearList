@@ -137,7 +137,7 @@ class EncryptedSessionStoreTest {
             assertEquals("sk-ant-api03-abc", relaunched.apiKey)
             // Sealed: the file never holds the key as text.
             assertFalse("sk-ant-api03-abc" in File(folder.root, EncryptedSecretStore.FILE_NAME).readBytes().decodeToString())
-            // Clearing the field saves nothing, which removes the key (ViewsSettingsView.swift:614-617, :651-653).
+            // Clearing the field saves nothing, which removes the key (ViewsSettingsView.swift:627-630, :664-666).
             relaunched.save("   ")
             assertNull(relaunched.apiKey)
             assertNull(EncryptedAnthropicKeyStore(relaunch()).apiKey)

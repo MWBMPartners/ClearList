@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +29,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -42,7 +42,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The add bar's voice input on the screen, under touch and TalkBack (iOS ViewsListDetailView.swift:573-584,
+ * The add bar's voice input on the screen, under touch and TalkBack (iOS ViewsListDetailView.swift:572-583,
  * :1164-1172, :1209-1222, :2197-2351): the first tap asks Android for the microphone; refused, iOS's "Microphone
  * Access Required" with Open Settings (the app's page) and Cancel; allowed, the mic records; while it records the bar
  * shows what's heard and the mic reads "Stop voice input" and stops without asking; once the items are added the bar
@@ -89,7 +89,7 @@ class VoiceScreenTest {
                 intArrayOf(if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED),
             )
         }
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         compose.waitForIdle()
     }
 
@@ -97,7 +97,7 @@ class VoiceScreenTest {
     fun `the first tap asks for the microphone, and refused it's iOS's alert with Open Settings and Cancel`() {
         show()
         mic.performClick()
-        shadowOf(Looper.getMainLooper()).idle()
+        MainLooper.idle()
         val request = shadowOf(compose.activity).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.RECORD_AUDIO), request.requestedPermissions.toList())
         assertEquals(0, dictations)

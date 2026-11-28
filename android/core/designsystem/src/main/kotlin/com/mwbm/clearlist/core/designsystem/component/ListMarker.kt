@@ -17,7 +17,7 @@ import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.model.ListType
 
 /**
- * A list's colour mark (iOS `ListMarker`, ViewsComponentsStyleKit.swift:250-276): its icon on a tile (Native,
+ * A list's colour mark (iOS `ListMarker`, ViewsComponentsStyleKit.swift:286-319): its icon on a tile (Native,
  * Tint), a dot (Soft), a small square (Compact); Ledger shows none. Decorative: the list's name is always beside it.
  *
  * @param colorHex the list's `accentColorHex`.

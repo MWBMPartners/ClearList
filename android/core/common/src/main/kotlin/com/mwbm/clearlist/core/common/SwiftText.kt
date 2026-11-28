@@ -9,7 +9,7 @@ import java.util.Locale
  * information separators U+001C–U+001F, which Swift keeps.
  *
  * Also Swift's `Character.isNumber` and `isLetter`, its `String.lowercased()` and `uppercased()`, and its String
- * equality, where Kotlin's differ (iOS's OCR scan reads a line with them, ViewsOCRScanSheet.swift:247-291).
+ * equality, where Kotlin's differ (iOS's OCR scan reads a line with them, ViewsOCRScanSheet.swift:308-352).
  */
 public object SwiftText {
     /** Swift `trimmingCharacters(in: .whitespacesAndNewlines)`. */

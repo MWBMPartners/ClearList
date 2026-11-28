@@ -52,6 +52,7 @@ class ReceiptScannerScreenTest {
             importFiles = { calls += "files" },
             tryAnotherPhoto = { calls += "another" },
             enterManually = { calls += "manual" },
+            enterBillManually = { calls += "bill-manual" },
         )
 
     private fun show(
@@ -238,6 +239,63 @@ class ReceiptScannerScreenTest {
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("settings", "cancel"), calls)
         assertTrue(calls.none { it.startsWith("photo") })
+    }
+
+    // Scan Bill (holiday plan M7)
+
+    private fun showBill(
+        state: ReceiptScannerState,
+        billReview: BillReview? = null,
+    ) {
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                Phone { ReceiptScannerFrame(state, actions, true, LIST, null, ScanPurpose.BILL, billReview) { calls += "dismiss" } }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+    }
+
+    @Test
+    fun `the bill scanner says what it reads and offers to enter a bill by hand`() {
+        showBill(ReceiptScannerState())
+        compose.onNodeWithText("Scan Bill").assertIsDisplayed()
+        compose.onNodeWithText("Add Bill").assertIsDisplayed()
+        compose.onNodeWithText("Photograph the bill, or upload a photo or screenshot of it.").assertIsDisplayed()
+        compose.onNodeWithTag("scanner-bill-manual").assertIsDisplayed()
+        compose.onNodeWithText("Enter Bill Manually").performClick()
+        assertEquals(listOf("bill-manual"), calls)
+    }
+
+    @Test
+    fun `reading a bill and finding no lines use the bill's words`() {
+        showBill(ReceiptScannerState(phase = ScanPhase.PROCESSING, usingAi = true))
+        compose.onNodeWithText("Reading your bill…").assertIsDisplayed()
+        compose.onNodeWithText("Finding lines, service and tip").assertIsDisplayed()
+    }
+
+    @Test
+    fun `no lines found offers another photo or a bill by hand`() {
+        showBill(ReceiptScannerState(phase = ScanPhase.NO_ITEMS))
+        compose.onNodeWithText("No Lines Found").assertIsDisplayed()
+        compose.onNodeWithText("We couldn't read any lines on this bill. Try a sharper photo, or enter it by hand.").assertIsDisplayed()
+        compose.onNodeWithTag("scanner-bill-manual").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a read bill goes to the bill review`() {
+        showBill(
+            ReceiptScannerState(
+                phase = ScanPhase.REVIEW,
+                billDraft =
+                    com.mwbm.clearlist.core.featureslogic
+                        .BillDraft(),
+            ),
+            BillReview { _, _, _ ->
+                calls +=
+                    "editor"
+            },
+        )
+        assertTrue("editor" in calls)
     }
 
     private companion object {

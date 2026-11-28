@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import com.mwbm.clearlist.core.data.BillScanner
 import com.mwbm.clearlist.core.data.ClaudeReceiptService
 import com.mwbm.clearlist.core.data.ReceiptPhoto
 import com.mwbm.clearlist.core.data.ReceiptScanner
@@ -190,6 +191,17 @@ internal class ScannerGraph(
             zone = { ReceiptSamples.london },
         )
     val scanner: ReceiptScanner = ReceiptScanner(ai, { ReceiptSamples.now }, { ReceiptSamples.london })
+
+    /** The bill scanner (holiday plan M7): the AI read through parse-receipt's bill mode, else the device's text. */
+    val bills: BillScanner =
+        BillScanner(
+            auth,
+            { image, hint -> rpc.parseBill(image, hint) },
+            allowance,
+            { "GBP" },
+            { ReceiptSamples.now },
+            { ReceiptSamples.london },
+        )
 }
 
 /** Photos the test hands the scanner: a picked one by its Uri (or none), each reading [lines] on the device. */

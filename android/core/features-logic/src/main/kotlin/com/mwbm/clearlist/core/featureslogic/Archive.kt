@@ -35,10 +35,15 @@ public data class ArchiveContent(
             items: Map<ListKey, List<ListItem>>,
             scope: String,
             hidden: Set<UUID> = emptySet(),
+            allLists: List<ClearList>? = null,
         ): ArchiveContent =
             ArchiveContent(
-                archived
-                    .filter { it.isArchived && it.isVisible(scope) && it.id !in hidden }
+                // Stops are filed here by convention but never listed; orphans are, given every list ([allLists]) to find
+                // them (`TripTree.archiveShown`, ViewsHomeView.swift:102-110, M5 design §3.3).
+                (
+                    allLists?.let { TripTree.archiveShown(archived.filter { it.isArchived }, it) }
+                        ?: archived.filter { it.parentListId == null }
+                ).filter { it.isArchived && it.isVisible(scope) && it.id !in hidden }
                     .sortedWith(compareByDescending<ClearList> { it.updatedAt }.thenBy { it.id.toString().uppercase() })
                     .map { list -> ArchivedEntry(list, ListStats(items[list.key].orEmpty(), list.budget)) },
             )
@@ -51,16 +56,17 @@ public data class ArchiveContent(
  */
 public object ArchivedListDetail {
     /**
-     * "5 items · 3 collected · £12.40 estimated" (iOS `summary(of:)`): the estimate only when something is priced;
-     * null for an empty list, which the empty state speaks for.
+     * "5 items · 3 collected · £12.40 estimated" (iOS `summary(of:)`, ViewsArchivedListDetailView.swift:113-123): the
+     * estimate only when something is priced; null for an empty list, which the empty state speaks for. Crossed-out items
+     * aren't counted, nor priced.
      */
     public fun summary(
         stats: ListStats,
         currencyCode: String,
         locale: Locale = Locale.getDefault(),
     ): String? {
-        val total = stats.totalCount
-        if (total <= 0) return null
+        if (stats.totalCount <= 0) return null
+        val total = stats.countedCount
         val parts = mutableListOf("$total ${if (total == 1) "item" else "items"}", "${stats.checkedCount} collected")
         stats.estimatedTotal?.let { parts += "${CurrencyFormat.asCurrency(it, currencyCode, locale)} estimated" }
         return parts.joinToString(" · ")

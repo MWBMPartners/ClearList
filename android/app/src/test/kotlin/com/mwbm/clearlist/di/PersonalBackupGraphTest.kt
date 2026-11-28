@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.di
 
-import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppStartup
 import com.mwbm.clearlist.core.data.ListRepository
@@ -19,6 +18,7 @@ import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -47,7 +47,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -141,7 +140,7 @@ class PersonalBackupGraphTest {
         val deadline = System.currentTimeMillis() + 10_000
         while (!condition()) {
             check(System.currentTimeMillis() < deadline) { "Timed out; the server saw ${supabase.seen()}" }
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             Thread.sleep(5)
         }
     }
@@ -362,7 +361,7 @@ class PersonalBackupGraphTest {
         foreground()
         // Settle: whatever the foreground started has run (it reads Room, then would send).
         repeat(20) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             Thread.sleep(25)
         }
         assertEquals(1, sentLists().size)

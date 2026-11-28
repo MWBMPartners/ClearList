@@ -48,6 +48,16 @@ struct ShareListSheet: View {
 
     private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
     private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
+    /// Signed in, or (UI tests) a seeded sheet's stand-in account is (`SharedListSyncEngine.seedInvitesForUITests`).
+    private var isSignedIn: Bool { supabase.isAuthenticated || seededAccount != nil }
+    private var myUserID: String? { seededAccount ?? supabase.currentUserId }
+    private var seededAccount: String? {
+        #if DEBUG
+        engine.uiTestAccount(of: list.id)
+        #else
+        nil
+        #endif
+    }
     private var members: [ListShareMember] { engine.membersByList[list.id] ?? [] }
     private var onlineIDs: Set<String> { engine.onlineUserIDs[list.id] ?? [] }
     private var recentActivity: [ActivityEntry] { Array((engine.activityByList[list.id] ?? []).prefix(3)) }
@@ -68,7 +78,7 @@ struct ShareListSheet: View {
     private var sharingContent: some View {
         NavigationStack {
             Group {
-                if !supabase.isAuthenticated {
+                if !isSignedIn {
                     signInPrompt
                 } else if !list.isSharedRemotely {
                     notSharedYet
@@ -102,7 +112,7 @@ struct ShareListSheet: View {
         }
         .task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-            guard list.isSharedRemotely, supabase.isAuthenticated else { return }
+            guard list.isSharedRemotely, isSignedIn else { return }
             if subscribedListID == nil {
                 subscribedListID = list.id
                 engine.subscribe(to: list)
@@ -415,7 +425,7 @@ struct ShareListSheet: View {
     }
 
     private func memberRow(_ member: ListShareMember) -> some View {
-        let isMe = member.userId.lowercased() == (supabase.currentUserId ?? "").lowercased()
+        let isMe = member.userId.lowercased() == (myUserID ?? "").lowercased()
         let isOnline = onlineIDs.contains(member.userId)
         let name = member.displayName ?? "Member"
         let shownName = isMe ? "\(name) (You)" : name

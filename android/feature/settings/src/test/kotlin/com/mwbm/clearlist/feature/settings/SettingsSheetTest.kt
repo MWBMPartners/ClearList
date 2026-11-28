@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,6 +49,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -78,6 +81,7 @@ class SettingsSheetTest {
             setCurrency = { calls += "currency $it" },
             setSwitch = { setting, on -> calls += "${setting.key} $on" },
             setDefaultListType = { calls += "type ${it.raw}" },
+            setCrossOutGesture = { calls += "cross out ${it.raw}" },
             editName = { calls += "name $it" },
             saveName = { calls += "save" },
             signOut = { calls += "sign out" },
@@ -108,11 +112,20 @@ class SettingsSheetTest {
     /** Whether the calendar can be read (iOS `hasCalendarAccess`). */
     private var calendarAccess by mutableStateOf(false)
 
+    /** Notifications are refused for Clearlist (iOS `notificationsRefused`, the footnote under Leave Reminders). */
+    private var leaveRefused by mutableStateOf(false)
+
     private fun show(initial: SettingsState = state) {
         state = initial
         compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
             view = LocalView.current
-            SettingsFrame(state, actions, onDismiss = { dismissed++ }, calendarAccess = calendarAccess)
+            SettingsFrame(
+                state,
+                actions,
+                onDismiss = { dismissed++ },
+                calendarAccess = calendarAccess,
+                leaveRemindersRefused = leaveRefused,
+            )
         }
     }
 
@@ -133,6 +146,35 @@ class SettingsSheetTest {
         compose.onNode(
             hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
         )
+
+    /**
+     * Holiday plan M9a §2.6 (ViewsSettingsView.swift:782-789): Settings ▸ Lists ▸ Leave Reminders, a switch tagged
+     * `settings-leave-reminders`, on by default; the footnote `settings-leave-reminders-off` shows only while it is on and notifications
+     * are refused.
+     */
+    @Test
+    fun testLeaveRemindersToggleInSettings() {
+        show()
+        val toggle = compose.onNodeWithTag("settings-leave-reminders").performScrollTo()
+        toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        compose.onNodeWithText("Leave Reminders").assertExists()
+        assertEquals(0, compose.onAllNodesWithTag("settings-leave-reminders-off").fetchSemanticsNodes().size)
+        toggle.performClick()
+        assertEquals("clearlist.trip.leaveReminders false", calls.last())
+    }
+
+    @Test
+    fun `the Leave Reminders footnote shows only while it is on and notifications are refused`() {
+        leaveRefused = true
+        show()
+        compose.onNodeWithTag("settings-leave-reminders").performScrollTo()
+        compose.onNodeWithTag("settings-leave-reminders-off").assertExists()
+        compose.onNodeWithText("Turn on notifications for Clearlist in Settings to get them.").assertExists()
+        // Off, there is nothing to get: the footnote goes.
+        state = state.copy(switches = state.switches + (AppSetting.LEAVE_REMINDERS to false))
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithTag("settings-leave-reminders-off").fetchSemanticsNodes().size)
+    }
 
     @Test
     fun `the five style swatches carry iOS's identifiers, read as the style and its summary, and choose it`() {
@@ -253,6 +295,40 @@ class SettingsSheetTest {
         for (name in listOf("Grocery / Shopping", "To-Do", "Gift Ideas", "General")) compose.onNodeWithText(name).assertExists()
         compose.onNodeWithText("Gift Ideas").performClick()
         assertEquals(listOf("type gift"), calls)
+    }
+
+    /** Port of iOS `CrossOutUITests.testSettingsOffersTheCrossOutGesture` (picker `cross-out-gesture`, ViewsSettingsView.swift:769). */
+    @Test
+    fun testSettingsOffersTheCrossOutGesture() {
+        show(state.copy(crossOutGesture = CrossOutGesture.DOUBLE_TAP))
+        val picker = compose.onNodeWithTag("cross-out-gesture").performScrollTo()
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Cross Out With")))
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Double Tap"))
+        compose
+            .onNodeWithText(
+                "Crossing out keeps an item on the list, struck through, without collecting it. " +
+                    "With Double Tap, opening an item waits a moment for a second tap.\n\n" +
+                    "When a plan moves or runs longer, later plans that day move with it if they'd overlap.\n\n" +
+                    "The travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\n" +
+                    "During a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.",
+            ).assertExists()
+        // Holiday plan M6: Default Travel Mode, a picker tagged `settings-travel-mode` (ViewsSettingsView.swift:776-780), Walk by default.
+        compose.onNodeWithTag("settings-travel-mode").performScrollTo().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Walk"),
+        )
+        // Holiday plan M5: Shift Later Plans, a switch tagged `settings-shift-later` (ViewsSettingsView.swift:774-775), on by default.
+        compose.onNodeWithTag("settings-shift-later").assertExists().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
+        )
+        picker.performClick()
+        compose.onNodeWithText("Double Tap").assertExists()
+        compose.onNodeWithText("Long-Press Menu").performClick()
+        assertEquals(listOf("cross out longPress"), calls)
+        state = state.copy(crossOutGesture = CrossOutGesture.LONG_PRESS)
+        compose
+            .onNodeWithTag(
+                "cross-out-gesture",
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Long-Press Menu"))
     }
 
     @Test
@@ -399,7 +475,7 @@ class SettingsSheetTest {
             .performClick()
         assertEquals(listOf("share", "get", "feedback", "link https://clearl1st.mwbm.io/privacy"), calls)
     }
-    // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815)
+    // Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861)
 
     @Test
     fun `with no learned route, the hint shows and no footer`() {
@@ -512,7 +588,7 @@ class SettingsSheetTest {
         compose.onNodeWithText("0 lists").assertIsDisplayed()
     }
 
-    // Receipt AI (ViewsSettingsView.swift:573-660)
+    // Receipt AI (ViewsSettingsView.swift:586-673)
 
     @Test
     fun `signed out with no key, Receipt AI has no AI scans row and no Active, and says so in Android's words`() {

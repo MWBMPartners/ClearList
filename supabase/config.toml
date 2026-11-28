@@ -36,6 +36,26 @@ verify_jwt = true   # The function validates JWT internally, but also enforce at
 [functions.list-notify]
 verify_jwt = true
 
+# Link previews for items: gateway JWT check plus internal getUser, before the
+# per-account rate limit and any fetch.
+[functions.link-preview]
+verify_jwt = true
+
+# Place search for Android (Apple Maps Server API): gateway JWT check plus
+# internal getUser, before the per-account rate limit and any Apple call.
+[functions.places]
+verify_jwt = true
+
+# Weather on lists (WeatherKit): gateway JWT check plus internal getUser,
+# before the per-account rate limit and any Apple call.
+[functions.weather]
+verify_jwt = true
+
+# ECB exchange rates (Frankfurter, keyless): gateway JWT check plus internal
+# getUser, before the per-account rate limit and any upstream fetch.
+[functions.fx]
+verify_jwt = true
+
 # Legacy invite links: a pure redirect to the website's /join page. Browsers
 # open it with no Authorization header.
 [functions.join]

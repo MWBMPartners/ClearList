@@ -21,6 +21,13 @@ public data class ListItem(
     /** The checker's display name, on shared lists. */
     val checkedBy: String? = null,
     val checkedAt: Instant? = null,
+    /**
+     * When it was crossed out: still on the list, struck through, not collected (see [isCrossedOut]; iOS
+     * `ListItem.crossedOutAt`, ModelsListItem.swift:23-27). Synced on shared lists (`list_items.crossed_out_at`).
+     */
+    val crossedOutAt: Instant? = null,
+    /** Who crossed it out (a display name, like [checkedBy]), on shared lists; null on personal lists (ModelsListItem.swift:28-29). */
+    val crossedOutBy: String? = null,
     val notes: String? = null,
     val estimatedPrice: Double? = null,
     val isRecurring: Boolean = false,
@@ -32,16 +39,111 @@ public data class ListItem(
     val assignedTo: String? = null,
     val assignedToUserId: String? = null,
     val dueDate: Instant? = null,
+    /**
+     * The item's web page: an https link (`LinkUrl`), null for none (iOS `ListItem.link`, ModelsListItem.swift:43-46).
+     * Synced on shared lists (`list_items.link`).
+     */
+    val link: String? = null,
+    /**
+     * The price [link]'s page had when the link was added or first checked (M9e §2.3; iOS `ListItem.linkPriceBaseline` over
+     * four flat fields): null for none. It counts only while it [LinkPriceBaseline.appliesTo] [link]; a link changed or
+     * cleared by this release clears it in the same write. Synced on shared lists (`list_items.link_price_*`).
+     */
+    val linkPrice: LinkPriceBaseline? = null,
+    /**
+     * When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`). This and the fields below are a
+     * plan's (holiday plan M5; iOS ModelsListItem.swift:61-89; design §1.2): null on every plain list's items.
+     */
+    val startAt: Instant? = null,
+    /** When it ends: null without a start, before it, or more than 7 days after it (`ServerBounds.planTimes`). */
+    val endAt: Instant? = null,
+    /** How long it takes, 1…10 080 minutes; null whenever [endAt] is set. */
+    val durationMinutes: Int? = null,
+    /** The plan's local day, "yyyy-MM-dd" in its stop's zone (the wire string, so both platforms compare one value); null puts it in Ideas. */
+    val dayDate: String? = null,
+    /** The plan's place, raw (iOS `ListItem.place` over six flat fields, ModelsTrip.swift `ListItem`). */
+    val place: Place? = null,
+    /** A booking reference: one line, at most 200 characters (`ServerBounds.bookingRef`). */
+    val bookingRef: String? = null,
+    /** The cost in minor units (pence, cents), with [currency]; both or neither (`ServerBounds.cost`). */
+    val costMinor: Long? = null,
+    /** ISO 4217 code ("GBP") of [costMinor]. */
+    val currency: String? = null,
+    /** How to get to the next plan ("walk", "drive", "transit"; M6). No UI in M5. */
+    val travelModeToNext: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
     /** The newest widget/watch toggle accepted from each source, by sequence (iOS `extensionToggleSequencesJSON`). Device-only. */
     val extensionToggleSequences: Map<String, Long> = emptyMap(),
 ) {
-    /** Unchecking clears who and when (iOS `ListItem.isChecked` didSet). */
+    /**
+     * Crossed out: kept on the list, struck through, never collected and left out of every count. A tick wins: a checked
+     * item is never crossed out, even with a leftover [crossedOutAt] (an older build ticked it; ModelsListItem.swift:149-152).
+     */
+    val isCrossedOut: Boolean get() = crossedOutAt != null && !isChecked
+
+    /**
+     * Still to get: neither collected nor crossed out; every "remaining" count uses this. It reads the raw [crossedOutAt]:
+     * unchecked with a leftover one is crossed out, so not open (ModelsListItem.swift:154-156).
+     */
+    val isOpen: Boolean get() = !isChecked && crossedOutAt == null
+
+    /** The plan's end: [endAt], else start + duration, else the start (iOS `planEnd`, ModelsTrip.swift:70-76; M6 uses the same rule). */
+    val planEnd: Instant?
+        get() {
+            endAt?.let { return it }
+            val start = startAt ?: return null
+            val minutes = durationMinutes ?: return start
+            return start.plusSeconds(minutes * 60L)
+        }
+
+    /**
+     * Either way the cross-out is cleared, as the server's `list_items_cross_out` trigger does: a collected item is never
+     * crossed out, and an untick never brings a cross-out back (iOS `toggleChecked(by:)`, ModelsListItem.swift:194-198).
+     * Unchecking clears who and when (iOS `ListItem.isChecked` didSet).
+     */
     public fun withChecked(
         checked: Boolean,
         by: String?,
         at: Instant,
+    ): ListItem {
+        val cleared = withCrossOutCleared()
+        return if (checked) {
+            cleared.copy(isChecked = true, checkedBy = by, checkedAt = at)
+        } else {
+            cleared.copy(isChecked = false, checkedBy = null, checkedAt = null)
+        }
+    }
+
+    /**
+     * Crossed out by [by] at [at], or restored (iOS `setCrossedOut(_:by:at:)`, ModelsListItem.swift:173-179). A collected
+     * item can't be crossed out (this item comes back unchanged); restoring clears who and when.
+     */
+    public fun withCrossedOut(
+        crossedOut: Boolean,
+        by: String?,
+        at: Instant,
     ): ListItem =
-        if (checked) copy(isChecked = true, checkedBy = by, checkedAt = at) else copy(isChecked = false, checkedBy = null, checkedAt = null)
+        when {
+            !crossedOut -> withCrossOutCleared()
+            isChecked -> this
+            else -> copy(crossedOutAt = at, crossedOutBy = by)
+        }
+
+    /** Neither who nor when; this item itself when there's nothing to clear (iOS `clearCrossOut()`, ModelsListItem.swift:181-185). */
+    public fun withCrossOutCleared(): ListItem {
+        if (crossedOutAt == null && crossedOutBy == null) return this
+        return copy(crossedOutAt = null, crossedOutBy = null)
+    }
+
+    /**
+     * The list screen's action (iOS `toggleCrossedOut(in:myName:at:)`, ModelsListItem.swift:187-192): crosses out an
+     * unchecked item, or restores a crossed-out one. Signed with [myName] on a shared [list] (as [checkedBy] is), unsigned on
+     * a personal one. A checked item comes back unchanged.
+     */
+    public fun toggledCrossedOut(
+        list: ClearList,
+        myName: String,
+        at: Instant,
+    ): ListItem = withCrossedOut(!isCrossedOut, if (list.isSharedRemotely) myName else null, at)
 }

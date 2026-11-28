@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.core.database
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -28,6 +26,7 @@ import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.ParsedRecipe
 import com.mwbm.clearlist.core.model.ActivityAction
@@ -138,11 +137,7 @@ class ListRepositoryTest {
         seed: suspend RoomListStore.() -> Unit = {},
     ): App {
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         RoomListStore(db).seed()
         auth =
@@ -398,6 +393,89 @@ class ListRepositoryTest {
             assertTrue(backend.activity.isEmpty())
         }
 
+    /**
+     * Crossing out (docs/plans/designs/M2-cross-out.md §5.2, §9.2; iOS `CrossOutModelTests.sharedListsNameWhoCrossedItOutAndPersonalListsDont`
+     * through the list screen's write): on a shared list it's signed with the user's name and goes at once as the pair
+     * alone, with no feed entry; crossing out again restores it with both as null; a personal list stores it unsigned
+     * and tells the server nothing; a collected item, or a view-only copy, takes none.
+     */
+    @Test
+    fun `shared lists name who crossed it out and personal lists don't`() =
+        runTest {
+            val bread = ListItem(id = id(12), name = "Bread", createdAt = T0)
+            val app =
+                start {
+                    put(shared, milk, eggs.copy(isChecked = true))
+                    put(personal, bread)
+                }
+
+            val crossed = app.repository.toggleCrossedOut(shared, milk.id)
+            runCurrent()
+            assertTrue(crossed!!.isCrossedOut)
+            assertEquals("Sam", crossed.crossedOutBy)
+            assertEquals(now, crossed.crossedOutAt)
+            val stored = app.items(shared).first { it.id == milk.id }
+            assertEquals("Sam", stored.crossedOutBy)
+            assertEquals(now, stored.crossedOutAt)
+            assertEquals(now, app.list(shared)?.updatedAt)
+            val (patched, pair) = backend.patches.single()
+            assertEquals(milk.id, patched)
+            assertEquals(setOf("crossed_out_at", "crossed_out_by"), pair.keys)
+            assertEquals("Sam", pair.text("crossed_out_by"))
+            assertTrue(backend.activity.isEmpty())
+
+            val restored = app.repository.toggleCrossedOut(shared, milk.id)
+            runCurrent()
+            assertFalse(restored!!.isCrossedOut)
+            assertNull(app.items(shared).first { it.id == milk.id }.crossedOutAt)
+            val restore = backend.patches.last().second
+            assertEquals(JsonNull, restore["crossed_out_at"])
+            assertEquals(JsonNull, restore["crossed_out_by"])
+            // A collected item can't be crossed out.
+            assertNull(app.repository.toggleCrossedOut(shared, eggs.id))
+            runCurrent()
+            assertEquals(2, backend.patches.size)
+            assertTrue(backend.activity.isEmpty())
+
+            backend.calls.clear()
+            val personalCrossed = app.repository.toggleCrossedOut(personal, bread.id)
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertTrue(personalCrossed!!.isCrossedOut)
+            assertNull(personalCrossed.crossedOutBy)
+            assertEquals(now, app.items(personal).single().crossedOutAt)
+            assertNull(app.items(personal).single().crossedOutBy)
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `a view-only copy can't cross out, and a chip restores a crossed-out item instead of adding one`() =
+        runTest {
+            val viewing = shared.copy(id = id(3), shareRole = ShareRole.VIEWER)
+            val cake = ListItem(id = id(13), name = "Cake", createdAt = T0)
+            val app =
+                start {
+                    put(viewing, cake)
+                    put(shared, milk.withCrossedOut(true, "Olive", T0))
+                }
+            assertNull(app.repository.toggleCrossedOut(viewing, cake.id))
+            runCurrent()
+            assertTrue(backend.calls.isEmpty())
+            assertNull(app.items(viewing).single().crossedOutAt)
+
+            val bumped = app.repository.bump(shared, milk.id)
+            runCurrent()
+            assertFalse(bumped!!.isCrossedOut)
+            assertEquals(1.0, bumped.quantity, 0.0)
+            assertEquals(
+                setOf("crossed_out_at", "crossed_out_by"),
+                backend.patches
+                    .single()
+                    .second.keys,
+            )
+            assertEquals(2.0, app.repository.bump(shared, milk.id)?.quantity)
+        }
+
     @Test
     fun `a reorder sends each item that moved after the pause`() =
         runTest {
@@ -499,7 +577,7 @@ class ListRepositoryTest {
             val app = start { put(shared) }
             val party = Instant.parse("2026-11-01T19:00:00.750Z")
 
-            val saved = app.repository.setEvent(shared, party, "Southbank Centre")
+            val saved = app.repository.setEvent(shared, party, null, "Southbank Centre", null)
             assertEquals(party, saved?.eventDate)
             assertEquals(now, saved?.updatedAt)
             advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
@@ -513,10 +591,10 @@ class ListRepositoryTest {
 
             // The same again: nothing is written, so the list isn't marked updated, and nothing goes.
             now = now.plusSeconds(60)
-            assertNull(app.repository.setEvent(shared, party, "Southbank Centre"))
+            assertNull(app.repository.setEvent(shared, party, null, "Southbank Centre", null))
             assertEquals(now.minusSeconds(60), app.list(shared)!!.updatedAt)
 
-            assertEquals(null, app.repository.setEvent(shared, null, null)?.eventDate)
+            assertEquals(null, app.repository.setEvent(shared, null, null, null, null)?.eventDate)
             advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
             runCurrent()
             assertEquals(2, backend.metadataPatches.size)
@@ -537,8 +615,8 @@ class ListRepositoryTest {
                 }
             val party = Instant.parse("2026-11-01T19:00:00Z")
 
-            assertNull(app.repository.setEvent(viewing, party, "Home"))
-            assertEquals("Home", app.repository.setEvent(personal, party, "Home")?.eventPlace)
+            assertNull(app.repository.setEvent(viewing, party, null, "Home", null))
+            assertEquals("Home", app.repository.setEvent(personal, party, null, "Home", null)?.eventPlace)
             advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
             runCurrent()
             assertTrue(backend.calls.isEmpty())

@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.core.database
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.FakeBackend
@@ -12,6 +10,7 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
@@ -45,9 +44,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Recurring lists' resets on Room with the real repository and engine (iOS `NotificationService.reconcile` and
- * `ClearList.resetForNewCycle`, ServicesNotificationService.swift:186-205, ModelsList.swift:244-271): the lists the
- * store offers as scheduled; a reset due since the last one unticks what was ticked before it (keeping the items and who
+ * Recurring lists' resets on Room with the real repository and engine (iOS `NotificationService.reconcile(in:)`,
+ * ServicesNotificationService.swift, and `ClearList.resetForNewCycle(due:now:)`, ModelsList.swift): the lists the store offers
+ * as scheduled; a reset due since the last one unticks what was ticked before it (keeping the items and who
  * ticked nothing since), once per cycle; a shared list resets only on its owner's copy, its unticks sent to everyone as
  * `(is_checked, checked_by, checked_at)` with nothing in the feed; a member's copy only reminds. Ports ListAssignmentsTests'
  * recurring-reset cases on Android's store (J2 ported them on the pure rules).
@@ -61,7 +60,7 @@ class ListScheduleResetsTest {
 
     /** Wednesday 28 October 2026, 21:00 UTC: Monday's 20:00 reset has passed since the last one on Sunday. */
     private var now: Instant = Instant.parse("2026-10-28T21:00:00Z")
-    private val utc: ZoneId = ZoneOffset.UTC
+    private var zone: ZoneId = ZoneOffset.UTC
 
     private val weekly =
         ClearList(
@@ -101,11 +100,7 @@ class ListScheduleResetsTest {
 
     private suspend fun TestScope.start(seed: suspend RoomListStore.() -> Unit): App {
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         store.seed()
@@ -124,7 +119,7 @@ class ListScheduleResetsTest {
         engine.loadMyDisplayName()
         backend.calls.clear()
         val repository = ListRepository(store, engine, auth, clock = { now })
-        val resets = ListScheduleResets(store::scheduledLists, { ACCOUNT_A }, repository, { now }, { utc })
+        val resets = ListScheduleResets(store::scheduledLists, { ACCOUNT_A }, repository, { now }, { zone })
         return App(store, repository, resets, engine)
     }
 
@@ -173,6 +168,37 @@ class ListScheduleResetsTest {
             // The next Monday's has passed: the next cycle.
             now = Instant.parse("2026-11-02T20:00:00Z")
             assertEquals(1, app.resets.reconcile())
+        }
+
+    /**
+     * The night the clocks go back (25 October 2026 in London: 01:30 BST, then 01:30 GMT an hour later): a daily 01:30 list
+     * reset at the first 01:30 has nothing due at 01:40 GMT, past the second, so what was ticked between the two stays ticked
+     * (iOS matches a repeated time at its first only; the old Android rule reset it again and unticked it).
+     */
+    @Test
+    fun `a list reset at the first half past one of the fall-back night has nothing due after the second`() =
+        runTest {
+            zone = ZoneId.of("Europe/London")
+            val first = Instant.parse("2026-10-25T00:30:00Z")
+            val nightly =
+                weekly.copy(
+                    recurrence = RecurrenceFrequency.DAILY,
+                    recurrenceWeekday = null,
+                    recurrenceHour = 1,
+                    recurrenceMinute = 30,
+                    lastResetAt = first,
+                )
+            val between = tickedBefore.copy(checkedAt = Instant.parse("2026-10-25T00:50:00Z"))
+            val app = start { insertList(nightly, listOf(between, open)) }
+            now = Instant.parse("2026-10-25T01:40:00Z")
+
+            assertEquals(0, app.resets.reconcile())
+            runCurrent()
+
+            val hoover = app.store.items(nightly.key).first { it.name == "Hoover" }
+            assertTrue(hoover.isChecked)
+            assertEquals(between.checkedAt, hoover.checkedAt)
+            assertEquals(first, app.store.list(nightly.key)?.lastResetAt)
         }
 
     @Test

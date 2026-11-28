@@ -10,7 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** iOS ContentView's start-up and scene-phase pipelines (ContentView.swift:78-156): order, once per account, no interleaving. */
+/** iOS ContentView's start-up and scene-phase pipelines (ContentView.swift:78-159): order, once per account, no interleaving. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppStartupTest {
     private class RecordingSteps : StartupSteps {
@@ -123,7 +123,7 @@ class AppStartupTest {
             assertEquals(emptyList(), steps.staleEnds)
             startup.foreground()
             runCurrent()
-            // Before the foreground's own steps (iOS ends them before anything else, ContentView.swift:80, :126).
+            // Before the foreground's own steps (iOS ends them before anything else, ContentView.swift:105, :159).
             assertEquals(listOf(launchSteps.size - 1), steps.staleEnds)
             steps.ran.clear()
             steps.staleEnds.clear()

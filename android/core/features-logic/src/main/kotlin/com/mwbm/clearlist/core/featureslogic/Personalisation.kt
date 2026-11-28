@@ -152,7 +152,10 @@ public data class UserCustomItem(
 
 /** The list screen's add rules (iOS `ListDetailView.insertItem`, `addItem`, `addOrIncrement`, `incrementTarget`). */
 public object ListAdd {
-    /** The item a chip or More tap bumps instead of adding a duplicate: one still to get with the same name. A collected one is left alone. */
+    /**
+     * The item a chip or More tap bumps instead of adding a duplicate: one still to get (or crossed out) with the same
+     * name. A collected one is left alone (ViewsListDetailView.swift:1592-1601).
+     */
     public fun incrementTarget(
         name: String,
         items: List<ListItem>,
@@ -161,8 +164,14 @@ public object ListAdd {
         return items.firstOrNull { !it.isChecked && it.name.trim().lowercase() == key }
     }
 
-    /** [existing] with one more, within the server's bounds. */
-    public fun bumped(existing: ListItem): ListItem = existing.copy(quantity = ServerBounds.quantity(existing.quantity + 1))
+    /**
+     * A chip for an item already on the list (iOS `bumpOrRestore`, ViewsListDetailView.swift:1603-1611): a crossed-out one
+     * comes back as it was (decision D5), anything else gets one more, within the server's bounds.
+     */
+    public fun bumped(existing: ListItem): ListItem {
+        if (existing.isCrossedOut) return existing.withCrossOutCleared()
+        return existing.copy(quantity = ServerBounds.quantity(existing.quantity + 1))
+    }
 
     /** Ticking records purchases on everyday grocery lists only (ticking a template's item is editing it, not shopping). */
     public fun recordsPurchases(list: ClearList): Boolean = list.listType == ListType.GROCERY && !list.isTemplate

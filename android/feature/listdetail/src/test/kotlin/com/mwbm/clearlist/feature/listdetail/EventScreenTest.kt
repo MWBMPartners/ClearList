@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 
 /**
- * The event under touch and TalkBack (iOS ViewsListEventSheet.swift; ViewsListDetailView.swift:1006-1017): More's
+ * The event under touch and TalkBack (iOS ViewsListEventSheet.swift; ViewsListDetailView.swift:1005-1016): More's
  * Add Event Details / Event Details, the card read as one button with its countdown, the sheet's switch, Starts
  * capsules, place and Open in Maps, Done and Remove Event Details, Who's Coming and Your reply with its failure, and a
  * view-only copy that can reply but not change the event. In British English, as the iOS references.
@@ -151,7 +151,10 @@ class EventScreenTest {
                     .getOrNull(SemanticsProperties.Text)
                     .orEmpty()
                     .map { it.text }
-        assertEquals(listOf("Countdown: 4d 9h 19m", "Sun 1 Nov at 19:00", "Southbank Centre, London", "2 going · 1 maybe"), read)
+        assertEquals(
+            listOf("Countdown: 4 days, 9 hours, 19 minutes", "Sun 1 Nov at 19:00", "Southbank Centre, London", "2 going · 1 maybe"),
+            read,
+        )
         card.performClick()
         compose.waitUntil(5_000) { shows("Who's Coming") }
         assertEquals(listOf("shown"), calls)
@@ -176,10 +179,15 @@ class EventScreenTest {
         compose.onNodeWithText("19:00").assert(role(Role.Button))
 
         placeField.performTextReplacement("Southbank Centre")
-        compose.onNodeWithText("Open in Maps").performClick()
+        // Find on Map (M4) pushes Open in Maps below the medium detent: scrolled to, as a finger would.
+        compose.onNodeWithText("Open in Maps").performScrollTo().performClick()
         compose.onNodeWithText("Done").performClick()
         assertEquals(listOf("shown", "maps Southbank Centre", "save"), calls)
-        assertEquals(EventForm(true, Instant.parse("2026-10-28T19:00:00Z"), "Southbank Centre"), saved.single())
+        // The end waits at three hours after the start, off.
+        assertEquals(
+            EventForm(true, Instant.parse("2026-10-28T19:00:00Z"), "Southbank Centre", end = Instant.parse("2026-10-28T22:00:00Z")),
+            saved.single(),
+        )
         compose.waitUntil(5_000) { !shows("When") }
     }
 
@@ -194,7 +202,7 @@ class EventScreenTest {
             .performScrollTo()
             .assert(role(Role.Button))
             .performClick()
-        assertEquals(EventForm(false, Gallery.EVENT, ""), saved.single())
+        assertEquals(EventForm(false, Gallery.EVENT, "", end = Gallery.EVENT.plusSeconds(3 * 3_600)), saved.single())
         compose.waitUntil(5_000) { !shows("When") }
     }
 

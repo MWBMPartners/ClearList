@@ -9,7 +9,7 @@ import java.time.Instant
 
 /**
  * A tap on a row of the shopping notification (iOS `ToggleItemIntent`, AppIntentsToggleItemIntent.swift, whose queued
- * toggle `ContentView.processToggleQueue` applies, ContentView.swift:510-530): the item on list [listId] is ticked or
+ * toggle `CompanionInboxApplier.processToggles` applies, ServicesCompanionInbox.swift:115-143): the item on list [listId] is ticked or
  * unticked as the tap asks, for the account the notice was shown for only, never a view-only copy's; a grocery list's
  * purchase history follows, as for a tick in the app; and the notice shows it at once when no shopping screen runs
  * to redraw it ([ShoppingActivityService.reflectTap]). Android has no App Group inbox: the tap is applied in the app's

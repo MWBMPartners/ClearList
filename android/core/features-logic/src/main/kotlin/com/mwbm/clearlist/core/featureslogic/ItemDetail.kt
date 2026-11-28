@@ -1,15 +1,14 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DateFormats
 import com.mwbm.clearlist.core.model.ItemUnit
 import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.floor
@@ -136,7 +135,7 @@ public object ItemDetail {
     }
 
     /**
-     * The Due switch (iOS `dueRow`'s Toggle, ViewsItemDetailSheet.swift:298-327): on keeps the date the item has, else
+     * The Due switch (iOS `dueRow`'s Toggle, ViewsItemDetailSheet.swift:377-406): on keeps the date the item has, else
      * 6 pm today, or tomorrow once that's passed (iOS `defaultDue`); off, no due date.
      */
     public fun dueToggled(
@@ -210,16 +209,16 @@ public object ItemDetail {
                 .withZone(zone)
                 .format(at)
         val timePattern =
-            DateTimeFormatterBuilder
-                .getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale)
+            DateFormats
+                .shortTimePattern(locale)
                 .replace("HH", "H")
                 .replace("hh", "h")
-        val time = DateTimeFormatter.ofPattern(timePattern, locale).withZone(zone).format(at)
+        val time = DateFormats.formatter(timePattern, locale).withZone(zone).format(at)
         return "$date at $time"
     }
 }
 
-/** An item's photo as iOS stores it (`receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)`, UtilitiesExtensions.swift:100-158). */
+/** An item's photo as iOS stores it (`receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)`, UtilitiesExtensions.swift:114-172). */
 public object ItemPhoto {
     public const val MAX_DIMENSION: Int = 1600
     public const val MAX_BYTES: Int = 1_048_576

@@ -3,7 +3,6 @@ package com.mwbm.clearlist
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -35,6 +34,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,6 +58,7 @@ import com.mwbm.clearlist.core.wear.WatchInboxError
 import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchToggle
 import com.mwbm.clearlist.feature.home.NEW_LIST_TAG
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -68,7 +71,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
@@ -78,7 +80,7 @@ import javax.inject.Inject
 
 /**
  * The app as launched, on the app's Hilt graph (only the Keystore key is replaced): the sign-in gate, links that
- * open the app (ClearlistApp.swift:185-205, ContentView.swift:661-766), the start-up pipeline when the tabs appear,
+ * open the app (ClearlistApp.swift:189-209, ContentView.swift `handleDeepLink` and the link handlers after it), the start-up pipeline when the tabs appear,
  * and the theme following Settings.
  */
 @HiltAndroidTest
@@ -144,7 +146,7 @@ class AppShellTest {
     /** Waits for [condition], running the main looper meanwhile: saved settings and Room results resume there. */
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 
@@ -252,10 +254,43 @@ class AppShellTest {
         // Still there during the 6 s window; deleted once it ends.
         assertEquals(1, homeLists().size)
         compose.mainClock.advanceTimeBy(7_000)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        MainLooper.idleFor(Duration.ofSeconds(7))
         waitFor { homeLists().isEmpty() }
         // Home follows the store: the row and the Undo bar are gone.
         waitFor { compose.onAllNodesWithTag(undo).fetchSemanticsNodes().isEmpty() && !homeShows("Groceries") }
+    }
+
+    /**
+     * iOS `ListDeletionUndo`'s scene-phase handler (ViewsComponentsListDeletionUndo.swift:116-118) on the app's wiring:
+     * the process leaving the foreground (the real `ProcessLifecycleOwner`, driven by the test) ends the Undo
+     * window at once, so a deletion can't outlive the app. The window is 6 s; the list is gone well inside it.
+     */
+    @Test
+    fun `leaving the app ends the list's Undo window`() {
+        localOnly()
+        // Robolectric doesn't run androidx.startup, so nothing feeds the process lifecycle from the Activities: the test
+        // does, on the real ProcessLifecycleOwner the shell's effect watches.
+        val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        if (process.currentState == Lifecycle.State.INITIALIZED) process.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        if (process.currentState == Lifecycle.State.CREATED) process.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        if (process.currentState == Lifecycle.State.STARTED) process.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        launch()
+        waitFor { homeShows("Groceries") }
+        compose.onNodeWithTag("list-Groceries").performTouchInput {
+            swipeLeft(startX = right - 10f, endX = right - 10f - 120.dp.toPx())
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("list-Groceries").performTouchInput { click(centerRight.copy(x = right - 10f)) }
+        waitFor { compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().isNotEmpty() && !homeShows("Groceries") }
+        // A second into the window the list is still stored.
+        MainLooper.idleFor(Duration.ofSeconds(1))
+        assertEquals(1, homeLists().size)
+
+        // The app leaves the foreground.
+        process.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        process.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        MainLooper.idleFor(Duration.ofSeconds(1))
+        waitFor { homeLists().isEmpty() }
     }
 
     /** Part of iOS ClearlistUITests `testArchivedListOpensReadOnlyThenRestoresAndDeletes`: archiving from the long-press menu. */
@@ -338,7 +373,7 @@ class AppShellTest {
         }
         assertTrue(!homeShows("Groceries"))
         compose.mainClock.advanceTimeBy(7_000)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        MainLooper.idleFor(Duration.ofSeconds(7))
         waitFor { homeLists().isEmpty() }
         assertTrue(!homeShows("Groceries"))
     }
@@ -577,7 +612,7 @@ class AppShellTest {
 
     @Test
     fun `a watch's tick the phone refuses says so on the phone too, until OK`() {
-        // iOS posts `appGroupQueueFailure` for every refusal and ContentView shows it (ContentView.swift:180-182, :206-212).
+        // iOS posts `appGroupQueueFailure` for every refusal and ContentView shows it (ContentView.swift:183-185, :209-215).
         localOnly()
         launch()
         waitFor { homeLists().isNotEmpty() }

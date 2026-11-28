@@ -1,0 +1,499 @@
+package com.mwbm.clearlist.feature.trip
+
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.iossources.AndroidStrings
+import com.mwbm.clearlist.testing.iossources.IosSources
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The trip screens' words and identifiers against the Swift they come from (holiday plan M5: ViewsTripRootView.swift,
+ * ViewsTripOverviewView.swift, ViewsStopAgendaView.swift, ViewsTripDayView.swift, ViewsPlanCard.swift, ViewsStopDetailsSheet.swift,
+ * ViewsAddToTripSheet.swift, ViewsComponentsListKinds.swift), so a change on iOS fails here until Android follows: each string, each
+ * accessibility identifier (every one is in the Swift and in a testTag here) and the Trip kind.
+ */
+class TripSourcesTest {
+    private val strings: Map<String, String> by lazy { AndroidStrings.read() }
+
+    private val ios: File get() = IosSources.clearlist
+
+    private fun swift(file: String): String = File(ios, file).readText()
+
+    private val kotlin: String by lazy {
+        File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
+    }
+
+    private val root = "ViewsTripRootView.swift"
+    private val overview = "ViewsTripOverviewView.swift"
+    private val agenda = "ViewsStopAgendaView.swift"
+    private val day = "ViewsTripDayView.swift"
+    private val card = "ViewsPlanCard.swift"
+    private val stop = "ViewsStopDetailsSheet.swift"
+    private val addToTrip = "ViewsAddToTripSheet.swift"
+    private val tripBills = "UtilitiesTripBills.swift"
+    private val engine = "ServicesSharedListSyncEngine.swift"
+
+    /** Each string: its name, the Swift file, the Swift text there (as the source writes it), and the Android text. */
+    private val table =
+        listOf(
+            listOf("trip_reorder_done", root, "Button(\"Done\") { withAnimation { reordering = false } }", "Done"),
+            listOf(
+                "trip_delete_stop",
+                root,
+                "Button(\"Delete Stop\", role: .destructive) { if let stop = stopToDelete { delete(stop) } }",
+                "Delete Stop",
+            ),
+            listOf("trip_cancel", root, "Button(\"Cancel\", role: .cancel) {}", "Cancel"),
+            listOf("trip_delete_stop_title", root, "\"Delete \\(\$0.name)?\"", "Delete %1\$s?"),
+            listOf(
+                "trip_delete_stop_shared",
+                root,
+                "\"Its plans and sub-stops are deleted for everyone on the trip.\"",
+                "Its plans and sub-stops are deleted for everyone on the trip.",
+            ),
+            listOf("trip_delete_stop_personal", root, "\"Its plans and sub-stops are deleted.\"", "Its plans and sub-stops are deleted."),
+            listOf("trip_move_out", root, ".alert(\"Move Out of Trip\"", "Move Out of Trip"),
+            listOf("trip_move_out_confirm", root, "Button(\"Move Out\")", "Move Out"),
+            listOf("trip_move_out_failed_title", root, ".alert(\"Couldn't Move the Stop\"", "Couldn't Move the Stop"),
+            listOf(
+                "trip_move_out_offline",
+                tripBills,
+                "static let offline = \"Connect to the internet to move a stop out of a shared trip.\"",
+                "Connect to the internet to move a stop out of a shared trip.",
+            ),
+            listOf(
+                "trip_move_out_has_bills",
+                engine,
+                "return \"This stop has bills, so it can't move out of the trip.\"",
+                "This stop has bills, so it can't move out of the trip.",
+            ),
+            listOf("trip_first_stop_move", root, "Button(\"Move Plans\")", "Move Plans"),
+            listOf("trip_first_stop_keep", root, "Button(\"Keep Them in the Trip\", role: .cancel) {}", "Keep Them in the Trip"),
+            listOf("stop_details", root, "node.isStop ? \"Stop Details\" : \"Trip Details\"", "Stop Details"),
+            listOf("trip_details", root, "node.isStop ? \"Stop Details\" : \"Trip Details\"", "Trip Details"),
+            listOf("trip_reorder_stops", root, "Label(\"Reorder Stops\", systemImage: \"arrow.up.arrow.down.circle\")", "Reorder Stops"),
+            listOf("settings_shift_later", root, "Label(\"Shift Later Plans\", systemImage: \"arrow.right.to.line\")", "Shift Later Plans"),
+            listOf("trip_activity", root, "Label(\"Activity\", systemImage: \"clock.arrow.circlepath\")", "Activity"),
+            listOf("trip_turn_back", root, "Label(\"Turn Back into a List\", systemImage: \"list.bullet\")", "Turn Back into a List"),
+            listOf("trip_scan_bill", root, "Label(\"Scan Bill\", systemImage: \"person.2.crop.square.stack\")", "Scan Bill"),
+            listOf("trip_bills", root, "Label(\"Bills (\\(count))\", systemImage: \"list.bullet.rectangle\")", "Bills (%1\$d)"),
+            // M8 §9.2: the trip's More menu holds Add Expense and Balances beside the bills.
+            listOf("trip_add_expense", root, "Label(\"Add Expense\", systemImage: \"plus.circle\")", "Add Expense"),
+            listOf("trip_balances", root, "Label(\"Balances\", systemImage: \"arrow.left.arrow.right\")", "Balances"),
+            listOf("trip_mute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Mute Alerts"),
+            listOf("trip_unmute_alerts", root, "Label(alertsMuted ? \"Unmute Alerts\" : \"Mute Alerts\"", "Unmute Alerts"),
+            listOf("trip_alerts_muted", root, "\"Alerts muted for this trip\"", "Alerts muted for this trip"),
+            listOf("trip_alerts_on", root, "\"Alerts back on for this trip\"", "Alerts back on for this trip"),
+            listOf(
+                "trip_alerts_failed",
+                root,
+                "show(toast: \"Couldn't change alerts. Check your connection.\")",
+                "Couldn't change alerts. Check your connection.",
+            ),
+            listOf("trip_undo", root, "Button(\"Undo\", action: onUndo)", "Undo"),
+            listOf("trip_countdown_label", overview, "Text(\"until the trip\")", "until the trip"),
+            listOf("trip_progress", overview, "Text(\"Day \\(day) of \\(total)\")", "Day %1\$d of %2\$d"),
+            listOf("trip_add_stop", overview, "Label(\"Add Stop\", systemImage: \"plus.circle.fill\")", "Add Stop"),
+            listOf("trip_owner_only", overview, "Text(\"Only the trip's owner can add stops.\")", "Only the trip's owner can add stops."),
+            listOf("trip_not_in_stop", overview, "Text(\"Not in a Stop\")", "Not in a Stop"),
+            listOf("stop_card_hint", overview, ".accessibilityHint(\"Opens the stop\")", "open the stop"),
+            listOf("trip_edit_stop", overview, "Label(\"Edit Stop\", systemImage: \"pencil\")", "Edit Stop"),
+            listOf("trip_add_substop", overview, "Label(\"Add Sub-stop\", systemImage: \"plus\")", "Add Sub-stop"),
+            listOf("trip_move_up", overview, "Label(\"Move Up\", systemImage: \"arrow.up\")", "Move Up"),
+            listOf("trip_move_down", overview, "Label(\"Move Down\", systemImage: \"arrow.down\")", "Move Down"),
+            listOf("trip_move_stop_up", overview, ".accessibilityLabel(\"Move \\(stop.name) Up\")", "Move %1\$s Up"),
+            listOf("trip_move_stop_down", overview, ".accessibilityLabel(\"Move \\(stop.name) Down\")", "Move %1\$s Down"),
+            listOf("stop_ideas", agenda, "Text(\"Ideas\")", "Ideas"),
+            listOf(
+                "stop_ideas_empty",
+                agenda,
+                "Text(\"Ideas without a day go here. Drag one onto a day to plan it.\")",
+                "Ideas without a day go here. Drag one onto a day to plan it.",
+            ),
+            listOf(
+                "stop_ideas_label",
+                agenda,
+                ".accessibilityLabel(byVotes ? \"Ideas, \\(count), most votes first\" : \"Ideas, \\(count)\")",
+                "Ideas, %1\$d",
+            ),
+            listOf(
+                "stop_ideas_label_by_votes",
+                agenda,
+                ".accessibilityLabel(byVotes ? \"Ideas, \\(count), most votes first\" : \"Ideas, \\(count)\")",
+                "Ideas, %1\$d, most votes first",
+            ),
+            listOf("stop_ideas_by_votes", agenda, "Text(\"Most votes first\")", "Most votes first"),
+            listOf("plan_vote", card, ".accessibilityLabel(\"Vote\")", "Vote"),
+            listOf(
+                "plan_vote",
+                card,
+                "Label(vote.tally.mine ? \"Remove Vote\" : \"Vote\", systemImage: vote.tally.mine ? \"hand.thumbsup.fill\" : \"hand.thumbsup\")",
+                "Vote",
+            ),
+            listOf(
+                "plan_vote_remove",
+                card,
+                "Label(vote.tally.mine ? \"Remove Vote\" : \"Vote\", systemImage: vote.tally.mine ? \"hand.thumbsup.fill\" : \"hand.thumbsup\")",
+                "Remove Vote",
+            ),
+            listOf("day_empty", agenda, "Text(\"Nothing planned\")", "Nothing planned"),
+            listOf("day_chip_hint", agenda, ".accessibilityHint(\"Shows the day\")", "show the day"),
+            listOf("day_open", agenda, ".accessibilityLabel(\"Open Day \\(number)\")", "Open Day %1\$d"),
+            listOf("day_open_action", agenda, ".accessibilityAction(named: \"Open Day\", onOpen)", "Open Day"),
+            listOf("stop_no_dates", agenda, "Text(\"Add dates to plan by day\")", "Add dates to plan by day"),
+            listOf("stop_add_dates", agenda, "Button(\"Add Dates\") { actions.editStop(node) }", "Add Dates"),
+            listOf("trip_empty_title", agenda, "Text(\"Where and when?\")", "Where and when?"),
+            listOf(
+                "trip_empty_message",
+                agenda,
+                "Text(\"Add the trip's place and dates, then plan by day or add stops.\")",
+                "Add the trip's place and dates, then plan by day or add stops.",
+            ),
+            listOf("trip_add_details", agenda, "Button(\"Add Dates and Place\") { actions.editStop(node) }", "Add Dates and Place"),
+            listOf("day_previous", day, ".accessibilityLabel(\"Previous Day\")", "Previous Day"),
+            listOf("day_next", day, ".accessibilityLabel(\"Next Day\")", "Next Day"),
+            listOf("day_free_time", day, "Text(\"\\(TripText.duration(minutes: minutes)) free\")", "%1\$s free"),
+            listOf("day_add_plan", day, "placeholder: \"Add a plan…\"", "Add a plan…"),
+            listOf("plan_any_time", day, "Text(minute.map(timeText) ?? \"Any time\")", "Any time"),
+            listOf("plan_any_time_button", day, "Button(\"Any Time\") { minute = nil; showTime = false }", "Any Time"),
+            listOf("day_time_any", day, "\"Time, any time\"", "Time, any time"),
+            listOf("swipe_not_done", day, "Label(item.isChecked ? \"Not Done\" : \"Done\"", "Not Done"),
+            listOf("plan_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Done"),
+            listOf("plan_not_done", card, ".accessibilityLabel(item.isChecked ? \"Done\" : \"Not done\")", "Not done"),
+            listOf("menu_view_details", card, "Label(\"View Details\", systemImage: \"info.circle\")", "View Details"),
+            listOf("plan_move_earlier", card, "Label(\"Move Earlier\", systemImage: \"arrow.up\")", "Move Earlier"),
+            listOf("plan_move_later", card, "Label(\"Move Later\", systemImage: \"arrow.down\")", "Move Later"),
+            listOf("plan_move_to_day", card, "Label(\"Move to Day…\", systemImage: \"calendar\")", "Move to Day…"),
+            listOf("plan_move_to_ideas", card, "Label(\"Move to Ideas\", systemImage: \"lightbulb\")", "Move to Ideas"),
+            listOf("plan_move_to_stop", card, "Label(\"Move to Stop…\", systemImage: \"arrow.right.circle\")", "Move to Stop…"),
+            listOf("plan_move_to_action", card, "Button(\"Move to \\(TripText.headerDate(day))\")", "Move to %1\$s"),
+            listOf("plan_delete", card, "Label(\"Delete\", systemImage: \"trash\")", "Delete"),
+            listOf("stop_name", stop, "TextField(\"Name\", text: \$name)", "Name"),
+            listOf("stop_place", stop, "Section(\"Place\")", "Place"),
+            listOf("stop_dates_toggle", stop, "Toggle(\"Add Dates\", isOn: \$hasDates)", "Add Dates"),
+            listOf("stop_first_day", stop, "DatePicker(\"First Day\"", "First Day"),
+            listOf("stop_last_day", stop, "DatePicker(\"Last Day\"", "Last Day"),
+            listOf("stop_add", stop, "Button(node == nil ? \"Add\" : \"Done\")", "Add"),
+            listOf("event_find_on_map", stop, "Label(\"Find on Map\", systemImage: \"magnifyingglass\")", "Find on Map"),
+            listOf("list_add_to_trip_title", addToTrip, ".navigationTitle(\"Add to Trip\")", "Add to Trip"),
+            listOf("list_add_to_trip_none", addToTrip, "ContentUnavailableView(\"No trips yet\"", "No trips yet"),
+            listOf(
+                "list_add_to_trip_none_message",
+                addToTrip,
+                "description: Text(\"Make a list a trip first, then add lists to it.\")",
+                "Make a list a trip first, then add lists to it.",
+            ),
+        )
+
+    @Test
+    fun `the trip strings are iOS's words`() {
+        for ((name, file, source, text) in table) {
+            assertTrue("$name: `$source` isn't in $file", source in swift(file))
+            assertEquals(name, text, strings[name])
+        }
+    }
+
+    /**
+     * The strip's Ideas and All chips (F1 §1.1), scoped to `DayStrip` and `StripChip`: captions, labels, hints, symbols and
+     * identifiers, in the order iOS lays them out (Ideas, the days, All), and the hint the day chip now reads.
+     */
+    @Test
+    fun `the strip's Ideas and All chips are iOS's`() {
+        val source = swift(agenda)
+        val strip = source.substringAfter("struct DayStrip: View").substringBefore("struct StripChip: View")
+        val chip = source.substringAfter("struct StripChip: View").substringBefore("struct DayChip: View")
+        val dayChip = source.substringAfter("struct DayChip: View").substringBefore("struct DayHeader")
+        for (piece in listOf(
+            "StripChip(caption: \"Ideas\", big: .text(\"\\(ideaCount)\"), symbol: \"lightbulb\"",
+            "label: \"Ideas, \\(ideaCount)\"",
+            "hint: \"Shows the ideas\", identifier: \"day-chip-ideas\"",
+            "StripChip(caption: \"All\", big: .symbol(\"list.bullet\"), symbol: nil",
+            "label: \"All Days\", hint: \"Shows the full itinerary\", identifier: \"day-chip-all\"",
+        )) {
+            assertTrue("`$piece` isn't in DayStrip", piece in strip)
+        }
+        assertTrue(
+            "Ideas, the days, All",
+            strip.indexOf(
+                "day-chip-ideas",
+            ) < strip.indexOf("ForEach(days") &&
+                strip.indexOf("ForEach(days") < strip.indexOf("day-chip-all"),
+        )
+        assertTrue("All isn't a drop target", "canDrop: false, label: \"All Days\"" in strip)
+        assertTrue(
+            "the chip's selected and button traits",
+            ".accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)" in chip,
+        )
+        assertTrue(".accessibilityHint(\"Shows the day\")" in dayChip)
+        assertEquals("Ideas", strings["stop_ideas"])
+        assertEquals("Ideas, %1\$d", strings["stop_ideas_label"])
+        assertEquals("All", strings["stop_chip_all"])
+        assertEquals("All Days", strings["stop_chip_all_label"])
+        assertEquals("show the ideas", strings["stop_chip_ideas_hint"])
+        assertEquals("show the full itinerary", strings["stop_chip_all_hint"])
+        for (tag in listOf("day-chip-ideas", "day-chip-all")) assertTrue("$tag isn't a testTag", "\"$tag\"" in kotlin)
+        // The symbols the chips draw are in the sheet's drawable map.
+        for (symbol in listOf("lightbulb", "list.bullet")) assertTrue("$symbol isn't drawn", "\"$symbol\"" in kotlin)
+    }
+
+    /** Every identifier of design §6.4, in the Swift views and as a testTag here. */
+    @Test
+    fun `every accessibility identifier is iOS's and a testTag here`() {
+        val views = listOf(root, overview, agenda, day, card, stop, addToTrip).joinToString("\n") { swift(it) }
+        val identifiers =
+            listOf(
+                "trip-share",
+                "trip-more",
+                "trip-details",
+                "trip-turn-back",
+                "trip-move-out",
+                "trip-undo",
+                "trip-undo-message",
+                "trip-mute",
+                "trip-toast",
+                "list-scan-bill",
+                "list-bills",
+                "trip-overview",
+                "trip-header",
+                "trip-countdown",
+                "trip-progress",
+                "trip-weather",
+                "trip-add-stop",
+                "trip-owner-only",
+                "trip-not-in-stop",
+                "trip-empty",
+                "trip-add-details",
+                "stop-agenda",
+                "stop-ideas",
+                "stop-ideas-sorted",
+                "day-chip-ideas",
+                "day-chip-all",
+                "stop-add-dates",
+                "day-strip",
+                "add-plan",
+                "trip-day",
+                "day-previous",
+                "day-next",
+                "day-now-next",
+                "day-add-plan",
+                "day-add-time",
+                "day-add-any-time",
+                "stop-name",
+                "stop-place",
+                "stop-place-remove",
+                "stop-dates-toggle",
+                "stop-first-day",
+                "stop-last-day",
+                "stop-save",
+                "stop-details-sheet",
+            )
+        for (id in identifiers) {
+            assertTrue("$id isn't in the Swift", "\"$id\"" in views)
+            assertTrue("$id isn't a testTag", "\"$id\"" in kotlin)
+        }
+        // The identifiers with an id or a date in them.
+        for (prefix in listOf(
+            "stop-card-",
+            "day-chip-",
+            "day-header-",
+            "day-open-",
+            "day-empty-",
+            "day-free-",
+            "day-page-",
+            "plan-check-",
+            "plan-overlap-",
+            "plan-",
+            "add-to-trip-",
+        )) {
+            assertTrue("$prefix… isn't in the Swift", "accessibilityIdentifier(\"$prefix" in views)
+            assertTrue("$prefix… isn't a testTag", "\"$prefix" in kotlin)
+        }
+    }
+
+    /**
+     * The More menu's bill and alert items (seams review S1, S2; `moreMenu`, ViewsTripRootView.swift:262-306): Scan Bill, Bills (n),
+     * then Shift Later Plans, Activity and Mute/Unmute Alerts, then the owner's Turn Back, Move Out and Delete Stop, in that order,
+     * with iOS's symbols; the toast lasts 2.5 s.
+     */
+    @Test
+    fun `the bill and alert items are in iOS's order with iOS's symbols`() {
+        val ios = swift(root)
+        val order = listOf("billItems", "Shift Later Plans", "\"Activity\"", "trip-mute", "trip-turn-back", "trip-move-out")
+        val iosAt = order.map { ios.indexOf(it, ios.indexOf("private var moreMenu")) }
+        assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
+        val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
+        val at =
+            listOf(
+                "list-scan-bill",
+                "list-bills",
+                "trip-shift-later",
+                "clock.arrow.circlepath",
+                "trip-mute",
+                "trip-turn-back",
+                "trip-move-out",
+            ).map { android.indexOf("\"$it\"", android.indexOf("private fun MoreMenu")) }
+        assertTrue("Android order: $at", at.all { it > 0 } && at == at.sorted())
+        for (symbol in listOf("person.2.crop.square.stack", "list.bullet.rectangle", "bell.slash", "\"bell\"")) {
+            assertTrue("$symbol isn't in the Swift", symbol in ios)
+            assertTrue("$symbol isn't in the Kotlin", symbol in android)
+        }
+        assertTrue("try? await Task.sleep(for: .seconds(2.5))" in ios || "2.5" in ios)
+        assertTrue("TOAST_MILLIS = 2500L" in android)
+        // The banner and the sheets are the list screen's own.
+        assertTrue("BillPickBanner(bill: bill" in ios && "billsScope: .trip(node: node, scope: scope)" in ios)
+    }
+
+    /**
+     * M8 §9.2 (ViewsTripRootView.swift:262-306, :423-460): Add Expense (`trip-add-expense`) follows Scan Bill, Balances
+     * (`trip-balances`) follows Bills (n) and is the whole trip's; Balances shows with a bill or a payment and never on an archived
+     * trip; the sheets are the trip's own over its root; the alert's route reads the whole tree.
+     */
+    @Test
+    fun `the balances entries are iOS's identifiers symbols order and conditions`() {
+        val ios = swift(root)
+        for (id in listOf("trip-add-expense", "trip-balances")) assertTrue("$id in iOS", "accessibilityIdentifier(\"$id\")" in ios)
+        val iosAt =
+            listOf(
+                "list-scan-bill",
+                "trip-add-expense",
+                "list-bills",
+                "trip-balances",
+            ).map { ios.indexOf("accessibilityIdentifier(\"$it\")") }
+        assertTrue("iOS order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
+        val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/TripScreen.kt").readText()
+        val at =
+            listOf("list-scan-bill", "trip-add-expense", "list-bills", "trip-balances", "trip-shift-later")
+                .map { android.indexOf("\"$it\"", android.indexOf("private fun MoreMenu")) }
+        assertTrue("Android order: $at", at.all { it > 0 } && at == at.sorted())
+        assertTrue(
+            "let balances = !readOnly && (count > 0 || hasSettlements)" in ios.replace("\n", "").replace("  ", " ") ||
+                "!readOnly && (count > 0 || hasSettlements)" in ios,
+        )
+        assertTrue("node.isSharedRemotely ? SharedBills.shared.balancesAvailable == true : true" in ios)
+        assertTrue(".trip(rootID: node.treeRootID)" in ios && "TripTree.tree(rootID: node.treeRootID, in: lists).map(\\.id)" in ios)
+        assertTrue("onShowBalances != null && !readOnly && (listed || bills.hasSettlements)" in android)
+    }
+
+    /**
+     * The ideas board's vote button (M9c §A6; `PlanVoteButton`, ViewsPlanCard.swift): its identifier `plan-vote-<uuid>`, label, value
+     * (`VoteText.value`) and thumb symbols, its size, padding, tint and font, and the card menu's entry right after View Details and
+     * before the editors-only block, as iOS orders them. The order's call is `IdeaOrder.sorted` through `TripPlanEdits.ideas`.
+     */
+    @Test
+    fun `the vote button is iOS's`() {
+        val ios = swift(card)
+        for (line in listOf(
+            "identifier: \"plan-vote-\\(uuid)\"",
+            ".accessibilityLabel(\"Vote\")",
+            ".accessibilityValue(VoteText.value(tally))",
+            ".accessibilityAddTraits(mine ? [.isButton, .isSelected] : .isButton)",
+            "Image(systemName: mine ? \"hand.thumbsup.fill\" : \"hand.thumbsup\")",
+            "if tally.count > 0 { Text(\"\\(tally.count)\").monospacedDigit() }",
+            ".appFont(size: 15, weight: .semibold)",
+            ".foregroundStyle(mine ? accent : theme.textSecondary)",
+            ".padding(.horizontal, 10)",
+            ".padding(.vertical, 6)",
+            ".background(Capsule().fill(mine ? accent.opacity(0.15) : theme.field))",
+            ".frame(minWidth: 44, minHeight: 44)",
+            "HapticFeedback.impact(.light)",
+            "if let vote, isIdea, typeSize.isAccessibilitySize",
+        )) {
+            assertTrue("`$line` isn't in $card", line in ios)
+        }
+        val android = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/PlanCard.kt").readText()
+        for (line in listOf(
+            "\"plan-vote-\$uuid\"",
+            "stateDescription = value",
+            "selected = vote.mine",
+            "VoteText.value(VoteTally(vote.count, vote.mine))",
+            "\"hand.thumbsup.fill\" else \"hand.thumbsup\"",
+            "if (vote.count > 0)",
+            "15f, tint",
+            "appNumber(15f, tint, FontWeight.SemiBold)",
+            "horizontal = 10.dp, vertical = 6.dp",
+            "accent.copy(alpha = 0.15f)",
+            "minWidth = 44.dp, minHeight = 44.dp",
+            "ClearlistHaptic.LIGHT",
+        )) {
+            assertTrue("`$line` isn't in PlanCard.kt", line in android)
+        }
+        // The menu entry: after View Details, before the editors-only entries, in both.
+        val iosMenu = ios.indexOf("private var menu")
+        val iosAt = listOf("Label(\"View Details\"", "if let vote, isIdea {", "if access.canEdit {").map { ios.indexOf(it, iosMenu) }
+        assertTrue("iOS menu order: $iosAt", iosAt.all { it > 0 } && iosAt == iosAt.sorted())
+        val androidMenu = android.indexOf("private fun planMenu")
+        val androidAt =
+            listOf(
+                "MenuEntry(viewDetails",
+                "if (vote != null)",
+                "if (!access.canEdit) return@buildList",
+            ).map { android.indexOf(it, androidMenu) }
+        assertTrue("Android menu order: $androidAt", androidAt.all { it > 0 } && androidAt == androidAt.sorted())
+        // The agenda: the order through the tallies, the header's byVotes, the card's conditions.
+        val agendaSwift = swift(agenda)
+        for (line in listOf(
+            "tallies: showsVotes ? votes.tallies(listID: node.id) : nil",
+            "let byVotes = showsVotes && ideas.contains { !\$0.isCrossedOut && votes.tally(itemID: \$0.id, listID: node.id).count > 0 }",
+            "vote: idea && showsVotes && !item.isCrossedOut ? vote(for: item) : nil",
+            "guard !readOnly, let root = TripTree.root(of: node, in: lists), root.isSharedRemotely, !root.isArchived else { return false }",
+            "votes.showsVotes(listID: node.id)",
+            "if StopAgendaVotes.opens(node: node, lists: lists, readOnly: readOnly) { votes.open(listIDs: [node.id]) }",
+            "!readOnly && TripTree.root(of: node, in: lists)?.isSharedRemotely == true",
+            "votes.setVote(!tally.mine, itemID: item.id, listID: listID)",
+        )) {
+            assertTrue("`$line` isn't in $agenda", line in agendaSwift)
+        }
+        assertTrue("IdeaOrder.sorted" in swift("ServicesTripPlanEdits.swift"))
+        for (words in listOf("No votes", "Your vote", "\\(tally.count) votes, including yours")) {
+            assertTrue("`$words` isn't in UtilitiesPlanVotes.swift", words in swift("UtilitiesPlanVotes.swift"))
+        }
+        val agendaKotlin = File("src/main/kotlin/com/mwbm/clearlist/feature/trip/StopAgendaScreen.kt").readText()
+        for (line in listOf(
+            "state.showsVotes(node)",
+            "TripPlanEdits.ideas(items, days, tallies)",
+            "!it.isCrossedOut && state.votes.tally(node.id, it.id).count > 0",
+            "row.idea && showsVotes && !row.item.isCrossedOut",
+            "actions.setVote(node.id, row.item.id, !tally.mine)",
+            "if (!state.readOnly) actions.votesShown(node.id)",
+        )) {
+            assertTrue("`$line` isn't in StopAgendaScreen.kt", line in agendaKotlin)
+        }
+    }
+
+    /** The Trip kind (ViewsComponentsListKinds.swift:72-75): after camping, general, teal, with its keywords. */
+    @Test
+    fun `the trip kind is iOS's`() {
+        val kinds = swift("ViewsComponentsListKinds.swift")
+        assertTrue(
+            (
+                ".init(id: \"trip\", name: \"Trip\", symbol: \"signpost.right.and.left\", " +
+                    "emoji: \"🧭\", type: .general, colorHex: \"#2DD4BF\","
+            ) in
+                kinds,
+        )
+        assertTrue("keywords: [\"itinerary\", \"road trip\", \"city break\", \"interrail\", \"tour\"]" in kinds)
+        val trip = ListKind.all.first { it.id == "trip" }
+        assertEquals(
+            listOf("Trip", "signpost.right.and.left", "🧭", ListType.GENERAL, "#2DD4BF"),
+            listOf(trip.name, trip.symbol, trip.emoji, trip.type, trip.colorHex),
+        )
+        assertEquals(listOf("itinerary", "road trip", "city break", "interrail", "tour"), trip.keywords)
+        assertEquals("camping", ListKind.all[ListKind.all.indexOf(trip) - 1].id)
+    }
+
+    /** The seed's trip: Spring tour, London (3 days) and Paris (2), as ServicesTripSeed.swift lays it out. */
+    @Test
+    fun `the seed is iOS's trip`() {
+        val seed = swift("ServicesTripSeed.swift")
+        assertTrue(
+            "static let tripName = \"Spring tour\"" in seed && "static let londonDays = 3" in seed && "static let parisDays = 2" in seed,
+        )
+        assertEquals("Spring tour", TripSeed.TRIP_NAME)
+        assertEquals(3, TripSeed.LONDON_DAYS)
+        assertEquals(2, TripSeed.PARIS_DAYS)
+        assertEquals(3L, TripSeed.FIRST_DAY_OFFSET)
+    }
+}

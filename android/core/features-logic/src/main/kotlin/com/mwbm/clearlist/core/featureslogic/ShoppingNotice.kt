@@ -7,7 +7,8 @@ import java.util.UUID
 
 /**
  * The start of solo shopping's notification (iOS `ShoppingActivityService.start(for:)`): the list as it is now, with
- * [totalItems] on it (iOS `list.totalCount`; the rows shopping shows then count instead, [ShoppingLiveState.totalItems]).
+ * [totalItems] on it (iOS `list.countedCount`, ServicesShoppingActivityService.swift:105-106: crossed-out items aren't part of
+ * the trip; the rows shopping shows then count instead, [ShoppingLiveState.totalItems]).
  */
 public fun ShoppingLiveStart.Companion.solo(
     list: ClearList,

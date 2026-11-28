@@ -108,7 +108,7 @@ public interface SharedRecipes {
     )
 }
 
-/** [SharedRecipes] on the Supabase calls iOS makes (ServicesSupabaseManager.swift:830-897). */
+/** [SharedRecipes] on the Supabase calls iOS makes (ServicesSupabaseManager.swift:1319-1386). */
 public class SupabaseSharedRecipes(
     private val rpc: SupabaseRpc,
     private val rest: SupabaseRest,
@@ -123,7 +123,7 @@ public class SupabaseSharedRecipes(
     ): Unit = rest.recordRecipeImport(recipeId, listId)
 }
 
-/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:198-205, :784, :814). */
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:240-247, :633, :647). */
 public data class RecipeLinkNotice(
     val message: String,
 ) {
@@ -133,7 +133,7 @@ public data class RecipeLinkNotice(
 }
 
 /**
- * A shared recipe's link (iOS ContentView `handleRecipeLink`, ContentView.swift:768-829): the recipe and its
+ * A shared recipe's link (iOS ContentView `handleRecipeLink`, ContentView.swift): the recipe and its
  * ingredients are read, the ingredients go into the primary writable list ([RecipeImport.primaryWritableList]) after
  * its last item, each with its amount (one "each" when the recipe gives none), the person's own emoji for its name
  * and the recipe's aisle (else the catalog's), "from" the recipe; that list opens, and the import is counted in

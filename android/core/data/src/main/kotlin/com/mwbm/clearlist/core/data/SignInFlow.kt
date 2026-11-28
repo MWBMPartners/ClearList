@@ -108,7 +108,7 @@ public class SignInFlow(
                     show(GOOGLE_INCOMPLETE)
                     return
                 }
-                // iOS joins Apple's given and family names (ServicesSupabaseManager.swift:683-689).
+                // iOS joins Apple's given and family names (ServicesSupabaseManager.swift:993-999).
                 val name = listOfNotNull(result.givenName, result.familyName).joinToString(" ").trim()
                 exchange { auth.signInWithIdToken(IdTokenProvider.GOOGLE, result.idToken, nonce, name.ifEmpty { null }) }
             }

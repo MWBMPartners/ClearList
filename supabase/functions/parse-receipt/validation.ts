@@ -1,6 +1,10 @@
 import { BodyError, readJson } from "../_shared/http.ts";
+import { validateBookingBody, type BookingBody } from "./booking-validation.ts";
+import { base64Of, epochDay, isObject, modelJson } from "../_shared/json.ts";
 
-export interface RequestBody { imageBase64?: string; ocrText?: string }
+export interface GroceryBody { mode?: undefined; imageBase64?: string; ocrText?: string }
+export interface BillBody { mode: "bill"; imageBase64?: string; ocrText?: string; currencyHint?: string }
+export type RequestBody = GroceryBody | BillBody | BookingBody;
 export interface ReceiptItem {
   name: string; normalizedName: string; quantity: number;
   unitPrice: number; totalPrice: number; confidence: number;
@@ -22,10 +26,6 @@ const MAX_OCR_CHARS = 20_000;
 // authority: callers cannot bypass this limit by omitting Content-Length.
 export const MAX_BODY_BYTES = MAX_IMAGE_CHARS + MAX_OCR_CHARS * 6 + 1_024;
 
-function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 export async function readRequestBody(req: Request): Promise<RequestBody> {
   const declared = req.headers.get("content-length");
   if (declared && Number(declared) > MAX_BODY_BYTES) {
@@ -41,7 +41,11 @@ export async function readRequestBody(req: Request): Promise<RequestBody> {
 }
 
 export function validateRequestBody(body: unknown): RequestBody {
-  if (!object(body)) throw new RequestValidationError(400, "Expected a JSON object");
+  if (!isObject(body)) throw new RequestValidationError(400, "Expected a JSON object");
+  // Absent means grocery. Anything but "bill" or "booking" (null included) is refused before any reservation.
+  const billMode = Object.hasOwn(body, "mode");
+  if (billMode && body.mode !== "bill" && body.mode !== "booking") throw new RequestValidationError(422, "Unsupported mode");
+  if (body.mode === "booking") return validateBookingBody(body);
   for (const key of ["imageBase64", "ocrText"]) {
     if (body[key] !== undefined && typeof body[key] !== "string") {
       throw new RequestValidationError(422, `${key} must be a string`);
@@ -54,10 +58,12 @@ export function validateRequestBody(body: unknown): RequestBody {
   const imageBase64 = image?.trim() || undefined;
   const ocrText = text?.trim() || undefined;
   if (!imageBase64 && !ocrText) throw new RequestValidationError(422, "Missing required field: imageBase64 or ocrText");
-  if (imageBase64 && (!imageBase64.startsWith("/9j/") || imageBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64))) {
+  if (imageBase64 && !base64Of(imageBase64, "/9j/")) {
     throw new RequestValidationError(422, "Receipt photo must be a base64-encoded JPEG.");
   }
-  return { imageBase64, ocrText };
+  if (!billMode) return { imageBase64, ocrText };
+  const hint = typeof body.currencyHint === "string" && /^[A-Z]{3}$/.test(body.currencyHint) ? body.currencyHint : undefined;
+  return { mode: "bill", imageBase64, ocrText, ...(hint ? { currencyHint: hint } : {}) };
 }
 
 function stringField(value: unknown, name: string, max: number): string {
@@ -71,11 +77,10 @@ function money(value: unknown): number {
 }
 
 export function parseReceiptJson(raw: string): ParsedReceipt {
-  if (typeof raw !== "string" || raw.length > 100_000) throw new Error("Invalid receipt response");
-  const dict: unknown = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-  if (!object(dict) || !Array.isArray(dict.items) || dict.items.length < 1 || dict.items.length > 300) throw new Error("Invalid receipt items");
+  const dict = modelJson(raw, 100_000, "Invalid receipt response");
+  if (!isObject(dict) || !Array.isArray(dict.items) || dict.items.length < 1 || dict.items.length > 300) throw new Error("Invalid receipt items");
   const items: ReceiptItem[] = dict.items.map((item: unknown) => {
-    if (!object(item)) throw new Error("Invalid receipt item");
+    if (!isObject(item)) throw new Error("Invalid receipt item");
     const name = stringField(item.name, "item name", 500);
     const quantity = item.quantity ?? 1;
     if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 10_000) throw new Error("Invalid receipt quantity");
@@ -92,10 +97,8 @@ export function parseReceiptJson(raw: string): ParsedReceipt {
   });
   let date: string | null = null;
   if (dict.date != null) {
-    if (typeof dict.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dict.date)) throw new Error("Invalid receipt date");
-    const parsed = new Date(`${dict.date}T00:00:00Z`);
-    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dict.date) throw new Error("Invalid receipt date");
-    date = dict.date;
+    if (epochDay(dict.date) === null) throw new Error("Invalid receipt date");
+    date = dict.date as string;
   }
   return {
     storeName: stringField(dict.storeName ?? "Unknown Store", "store name", 200),

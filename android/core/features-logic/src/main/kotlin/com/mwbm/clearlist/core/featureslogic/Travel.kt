@@ -647,7 +647,8 @@ public object PackingListGenerator {
             if (tripType == TripType.BUSINESS) add(p("Dress Shirts", minOf(days, 5).toDouble()))
         }
 
-    private fun weatherItems(weather: WeatherCategory): List<PackItem> =
+    /** Also the packing chips' "For the Weather" group ([PackingWeather.suggestions]; iOS made it internal, ServicesPackingListGenerator.swift:134). */
+    internal fun weatherItems(weather: WeatherCategory): List<PackItem> =
         when (weather) {
             WeatherCategory.TROPICAL, WeatherCategory.WARM ->
                 listOf(

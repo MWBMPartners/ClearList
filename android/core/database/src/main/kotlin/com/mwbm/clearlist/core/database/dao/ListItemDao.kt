@@ -43,17 +43,45 @@ public interface ListItemDao {
     )
     public fun observeVisibleItems(scope: String): Flow<List<ListItemEntity>>
 
+    /** The items of the lists [ClearListDao.observeScheduledLists] returns, in [observeVisibleItems]'s order: what reminders read. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND $IS_SCHEDULED_LIST ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeScheduledListItems(scope: String): Flow<List<ListItemEntity>>
+
+    /** The items of the lists [ClearListDao.observeTripLists] returns, in [observeVisibleItems]'s order: the plans Now and next reads. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND $IS_LIVE_TRIP_LIST ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeTripTreeItems(scope: String): Flow<List<ListItemEntity>>
+
     /**
-     * The open items with a due date on the lists visible to [scope] that are neither archived nor templates: what due
-     * reminders are armed for.
+     * The open items with a due date on the lists visible to [scope] that are everyday lists (neither archived nor below a
+     * trip: `isEverydayList`, ServicesNotificationService.swift:139) and not templates: what due reminders are armed for.
      */
     @Query(
         "SELECT list_items.* FROM list_items JOIN lists " +
             "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
-            "WHERE $VISIBLE_TO_SCOPE AND lists.isArchived = 0 AND lists.isTemplate = 0 " +
+            "WHERE $VISIBLE_TO_SCOPE AND lists.isArchived = 0 AND lists.parentListId IS NULL AND lists.isTemplate = 0 " +
             "AND list_items.isChecked = 0 AND list_items.dueDate IS NOT NULL ORDER BY list_items.dueDate",
     )
     public fun observeOpenDueItems(scope: String): Flow<List<ListItemEntity>>
+
+    /** The plans of every list in a trip's tree visible to [scope] (the root and the lists whose `rootListId` is [rootId]). */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE (lists.id = :rootId OR lists.rootListId = :rootId) AND $VISIBLE_TO_SCOPE " +
+            "ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeTreeItems(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ListItemEntity>>
 
     /** Records who added an item, touching nothing else on the row. Returns the rows changed. */
     @Query("UPDATE list_items SET addedBy = :name WHERE accountScope = :accountScope AND id = :id")

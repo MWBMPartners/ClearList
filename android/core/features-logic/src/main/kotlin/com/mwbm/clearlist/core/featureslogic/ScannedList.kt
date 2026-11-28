@@ -7,7 +7,7 @@ import com.mwbm.clearlist.core.common.SwiftText
 
 /**
  * Lines read from a photo of a handwritten or printed list (iOS `OCRScanSheet.parseItems` and `cleanLine`,
- * ViewsOCRScanSheet.swift:247-291), read with Swift's String as iOS reads them: its characters are whole grapheme
+ * ViewsOCRScanSheet.swift:308-352), read with Swift's String as iOS reads them: its characters are whole grapheme
  * clusters, its numbers and letters are Swift's (`SwiftText`), and two lines are the same item when they're
  * canonically equivalent once lowercased.
  */
@@ -66,7 +66,7 @@ public object ScannedListLines {
 }
 
 /**
- * What the Scan List sheet offers once a photo is read (iOS `OCRScanSheet`'s `items`, ViewsOCRScanSheet.swift:117-200):
+ * What the Scan List sheet offers once a photo is read (iOS `OCRScanSheet`'s `items`, ViewsOCRScanSheet.swift:175-258):
  * the [lines], each chosen ([chosen]) to begin with; a tap leaves one out or brings it back, Select All and Deselect
  * All choose them all or none, and Add adds the chosen names in order.
  */

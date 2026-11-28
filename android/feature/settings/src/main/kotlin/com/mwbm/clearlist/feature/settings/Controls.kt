@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,14 +52,19 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 
 /**
- * "Light & Dark" (iOS `Picker(…).pickerStyle(.segmented)`, ViewsSettingsView.swift:387-392): iOS 26's segmented
+ * "Light & Dark" (iOS `Picker(…).pickerStyle(.segmented)`, ViewsSettingsView.swift:400-405): iOS 26's segmented
  * control, a 32-point capsule track with the chosen segment on a raised capsule 2 in from its edges, its titles in the
  * style's typeface at 13 (medium, the chosen one semibold, as `Theme.applyChrome` sets UIKit's). TalkBack reads it as
  * three radio buttons named for the picker.
@@ -122,7 +128,7 @@ internal fun LightDarkPicker(
 }
 
 /**
- * "Default Accent Color" (ViewsSettingsView.swift:395-448): Auto, then the ten presets, as 30-point circles 10 apart,
+ * "Default Accent Color" (ViewsSettingsView.swift:408-461): Auto, then the ten presets, as 30-point circles 10 apart,
  * swiped sideways within the row. Auto is grey with an "A"; the chosen one is ringed in the text colour at 35% and
  * ticked (in the text colour on Auto, white on a colour). TalkBack reads each colour's name and which is chosen.
  */
@@ -288,6 +294,192 @@ internal fun ListTypePicker(
     }
 }
 
+/**
+ * "Cross Out With" (ViewsSettingsView.swift:769-772): the same menu `Picker` row as [ListTypePicker] without a leading
+ * symbol, Double Tap or Long-Press Menu, tagged `cross-out-gesture` (its accessibility identifier).
+ */
+@Composable
+internal fun CrossOutGesturePicker(
+    position: RowPosition,
+    selection: CrossOutGesture,
+    onPick: (CrossOutGesture) -> Unit,
+) {
+    val title = stringResource(R.string.settings_cross_out_with)
+    MenuPickerRow(position, title, "cross-out-gesture", null, CrossOutGesture.entries, selection, { crossOutGestureName(it) }, onPick)
+}
+
+/**
+ * "Default Travel Mode" (ViewsSettingsView.swift:776-780; holiday plan M6): a menu `Picker` whose options are `Label`s, Walk, Drive
+ * or Transit with their symbols, tagged `settings-travel-mode`.
+ */
+@Composable
+internal fun TravelModePicker(
+    position: RowPosition,
+    selection: TravelMode,
+    onPick: (TravelMode) -> Unit,
+) {
+    val title = stringResource(R.string.settings_default_travel_mode)
+    MenuPickerRow(position, title, "settings-travel-mode", null, TravelMode.entries, selection, { travelModeName(it) }, onPick)
+}
+
+/** A mode's name (iOS `TravelText.modeName`, UtilitiesTravel.swift:313-319). */
+@Composable
+internal fun travelModeName(mode: TravelMode): String =
+    stringResource(
+        when (mode) {
+            TravelMode.WALK -> R.string.settings_travel_walk
+            TravelMode.DRIVE -> R.string.settings_travel_drive
+            TravelMode.TRANSIT -> R.string.settings_travel_transit
+        },
+    )
+
+/**
+ * "Temperature" (ViewsSettingsView.swift:737-742): a menu `Picker` whose label is `thermometer.medium` and the word,
+ * Automatic, Celsius (°C) or Fahrenheit (°F), tagged `temperature-unit`.
+ */
+@Composable
+internal fun TemperatureUnitPicker(
+    position: RowPosition,
+    selection: TemperatureUnit,
+    onPick: (TemperatureUnit) -> Unit,
+) {
+    val title = stringResource(R.string.settings_temperature)
+    MenuPickerRow(position, title, "temperature-unit", "thermometer.medium", TemperatureUnit.entries, selection, {
+        temperatureUnitName(it)
+    }, onPick)
+}
+
+/** A temperature unit's name (iOS `TemperatureUnit.label`, UtilitiesWeather.swift:85-91). */
+@Composable
+internal fun temperatureUnitName(unit: TemperatureUnit): String =
+    stringResource(
+        when (unit) {
+            TemperatureUnit.AUTO -> R.string.settings_temperature_automatic
+            TemperatureUnit.CELSIUS -> R.string.settings_temperature_celsius
+            TemperatureUnit.FAHRENHEIT -> R.string.settings_temperature_fahrenheit
+        },
+    )
+
+/**
+ * A menu `Picker` row (iOS `Picker` in a Form, iOS 26's menu style): the [title], with [symbol] before it as a `Label`
+ * draws it, and the chosen name in the accent with `chevron.up.chevron.down`, or under the title when the two don't fit
+ * side by side; a tap opens [entries] with the chosen one ticked.
+ */
+@Composable
+private fun <T> MenuPickerRow(
+    position: RowPosition,
+    title: String,
+    tag: String,
+    symbol: String?,
+    entries: List<T>,
+    selection: T,
+    name: @Composable (T) -> String,
+    onPick: (T) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val chosen = name(selection)
+    Box {
+        FormRow(
+            position,
+            Modifier
+                .clickable(role = Role.DropdownList) { open = true }
+                .clearAndSetSemantics {
+                    testTag = tag
+                    contentDescription = title
+                    stateDescription = chosen
+                    role = Role.DropdownList
+                },
+            vertical = PICKER_ROW_PADDING,
+        ) {
+            Layout(
+                content = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (symbol != null) {
+                            Box(
+                                Modifier.width(PICKER_ICON_WIDTH),
+                                contentAlignment = Alignment.CenterStart,
+                            ) { Symbol(symbol, 17f, colors.text) }
+                        }
+                        BasicText(title, style = formBody(colors.text))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(
+                            chosen,
+                            Modifier.weight(1f, fill = false),
+                            style = formBody(colors.accent),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Symbol("chevron.up.chevron.down", 13f, colors.accent)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { measurables, constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val label = measurables[0].measure(loose)
+                val value = measurables[1].measure(loose)
+                val gap = 8.dp.roundToPx()
+                if (label.width + gap + value.width <= constraints.maxWidth) {
+                    val height = maxOf(label.height, value.height)
+                    layout(constraints.maxWidth, height) {
+                        label.placeRelative(0, (height - label.height) / 2)
+                        value.placeRelative(constraints.maxWidth - value.width, (height - value.height) / 2)
+                    }
+                } else {
+                    // Stacked, as iOS lays out a value too wide to sit beside its label (as in [ListTypePicker]).
+                    val spacing = STACKED_SPACING.roundToPx()
+                    layout(constraints.maxWidth, label.height + spacing + value.height) {
+                        label.placeRelative(0, 0)
+                        value.placeRelative(0, label.height + spacing)
+                    }
+                }
+            }
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.widthIn(min = 250.dp),
+            shape = RoundedCornerShape(MENU_RADIUS),
+            containerColor = colors.surface,
+        ) {
+            for (entry in entries) {
+                val picked = entry == selection
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                                if (picked) Symbol("checkmark", 14f, colors.text)
+                            }
+                            BasicText(name(entry), style = appText(17f, colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onPick(entry)
+                    },
+                    modifier = Modifier.semantics { selected = picked },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A gesture's name (iOS `CrossOutGesture.label`, UtilitiesCrossOut.swift:24). */
+@Composable
+internal fun crossOutGestureName(gesture: CrossOutGesture): String =
+    stringResource(
+        if (gesture ==
+            CrossOutGesture.DOUBLE_TAP
+        ) {
+            R.string.settings_cross_out_double_tap
+        } else {
+            R.string.settings_cross_out_long_press
+        },
+    )
+
 /** A list type's name (iOS `ListType.displayName`, ModelsEnums.swift:23-31). */
 @Composable
 internal fun listTypeName(type: ListType): String =
@@ -301,7 +493,7 @@ internal fun listTypeName(type: ListType): String =
         },
     )
 
-/** Each type's icon in the picker (iOS `listTypeIcon`, ViewsSettingsView.swift:751-759). */
+/** Each type's icon in the picker (iOS `listTypeIcon`, ViewsSettingsView.swift:797-805). */
 internal fun listTypeSymbol(type: ListType): String =
     when (type) {
         ListType.GROCERY -> "cart"

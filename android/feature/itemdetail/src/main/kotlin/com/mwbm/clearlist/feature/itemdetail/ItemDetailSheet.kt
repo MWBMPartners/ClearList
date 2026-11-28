@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -51,24 +55,29 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -85,6 +94,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -92,6 +102,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
@@ -108,6 +119,8 @@ import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -119,6 +132,9 @@ import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -135,6 +151,10 @@ internal class ItemDetailActions(
     /** A photo came back from the system photo picker. */
     val addPhoto: (Uri) -> Unit = {},
     val removePhoto: () -> Unit = {},
+    /** The Link section's field committed: the normalised https link, or null to remove it. */
+    val setLink: (String?) -> Unit = {},
+    /** "Check Price Now" tapped. */
+    val checkPrice: () -> Unit = {},
     val increaseQuantity: () -> Unit = {},
     val decreaseQuantity: () -> Unit = {},
     val setUnit: (String) -> Unit = {},
@@ -152,6 +172,8 @@ internal class ItemDetailActions(
     val delete: () -> Unit = {},
     /** The sheet has closed (iOS `onDisappear`). */
     val dismissed: () -> Unit = {},
+    /** The Plan section's writes (holiday plan M5), for an item in a trip. */
+    val plan: PlanActions = PlanActions(),
 )
 
 /**
@@ -165,8 +187,22 @@ internal class ItemDetailActions(
 public fun ItemDetailSheet(
     viewModel: ItemDetailViewModel,
     onDismiss: () -> Unit,
+    /**
+     * Find on Map for a plan (iOS `PlaceSearchView`, pushed over the sheet): the page for [initialQuery], handing the place
+     * found to `onPicked` and closing with `onBack`. The caller supplies it (the trip screens' module); empty by default.
+     */
+    planPlacePicker: @Composable (initialQuery: String, onPicked: (Place) -> Unit, onBack: () -> Unit) -> Unit = { _, _, _ -> },
+    /** The item shows but can't be changed (iOS `forceReadOnly`: a trip the person can't edit, an archived one). */
+    forceReadOnly: Boolean = false,
+    /**
+     * Opens with the name focused and all of it selected, so typing replaces it (iOS `startsRenaming`: Rename from the list's
+     * long-press menu or the link toast, ViewsItemDetailSheet.swift:26, :208).
+     */
+    startsRenaming: Boolean = false,
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    viewModel.forceReadOnly = forceReadOnly
+    val loaded by viewModel.state.collectAsStateWithLifecycle()
+    val state = if (forceReadOnly) loaded.copy(forceReadOnly = true) else loaded
     val actions =
         remember(viewModel) {
             ItemDetailActions(
@@ -175,6 +211,8 @@ public fun ItemDetailSheet(
                 removeEmoji = viewModel::removeEmoji,
                 addPhoto = viewModel::addPhoto,
                 removePhoto = viewModel::removePhoto,
+                setLink = viewModel::setLink,
+                checkPrice = viewModel::checkPrice,
                 increaseQuantity = viewModel::increaseQuantity,
                 decreaseQuantity = viewModel::decreaseQuantity,
                 setUnit = viewModel::setUnit,
@@ -187,9 +225,25 @@ public fun ItemDetailSheet(
                 setDueTime = viewModel::setDueTime,
                 delete = viewModel::delete,
                 dismissed = viewModel::dismissed,
+                plan =
+                    PlanActions(
+                        setDay = viewModel::setPlanDay,
+                        setTimed = viewModel::setPlanTimed,
+                        setStart = viewModel::setPlanStart,
+                        setLength = viewModel::setPlanLength,
+                        setEnd = viewModel::setPlanEnd,
+                        setDuration = viewModel::setPlanDuration,
+                        removePlace = { viewModel.setPlanPlace(null) },
+                        setBookingRef = viewModel::setPlanBookingRef,
+                        setCost = { text, currency -> viewModel.setPlanCost(text, currency) },
+                    ),
             )
         }
-    if (state.loaded) ItemDetailSheet(state, actions, onDismiss)
+    if (state.loaded) {
+        ItemDetailSheet(state, actions, onDismiss, startsRenaming = startsRenaming, planPlacePicker = { query, onBack ->
+            planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack)
+        })
+    }
 }
 
 /**
@@ -204,6 +258,8 @@ internal fun ItemDetailSheet(
     initialDetent: SheetDetent = SheetDetent.Medium,
     initialEmojiPicker: Boolean = false,
     initialDeleteConfirm: Boolean = false,
+    startsRenaming: Boolean = false,
+    planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
     val scope = rememberCoroutineScope()
@@ -227,12 +283,19 @@ internal fun ItemDetailSheet(
     LaunchedEffect(state.isGone) { if (state.isGone) close() }
     var picking by rememberSaveable { mutableStateOf(initialEmojiPicker) }
     var confirmingDelete by rememberSaveable { mutableStateOf(initialDeleteConfirm) }
+    // Find on Map for a plan, pushed over the sheet's content (iOS `navigationDestination` of its place search).
+    var placeQuery by rememberSaveable { mutableStateOf<String?>(null) }
     val list = state.list
     val item = state.item
     val accent = list?.let { ClearlistTheme.tokens.listBaseColor(it.accentColorHex) } ?: ClearlistTheme.colors.accent
     val background by animateColorAsState(sheetColor(sheet.currentDetent, ClearlistTheme.tokens.darkMode), label = "sheet")
 
     LocalSheetWindow.current.Show(sheet, finish, showsGrabber = true, containerColor = background) {
+        val searching = placeQuery
+        if (searching != null) {
+            planPlacePicker(searching) { placeQuery = null }
+            return@Show
+        }
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 stringResource(R.string.item_title),
@@ -248,6 +311,8 @@ internal fun ItemDetailSheet(
                     actions,
                     onPickEmoji = { picking = true },
                     onDelete = { confirmingDelete = true },
+                    onFindPlace = { placeQuery = it },
+                    startsRenaming = startsRenaming,
                 )
             }
         }
@@ -281,21 +346,51 @@ private fun ItemDetailContent(
     actions: ItemDetailActions,
     onPickEmoji: () -> Unit,
     onDelete: () -> Unit,
+    onFindPlace: (String) -> Unit,
+    startsRenaming: Boolean,
 ) {
     val readOnly = state.isReadOnly
     val locale = LocalConfiguration.current.locales[0]
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // Outside the scroll, so the keyboard shortens the scrolling area (iOS's ScrollView ends at the keyboard) and
+            // bringing the notes into view stops at the keyboard's top rather than under it.
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName)
+        Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName, startsRenaming)
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
-        DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
-        state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
+        // Not disabled for a view-only copy, which can still open and copy a link (iOS :100-102).
+        LinkSection(
+            item.link,
+            state.linkPreview,
+            state.linkPicture,
+            accent,
+            readOnly,
+            actions.setLink,
+            state.linkPrice,
+            actions.checkPrice,
+            locale,
+            LocalItemDetailZone.current ?: ZoneId.systemDefault(),
+        )
+        if (state.isPlan) {
+            // A plan has a day, a time, a place, a booking and a cost instead of an amount and an aisle (iOS :99-108).
+            PlanDetailsSection(
+                item,
+                state,
+                accent,
+                readOnly,
+                actions.plan,
+                onFindPlace,
+                LocalItemDetailZone.current ?: ZoneId.systemDefault(),
+            )
+        } else {
+            DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
+            state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
+        }
         NotesSection(item.notes, readOnly, actions.setNotes)
         InfoSection(item, locale)
         if (!readOnly) DeleteButton(onDelete)
@@ -312,6 +407,7 @@ private fun Header(
     readOnly: Boolean,
     onPickEmoji: () -> Unit,
     onNameChange: (String) -> Unit,
+    startsRenaming: Boolean,
 ) {
     val tokens = ClearlistTheme.tokens
     val label = stringResource(if (emoji == null) R.string.item_add_emoji else R.string.item_change_emoji)
@@ -349,54 +445,91 @@ private fun Header(
                     .background(tokens.colors.surface, CircleShape),
             ) { Symbol(if (emoji == null) "plus.circle.fill" else "pencil.circle.fill", 20f, accent) }
         }
-        NameField(item.name, readOnly, onNameChange)
+        NameField(item.name, readOnly, accent, startsRenaming, onNameChange)
     }
 }
 
 /**
- * The name (iOS `TextField("Item name")`, 24 bold, centred): stored as it's typed. While it's being edited the field
- * keeps what's typed; otherwise it follows the stored name, as a collaborator may rename the item meanwhile.
+ * The name (iOS `TextField("Item name")`, 24 bold, centred) with a pencil right after it (ViewsItemDetailSheet.swift:265-282):
+ * stored as it's typed. While it's being edited the field keeps what's typed; otherwise it follows the stored name, as a
+ * collaborator may rename the item meanwhile. The field is as wide as its text (up to the row), so the name and the pencil
+ * sit together, centred. The pencil (`item-name-edit`, "Rename"; none when view-only) focuses the name and selects all of
+ * it; [startsRenaming] does the same once the sheet has settled (iOS `beginRenaming`, :290-300).
  */
 @Composable
 private fun NameField(
     stored: String,
     readOnly: Boolean,
+    accent: Color,
+    startsRenaming: Boolean,
     onChange: (String) -> Unit,
 ) {
     val labels = systemLabels()
     val focus = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
     var value by remember { mutableStateOf(TextFieldValue(stored, TextRange(stored.length))) }
     var focused by remember { mutableStateOf(false) }
+    var renames by remember { mutableIntStateOf(0) }
     LaunchedEffect(stored) { if (!focused && value.text != stored) value = TextFieldValue(stored, TextRange(stored.length)) }
-    BasicTextField(
-        value,
-        { new ->
-            val changed = new.text != value.text
-            value = new
-            if (changed) onChange(new.text)
-        },
-        Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-        enabled = !readOnly,
-        textStyle = appText(24f, labels.primary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions =
-            androidx.compose.foundation.text
-                .KeyboardActions(onDone = { focus.clearFocus() }),
-        cursorBrush = SolidColor(ClearlistTheme.colors.accent),
-        decorationBox = { field ->
-            Box(contentAlignment = Alignment.Center) {
-                if (value.text.isEmpty()) {
-                    BasicText(
-                        stringResource(R.string.item_name_placeholder),
-                        style = appText(24f, ClearlistTheme.tokens.system.placeholder, FontWeight.Bold).copy(textAlign = TextAlign.Center),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+    LaunchedEffect(Unit) {
+        if (startsRenaming) {
+            delay(SHEET_SETTLE_MILLIS)
+            renames++
+        }
+    }
+    LaunchedEffect(renames) {
+        if (renames > 0 && !readOnly) {
+            focusRequester.requestFocus()
+            value = value.copy(selection = TextRange(0, value.text.length))
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            value,
+            { new ->
+                val changed = new.text != value.text
+                value = new
+                if (changed) onChange(new.text)
+            },
+            Modifier.weight(1f, fill = false).focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
+            enabled = !readOnly,
+            textStyle = appText(24f, labels.primary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions =
+                androidx.compose.foundation.text
+                    .KeyboardActions(onDone = { focus.clearFocus() }),
+            cursorBrush = SolidColor(ClearlistTheme.colors.accent),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.Center) {
+                    if (value.text.isEmpty()) {
+                        BasicText(
+                            stringResource(R.string.item_name_placeholder),
+                            style =
+                                appText(
+                                    24f,
+                                    ClearlistTheme.tokens.system.placeholder,
+                                    FontWeight.Bold,
+                                ).copy(textAlign = TextAlign.Center),
+                        )
+                    }
+                    field()
                 }
-                field()
-            }
-        },
-    )
+            },
+        )
+        if (!readOnly) {
+            val rename = stringResource(R.string.item_rename)
+            Box(
+                Modifier
+                    .padding(start = 8.dp)
+                    .size(32.dp)
+                    .testTag(ITEM_NAME_EDIT_TAG)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { renames++ }
+                    .semantics { contentDescription = rename },
+                contentAlignment = Alignment.Center,
+            ) { Symbol("pencil", 16f, accent) }
+        }
+    }
 }
 
 // Photo (iOS `photoSection`, :238-293)
@@ -521,7 +654,7 @@ private fun DetailsSection(
 }
 
 /**
- * "Who's getting it" (iOS `assigneeRow`, ViewsItemDetailSheet.swift:334-375): whose it is, their 22 avatar and name
+ * "Who's getting it" (iOS `assigneeRow`, ViewsItemDetailSheet.swift:413-454): whose it is, their 22 avatar and name
  * ("You" for the user's own), or "Nobody yet", with ⌃⌄; a tap opens everyone, a tick on whoever has it, and Nobody
  * once it's someone's. Off on a view-only copy.
  */
@@ -593,7 +726,7 @@ private fun AssigneeRow(
 }
 
 /**
- * "Due" (iOS `dueRow`, ViewsItemDetailSheet.swift:298-327) with iOS 26's switch in the list's colour, the row reading
+ * "Due" (iOS `dueRow`, ViewsItemDetailSheet.swift:377-406) with iOS 26's switch in the list's colour, the row reading
  * as the switch (`item-due-toggle`); on, "Due by" with the date and the time in the capsules of iOS's compact date
  * picker, each opening Android's picker for it. Nothing changes on a view-only copy.
  */
@@ -634,7 +767,7 @@ private fun DueByRow(
     locale: Locale,
     actions: ItemDetailActions,
 ) {
-    val zone = LocalItemDetailZone.current
+    val zone = LocalItemDetailZone.current ?: ZoneId.systemDefault()
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     var picking by remember { mutableStateOf<DuePart?>(null) }
     LabelValueRow(Modifier.fillMaxWidth(), lineHeight = DUE_BY_HEIGHT, label = { RowLabel(stringResource(R.string.item_due_by)) }) {
@@ -662,7 +795,7 @@ private enum class DuePart { DATE, TIME }
 
 /** A capsule of iOS's compact date picker: the value in the body font, on the card darkened (12% black, 11% white in dark). */
 @Composable
-private fun DuePill(
+internal fun DuePill(
     text: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -719,7 +852,7 @@ private fun DueDateDialog(
 /** Android's time picker for "Due by", on the device's 12- or 24-hour clock, in the list's colour: the time picked keeps the day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DueTimeDialog(
+internal fun DueTimeDialog(
     due: Instant,
     zone: ZoneId,
     accent: Color,
@@ -787,7 +920,7 @@ private fun QuantityRow(
 }
 
 @Composable
-private fun StepperButton(
+internal fun StepperButton(
     symbol: String,
     label: String,
     tint: Color,
@@ -808,11 +941,12 @@ private fun StepperButton(
  * text colour with ⌃⌄; a tap opens the options with the chosen one ticked.
  */
 @Composable
-private fun PickerRow(
+internal fun PickerRow(
     label: String,
     options: List<String>,
     selectedIndex: Int,
     enabled: Boolean,
+    tag: String? = null,
     onSelect: (Int) -> Unit,
 ) {
     val labels = systemLabels()
@@ -821,6 +955,7 @@ private fun PickerRow(
     LabelValueRow(
         Modifier
             .fillMaxWidth()
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .semantics(mergeDescendants = true) {},
         label = { RowLabel(label) },
     ) {
@@ -963,7 +1098,16 @@ private fun StatRow(
 
 // Notes (iOS `notesSection`, :537-550)
 
-/** "Add a note…", three lines tall, growing to six; follows the stored notes while it isn't being edited. */
+/**
+ * "Add a note…", three lines tall and growing without a cap (iOS `.lineLimit(3...)`, :550); follows the stored notes
+ * while it isn't being edited. While it has focus the caret is kept in view above the keyboard: it is brought into
+ * view when the field gains focus and whenever the selection, the text, the keyboard's height or the field's size
+ * change (iOS keeps the field's bottom in view with `scrollNotesIntoView`, ViewsItemDetailSheet.swift:131-138;
+ * following the caret keeps that bottom in view while typing at the end and lets a long note be edited anywhere),
+ * as `imePadding` on the sheet's column leaves the room. The keyboard's height is read inside the effect, so
+ * the keyboard's animation doesn't recompose the field. Android's scroll animation already follows the system's
+ * animation scale.
+ */
 @Composable
 private fun NotesSection(
     notes: String?,
@@ -974,6 +1118,25 @@ private fun NotesSection(
     val stored = notes.orEmpty()
     var value by remember { mutableStateOf(TextFieldValue(stored, TextRange(stored.length))) }
     var focused by remember { mutableStateOf(false) }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    var fieldSize by remember { mutableStateOf(IntSize.Zero) }
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        val inset = with(density) { NOTES_PADDING.toPx() }
+        val margin = with(density) { NOTES_CARET_MARGIN.toPx() }
+        snapshotFlow { CaretView(value.selection.end, value.text, fieldSize, textLayout, ime.getBottom(density)) }
+            .collectLatest { view ->
+                val layout = view.layout
+                if (layout != null && view.size.height > 0) {
+                    val caret = layout.getCursorRect(view.offset.coerceIn(0, layout.layoutInput.text.length))
+                    // The text sits inside the field's padding; the requester is on the field itself.
+                    bringIntoView.bringIntoView(caret.translate(inset, inset).inflate(margin))
+                }
+            }
+    }
     LaunchedEffect(stored) { if (!focused && value.text != stored) value = TextFieldValue(stored, TextRange(stored.length)) }
     val shape = RoundedCornerShape(14.dp)
     Section(stringResource(R.string.item_notes)) {
@@ -986,13 +1149,16 @@ private fun NotesSection(
             },
             Modifier
                 .fillMaxWidth()
+                .testTag(ITEM_NOTES_TAG)
+                .bringIntoViewRequester(bringIntoView)
+                .onSizeChanged { fieldSize = it }
                 .background(ClearlistTheme.colors.field, shape)
-                .padding(16.dp)
+                .padding(NOTES_PADDING)
                 .onFocusChanged { focused = it.isFocused },
             enabled = !readOnly,
             textStyle = appText(15f, labels.primary),
+            onTextLayout = { textLayout = it },
             minLines = 3,
-            maxLines = 6,
             cursorBrush = SolidColor(ClearlistTheme.colors.accent),
             decorationBox = { field ->
                 Box {
@@ -1009,10 +1175,31 @@ private fun NotesSection(
     }
 }
 
+/** The notes field's testTag (iOS `.accessibilityIdentifier("item-notes")`). */
+internal const val ITEM_NOTES_TAG = "item-notes"
+
+/** The padding inside the notes field (iOS `.padding(16)`, :561). */
+private val NOTES_PADDING = 16.dp
+
+/** How far past the caret's line stays in view: a little of the lines above and below it. */
+private val NOTES_CARET_MARGIN = 12.dp
+
+/** What decides where the notes field's caret must be seen: the caret, the text laid out, the field and the keyboard. */
+private data class CaretView(
+    val offset: Int,
+    val text: String,
+    val size: IntSize,
+    val layout: TextLayoutResult?,
+    val keyboard: Int,
+)
+
 // Info (iOS `metadataSection`, :554-582)
 
-/** The zone Info's dates are read in; fixed in screenshots. */
-internal val LocalItemDetailZone: ProvidableCompositionLocal<ZoneId> = staticCompositionLocalOf { ZoneId.systemDefault() }
+/**
+ * The zone Info's dates and a plan's zone footer are read in; fixed in screenshots and tests. Not provided, the phone's zone is read
+ * each time (a static default would be read once and miss a change of the system's zone).
+ */
+internal val LocalItemDetailZone: ProvidableCompositionLocal<ZoneId?> = staticCompositionLocalOf { null }
 
 /** Created, Collected (once it is) and Added by (on a shared list), 13 in tertiary and secondary. */
 @Composable
@@ -1020,7 +1207,7 @@ private fun InfoSection(
     item: ListItem,
     locale: Locale,
 ) {
-    val zone = LocalItemDetailZone.current
+    val zone = LocalItemDetailZone.current ?: ZoneId.systemDefault()
     Section(stringResource(R.string.item_info)) {
         Card(Arrangement.spacedBy(8.dp)) {
             InfoRow(stringResource(R.string.item_created), ItemDetail.infoDate(item.createdAt, zone, locale))
@@ -1091,7 +1278,7 @@ private fun DeleteAlert(
 
 /** A titled section (iOS `sectionHeader`: 13 semibold, upper case, secondary, 6 above its card). */
 @Composable
-private fun Section(
+internal fun Section(
     title: String,
     content: @Composable () -> Unit,
 ) {
@@ -1108,7 +1295,7 @@ private fun Section(
 
 /** A details card: the field colour, 14 corners, 16 in. */
 @Composable
-private fun Card(
+internal fun Card(
     arrangement: Arrangement.Vertical,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -1122,13 +1309,13 @@ private fun Card(
 
 /** A row's label: 15, secondary. */
 @Composable
-private fun RowLabel(text: String) {
+internal fun RowLabel(text: String) {
     BasicText(text, style = appText(15f, systemLabels().secondary))
 }
 
 /** SwiftUI's `Divider()`: a hairline in the separator colour. */
 @Composable
-private fun Divider() {
+internal fun Divider() {
     val color = ClearlistTheme.colors.separator
     Spacer(
         Modifier.fillMaxWidth().height(1.dp).drawBehind {
@@ -1140,7 +1327,7 @@ private fun Divider() {
 
 /** Text iOS sets without a font of its own: the system body (SF Pro 17 there, the platform sans here). */
 @Composable
-private fun systemText(color: Color) = AppFont.app(com.mwbm.clearlist.core.designsystem.ClearlistStyle.NATIVE, 17f).copy(color = color)
+internal fun systemText(color: Color) = AppFont.app(com.mwbm.clearlist.core.designsystem.ClearlistStyle.NATIVE, 17f).copy(color = color)
 
 /**
  * UIKit's label colours (`.primary`, `.secondary`, `.tertiary`), which iOS draws this sheet's text in whatever the
@@ -1177,7 +1364,7 @@ private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 /** An iOS 26 menu picker's label: about 29 tall, so its row stands taller than its text (item-*.png). */
 private val PICKER_MIN_HEIGHT = 29.dp
 
-/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:478), at font scale 1.0. */
+/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:557), at font scale 1.0. */
 private val PRICE_FIELD_WIDTH = 70.dp
 
 /** iOS 26's bar at the medium detent: content 66 below the sheet's top, the title and Done 37 down (item-*.png). */
@@ -1187,6 +1374,12 @@ private val ITEM_BAR_CENTRE = 37.dp
 /** iOS's accessibility identifier for the emoji tile. */
 internal const val ITEM_EMOJI_TAG: String = "item-emoji"
 
+/** The pencil beside the name (iOS `item-name-edit`, ViewsItemDetailSheet.swift:295). */
+internal const val ITEM_NAME_EDIT_TAG: String = "item-name-edit"
+
+/** How long the sheet gets to settle before a rename request focuses the name (iOS waits 800 ms, :205). */
+private const val SHEET_SETTLE_MILLIS = 400L
+
 /** iOS's accessibility identifier for the Due switch. */
 internal const val ITEM_DUE_TOGGLE_TAG: String = "item-due-toggle"
 
@@ -1195,6 +1388,6 @@ internal const val ITEM_DUE_TOGGLE_TAG: String = "item-due-toggle"
  * capsules 36 tall, 11 in at the sides and 5 apart.
  */
 private val DUE_BY_HEIGHT = 34.dp
-private val DUE_PILL_HEIGHT = 36.dp
-private val DUE_PILL_PADDING = 11.dp
-private val DUE_PILL_GAP = 5.dp
+internal val DUE_PILL_HEIGHT = 36.dp
+internal val DUE_PILL_PADDING = 11.dp
+internal val DUE_PILL_GAP = 5.dp

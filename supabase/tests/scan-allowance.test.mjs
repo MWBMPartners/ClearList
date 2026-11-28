@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { alice, scanFixture, bob, nextMonthUTC, pending } from "./scan-fixture.mjs";
 import { receiptText, reply } from "./receipt-replies.mjs";
+import { bill, billReply, line } from "./bill-fixtures.mjs";
 import { createReceiptHandler, supabaseReceiptStore } from "../functions/parse-receipt/handler.ts";
 
 // Receipt-scan allowance (20261016120000) against the recovered live schema
@@ -219,5 +220,106 @@ test("parse-receipt: every failure gives the scan back, and the 402 contract onc
     for (let i = 0; i < 20; i++) await scan("bob-session");
     assert.equal((await scan("bob-session")).status, 429);
     assert.equal(paidCalls, callsBefore + 20);
+  } finally { await f.db.close(); }
+});
+
+test("bill scans and grocery scans share the month's four", async () => {
+  const f = await scanFixture();
+  let provider = () => Response.json(reply());
+  const handler = createReceiptHandler(supabaseReceiptStore(f.client), { anthropicKey: "test-only" }, async () => provider());
+  const scan = body => handler(new Request("https://example.test/parse-receipt", {
+    method: "POST", headers: { Authorization: "Bearer alice-session" }, body: JSON.stringify(body),
+  }));
+  const groceryScan = () => scan({ ocrText: "Milk 1.75" });
+  const billScan = () => scan({ mode: "bill", ocrText: "Peroni 5.50" });
+  const billBody = Response.json(billReply(bill({ currency: "GBP", lines: [line("Peroni", 5.5)] })));
+  const usage = async () => (await f.db.query("SELECT endpoint, success, error_code FROM clearlist_api_usage WHERE user_id=$1 ORDER BY called_at, id", [alice])).rows;
+  try {
+    assert.equal((await groceryScan()).status, 200);
+    provider = () => billBody.clone();
+    const first = await billScan();
+    assert.equal(first.status, 200);
+    assert.equal((await first.json()).freeScansRemaining, 2);
+    provider = () => Response.json(reply());
+    assert.equal((await groceryScan()).status, 200);
+    provider = () => billBody.clone();
+    const fourth = await billScan();
+    assert.deepEqual([fourth.status, (await fourth.json()).freeScansRemaining], [200, 0]);
+
+    // A fifth, of either kind, is the same 402.
+    const limited = await billScan();
+    assert.equal(limited.status, 402);
+    assert.deepEqual(await limited.json(), { error: "You've used your 4 free AI scans this month.", code: "scan_limit",
+      freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt: nextMonthUTC() });
+    assert.equal((await groceryScan()).status, 402);
+    assert.deepEqual((await usage()).map(u => u.endpoint), Array(4).fill("parse-receipt"));
+  } finally { await f.db.close(); }
+});
+
+test("bill scans: every failure gives the scan back", async () => {
+  const f = await scanFixture();
+  let provider;
+  const handler = createReceiptHandler(supabaseReceiptStore(f.client), { anthropicKey: "test-only" }, async () => provider());
+  const billScan = () => handler(new Request("https://example.test/parse-receipt", {
+    method: "POST", headers: { Authorization: "Bearer alice-session" }, body: JSON.stringify({ mode: "bill", ocrText: "Peroni 5.50" }),
+  }));
+  const text = obj => Response.json(billReply(obj));
+  try {
+    await f.seedScans(alice, 2);
+    for (const [response, status, code] of [
+      [() => { throw new Error("mock timeout"); }, 504, "NETWORK"],
+      [() => new Response("overloaded", { status: 529 }), 502, "HTTP_529"],
+      [() => text("not json"), 502, "JSON_PARSE_ERROR"],
+      [() => Response.json({ stop_reason: "refusal", content: [] }), 422, "REFUSAL"],
+      [() => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] }), 502, "MAX_TOKENS"],
+      [() => text(bill({ lines: [] })), 422, "NO_LINES"],
+      [() => text(bill({ lines: [line("Yacht", 20_000_000)] })), 422, "TOO_LARGE"],
+    ]) {
+      provider = response;
+      assert.equal((await billScan()).status, status, code);
+      assert.equal((await f.balance(alice)).freeScansRemaining, 2, code);
+      const row = (await f.db.query("SELECT success, error_code FROM clearlist_api_usage WHERE user_id=$1 ORDER BY called_at DESC, id LIMIT 1", [alice])).rows[0];
+      assert.deepEqual([row.success, row.error_code], [false, code]);
+    }
+    provider = () => text(bill({ currency: "GBP", lines: [line("Peroni", 5.5)] }));
+    assert.equal((await billScan()).status, 200);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 1);
+  } finally { await f.db.close(); }
+});
+
+// BE-T10: charge and refund integrity rests on one WHERE clause: the reservation, its user, the endpoint and PENDING.
+test("finish: another user's reservation, a non-parse-receipt row, a finished or a missing one changes nothing and returns false", async () => {
+  const f = await scanFixture();
+  const { reserve, finish } = scans(f);
+  const row = reservationId => f.db.query("SELECT user_id, endpoint, success, error_code, model, input_tokens, output_tokens, latency_ms FROM clearlist_api_usage WHERE id=$1", [reservationId]).then(r => r.rows[0]);
+  const outcome = (q, uid, success) => f.call("clearlist_finish_receipt_scan", {
+    p_reservation: q.reservation_id, p_user: uid, p_success: success, p_error_code: "OTHER", p_model: "other-model", p_input_tokens: 7, p_output_tokens: 8, p_latency_ms: 9,
+  });
+  try {
+    const mine = await reserve(alice);
+    const pendingRow = { user_id: alice, endpoint: "parse-receipt", success: true, error_code: "PENDING", model: null, input_tokens: null, output_tokens: null, latency_ms: null };
+    assert.deepEqual(await row(mine.reservation_id), pendingRow);
+    // Another account's outcome, success or failure, leaves the reservation pending and charged.
+    for (const success of [true, false]) assert.equal(await outcome(mine, bob, success), false);
+    assert.deepEqual(await row(mine.reservation_id), pendingRow);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 3);
+    // A pending row of another endpoint is not a scan's to finish, even for its own user.
+    const [{ id: other }] = (await f.db.query("INSERT INTO clearlist_api_usage(user_id,endpoint,success,error_code) VALUES ($1,'link-preview',true,'PENDING') RETURNING id", [alice])).rows;
+    assert.equal(await outcome({ reservation_id: other }, alice, false), false);
+    assert.deepEqual(await row(other), { ...pendingRow, endpoint: "link-preview" });
+    // A reservation that does not exist, or a row already finished (a failure released its slot), is not touched.
+    assert.equal(await outcome({ reservation_id: "00000000-0000-4000-8000-0000000000ff" }, alice, true), false);
+    const released = await reserve(bob);
+    assert.equal(await finish(released, bob, false, "REFUSAL"), true);
+    const after = await row(released.reservation_id);
+    assert.deepEqual(after, { user_id: bob, endpoint: "parse-receipt", success: false, error_code: "REFUSAL", model: null, input_tokens: 0, output_tokens: 0, latency_ms: 0 });
+    assert.equal(await outcome(released, bob, true), false);
+    assert.deepEqual(await row(released.reservation_id), after);
+    assert.equal((await f.balance(bob)).freeScansRemaining, 4);
+    // The owner can still finish theirs, once, and the usage is what they sent.
+    assert.equal(await outcome(mine, alice, true), true);
+    assert.deepEqual(await row(mine.reservation_id), { ...pendingRow, error_code: null, model: "other-model", input_tokens: 7, output_tokens: 8, latency_ms: 9 });
+    assert.equal(await outcome(mine, alice, false), false);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 3);
   } finally { await f.db.close(); }
 });

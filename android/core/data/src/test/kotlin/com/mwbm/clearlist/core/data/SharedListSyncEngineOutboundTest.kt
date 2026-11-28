@@ -4,7 +4,6 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -14,8 +13,6 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -24,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -342,30 +340,83 @@ class SharedListSyncEngineOutboundTest {
             )
         }
 
+    /**
+     * Crossing out (docs/plans/designs/M2-cross-out.md §2.3, §9.2): a hot-path push of the pair alone, whole-second UTC Z,
+     * with no feed entry (decision D8), as `ListRepository.toggleCrossedOut` sends it.
+     */
+    @Test
+    fun `crossing out a shared item sends one PATCH with both columns and no feed entry`() =
+        runTest {
+            val engine = syncedEngine()
+            val crossed = milk.withCrossedOut(true, "Sam", Instant.parse("2026-11-07T09:00:00.700Z"))
+            store.put(list, crossed)
+            engine.pushItem(crossed, list)
+            runCurrent()
+            assertEquals(listOf("patch"), backend.requests())
+            assertEquals(json("""{"crossed_out_at":"2026-11-07T09:00:00Z","crossed_out_by":"Sam"}"""), backend.patches.single().second)
+            assertTrue(backend.activity.isEmpty())
+            assertTrue(engine.journal.entries.isEmpty())
+        }
+
+    @Test
+    fun `restoring sends both as null`() =
+        runTest {
+            val engine = syncedEngine()
+            val crossed = milk.withCrossedOut(true, "Sam", Instant.parse("2026-11-07T09:00:00Z"))
+            store.put(list, crossed)
+            engine.pushItem(crossed, list)
+            runCurrent()
+            val restored = crossed.withCrossOutCleared()
+            store.put(list, restored)
+            engine.pushItem(restored, list)
+            runCurrent()
+            assertEquals(listOf("patch", "patch"), backend.requests())
+            assertEquals(json("""{"crossed_out_at":null,"crossed_out_by":null}"""), backend.patches[1].second)
+            // Ticking a crossed-out item sends both groups in one PATCH (design §2.4 rule 1).
+            store.put(list, crossed)
+            engine.pushItem(crossed, list)
+            runCurrent()
+            val ticked = crossed.withChecked(true, "Sam", Instant.parse("2026-11-07T09:05:00Z"))
+            store.put(list, ticked)
+            engine.itemToggled(ticked, list)
+            runCurrent()
+            assertEquals(
+                json(
+                    """{"is_checked":true,"checked_by":"Sam","checked_at":"2026-11-07T09:05:00Z",""" +
+                        """"crossed_out_at":null,"crossed_out_by":null}""",
+                ),
+                backend.patches.last().second,
+            )
+            assertEquals(listOf(Logged(ActivityAction.CHECKED, "Milk")), backend.activity)
+        }
+
+    /** The "list is done" alert counts a crossed-out item as nothing left to get (iOS `list.allCollected`, design §2.3). */
+    @Test
+    fun `ticking the last open item next to a crossed-out one reports the list as done`() =
+        runTest {
+            val notified = mutableListOf<ListAlertKind>()
+            val host =
+                RecordingListAlertsHost(scope = { "user-a" }, onNotify = { _, kind, _ -> notified += kind })
+            val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
+            val crossedEggs = eggs.withCrossedOut(true, "Sam", Instant.parse("2026-11-07T09:00:00Z"))
+            store.put(list, milk, crossedEggs)
+            val engine = configured(alerts = alerts)
+            val ticked = milk.withChecked(true, "Sam", Instant.parse("2026-11-07T09:05:00Z"))
+            store.put(list, ticked, crossedEggs)
+            engine.itemToggled(ticked, list)
+            runCurrent()
+            assertEquals(setOf(list.id), alerts.waiting.collected)
+            // A finished list goes after the short pause, not the 90 s one (ListAlerts.FINISHED_PAUSE).
+            advanceTimeBy(ListAlerts.FINISHED_PAUSE.inWholeMilliseconds + 1)
+            runCurrent()
+            assertEquals(listOf(ListAlertKind.COLLECTED), notified)
+        }
+
     @Test
     fun `ticks, hand-offs and notes on someone else's item are reported to the alert batcher`() =
         runTest {
             val host =
-                object : ListAlertsHost {
-                    override val isAuthenticated = true
-                    override val accountScope = "user-a"
-
-                    override suspend fun notifyList(
-                        listId: UUID,
-                        kind: ListAlertKind,
-                        itemIds: List<UUID>,
-                    ) = NotifyReply(200, "{}")
-
-                    override suspend fun registerPushDevice(
-                        token: String,
-                        environment: String,
-                        platform: PushPlatform,
-                    ) = Unit
-
-                    override suspend fun unregisterPushDevice(token: String) = Unit
-
-                    override fun hasUnsentItems(listId: UUID) = true
-                }
+                RecordingListAlertsHost(scope = { "user-a" }, unsent = { true })
             val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
             store.put(list, milk)
             val engine = configured(alerts = alerts)
@@ -390,26 +441,7 @@ class SharedListSyncEngineOutboundTest {
     fun `my own claims and blank notes don't alert anyone`() =
         runTest {
             val host =
-                object : ListAlertsHost {
-                    override val isAuthenticated = true
-                    override val accountScope = "user-a"
-
-                    override suspend fun notifyList(
-                        listId: UUID,
-                        kind: ListAlertKind,
-                        itemIds: List<UUID>,
-                    ) = NotifyReply(200, "{}")
-
-                    override suspend fun registerPushDevice(
-                        token: String,
-                        environment: String,
-                        platform: PushPlatform,
-                    ) = Unit
-
-                    override suspend fun unregisterPushDevice(token: String) = Unit
-
-                    override fun hasUnsentItems(listId: UUID) = true
-                }
+                RecordingListAlertsHost(scope = { "user-a" }, unsent = { true })
             val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
             store.put(list, milk)
             val engine = configured(alerts = alerts)

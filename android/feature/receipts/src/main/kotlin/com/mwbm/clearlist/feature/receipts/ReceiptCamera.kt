@@ -67,6 +67,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -76,14 +78,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 /** Whether the camera may be used: asked for at Scan Paper Receipt or Take a Photo, with the system's prompt. */
-internal enum class CameraAccess {
+public enum class CameraAccess {
     GRANTED,
     DENIED,
 }
 
 /** Whether the device has a camera: the scanners offer theirs only then (iOS `isSourceTypeAvailable(.camera)`). */
 @Composable
-internal fun rememberHasCamera(): Boolean {
+public fun rememberHasCamera(): Boolean {
     val context = LocalContext.current
     return remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
 }
@@ -94,7 +96,7 @@ internal fun rememberHasCamera(): Boolean {
  * (DENIED). Back from the settings with the camera allowed, it works.
  */
 @Composable
-internal fun rememberCameraOpener(camera: MutableState<CameraAccess?>): () -> Unit {
+public fun rememberCameraOpener(camera: MutableState<CameraAccess?>): () -> Unit {
     val context = LocalContext.current
 
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -114,7 +116,7 @@ internal fun rememberCameraOpener(camera: MutableState<CameraAccess?>): () -> Un
 }
 
 /** This app's page in the system settings, where a refused camera is turned back on. */
-internal fun Context.openAppSettings() {
+public fun Context.openAppSettings() {
     startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -122,12 +124,12 @@ internal fun Context.openAppSettings() {
 }
 
 /** A camera showing what it sees and taking a photo; CameraX's in the app ([rememberCameraXSession]). */
-internal interface CameraSession {
+public interface CameraSession {
     @Composable
-    fun Viewfinder(modifier: Modifier)
+    public fun Viewfinder(modifier: Modifier)
 
     /** A photo, upright, or null when the camera couldn't take one. */
-    suspend fun capture(): Bitmap?
+    public suspend fun capture(): Bitmap?
 }
 
 /**
@@ -138,7 +140,7 @@ internal interface CameraSession {
  * [initialPhoto] shows a taken photo at once, for screenshots.
  */
 @Composable
-internal fun ReceiptCameraScreen(
+public fun ReceiptCameraScreen(
     access: CameraAccess,
     session: CameraSession,
     onPhoto: (Bitmap) -> Unit,
@@ -305,7 +307,7 @@ private val BAR_HEIGHT = 140.dp
 
 /** CameraX's back camera with its preview and still capture, bound while the viewfinder shows. */
 @Composable
-internal fun rememberCameraXSession(): CameraSession {
+public fun rememberCameraXSession(): CameraSession {
     val context = LocalContext.current
     return remember(context) { CameraXSession(context.applicationContext) }
 }

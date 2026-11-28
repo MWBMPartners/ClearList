@@ -44,8 +44,8 @@ public data class StartShoppingState(
     // Worked out once for each state (the sheet reads them on every redraw), from the values above, which a state never
     // changes.
 
-    /** "Start Shopping (3 items)": what's still to get on the list. */
-    val uncheckedCount: Int = items.count { !it.isChecked }
+    /** "Start Shopping (3 items)": what's still to get on the list, never a crossed-out item (iOS `uncheckedCount`). */
+    val uncheckedCount: Int = items.count { it.isOpen }
 
     /** The solo button works for a list this user can edit with something to get (iOS `.disabled(…)`). */
     val canStartSolo: Boolean = list != null && !list.isSharedViewer && uncheckedCount > 0

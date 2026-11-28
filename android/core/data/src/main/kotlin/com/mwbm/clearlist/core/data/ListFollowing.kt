@@ -14,7 +14,7 @@ import java.util.UUID
 /**
  * The list [listId] names as [scope] sees it ([ListStore.observeList]), followed through Stop Sharing: when its id
  * goes and [rekeyed] knows the id it took ([SharedListSyncEngine.rekeyedId]), the new id is followed instead of the
- * list reading as gone, as an iOS screen keeps the same model (ServicesSharedListSyncEngine.swift:546-547). Null once
+ * list reading as gone, as an iOS screen keeps the same model (ServicesSharedListSyncEngine.swift `stopSharing`). Null once
  * the list has gone for good.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

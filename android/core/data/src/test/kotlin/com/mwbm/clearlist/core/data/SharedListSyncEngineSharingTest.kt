@@ -13,19 +13,20 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
+import com.mwbm.clearlist.core.sync.SyncedItemFields
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import kotlin.test.Test
@@ -54,15 +55,10 @@ class SharedListSyncEngineSharingTest {
     private suspend fun TestScope.started(auth: AuthClient = auth()): SharedListSyncEngine {
         val sockets =
             RealtimeSocketFactory { _, _, _ ->
-                object : RealtimeSocket {
-                    override fun send(text: String): Boolean {
-                        val frame = Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
-                        if ((frame["event"] as JsonPrimitive).content == "phx_join") topics += (frame["topic"] as JsonPrimitive).content
-                        return true
-                    }
-
-                    override fun close(code: Int) = Unit
-                }
+                RecordingRealtimeSocket(onSend = { text ->
+                    val frame = Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+                    if ((frame["event"] as JsonPrimitive).content == "phx_join") topics += (frame["topic"] as JsonPrimitive).content
+                })
             }
         val realtime = RealtimeClient(backgroundScope, sockets, "https://example.invalid", "anon") { "jwt" }
         val engine = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope, realtime = realtime)
@@ -96,6 +92,10 @@ class SharedListSyncEngineSharingTest {
             assertEquals(JsonPrimitive(true), listRow["is_pinned"])
             assertEquals(personal.id to "Sam", backend.owners.single())
             assertEquals(listOf("Sam", "Grandma"), backend.upserted.map { (it["added_by"] as JsonPrimitive).content })
+            // The rows are still the owner's alone, so every optional column goes, null when unset (`SoleWriterRowsTest`).
+            assertEquals(JsonNull, listRow["event_at"])
+            assertEquals(JsonNull, listRow["event_place"])
+            for (column in SyncedItemFields.OPTIONAL_COLUMNS) assertTrue(backend.upserted.all { it[column] == JsonNull }, column)
             val shared = store.lists.getValue(personal.id)
             assertTrue(shared.isSharedRemotely)
             assertEquals(ShareRole.OWNER, shared.shareRole)
@@ -365,7 +365,7 @@ class SharedListSyncEngineSharingTest {
     @Test
     fun `an event's replies are read and the user's reply is saved, and a refused one says so`() =
         runTest {
-            // iOS `fetchRSVPs` and `setRSVP` (ServicesSupabaseManager.swift:784-796), as the Event sheet calls them.
+            // iOS `fetchRSVPs` and `setRSVP` (ServicesSupabaseManager.swift:779-791), as the Event sheet calls them.
             val shared = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR)
             store.put(shared)
             val engine = started()

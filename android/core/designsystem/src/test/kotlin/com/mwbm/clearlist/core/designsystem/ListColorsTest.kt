@@ -1,12 +1,11 @@
 package com.mwbm.clearlist.core.designsystem
 
 import com.mwbm.clearlist.core.model.AccentColors
-import com.mwbm.clearlist.core.model.ListType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
-/** A list's colour in each style (iOS `RGB` and `ListColors`, UtilitiesStyle.swift:230-323). */
+/** A list's colour in each style (iOS `RGB` and `ListColors`, UtilitiesStyle.swift:257-356). */
 class ListColorsTest {
     /** Port of StyleTests `hexColoursParseMixAndPrint`. */
     @Test
@@ -61,7 +60,7 @@ class ListColorsTest {
                 .mapValues { it.value.hex() }
         }
 
-    // Expected shades worked out independently from the Swift formulas (UtilitiesStyle.swift:243-292).
+    // Expected shades worked out independently from the Swift formulas (UtilitiesStyle.swift:277-325).
     private val rose =
         mapOf(
             ClearlistStyle.NATIVE to
@@ -174,7 +173,7 @@ class ListColorsTest {
     }
 
     @Test
-    fun `list accent presets and type defaults are the iOS palette`() {
+    fun `list accent presets are the iOS palette`() {
         assertEquals(
             listOf(
                 "#2DD4BF" to "Teal",
@@ -189,16 +188,6 @@ class ListColorsTest {
                 "#636366" to "Slate",
             ),
             ClearlistTokens.listAccentPresets.map { it.hex to it.label },
-        )
-        assertEquals(
-            mapOf(
-                ListType.GROCERY to "#34C759",
-                ListType.TODO to "#007AFF",
-                ListType.PACKING to "#5856D6",
-                ListType.GIFT to "#FF2D55",
-                ListType.GENERAL to "#636366",
-            ),
-            ListType.entries.associateWith { AccentColors.defaultFor(it) },
         )
     }
 

@@ -155,3 +155,118 @@ private func groceriesWithMilkCollected() throws -> (ModelContext, ClearList) {
         #expect(started.name == "Groceries")
     }
 }
+
+// MARK: - Import into a Trip (M9b §1.12, the share extension's booking path)
+
+@Suite struct ShareBookingTests {
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test func sharedPdfIsCopiedIntoTheInbox() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appendingPathComponent("Ticket.pdf")
+        try Data("%PDF-1.4 body".utf8).write(to: source)
+        let inbox = work.appendingPathComponent("BookingInbox", isDirectory: true)
+        let id = UUID()
+        let result = BookingInbox.copyPDF(from: source, into: inbox, id: id)
+        let name = id.uuidString.lowercased() + ".pdf"
+        #expect(result == .copied(name))
+        #expect(BookingInbox.isValidPDFFileName(name))
+        #expect(try Data(contentsOf: inbox.appendingPathComponent(name)) == Data("%PDF-1.4 body".utf8))
+        // The queue item points at the copy, and the app finds it there.
+        let item = try #require(BookingInbox.shareItem(text: nil, pdfFile: name, pdfName: "Ticket.pdf"))
+        #expect(BookingInbox.pdfURL(for: item, in: inbox) == inbox.appendingPathComponent(name))
+    }
+
+    /// A ticket saved weeks before it is shared: the copy is dated when it was shared, so the launch sweep (7 days by
+    /// modification date) keeps it for the app to read. `copyItem` alone keeps the source's date.
+    @Test func aSharedPdfSavedLongAgoSurvivesTheLaunchSweep() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appendingPathComponent("Ticket.pdf")
+        try Data("%PDF-1.4 body".utf8).write(to: source)
+        let shared = Date()
+        try FileManager.default.setAttributes([.modificationDate: shared.addingTimeInterval(-30 * 86_400)], ofItemAtPath: source.path)
+        let inbox = work.appendingPathComponent("BookingInbox", isDirectory: true)
+        guard case .copied(let name) = BookingInbox.copyPDF(from: source, into: inbox, now: shared) else {
+            Issue.record("expected a copy")
+            return
+        }
+        let copy = inbox.appendingPathComponent(name)
+        let dated = try #require(try copy.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        #expect(abs(dated.timeIntervalSince(shared)) < 2, "dated when it was shared, not when it was saved")
+        #expect(BookingInbox.sweep(directory: inbox, now: shared.addingTimeInterval(60)) == 0, "the next launch keeps it")
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        #expect(BookingInbox.sweep(directory: inbox, now: shared.addingTimeInterval(BookingInbox.sweepAge + 60)) == 1,
+                "and a week after the share it goes")
+    }
+
+    @Test func oversizePdfIsRefused() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appendingPathComponent("Big.pdf")
+        try Data(count: 1_001).write(to: source)
+        let inbox = work.appendingPathComponent("BookingInbox", isDirectory: true)
+        #expect(BookingInbox.copyPDF(from: source, into: inbox, maxBytes: 1_000) == .tooLarge)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: inbox.path)) ?? [] == [], "nothing is copied")
+        #expect(BookingInbox.copyPDF(from: source, into: inbox, maxBytes: 1_001) != .tooLarge)
+        #expect(BookingInbox.maxPDFBytes == 10_000_000)
+        #expect(BookingInbox.copyPDF(from: work.appendingPathComponent("missing.pdf"), into: inbox) == .failed)
+    }
+
+    @Test func importBookingEnqueuesPreparedText() throws {
+        let work = try folder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let inbox = AppGroupInbox(directory: work.appendingPathComponent("inbox"))
+        try inbox.activate(scope: "alice")
+        let raw = "Booking\u{200B} confirmation\u{202E}  \r\n\r\n\r\nThe Zetter Townhouse\tCheck-in 2 June  "
+        let item = try #require(BookingInbox.shareItem(text: raw, pdfFile: nil, pdfName: nil, now: Date(timeIntervalSince1970: 5)))
+        #expect(item.text == "Booking confirmation\n\nThe Zetter Townhouse Check-in 2 June", "hidden characters out, blank lines folded")
+        try inbox.enqueue(BookingInbox.bounded(item), kind: "booking", scope: "alice")
+        let queued = try inbox.read(BookingImportItem.self, kind: "booking", scope: "alice")
+        #expect(queued.map(\.payload.text) == [item.text] && queued[0].payload.sharedAt == Date(timeIntervalSince1970: 5))
+        // Neither text nor a PDF: nothing to queue. An unsafe file name is dropped.
+        #expect(BookingInbox.shareItem(text: " \u{200B} ", pdfFile: nil, pdfName: nil) == nil)
+        #expect(BookingInbox.shareItem(text: "x".padding(toLength: 30, withPad: "x", startingAt: 0), pdfFile: "../evil.pdf", pdfName: nil)?.pdfFile == nil)
+        // A 20,000-unit text still fits the inbox's payload cap once prepared.
+        let long = try #require(BookingInbox.shareItem(text: String(repeating: "あ", count: 30_000), pdfFile: nil, pdfName: nil))
+        #expect(long.text?.utf16.count == 20_000)
+        try inbox.enqueue(BookingInbox.bounded(long), kind: "booking", scope: "alice")
+    }
+
+    // MARK: Activation rule
+
+    /// The rule string of the share extension's Info.plist (the file itself, not a copy).
+    private func activationRule() throws -> String {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("ClearlistShare/Info.plist")
+        let plist = try #require(try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let attributes = try #require((plist["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any])
+        return try #require(attributes["NSExtensionActivationRule"] as? String, "the rule is a predicate string")
+    }
+
+    /// A share carrying one attachment per list of type identifiers.
+    private func share(_ attachments: [[String]]) -> [String: Any] {
+        ["extensionItems": [["attachments": attachments.map { ["registeredTypeIdentifiers": $0] }]]]
+    }
+
+    @Test func theActivationRuleParsesAndTakesAPdfTextAndAWebLink() throws {
+        let predicate = NSPredicate(format: try activationRule())
+        #expect(predicate.evaluate(with: share([["com.adobe.pdf"]])), "one PDF")
+        #expect(predicate.evaluate(with: share([["public.plain-text", "public.utf8-plain-text"]])), "plain text")
+        #expect(predicate.evaluate(with: share([["public.url"]])), "a web link")
+        #expect(predicate.evaluate(with: share([["public.jpeg"], ["com.adobe.pdf"]])), "a PDF among other attachments")
+    }
+
+    @Test func theActivationRuleLeavesPhotosAndFileLinksAlone() throws {
+        let predicate = NSPredicate(format: try activationRule())
+        #expect(!predicate.evaluate(with: share([["public.jpeg", "public.image"]])), "a photo")
+        #expect(!predicate.evaluate(with: share([["public.png"]])), "a screenshot")
+        #expect(!predicate.evaluate(with: share([["public.file-url", "public.url"]])), "a file link alone")
+        #expect(!predicate.evaluate(with: share([])), "nothing shared")
+    }
+}

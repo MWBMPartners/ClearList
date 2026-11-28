@@ -71,6 +71,8 @@ internal data class HomeActions(
     val onMoveToLists: ((ClearList) -> Unit)? = null,
     // The archive (delete is [onDelete], undo [onUndoDelete]).
     val onRestore: (ClearList) -> Unit = {},
+    /** A trip in the archive opens as the trip's own screens, read-only (iOS `ArchivedListDetailView`, ViewsArchivedListDetailView.swift:25-34). */
+    val onOpenArchivedTrip: (UUID) -> Unit = {},
     /** The route learned for an archived list's store, which orders its read-only view. */
     val learnedLayout: suspend (ClearList) -> LearnedStoreLayout? = { null },
     /** The emoji the person chose per item name: only those show on the read-only view's rows. */
@@ -94,6 +96,7 @@ public fun HomeScreen(
     modifier: Modifier = Modifier,
     onShowSettings: () -> Unit = {},
     onBuyAgain: (Receipt) -> Unit = {},
+    onOpenArchivedTrip: (UUID) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -101,7 +104,7 @@ public fun HomeScreen(
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain) {
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
@@ -128,6 +131,7 @@ public fun HomeScreen(
                 onMoveToTemplates = viewModel::moveToTemplates,
                 onMoveToLists = viewModel::moveToLists,
                 onRestore = viewModel::restore,
+                onOpenArchivedTrip = onOpenArchivedTrip,
                 learnedLayout = viewModel::learnedLayout,
                 rememberedEmoji = viewModel::rememberedEmoji,
             )
@@ -185,7 +189,7 @@ public fun StartFromTemplatePrompt(
     )
 }
 
-/** A prompt a row action opened (ViewsHomeView.swift:386-442). */
+/** A prompt a row action opened (ViewsHomeView.swift:518-574). */
 private sealed interface HomeDialog {
     val list: ClearList
 
@@ -228,7 +232,7 @@ internal fun HomeScreen(
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     val content = state.content
     // A prompt for a list sync has since deleted goes, as Save, Archive or Start would have nothing to act on (iOS
-    // `dropUnavailableListReferences`, ViewsHomeView.swift:1301-1315).
+    // `dropUnavailableListReferences`, ViewsHomeView.swift:1471-1485).
     val prompted = dialog?.list
     if (prompted != null && state.loaded && !state.stillHas(prompted)) {
         LaunchedEffect(prompted) { dialog = null }
@@ -399,7 +403,9 @@ private fun TopCards(
     for (list in cards.nudges) {
         CompletionNudgeCard(
             list,
-            state.content.stats(list).totalCount,
+            // "All N items checked off": the items that count, which on a finished list are the ticked ones, so crossed-out
+            // items aren't claimed (design §7, completion nudge; iOS `checkedCount`).
+            state.content.stats(list).countedCount,
             onArchive = {
                 actions.onDismissNudge(list)
                 requests.archive(list)

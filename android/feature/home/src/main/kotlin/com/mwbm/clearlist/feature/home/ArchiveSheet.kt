@@ -78,16 +78,22 @@ import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.featureslogic.ArchivedEntry
 import com.mwbm.clearlist.core.featureslogic.ArchivedListDetail
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
@@ -97,8 +103,6 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.launch
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 // The Archive sheet (iOS `ArchivedListsView`, ViewsArchivedListsView.swift) and the read-only view it pushes (iOS
 // `ArchivedListDetailView`, ViewsArchivedListDetailView.swift), measured against docs/ios-reference/components/archive-*.
@@ -164,7 +168,21 @@ internal fun ArchiveSheet(
             label = "archive push",
         ) { shown ->
             if (shown == null) {
-                ArchiveListContent(state, onDone = close, onOpen = { opened = it.key }, onRestore = restore, onDelete = delete)
+                ArchiveListContent(
+                    state,
+                    onDone = close,
+                    // A trip opens as its own screens over the lists, read-only; the archive closes behind it.
+                    onOpen = { list ->
+                        if (list.isItinerary) {
+                            close()
+                            actions.onOpenArchivedTrip(list.id)
+                        } else {
+                            opened = list.key
+                        }
+                    },
+                    onRestore = restore,
+                    onDelete = delete,
+                )
             } else {
                 ArchivedListContent(
                     shown,
@@ -224,7 +242,7 @@ private fun ArchiveListContent(
 }
 
 /**
- * An archived list (ViewsArchivedListsView.swift:91-179): its kind's icon on its colour at 10%, the name, "{n} items"
+ * An archived list (ViewsArchivedListsView.swift:91-182): its kind's icon on its colour at 10%, the name, "{n} items"
  * and the reason, "Archived {age}", and a Restore pill. Swipe right to restore (green), left to delete (red, with
  * Undo); both are TalkBack actions too. Tapping it shows its items (`archived-{name}`).
  */
@@ -240,7 +258,8 @@ private fun ArchivedRow(
     val colors = tokens.colors
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
-    val total = entry.stats.totalCount
+    // Crossed-out items aren't counted (ViewsArchivedListsView.swift, design §7 archive summaries).
+    val total = entry.stats.countedCount
     val restoreLabel = stringResource(R.string.archive_restore)
     SwipeActionsRow(
         Modifier.fillMaxWidth().testTag(archivedTag(list.name)),
@@ -317,7 +336,7 @@ private fun ArchiveReasonBadge(
     )
 }
 
-/** Nothing archived (ViewsArchivedListsView.swift:183-199): a thin archive box, a third of the way down. */
+/** Nothing archived (ViewsArchivedListsView.swift:186-202): a thin archive box, a third of the way down. */
 @Composable
 private fun ArchiveEmptyState(modifier: Modifier) {
     val colors = ClearlistTheme.colors
@@ -353,6 +372,7 @@ private fun ArchivedListContent(
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
     val locale = currentLocale()
+    val dates = rememberMediumDate(locale)
     val density = LocalDensity.current
     // Loaded once, as the iOS view's `.task` does: the learned route for the list's store and the person's emoji.
     var learned by remember(list.key) { mutableStateOf<LearnedStoreLayout?>(null) }
@@ -407,9 +427,7 @@ private fun ArchivedListContent(
                         BasicText(
                             stringResource(
                                 R.string.archive_archived,
-                                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(
-                                    list.updatedAt.atZone(ZoneId.systemDefault()),
-                                ),
+                                dates.format(list.updatedAt.atZone(ZoneId.systemDefault())),
                             ),
                             style = appText(13f, colors.textSecondary),
                         )
@@ -435,7 +453,7 @@ private fun ArchivedListContent(
 }
 
 /**
- * An item as the list was left (ViewsArchivedListDetailView.swift:122-166): its emoji (faded once collected), name
+ * An item as the list was left (ViewsArchivedListDetailView.swift:133-184): its emoji (faded once collected), name
  * (struck through once collected), amount and price, and a circle or tick; on its aisle's colour at 5% (2% once
  * collected). TalkBack reads "Milk, 2 L, £1.50" and "Collected" or "Not collected"; nothing responds to taps.
  */
@@ -450,7 +468,16 @@ private fun ArchivedItemRow(
     val colors = tokens.colors
     val details = ArchivedListDetail.details(item, currencyCode, currentLocale())
     val label = (listOf(item.name) + details).joinToString(", ")
-    val state = stringResource(if (item.isChecked) R.string.archive_collected else R.string.archive_not_collected)
+    val state =
+        stringResource(
+            when {
+                item.isChecked -> R.string.archive_collected
+                item.isCrossedOut -> R.string.archive_crossed_out
+                else -> R.string.archive_not_collected
+            },
+        )
+    // Crossed out: struck through and faded, still in the list (iOS `ArchivedItemRow.fade`, :127-153).
+    val fade = CrossOutFade.alpha(item.isCrossedOut, rememberHighContrastText())
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -466,19 +493,20 @@ private fun ArchivedItemRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ItemEmoji.shown(item.emoji, item.name, remembered)?.let { emoji ->
-            BasicText(emoji, Modifier.alpha(if (item.isChecked) 0.45f else 1f), style = appText(22f, colors.text))
+            BasicText(emoji, Modifier.alpha(if (item.isChecked) 0.45f else fade), style = appText(22f, colors.text))
         }
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 item.name,
+                Modifier.alpha(fade),
                 style =
                     appText(17f, if (item.isChecked) colors.textSecondary else colors.text, FontWeight.SemiBold)
-                        .copy(textDecoration = if (item.isChecked) TextDecoration.LineThrough else null),
+                        .copy(textDecoration = if (item.isChecked || item.isCrossedOut) TextDecoration.LineThrough else null),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (details.isNotEmpty()) {
-                BasicText(details.joinToString(" · "), style = appText(13f, colors.textSecondary))
+                BasicText(details.joinToString(" · "), Modifier.alpha(fade), style = appText(13f, colors.textSecondary))
             }
         }
         Symbol(if (item.isChecked) "checkmark.circle.fill" else "circle", 22f, if (item.isChecked) accent else tokens.system.gray4)

@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.shopping
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -98,7 +99,7 @@ private data class CombinedUi(
  * as iOS signs them and recording a purchase on grocery lists. The aisles follow the primary list's learned route;
  * Finish records the trip's route for the primary list's store and archives and clears every permanent list
  * ([ShoppingTripFinisher]). While shown, each shared list's realtime channel is held (iOS subscribes to every shared
- * source, ViewsCombinedShoppingModeView.swift:97-124; unlike solo shopping it doesn't show the shopper as "shopping
+ * source, ViewsCombinedShoppingModeView.swift:91-118; unlike solo shopping it doesn't show the shopper as "shopping
  * now", and offers no "Tell everyone"). Every write goes through [ListRepository]. One per showing.
  *
  * [liveState] is what the ongoing notification shows ([ShoppingActivityService]): the merged rows while shopping,
@@ -120,6 +121,7 @@ public class CombinedShoppingViewModel
         private val recorder: PurchaseHistoryRecorder,
         private val aisleMemory: AisleMemoryStore,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
         activities: ShoppingActivityService,
     ) : ViewModel() {
         @AssistedFactory
@@ -352,7 +354,7 @@ public class CombinedShoppingViewModel
             val lists = shop.sourceLists(read)
             val itemCount = shop.totalCount(read)
             viewModelScope.launch {
-                finisher.finish(lists, sequence, itemCount, zone = clock.zone, locale = locale)
+                finisher.finish(lists, sequence, itemCount, zone = deviceZone.current(), locale = locale)
                 ui.update { it.copy(finished = true) }
             }
         }

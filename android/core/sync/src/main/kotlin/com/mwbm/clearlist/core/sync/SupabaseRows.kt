@@ -13,15 +13,36 @@ import java.util.UUID
 /**
  * The one body shape per table the app writes (iOS `SupabaseRows`). Callers
  * bring models within [ServerBounds] first.
+ *
+ * `soleWriter`: the row is the owner's alone, so it sends every optional column,
+ * null when unset (API_CONTRACT §5.2, §8; ServicesSupabaseManager.swift:586-596).
+ * Only the first share and the personal backup pass it: they upsert the same ids,
+ * so without the nulls a value cleared since the last backup would survive on the
+ * server and come back to every member with the next pull. Any other full row (a
+ * shared list's insert or PATCH fallback) leaves unset optional columns out, so it
+ * never erases what another member set.
  */
 public object SupabaseRows {
     /**
      * A `grocery_lists` row. Pin and archive are personal: only a personal list
-     * or the owner's copy writes them. Event columns only once set.
+     * or the owner's copy writes them, and the tree's structure too, as one group
+     * (M5 §1.7). Event columns only once set, or all of them for a [soleWriter]
+     * row. [backup] (the personal backup's sole-writer rows) sends the structure
+     * only once set, never as nulls: a device that hasn't yet received a move of
+     * the list into a shared trip must not move it back out (M5 review finding 8).
+     * The first share sends all four, null when unset, so its row is reshaped.
+     * [structureBackedUp] (a backup only): this device's last backup of the list
+     * sent a shape, so a list it has since moved out of a personal trip, or turned
+     * back into a plain list, sends the four nulls (review 2, S3): otherwise its row
+     * stays live under the old root and counts toward that trip's 50 lists
+     * (iOS `SupabaseRows.list`, ServicesSupabaseManager.swift:598-634).
      */
     public fun list(
         list: ClearList,
         userId: String?,
+        soleWriter: Boolean = false,
+        backup: Boolean = false,
+        structureBackedUp: Boolean = false,
     ): JsonObject {
         val metadata = SyncedListMetadata.from(list)
         return JsonObject(
@@ -36,8 +57,15 @@ public object SupabaseRows {
                 if (list.shareRole == null || list.shareRole == ShareRole.OWNER) {
                     put("is_pinned", JsonPrimitive(list.isPinned))
                     put("is_archived", JsonPrimitive(list.isArchived))
+                    putAll(
+                        if (soleWriter && (!backup || structureBackedUp)) {
+                            metadata.soleWriterStructureFields()
+                        } else {
+                            metadata.structureFields()
+                        },
+                    )
                 }
-                putAll(metadata.eventFields())
+                putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
                 if (userId != null) put("user_id", JsonPrimitive(userId))
             },
         )
@@ -47,16 +75,19 @@ public object SupabaseRows {
      * A `list_items` row with every synced column and explicit nulls.
      * `deleted_at` is left out so a stale upsert can't revive an item a
      * collaborator deleted; `updated_at` is server-stamped; `added_by` only
-     * matters on insert (the server freezes it). Every row has the same keys,
-     * which a bulk upsert needs.
+     * matters on insert (the server freezes it). Optional columns
+     * (`assignee_*`, `due_at`, `link`, `crossed_out_*`) are present only once
+     * set, so rows can differ in keys: a bulk upsert sends them by [columnGroups].
+     * A [soleWriter] row sends all of them, null when unset.
      */
     public fun item(
         item: ListItem,
         listId: UUID,
         userId: String?,
+        soleWriter: Boolean = false,
     ): JsonObject =
         JsonObject(
-            SyncedItemFields.from(item).fullBodyFields() +
+            SyncedItemFields.from(item).let { if (soleWriter) it.soleWriterBodyFields() else it.fullBodyFields() } +
                 buildMap {
                     put("id", JsonPrimitive(Ids.wire(item.id)))
                     put("list_id", JsonPrimitive(Ids.wire(listId)))
@@ -68,4 +99,61 @@ public object SupabaseRows {
                     if (userId != null) put("user_id", JsonPrimitive(userId))
                 },
         )
+
+    /**
+     * List rows in layers by their parents within this batch (a row whose parent isn't here goes in layer 0), then each
+     * layer split by key set ([columnGroups]). One POST per element, in order: a parent is always written before a child
+     * in another POST, as the tree guard reads a stop's parent as the earlier rows left it. Rows keep their order within a
+     * group; a row in a parent cycle, which can't happen, goes last (iOS `listBatches`, ServicesSupabaseManager.swift:1756-1797;
+     * M5 design §1.7).
+     */
+    public fun listBatches(rows: List<JsonObject>): List<List<JsonObject>> {
+        fun key(
+            row: JsonObject,
+            column: String,
+        ): String? = (row[column] as? JsonPrimitive)?.takeIf { it.isString }?.content?.lowercase()
+        val ids = rows.mapNotNullTo(HashSet()) { key(it, "id") }
+        val layerOf = HashMap<String, Int>()
+        val layers = mutableListOf<List<JsonObject>>()
+        var waiting = mutableListOf<JsonObject>()
+        val first = mutableListOf<JsonObject>()
+        for (row in rows) {
+            val parent = key(row, "parent_list_id")
+            if (parent != null && parent in ids) {
+                waiting += row
+            } else {
+                key(row, "id")?.let { layerOf[it] = 0 }
+                first += row
+            }
+        }
+        if (first.isNotEmpty()) layers += first
+        while (waiting.isNotEmpty()) {
+            val depth = layers.size
+            val layer = mutableListOf<JsonObject>()
+            val next = mutableListOf<JsonObject>()
+            for (row in waiting) {
+                if (key(row, "parent_list_id")?.let(layerOf::get) == depth - 1) layer += row else next += row
+            }
+            if (layer.isEmpty()) {
+                layers += next // a cycle
+                break
+            }
+            for (row in layer) key(row, "id")?.let { layerOf[it] = depth }
+            layers += layer
+            waiting = next
+        }
+        return layers.flatMap(::columnGroups)
+    }
+
+    /**
+     * [rows] split into groups whose rows have identical key sets, in order of each key set's first appearance (rows
+     * keep their order within a group), as iOS `SupabaseManager.columnGroups` (ServicesSupabaseManager.swift:1799-1815).
+     * PostgREST refuses a JSON array whose objects have different keys (400 PGRST102 "All object keys must match"), and
+     * full rows carry optional columns only once set, so each group is one bulk body it accepts. Empty input, no groups.
+     */
+    public fun columnGroups(rows: List<JsonObject>): List<List<JsonObject>> {
+        val groups = LinkedHashMap<Set<String>, MutableList<JsonObject>>()
+        for (row in rows) groups.getOrPut(row.keys) { mutableListOf() } += row
+        return groups.values.toList()
+    }
 }

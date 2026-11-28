@@ -26,14 +26,13 @@ licensee {
     // Protocol Buffers in DataStore and in Glance).
     allow("MIT")
     allow("BSD-3-Clause")
+    // MapLibre Native and its gestures library (the Day map, M9a), each with its own notice in :feature:settings' assets/licenses/notices/.
+    allow("BSD-2-Clause")
     allowUrl("https://developer.android.com/studio/terms.html") {
         because("Google Play services and Google ID: the Android Software Development Kit License, linked from Credits")
     }
     allowUrl("https://developers.google.com/ml-kit/terms") {
         because("ML Kit text recognition, on the device: the ML Kit Terms of Service, linked from Credits")
-    }
-    allowUrl("https://opensource.org/license/mit") {
-        because("SLF4J's MIT licence, named by its URL; its notice is bundled")
     }
     bundleAndroidAsset.set(true)
     androidAssetReportPath.set("licenses/libraries.json")
@@ -176,6 +175,66 @@ tasks.withType<Test>().configureEach {
         ).withPropertyName("iosSwiftSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.iosSources", iosSources.asFile.absolutePath)
+    // TripVectorsSourcesTest: iOS's trip vectors and the copy :core:features-logic's TripTimeTest, ReflowTest and PlanTextParserTest read.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/TripVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/TripVectors.kt",
+            ),
+        ).withPropertyName("tripVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // TravelVectorsSourcesTest (M6): iOS's travel vectors and the copy :core:features-logic's TravelLogicTest reads.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/TravelVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/TravelVectors.kt",
+            ),
+        ).withPropertyName("travelVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // BillVectorsSourcesTest: iOS's bill maths vectors and the copy :core:features-logic's BillMathTest reads.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/BillVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/BillVectors.kt",
+            ),
+        ).withPropertyName("billVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // M9VectorsSourcesTest: iOS's M9 vectors and the copies :core:features-logic's tests read (a file not written yet is
+    // tracked as missing).
+    inputs
+        .files(
+            listOf("NowNext", "DayMap", "Optimise").flatMap { name ->
+                listOf(
+                    iosSources.file("ClearlistTests/${name}Vectors.json"),
+                    rootProject.layout.projectDirectory.file(
+                        "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/${name}Vectors.kt",
+                    ),
+                )
+            },
+        ).withPropertyName("m9Vectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // BalanceVectorsSourcesTest (M8): iOS's balance vectors and the copy :core:features-logic's BalanceMathTest, FxTest,
+    // PaymentLinkTest, RecurrenceTest and QuickExpenseTest read. (BalanceTextSourcesTest's Swift is in iosSwiftSources.)
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/BalanceVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/BalanceVectors.kt",
+            ),
+        ).withPropertyName("balanceVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // PlanVoteVectorsSourcesTest (M9.4): iOS's idea order vectors and the copy :core:features-logic's PlanVotesTest reads.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/IdeaOrderVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/IdeaOrderVectors.kt",
+            ),
+        ).withPropertyName("ideaOrderVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {
@@ -200,6 +259,7 @@ dependencies {
     // The Lists tab's first screen, a list pushed over it, and the New List sheet.
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))
+    implementation(project(":feature:trip"))
     // The barcode scanner's camera binding, which the app's tests replace.
     implementation(project(":feature:barcode"))
     implementation(project(":feature:newlist"))
@@ -209,6 +269,7 @@ dependencies {
     implementation(project(":feature:analytics"))
     // The receipt scanner, opened from Analytics and Receipts.
     implementation(project(":feature:receipts"))
+    implementation(project(":feature:bills"))
     // The sign-in screen the app opens on, and its sheet.
     implementation(project(":feature:auth"))
     // The name prompt before a join.
@@ -250,6 +311,8 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     // The guard's own test here (every module's tests run with it).
     testImplementation(project(":testing:network-guard"))
+    // IosSources, for the source-pin tests.
+    testImplementation(project(":testing:ios-sources"))
     // A widget placed on Robolectric's launcher, run by Glance's sessions on a test WorkManager.
     testImplementation(libs.androidx.glance.appwidget)
     testImplementation(libs.androidx.work.testing)

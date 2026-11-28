@@ -328,7 +328,7 @@ struct ReceiptScannerService {
     /// Names a receipt line can match a list item by (compare with the list item's
     /// `ProductName.canonical`): the parser's normalised name, which an AI parse reduces
     /// to the generic product, and the printed name, both as canonical keys.
-    static func matchKeys(name: String, normalizedName: String) -> Set<String> {
+    nonisolated static func matchKeys(name: String, normalizedName: String) -> Set<String> {
         Set([normalizedName, name].map(ProductName.canonical).filter { !$0.isEmpty })
     }
 }

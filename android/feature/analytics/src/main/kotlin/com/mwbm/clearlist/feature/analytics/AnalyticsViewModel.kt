@@ -188,7 +188,7 @@ public class AnalyticsViewModel
             }.stateIn(viewModelScope, SharingStarted.Eagerly, AnalyticsState())
 
         /**
-         * The AI hint above the section picker (iOS `AIHintBanner`, ViewsAnalyticsView.swift:63-66): while AI & Automation
+         * The AI hint above the section picker (iOS `AIHintBanner`, ViewsAnalyticsView.swift:70-73): while AI & Automation
          * is on and it hasn't been dismissed (`clearlist.ai.hint.analytics.dismissed`).
          */
         public val aiHint: StateFlow<Boolean> =

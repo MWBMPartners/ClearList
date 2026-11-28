@@ -10,8 +10,11 @@ import SwiftUI
 struct ClearlistWidgetBundle: WidgetBundle {
     var body: some Widget {
         ClearlistWidget()
+        TripNowNextWidget()
         #if canImport(ActivityKit)
         ShoppingLiveActivity()
+        EventCountdownLiveActivity()
+        TripNowNextLiveActivity()
         #endif
     }
 }

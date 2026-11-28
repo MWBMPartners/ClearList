@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.widget
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -12,37 +10,36 @@ import com.mwbm.clearlist.core.data.FakeShoppingNotices
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,11 +60,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
-import java.util.UUID
 
 /**
  * A large widget's row ticked (iOS `ToggleItemIntent` from the widget's `Button(intent:)`, applied as
- * `ContentView.processToggleQueue` applies a queued toggle): the lists as the widget reads them from Room
+ * `CompanionInboxApplier.processToggles` applies a queued toggle): the lists as the widget reads them from Room
  * ([WidgetLists]), the row's parameters as it draws them, and the tap through [ToggleItemAction] and
  * [CompanionToggles] into Room and the real sync engine, against the engine's scripted server. Signed in as Sam; the
  * time is 09:41 UTC on 30 October 2026.
@@ -84,11 +80,9 @@ class WidgetToggleTest {
     private val account = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     private val scope = MutableStateFlow(account)
 
-    private fun id(n: Int) = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     private val groceries =
         ClearList(
-            id = id(1),
+            id = testId(1),
             name = "Groceries",
             emoji = "🛒",
             listType = ListType.GROCERY,
@@ -97,11 +91,11 @@ class WidgetToggleTest {
             updatedAt = t0,
         )
     private val milk =
-        ListItem(id = id(10), name = "Milk", category = AisleCategory.DAIRY, quantity = 2.0, unit = "L", sortOrder = 0, createdAt = t0)
-    private val bread = ListItem(id = id(11), name = "Sourdough", category = AisleCategory.BAKERY, sortOrder = 1, createdAt = t0)
+        ListItem(id = testId(10), name = "Milk", category = AisleCategory.DAIRY, quantity = 2.0, unit = "L", sortOrder = 0, createdAt = t0)
+    private val bread = ListItem(id = testId(11), name = "Sourdough", category = AisleCategory.BAKERY, sortOrder = 1, createdAt = t0)
     private val party =
         groceries.copy(
-            id = id(2),
+            id = testId(2),
             name = "Party",
             emoji = "🎉",
             isPinned = false,
@@ -117,27 +111,6 @@ class WidgetToggleTest {
         val purchases: RoomPurchaseHistoryStore,
     )
 
-    private object Host : ListAlertsHost {
-        override val isAuthenticated: Boolean = true
-        override val accountScope: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
-
-        override suspend fun notifyList(
-            listId: UUID,
-            kind: ListAlertKind,
-            itemIds: List<UUID>,
-        ) = NotifyReply(200, "{}")
-
-        override suspend fun registerPushDevice(
-            token: String,
-            environment: String,
-            platform: PushPlatform,
-        ) = Unit
-
-        override suspend fun unregisterPushDevice(token: String) = Unit
-
-        override fun hasUnsentItems(listId: UUID): Boolean = false
-    }
-
     @After
     fun tearDown() {
         Dispatchers.resetMain()
@@ -147,11 +120,7 @@ class WidgetToggleTest {
     private suspend fun TestScope.world(vararg lists: Pair<ClearList, List<ListItem>>): World {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         lists.forEach { (list, items) -> store.insertList(list, items) }
@@ -163,16 +132,12 @@ class WidgetToggleTest {
                 backgroundScope,
             )
         val socket =
-            object : RealtimeSocket {
-                override fun send(text: String): Boolean = true
-
-                override fun close(code: Int) = Unit
-            }
+            RecordingRealtimeSocket()
         val realtime =
             RealtimeClient(backgroundScope, RealtimeSocketFactory { _, _, _ -> socket }, "https://example.invalid", "anon") {
                 auth.currentAccessToken
             }
-        val alerts = ListAlerts(InMemoryPreferenceStore(), Host, backgroundScope)
+        val alerts = ListAlerts(InMemoryPreferenceStore(), RecordingListAlertsHost(), backgroundScope)
         val engine =
             SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts, realtime)
         backend.offline = true
@@ -208,7 +173,7 @@ class WidgetToggleTest {
     fun `the widget reads the account's lists from Room, the grocery list first`() =
         runTest {
             settings.set(AppSetting.NATIVE_GROCERY_LIST_ID, groceries.id.toString().uppercase())
-            val world = world(groceries to listOf(milk, bread), party to listOf(milk.copy(id = id(20))))
+            val world = world(groceries to listOf(milk, bread), party to listOf(milk.copy(id = testId(20))))
             val data = world.lists.data.first()
             assertEquals(listOf("Groceries", "Party"), data.lists.map { it.name })
             assertEquals(groceries.id.toString(), data.groceryId)

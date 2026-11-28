@@ -13,7 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * What `Date.formatted(.relative(presentation: .named))` picks (the invite expiry, ViewsShareListSheet.swift:358-361).
+ * What `Date.formatted(.relative(presentation: .named))` picks (the invite expiry, ViewsShareListSheet.swift:368-371).
  * Every expectation was read from Foundation on macOS 26 (`swift`, the same offsets from Thursday 29 October 2026
  * 00:05:34 in Europe/London, en_GB, whose weeks start on Monday): the words in the comments are what it printed.
  */

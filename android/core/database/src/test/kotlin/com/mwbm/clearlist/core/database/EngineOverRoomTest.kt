@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.RecipeEntity
 import com.mwbm.clearlist.core.datastore.DataStorePreferenceStore
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -316,6 +317,46 @@ class EngineOverRoomTest {
             assertFalse(app.engine.hasUnsentItems(LIST))
         }
 
+    /**
+     * iOS `ItemLinkTests.aBaselineSavedOnAPulledItemIsPushed` (M9e §3.1): a starting price saved on an item a pull wrote (the
+     * Link section's load, or a first check) goes out as one PATCH of the four columns alone. Android's engine diffs the
+     * item's fields against the server's, where iOS hashes them for its echo check.
+     */
+    @Test
+    fun `a baseline saved on a pulled item is pushed`() =
+        runTest {
+            val list = sharedList()
+            val link = "https://www.johnlewis.com/le-creuset-casserole/p123"
+            val casserole = ListItem(id = MILK, name = "Casserole")
+            backend.remoteLists[LIST] = serverList(list)
+            backend.remoteItems[LIST] = listOf(row(casserole).copy(link = link))
+            val app = launch(offline = false) { saveList(list) }
+            app.engine.reconcile(LIST)
+            runCurrent()
+            val pulled = app.store.items(LIST, ACCOUNT_A).single()
+            assertEquals(link, pulled.link)
+            assertNull(pulled.linkPrice)
+            backend.calls.clear()
+
+            val baseline = LinkPriceBaseline(23_900, "GBP", Instant.parse("2026-10-03T09:41:00Z"), "427696a74965f92b")
+            val priced = pulled.copy(linkPrice = baseline)
+            app.store.saveItem(LIST, priced, ACCOUNT_A)
+            app.engine.itemEdited(priced, list)
+            app.engine.flushQueues()
+            runCurrent()
+            val patch = backend.patches.single().second
+            assertEquals(setOf("link_price_minor", "link_price_currency", "link_price_at", "link_price_key"), patch.keys)
+            assertEquals("427696a74965f92b", patch.string("link_price_key"))
+            assertEquals("2026-10-03T09:41:00Z", patch.string("link_price_at"))
+            assertEquals(
+                baseline,
+                app.store
+                    .items(LIST, ACCOUNT_A)
+                    .single()
+                    .linkPrice,
+            )
+        }
+
     @Test
     fun `no request leaves before its journal entry is on disk`() =
         runTest {
@@ -387,6 +428,51 @@ class EngineOverRoomTest {
             assertEquals(listOf("delete", "patch", "upsert"), backend.requests())
             assertEquals(JsonObject(mapOf("name" to JsonPrimitive("Oat milk"))), backend.patches.single().second)
             assertEquals("Bread", backend.upserted.single().string("name"))
+            assertFalse(second.engine.hasUnsentItems(LIST))
+        }
+
+    /**
+     * Crossing out (docs/plans/designs/M2-cross-out.md §9.2; iOS `offlineCrossOutSurvivesRestartAndMergesARemoteRename`
+     * end to end): a cross-out made offline is journalled with who and when, survives the process dying (even when the
+     * row lost it), and goes out after a relaunch as the pair alone.
+     */
+    @Test
+    fun `a crossed-out item survives a restart in the journal and replays`() =
+        runTest {
+            val list = sharedList()
+            val milk = ListItem(id = MILK, name = "Milk")
+            backend.remoteLists[LIST] = serverList(list)
+            backend.remoteItems[LIST] = listOf(row(milk))
+            val first =
+                launch(offline = false) {
+                    saveList(list)
+                    saveItem(LIST, milk, ACCOUNT_A)
+                }
+
+            backend.offline = true
+            val crossed = milk.withCrossedOut(true, "Sam", Instant.parse("2026-11-07T09:00:00.400Z"))
+            first.store.saveItem(LIST, crossed, ACCOUNT_A)
+            first.engine.pushItem(crossed, list)
+            runCurrent()
+            assertTrue(backend.requests().isEmpty())
+            // The process dies; say the database lost the cross-out but the journal had reached the disk.
+            first.store.saveItem(LIST, milk, ACCOUNT_A)
+            first.quit()
+
+            backend.offline = true
+            val second = launch()
+            val restored = second.store.items(LIST, ACCOUNT_A).single()
+            assertTrue(restored.isCrossedOut)
+            assertEquals("Sam", restored.crossedOutBy)
+            assertEquals(Instant.parse("2026-11-07T09:00:00Z"), restored.crossedOutAt)
+            assertTrue(second.engine.hasUnsentItems(LIST))
+            second.engine.flushQueues()
+            runCurrent()
+            assertEquals(listOf("patch"), backend.requests())
+            assertEquals(
+                JsonObject(mapOf("crossed_out_at" to JsonPrimitive("2026-11-07T09:00:00Z"), "crossed_out_by" to JsonPrimitive("Sam"))),
+                backend.patches.single().second,
+            )
             assertFalse(second.engine.hasUnsentItems(LIST))
         }
 

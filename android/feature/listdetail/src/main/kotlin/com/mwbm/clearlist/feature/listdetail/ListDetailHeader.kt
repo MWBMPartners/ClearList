@@ -40,7 +40,7 @@ import com.mwbm.clearlist.core.featureslogic.ListHeaderText
 import com.mwbm.clearlist.core.model.Collaborator
 
 /**
- * The top of a list in each style (iOS `ListDetailHeader`, ViewsListDetailView.swift:1812-1958): Native's title in
+ * The top of a list in each style (iOS `ListDetailHeader`, ViewsListDetailView.swift:2355-2502): Native's title in
  * the list's colour, Ledger's quiet title, Tint's tile and title on the wash, Soft's progress line and title,
  * Compact's people and progress bar (its title is in the bar). Who it's shared with opens Share List ([onShare]).
  */
@@ -55,7 +55,8 @@ internal fun ListDetailHeader(
     val metrics = tokens.metrics.listDetail
     val list = content.list
     val listColors = tokens.listColors(list.accentColorHex)
-    val total = content.stats.totalCount
+    // Crossed-out items aren't counted (design §7, the header line).
+    val total = content.stats.countedCount
     val checked = content.stats.checkedCount
     val others = content.otherNames
     val participants = content.participants

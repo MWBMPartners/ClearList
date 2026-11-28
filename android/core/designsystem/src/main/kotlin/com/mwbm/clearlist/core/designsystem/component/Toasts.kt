@@ -104,7 +104,7 @@ public fun UndoBar(
 }
 
 /**
- * The toast after an item is swiped away (iOS `UndoToast`, ViewsListDetailView.swift:2657-2679): "{item} deleted"
+ * The toast after an item is swiped away (iOS `UndoToast`, ViewsListDetailView.swift:3254-3276): "{item} deleted"
  * and a blue Undo on the surface, just above the add bar.
  */
 @Composable
@@ -141,7 +141,7 @@ public fun UndoToast(
 }
 
 /**
- * A short confirmation above the add bar (iOS's template toast, ViewsListDetailView.swift:1233-1243): a tick and
+ * A short confirmation above the add bar (iOS's template toast, ViewsListDetailView.swift:1584-1594): a tick and
  * the message ("Saved Groceries as a template") on the field colour. The screen hides it after
  * [MESSAGE_TOAST_MILLIS], a newer one restarting the wait, and plays the success haptic.
  */
@@ -193,10 +193,10 @@ public fun ToastVisibility(
 /** How long a list's deleted state waits for Undo (iOS `ListDeleter.undoWindow`). */
 public const val LIST_UNDO_WINDOW_MILLIS: Long = 6_000
 
-/** How long a deleted item waits for Undo (ViewsListDetailView.swift:1516). */
+/** How long a deleted item waits for Undo (ViewsListDetailView.swift:2016). */
 public const val ITEM_UNDO_WINDOW_MILLIS: Long = 4_000
 
-/** How long a [MessageToast] stays (ViewsListDetailView.swift:1077). */
+/** How long a [MessageToast] stays (ViewsListDetailView.swift:1417). */
 public const val MESSAGE_TOAST_MILLIS: Long = 2_500
 
 private const val TOAST_MOVE = 200

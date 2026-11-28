@@ -22,6 +22,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// Travel times answered a moment ago are written before the app is suspended or ends.
+    func applicationDidEnterBackground(_ application: UIApplication) { TravelCache.flushAll() }
+    func applicationWillTerminate(_ application: UIApplication) { TravelCache.flushAll() }
+
     /// Shared-list alerts reach this device through this token.
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         ListAlerts.shared.didRegister(deviceToken: deviceToken)
@@ -38,14 +42,51 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         [.banner, .list, .sound]
     }
 
-    /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key).
+    /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key). A bill
+    /// alert (M7 §4.3) also names its bill, which the list's screen opens once its bills are loaded; a
+    /// payment's alert (M8 §9.10) names its payment, whose Balances screen and prompt open; a "Leave in
+    /// 10 min" reminder (M9a §2.6) names the trip day it opens.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard let listID = response.notification.request.content.userInfo["listID"] as? String else { return }
-        await MainActor.run { UserDefaults.standard.set(listID, forKey: "clearlist.openListID") }
+        guard let route = AlertRoute(userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { route.store(in: .standard) }
     }
 }
 #endif
+
+/// What a tapped alert asks to open: its list, and its bill (M7 §4.3) or its payment (M8 §9.10, APNs
+/// `settlementID`), stored lowercase before the list, so the list's screen finds them once it opens; a
+/// leave reminder's trip day (M9a §2.6, `tripStopID` and `tripDay`) is stored before the list too.
+nonisolated struct AlertRoute: Equatable, Sendable {
+    static let openListKey = "clearlist.openListID"
+    static let openBillKey = "clearlist.openBillID"
+    static let openSettlementKey = "clearlist.openSettlementID"
+
+    var listID: String
+    var billID: String?
+    var settlementID: String?
+    /// A "Leave in 10 min" reminder's stop and day (M9a §2.6), as it sent them: `TripDayLink.record` checks them.
+    var tripStop: String?
+    var tripDay: String?
+
+    /// Nil without a list.
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let listID = userInfo["listID"] as? String else { return nil }
+        func id(_ key: String) -> String? { (userInfo[key] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased() }
+        self.listID = listID
+        billID = id("billID")
+        settlementID = id("settlementID")
+        tripStop = userInfo["tripStopID"] as? String
+        tripDay = userInfo["tripDay"] as? String
+    }
+
+    func store(in defaults: UserDefaults) {
+        if let billID { defaults.set(billID, forKey: Self.openBillKey) }
+        if let settlementID { defaults.set(settlementID, forKey: Self.openSettlementKey) }
+        TripDayLink.record(stop: tripStop, day: tripDay, in: defaults)
+        defaults.set(listID, forKey: Self.openListKey)
+    }
+}
 
 /// Which store this launch opened; Settings and the app shell explain a fallback.
 enum StoreHealth {
@@ -83,6 +124,9 @@ struct ClearlistApp: App {
     init() {
         AppFonts.register()
         Theme.applyChrome()
+        #if DEBUG && canImport(UIKit)
+        UITestLinkPreviewSeed.seedIfRequested()
+        #endif
     }
 
     private var preferredColorScheme: ColorScheme? {
@@ -114,6 +158,12 @@ struct ClearlistApp: App {
             CustomEmojiMapping.self,
             StoreLocation.self,
             Recipe.self,
+            // Personal bills (M7 §1.5): new CloudKit record types, so older builds ignore them.
+            Bill.self,
+            BillLine.self,
+            BillParticipant.self,
+            BillClaim.self,
+            BillSettlement.self,
         ])
         return openContainer(
             schema: schema,

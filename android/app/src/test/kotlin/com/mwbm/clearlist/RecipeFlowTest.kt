@@ -3,7 +3,6 @@ package com.mwbm.clearlist
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -28,6 +27,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.di.TestServer
+import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -39,14 +39,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 
 /**
- * Recipes on the app's Hilt graph (M12k): a shared recipe's link (`clearlist://recipe?code=…`, ContentView.swift:768-829)
+ * Recipes on the app's Hilt graph (M12k): a shared recipe's link (`clearlist://recipe?code=…`, ContentView.swift `handleRecipeLink`)
  * reads the recipe and its ingredients from the server (scripted), adds them to Groceries and opens it, or says why it
  * couldn't in "Couldn't Import Recipe"; and More ▸ Import Recipe opens its sheet over the list, which refuses an http
  * address before anything is fetched.
@@ -120,7 +119,7 @@ class RecipeFlowTest {
 
     private fun waitFor(condition: () -> Boolean) =
         compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+            MainLooper.idle()
             condition()
         }
 

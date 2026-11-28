@@ -1,18 +1,24 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeSpeechRecognition
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
+import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TripRepository
+import com.mwbm.clearlist.core.data.WeatherStore
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -21,6 +27,7 @@ import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -31,14 +38,17 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -50,6 +60,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -69,13 +80,26 @@ abstract class ViewModelTestBase {
     private val opened = mutableListOf<ClearlistDatabase>()
     protected val t0: Instant = Instant.parse("2026-10-28T09:00:00Z")
     protected val now: Instant = t0.plusSeconds(3_600)
+
+    /** The (UTC) clock's instant when a test needs another day than [now]; the stores keep [now]. */
+    protected var clockAt: Instant? = null
+
+    /** The phone's zone, which is not the (UTC) clock's: tests change it, then send [zoneChanged]. */
+    protected var phoneZone: ZoneId = ZoneOffset.UTC
+    private val zoneChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
+    /** The system broadcast for a changed time zone. */
+    protected fun zoneChanged() {
+        check(zoneChanges.tryEmit(Unit))
+    }
+
     protected val account: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     protected val sent: MutableList<String> = mutableListOf()
 
     /** The add bar's speech recogniser, driven by the test. */
     protected val speech: FakeSpeechRecognition = FakeSpeechRecognition()
 
-    protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+    protected fun id(n: Int): UUID = testId(n)
 
     protected val groceries: ClearList =
         ClearList(id = id(1), name = "Groceries", listType = ListType.GROCERY, accentColorHex = "#34C759", createdAt = t0, updatedAt = t0)
@@ -109,37 +133,44 @@ abstract class ViewModelTestBase {
         fun names(): List<List<String>> = content.sections.map { section -> section.items.map { it.name } }
     }
 
-    private class Socket(
-        val sent: MutableList<String>,
-    ) : RealtimeSocket {
-        override fun send(text: String): Boolean {
-            sent += text
-            return true
-        }
-
-        override fun close(code: Int) = Unit
-    }
-
     @After
     fun tearDown() {
         Dispatchers.resetMain()
         opened.forEach { it.close() }
     }
 
+    /** What `link-preview` answers, for the test to set (nothing found by default); [linkAsked] lists the links it was asked about. */
+    protected var linkFetch: suspend (String) -> LinkPreviewOutcome = { LinkPreviewOutcome.Unavailable }
+    protected val linkAsked = mutableListOf<String>()
+
+    /** The previews the view model loads through, signed in, with no cache files. */
+    protected fun linkPreviews(scope: CoroutineScope): LinkPreviews =
+        LinkPreviews(scope, { true }, { link ->
+            linkAsked += link
+            linkFetch(link)
+        }, cache = null, clock = { clockAt ?: now })
+
+    private suspend fun askForPreview(link: String): LinkPreviewOutcome {
+        linkAsked += link
+        return linkFetch(link)
+    }
+
+    /** The bills the screen reads: none, unless a test fills them. */
+    protected val billsSource: ListBillsSource = FakeListBills()
+
     /** The screen for [list] over what [seed] stored, signed in; Room, the engine and the view model on the test scheduler. */
     protected suspend fun TestScope.screen(
         list: ClearList = groceries,
         /** What the view model reads through, if not the Room store itself (to hold a read back, say). */
         reads: (RoomListStore) -> ListStore = { it },
+        /** The forecasts and the place search the screen reads: signed out (nothing is asked) unless given. */
+        weather: WeatherStore? = null,
+        places: PlaceSearch? = null,
         seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {},
     ): Screen {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         db.seed(store)
@@ -155,7 +186,7 @@ abstract class ViewModelTestBase {
                 backgroundScope,
                 RealtimeSocketFactory { _, onMessage, _ ->
                     deliver = onMessage
-                    Socket(sent)
+                    RecordingRealtimeSocket(sent)
                 },
                 "https://example.invalid",
                 "anon",
@@ -175,6 +206,7 @@ abstract class ViewModelTestBase {
                 list.id,
                 reads(store),
                 repository,
+                TripRepository(RoomSharedListStore(db), engine, auth, { now }),
                 engine,
                 auth,
                 settings,
@@ -184,9 +216,15 @@ abstract class ViewModelTestBase {
                 RoomAisleMemoryStore(db),
                 RoomUserCustomItemStore(db),
                 RoomReceiptSuggestionStore(db),
+                linkPreviews(backgroundScope),
+                weather ?: signedOutWeather(backgroundScope),
+                places ?: signedOutPlaces(backgroundScope),
                 ItemDeleteUndoFactory(repository, PendingItemDelete(prefs), backgroundScope),
-                Clock.fixed(now, ZoneOffset.UTC),
+                Clock.fixed(clockAt ?: now, ZoneOffset.UTC),
+                DeviceZone { phoneZone },
+                DeviceZoneChanges { zoneChanges },
                 speech,
+                billsSource,
             )
         runCurrent()
         return Screen(vm, store, db, repository, engine, auth)
@@ -218,4 +256,22 @@ abstract class ViewModelTestBase {
             .map { Json.parseToJsonElement(it).jsonObject }
             .filter { it.getValue("topic").jsonPrimitive.content == topic }
             .map { it.getValue("event").jsonPrimitive.content }
+
+    private fun signedOutWeather(scope: kotlinx.coroutines.CoroutineScope): WeatherStore =
+        WeatherStore(
+            scope,
+            { HttpResponse(500, "") },
+            { false },
+            ServiceGate(InMemoryPreferenceStore(), WeatherStore.GATE_KEY) { Instant.EPOCH },
+            null,
+            { null },
+        )
+
+    private fun signedOutPlaces(scope: kotlinx.coroutines.CoroutineScope): PlaceSearch =
+        PlaceSearch(
+            scope,
+            { HttpResponse(500, "") },
+            { false },
+            ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { Instant.EPOCH },
+        )
 }

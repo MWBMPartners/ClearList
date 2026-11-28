@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.mwbm.clearlist.testing.iossources.IosSources
 import java.io.File
 import java.util.Locale
 
@@ -13,13 +14,4 @@ fun Color.hex(): String {
 }
 
 /** A file or folder of the iOS app in this repository (tests run from the module's folder, android/core/designsystem). */
-fun iosSource(path: String): File {
-    val start = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
-    var dir: File? = start
-    while (dir != null) {
-        val candidate = File(dir, "ios/$path")
-        if (candidate.exists()) return candidate
-        dir = dir.parentFile
-    }
-    error("ios/$path not found above $start")
-}
+fun iosSource(path: String): File = IosSources.file(path)

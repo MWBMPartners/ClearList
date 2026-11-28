@@ -23,7 +23,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 
 /**
- * A list's progress (iOS `StyleProgressBar`, ViewsComponentsStyleKit.swift:333-351): a [color] capsule on the
+ * A list's progress (iOS `StyleProgressBar`, ViewsComponentsStyleKit.swift:386-404): a [color] capsule on the
  * style's track, never shorter than it is tall, faint (35%) at nothing done; it eases to each new [progress] in
  * 0.35 s. Decorative: screens say the count in words.
  */

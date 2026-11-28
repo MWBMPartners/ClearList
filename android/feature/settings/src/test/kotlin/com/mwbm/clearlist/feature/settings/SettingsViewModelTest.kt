@@ -7,8 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.crypto.tink.Aead
@@ -25,6 +23,7 @@ import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.PushMessaging
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
@@ -37,6 +36,7 @@ import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStoreFiles
 import com.mwbm.clearlist.core.datastore.EncryptedAnthropicKeyStore
@@ -49,10 +49,9 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AuthClient
@@ -67,8 +66,6 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -154,11 +151,7 @@ class SettingsViewModelTest {
 
     /** The app's database, in memory: the learned routes, the purchase history and the lists Settings ▸ Data reads. */
     private val db: ClearlistDatabase by lazy {
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
-            .setDriver(AndroidSQLiteDriver())
-            .setQueryCoroutineContext(StandardTestDispatcher(scheduler))
-            .build()
+        inMemoryClearlistDatabase(ApplicationProvider.getApplicationContext<Context>(), StandardTestDispatcher(scheduler))
     }
     private val routes by lazy { RoomAisleMemoryStore(db) }
     private val history by lazy { RoomPurchaseHistoryStore(db) }
@@ -221,30 +214,12 @@ class SettingsViewModelTest {
                 backgroundScope,
             )
         val host =
-            object : ListAlertsHost {
-                override val isAuthenticated get() = auth.isAuthenticated
-                override val accountScope get() = auth.accountScope
-
-                override suspend fun notifyList(
-                    listId: UUID,
-                    kind: ListAlertKind,
-                    itemIds: List<UUID>,
-                ) = NotifyReply(200, "{}")
-
-                override suspend fun registerPushDevice(
-                    token: String,
-                    environment: String,
-                    platform: PushPlatform,
-                ) {
-                    registered += token
-                }
-
-                override suspend fun unregisterPushDevice(token: String) {
-                    unregistered += token
-                }
-
-                override fun hasUnsentItems(listId: UUID) = false
-            }
+            RecordingListAlertsHost(
+                authenticated = { auth.isAuthenticated },
+                scope = { auth.accountScope },
+                onRegister = { token, _, _ -> registered += token },
+                onUnregister = { token -> unregistered += token },
+            )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         val engine = SharedListSyncEngine(auth, backend, InMemoryStore(), InMemoryPreferenceStore(), backgroundScope)
         engine.configure()
@@ -327,6 +302,10 @@ class SettingsViewModelTest {
                     AppSetting.AI_CHECKING_OFF to true,
                     AppSetting.TRAVEL_DETECTION_ENABLED to true,
                     AppSetting.SMART_SUGGESTIONS to true,
+                    // Holiday plan M5: Settings ▸ Lists ▸ Shift Later Plans (ViewsSettingsView.swift:774).
+                    AppSetting.SHIFT_LATER_PLANS to true,
+                    // Holiday plan M9a: Settings ▸ Lists ▸ Leave Reminders (ViewsSettingsView.swift:782), on by default.
+                    AppSetting.LEAVE_REMINDERS to true,
                 ),
                 state.switches,
             )
@@ -373,6 +352,8 @@ class SettingsViewModelTest {
                     "clearlist.ai.checkingOff" to false,
                     "clearlist.travelDetectionEnabled" to false,
                     "clearlist.smartSuggestions" to false,
+                    "clearlist.trip.shiftLaterPlans" to false,
+                    "clearlist.trip.leaveReminders" to false,
                 ),
                 onDisk(),
             )
@@ -404,6 +385,21 @@ class SettingsViewModelTest {
             assertEquals("compact", stored["clearlist.appStyle"])
             assertEquals("dark", stored["clearlist.colorScheme"])
             assertEquals("general", stored["clearlist.defaultListType"])
+        }
+
+    @Test
+    fun `Cross Out With starts on Double Tap, is stored as iOS stores it, and follows a change made elsewhere`() =
+        runTest {
+            val screen = screen()
+            assertEquals(CrossOutGesture.DOUBLE_TAP, screen.state.crossOutGesture)
+            screen.vm.setCrossOutGesture(CrossOutGesture.LONG_PRESS)
+            eventually { screen.state.crossOutGesture == CrossOutGesture.LONG_PRESS }
+            assertEquals(CrossOutGesture.LONG_PRESS, screen.settings[AppSetting.CROSS_OUT_GESTURE])
+            screen.settings.set(AppSetting.CROSS_OUT_GESTURE, CrossOutGesture.DOUBLE_TAP)
+            eventually { screen.state.crossOutGesture == CrossOutGesture.DOUBLE_TAP }
+            screen.vm.setCrossOutGesture(CrossOutGesture.LONG_PRESS)
+            eventually { screen.state.crossOutGesture == CrossOutGesture.LONG_PRESS }
+            assertEquals("longPress", onDisk()["clearlist.crossOutGesture"])
         }
 
     @Test
@@ -440,7 +436,7 @@ class SettingsViewModelTest {
             eventually { screen.state.style == AppStyle.SOFT && screen.state.showsAiPermissions }
         }
 
-    /** iOS Scan Calendar Now (ViewsSettingsView.swift:710-718): new trips saved for Home, counted in the alert. */
+    /** iOS Scan Calendar Now (ViewsSettingsView.swift:723-731): new trips saved for Home, counted in the alert. */
     @Test
     fun `scan calendar now keeps the calendar's new trips and says how many`() =
         runTest {
@@ -667,7 +663,7 @@ class SettingsViewModelTest {
             assertTrue(screen.state.alerts.saveFailed)
         }
 
-    // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815, :893-928)
+    // Learned Shopping Routes and Data (ViewsSettingsView.swift:478-549, :807-861, :942-981)
 
     @Test
     fun `learned routes come from the device newest first, named and badged as iOS shows them, and Reset forgets one`() =
@@ -826,7 +822,7 @@ class SettingsViewModelTest {
             assertEquals(listOf("fcm-token-1"), registered)
         }
 
-    // Receipt AI (ViewsSettingsView.swift:573-660)
+    // Receipt AI (ViewsSettingsView.swift:586-673)
 
     @Test
     fun `signed out, Receipt AI asks for no AI scans and isn't active without a key`() =

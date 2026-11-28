@@ -1,16 +1,17 @@
 package com.mwbm.clearlist.feature.share
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.RecordingListAlertsHost
+import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
 import com.mwbm.clearlist.core.data.ShareImports
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
@@ -19,29 +20,25 @@ import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.SharedContent
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
-import com.mwbm.clearlist.core.sync.ListAlertsHost
-import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -64,11 +61,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
 
 /**
  * The share sheet over the real Room store, repository and sync engine (iOS ClearlistShare's `ShareView` with
- * `ContentView.processImportQueue` and `processTravelImportQueue` applying what it queues): what it opens on, the items
+ * `CompanionInboxApplier.processImports` and `processTravelImports` applying what it queues): what it opens on, the items
  * added as iOS adds a queued import, a list gone meanwhile, another account, and a booking made into a trip and its
  * packing list. Signed in as Sam; the time is 09:41 UTC on 30 October 2026.
  */
@@ -84,11 +80,9 @@ class ShareViewModelTest {
     private val account = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     private val london = ZoneId.of("Europe/London")
 
-    private fun id(n: Int) = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
     private val groceries =
         ClearList(
-            id = id(1),
+            id = testId(1),
             name = "Groceries",
             emoji = "🛒",
             listType = ListType.GROCERY,
@@ -96,10 +90,20 @@ class ShareViewModelTest {
             createdAt = t0,
             updatedAt = t0,
         )
-    private val loml = ClearList(id = id(2), name = "Things to do with the LOML", listType = ListType.TODO, createdAt = t0, updatedAt = t0)
-    private val bread = ListItem(id = id(10), name = "Sourdough", category = AisleCategory.BAKERY, sortOrder = 4, createdAt = t0)
+    private val loml =
+        ClearList(id = testId(2), name = "Things to do with the LOML", listType = ListType.TODO, createdAt = t0, updatedAt = t0)
+    private val bread = ListItem(id = testId(10), name = "Sourdough", category = AisleCategory.BAKERY, sortOrder = 4, createdAt = t0)
     private val party =
-        loml.copy(id = id(3), name = "Party", isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.EDITOR)
+        loml.copy(id = testId(3), name = "Party", isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.EDITOR)
+
+    private val inbox: com.mwbm.clearlist.core.data.BookingInboxStore by lazy {
+        com.mwbm.clearlist.core.data
+            .BookingInboxStore(
+                java.nio.file.Files
+                    .createTempDirectory("booking-inbox")
+                    .toFile(),
+            )
+    }
 
     private class World(
         val store: RoomListStore,
@@ -107,27 +111,6 @@ class ShareViewModelTest {
         val auth: AuthClient,
         val vm: () -> ShareViewModel,
     )
-
-    private object Host : ListAlertsHost {
-        override val isAuthenticated: Boolean = true
-        override val accountScope: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
-
-        override suspend fun notifyList(
-            listId: UUID,
-            kind: ListAlertKind,
-            itemIds: List<UUID>,
-        ) = NotifyReply(200, "{}")
-
-        override suspend fun registerPushDevice(
-            token: String,
-            environment: String,
-            platform: PushPlatform,
-        ) = Unit
-
-        override suspend fun unregisterPushDevice(token: String) = Unit
-
-        override fun hasUnsentItems(listId: UUID): Boolean = false
-    }
 
     @After
     fun tearDown() {
@@ -141,11 +124,7 @@ class ShareViewModelTest {
     ): World {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
+            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
                 .also { opened += it }
         val store = RoomListStore(db)
         db.seed(store)
@@ -157,16 +136,12 @@ class ShareViewModelTest {
                 backgroundScope,
             )
         val socket =
-            object : RealtimeSocket {
-                override fun send(text: String): Boolean = true
-
-                override fun close(code: Int) = Unit
-            }
+            RecordingRealtimeSocket()
         val realtime =
             RealtimeClient(backgroundScope, RealtimeSocketFactory { _, _, _ -> socket }, "https://example.invalid", "anon") {
                 auth.currentAccessToken
             }
-        val alerts = ListAlerts(InMemoryPreferenceStore(), Host, backgroundScope)
+        val alerts = ListAlerts(InMemoryPreferenceStore(), RecordingListAlertsHost(), backgroundScope)
         val engine =
             SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts, realtime)
         backend.offline = true
@@ -188,7 +163,7 @@ class ShareViewModelTest {
                 { now },
                 { london },
             )
-        return World(store, db, auth) { ShareViewModel(imports, Clock.fixed(now, ZoneOffset.UTC)).also { it.zone = london } }
+        return World(store, db, auth) { ShareViewModel(imports, Clock.fixed(now, ZoneOffset.UTC), inbox, auth).also { it.zone = london } }
     }
 
     private fun TestScope.open(
@@ -205,13 +180,13 @@ class ShareViewModelTest {
     fun `the sheet opens on the account's lists it can change, the grocery list chosen`() =
         runTest {
             settings.set(AppSetting.NATIVE_GROCERY_LIST_ID, groceries.id.toString().uppercase())
-            val viewing = party.copy(id = id(4), name = "Their list", shareRole = ShareRole.VIEWER)
+            val viewing = party.copy(id = testId(4), name = "Their list", shareRole = ShareRole.VIEWER)
             val world =
                 world {
                     it.insertList(loml.copy(updatedAt = now))
                     it.insertList(groceries)
                     it.insertList(viewing)
-                    it.insertList(groceries.copy(id = id(5), name = "Old trip", isArchived = true))
+                    it.insertList(groceries.copy(id = testId(5), name = "Old trip", isArchived = true))
                 }
             val form = checkNotNull(open(world, SharedContent.ofText("Milk, Eggs", null)).state.value.form)
             // Home's order (pinned first), without the view-only copy or the archived list.
@@ -424,5 +399,88 @@ class ShareViewModelTest {
             empty.add()
             runCurrent()
             assertFalse(empty.state.value.finished)
+        }
+
+    private val bookingText = "Booking confirmation for The Zetter Townhouse, London. Check-in 15:00, check-out 11:00. Ref ZT4821."
+
+    private fun TestScope.openBooking(
+        world: World,
+        content: SharedContent,
+        booking: ShareBooking,
+    ): ShareViewModel {
+        val vm = world.vm()
+        vm.start(content, booking)
+        runCurrent()
+        return vm
+    }
+
+    @Test
+    fun `text of at least twenty characters can be imported as a booking and is kept prepared for the app`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            val raw = "Booking\u200B confirmation   for The Zetter Townhouse\r\nCheck-in 2 June"
+            val vm = openBooking(world, SharedContent.ofText(raw, null), ShareBooking(raw, null))
+            assertTrue(vm.state.value.canImportBooking)
+            vm.importBooking()
+            vm.importBooking() // the button works once
+            runCurrent()
+            val id = checkNotNull(vm.state.value.importedId)
+            val kept = checkNotNull(inbox.entry(id, account))
+            assertEquals("Booking confirmation for The Zetter Townhouse\nCheck-in 2 June", kept.text)
+            assertEquals(1, inbox.entries(account).size)
+            assertNull(vm.state.value.error)
+        }
+
+    @Test
+    fun `short text and a link can't be imported as a booking`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            assertFalse(
+                openBooking(world, SharedContent.ofText("Milk, Eggs", null), ShareBooking("Milk, Eggs", null)).state.value.canImportBooking,
+            )
+            val page = "https://www.example.com/booking/confirmation/123456"
+            assertFalse(openBooking(world, SharedContent.ofText(page, "Booking"), ShareBooking(page, null)).state.value.canImportBooking)
+            val vm = openBooking(world, SharedContent.ofText("Milk, Eggs", null), ShareBooking("Milk, Eggs", null))
+            vm.importBooking()
+            runCurrent()
+            assertNull(vm.state.value.importedId)
+            assertTrue(inbox.entries(account).isEmpty())
+        }
+
+    @Test
+    fun `a shared pdf is copied into the inbox with its name, and one over ten megabytes is refused`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            val pdf = "%PDF-1.4 ticket".toByteArray()
+            val vm = openBooking(world, SharedContent(null, null), ShareBooking(null, SharedPdf("Ticket.pdf", pdf.size.toLong()) { pdf }))
+            assertEquals("Ticket.pdf", vm.state.value.pdfName)
+            assertTrue(vm.state.value.canImportBooking && !vm.state.value.pdfTooLarge)
+            vm.importBooking()
+            runCurrent()
+            val entry = checkNotNull(inbox.entry(checkNotNull(vm.state.value.importedId), account))
+            assertTrue(entry.hasPdf && entry.pdfName == "Ticket.pdf" && entry.text == null)
+            assertEquals(pdf.toList(), inbox.pdf(entry)?.toList())
+
+            val big = openBooking(world, SharedContent(null, null), ShareBooking(null, SharedPdf("Big.pdf", 10_000_001L) { null }))
+            assertTrue(big.state.value.pdfTooLarge)
+            assertFalse(big.state.value.canImportBooking)
+            // A sender that doesn't say its size: the read finds it too big.
+            val unknown = openBooking(world, SharedContent(null, null), ShareBooking(null, SharedPdf("Odd.pdf", null) { null }))
+            unknown.importBooking()
+            runCurrent()
+            assertEquals(ShareError.BOOKING_NOT_SAVED, unknown.state.value.error)
+            assertNull(unknown.state.value.importedId)
+        }
+
+    @Test
+    fun `a booking kept for the app is only offered to the account that shared it`() =
+        runTest {
+            val world = world { it.insertList(groceries) }
+            val vm = openBooking(world, SharedContent.ofText(bookingText, null), ShareBooking(bookingText, null))
+            vm.importBooking()
+            runCurrent()
+            val id = checkNotNull(vm.state.value.importedId)
+            assertNull(inbox.entry(id, "someone-else"))
+            assertEquals(id, inbox.entries(account).single().id)
         }
 }

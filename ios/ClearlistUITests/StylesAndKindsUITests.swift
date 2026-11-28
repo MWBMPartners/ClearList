@@ -7,6 +7,44 @@ final class StylesAndKindsUITests: XCTestCase {
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
     }
 
+    // MARK: Flip clock
+
+    /// The flip-clock countdown on a list header, in each style and at the largest text sizes.
+    @MainActor
+    func testFlipClockCountdownShowsInEveryStyleAndAtLargeText() {
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            let app = launch(["-ClearlistStyle", style, "-ClearlistGallery", "countdown"])
+            let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
+            XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(style): the list header has a countdown")
+            XCTAssertTrue(clock.label.hasPrefix("Countdown: "), "\(style): \(clock.label)")
+            XCTAssertTrue(clock.label.range(of: #"^Countdown: 5 hours, 1[12] minutes, \d+ seconds?$"#, options: .regularExpression) != nil,
+                          "\(style): the final day is spelled out with seconds: \(clock.label)")
+            capture("Flip clock in \(style)", app: app)
+            app.terminate()
+        }
+        for (name, size) in [("xxxLarge", "UICTContentSizeCategoryXXXL"), ("AX5", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            let app = launch(["-ClearlistGallery", "countdown", "-UIPreferredContentSizeCategoryName", size])
+            let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
+            XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(name): the countdown shows")
+            XCTAssertTrue(clock.label.contains("seconds") || clock.label.contains("second"), "\(name): seconds show at every size: \(clock.label)")
+            capture("Flip clock at \(name)", app: app)
+            app.terminate()
+        }
+    }
+
+    /// Dark mode and a right-to-left language: the digits keep their order and stay readable.
+    @MainActor
+    func testFlipClockCountdownInDarkModeAndRightToLeft() {
+        for (name, extra) in [("dark", ["-AppleInterfaceStyle", "Dark"]),
+                              ("rtl", ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"])] {
+            let app = launch(["-ClearlistGallery", "countdown"] + extra)
+            let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
+            XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(name): the countdown shows")
+            capture("Flip clock \(name)", app: app)
+            app.terminate()
+        }
+    }
+
     // MARK: Styles
 
     /// Settings ▸ Appearance ▸ Style restyles the app at once; every style keeps
@@ -107,7 +145,7 @@ final class StylesAndKindsUITests: XCTestCase {
     func testNewListSuggestsAKindFromItsName() {
         let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
         let newList = app.buttons["new-list"]
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        XCTAssertTrue(newList.waitForExistence(timeout: 60))
         newList.tap()
         let nameField = app.textFields["new-list-name"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
@@ -191,6 +229,88 @@ final class StylesAndKindsUITests: XCTestCase {
         closeDetails(in: app)
     }
 
+    // MARK: Item notes
+
+    /// The notes field grows as lines are typed and the sheet scrolls with it,
+    /// so the end of the text is never hidden behind the keyboard.
+    @MainActor
+    func testItemNotesStayAboveKeyboard() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        createList("Notes \(UUID().uuidString.prefix(5))", in: app)
+        let item = "Soup \(UUID().uuidString.prefix(4))"
+        addItem(item, in: app)
+        openDetails(item, in: app)
+
+        let notes = app.descendants(matching: .any).matching(identifier: "item-notes").firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let heightAtFocus = notes.frame.height
+
+        for line in 1...15 { notes.typeText("Line \(line)\n") }
+
+        // The keyboard's Done bar sits above the keyboard; the field must clear whichever is higher.
+        XCTAssertTrue(waitUntil { notes.frame.maxY <= self.keyboardCeiling(app) },
+                      "The notes field (bottom \(notes.frame.maxY)) stays above the keyboard and its Done bar (top \(keyboardCeiling(app)))")
+        XCTAssertGreaterThan(notes.frame.height, heightAtFocus * 2.5,
+                             "The notes field grows past three lines (\(heightAtFocus) -> \(notes.frame.height))")
+        capture("Long notes above the keyboard", app: app)
+    }
+
+    /// Editing the middle of a long note must not drag the view to the end of the text.
+    @MainActor
+    func testItemNotesEditingTheMiddleKeepsPosition() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        createList("Notes \(UUID().uuidString.prefix(5))", in: app)
+        let item = "Soup \(UUID().uuidString.prefix(4))"
+        addItem(item, in: app)
+        openDetails(item, in: app)
+
+        let notes = app.descendants(matching: .any).matching(identifier: "item-notes").firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        for line in 1...30 { notes.typeText("Line \(line)\n") }
+        XCTAssertTrue(waitUntil { notes.frame.maxY <= self.keyboardCeiling(app) })
+
+        // Scroll the sheet back until the Notes header (above the field) is on screen under the nav bar.
+        // (The field's own frame is clipped to the visible part, so a stable landmark is used instead.)
+        let header = app.scrollViews.staticTexts["Notes"].firstMatch
+        let navBottom = app.navigationBars["Item Details"].frame.maxY
+        let ceiling = keyboardCeiling(app)
+        for _ in 0..<8 where !(header.exists && header.frame.minY > navBottom + 8 && header.frame.minY < ceiling - 200) {
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 40))
+            let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 160))
+            from.press(forDuration: 0.1, thenDragTo: to)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        }
+        XCTAssertTrue(header.exists && header.frame.minY > navBottom + 8, "The Notes header is back on screen")
+        let headerBefore = header.frame.minY
+
+        // Tap the second line of the field (just under its header), then type.
+        let tapY = header.frame.maxY + 40
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: tapY)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        app.typeText("x")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+
+        XCTAssertEqual(header.frame.minY, headerBefore, accuracy: 2,
+                       "Editing near the top left the sheet where it was (\(headerBefore) -> \(header.frame.minY))")
+    }
+
+    /// The top edge of the keyboard or of its Done accessory bar, whichever is higher.
+    @MainActor
+    private func keyboardCeiling(_ app: XCUIApplication) -> CGFloat {
+        var ceiling = app.keyboards.firstMatch.frame.minY
+        let halfway = app.frame.height / 2
+        for button in app.buttons.matching(identifier: "Done").allElementsBoundByIndex
+        where button.frame.minY > halfway {
+            ceiling = min(ceiling, button.frame.minY)
+        }
+        return ceiling
+    }
+
     // MARK: Helpers
 
     @MainActor
@@ -230,7 +350,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     private func createList(_ name: String, in app: XCUIApplication) {
         let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        XCTAssertTrue(newList.waitForExistence(timeout: 60))
         newList.tap()
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

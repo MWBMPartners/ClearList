@@ -16,13 +16,13 @@ struct HomeView: View {
 
     // Two queries avoid Bool SortDescriptor (Bool is not Comparable in Swift)
     private static let pinnedFilter: Predicate<ClearList> = #Predicate { list in
-        !list.isArchived && !list.isTemplate && list.isPinned
+        !list.isArchived && !list.isTemplate && list.isPinned && list.parentListID == nil
     }
     private static let regularFilter: Predicate<ClearList> = #Predicate { list in
-        !list.isArchived && !list.isTemplate && !list.isPinned
+        !list.isArchived && !list.isTemplate && !list.isPinned && list.parentListID == nil
     }
     private static let templateFilter: Predicate<ClearList> = #Predicate { list in
-        !list.isArchived && list.isTemplate
+        !list.isArchived && list.isTemplate && list.parentListID == nil
     }
 
     @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
@@ -51,6 +51,8 @@ struct HomeView: View {
     @State private var selectedList: ClearList?
     /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// Screens pushed inside the open list's column (a trip's stops and days), reported by those screens.
+    @State private var detailPushDepth = 0
     /// Both columns, always: the styles' own Lists/Analytics bar lives in the Lists column.
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     #if canImport(UIKit)
@@ -97,11 +99,22 @@ struct HomeView: View {
     @Query(filter: #Predicate<ClearList> { $0.isArchived == true },
            sort: \ClearList.updatedAt, order: .reverse)
     private var storedArchivedLists: [ClearList]
-    private var archivedLists: [ClearList] { storedArchivedLists.filter(isShown) }
+    /// Stops are filed in the archive by convention but never listed there (§3.3); orphaned ones are.
+    @Query private var everyList: [ClearList]
+    private var archivedLists: [ClearList] { Self.archived(stored: storedArchivedLists, all: everyList, isShown: isShown) }
 
-    /// This account's lists, less any being deleted (see `ListDeleter`).
+    /// What the archive lists, newest first: the archived top-level lists and every orphan, less those not shown.
+    static func archived(stored: [ClearList], all: [ClearList], isShown: (ClearList) -> Bool) -> [ClearList] {
+        TripTree.archiveShown(stored.filter(isShown), allLists: all).filter(isShown)
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// This account's lists, less any being deleted (see `ListDeleter`) or already deleted by sync or iCloud: checked
+    /// first, as a list a saved deletion detached can't load the type nothing had read yet (a fatal error). A row
+    /// `List` builds lazily from the lists it last had can still get such a list for a frame; `HomeListRow` and
+    /// `ListMarker` draw nothing for it (the rows keep one view per list, so `List` stays lazy).
     private func isShown(_ list: ClearList) -> Bool {
-        list.isVisibleToCurrentAccount && !deleter.isHidden(list)
+        isAvailable(list) && list.isVisibleToCurrentAccount && !deleter.isHidden(list)
     }
 
     /// The receipt whose Buy Again card was dismissed; a newer receipt shows it again.
@@ -111,13 +124,13 @@ struct HomeView: View {
     @State private var dismissedNudgeIDs: Set<String> = []
 
     /// Non-permanent, non-archived lists that have been at 100% for 30+ minutes.
-    private var completionNudgeLists: [ClearList] {
+    private func completionNudgeLists(in lists: [ClearList]) -> [ClearList] {
         let threshold: TimeInterval = 30 * 60 // 30 minutes
         let now = Date()
         return lists.filter { list in
             guard !list.isPermanent,
                   let completedAt = list.completedAt,
-                  !list.items.isEmpty,
+                  list.countedCount > 0,
                   list.progress >= 1.0,
                   now.timeIntervalSince(completedAt) >= threshold,
                   !dismissedNudgeIDs.contains(list.id.uuidString)
@@ -199,6 +212,9 @@ struct HomeView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.listsBesideList, isSideBySide)
+        // On the split view itself: a collapsed split view builds the detail stack's pushed screens from its own
+        // environment, not the detail column's.
+        .environment(\.detailPushReport) { detailPushDepth = max(0, detailPushDepth + $0) }
         // Opening a list (a tap, New List, a template, a widget or link) shows it
         // on a narrow screen too; closing one returns to Lists.
         .onChange(of: selectedList?.id) { _, id in
@@ -207,7 +223,13 @@ struct HomeView: View {
         // Back to Lists on a narrow screen closes the list, as it always has, so
         // widening afterwards shows no list rather than one the person left.
         .onChange(of: compactColumn) { _, column in
-            if column == .sidebar && !isSideBySide { selectedList = nil }
+            switch CompactColumnChange.reaching(sidebar: column == .sidebar, sideBySide: isSideBySide,
+                                                pushedDepth: detailPushDepth) {
+            case .closeList: selectedList = nil
+            // Back from a pushed screen: the open list stays, so the column goes back to it.
+            case .keepDetail: if selectedList != nil { compactColumn = .detail }
+            case .ignore: break
+            }
         }
         .onChange(of: columnVisibility) { _, visibility in
             if visibility != .all { columnVisibility = .all }
@@ -221,8 +243,13 @@ struct HomeView: View {
         if let list = selectedList {
             // A new identity per list, so opening another list over this one
             // (template start, widget) never inherits its state.
-            ListDetailView(list: list)
-                .id(list.id)
+            if list.isTripNode {
+                TripRootView(rootID: list.treeRootID)
+                    .id(list.treeRootID)
+            } else {
+                ListDetailView(list: list)
+                    .id(list.id)
+            }
         } else {
             ListsEmptyDetail(hasLists: hasAnyLists) { showNewListSheet = true }
                 .styleRail(tabs: tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil) { EmptyView() }
@@ -238,8 +265,14 @@ struct HomeView: View {
 
     private var homeScreen: some View {
         let theme = Theme.current
-        let sections = HomeListSections(pinned: pinnedLists, regular: regularLists,
+        // The lists as this render sees them, worked out once: each is a filter over every list (the archive also a
+        // tree walk and a sort), and the screen's pieces below all read them.
+        let pinned = pinnedLists, regular = regularLists
+        let lists = pinned + regular
+        let archivedCount = archivedLists.count
+        let sections = HomeListSections(pinned: pinned, regular: regular,
                                         templates: templateLists, query: searchText)
+        let firstGroceryList = Self.firstGroceryList(in: lists)
         return VStack(spacing: 0) {
             #if canImport(UIKit)
             if autoDetectReceipts && receiptDetector.showBanner {
@@ -260,7 +293,7 @@ struct HomeView: View {
             }
 
             // Auto-archive nudge: one card per completed list, up to 2
-            ForEach(completionNudgeLists.prefix(2), id: \.persistentModelID) { list in
+            ForEach(completionNudgeLists(in: lists).prefix(2), id: \.persistentModelID) { list in
                 completionNudgeCard(for: list)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -270,7 +303,7 @@ struct HomeView: View {
                     .frame(maxHeight: .infinity)
                     .transition(.opacity)
             } else {
-                listContent(sections, theme)
+                listContent(sections, lists, firstGroceryList, theme)
             }
         }
         .styledCanvas()
@@ -280,12 +313,12 @@ struct HomeView: View {
             bottomBar(theme, hasLists: sections.hasAnyLists)
         }
         // Outside the bottom bar, so the rail runs the full height of the screen.
-        .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme) }
+        .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme, archivedCount: archivedCount) }
         .navigationTitle("Lists")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
         #endif
-        .toolbar { homeToolbar(theme) }
+        .toolbar { homeToolbar(theme, archivedCount: archivedCount) }
         .styleTabBarVisibility()
         #if DEBUG
         .task {
@@ -365,10 +398,10 @@ struct HomeView: View {
 
     // MARK: Toolbar
 
-    private var archiveLabel: String { "Archived lists (\(archivedLists.count))" }
+    private func archiveLabel(_ count: Int) -> String { "Archived lists (\(count))" }
 
     @ToolbarContentBuilder
-    private func homeToolbar(_ theme: Theme) -> some ToolbarContent {
+    private func homeToolbar(_ theme: Theme, archivedCount: Int) -> some ToolbarContent {
         #if canImport(UIKit)
         if theme.style != .native {
             // The screen draws its own title; the bar keeps "Lists" for the back button.
@@ -385,8 +418,8 @@ struct HomeView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         if theme.style == .native {
-            if !archivedLists.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme) }
+            if archivedCount > 0 {
+                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
         } else if listsBarPlacement == .bottom {
@@ -398,8 +431,8 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            if !archivedLists.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme) }
+            if archivedCount > 0 {
+                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
                     .sharedBackgroundVisibility(.hidden)
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
@@ -407,20 +440,20 @@ struct HomeView: View {
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
-        if !archivedLists.isEmpty {
-            ToolbarItem(placement: .automatic) { archiveButton(theme) }
+        if archivedCount > 0 {
+            ToolbarItem(placement: .automatic) { archiveButton(theme, archivedCount: archivedCount) }
         }
         #endif
     }
 
     /// Lists' header buttons in the style's rail, in the navigation bar's order.
     @ViewBuilder
-    private func listsRailHeader(_ theme: Theme) -> some View {
+    private func listsRailHeader(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .compact {
             StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
-        if !archivedLists.isEmpty { archiveButton(theme) }
+        if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
     }
 
@@ -436,13 +469,13 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func archiveButton(_ theme: Theme) -> some View {
+    private func archiveButton(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .native {
             Button { showArchive = true } label: { BarIcon("Archived Lists", systemImage: "archivebox") }
                 .tint(theme.accent)
-                .accessibilityLabel(archiveLabel)
+                .accessibilityLabel(archiveLabel(archivedCount))
         } else {
-            StyleIconButton(systemName: "archivebox", label: archiveLabel, badge: theme.style == .compact) {
+            StyleIconButton(systemName: "archivebox", label: archiveLabel(archivedCount), badge: theme.style == .compact) {
                 showArchive = true
             }
         }
@@ -553,7 +586,7 @@ struct HomeView: View {
                 Text("\(list.name) is done!")
                     .font(.app(size: 15, weight: .semibold))
                     .lineLimit(1)
-                Text("All \(list.totalCount) items checked off. Ready to archive?")
+                Text("All \(list.checkedCount) items checked off. Ready to archive?")
                     .font(.app(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -599,14 +632,16 @@ struct HomeView: View {
 
     // MARK: Buy Again
 
-    /// The newest receipt, if it's from the last 30 days.
+    /// The newest receipt, if it's from the last 30 days (and not one a saved deletion detached).
     private var recentReceipt: Receipt? {
         let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .distantPast
-        return latestReceipts.first { $0.receiptDate >= cutoff }
+        return latestReceipts.first { ListViewSafety.isAvailable($0, in: modelContext) && $0.receiptDate >= cutoff }
     }
 
     /// Where Buy Again adds items; read-only shared lists can't take them.
-    private var firstGroceryList: ClearList? {
+    private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists) }
+
+    private static func firstGroceryList(in lists: [ClearList]) -> ClearList? {
         let writable = lists.filter { !$0.isSharedViewer }
         return writable.first { $0.listType == .grocery } ?? writable.first
     }
@@ -792,16 +827,16 @@ struct HomeView: View {
     }
 
     /// Items still to get across the open lists, and how many lists.
-    private var openTotals: (remaining: Int, lists: Int) {
-        (lists.reduce(0) { $0 + max(0, $1.totalCount - $1.checkedCount) }, lists.count)
+    private func openTotals(in lists: [ClearList]) -> (remaining: Int, lists: Int) {
+        (lists.reduce(0) { $0 + $1.uncheckedCount }, lists.count)
     }
 
     /// The top of the list in each style: Native's subtitle under its large
     /// title, Ledger's big count, Tint's title, Soft's greeting and summary
     /// card, Compact's quick-add field.
     @ViewBuilder
-    private func homeHeader(_ theme: Theme) -> some View {
-        let totals = openTotals
+    private func homeHeader(_ theme: Theme, lists: [ClearList], firstGroceryList: ClearList?) -> some View {
+        let totals = openTotals(in: lists)
         let listWord = totals.lists == 1 ? "list" : "lists"
         let itemWord = totals.remaining == 1 ? "item" : "items"
         Group {
@@ -879,7 +914,8 @@ struct HomeView: View {
 
     // MARK: List Content
 
-    private func listContent(_ sections: HomeListSections, _ theme: Theme) -> some View {
+    private func listContent(_ sections: HomeListSections, _ lists: [ClearList], _ firstGroceryList: ClearList?,
+                             _ theme: Theme) -> some View {
         Group {
             if !searchText.isEmpty && sections.isEmpty {
                 VStack(spacing: 14) {
@@ -904,13 +940,13 @@ struct HomeView: View {
                     : nil
                 List {
                     if searchText.isEmpty {
-                        Section { homeHeader(theme) }
+                        Section { homeHeader(theme, lists: lists, firstGroceryList: firstGroceryList) }
                             .listSectionSeparator(.hidden)
                     }
 
                     if !sections.pinned.isEmpty {
-                        listSection("Pinned", icon: "pin.fill", detail: theme.style == .compact && searchText.isEmpty
-                                        ? "\(openTotals.remaining) open" : nil, theme: theme) {
+                        listSection("Pinned", detail: theme.style == .compact && searchText.isEmpty
+                                        ? "\(openTotals(in: lists).remaining) open" : nil, theme: theme) {
                             if theme.style == .soft {
                                 softPinnedGrid(sections.pinned)
                             } else {
@@ -923,7 +959,7 @@ struct HomeView: View {
                     }
 
                     if !sections.regular.isEmpty || theme.style == .compact {
-                        listSection(theme.style == .soft ? "All lists" : "Lists", icon: nil, theme: theme,
+                        listSection(theme.style == .soft ? "All lists" : "Lists", theme: theme,
                                     showsTitle: !sections.pinned.isEmpty || theme.style != .native) {
                             ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: sections.pinned.count + position,
@@ -937,7 +973,7 @@ struct HomeView: View {
                     }
 
                     if !sections.templates.isEmpty {
-                        listSection("Templates", icon: "square.on.square", theme: theme) {
+                        listSection("Templates", theme: theme) {
                             ForEach(Array(sections.templates.enumerated()), id: \.element.persistentModelID) { position, template in
                                 templateRow(for: template, at: position, of: sections.templates.count, theme: theme)
                             }
@@ -946,7 +982,7 @@ struct HomeView: View {
 
                     // Item-level matches (the list doesn't match by name)
                     if !sections.itemMatches.isEmpty {
-                        listSection("Items in Lists", icon: "text.magnifyingglass", theme: theme) {
+                        listSection("Items in Lists", theme: theme) {
                             ForEach(Array(sections.itemMatches.enumerated()), id: \.element.list.persistentModelID) { position, match in
                                 itemMatchRow(list: match.list, matchingItems: match.items,
                                              at: position, of: sections.itemMatches.count, theme: theme)
@@ -971,19 +1007,19 @@ struct HomeView: View {
     /// ordinary first row elsewhere (plain-list headers would stick and blur).
     /// Tint's list sections go untitled: its pinned cards carry a pin.
     @ViewBuilder
-    private func listSection<Rows: View>(_ title: String, icon: String?, detail: String? = nil, theme: Theme,
+    private func listSection<Rows: View>(_ title: String, detail: String? = nil, theme: Theme,
                                          showsTitle: Bool = true, @ViewBuilder rows: () -> Rows) -> some View {
         let titled = showsTitle && !(theme.style == .tint && (title == "Pinned" || title == "Lists"))
         if theme.style == .native {
             Section {
                 rows()
             } header: {
-                if titled { StyleSectionTitle(title: title, detail: detail, icon: icon).textCase(nil) }
+                if titled { StyleSectionTitle(title: title, detail: detail).textCase(nil) }
             }
         } else {
             Section {
                 if titled {
-                    StyleSectionTitle(title: title, detail: detail, icon: icon)
+                    StyleSectionTitle(title: title, detail: detail)
                         .padding(.top, theme.style == .ledger ? 20 : 14)
                         .padding(.bottom, theme.style == .ledger ? 0 : 6)
                         .listRowInsets(EdgeInsets(top: 0, leading: Self.sideInset(theme) + (theme.style == .compact ? 12 : 0),
@@ -1412,9 +1448,18 @@ struct HomeView: View {
 
     /// The active list an open request names, if it is on this device yet
     /// (including one inserted but not yet saved, like a just-started list).
+    /// A stop's request (a shared trip's alert names the stop its plan or bill is
+    /// on) opens its trip, whose screen then goes to the stop (seams review S1).
     static func requestedList(_ id: String, in context: ModelContext) -> ClearList? {
         guard let id = UUID(uuidString: id) else { return nil }
-        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false })
+        if let list = topLevelList(id, in: context) { return list }
+        let stops = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.parentListID != nil })
+        guard let stop = (try? context.fetch(stops))?.first(where: { $0.isVisibleToCurrentAccount }) else { return nil }
+        return topLevelList(stop.treeRootID, in: context).flatMap { $0.isTripNode ? $0 : nil }
+    }
+
+    private static func topLevelList(_ id: UUID, in context: ModelContext) -> ClearList? {
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false && $0.parentListID == nil })
         return (try? context.fetch(descriptor))?.first { $0.isVisibleToCurrentAccount }
     }
 
@@ -1507,7 +1552,10 @@ enum ListDeletion {
                        failed: @escaping (String) -> Void) -> Task<Void, Never>? {
         guard ListViewSafety.isAvailable(list, in: context) else { return nil }
         guard list.isSharedRemotely else {
-            withAnimation { context.delete(list) }
+            // A personal trip takes its stops and their plans with it (M5 design 4.7).
+            let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]
+            withAnimation { for member in doomed { context.delete(member) } }
             return nil
         }
         let name = list.name

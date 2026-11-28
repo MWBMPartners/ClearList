@@ -22,7 +22,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * The start-up pipeline's local steps over Room (iOS ContentView `seedOrSettleStarterList`, `deleteOrphanedItems`,
+ * The start-up pipeline's local steps over Room (iOS ContentView `seedOrSettleStarterList`, `CompanionInboxApplier.deleteOrphanedItem`,
  * `ReceiptMaintenance.runAtLaunch`, `archiveEndedPermanentTrips` and `updateListCompletionDates`). Each is safe to
  * run again: a second run finds nothing left to do.
  */
@@ -48,7 +48,7 @@ public class RoomStartupMaintenance(
     /**
      * Seeds the starter Groceries into an empty store, decided once per install through
      * [AppSetting.NATIVE_GROCERY_LIST_ID] (its id, or "none"), then removes it if it turns out to duplicate an older
-     * grocery list (ContentView.swift:229-241). True once nothing more needs deciding.
+     * grocery list (ContentView.swift:271-283). True once nothing more needs deciding.
      */
     public suspend fun seedOrSettleStarterList(): Boolean {
         if (settings[AppSetting.NATIVE_GROCERY_LIST_ID].isEmpty()) {
@@ -72,7 +72,7 @@ public class RoomStartupMaintenance(
     }
 
     /**
-     * Finishes an item deletion the app died during, after its Undo window had begun (ContentView.swift:258-267).
+     * Finishes an item deletion the app died during, after its Undo window had begun (ServicesCompanionInbox.swift `deleteOrphanedItem`).
      * Android keeps the item on its list during the window (iOS detaches it), so the recorded item itself is
      * deleted; a shared one sends its deletion first, as the window's end would have.
      */
@@ -123,7 +123,7 @@ public class RoomStartupMaintenance(
 
     /**
      * Archives and clears permanent lists shopped without pressing Finish, once the trip is over
-     * ([PermanentListCycle.archiveEndedTrip]; ContentView.swift:271-280). Personal lists only: clearing a shared
+     * ([PermanentListCycle.archiveEndedTrip]; ContentView.swift:302-311). Personal lists only: clearing a shared
      * list would clear it for everyone. Each list is read and written in one transaction, so a list is never
      * archived twice.
      */
@@ -150,7 +150,7 @@ public class RoomStartupMaintenance(
 
     /**
      * Sets the completion date on lists that just had every item ticked and clears it where one isn't
-     * ([ListCompletion]; ContentView.swift:407-431). Only the date is written, so nothing else on the row changes.
+     * ([ListCompletion]; ContentView.swift:445-469). Only the date is written, so nothing else on the row changes.
      */
     public suspend fun updateListCompletionDates() {
         val scope = auth.accountScope

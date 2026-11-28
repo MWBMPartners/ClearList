@@ -65,6 +65,8 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
@@ -75,7 +77,7 @@ import java.util.UUID
 
 /**
  * Start Shopping on a list's screen (iOS `showCombineSheet`, then `showShoppingMode` or `combinedSession`,
- * ViewsListDetailView.swift:437-451): the Start Shopping sheet for the list [listId]; then, once its solo button is
+ * ViewsListDetailView.swift:539-553): the Start Shopping sheet for the list [listId]; then, once its solo button is
  * tapped, solo shopping mode over everything for [filter]'s items, or once Start Combined is, combined shopping mode
  * over the lists chosen (everyone's items, as iOS's session takes them). Cancel, or shopping mode closing, ends it
  * ([onDismiss]). What's shown survives the Activity being recreated (a rotation): the view models live as long as
@@ -116,7 +118,7 @@ public fun StartShopping(
                 }
             val state by viewModel.state.collectAsStateWithLifecycle()
             // The summary's Scan Receipt opens the receipt scanner for the list, over shopping mode; once it closes,
-            // whatever it read, the trip finishes (iOS `showReceiptScanner`, ViewsShoppingModeView.swift:267-280).
+            // whatever it read, the trip finishes (iOS `showReceiptScanner`, ViewsShoppingModeView.swift:286-299).
             var scanClosed by rememberSaveable { mutableStateOf(false) }
             ShoppingModeScreen(viewModel, onClose = end, onScanReceipt = viewModel::scanReceipt)
             if (state.scanningReceipt && !scanClosed) {

@@ -7,6 +7,7 @@
 //  marker, header buttons, grouped-card row backgrounds and progress bars.
 //
 
+import SwiftData
 import SwiftUI
 
 // MARK: - Bottom tab bar
@@ -235,8 +236,6 @@ extension View {
 struct StyleSectionTitle: View {
     let title: String
     var detail: String?
-    /// Kept for call sites; none of the designs draw an icon by a section title.
-    var icon: String?
 
     var body: some View {
         let theme = Theme.current
@@ -288,8 +287,15 @@ struct ListMarker: View {
     let list: ClearList
     /// The tile's side; dots and squares size themselves.
     var size: CGFloat = 30
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
+        // Sync or iCloud can delete a list while a row still draws it, for a frame before Lists drops the row. Once
+        // that deletion is saved, SwiftData can't load the type nothing had read yet (a fatal error): draw nothing.
+        if ListViewSafety.isAvailable(list, in: modelContext) { marker }
+    }
+
+    @ViewBuilder private var marker: some View {
         let theme = Theme.current
         let colors = theme.listColors(list.accentColorHex)
         switch theme.style {

@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /**
  * How iOS's OCR scan turns the lines read from a photo into items (`OCRScanSheet.parseItems` and `cleanLine`,
- * ViewsOCRScanSheet.swift:247-291), each answer the one iOS's own code gives: tools/print_ios_ocr_lines.swift runs that
+ * ViewsOCRScanSheet.swift:308-352), each answer the one iOS's own code gives: tools/print_ios_ocr_lines.swift runs that
  * code in Swift and prints them. iOS's test of it, `ocrPreviewShowsOnlyEmojiTheUserChose`, is ported in
  * PersonalisationTest. The JVM modules' tests also run on ART (`:compat:device`), whose text breaking and Unicode data
  * these lines lean on.
@@ -98,7 +98,7 @@ class ScannedListLinesTest {
     }
 }
 
-/** The lines the Scan List sheet offers (iOS `OCRScanSheet`'s `items` and its preview, ViewsOCRScanSheet.swift:117-200). */
+/** The lines the Scan List sheet offers (iOS `OCRScanSheet`'s `items` and its preview, ViewsOCRScanSheet.swift:175-258). */
 class ScannedListItemsTest {
     private val read =
         ScannedListItems.of(

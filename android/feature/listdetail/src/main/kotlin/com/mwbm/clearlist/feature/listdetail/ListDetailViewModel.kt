@@ -8,21 +8,28 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.DeviceZone
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.Dictation
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SpeechRecognition
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.WeatherStore
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
 import com.mwbm.clearlist.core.featureslogic.AddBarPaste
@@ -30,28 +37,45 @@ import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
+import com.mwbm.clearlist.core.featureslogic.BillText
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.LinkItemNaming
+import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.PackingWeather
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
+import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
+import com.mwbm.clearlist.core.featureslogic.UserCustomItem
+import com.mwbm.clearlist.core.featureslogic.WeatherRequest
+import com.mwbm.clearlist.core.featureslogic.billToPick
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.HouseholdMember
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.model.WeatherForecast
+import com.mwbm.clearlist.core.model.WeatherHour
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.platform.DeviceZoneChanges
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -61,7 +85,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -69,6 +95,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -77,6 +104,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -85,6 +114,7 @@ import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 
 /** What a list's screen draws (iOS `ListDetailView`'s derived data and `@State`). */
 public data class ListDetailState(
@@ -110,12 +140,27 @@ public data class ListDetailState(
     val pendingDelete: ListItem? = null,
     /** The message above the add bar for 2.5 s ("Saved {name} as a template", Mute Alerts' answers), or none. */
     val toast: ListToast? = null,
+    /**
+     * The link item "Named from the link" offers to rename (the last one added), while the toast shows: none once it was
+     * deleted or while a delete waits out its Undo (iOS `linkToastItem` with `!showUndoToast`, ViewsListDetailView.swift:1577).
+     */
+    val linkToastItem: ListItem? = null,
     /** This member muted the shared list's alerts (their own `list_shares` row says so): More offers Unmute Alerts. */
     val alertsMuted: Boolean = false,
     /** Who's coming to a shared list's event, by lowercase user id (iOS `eventReplies`): the card's count, the sheet's rows. */
     val eventReplies: Map<String, String> = emptyMap(),
     /** The user's last reply couldn't be saved: the Event sheet says so under Who's Coming until it opens again. */
     val eventReplyFailed: Boolean = false,
+    /** Every link preview this device knows, by link: a row's chip shows the page's cached icon (iOS `LinkPreviews.shared.iconImage`). */
+    val linkPreviews: Map<String, LinkPreview> = emptyMap(),
+    /** Settings ▸ Lists ▸ Cross Out With (iOS `crossOutGestureRaw`): Double Tap makes a row's second tap cross it out. */
+    val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
+    /** The weather under the event card (iOS `WeatherStrip`'s inputs); null on a list with no place, or no event. */
+    val weather: WeatherUi? = null,
+    /** Find a Place's page (iOS `PlaceSearch`'s observed properties). */
+    val placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    /** Whether Find on Map is offered: signed in, and the `places` function not known to be unavailable. */
+    val canFindPlace: Boolean = false,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -164,6 +209,8 @@ public data class AddPanelState(
     val voiceAdded: VoiceAdded? = null,
     /** "Tip: Tap [mic] to add multiple items at once": the first five times a list opens, until the mic is first used. */
     val showsMicTip: Boolean = false,
+    /** A pasted link waits (up to 3 s) for its page title: the field waits and a spinner shows (iOS `addingLink`). */
+    val addingLink: Boolean = false,
 )
 
 /**
@@ -238,7 +285,46 @@ private data class Live(
     val rememberedEmoji: Map<String, String>,
     val toast: ListToast?,
     val event: EventReplyState,
+    val linkPreviews: Map<String, LinkPreview> = emptyMap(),
+    val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
+    val weather: WeatherUi? = null,
+    val placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    val canFindPlace: Boolean = false,
+    val linkToast: UUID? = null,
 )
+
+/**
+ * What the weather strip needs of the store (iOS `WeatherStrip`'s reads of `WeatherStore.shared`, ViewsWeatherStrip.swift:
+ * 31-47): the [request] for the list's place and trip, the [forecast] held for it, [today] in the place's zone, Apple's
+ * mark for each appearance once loaded, and whether Settings ▸ Temperature reads Fahrenheit.
+ */
+public class WeatherUi(
+    public val request: WeatherRequest,
+    public val placeName: String,
+    public val forecast: WeatherForecast?,
+    public val today: String,
+    public val lightMark: ByteArray?,
+    public val darkMark: ByteArray?,
+    public val fahrenheit: Boolean,
+    /** When the shown forecast was fetched, if it is no longer fresh: the strip's "Updated 14:05" (M9b §3.5). */
+    public val updated: Instant? = null,
+) {
+    /** The mark for this appearance. */
+    public fun mark(dark: Boolean): ByteArray? = if (dark) darkMark else lightMark
+
+    override fun equals(other: Any?): Boolean =
+        other is WeatherUi &&
+            request == other.request &&
+            placeName == other.placeName &&
+            forecast == other.forecast &&
+            today == other.today &&
+            lightMark.contentEquals(other.lightMark) &&
+            darkMark.contentEquals(other.darkMark) &&
+            fahrenheit == other.fahrenheit &&
+            updated == other.updated
+
+    override fun hashCode(): Int = request.hashCode() * 31 + (forecast?.hashCode() ?: 0)
+}
 
 /** The event's replies as last read or shown, and whether the user's last reply failed. */
 private data class EventReplyState(
@@ -266,8 +352,26 @@ private data class Read(
     val items: List<ListItem>,
     /** The copy [items] were read for: until they are, the list isn't shown (it would read as empty). */
     val itemsKey: ListKey?,
-    val photos: Set<UUID>,
     val pending: ListItem?,
+)
+
+/**
+ * What the list's content is made of: the list and its rows as read, the sort and filter chosen, the store's learned
+ * route and the people. A toast, a link preview, the weather or a keystroke in Find a Place changes none of it.
+ */
+private data class ContentInputs(
+    val read: Read,
+    val sortOrder: ItemSortOrder,
+    val filter: PersonFilter,
+    val learned: LearnedStoreLayout?,
+    val people: People,
+)
+
+/** The content [inputs] made (null until the list's items are read, and once it has gone), and the user's name it used. */
+private class Shown(
+    val inputs: ContentInputs,
+    val myName: String?,
+    val content: ListDetailContent?,
 )
 
 /** The add panel's own state, before the chips are worked out. */
@@ -278,6 +382,7 @@ private data class Panel(
     val quantity: AmountDefault? = null,
     val variants: List<String> = emptyList(),
     val boughtTogether: AddPanel.BoughtTogetherOffer? = null,
+    val addingLink: Boolean = false,
 )
 
 /**
@@ -297,6 +402,7 @@ public class ListDetailViewModel
         @Assisted private val listId: UUID,
         private val store: ListStore,
         private val repository: ListRepository,
+        private val trips: TripRepository,
         private val engine: SharedListSyncEngine,
         auth: AuthClient,
         private val settings: AppSettings,
@@ -306,9 +412,15 @@ public class ListDetailViewModel
         private val aisleMemory: AisleMemoryStore,
         private val customItems: UserCustomItemStore,
         private val receipts: ReceiptSuggestionStore,
+        private val linkPreviews: LinkPreviews,
+        private val weather: WeatherStore,
+        private val places: PlaceSearch,
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
+        private val zoneChanges: DeviceZoneChanges,
         speech: SpeechRecognition,
+        private val billsSource: ListBillsSource,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -322,6 +434,11 @@ public class ListDetailViewModel
         private val added = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
         private val toast = MutableStateFlow<ListToast?>(null)
         private var toastTimer: Job? = null
+        private val linkToast = MutableStateFlow<UUID?>(null)
+        private var linkToastTimer: Job? = null
+
+        /** A screen reader is on: the link toast stays longer (iOS `voiceOverEnabled`), set by the screen. */
+        private var screenReaderOn = false
         private val eventReplies = MutableStateFlow(EventReplyState())
 
         /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view. */
@@ -336,6 +453,55 @@ public class ListDetailViewModel
 
         /** The chips loaded once for this screen, and the ones retired since (lowercased). */
         private val chipPool = MutableStateFlow<List<QuickAddChip>>(emptyList())
+
+        /** What the pool is built from, read once; it is rebuilt when the forecast's items change (iOS `rebuildChips`). */
+        private class ChipInputs(
+            val listType: ListType,
+            val items: List<ListItem>,
+            val learned: List<UserCustomItem>,
+            val history: List<PurchaseRecord>,
+        )
+
+        private val chipInputs = MutableStateFlow<ChipInputs?>(null)
+
+        /** The list's weather request (iOS `WeatherRequest.forList`), null without a place and an event. */
+        private val weatherRequest: Flow<WeatherRequest?> =
+            combine(list, zoneChanges.changes().onStart { emit(Unit) }) { stored, _ ->
+                stored?.list?.let { WeatherRequest.forList(it, clock.instant(), deviceZone.current()) }
+            }.distinctUntilChanged()
+
+        private val weatherUi: Flow<WeatherUi?> =
+            combine(
+                list.map { it?.list }.distinctUntilChanged(),
+                weatherRequest,
+                weather.replies,
+                weather.marks,
+                settings.flow(AppSetting.TEMPERATURE_UNIT),
+            ) { current, request, _, _, unit ->
+                if (current == null || request == null) return@combine null
+                val forecast = weather.forecast(request)
+                val attribution = forecast?.attribution
+                WeatherUi(
+                    request,
+                    EventPlace.effective(current)?.name.orEmpty(),
+                    forecast,
+                    weather.today(request),
+                    attribution?.let { weather.mark(it, dark = false) },
+                    attribution?.let { weather.mark(it, dark = true) },
+                    unit.resolved(TemperaturePreference.prefersFahrenheit(Locale.getDefault(Locale.Category.FORMAT))),
+                    updated = weather.updatedAt(request),
+                )
+            }.distinctUntilChanged()
+
+        /**
+         * A packing list with weather: its forecast items (iOS `PackingWeather.suggestions(for:)`), else null. Only once
+         * Apple's mark has loaded, the strip's own condition: forecast-based chips never appear while the strip is hidden.
+         */
+        private val seasonalOverride: Flow<List<SuggestionBankItem>?> =
+            combine(list.map { it?.list?.listType }.distinctUntilChanged(), weatherUi) { type, ui ->
+                val marked = ui != null && (ui.lightMark != null || ui.darkMark != null)
+                type?.let { PackingWeather.suggestions(it, ui?.forecast?.days.takeIf { marked }) }
+            }.distinctUntilChanged()
         private val usedChips = MutableStateFlow<Set<String>>(emptySet())
         private val panel = MutableStateFlow(Panel())
 
@@ -349,6 +515,15 @@ public class ListDetailViewModel
 
         /** What dictation asks of the screen, as it happens. */
         public val voice: SharedFlow<VoiceEvent> = voiceEvents.asSharedFlow()
+
+        private val linkEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+        /**
+         * A pasted link became an item: the screen empties the bar, keeps the keyboard up and plays the success haptic
+         * (iOS `addLinkItem`'s `HapticFeedback.notification(.success)` and `AddItemPanel.addLink`, ViewsListDetailView.swift:1767-1769,
+         * :2424-2430).
+         */
+        public val linkAdded: SharedFlow<Unit> = linkEvents.asSharedFlow()
 
         /** "Forgotten something?" after a shake (iOS `shakeSuggestions` and `showShakeSuggest`), or none. */
         private val shakeSheet = MutableStateFlow<ShakeSuggest.Sheet?>(null)
@@ -413,8 +588,22 @@ public class ListDetailViewModel
             viewModelScope.launch {
                 val first = list.filterNotNull().first().list ?: return@launch
                 val history = if (first.listType == ListType.GROCERY) purchases.all() else emptyList()
-                chipPool.value =
-                    AddPanel.chipPool(first.listType, store.items(first.key), customItems.forListType(first.listType), history, month())
+                chipInputs.value = ChipInputs(first.listType, store.items(first.key), customItems.forListType(first.listType), history)
+            }
+            // A packing list's forecast items stand in for the month's seasonal ones, in the chips and the More sheet (iOS
+            // `weatherChipOverride`, `.onChange(of: weatherChipOverride?.map(\.name))`, ViewsListDetailView.swift).
+            viewModelScope.launch {
+                combine(chipInputs.filterNotNull(), seasonalOverride) { inputs, override ->
+                    AddPanel.chipPool(inputs.listType, inputs.items, inputs.learned, inputs.history, month(), override)
+                }.collect { chipPool.value = it }
+            }
+            // The cached icons of the links on the list (iOS `.task(id: Set(list.items.compactMap(\.link)))`,
+            // ViewsListDetailView.swift `detailScreen`): read from disk, never the network.
+            viewModelScope.launch {
+                items
+                    .map { rows -> rows.mapNotNullTo(HashSet()) { it.link } }
+                    .distinctUntilChanged()
+                    .collect { links -> linkPreviews.prime(links) }
             }
             // A pending item a collaborator deleted first: the toast goes (iOS's didSave check), nothing more to do.
             viewModelScope.launch {
@@ -435,58 +624,113 @@ public class ListDetailViewModel
                 )
             }
 
+        /**
+         * The list's content, made again only when what it's made of changes ([ContentInputs]): the screen's other
+         * changes (a toast, a preview, the weather, a keystroke in Find a Place) keep the same content, so its rows
+         * stay as they are.
+         */
+        private val shown: StateFlow<Shown?> =
+            combine(combine(list, items, itemsKey, undo.pending, ::Read), choices, learned, people) { read, chosen, route, everyone ->
+                ContentInputs(read, chosen.sortOrder, chosen.filter, route, everyone)
+            }.distinctUntilChanged()
+                .map { inputs -> engine.myDisplayNameIfLoaded.let { name -> Shown(inputs, name, content(inputs, name)) } }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+        /** The screen's content for [inputs] and the user's [myName]: none until the list's items are read, and once it has gone. */
+        private fun content(
+            inputs: ContentInputs,
+            myName: String?,
+        ): ListDetailContent? {
+            val read = inputs.read
+            val current = read.stored?.list
+            // A list whose items haven't been read yet isn't drawn: it would flash "empty", with a template's Start
+            // List off, before its items arrive.
+            if (current == null || read.itemsKey != current.key) return null
+            val everyone = inputs.people
+            return ListDetailContent.of(
+                current,
+                read.items.filter { item -> item.id != read.pending?.id },
+                inputs.sortOrder,
+                inputs.filter,
+                inputs.learned,
+                everyone.members.takeIf { current.isSharedRemotely }.orEmpty(),
+                everyone.household,
+                myUserId,
+                myName,
+                everyone.shoppers,
+            )
+        }
+
         public val state: StateFlow<ListDetailState> =
             combine(
-                combine(list, items, itemsKey, photos, undo.pending, ::Read),
+                shown.filterNotNull(),
+                photos,
                 choices,
-                learned,
-                people,
-                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, toast, eventReplies, ::Live),
-            ) { read, chosen, route, everyone, live ->
+                combine(
+                    combine(
+                        engine.recentlyChangedItemIds,
+                        settings.flow(AppSetting.CURRENCY_CODE),
+                        remembered,
+                        toast,
+                        eventReplies,
+                        ::Live,
+                    ),
+                    linkPreviews.previews,
+                    settings.flow(AppSetting.CROSS_OUT_GESTURE),
+                    weatherUi,
+                    // Find on Map follows sign-in and the gate's expiry, not just the next time something else changes.
+                    combine(places.state, places.availability, linkToast, ::Triple),
+                ) { live, previews, gesture, forecast, (place, available, linked) ->
+                    live.copy(
+                        linkToast = linked,
+                        linkPreviews = previews,
+                        crossOutGesture = gesture,
+                        weather = forecast,
+                        placeSearch = place,
+                        canFindPlace = available,
+                    )
+                },
+            ) { made, photoIds, chosen, live ->
+                val read = made.inputs.read
                 val current = read.stored?.list
                 val pending = read.pending
-                // A list whose items haven't been read yet isn't drawn: it would flash "empty", with a template's Start
-                // List off, before its items arrive.
                 val itemsRead = current != null && read.itemsKey == current.key
+                // The engine learns the user's name without a flow to say so: read on each change, as it always was, a
+                // newer one makes the content again.
+                val myName = engine.myDisplayNameIfLoaded
                 ListDetailState(
                     loaded = read.stored != null && (current == null || itemsRead),
-                    content =
-                        current?.takeIf { itemsRead }?.let {
-                            ListDetailContent.of(
-                                it,
-                                read.items.filter { item -> item.id != pending?.id },
-                                chosen.sortOrder,
-                                chosen.filter,
-                                route,
-                                everyone.members.takeIf { _ -> it.isSharedRemotely }.orEmpty(),
-                                everyone.household,
-                                myUserId,
-                                engine.myDisplayNameIfLoaded,
-                                everyone.shoppers,
-                            )
-                        },
+                    content = if (myName == made.myName) made.content else content(made.inputs, myName),
                     isGone = read.stored != null && current == null,
                     isCollectedExpanded = chosen.isCollectedExpanded,
                     isReordering = chosen.isReordering && chosen.sortOrder == ItemSortOrder.CATEGORY && current?.isSharedViewer == false,
                     recentlyChanged = live.recentlyChanged,
-                    itemIdsWithPhotos = read.photos,
+                    itemIdsWithPhotos = photoIds,
                     currencyCode = live.currencyCode,
                     rememberedEmoji = live.rememberedEmoji,
                     pendingDelete = pending,
                     toast = live.toast,
-                    alertsMuted = everyone.alertsMuted,
+                    linkToastItem =
+                        live.linkToast?.takeIf { pending == null }?.let { id -> read.items.firstOrNull { it.id == id } },
+                    alertsMuted = made.inputs.people.alertsMuted,
                     eventReplies = live.event.replies,
                     eventReplyFailed = live.event.failed,
+                    linkPreviews = live.linkPreviews,
+                    crossOutGesture = live.crossOutGesture,
+                    weather = live.weather,
+                    placeSearch = live.placeSearch,
+                    canFindPlace = live.canFindPlace,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 
         init {
             // A chores list cheers whoever has just finished every job given to them, whoever ticked the last one (iOS
-            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:278-282): from the list as first shown,
-            // so what was already done when the screen opened isn't cheered.
+            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:318-322): from the list as first shown,
+            // so what was already done when the screen opened isn't cheered. Checked as the content changes, not on each
+            // toast or keystroke.
             viewModelScope.launch {
                 var finished: Set<String>? = null
-                state.mapNotNull { it.content }.collect { content ->
+                shown.mapNotNull { it?.content }.collect { content ->
                     val now = ChoresCelebration.finished(content)
                     val before = finished
                     finished = now
@@ -507,7 +751,7 @@ public class ListDetailViewModel
 
         init {
             // Who's coming, for the card (iOS `.task(id: list.isSharedRemotely && list.eventDate != nil)`,
-            // ViewsListDetailView.swift:308-312): read when the screen opens on a shared list with an event, and again
+            // ViewsListDetailView.swift:366-370): read when the screen opens on a shared list with an event, and again
             // when it becomes one.
             viewModelScope.launch {
                 list
@@ -546,8 +790,11 @@ public class ListDetailViewModel
                 .map { it?.list?.listType }
                 .distinctUntilChanged()
                 .flatMapLatest { type ->
-                    type?.let { customItems.observeForListType(it).map { learned -> SuggestionBank.allItems(type, learned, month()) } }
-                        ?: flowOf(emptyList())
+                    type?.let {
+                        combine(customItems.observeForListType(it), seasonalOverride) { learned, override ->
+                            SuggestionBank.allItems(type, learned, month(), override)
+                        }
+                    } ?: flowOf(emptyList())
                 }
 
         public val addPanel: StateFlow<AddPanelState> =
@@ -572,6 +819,7 @@ public class ListDetailViewModel
                     transcript = voice.dictation.transcript,
                     voiceAdded = voice.added,
                     showsMicTip = voice.tipShownCount <= MIC_TIP_OPENS,
+                    addingLink = typed.addingLink,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, AddPanelState())
 
@@ -581,7 +829,7 @@ public class ListDetailViewModel
         private val currentList: ClearList? get() = list.value?.list
 
         /** This month in the person's calendar (iOS `Calendar.current.component(.month, from: .now)`). */
-        private fun month(): Int = clock.instant().atZone(clock.zone).monthValue
+        private fun month(): Int = clock.instant().atZone(deviceZone.current()).monthValue
 
         // Showing (iOS onAppear / onDisappear)
 
@@ -597,6 +845,7 @@ public class ListDetailViewModel
          */
         public fun hidden() {
             isShown = false
+            hideLinkToast()
             undo.commit()
             dictation.stop()
             lookup?.cancel()
@@ -616,6 +865,7 @@ public class ListDetailViewModel
 
         /** Shows [message] for 2.5 s; a newer one replaces it and restarts the wait (iOS `showTemplateToast`). */
         private fun showToast(message: ListToast) {
+            hideLinkToast()
             toast.value = message
             toastTimer?.cancel()
             toastTimer =
@@ -662,6 +912,15 @@ public class ListDetailViewModel
             }
         }
 
+        /**
+         * Crosses an item out or restores it (iOS `toggleCrossOut`, Settings ▸ Lists ▸ Cross Out With): never a collected
+         * item or on a view-only copy; on a shared list it records who crossed it out. No purchase is recorded.
+         */
+        public fun toggleCrossOut(itemId: UUID) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            viewModelScope.launch { repository.toggleCrossedOut(list, itemId) }
+        }
+
         /** A drag within an aisle (iOS `moveItems`): only in category order, from the ids the person saw. */
         public fun reorder(
             category: AisleCategory,
@@ -703,7 +962,7 @@ public class ListDetailViewModel
             viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
         }
 
-        // Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330)
+        // Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:249-334)
 
         /**
          * A kind picked: the list's emoji becomes the kind's (its type stays as it is) and the list is marked updated; a
@@ -735,6 +994,16 @@ public class ListDetailViewModel
                 repository.saveAsTemplate(content.list) ?: return@launch
                 showToast(ListToast(ListToast.Kind.TEMPLATE_SAVED, content.list.name))
             }
+        }
+
+        /**
+         * More ▸ "Make This a Trip" (iOS `makeTrip`, ViewsListDetailView.swift:1400-1406): the list's layout becomes an
+         * itinerary and its items Ideas. True when it changed (the screen plays the success haptic); the shell then shows
+         * the list as a trip.
+         */
+        public suspend fun makeTrip(): Boolean {
+            val list = currentList ?: return false
+            return trips.makeTrip(list) != null
         }
 
         // Alerts (iOS `setAlertsMuted`, ViewsListDetailView.swift:1414-1431)
@@ -774,7 +1043,7 @@ public class ListDetailViewModel
             work.launch { repository.editList(list) { stored -> change(stored, clock.instant()) } }
         }
 
-        // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift:171-336)
+        // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift)
 
         /**
          * The Event sheet is showing (iOS its `.task { await loadReplies() }`): a shared list's replies are read again,
@@ -811,8 +1080,33 @@ public class ListDetailViewModel
         public fun saveEvent(form: EventForm) {
             val list = currentList?.takeIf { !it.isSharedViewer } ?: return
             val details = form.changes(list) ?: return
-            work.launch { repository.setEvent(list, details.date, details.place) }
+            work.launch { repository.setEvent(list, details.date, details.end, details.place, details.structured) }
         }
+
+        // Places and weather (holiday plan M4; iOS `PlaceSearchView`, `WeatherStrip` and `WeatherDaySheet`)
+
+        /** Find a Place's text changed (iOS `search.query`): searched after the pause, through `places`. */
+        public fun placeQuery(text: String) {
+            places.setQuery(text)
+        }
+
+        /** The tapped suggestion's place, or null (the page says why); iOS `search.resolve`. */
+        public suspend fun resolvePlace(suggestion: PlaceSearch.Suggestion): Place? = places.resolve(suggestion)
+
+        /** The strip (or its hidden loader) is on screen for [request] in this appearance: the forecast, then Apple's mark. */
+        public suspend fun loadWeather(
+            request: WeatherRequest,
+            dark: Boolean,
+        ) {
+            weather.load(request)
+            weather.forecast(request)?.attribution?.let { weather.loadMark(it, dark) }
+        }
+
+        /** One forecast day's hours for the day sheet, or null when they can't be had now. */
+        public suspend fun weatherHours(
+            request: WeatherRequest,
+            date: String,
+        ): List<WeatherHour>? = weather.hours(request, date)
 
         /**
          * "Your reply" on a shared list (iOS `reply(_:)`): shown at once, then sent; if it couldn't be saved the user's
@@ -839,7 +1133,7 @@ public class ListDetailViewModel
             }
         }
 
-        // Who's getting what (iOS `assign`, `applyAssignments` and the alerts, ViewsListDetailView.swift:316-342, 1467-1493)
+        // Who's getting what (iOS `assign`, `applyAssignments` and the alerts, ViewsListDetailView.swift:374-400, 1467-1493)
 
         /** Gives an item to [person], or to nobody with null (the row's person button and its long-press menu). */
         public fun assign(
@@ -874,7 +1168,7 @@ public class ListDetailViewModel
             viewModelScope.launch { repository.assignAll(content.list, content.items.associate { it.id to null }) }
         }
 
-        // Share Out and Take Turns (iOS `ShareOutSheet`, `takeTurns`, ViewsListDetailView.swift:313-315, 1018-1029, 1494-1497)
+        // Share Out and Take Turns (iOS `ShareOutSheet`, `takeTurns`, ViewsListDetailView.swift:371-373, 1018-1029, 1494-1497)
 
         /**
          * "Share Out N Items" (iOS `ShareOutSheet.onShareOut`, then `applyAssignments`): each item [plan] names goes to
@@ -923,8 +1217,9 @@ public class ListDetailViewModel
         /**
          * The one way the screen inserts an item (iOS `insertItem`): the person's remembered emoji for the name, the
          * given aisle else the catalog's, the given amount else the remembered one (with Smart Quantity Suggestions
-         * on), placed last, and given to the person the list is filtered to. Only the add panel's own adds [learns]
-         * the name for "Your Items"; chips, the More sheet, Bulk Add and frequently bought together don't.
+         * on), placed last, and given to the person the list is filtered to, and carrying [link] when it's for one. Only the
+         * add panel's own adds [learns] the name for "Your Items"; chips, the More sheet, Bulk Add and frequently bought
+         * together don't.
          */
         private suspend fun insert(
             content: ListDetailContent,
@@ -932,6 +1227,8 @@ public class ListDetailViewModel
             category: AisleCategory? = null,
             amount: AmountDefault? = null,
             learns: Boolean = false,
+            link: String? = null,
+            linkPrice: LinkPriceBaseline? = null,
         ): ListItem? {
             val emoji = rememberedEmoji.remembered().also { remembered.value = it }
             val history = purchases.records(name)
@@ -941,7 +1238,11 @@ public class ListDetailViewModel
             val item =
                 repository
                     .addItems(content.list) { current, stored ->
-                        listOfNotNull(ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now))
+                        listOfNotNull(
+                            ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now)?.let {
+                                if (link == null) it else it.copy(link = link, linkPrice = linkPrice)
+                            },
+                        )
                     }.firstOrNull() ?: return null
             added.tryEmit(item.id)
             if (learns) customItems.learn(item.name, item.emoji, item.category, content.list.listType, now)
@@ -961,10 +1262,140 @@ public class ListDetailViewModel
         ): Boolean {
             val content = writableContent() ?: return false
             if (name.isBlank()) return false
+            // A whole https link, with no aisle or amount chosen, is a link item (iOS `AddItemPanel.add`, :2406-2409): the
+            // bar waits for it and clears itself ([linkAdded]), so nothing is "added" yet.
+            if (category == null && amount == null) {
+                LinkUrl.pastedLink(name)?.let { link ->
+                    addLink(link)
+                    return false
+                }
+            }
             viewModelScope.launch {
                 val item = insert(content, name, category, amount, learns = true) ?: return@launch
                 offerBoughtTogether(content.list, item)
             }
+            return true
+        }
+
+        /**
+         * A whole https link typed or pasted into the add bar (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2793-2806):
+         * the bar waits (up to 3 s) for the page's title, then the item is added ([addLinkItem]) and [linkAdded] fires.
+         * Ignored while another link waits, and on a view-only list.
+         */
+        public fun addLink(link: String) {
+            val content = writableContent() ?: return
+            if (panel.value.addingLink) return
+            panel.update { it.copy(addingLink = true) }
+            viewModelScope.launch {
+                val added =
+                    try {
+                        addLinkItem(content, link)
+                    } finally {
+                        panel.update { it.copy(addingLink = false) }
+                    }
+                if (added) linkEvents.tryEmit(Unit)
+            }
+        }
+
+        /**
+         * Adds an item for a pasted link, named after the page title when it arrives within 3 s, else after the host (a title
+         * that comes later renames it while the name is untouched). The name isn't learnt for "Your Items". False when
+         * nothing was added (iOS `addLinkItem`, ViewsListDetailView.swift:1753-1785).
+         */
+        private suspend fun addLinkItem(
+            content: ListDetailContent,
+            link: String,
+        ): Boolean {
+            val host = LinkUrl.displayHost(link) ?: link
+            val preview = linkPreviews.within(link, LINK_TITLE_WAIT)
+            // A price read within the preview cache's freshness is the price "when added" (M9e §2.4 rule 1; iOS `addLinkItem`).
+            val baseline =
+                LinkPriceRules.toSave(
+                    preview?.price?.amountMinor,
+                    preview?.price?.currency,
+                    link,
+                    linkPreviews.fetchedAt(link),
+                    clock.instant(),
+                    existing = null,
+                    itemLink = link,
+                    isEditable = true,
+                )
+            val item =
+                insert(content, LinkItemNaming.name(preview?.title, host), learns = false, link = link, linkPrice = baseline)
+                    ?: return false
+            showLinkToast(item)
+            if (preview == null) {
+                work.launch {
+                    val late = linkPreviews.load(link).await()
+
+                    // The late name and the late price are independent: a rename the person made leaves no late name, and the
+                    // price is still saved (M9e §2.4 rule 1; iOS `LinkPriceRules.lateEdits`).
+                    fun edits(stored: ListItem) =
+                        LinkPriceRules.lateEdits(
+                            stored.name,
+                            host,
+                            stored.link,
+                            link,
+                            late?.title,
+                            late?.price?.amountMinor,
+                            late?.price?.currency,
+                            linkPreviews.fetchedAt(link),
+                            clock.instant(),
+                            stored.linkPrice,
+                            isEditable = true,
+                        )
+                    // Nothing is saved (no row write, no queued upsert) unless the name or the price is to change.
+                    val current = store.items(content.list.key).firstOrNull { it.id == item.id } ?: return@launch
+                    if (edits(current).let { it.name == null && it.baseline == null }) return@launch
+                    // One write, one push.
+                    repository.editItem(content.list, item.id) { latest ->
+                        // Re-checked against the row as stored now, which may have changed since it was read.
+                        val now = edits(latest)
+                        latest.copy(name = now.name ?: latest.name, linkPrice = now.baseline ?: latest.linkPrice)
+                    }
+                }
+            }
+            return true
+        }
+
+        /**
+         * Offers to rename the item just named from its link; a newer toast replaces it, so a delete waiting out its Undo
+         * goes ahead and the template toast clears first (iOS `showLinkToast`, ViewsListDetailView.swift:1812-1825). The
+         * last of several links added at once is the one named.
+         */
+        private fun showLinkToast(item: ListItem) {
+            undo.commit()
+            toastTimer?.cancel()
+            toast.value = null
+            linkToast.value = item.id
+            linkToastTimer?.cancel()
+            val millis = (LinkItemNaming.toastSeconds(voiceOver = screenReaderOn) * MILLIS_PER_SECOND).toLong()
+            linkToastTimer =
+                viewModelScope.launch {
+                    delay(millis)
+                    hideLinkToast()
+                }
+        }
+
+        private fun hideLinkToast() {
+            linkToastTimer?.cancel()
+            linkToastTimer = null
+            linkToast.value = null
+        }
+
+        /** The screen reader (TalkBack and other touch-exploration services) is on or off: the link toast's time on screen. */
+        public fun setScreenReaderOn(on: Boolean) {
+            screenReaderOn = on
+        }
+
+        /**
+         * The toast's Rename or the menu's: hides the toast; true when Item Details should open for [item] with its name
+         * selected. False on a view-only list or once the item has gone (iOS `rename`, ViewsListDetailView.swift:1834-1839).
+         */
+        public fun rename(item: ListItem): Boolean {
+            val content = state.value.content ?: return false
+            if (content.isReadOnly || content.items.none { it.id == item.id }) return false
+            hideLinkToast()
             return true
         }
 
@@ -993,7 +1424,7 @@ public class ListDetailViewModel
         ) {
             if (list.listType != ListType.GROCERY) return
             val now = clock.instant()
-            val zone = clock.zone
+            val zone = deviceZone.current()
             val start = now.atZone(zone).minusDays(AddPanel.BOUGHT_TOGETHER_LOOKBACK_DAYS).toInstant()
             val pending = undo.pending.value?.id
             val names = store.items(list.key).filter { it.id != pending }.map { it.name }
@@ -1083,6 +1514,12 @@ public class ListDetailViewModel
             }
             // Dictation fills the bar in jumps: never a paste (iOS skips the check while recording).
             if (!dictation.state.value.isRecording) {
+                // A pasted link is one item, never a bulk paste (iOS `textChanged`, ViewsListDetailView.swift:2821-2825).
+                AddBarPaste.link(old, new)?.let { link ->
+                    panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                    addLink(link)
+                    return null
+                }
                 AddBarPaste.items(old, new)?.let { pasted ->
                     // The bar is cleared, so the panel shows what it does for no text.
                     panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
@@ -1146,7 +1583,79 @@ public class ListDetailViewModel
             return true
         }
 
-        // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:351-354)
+        // Bills (holiday plan M7, iOS ViewsListDetailView.swift:1321-1387)
+
+        /** More's Scan Bill and Bills (n), and the pick banner's bill. */
+        public val bills: StateFlow<ListBills> =
+            list
+                .map { stored -> stored?.list?.let { Triple(it.id, it.isSharedRemotely, it) } }
+                .distinctUntilChanged { old, new ->
+                    old?.first == new?.first &&
+                        old?.second == new?.second &&
+                        old?.third?.isTemplate == new?.third?.isTemplate &&
+                        old?.third?.isSharedViewer == new?.third?.isSharedViewer
+                }.flatMapLatest { target ->
+                    if (target == null) {
+                        flowOf(ListBills())
+                    } else {
+                        val (id, shared, current) = target
+                        // The list appeared (or became shared): its cached bills are read and pulled (iOS `.task(id: list.id)`, :331-334).
+                        if (shared) billsSource.open(id)
+                        combine(
+                            billsSource.bills(id, shared),
+                            billsSource.canCreate(id, shared),
+                            billsSource.dismissed,
+                            billsSource.offersExpense(id, shared),
+                            billsSource.settlementCount(id, shared),
+                        ) { bills, canCreate, dismissed, expenseGate, settlements ->
+                            val scan = canCreate && !current.isSharedViewer && !current.isTemplate
+                            ListBills(
+                                count = bills.size,
+                                offersScan = scan,
+                                offersExpense = scan && expenseGate,
+                                hasSettlements = settlements > 0,
+                                pick =
+                                    if (shared) {
+                                        BillText.billToPick(bills, billsSource.myUserId, dismissed)?.let { BillPick(it.id, it.merchant) }
+                                    } else {
+                                        null
+                                    },
+                            )
+                        }
+                    }
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, ListBills())
+
+        /** The pick banner's close button: hidden for that bill for good (iOS `BillBannerStore.dismiss`). */
+        public fun dismissBillPick(bill: UUID) {
+            viewModelScope.launch { billsSource.dismiss(bill) }
+        }
+
+        private val requestedBills = Channel<UUID>(Channel.BUFFERED)
+
+        /** A notification tap's bill to open once this list's bills have loaded (iOS `openRequestedBill`, :1360-1375); each arrives once. */
+        public val requestedBill: Flow<UUID> = requestedBills.receiveAsFlow()
+
+        init {
+            viewModelScope.launch {
+                billsSource.openBillId.collectLatest { text ->
+                    val id = Ids.parse(text) ?: return@collectLatest
+                    val current = list.filterNotNull().first().list ?: return@collectLatest
+                    if (!current.isSharedRemotely) return@collectLatest
+                    repeat(REQUESTED_BILL_POLLS) {
+                        billsSource.sharedBill(id)?.let { bill ->
+                            if (bill.listId != current.id) return@collectLatest
+                            billsSource.clearOpenBill()
+                            requestedBills.send(id)
+                            return@collectLatest
+                        }
+                        delay(REQUESTED_BILL_POLL_MILLIS)
+                    }
+                    if (billsSource.sharedBill(id) == null) billsSource.clearOpenBill()
+                }
+            }
+        }
+
+        // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:433-436)
 
         /** The hint shows while AI & Automation is on and it hasn't been dismissed (`clearlist.ai.hint.listdetail.dismissed`). */
         public val aiHint: StateFlow<Boolean> =
@@ -1160,7 +1669,7 @@ public class ListDetailViewModel
             viewModelScope.launch { settings.set(AppSetting.AI_HINT_LIST_DETAIL_DISMISSED, true) }
         }
 
-        // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:550-571, 1614-1652)
+        // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:642-663, 1614-1652)
 
         /** Whether a shake could open the sheet here: Settings ▸ Shake to Suggest is on and this is a grocery list the user can add to. */
         public val listensForShakes: StateFlow<Boolean> =
@@ -1194,7 +1703,7 @@ public class ListDetailViewModel
                 settings.set(AppSetting.SHAKE_LAST_TRIGGER, seconds)
                 val records = purchases.all()
                 val emoji = rememberedEmoji.remembered().also { remembered.value = it }
-                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, clock.zone)
+                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, deviceZone.current())
             }
             return true
         }
@@ -1237,7 +1746,7 @@ public class ListDetailViewModel
          */
         public fun deleteItem(item: ListItem): Boolean {
             val content = state.value.content ?: return false
-            return undo.delete(item, listIsReadOnly = content.isReadOnly)
+            return undo.delete(item, listIsReadOnly = content.isReadOnly).also { deleted -> if (deleted) hideLinkToast() }
         }
 
         /** Undo: the item shows again, unless it or its list went meanwhile. */
@@ -1254,11 +1763,20 @@ public class ListDetailViewModel
             /** The list opens the tip shows for (iOS `tipShownCount <= 5`). */
             const val MIC_TIP_OPENS = 5
 
+            const val MILLIS_PER_SECOND = 1_000
+
+            /** How long a pasted link waits for its page's title (iOS `limit: .seconds(3)`, ViewsListDetailView.swift:1757). */
+            val LINK_TITLE_WAIT = 3.seconds
+
             /** Past [MIC_TIP_OPENS]: the tip's gone for good once the mic has recorded (iOS `tipShownCount = 6`). */
             const val MIC_TIP_RETIRED = 6
 
             /** How long "Added N items" stays (iOS `voiceConfirmationTask`'s 2 s). */
             const val VOICE_ADDED_MILLIS = 2_000L
+
+            /** A notification's bill is waited for 20 s: 40 looks, half a second apart (iOS `openRequestedBill`). */
+            const val REQUESTED_BILL_POLLS = 40
+            const val REQUESTED_BILL_POLL_MILLIS = 500L
         }
     }
 

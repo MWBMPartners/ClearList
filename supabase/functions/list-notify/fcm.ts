@@ -52,7 +52,8 @@ export function resetFcmAccessToken(): void {
 
 /** One alert to one Android device. Never throws: a failure is a status (0 for no answer). */
 export async function sendFcm(fetcher: typeof fetch, config: FcmConfig, accessToken: string, token: string,
-  alert: { title: string; body: string }, listID: string): Promise<PushResult> {
+  alert: { title: string; body: string }, listID: string,
+  data: Record<string, string> = { listID }): Promise<PushResult> {
   try {
     const res = await fetcher(`https://fcm.googleapis.com/v1/projects/${config.projectID}/messages:send`, {
       method: "POST",
@@ -60,7 +61,7 @@ export async function sendFcm(fetcher: typeof fetch, config: FcmConfig, accessTo
       body: JSON.stringify({ message: {
         token,
         notification: alert,
-        data: { listID },
+        data,
         android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: FCM_CHANNEL, sound: "default" } },
       } }),
       signal: AbortSignal.timeout(10_000),

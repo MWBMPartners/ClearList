@@ -18,6 +18,12 @@ struct ItemDetailSheet: View {
     /// Who it can go to; empty hides the row (personal lists nobody shares).
     var people: [AssignablePerson] = []
     var onAssign: (AssignablePerson?) -> Void = { _ in }
+    /// Shows the sheet read-only whatever the list's role says (a plan in an archived trip).
+    var forceReadOnly = false
+    /// Asked once the sheet has settled: true opens with the name field focused and its text
+    /// selected (Rename from the list). A closure, because the list sets that request in the
+    /// same update that presents the sheet.
+    var startsRenaming: () -> Bool = { false }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -35,7 +41,7 @@ struct ItemDetailSheet: View {
     #endif
 
     private var isReadOnly: Bool {
-        !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
+        forceReadOnly || !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
     }
 
     /// The item's emoji as it shows: one someone chose, else none (an emoji
@@ -67,6 +73,14 @@ struct ItemDetailSheet: View {
         })
     }
 
+    private static let notesScrollID = "item-notes-field"
+    @FocusState private var notesFocused: Bool
+    @State private var linkTarget: LinkTarget?
+    @State private var notesSelection: TextSelection?
+    @FocusState private var nameFocused: Bool
+    @State private var nameSelection: TextSelection?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     // MARK: Body
 
     var body: some View {
@@ -84,25 +98,44 @@ struct ItemDetailSheet: View {
 
     private var editorContent: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 24) {
-                    headerSection
-                        .disabled(isReadOnly)
-                    photoSection
-                        .disabled(isReadOnly)
-                    quickDetailsSection
-                        .disabled(isReadOnly)
-                    if let stats = itemStats {
-                        purchaseIntelligenceSection(stats)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 24) {
+                        headerSection
+                            .disabled(isReadOnly)
+                        photoSection
+                            .disabled(isReadOnly)
+                        ItemLinkSection(link: editableBinding(\.link), baseline: editableBinding(\.linkPriceBaseline),
+                                        accentColor: accentColor, isReadOnly: isReadOnly) {
+                            linkTarget = LinkTarget(url: $0)
+                        }
+                        if item.isPlan {
+                            PlanDetailsSection(item: item)
+                                .disabled(isReadOnly)
+                        } else {
+                            quickDetailsSection
+                                .disabled(isReadOnly)
+                            if let stats = itemStats {
+                                purchaseIntelligenceSection(stats)
+                            }
+                        }
+                        notesSection
+                            .disabled(isReadOnly)
+                        metadataSection
+                        if !isReadOnly { deleteSection }
                     }
-                    notesSection
-                        .disabled(isReadOnly)
-                    metadataSection
-                    if !isReadOnly { deleteSection }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: notesFocused) { _, _ in followNotesCaret(proxy) }
+                .onChange(of: item.notes) { _, _ in followNotesCaret(proxy) }
+                .onChange(of: notesSelection) { _, _ in followNotesCaret(proxy) }
+                // The keyboard and its Done bar arrive after focus; scroll again once the inset grows.
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { _ in
+                    followNotesCaret(proxy)
+                }
             }
             .navigationTitle("Item Details")
             #if canImport(UIKit)
@@ -116,6 +149,7 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(accentColor)
                 }
             }
+            .linkPresenter($linkTarget)
             .sheet(isPresented: $showEmojiPicker) {
                 if ListViewSafety.isAvailable(item, in: modelContext) {
                     EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)
@@ -169,6 +203,10 @@ struct ItemDetailSheet: View {
             .onAppear {
                 guard originalName == nil, ListViewSafety.isAvailable(item, in: modelContext) else { return }
                 originalName = item.name
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(800))   // after the sheet has settled
+                    if startsRenaming() { beginRenaming() }
+                }
                 if let price = item.estimatedPrice, price > 0 {
                     // Seed with the locale's decimal separator so the field matches
                     // what the decimal pad produces (e.g. "4,50" in comma locales),
@@ -225,12 +263,53 @@ struct ItemDetailSheet: View {
             .accessibilityIdentifier("item-emoji")
 
             // Name
-            TextField("Item name", text: editableBinding(\.name))
-                .font(.app(size: 24, weight: .bold))
-                .multilineTextAlignment(.center)
-                .submitLabel(.done)
+            HStack(spacing: 4) {
+                // A hidden copy of the name sizes the field to its text, so the pencil sits right
+                // after the name and the pair stays centred; a long name fills the row (the
+                // pencil keeps its own room) and the field scrolls as before.
+                Text(item.name.isEmpty ? "Item name" : item.name)
+                    .font(.app(size: 24, weight: .bold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .hidden()
+                    .accessibilityHidden(true)
+                    .overlay {
+                        TextField("Item name", text: editableBinding(\.name), selection: $nameSelection)
+                            .font(.app(size: 24, weight: .bold))
+                            .multilineTextAlignment(.center)
+                            .submitLabel(.done)
+                            .focused($nameFocused)
+                    }
+                if !isReadOnly {
+                    Button(action: beginRenaming) {
+                        Image(systemName: "pencil")
+                            .font(.app(size: 16, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                            .frame(width: 32, height: 32)
+                            // 6 pt all round makes the tap target 44 × 44 (the HIG minimum) without a bigger glyph.
+                            .padding(6)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rename")
+                    .accessibilityIdentifier("item-name-edit")
+                }
+            }
         }
         .padding(.top, 8)
+    }
+
+    /// Focuses the name and selects all of it, so typing replaces it. The selection is set
+    /// once the field has focus (set earlier it is dropped).
+    private func beginRenaming() {
+        guard !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        nameFocused = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard nameFocused, !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+            let name = item.name
+            nameSelection = TextSelection(range: name.startIndex..<name.endIndex)
+        }
     }
 
     // MARK: - Photo
@@ -541,11 +620,42 @@ struct ItemDetailSheet: View {
             TextField("Add a note…", text: Binding(
                 get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.notes ?? "" : "" },
                 set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
-            ), axis: .vertical)
-            .lineLimit(3...6)
+            ), selection: $notesSelection, axis: .vertical)
+            .lineLimit(3...)
+            .focused($notesFocused)
+            .accessibilityIdentifier("item-notes")
             .font(.app(size: 15))
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // A marker over the field's last line; scrolling to it keeps the end of the text visible.
+            .overlay(alignment: .bottom) {
+                Color.clear.frame(height: 48).id(Self.notesScrollID).allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// True when the notes caret sits at the end of the text, where the keyboard would cover it.
+    private var notesCaretAtEnd: Bool {
+        guard let selection = notesSelection,
+              case .selection(let range) = selection.indices else { return false }
+        let text = item.notes ?? ""
+        return range.isEmpty && range.upperBound == text.endIndex
+    }
+
+    /// Scrolls the notes field just far enough to show its end, only while the caret is there.
+    /// Edits elsewhere in the text are left to the system's own caret-follow.
+    private func followNotesCaret(_ proxy: ScrollViewProxy) {
+        guard notesFocused, notesCaretAtEnd else { return }
+        scrollNotesIntoView(proxy)
+    }
+
+    private func scrollNotesIntoView(_ proxy: ScrollViewProxy) {
+        if reduceMotion {
+            proxy.scrollTo(Self.notesScrollID, anchor: nil)
+        } else {
+            withAnimation(.easeOut(duration: 0.15)) {
+                proxy.scrollTo(Self.notesScrollID, anchor: nil)
+            }
         }
     }
 
@@ -659,3 +769,4 @@ struct ItemDetailSheet: View {
     return ItemDetailSheet(item: item, accentColor: .green)
         .modelContainer(for: ListItem.self, inMemory: true)
 }
+

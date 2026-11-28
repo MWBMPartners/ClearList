@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
@@ -53,7 +55,7 @@ internal class BasketDetailActions(
 )
 
 /**
- * A basket opened from the Basket Tracker (iOS `BasketDetailView`, ViewsBasketTrackerView.swift:342-644): back and its
+ * A basket opened from the Basket Tracker (iOS `BasketDetailView`, ViewsBasketTrackerView.swift:342-627): back and its
  * name inline; **Basket Cost Over Time** with the period picker (3M at first), today's like-for-like cost, its change
  * and the chart, or "Need more receipts to show trend"; **Items** at their newest prices and stores; **Highlights**,
  * when something rose or fell over the period. It closes once the basket has gone ([onBack]).

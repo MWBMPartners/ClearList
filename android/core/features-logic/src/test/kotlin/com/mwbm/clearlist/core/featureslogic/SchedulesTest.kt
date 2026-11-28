@@ -116,18 +116,298 @@ class SchedulesTest {
         )
     }
 
+    /**
+     * Month-end schedules, with iOS's dates (read from Foundation on macOS and on an iOS 26.5 simulator; the PAR notes). A reset
+     * (iOS `nextResetDate`: `Calendar.nextDate(after:matching:matchingPolicy: .nextTime)`) on a day a month doesn't have
+     * falls at the first moment after that month, 00:00 on the 1st, and then on the day again: 31 Jan, 1 Mar 00:00, 31 Mar,
+     * 1 May 00:00. A notice repeating on that day (iOS's repeating `UNCalendarNotificationTrigger`, which keeps the time of
+     * day: Foundation's `.nextTimePreservingSmallerComponents`) comes on the 1st at its own time.
+     */
+    private fun monthly(day: Int) = chores(RecurrenceFrequency.MONTHLY, 9).copy(recurrenceDay = day)
+
+    private fun resets(
+        list: ClearList,
+        from: String,
+        count: Int,
+        zone: ZoneId = gmt,
+    ): List<Instant> {
+        val out = mutableListOf<Instant>()
+        var cursor = utc(from)
+        repeat(count) {
+            cursor = assertNotNull(ListSchedule.nextResetDate(list, cursor, zone))
+            out += cursor
+        }
+        return out
+    }
+
+    /** [time]'s notices from [from], one after another, as a repeating notification trigger gives them. */
+    private fun notices(
+        time: RepeatingTime,
+        from: String,
+        count: Int,
+        zone: ZoneId = gmt,
+    ): List<Instant> {
+        val out = mutableListOf<Instant>()
+        var cursor = utc(from)
+        repeat(count) {
+            cursor = assertNotNull(time.nextTriggerAfter(cursor, zone))
+            out += cursor
+        }
+        return out
+    }
+
+    @Test
+    fun `a reset on the 31st falls at midnight on the 1st after a month without one`() {
+        assertEquals(
+            listOf(
+                "2026-01-31T09:00:00Z",
+                "2026-03-01T00:00:00Z",
+                "2026-03-31T09:00:00Z",
+                "2026-05-01T00:00:00Z",
+                "2026-05-31T09:00:00Z",
+                "2026-07-01T00:00:00Z",
+                "2026-07-31T09:00:00Z",
+                "2026-08-31T09:00:00Z",
+                "2026-10-01T00:00:00Z",
+                "2026-10-31T09:00:00Z",
+                "2026-12-01T00:00:00Z",
+                "2026-12-31T09:00:00Z",
+                "2027-01-31T09:00:00Z",
+                "2027-03-01T00:00:00Z",
+            ).map(::utc),
+            resets(monthly(31), "2026-01-01T00:00:00Z", 14),
+        )
+        // Strictly after: at the 31 Jan reset itself, the next one is 1 Mar at midnight; from anywhere in February too.
+        assertEquals(utc("2026-03-01T00:00:00Z"), ListSchedule.nextResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), gmt))
+        assertEquals(utc("2026-03-01T00:00:00Z"), ListSchedule.nextResetDate(monthly(31), utc("2026-02-15T12:34:56Z"), gmt))
+        assertEquals(utc("2026-03-01T00:00:00Z"), ListSchedule.nextResetDate(monthly(31), utc("2026-02-28T23:59:59Z"), gmt))
+        // At that midnight reset itself, and later that day, the next one is 31 Mar.
+        assertEquals(utc("2026-03-31T09:00:00Z"), ListSchedule.nextResetDate(monthly(31), utc("2026-03-01T00:00:00Z"), gmt))
+        assertEquals(utc("2026-03-31T09:00:00Z"), ListSchedule.nextResetDate(monthly(31), utc("2026-03-01T09:00:00Z"), gmt))
+        // A reset at midnight on the 31st looks the same either way.
+        assertEquals(
+            listOf("2026-01-31", "2026-03-01", "2026-03-31", "2026-05-01").map { utc("${it}T00:00:00Z") },
+            resets(chores(RecurrenceFrequency.MONTHLY, 0).copy(recurrenceDay = 31), "2026-01-01T00:00:00Z", 4),
+        )
+    }
+
+    @Test
+    fun `a reset on the 30th falls on 1 March after February, and the 29th only after February of a common year`() {
+        assertEquals(
+            listOf(
+                "2026-01-30T09:00:00Z",
+                "2026-03-01T00:00:00Z",
+                "2026-03-30T09:00:00Z",
+                "2026-04-30T09:00:00Z",
+                "2026-05-30T09:00:00Z",
+                "2026-06-30T09:00:00Z",
+            ).map(::utc),
+            resets(monthly(30), "2026-01-01T00:00:00Z", 6),
+        )
+        // 2027 is a common year: no 29 Feb. 2028 is a leap year: there is.
+        assertEquals(
+            listOf("2027-01-29T09:00:00Z", "2027-03-01T00:00:00Z", "2027-03-29T09:00:00Z", "2027-04-29T09:00:00Z").map(::utc),
+            resets(monthly(29), "2027-01-01T00:00:00Z", 4),
+        )
+        assertEquals(
+            listOf("2028-01-29T09:00:00Z", "2028-02-29T09:00:00Z", "2028-03-29T09:00:00Z", "2028-04-29T09:00:00Z").map(::utc),
+            resets(monthly(29), "2028-01-01T00:00:00Z", 4),
+        )
+        // 2100 is not a leap year though divisible by four; 2096 is.
+        assertEquals(
+            listOf("2100-03-01T00:00:00Z", "2100-03-29T09:00:00Z").map(::utc),
+            resets(monthly(29), "2100-01-29T09:00:00Z", 2),
+        )
+        assertEquals(
+            listOf("2096-02-29T09:00:00Z", "2096-03-29T09:00:00Z").map(::utc),
+            resets(monthly(29), "2096-01-29T09:00:00Z", 2),
+        )
+    }
+
+    @Test
+    fun `a missed month end is caught up at the latest reset that was due`() {
+        // Last reset 31 Jan; it is 15 May. The resets due since: 1 Mar 00:00, 31 Mar, 1 May 00:00 (no 31 Feb or 31 Apr).
+        assertEquals(
+            utc("2026-05-01T00:00:00Z"),
+            ListSchedule.latestResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), utc("2026-05-15T12:00:00Z"), gmt),
+        )
+        // Between 31 Jan and 28 Feb nothing is due; by 15 Mar, the midnight reset on 1 Mar is.
+        assertNull(ListSchedule.latestResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), utc("2026-02-28T23:59:59Z"), gmt))
+        assertEquals(
+            utc("2026-03-01T00:00:00Z"),
+            ListSchedule.latestResetDate(monthly(31), utc("2026-01-31T09:00:00Z"), utc("2026-03-15T12:00:00Z"), gmt),
+        )
+    }
+
+    @Test
+    fun `a monthly reminder on the 31st follows the same days as the reset`() {
+        val list = monthly(31).copy(reminderEnabled = true, reminderHour = 18)
+        assertEquals(utc("2026-01-31T18:00:00Z"), ListSchedule.nextReminderDate(list, utc("2026-01-01T00:00:00Z"), gmt))
+        // The reset is at midnight on 1 Mar; the reminder that day comes at its own time, as iOS's notification trigger fires.
+        assertEquals(utc("2026-03-01T18:00:00Z"), ListSchedule.nextReminderDate(list, utc("2026-01-31T18:00:00Z"), gmt))
+        assertEquals(utc("2026-03-31T18:00:00Z"), ListSchedule.nextReminderDate(list, utc("2026-03-01T18:00:00Z"), gmt))
+        assertEquals(
+            listOf(
+                "2026-01-31T18:00:00Z",
+                "2026-03-01T18:00:00Z",
+                "2026-03-31T18:00:00Z",
+                "2026-05-01T18:00:00Z",
+                "2026-05-31T18:00:00Z",
+            ).map(::utc),
+            notices(RepeatingTime(18, 0, dayOfMonth = 31), "2026-01-01T00:00:00Z", 5),
+        )
+        // The 30th and the 29th: 1 Mar at the notice's time after February (2027: no 29 Feb; 2028: there is).
+        assertEquals(
+            listOf("2026-01-30T09:00:00Z", "2026-03-01T09:00:00Z", "2026-03-30T09:00:00Z").map(::utc),
+            notices(RepeatingTime(9, 0, dayOfMonth = 30), "2026-01-01T00:00:00Z", 3),
+        )
+        assertEquals(
+            listOf("2027-01-29T09:00:00Z", "2027-03-01T09:00:00Z", "2027-03-29T09:00:00Z").map(::utc),
+            notices(RepeatingTime(9, 0, dayOfMonth = 29), "2027-01-01T00:00:00Z", 3),
+        )
+        assertEquals(
+            listOf("2028-01-29T09:00:00Z", "2028-02-29T09:00:00Z", "2028-03-29T09:00:00Z").map(::utc),
+            notices(RepeatingTime(9, 0, dayOfMonth = 29), "2028-01-01T00:00:00Z", 3),
+        )
+        assertEquals(
+            listOf("2100-03-01T09:00:00Z", "2100-03-29T09:00:00Z").map(::utc),
+            notices(RepeatingTime(9, 0, dayOfMonth = 29), "2100-01-29T09:00:00Z", 2),
+        )
+    }
+
+    @Test
+    fun `month-end resets and notices keep the clock of the zone they are in`() {
+        // London: GMT, then BST from 29 March (1 May 00:00 BST is 30 April 23:00 UTC).
+        assertEquals(
+            listOf(
+                "2026-01-31T09:00:00Z",
+                "2026-03-01T00:00:00Z",
+                "2026-03-31T08:00:00Z",
+                "2026-04-30T23:00:00Z",
+                "2026-05-31T08:00:00Z",
+                "2026-06-30T23:00:00Z",
+                "2026-07-31T08:00:00Z",
+                "2026-08-31T08:00:00Z",
+            ).map(::utc),
+            resets(monthly(31), "2026-01-01T00:00:00Z", 8, london),
+        )
+        assertEquals(
+            listOf(
+                "2026-01-31T09:00:00Z",
+                "2026-03-01T09:00:00Z",
+                "2026-03-31T08:00:00Z",
+                "2026-05-01T08:00:00Z",
+                "2026-05-31T08:00:00Z",
+                "2026-07-01T08:00:00Z",
+                "2026-07-31T08:00:00Z",
+                "2026-08-31T08:00:00Z",
+            ).map(::utc),
+            notices(RepeatingTime(9, 0, dayOfMonth = 31), "2026-01-01T00:00:00Z", 8, london),
+        )
+        // New York at 23:30: EST, then EDT from 8 March.
+        val newYork = ZoneId.of("America/New_York")
+        val late = chores(RecurrenceFrequency.MONTHLY, 23).copy(recurrenceMinute = 30, recurrenceDay = 31)
+        assertEquals(
+            listOf(
+                "2026-01-01T04:30:00Z",
+                "2026-02-01T04:30:00Z",
+                "2026-03-01T05:00:00Z",
+                "2026-04-01T03:30:00Z",
+                "2026-05-01T04:00:00Z",
+            ).map(::utc),
+            resets(late, "2026-01-01T00:00:00Z", 5, newYork),
+        )
+        assertEquals(
+            listOf(
+                "2026-01-01T04:30:00Z",
+                "2026-02-01T04:30:00Z",
+                "2026-03-02T04:30:00Z",
+                "2026-04-01T03:30:00Z",
+                "2026-05-02T03:30:00Z",
+            ).map(::utc),
+            notices(RepeatingTime(23, 30, dayOfMonth = 31), "2026-01-01T00:00:00Z", 5, newYork),
+        )
+        // Sydney at 07:15: AEDT (+11), then AEST (+10) from 4 April 2027.
+        val sydney = ZoneId.of("Australia/Sydney")
+        val early = chores(RecurrenceFrequency.MONTHLY, 7).copy(recurrenceMinute = 15, recurrenceDay = 31)
+        assertEquals(
+            listOf(
+                "2027-01-30T20:15:00Z",
+                "2027-02-28T13:00:00Z",
+                "2027-03-30T20:15:00Z",
+                "2027-04-30T14:00:00Z",
+                "2027-05-30T21:15:00Z",
+            ).map(::utc),
+            resets(early, "2027-01-01T00:00:00Z", 5, sydney),
+        )
+        assertEquals(
+            listOf(
+                "2027-01-30T20:15:00Z",
+                "2027-02-28T20:15:00Z",
+                "2027-03-30T20:15:00Z",
+                "2027-04-30T21:15:00Z",
+                "2027-05-30T21:15:00Z",
+            ).map(::utc),
+            notices(RepeatingTime(7, 15, dayOfMonth = 31), "2027-01-01T00:00:00Z", 5, sydney),
+        )
+    }
+
+    @Test
+    fun `a day no month has is never matched, for a reset or a notice`() {
+        for (day in listOf(0, 32)) {
+            assertNull(ListSchedule.nextResetDate(monthly(day), utc("2026-01-01T00:00:00Z"), gmt))
+            assertNull(RepeatingTime(9, 0, dayOfMonth = day).nextTriggerAfter(utc("2026-01-01T00:00:00Z"), gmt))
+        }
+    }
+
     @Test
     fun `times the clocks skip or repeat resolve like iOS`() {
         // 29 March 2026: London skips 01:00–02:00. A 01:30 reset happens at 02:00 BST.
         val skipped = chores(hour = 1).copy(recurrenceMinute = 30)
         assertEquals(london(2026, 3, 29, 2), ListSchedule.nextResetDate(skipped, london(2026, 3, 28, 12), london))
-        // 25 October 2026: 01:30 happens twice; the first comes first, then the second.
+        // 25 October 2026: 01:30 happens twice; only the first is used, and the next is a day on (iOS `repeatedTimePolicy` `.first`).
         val repeated = chores(hour = 1).copy(recurrenceMinute = 30)
         val first = assertNotNull(ListSchedule.nextResetDate(repeated, utc("2026-10-24T12:00:00Z"), london))
         assertEquals(utc("2026-10-25T00:30:00Z"), first)
-        assertEquals(utc("2026-10-25T01:30:00Z"), ListSchedule.nextResetDate(repeated, first, london))
+        assertEquals(utc("2026-10-26T01:30:00Z"), ListSchedule.nextResetDate(repeated, first, london))
         // An 08:00 reset stays at 08:00 local across the change.
         assertEquals(london(2026, 3, 29, 8), ListSchedule.nextResetDate(chores(), london(2026, 3, 28, 9), london))
+    }
+
+    /**
+     * Each rule built on [RepeatingTime] takes only the first of a repeated wall time, so a fall-back night brings one reset and
+     * one notice: the reset, the notices ListReminders arms ([RepeatingTime.nextTriggerAfter], [ListSchedule.nextReminderDate])
+     * and the reset the foreground pass finds due ([ListSchedule.dueReset]). 25 October 2026 in London: 01:30 BST, then 01:30
+     * GMT an hour later.
+     */
+    @Test
+    fun `a time the clocks repeat resets and notifies once that night`() {
+        val before = utc("2026-10-24T12:00:00Z")
+        val first = utc("2026-10-25T00:30:00Z")
+        val second = utc("2026-10-25T01:30:00Z")
+        val daily = chores(hour = 1).copy(recurrenceMinute = 30, reminderEnabled = true, reminderHour = 1, reminderMinute = 30)
+        val cycles =
+            listOf(
+                daily to london(2026, 10, 26, 1, 30),
+                daily.copy(recurrence = RecurrenceFrequency.WEEKLY, recurrenceWeekday = 1) to london(2026, 11, 1, 1, 30),
+                daily.copy(recurrence = RecurrenceFrequency.MONTHLY, recurrenceDay = 25) to london(2026, 11, 25, 1, 30),
+            )
+        for ((list, next) in cycles) {
+            val reset = assertNotNull(ListSchedule.resetTime(list))
+            val reminder = assertNotNull(ListSchedule.repeatingReminderTime(list))
+            assertEquals(first, reset.nextAfter(before, london), "${list.recurrence}")
+            assertEquals(first, reset.nextTriggerAfter(before, london), "${list.recurrence}")
+            // Once the first has passed, in the hour before the second too, the next is a cycle on.
+            for (after in listOf(first, first.plusSeconds(1_800), second)) {
+                assertEquals(next, reset.nextAfter(after, london), "${list.recurrence} $after")
+                assertEquals(next, reset.nextTriggerAfter(after, london), "${list.recurrence} $after")
+                assertEquals(next, reminder.nextTriggerAfter(after, london), "${list.recurrence} $after")
+                assertEquals(next, ListSchedule.nextReminderDate(list, after, london), "${list.recurrence} $after")
+            }
+            // Past the second 01:30, the night's one reset is the first, and a list reset then has nothing more due.
+            assertEquals(first, ListSchedule.dueReset(list.copy(lastResetAt = before), second.plusSeconds(60), london))
+            assertNull(ListSchedule.dueReset(list.copy(lastResetAt = first), second.plusSeconds(60), london), "${list.recurrence}")
+        }
     }
 
     @Test
@@ -263,6 +543,33 @@ class SchedulesTest {
         assertEquals("Due today, 6:00 pm", DueText.text(utc("2026-10-20T18:00:00Z"), now, gmt, gb, use24Hour = false))
         assertEquals("Due tomorrow, 09:00", DueText.text(utc("2026-10-21T09:00:00Z"), now, gmt, Locale.US, use24Hour = true))
         assertEquals("Due today, 6:00 PM", DueText.text(utc("2026-10-20T18:00:00Z"), now, gmt, Locale.US).replace('\u202F', ' '))
+    }
+
+    @Test
+    fun `due text is the same with cached formatters in every locale`() {
+        val now = utc("2026-10-20T12:00:00Z")
+        val evening = utc("2026-10-20T18:00:00Z")
+        val far = utc("2026-11-05T18:00:00Z")
+        val nbsp = { text: String -> text.replace('\u202F', ' ').replace('\u00A0', ' ') }
+        val berlin = ZoneId.of("Europe/Berlin")
+        repeat(3) {
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.UK))
+            assertEquals("Due today, 6:00 PM", nbsp(DueText.text(evening, now, gmt, Locale.US)))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.GERMANY))
+            assertEquals("Due today, 6:00 pm", nbsp(DueText.text(evening, now, gmt, Locale.UK, use24Hour = false)))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.US, use24Hour = true))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.GERMANY, use24Hour = true))
+            assertEquals("Due 5 Nov", DueText.text(far, now, gmt, Locale.UK))
+            assertEquals("Due Nov 5", DueText.text(far, now, gmt, Locale.US))
+            assertEquals("Due Fri, 18:00", DueText.text(utc("2026-10-23T18:00:00Z"), now, gmt, Locale.UK))
+            assertEquals("Due Fri, 18:00", DueText.text(utc("2026-10-23T18:00:00Z"), now, gmt, Locale.US, use24Hour = true))
+            // A time-zone change moves the clock and nothing else.
+            assertEquals("Due today, 20:00", DueText.text(evening, now, berlin, Locale.UK))
+            assertEquals("Due today, 18:00", DueText.text(evening, now, gmt, Locale.UK))
+            assertEquals("18:00", DueText.time(evening, gmt, Locale.UK))
+            assertEquals("6:00 PM", nbsp(DueText.time(evening, gmt, Locale.US)))
+            assertEquals("6:00 pm", nbsp(DueText.time(evening, gmt, Locale.GERMANY, use24Hour = false)).lowercase())
+        }
     }
 
     @Test

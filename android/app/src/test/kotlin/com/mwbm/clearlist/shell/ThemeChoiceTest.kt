@@ -13,7 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The saved style and Light & Dark become the design system's theme (ClearlistApp.swift:85-91), and the gate (:185-205). */
+/** The saved style and Light & Dark become the design system's theme (ClearlistApp.swift:89-95), and the gate (:185-205). */
 class ThemeChoiceTest {
     @Test
     fun `every saved style is the design system's style with the same raw value`() {

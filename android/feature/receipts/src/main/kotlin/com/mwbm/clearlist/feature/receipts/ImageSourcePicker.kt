@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -26,10 +27,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 
 /**
  * The "where's the photo?" screen the receipt scanner and Scan List share (iOS `ImageSourcePicker`,
- * ViewsComponentsImagePicker.swift:44-99): the viewfinder glyph in [accent], the title and message, then the camera
+ * ViewsComponentsImagePicker.swift:44-96): the viewfinder glyph in [accent], the title and message, then the camera
  * ([onCamera], only when there is one) in the accent, the photo library and, with [onFiles], Files on the style's
  * field colour. [footer] sits at the foot, the rest centred above it (iOS's `safeAreaInset(edge: .bottom)` beside it).
  */
@@ -43,6 +46,10 @@ internal fun ImageSourcePicker(
     onCamera: (() -> Unit)?,
     onLibrary: () -> Unit,
     onFiles: (() -> Unit)? = null,
+    /** A fourth way in that needs no photo (Enter Bill Manually), with its title and test tag (iOS `manualTitle`, `manualIdentifier`). */
+    manualTitle: String? = null,
+    manualTag: String? = null,
+    onManual: (() -> Unit)? = null,
     footer: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -58,6 +65,7 @@ internal fun ImageSourcePicker(
             if (onCamera != null) SourceButton(cameraTitle, "camera.fill", accent, onCamera)
             SourceButton(libraryTitle, "photo.on.rectangle.angled", null, onLibrary)
             if (onFiles != null) SourceButton(stringResource(R.string.scanner_import_files), "folder.fill", null, onFiles)
+            if (manualTitle != null && onManual != null) SourceButton(manualTitle, "square.and.pencil", null, onManual, manualTag)
         }
         Spacer(Modifier.weight(1f))
         footer()
@@ -71,12 +79,14 @@ private fun SourceButton(
     symbol: String,
     accent: Color?,
     onClick: () -> Unit,
+    tag: String? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = if (accent != null) tokens.onListColor else SystemLabel.primary()
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .fillMaxWidth()
             .clip(shape)
             .background(accent ?: tokens.colors.field, shape)

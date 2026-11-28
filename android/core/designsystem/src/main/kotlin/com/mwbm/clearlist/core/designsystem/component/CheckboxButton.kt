@@ -45,7 +45,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import kotlinx.coroutines.delay
 
 /**
- * The tick box in the style's shape (iOS `CheckboxButton`, ViewsComponentsItemRow.swift:237-311): a circle (Native,
+ * The tick box in the style's shape (iOS `CheckboxButton`, ViewsComponentsItemRow.swift:317-391): a circle (Native,
  * Tint, Soft), a square (Ledger, in its ink) or a rounded square (Compact), filled with the list's [color] and a
  * tick once collected. A tap bounces it to 1.2× for 0.14 s, plays a medium haptic (light when unticking) and, when
  * ticking, a burst of [Confetti]. The whole 32 × 44 frame takes the tap.
@@ -66,7 +66,7 @@ public fun CheckboxButton(
     val box = tokens.metrics.checkbox
     val haptics = rememberClearlistHaptics()
     var bouncing by remember { mutableStateOf(false) }
-    // Each tick that collects plays its own burst, removed after 0.45 s (ViewsComponentsItemRow.swift:262-267).
+    // Each tick that collects plays its own burst, removed after 0.45 s (ViewsComponentsItemRow.swift:342-347).
     var confettiRun by remember { mutableIntStateOf(0) }
     var showConfetti by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(

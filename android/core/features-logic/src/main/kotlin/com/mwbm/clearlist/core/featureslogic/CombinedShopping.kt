@@ -27,8 +27,10 @@ public object CombineShopping {
         items: Map<ListKey, List<ListItem>>,
     ): List<ShoppingChoice> =
         lists
-            .filter { it.id != primaryId && !it.isSharedViewer && it.listType == ListType.GROCERY && !it.isArchived && !it.isTemplate }
-            .map { list -> ShoppingChoice(list, items[list.key].orEmpty().count { !it.isChecked }) }
+            // Everyday lists only: never a trip's stop (ViewsCombineShoppingSheet.swift:18, M5 design §3.3).
+            .filter { it.id != primaryId && !it.isSharedViewer && it.listType == ListType.GROCERY && it.isEverydayList && !it.isTemplate }
+            // Items still to get: crossed-out ones aren't (iOS `uncheckedCount`, ModelsList.swift:305-309).
+            .map { list -> ShoppingChoice(list, items[list.key].orEmpty().count { it.isOpen }) }
             .filter { it.uncheckedCount > 0 }
             .sortedByDescending { it.list.updatedAt }
 
@@ -92,7 +94,7 @@ public data class CombinedShoppingContent(
     val accentColorHex: String get() = primary.accentColorHex
 
     /**
-     * What the ongoing notification shows (iOS `updateLiveActivity`, ViewsCombinedShoppingModeView.swift:258-262):
+     * What the ongoing notification shows (iOS `updateLiveActivity`, ViewsCombinedShoppingModeView.swift:255-260):
      * the merged rows, with the first aisle still to get as the current one (a row still flashing never holds it);
      * a tap on a row toggles its next source.
      */

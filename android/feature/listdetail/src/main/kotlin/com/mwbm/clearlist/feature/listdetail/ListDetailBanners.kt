@@ -37,18 +37,20 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
-import com.mwbm.clearlist.core.designsystem.component.LiveCountdownPill
+import com.mwbm.clearlist.core.designsystem.component.LiveFlipClock
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BudgetBanner
 import com.mwbm.clearlist.core.featureslogic.BudgetTrailing
+import com.mwbm.clearlist.core.featureslogic.EventRange
 import com.mwbm.clearlist.core.featureslogic.EventText
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.ClearList
 
 /**
  * "Template" and "Edit it here. Starting a list copies these items.", with Start List (iOS `templateBanner`,
- * ViewsListDetailView.swift:668-690), on the list's colour at 8%. Start List comes with templates (M7g): until then
+ * ViewsListDetailView.swift:760-782), on the list's colour at 8%. Start List comes with templates (M7g): until then
  * [onStartList] is null and the button isn't drawn.
  */
 @Composable
@@ -88,7 +90,7 @@ internal fun TemplateBanner(
 }
 
 /**
- * The budget banner (iOS `budgetBanner`, ViewsListDetailView.swift:593-664): the currency icon (filled once there's a
+ * The budget banner (iOS `budgetBanner`, ViewsListDetailView.swift:685-756): the currency icon (filled once there's a
  * budget, in the status colour), what's spent, "of {budget} budget" or "Tap to set a budget" ("estimated" for a
  * viewer), and the bar, "Over budget" or a chevron. Tapping it sets the budget, except on a viewer's copy.
  */
@@ -185,7 +187,7 @@ internal fun ShoppingNowBanner(text: String) {
 }
 
 /**
- * The event card (iOS `ListEventCard`, ViewsListEventSheet.swift:123-167): the live countdown while the event is
+ * The event card (iOS `ListEventCard`, ViewsListEventSheet.swift:216-260): the live countdown while the event is
  * ahead, when it is ("Sun 1 Nov at 19:00", on the device's clock) and where, and on a shared list who's coming
  * ([rsvpSummary], "2 going · 1 maybe", in the secondary colour), on the list's colour at 10%. Tapping opens the Event
  * sheet. `event-card`.
@@ -197,7 +199,6 @@ internal fun EventCard(
     onOpen: () -> Unit,
 ) {
     val clock = LocalNow.current
-    val now = clock()
     val zone = LocalZone.current()
     val colors = ClearlistTheme.colors
     val accent = listAccent(list)
@@ -218,14 +219,13 @@ internal fun EventCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         list.eventDate?.let { date ->
-            // On `main` the pill shows while the event is ahead and says "It's time!" once it's reached, until the card
-            // is drawn again (ClearList PR #3's hour of celebration isn't on `main`; M9f's note).
-            if (date > now) LiveCountdownPill(date, accent, clock = clock)
+            // The flip clock counts down, says "It's time!" for the hour after, then goes (iOS ListEventCard, ViewsListEventSheet.swift:227-229).
+            LiveFlipClock(date, accent, clock = clock)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol("calendar", style.fontSize.value, colors.text)
                 // The face of that weight: a copy with another weight would keep the regular face.
                 BasicText(
-                    EventText.whenText(date, locale, zone, datePattern, use24Hour),
+                    EventText.range(date, EventRange.effectiveEnd(list), locale, zone, datePattern, use24Hour),
                     style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = colors.text),
                 )
             }

@@ -218,6 +218,11 @@
     <string name="settings_travel">Travel</string>
     <string name="settings_calendar_scanning">Calendar Scanning</string>
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
+    <!-- Travel ▸ Temperature (ViewsSettingsView.swift:730-735; the options UtilitiesWeather.swift:85-91). -->
+    <string name="settings_temperature">Temperature</string>
+    <string name="settings_temperature_automatic">Automatic</string>
+    <string name="settings_temperature_celsius">Celsius (°C)</string>
+    <string name="settings_temperature_fahrenheit">Fahrenheit (°F)</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
     <!-- Scan Calendar Now's alert (ViewsSettingsView.swift:728-732). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
     <string name="settings_travel_scan_title">Calendar Scan Complete</string>
@@ -236,6 +241,21 @@
     <string name="list_type_gift">Gift Ideas</string>
     <string name="list_type_general">General</string>
     <string name="settings_smart_suggestions">Smart Quantity Suggestions</string>
+    <!-- Lists ▸ Cross Out With (ViewsSettingsView.swift:754-761; the options UtilitiesCrossOut.swift:24). -->
+    <string name="settings_cross_out_with">Cross Out With</string>
+    <string name="settings_cross_out_double_tap">Double Tap</string>
+    <string name="settings_cross_out_long_press">Long-Press Menu</string>
+    <!-- Lists ▸ Shift Later Plans and the footer's second paragraph (ViewsSettingsView.swift:768-779; holiday plans M5 and M6). -->
+    <string name="settings_shift_later">Shift Later Plans</string>
+    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.\n\nWhen a plan moves or runs longer, later plans that day move with it if they\'d overlap.\n\nThe travel time between two plans with places is for the default travel mode unless you change it for that gap.\n\nDuring a trip, Leave Reminders tell you 10 minutes before you need to set off for your next plan.</string>
+    <!-- Lists ▸ Leave Reminders, and the footnote while notifications are refused (ViewsSettingsView.swift:781-788; holiday plan M9a §2.6). -->
+    <string name="settings_leave_reminders">Leave Reminders</string>
+    <string name="settings_leave_reminders_off">Turn on notifications for Clearlist in Settings to get them.</string>
+    <!-- Lists ▸ Default Travel Mode and its options (ViewsSettingsView.swift:772; UtilitiesTravel.swift:299-301; holiday plan M6). -->
+    <string name="settings_default_travel_mode">Default Travel Mode</string>
+    <string name="settings_travel_walk">Walk</string>
+    <string name="settings_travel_drive">Drive</string>
+    <string name="settings_travel_transit">Transit</string>
 
     <!--
         Data (ViewsSettingsView.swift:761-815). iOS doesn't pluralise "records". Its iCloud Sync row has no Android
@@ -283,6 +303,9 @@
     <!-- iOS "Voice input powered by Apple Speech framework.": Android's recogniser (M12l). -->
     <string name="credits_voice">Voice input powered by Android speech recognition.</string>
     <string name="credits_live_updates">Live Updates powered by Android\'s ongoing notifications.</string>
+    <!-- Weather (M4): "Weather by Apple Weather." (ViewsSettingsView.swift:894) and the OpenStreetMap credit (ViewsWeatherStrip.swift:181). -->
+    <string name="credits_weather">Weather by Apple Weather.</string>
+    <string name="credits_timezone">Time-zone data © OpenStreetMap contributors (ODbL)</string>
     <!-- The typefaces, word for word (ViewsSettingsView.swift:873-878). -->
     <string name="credits_typefaces">Typefaces</string>
     <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
@@ -295,6 +318,8 @@
     <string name="credits_libraries">Open-Source Libraries</string>
     <!-- Android only: a library's caption, %1$s its version, %2$s its licences. -->
     <string name="credits_library_caption">%1$s · %2$s</string>
+    <!-- Android only: the Day map's credit (M9a §3.1): OpenStreetMap's data, OpenFreeMap's tiles. -->
+    <string name="credits_map_data">Map data © OpenStreetMap contributors (ODbL); map tiles by OpenFreeMap © OpenMapTiles.</string>
 
     <!-- The Currency picker (ViewsCurrencyPickerView.swift:53-120). -->
     <string name="currency_title">Currency</string>
@@ -402,4 +427,22 @@
     <string name="stores_background_message">ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a store you saved and remind you of its list.</string>
     <string name="stores_background_continue">Continue</string>
     <string name="stores_background_not_now">Not Now</string>
+
+    <!-- Balances, Settle Up, Add Expense, Recurring Bills and the entry points (holiday plan M8, docs/plans/designs/M8-balances.md §9.6): each string cites the Swift line. -->
+    <!-- ViewsPaymentLinksSection.swift:34 -->
+    <string name="settings_payments">Payments</string>
+    <!-- ViewsPaymentLinksSection.swift:50 -->
+    <string name="settings_payments_username">username</string>
+    <!-- ViewsPaymentLinksSection.swift:78 -->
+    <string name="settings_payments_monzo_rule">Use 2 to 40 letters, numbers or hyphens.</string>
+    <!-- ViewsPaymentLinksSection.swift:79 -->
+    <string name="settings_payments_paypal_rule">Use up to 20 letters or numbers.</string>
+    <!-- ViewsPaymentLinksSection.swift:80 -->
+    <string name="settings_payments_revolut_rule">Use 3 to 32 letters or numbers.</string>
+    <!-- ViewsPaymentLinksSection.swift:36 -->
+    <string name="settings_payments_footer">Add your own payment links so people on your shared lists can pay you back. Only people you share a list with can see them. ClearList never handles the money.</string>
+    <!-- ViewsPaymentLinksSection.swift:29 -->
+    <string name="settings_payments_save_failed">Couldn\'t save your payment link. Try again.</string>
+    <!-- ViewsPaymentLinksSection.swift:25 -->
+    <string name="settings_payments_unavailable">Payment links aren\'t available yet.</string>
 </resources>

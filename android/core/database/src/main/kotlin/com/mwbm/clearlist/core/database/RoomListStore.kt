@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ListRows
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.TripTreeRows
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.ListItemEntity
 import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
@@ -56,6 +57,28 @@ public class RoomListStore(
             rows.groupBy({ it.listKey }, { it.toDomain() })
         }
 
+    override fun observeTree(
+        rootId: UUID,
+        scope: String,
+    ): Flow<List<ClearList>> = listDao.observeListsInTree(rootId, scope).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeTreeItems(
+        rootId: UUID,
+        scope: String,
+    ): Flow<Map<UUID, List<ListItem>>> =
+        itemDao.observeTreeItems(rootId, scope).map { rows -> rows.groupBy({ it.listId }, { it.toDomain() }) }
+
+    override fun tripTrees(scope: String): Flow<List<TripTreeRows>> =
+        combine(listDao.observeTripLists(scope), itemDao.observeTripTreeItems(scope)) { rows, itemRows ->
+            val lists = rows.map { it.toDomain() }
+            // The trips' plans only: the query joins them, so a write elsewhere converts nothing.
+            val items = itemRows.groupBy({ it.listId }, { it.toDomain() })
+            lists.filter { it.rootListId == null }.map { root ->
+                val own = lists.filter { it.id == root.id || it.rootListId == root.id }
+                TripTreeRows(own, own.associate { it.id to items[it.id].orEmpty() })
+            }
+        }
+
     override fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
         combine(listDao.observeHomeLists(scope), itemDao.observeOpenDueItems(scope)) { lists, rows ->
             val byKey = lists.associate { row -> row.toDomain().let { it.key to it } }
@@ -66,11 +89,10 @@ public class RoomListStore(
         }
 
     override fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>> =
-        combine(listDao.observeScheduledLists(scope), itemDao.observeVisibleItems(scope)) { rows, itemRows ->
+        combine(listDao.observeScheduledLists(scope), itemDao.observeScheduledListItems(scope)) { rows, itemRows ->
             val lists = rows.map { it.toDomain() }
-            // Only the scheduled lists' items are converted (this re-runs on every list or item write).
-            val keys = lists.mapTo(HashSet()) { it.key }
-            val items = itemRows.filter { it.listKey in keys }.groupBy({ it.listKey }, { it.toDomain() })
+            // The scheduled lists' items only: the query joins them, so a write elsewhere converts nothing.
+            val items = itemRows.groupBy({ it.listKey }, { it.toDomain() })
             lists.map { list -> list to items[list.key].orEmpty() }
         }
 

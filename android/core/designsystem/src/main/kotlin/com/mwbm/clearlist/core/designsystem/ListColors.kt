@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 import java.util.Locale
 
 /**
- * sRGB channels 0…1, for mixing list colours (iOS `RGB`, UtilitiesStyle.swift:295-323). Mixed shades are
+ * sRGB channels 0…1, for mixing list colours (iOS `RGB`, UtilitiesStyle.swift:328-356). Mixed shades are
  * rounded to whole bytes, as iOS rounds them through `hex`, so both platforms draw the same pixels.
  */
 public data class Rgb(
@@ -30,7 +30,7 @@ public data class Rgb(
         public val WHITE: Rgb = Rgb(1.0, 1.0, 1.0)
         private val GREY = Rgb(0.5, 0.5, 0.5)
 
-        /** "#RRGGBB" or "RRGGBB"; anything else is mid grey (UtilitiesStyle.swift:304-312). */
+        /** "#RRGGBB" or "RRGGBB"; anything else is mid grey (UtilitiesStyle.swift:337-345). */
         public fun fromHex(hex: String): Rgb {
             val digits = hex.trim { !it.isLetterOrDigit() }
             // ASCII hex only, as Swift's UInt32(_:radix:) reads it.
@@ -44,7 +44,7 @@ public data class Rgb(
 }
 
 /**
- * The shades a list's colour takes in a style and mode (iOS `ListColors`, UtilitiesStyle.swift:230-293).
+ * The shades a list's colour takes in a style and mode (iOS `ListColors`, UtilitiesStyle.swift:257-326).
  * Ledger draws every list in its own ink, so a list-coloured button takes Ledger's button colours.
  */
 @Immutable
@@ -84,7 +84,7 @@ public data class ListColors(
             val black = Rgb.BLACK
             val white = Rgb.WHITE
             return when (style) {
-                // UtilitiesStyle.swift:247-251
+                // UtilitiesStyle.swift:286-290
                 ClearlistStyle.NATIVE ->
                     ListColors(
                         base = base,
@@ -94,12 +94,12 @@ public data class ListColors(
                         title = mix(black to 0.3, white to 0.2),
                         onTile = onTile,
                     )
-                // UtilitiesStyle.swift:252-257: the theme's own accent.
+                // UtilitiesStyle.swift:291-296: the theme's own accent.
                 ClearlistStyle.LEDGER -> {
                     val text = ClearlistColors.of(ClearlistStyle.LEDGER, darkMode).accent
                     ListColors(base = base, tile = text, wash = fixed(0xF2F2F0, 0x1C1C1C), ink = text, title = text, onTile = onTile)
                 }
-                // UtilitiesStyle.swift:258-263
+                // UtilitiesStyle.swift:297-302
                 ClearlistStyle.TINT ->
                     ListColors(
                         base = base,
@@ -109,7 +109,7 @@ public data class ListColors(
                         title = fixed(0x17171C, 0xF2F2F5),
                         onTile = onTile,
                     )
-                // UtilitiesStyle.swift:264-268
+                // UtilitiesStyle.swift:303-307
                 ClearlistStyle.SOFT ->
                     ListColors(
                         base = base,
@@ -119,7 +119,7 @@ public data class ListColors(
                         title = fixed(0x1E1E24, 0xEFEFF2),
                         onTile = onTile,
                     )
-                // UtilitiesStyle.swift:269-273
+                // UtilitiesStyle.swift:308-312
                 ClearlistStyle.COMPACT ->
                     ListColors(
                         base = base,
@@ -132,7 +132,7 @@ public data class ListColors(
             }
         }
 
-        /** The base shade alone, for rows that need only it (iOS `ListColors.baseColor`, UtilitiesStyle.swift:279-287). */
+        /** The base shade alone, for rows that need only it (iOS `ListColors.baseColor`, UtilitiesStyle.swift). */
         public fun baseColor(
             hex: String,
             style: ClearlistStyle,

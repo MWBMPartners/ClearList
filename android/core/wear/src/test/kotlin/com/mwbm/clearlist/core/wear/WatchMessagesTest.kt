@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 /**
  * The messages and the snapshot's entries, pinned: what iOS's dictionaries carry (WatchConnectivityManager.swift:76-80,
- * :100, :111-145; ServicesWatchConnectivityService.swift:84-90, :151-160, :202-226), as the phone and the watch read
+ * :100, :111-145; ServicesWatchConnectivityService.swift:84-90, :162-169, :211-226), as the phone and the watch read
  * them.
  */
 class WatchMessagesTest {

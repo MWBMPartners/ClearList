@@ -43,7 +43,7 @@ struct RealtimePostgresChange {
 }
 
 /// One subscription spec passed at join time.
-struct RealtimePostgresBinding {
+struct RealtimePostgresBinding: Equatable {
     let event: String      // "*", "INSERT", "UPDATE", "DELETE"
     let table: String
     let filter: String?    // e.g. "list_id=eq.<uuid>"
@@ -69,18 +69,22 @@ final class RealtimeChannel {
 
     var onPostgresChange: ((RealtimePostgresChange) -> Void)?
     var onPresenceChange: (([RealtimePresenceMember]) -> Void)?
+    /// Called each time a join of this channel is acknowledged (a first join, a re-join with new bindings, a
+    /// rejoin after a reconnect), after `onReconnected` when that fires.
+    var onJoined: (() -> Void)?
 
     fileprivate var bindings: [RealtimePostgresBinding] = []
     fileprivate var presenceKey: String?
     fileprivate var presencePayload: [String: Any]?
-    fileprivate var isJoined = false
+    // The join's state is readable for tests (`Cycle1RealtimeTests`); only the client changes it.
+    fileprivate(set) var isJoined = false
     /// Ref of the latest join; frames tagged with an older join are dropped.
-    fileprivate var joinRef: String = ""
+    fileprivate(set) var joinRef: String = ""
     /// Pending retry of a rejected or server-closed join.
-    fileprivate var rejoinTask: Task<Void, Never>?
-    fileprivate var rejoinAttempt = 0
+    fileprivate(set) var rejoinTask: Task<Void, Never>?
+    fileprivate(set) var rejoinAttempt = 0
     /// key → metas array, mirroring Phoenix presence state.
-    fileprivate var presenceState: [String: [[String: Any]]] = [:]
+    fileprivate(set) var presenceState: [String: [[String: Any]]] = [:]
 
     init(topic: String) {
         self.topic = topic
@@ -109,14 +113,15 @@ final class RealtimeClient {
     private var channels: [String: RealtimeChannel] = [:]
     private var refCounter = 0
     private var heartbeatTask: Task<Void, Never>?
+    // The heartbeat and reconnect state is readable for tests (`Cycle1RealtimeTests`).
     /// Ref of the last heartbeat; still unanswered at the next tick means the socket is dead.
-    private var pendingHeartbeatRef: String?
+    private(set) var pendingHeartbeatRef: String?
     private var receiveTask: Task<Void, Never>?
-    private var reconnectTask: Task<Void, Never>?
-    private var reconnectAttempt = 0
+    private(set) var reconnectTask: Task<Void, Never>?
+    private(set) var reconnectAttempt = 0
     private var manuallyClosed = false
     /// Set when the socket drops; the first acknowledged join afterwards fires `onReconnected`.
-    private var awaitingRejoin = false
+    private(set) var awaitingRejoin = false
 
     /// `projectURL` is the https Supabase URL; `tokenProvider` must return the
     /// CURRENT user JWT (realtime re-checks RLS with it).
@@ -243,7 +248,9 @@ final class RealtimeClient {
 
     // ── Frame Sending ──────────────────────────────────────────────────────
 
-    private func sendJoin(_ channel: RealtimeChannel) {
+    /// The join each channel gets on connect, on a re-join and on a retry. Internal for tests, which have no socket:
+    /// it gives the channel its join's ref (the frame itself is dropped without a socket).
+    func sendJoin(_ channel: RealtimeChannel) {
         channel.rejoinTask?.cancel(); channel.rejoinTask = nil
         channel.isJoined = false
         let ref = nextRef()
@@ -314,22 +321,28 @@ final class RealtimeClient {
         heartbeatTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(25))
-                guard !Task.isCancelled, let self else { return }
-                guard self.pendingHeartbeatRef == nil else {
-                    // Half-open socket: nothing is arriving, so reconnect and catch up.
-                    self.handleSocketFailure()
-                    return
-                }
-                let ref = self.nextRef()
-                self.pendingHeartbeatRef = ref
-                self.send([
-                    "topic":   "phoenix",
-                    "event":   "heartbeat",
-                    "payload": [String: Any](),
-                    "ref":     ref
-                ])
+                guard !Task.isCancelled, let self, self.heartbeatTick() else { return }
             }
         }
+    }
+
+    /// One heartbeat (every 25 s): when the last one is still unanswered, the socket is treated as dropped and
+    /// the heartbeat stops (false); otherwise the next is sent (true). Internal for tests, which tick it themselves.
+    func heartbeatTick() -> Bool {
+        guard pendingHeartbeatRef == nil else {
+            // Half-open socket: nothing is arriving, so reconnect and catch up.
+            handleSocketFailure()
+            return false
+        }
+        let ref = nextRef()
+        pendingHeartbeatRef = ref
+        send([
+            "topic":   "phoenix",
+            "event":   "heartbeat",
+            "payload": [String: Any](),
+            "ref":     ref
+        ])
+        return true
     }
 
     // ── Receiving ──────────────────────────────────────────────────────────
@@ -352,8 +365,14 @@ final class RealtimeClient {
     }
 
     private func handle(message: URLSessionWebSocketTask.Message) {
-        guard case .string(let text) = message,
-              let data = text.data(using: .utf8),
+        guard case .string(let text) = message else { return }
+        receive(text: text)
+    }
+
+    /// One text frame from the server: the socket's arrive here through `handle(message:)`, and tests deliver
+    /// theirs directly.
+    func receive(text: String) {
+        guard let data = text.data(using: .utf8),
               let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let topic = frame["topic"] as? String,
               let event = frame["event"] as? String else { return }
@@ -387,6 +406,7 @@ final class RealtimeClient {
                 awaitingRejoin = false
                 onReconnected?()
             }
+            channel.onJoined?()
 
         case "postgres_changes":
             guard let dataDict = payload["data"] as? [String: Any],
@@ -433,7 +453,7 @@ final class RealtimeClient {
     }
 
     /// `{"<key>": {"metas": [{...}]}}` → key → metas
-    private static func parsePresenceState(_ raw: [String: Any]) -> [String: [[String: Any]]] {
+    static func parsePresenceState(_ raw: [String: Any]) -> [String: [[String: Any]]] {
         var out: [String: [[String: Any]]] = [:]
         for (key, value) in raw {
             guard let entry = value as? [String: Any],

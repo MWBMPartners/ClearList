@@ -43,6 +43,8 @@ include(
     ":core:wear",
     // On every module's test runtime: no test may reach a real server.
     ":testing:network-guard",
+    // Where the iOS sources are and the Android strings, for the source-pin tests that read both.
+    ":testing:ios-sources",
 )
 
 // Android modules join the build only where an SDK exists, so `./gradlew check`
@@ -60,6 +62,10 @@ if (androidSdkAvailable) {
         ":core:platform",
         ":feature:home",
         ":feature:listdetail",
+        // Trips: the overview, a stop's agenda, a day and Stop Details (holiday plan M5, iOS ViewsTrip*.swift).
+        ":feature:trip",
+        // Bills: scan and split (holiday plan M7, iOS ViewsBill*.swift).
+        ":feature:bills",
         ":feature:newlist",
         ":feature:sharing",
         ":feature:itemdetail",

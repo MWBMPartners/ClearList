@@ -18,12 +18,24 @@ import Foundation
 import SwiftData
 import UserNotifications
 
+/// The part of `UNUserNotificationCenter` the scheduling uses, so tests can use a fake (no real notifications).
+protocol NotificationScheduling: Sendable {
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func schedule(_ request: UNNotificationRequest)
+    func add(_ request: UNNotificationRequest) async throws
+    func pendingNotificationRequests() async -> [UNNotificationRequest]
+}
+
+extension UNUserNotificationCenter: NotificationScheduling {
+    func schedule(_ request: UNNotificationRequest) { add(request, withCompletionHandler: nil) }
+}
+
 @MainActor
 final class NotificationService {
-    static let shared = NotificationService()
-    private init() {}
+    static let shared = NotificationService(center: UNUserNotificationCenter.current())
+    init(center: some NotificationScheduling) { self.center = center }
 
-    private let center = UNUserNotificationCenter.current()
+    private let center: any NotificationScheduling
 
     private func resetID(_ list: ClearList) -> String { "clearlist.reset.\(list.id.uuidString)" }
     private func reminderID(_ list: ClearList) -> String { "clearlist.reminder.\(list.id.uuidString)" }
@@ -34,6 +46,7 @@ final class NotificationService {
     /// whether notifications are usable; never prompts twice.
     @discardableResult
     func requestAuthorizationIfNeeded() async -> Bool {
+        let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral: return true
@@ -49,7 +62,7 @@ final class NotificationService {
     /// Cancels and re-schedules both this list's reset alert and completion reminder.
     func refresh(_ list: ClearList) {
         center.removePendingNotificationRequests(withIdentifiers: [resetID(list), reminderID(list)])
-        guard !list.isArchived else { return }
+        guard list.isEverydayList else { return }
 
         // A recurring list that was just armed gets its reset clock started now,
         // so the first reset is the *next* occurrence, not a retroactive one.
@@ -62,7 +75,7 @@ final class NotificationService {
             content.sound = .default
             content.userInfo = ["listID": list.id.uuidString]
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-            center.add(UNNotificationRequest(identifier: resetID(list), content: content, trigger: trigger))
+            center.schedule(UNNotificationRequest(identifier: resetID(list), content: content, trigger: trigger))
         }
 
         scheduleReminder(list)
@@ -72,11 +85,11 @@ final class NotificationService {
     /// something to tick off — so a finished list never nags.
     func scheduleReminder(_ list: ClearList) {
         center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
-        guard list.reminderEnabled, !list.isArchived else { return }
+        guard list.reminderEnabled, list.isEverydayList else { return }
 
-        let total = list.totalCount
-        let remaining = total - list.checkedCount
-        guard total > 0, remaining > 0 else { return }
+        // Crossed-out items aren't still to tick (`uncheckedCount` counts open items).
+        let remaining = list.uncheckedCount
+        guard remaining > 0 else { return }
 
         let trigger: UNNotificationTrigger
         if let c = list.reminderComponents {
@@ -101,13 +114,14 @@ final class NotificationService {
         content.sound = .default
         content.userInfo = ["listID": list.id.uuidString]
 
-        center.add(UNNotificationRequest(identifier: reminderID(list), content: content, trigger: trigger))
+        center.schedule(UNNotificationRequest(identifier: reminderID(list), content: content, trigger: trigger))
     }
 
-    /// Call after a check-off: cancels the reminder once everything is ticked,
-    /// or re-arms it if the list dropped back below complete.
+    /// Call after a check-off or a cross-out: cancels the reminder once
+    /// everything is ticked or crossed out, or re-arms it if the list dropped
+    /// back below complete.
     func cancelReminderIfComplete(_ list: ClearList) {
-        if list.totalCount > 0, list.checkedCount >= list.totalCount {
+        if list.totalCount > 0, list.allCollected {
             center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
         } else {
             scheduleReminder(list)
@@ -120,10 +134,18 @@ final class NotificationService {
 
     /// Which open items remind this device when they fall due: everything on a
     /// personal list, and on a shared list the user's own items and nobody's.
+    /// Checked and crossed-out items never remind.
     static func remindsHere(_ item: ListItem, myUserID: String?) -> Bool {
-        guard !item.isChecked, item.dueDate != nil, let list = item.list, !list.isArchived, !list.isTemplate else { return false }
+        guard !item.isChecked, !item.isCrossedOut, item.dueDate != nil, let list = item.list, list.isEverydayList, !list.isTemplate else { return false }
         guard list.isSharedRemotely else { return true }
         return item.assigneeKey == nil || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased())
+    }
+
+    /// How many due reminders fit under iOS's 64-request ceiling (a margin of 4). Leave reminders are counted in
+    /// `reservedByLists`, so they come off it, and six slots always stay free for them whatever order the two
+    /// refreshes run in (M9a §2.6).
+    static func dueRoom(reservedByLists: Int, pendingLeave: Int) -> Int {
+        max(0, 60 - (reservedByLists - pendingLeave) - LeaveNotices.maxPending)
     }
 
     /// Re-arms a reminder at each due item's time (the nearest 40: iOS keeps 64
@@ -134,7 +156,8 @@ final class NotificationService {
         let pending = await center.pendingNotificationRequests().map(\.identifier)
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.hasPrefix(Self.duePrefix) })
         let reservedByLists = pending.filter { !$0.hasPrefix(Self.duePrefix) }.count
-        let room = max(0, 60 - reservedByLists)   // small margin under the 64 cap
+        let pendingLeave = pending.filter { $0.hasPrefix(LeaveNotices.prefix) }.count
+        let room = Self.dueRoom(reservedByLists: reservedByLists, pendingLeave: pendingLeave)
         guard room > 0 else { return }
 
         let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.isChecked == false && $0.dueDate != nil })
@@ -179,7 +202,7 @@ final class NotificationService {
     func reconcile(in context: ModelContext) {
         let now = Date()
         let descriptor = FetchDescriptor<ClearList>(
-            predicate: #Predicate { $0.recurrenceFrequency != 0 && $0.isArchived == false }
+            predicate: #Predicate { $0.recurrenceFrequency != 0 && $0.isArchived == false && $0.parentListID == nil }
         )
         guard let lists = try? context.fetch(descriptor) else { return }
 

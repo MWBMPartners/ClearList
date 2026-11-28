@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile, readdir } from "node:fs/promises";
 
 // Imports each actual public entrypoint with Deno.serve captured and every
 // credential/network access forbidden.
+// A module imports once, so the captured handler is kept for later tests.
+const handlers = new Map();
 async function entrypoint(name) {
-  let handler;
+  let handler = handlers.get(name);
   const forbidden = () => { throw new Error(`${name} attempted external work`); };
   const originalFetch = globalThis.fetch;
   globalThis.Deno = { serve: value => { handler = value; }, env: { get: forbidden } };
   globalThis.fetch = forbidden;
-  try { await import(`../functions/${name}/index.ts`); } finally { delete globalThis.Deno; globalThis.fetch = originalFetch; }
+  try { if (!handler) await import(`../functions/${name}/index.ts`); } finally { delete globalThis.Deno; globalThis.fetch = originalFetch; }
   assert.equal(typeof handler, "function");
+  handlers.set(name, handler);
   return async request => {
     globalThis.fetch = forbidden;
     try { return await handler(request); } finally { globalThis.fetch = originalFetch; }
@@ -53,4 +57,33 @@ test("legacy join links only redirect to the website invite page", async () => {
     assert.equal(await location(query), "https://clearl1st.mwbm.io/join", query);
   }
   assert.equal(await location("?token=abc", "HEAD"), "https://clearl1st.mwbm.io/join?token=abc");
+});
+
+// The website's invite page enforces the same rule (web/src/lib/public-pages.test.ts
+// runs these same vectors through it). A repeated token parameter uses the first.
+test("legacy join links accept and refuse the invite-token vectors shared with the website", async () => {
+  const { accepted, refused } = JSON.parse(await readFile(new URL("./invite-token-vectors.json", import.meta.url), "utf8"));
+  const handler = await entrypoint("join");
+  const location = async query => (await handler(new Request(`https://example.supabase.co/functions/v1/join${query}`))).headers.get("Location");
+  for (const token of accepted) assert.equal(await location(`?token=${encodeURIComponent(token)}`), `https://clearl1st.mwbm.io/join?token=${encodeURIComponent(token)}`, token);
+  for (const token of refused) assert.equal(await location(`?token=${encodeURIComponent(token)}`), "https://clearl1st.mwbm.io/join", token);
+  assert.equal(await location("?token=first&token=second"), "https://clearl1st.mwbm.io/join?token=first");
+  assert.equal(await location("?token=%3Cx%3E&token=second"), "https://clearl1st.mwbm.io/join");
+});
+
+// Every function folder is deployed with a config.toml block, so a new function
+// can't ship on the defaults, and only the functions that must be public skip the JWT check.
+test("config.toml has a [functions.<name>] block for every function, and only join and delete-account skip verify_jwt", async () => {
+  const config = await readFile(new URL("../config.toml", import.meta.url), "utf8");
+  const blocks = new Map([...config.matchAll(/^\[functions\.([\w-]+)\]\s*\n((?:(?!\[).*\n?)*)/gm)].map(m => [m[1], m[2]]));
+  const folders = (await readdir(new URL("../functions/", import.meta.url), { withFileTypes: true }))
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith("_")).map(entry => entry.name);
+  assert.deepEqual([...blocks.keys()].sort(), folders.sort());
+  const jwtOff = [];
+  for (const [name, body] of blocks) {
+    const setting = body.match(/^verify_jwt\s*=\s*(true|false)\b/m)?.[1];
+    assert.ok(setting, `${name} sets verify_jwt explicitly`);
+    if (setting === "false") jwtOff.push(name);
+  }
+  assert.deepEqual(jwtOff.sort(), ["delete-account", "join"]);
 });

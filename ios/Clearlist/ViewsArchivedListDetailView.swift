@@ -22,7 +22,18 @@ struct ArchivedListDetailView: View {
         // The archive pops this screen once the list leaves it (restored or
         // deleted, here or elsewhere); until then a saved deletion must not be read.
         if ListViewSafety.isAvailable(list, in: modelContext) {
-            content
+            if list.isItinerary {
+                // A trip reads as its screens, with nothing to change (M5 design 6.3).
+                TripRootView(rootID: list.id, readOnly: true)
+                    .toolbar {
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+                            BarButton("Restore", systemImage: "arrow.uturn.backward", action: onRestore)
+                        }
+                    }
+            } else {
+                content
+            }
         } else {
             Color.clear
         }
@@ -100,10 +111,10 @@ struct ArchivedListDetailView: View {
 
 extension ArchivedListDetailView {
     /// "5 items · 3 collected · £12.40 estimated"; nil when the list is empty
-    /// (the empty state says so).
+    /// (the empty state says so). Crossed-out items aren't counted, nor priced.
     static func summary(of list: ClearList) -> String? {
-        let total = list.totalCount
-        guard total > 0 else { return nil }
+        guard list.totalCount > 0 else { return nil }
+        let total = list.countedCount
         var parts = ["\(total) \(total == 1 ? "item" : "items")", "\(list.checkedCount) collected"]
         if let estimate = list.estimatedTotal {
             parts.append("\(estimate.asCurrency) estimated")
@@ -124,13 +135,17 @@ private struct ArchivedItemRow: View {
     let item: ListItem
     let accentColor: Color
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
+        let fade = RowFade.opacity(isCrossedOut: item.isCrossedOut, highContrast: reduceTransparency || contrast == .increased)
         let details = ArchivedListDetailView.details(of: item)
         HStack(spacing: 12) {
             if let emoji = ItemEmoji.shown(for: item) {
                 Text(emoji)
                     .font(.app(.title2))
-                    .opacity(item.isChecked ? 0.45 : 1)
+                    .opacity(item.isChecked ? 0.45 : fade)
                     .accessibilityHidden(true)
             }
 
@@ -138,12 +153,15 @@ private struct ArchivedItemRow: View {
                 Text(item.name)
                     .font(.app(.body, weight: .semibold))
                     .foregroundStyle(item.isChecked ? .secondary : .primary)
-                    .strikethrough(item.isChecked, color: .secondary)
+                    .strikethrough(item.isChecked || item.isCrossedOut,
+                                   color: item.isCrossedOut ? .primary : .secondary)
+                    .opacity(fade)
                     .lineLimit(2)
                 if !details.isEmpty {
                     Text(details.joined(separator: " · "))
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
+                        .opacity(fade)
                 }
             }
 
@@ -159,7 +177,7 @@ private struct ArchivedItemRow: View {
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(([item.name] + details).joined(separator: ", "))
-        .accessibilityValue(item.isChecked ? "Collected" : "Not collected")
+        .accessibilityValue(item.isChecked ? "Collected" : item.isCrossedOut ? "Crossed out" : "Not collected")
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))

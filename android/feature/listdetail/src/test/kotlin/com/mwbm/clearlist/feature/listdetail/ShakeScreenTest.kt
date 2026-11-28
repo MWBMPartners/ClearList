@@ -138,7 +138,7 @@ class ShakeScreenTest {
 
     @Test
     fun `no shakes are read while Icon & Colour is over the list`() {
-        // iOS counts `showLookSheet` as something over the list (ViewsListDetailView.swift:102-110).
+        // iOS counts `showLookSheet` as something over the list (ViewsListDetailView.swift:113-122).
         shadowOf(sensors).addSensor(accelerometer)
         compose.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {

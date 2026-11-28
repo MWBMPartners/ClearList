@@ -2,6 +2,7 @@ package com.mwbm.clearlist.screens
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.di.ClockModule
+import com.mwbm.clearlist.testing.screenshot.TextFit
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest

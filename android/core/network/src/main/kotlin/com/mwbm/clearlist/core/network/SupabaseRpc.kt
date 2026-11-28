@@ -15,8 +15,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -133,6 +135,42 @@ public class SupabaseRpc(
             NOTIFY_TIMEOUT,
         )
 
+    // Link previews
+
+    /**
+     * Asks `link-preview` for a page's title, picture and price (iOS `SupabaseManager.linkPreview`,
+     * ServicesSupabaseManager.swift:1280-1285; API_CONTRACT §3.14). [language] is a BCP 47 tag for the page's
+     * Accept-Language; the server falls back to en-GB. The raw reply comes back: [LinkPreviewReply.outcome] reads it.
+     */
+    public suspend fun linkPreview(
+        url: String,
+        language: String,
+    ): HttpResponse =
+        edgeFunction(
+            "link-preview",
+            buildJsonObject {
+                put("url", url)
+                put("language", language)
+            },
+            LINK_PREVIEW_TIMEOUT,
+        )
+
+    // Places and weather (holiday plan M4)
+
+    /**
+     * Asks `places` to autocomplete, geocode or time a journey (API_CONTRACT §3.15; Android's place search, as iPhone
+     * searches with MapKit and has no such call). [body] is the op's request ([PlacesReply] builds them); the raw reply
+     * comes back for [PlacesReply.suggestions] or [PlacesReply.places] to read. The server's own deadline is 8 s.
+     */
+    public suspend fun places(body: JsonObject): HttpResponse = edgeFunction("places", body, PLACES_TIMEOUT)
+
+    /**
+     * Asks `weather` for a place's days or one day's hours (iOS `SupabaseManager.weather`,
+     * ServicesSupabaseManager.swift:1232-1280; API_CONTRACT §3.16). [body] comes from `WeatherRequest`; the raw reply
+     * comes back for [WeatherReply.days] or [WeatherReply.hours] to read. The server's own deadline is 10 s.
+     */
+    public suspend fun weather(body: JsonObject): HttpResponse = edgeFunction("weather", body, WEATHER_TIMEOUT)
+
     // Receipts
 
     /** The account's AI scan allowance this month. */
@@ -158,6 +196,71 @@ public class SupabaseRpc(
             )
         return receiptResponse(reply.status, reply.body)
     }
+
+    /**
+     * Reads a restaurant bill (`parse-receipt` `mode: "bill"`, M7 §3.1; iOS `parseBill`, ServicesSupabaseManager.swift:1074-1084).
+     * It reserves one of the same monthly AI scans as a receipt, and the server gives it back on any failure.
+     * [currencyHint] (the device's currency) is sent only when it's three letters A-Z ([billScanBody]). Throws as
+     * [parseReceipt] does, and [BillScanError.Unavailable] when the server has no bill mode yet.
+     */
+    public suspend fun parseBill(
+        imageBase64: String,
+        currencyHint: String?,
+    ): BillResponse {
+        val reply = edgeFunction("parse-receipt", billScanBody(imageBase64, currencyHint), RECEIPT_TIMEOUT)
+        return billResponse(reply.status, reply.body)
+    }
+
+    /**
+     * Reads a booking (`parse-receipt` `mode: "booking"`, M9b design §1.4; iOS `parseBooking`): one of the same monthly AI
+     * scans as a receipt, which the server gives back on any failure. [body] is [bookingScanBody]. Throws as [parseReceipt]
+     * does, and [BookingImportError.Unavailable] when the server has no booking mode yet.
+     */
+    public suspend fun parseBooking(body: JsonObject): BookingResponse {
+        val reply = edgeFunction("parse-receipt", body, RECEIPT_TIMEOUT)
+        return bookingResponse(reply.status, reply.body)
+    }
+
+    /**
+     * Asks `list-notify` to announce a shared bill to its other members (kind `bill`, M7 §4.1; iOS `notifyBill`,
+     * ServicesSupabaseManager.swift:1223-1229): `{listId, kind: "bill", billId}`, lowercase, 20 s. The raw reply comes back;
+     * the bill outbox reads it. The server sends it once per bill, for its creator only.
+     */
+    public suspend fun notifyBill(
+        listId: UUID,
+        billId: UUID,
+    ): HttpResponse =
+        edgeFunction(
+            "list-notify",
+            buildJsonObject {
+                put("listId", Ids.wire(listId))
+                put("kind", "bill")
+                put("billId", Ids.wire(billId))
+            },
+            NOTIFY_TIMEOUT,
+        )
+
+    /**
+     * Asks `list-notify` to announce a payment's step (kind `settlement`, M8 §3.5.6; iOS `notifySettlement`):
+     * `{listId, kind: "settlement", settlementId}` (any row of the payment), lowercase, 20 s. The server picks the step and
+     * its hearer; the raw reply comes back for the outbox.
+     */
+    public suspend fun notifySettlement(
+        listId: UUID,
+        settlementId: UUID,
+    ): HttpResponse =
+        edgeFunction(
+            "list-notify",
+            buildJsonObject {
+                put("listId", Ids.wire(listId))
+                put("kind", "settlement")
+                put("settlementId", Ids.wire(settlementId))
+            },
+            NOTIFY_TIMEOUT,
+        )
+
+    /** The ECB's daily rates (the `fx` function, M8 §4.3; iOS `fx()`): `POST {}`, 15 s. The raw reply comes back for `FxReplies`. */
+    public suspend fun fx(): HttpResponse = edgeFunction("fx", JsonObject(emptyMap()), FX_TIMEOUT)
 
     // Recipes
 
@@ -213,7 +316,19 @@ public class SupabaseRpc(
 
     public companion object {
         public val NOTIFY_TIMEOUT: Duration = 20.seconds
+
+        /** iOS `edgeFunction("fx", …, timeout: 15)`. */
+        public val FX_TIMEOUT: Duration = 15.seconds
         public val RECEIPT_TIMEOUT: Duration = 90.seconds
+
+        /** iOS `edgeFunction("link-preview", …, timeout: 12)`: the server's own deadline is 8 s. */
+        public val LINK_PREVIEW_TIMEOUT: Duration = 12.seconds
+
+        /** `places` (M4 design §5): the server's deadline is 8 s, as link-preview's. */
+        public val PLACES_TIMEOUT: Duration = 12.seconds
+
+        /** iOS `edgeFunction("weather", …, timeout: 15)`: the server's own deadline is 10 s. */
+        public val WEATHER_TIMEOUT: Duration = 15.seconds
 
         /** What a `parse-receipt` reply means (iOS `receiptResponse(status:data:)`). */
         public fun receiptResponse(
@@ -231,6 +346,102 @@ public class SupabaseRpc(
                 } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
             val receipt = SupabaseRest.decode(json["receipt"]?.toString() ?: "null", SupabaseReceipt.serializer())
             return ReceiptResponse(receipt, ScanBalance.from(json))
+        }
+
+        /** `{"mode":"bill","imageBase64":…,"currencyHint":…}`, the hint only when it's exactly three letters A-Z (iOS `billScanBody`, :1001-1005). */
+        public fun billScanBody(
+            imageBase64: String,
+            currencyHint: String?,
+        ): JsonObject =
+            buildJsonObject {
+                put("mode", "bill")
+                put("imageBase64", imageBase64)
+                currencyHint?.takeIf { hint -> hint.length == 3 && hint.all { it in 'A'..'Z' } }?.let { put("currencyHint", it) }
+            }
+
+        /**
+         * [receiptResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a bill (iOS `billResponse`,
+         * ServicesSupabaseManager.swift:1092-1110); a 200 without a `bill` (an older server's grocery `receipt`) is
+         * [BillScanError.Unavailable].
+         */
+        public fun billResponse(
+            status: Int,
+            body: String,
+        ): BillResponse {
+            ScanLimitError.from(status, body)?.let { throw it }
+            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
+            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
+            val json =
+                try {
+                    SyncJson.parseToJsonElement(body) as? JsonObject
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
+                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val bill = (json["bill"] as? JsonObject)?.let(SupabaseBill::from) ?: throw BillScanError.Unavailable()
+            return BillResponse(bill, ScanBalance.from(json))
+        }
+
+        /**
+         * §1.4 exactly: `{"mode":"booking", <one source>, "today", "locale"?, "tripStart"?, "tripEnd"?}` (iOS
+         * `bookingScanBody`). An absent value is left out, never `null` (the server answers `<key> must be a string` to a
+         * null source); nothing else (`ocrText`, `currencyHint`, `mimeType`) is sent. [locale] is its language-REGION when it
+         * has both; the trip's days go together or not at all.
+         */
+        public fun bookingScanBody(
+            source: BookingScanSource,
+            today: String,
+            locale: Locale,
+            tripStart: String?,
+            tripEnd: String?,
+        ): JsonObject =
+            buildJsonObject {
+                put("mode", "booking")
+                when (source) {
+                    is BookingScanSource.Text -> put("text", source.text)
+                    is BookingScanSource.Image -> put("imageBase64", source.base64)
+                    is BookingScanSource.Pdf -> put("pdfBase64", source.base64)
+                }
+                put("today", today)
+                bookingLocale(locale)?.let { put("locale", it) }
+                if (tripStart != null && tripEnd != null) {
+                    put("tripStart", tripStart)
+                    put("tripEnd", tripEnd)
+                }
+            }
+
+        /**
+         * The request's `locale`: language-REGION, null without both (iOS `locale.language.languageCode` and `locale.region`). The
+         * language comes from the language tag, not `Locale.language`: on ART that keeps the old ISO codes (`iw`, `in`, `ji`), where
+         * iOS and the JDK say `he`, `id` and `yi`, so a phone in Hebrew would send `iw-IL` (M9b T11; pinned on a device by
+         * `:compat:device`).
+         */
+        internal fun bookingLocale(locale: Locale): String? {
+            if (locale.language.isEmpty() || locale.country.isEmpty()) return null
+            return locale.toLanguageTag().substringBefore('-') + "-" + locale.country
+        }
+
+        /**
+         * [billResponse]'s mapping (402 `scan_limit`, 429, other statuses), for a booking (iOS `bookingResponse`); a 422
+         * `Unsupported mode` and a 200 without a `booking` (an older server's grocery `receipt`) are
+         * [BookingImportError.Unavailable].
+         */
+        public fun bookingResponse(
+            status: Int,
+            body: String,
+        ): BookingResponse {
+            ScanLimitError.from(status, body)?.let { throw it }
+            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
+            if (status == 422 && messageOr(body, "") == BookingImportError.UNSUPPORTED_MODE) throw BookingImportError.Unavailable()
+            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
+            val json =
+                try {
+                    SyncJson.parseToJsonElement(body) as? JsonObject
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
+                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val booking = json["booking"] as? JsonObject ?: throw BookingImportError.Unavailable()
+            val truncated = (booking["truncated"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: false
+            return BookingResponse(booking["entries"], truncated, ScanBalance.from(json))
         }
 
         private fun messageOr(

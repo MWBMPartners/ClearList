@@ -1,6 +1,6 @@
 /** Apple Push Notification service: token-based auth (ES256) and alert sends. */
 
-import { signES256 } from "../_shared/jwt.ts";
+import { signES256, tokenCache } from "../_shared/jwt.ts";
 
 export interface ApnsConfig {
   teamID: string;
@@ -28,22 +28,16 @@ export const APNS_HOSTS: Record<ApnsEnvironment, string> = {
   sandbox: "https://api.sandbox.push.apple.com",
 };
 
-let cached: { key: string; issuedAt: number; jwt: string } | null = null;
+const tokens = tokenCache();
 
 /** The provider token, reused for 50 minutes: Apple accepts one for an hour
  *  and refuses providers that mint them too often. */
-export async function providerToken(config: ApnsConfig, now = Math.floor(Date.now() / 1000)): Promise<string> {
-  const key = `${config.teamID}:${config.keyID}`;
-  if (cached && cached.key === key && now - cached.issuedAt < 50 * 60) return cached.jwt;
-  const jwt = await signES256({ alg: "ES256", kid: config.keyID }, { iss: config.teamID, iat: now }, config.privateKey);
-  cached = { key, issuedAt: now, jwt };
-  return jwt;
-}
+export const providerToken = (config: ApnsConfig, now = Math.floor(Date.now() / 1000)): Promise<string> =>
+  tokens.token(`${config.teamID}:${config.keyID}`, now,
+    () => signES256({ alg: "ES256", kid: config.keyID }, { iss: config.teamID, iat: now }, config.privateKey));
 
 /** Tests only: forget the cached provider token. */
-export function resetProviderToken(): void {
-  cached = null;
-}
+export const resetProviderToken = tokens.reset;
 
 /** One alert to one device. Never throws: a failure is a status (0 for no answer). */
 export async function sendPush(fetcher: typeof fetch, config: ApnsConfig, jwt: string, device: Device,

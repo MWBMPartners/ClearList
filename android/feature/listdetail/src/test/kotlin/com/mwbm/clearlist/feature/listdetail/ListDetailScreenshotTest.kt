@@ -1,9 +1,12 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -14,6 +17,7 @@ import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
+import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -24,6 +28,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
+import java.util.UUID
 
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
@@ -217,6 +222,72 @@ class ListDetailDueScreenshotTest(
 }
 
 /**
+ * Rows with a link chip (holiday plan M1; iOS `LinkChip`, ViewsComponentsItemRow.swift:246-293), in each style, light and
+ * dark: a chip with a cached favicon, one with the link glyph, a long host cut in the middle, and a collected item's
+ * dimmed one. The iOS gallery doesn't seed links, so there is no iOS capture of it.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailLinkScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    /** A 16 px orange square standing in for a site's favicon, as the server would send it. */
+    private fun favicon(): LinkPreview.Icon {
+        val bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFFE8710A.toInt())
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return LinkPreview.Icon(
+            "image/png",
+            java.util.Base64
+                .getEncoder()
+                .encodeToString(out.toByteArray()),
+        )
+    }
+
+    @Test
+    fun link() {
+        val kettle = "https://www.johnlewis.com/kettle/p1"
+        val long = "https://a-very-long-shop-name.example.co.uk/p/2"
+        val items =
+            Gallery.lomlItems.mapIndexed { index, item ->
+                when (index) {
+                    0 -> item.copy(link = kettle)
+                    1 -> item.copy(link = long)
+                    2 -> item.copy(link = "https://example.com/thailand", quantity = 2.0)
+                    3 -> item.copy(link = "https://example.org/titanique", isChecked = true)
+                    else -> item
+                }
+            }
+        val icon = favicon()
+        // The chip decodes its icon on Dispatchers.Default and draws it once that is done, which the capture doesn't wait for. So the icon is
+        // decoded first, at the size the chip asks for (14 dp), and the chip finds it in LinkIcons' cache when it is first drawn.
+        val chipPx =
+            (
+                14 *
+                    org.robolectric.RuntimeEnvironment
+                        .getApplication()
+                        .resources.displayMetrics.density
+            ).toInt()
+        com.mwbm.clearlist.core.designsystem.component.LinkIcons
+            .load(icon.base64, chipPx) { icon.bytes() }
+        val state = Gallery.state(Gallery.loml, items).copy(linkPreviews = mapOf(kettle to LinkPreview(title = "Kettle", icon = icon)))
+        compose.captureListScreen("link", style, dark, state, panel = Gallery.panel(Gallery.loml, items))
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
  * The event (tools/ios_gallery_event.patch), in each style, light and dark, beside iOS's `event-…` (the Event sheet
  * on the LOML list with no event yet, docs/ios-reference/components/event-*), `event-card-…` (its card),
  * `event-details-…` (the sheet on it), `event-shared-…` (the card on a shared copy, with who's coming) and
@@ -339,6 +410,24 @@ class ListDetailStatesScreenshotTest(
             "undo",
             Gallery.state(Gallery.groceries, Gallery.groceryItems.drop(1), pendingDelete = Gallery.groceryItems.first()),
         )
+
+    /**
+     * Just after a link was added (F1; iOS capture `link-toast`): the new item, named after the link's site (signed out, as the iOS
+     * capture is, no page title) with its link chip, and "Named from the link" with Rename above the add bar.
+     */
+    @Test
+    fun linkToast() {
+        val added =
+            Gallery.groceryItems.first().copy(
+                id = UUID.fromString("00000000-0000-4000-8000-000000000060"),
+                name = "example.com",
+                category = com.mwbm.clearlist.core.model.AisleCategory.OTHER,
+                link = "https://www.example.com/kettle",
+                sortOrder = Gallery.groceryItems.size,
+                createdAt = Gallery.NOW,
+            )
+        capture("link-toast", Gallery.state(Gallery.groceries, Gallery.groceryItems + added).copy(linkToastItem = added))
+    }
 
     /** A pasted list in Bulk Add, one item left out. */
     @Test
@@ -523,6 +612,181 @@ class ListDetailScheduleScreenshotTest(
 }
 
 /**
+ * The weather strip on the gallery's London trip (ios `-ClearlistGallery weather`, WeatherUITests'
+ * "Weather strip"), in each style, light and dark: 8 forecast days and 8 typical ones under the event card, Apple's mark
+ * (a stand-in, as iOS's seed has) and "Other data sources". src/test/screenshots/weather/<style>-<mode>.png. The day
+ * sheet (`weather-day`) is a forecast day's hours, at the large detent. The trip counts from the gallery's time.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailWeatherScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun weather() = compose.captureWeather("weather", style, dark)
+
+    @Test
+    fun weatherDay() = compose.captureWeather("weather-day", style, dark, weatherDay = true)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/** The strip at font scale 2.0: the chips and the attribution grow with the text. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS", fontScale = 2.0f)
+class ListDetailWeatherLargeTextScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun weatherAtFontScale2() = compose.captureWeather("weather-font-2", style, dark)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ListDetailWeatherScreenshotTest.cases()
+    }
+}
+
+/** The strip right to left: the chips start from the right edge and scroll the other way; the digits keep their order. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailWeatherRightToLeftScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun weatherRightToLeft() = compose.captureWeather("weather-rtl", style, dark, rtl = true)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ListDetailWeatherScreenshotTest.cases()
+    }
+}
+
+/**
+ * The Event sheet's M4 rows (WeatherUITests-era iOS captures `Event sheet with a date range` and `with a place`, and
+ * `Place search results`, from ClearlistUITests): `event-range` (Starts, End Date on with Ends), `event-place` (the
+ * picked place with its address, Open in Maps and Remove Place) and `place-search` (Find a Place with the canned
+ * suggestions), in each style, light and dark, at the large detent.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailEventPlaceScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val items = Gallery.lomlItems
+
+    private fun capture(
+        screen: String,
+        list: ClearList,
+        placeSearch: Boolean = false,
+        results: PlaceSearch.State = PlaceSearch.State(),
+    ) = compose.captureListScreen(
+        screen,
+        style,
+        dark,
+        Gallery.state(list, items).copy(placeSearch = results),
+        panel = Gallery.panel(list, items),
+        eventSheet = SheetDetent.Large,
+        placeSearch = placeSearch,
+    )
+
+    /** An event with an end: the card's range, and the sheet's Starts, End Date and Ends. */
+    @Test
+    fun eventRange() = capture("event-range", Gallery.eventLoml.copy(eventEndDate = Gallery.EVENT.plusSeconds(3 * 86_400)))
+
+    /** A picked place: its name and address on the row, Open in Maps, Remove Place. */
+    @Test
+    fun eventPlace() =
+        capture(
+            "event-place",
+            Gallery.eventLoml.copy(
+                eventPlace = SeededWeather.sagrada.name,
+                place = SeededWeather.sagrada,
+            ),
+        )
+
+    /** Find a Place with "Sagr" typed: the canned suggestions. */
+    @Test
+    fun placeSearch() =
+        capture(
+            "place-search",
+            Gallery.eventLoml.copy(eventPlace = "Sagr"),
+            placeSearch = true,
+            results =
+                PlaceSearch.State(
+                    query = "Sagr",
+                    suggestions =
+                        listOf(
+                            PlaceSearch.Suggestion(0, SeededWeather.sagrada.name, checkNotNull(SeededWeather.sagrada.address)),
+                            PlaceSearch.Suggestion(1, SeededWeather.sagradaMetro.name, checkNotNull(SeededWeather.sagradaMetro.address)),
+                        ),
+                ),
+        )
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ListDetailWeatherScreenshotTest.cases()
+    }
+}
+
+/** The London trip's screen at [screen], with the seeded forecast and Apple's stand-in mark loaded; [weatherDay] opens the first day. */
+private fun ComposeContentTestRule.captureWeather(
+    screen: String,
+    style: ClearlistStyle,
+    dark: Boolean,
+    rtl: Boolean = false,
+    weatherDay: Boolean = false,
+) {
+    val list = SeededWeather.trip()
+    val ui = SeededWeather.ui(SeededWeather.store(), list)
+    val state = Gallery.state(list, Gallery.lomlItems).copy(weather = ui)
+    captureListScreen(
+        screen,
+        style,
+        dark,
+        state,
+        panel = Gallery.panel(list, Gallery.lomlItems),
+        weatherDay =
+            if (weatherDay) {
+                ui.forecast
+                    ?.days
+                    ?.first()
+                    ?.date
+            } else {
+                null
+            },
+        actions = ListDetailActions(weatherHours = { request, date -> SeededWeather.store().hours(request, date) }),
+        rtl = rtl,
+    )
+}
+
+/**
  * Draws the screen for [state] and [panel] in [style] under a phone's status bar, at the gallery's fixed time, and
  * captures it to src/test/screenshots/[screen]/<style>-<mode>.png. [text] is typed into the focused add bar. With
  * the sort menu or a sheet open, that is a window of its own, so the capture takes the whole screen.
@@ -545,6 +809,10 @@ private fun ComposeContentTestRule.captureListScreen(
     /** Captured on a stopped clock this long after the screen is drawn: the recording mic pulses for ever, so never settles. */
     clockedMillis: Long? = null,
     aiHint: Boolean = false,
+    weatherDay: String? = null,
+    placeSearch: Boolean = false,
+    actions: ListDetailActions = ListDetailActions(onShare = {}, onStartShopping = {}),
+    rtl: Boolean = false,
 ) {
     if (clockedMillis != null) mainClock.autoAdvance = false
     setContentForCapture {
@@ -553,12 +821,13 @@ private fun ComposeContentTestRule.captureListScreen(
                 LocalNow provides { Gallery.NOW },
                 LocalZone provides { Gallery.ZONE },
                 LocalSheetWindow provides PopupSheetWindow,
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 PhoneFrame(checkNotNull(state.content).list) {
                     ListDetailScreen(
                         state,
                         // Share (or Manage) shows, and Start Shopping on a grocery list with something to get, as on iOS.
-                        ListDetailActions(onShare = {}, onStartShopping = {}),
+                        actions,
                         panel = panel,
                         initialMenuOpen = sortMenu,
                         initialSortMenuOpen = sortMenu,
@@ -567,6 +836,8 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialSheet = sheet,
                         initialShareOut = shareOut,
                         initialEventSheet = eventSheet,
+                        initialPlaceSearch = placeSearch,
+                        initialWeatherDay = weatherDay,
                         initialMicAlert = micAlert,
                         shakeSheet = shakeSheet,
                         initialSchedule = schedule,
@@ -578,7 +849,15 @@ private fun ComposeContentTestRule.captureListScreen(
     }
     clockedMillis?.let(mainClock::advanceTimeBy)
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null || eventSheet != null || micAlert || shakeSheet != null || schedule) {
+    if (sortMenu ||
+        sheet != null ||
+        shareOut != null ||
+        eventSheet != null ||
+        weatherDay != null ||
+        micAlert ||
+        shakeSheet != null ||
+        schedule
+    ) {
         captureScreen(path)
     } else {
         captureRoot(path)

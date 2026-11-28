@@ -5,8 +5,10 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RecurringInterval
 import com.mwbm.clearlist.core.model.ShareRole
@@ -37,7 +39,9 @@ import java.util.UUID
 @Entity(
     tableName = "lists",
     primaryKeys = ["accountScope", "id"],
-    indices = [Index("id")],
+    // A tree's lists by root and by parent (version 5, M5 design §1.4). No foreign key between lists: a subtree is deleted
+    // in one transaction (`RoomSharedListStore.deleteSubtree`), and a stop can arrive before its trip.
+    indices = [Index("id"), Index("accountScope", "rootListId"), Index("accountScope", "parentListId")],
 )
 public data class ClearListEntity(
     val id: UUID = UUID.randomUUID(),
@@ -53,6 +57,27 @@ public data class ClearListEntity(
     val isTemplate: Boolean = false,
     val eventDate: Instant? = null,
     val eventPlace: String? = null,
+    /** When the event ends (iOS `ClearList.eventEndDate`); version 4 (`ClearlistMigrations.MIGRATION_3_4`). */
+    val eventEndDate: Instant? = null,
+    /**
+     * The event's structured place as flat columns (iOS `placeName`…`placeTimeZoneID`, ModelsList.swift:32-39), version
+     * 4. No `@Embedded`: a nullable embedded type with non-null fields is ambiguous in Room (M4 design §1.3). A place
+     * needs [placeName], [placeLatitude] and [placeLongitude].
+     */
+    val placeName: String? = null,
+    val placeAddress: String? = null,
+    val placeLatitude: Double? = null,
+    val placeLongitude: Double? = null,
+    val placeMapsId: String? = null,
+    val placeTimeZoneId: String? = null,
+    /**
+     * The tree (iOS `layout`, `parentListID`, `rootListID`, `sortOrderInParent`, ModelsList.swift:153-167); version 5
+     * (`ClearlistMigrations.MIGRATION_4_5`). Null for every plain list.
+     */
+    val layout: String? = null,
+    val parentListId: UUID? = null,
+    val rootListId: UUID? = null,
+    val sortOrderInParent: Int? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -115,6 +140,10 @@ public data class ListItemEntity(
     val isChecked: Boolean = false,
     val checkedBy: String? = null,
     val checkedAt: Instant? = null,
+    /** When it was crossed out (iOS `ListItem.crossedOutAt`); version 3 (`ClearlistMigrations.MIGRATION_2_3`). */
+    val crossedOutAt: Instant? = null,
+    /** Who crossed it out, a display name (iOS `ListItem.crossedOutBy`); version 3. */
+    val crossedOutBy: String? = null,
     val notes: String? = null,
     val estimatedPrice: Double? = null,
     val isRecurring: Boolean = false,
@@ -125,6 +154,35 @@ public data class ListItemEntity(
     val assignedTo: String? = null,
     val assignedToUserID: String? = null,
     val dueDate: Instant? = null,
+    /** The item's https link (iOS `ListItem.link`); version 2 (`ClearlistMigrations.MIGRATION_1_2`). */
+    val link: String? = null,
+    /**
+     * The link's starting price (iOS `ListItem.linkPriceMinor`…`linkPriceKey`): the amount in minor units, its ISO code, when
+     * it was read and the link's key; all four or none, read and written through `LinkPriceBaseline.bounded`. Version 9
+     * (`ClearlistMigrations.MIGRATION_8_9`; docs/plans/designs/M9e-link-price-check.md §2.3).
+     */
+    val linkPriceMinor: Long? = null,
+    val linkPriceCurrency: String? = null,
+    val linkPriceAt: Instant? = null,
+    val linkPriceKey: String? = null,
+    /**
+     * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
+     * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
+     */
+    val startAt: Instant? = null,
+    val endAt: Instant? = null,
+    val durationMinutes: Int? = null,
+    val dayDate: String? = null,
+    val placeName: String? = null,
+    val placeAddress: String? = null,
+    val placeLatitude: Double? = null,
+    val placeLongitude: Double? = null,
+    val placeMapsId: String? = null,
+    val placeTimeZoneId: String? = null,
+    val bookingRef: String? = null,
+    val costMinor: Long? = null,
+    val currency: String? = null,
+    val travelModeToNext: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
     /** The newest accepted watch toggle per source, as iOS writes it: `{"source":sequence}`. */
@@ -172,6 +230,12 @@ public fun ClearListEntity.toDomain(): ClearList =
         isTemplate = isTemplate,
         eventDate = eventDate,
         eventPlace = eventPlace,
+        eventEndDate = eventEndDate,
+        place = storedPlace(),
+        layout = layout,
+        parentListId = parentListId,
+        rootListId = rootListId,
+        sortOrderInParent = sortOrderInParent,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -195,6 +259,14 @@ public fun ClearListEntity.toDomain(): ClearList =
         reminderDate = reminderDate,
     )
 
+/** The stored place, raw: null unless its name and both coordinates are set (iOS `ClearList.place`, ModelsPlace.swift:70-74). */
+private fun ClearListEntity.storedPlace(): Place? {
+    val name = placeName ?: return null
+    val latitude = placeLatitude ?: return null
+    val longitude = placeLongitude ?: return null
+    return Place(name, placeAddress, latitude, longitude, placeMapsId, placeTimeZoneId)
+}
+
 /** The row for this list; its key scope is [ClearList.sharedAccountScope], or personal without one. */
 public fun ClearList.toEntity(): ClearListEntity =
     ClearListEntity(
@@ -210,6 +282,17 @@ public fun ClearList.toEntity(): ClearListEntity =
         isTemplate = isTemplate,
         eventDate = eventDate,
         eventPlace = eventPlace,
+        eventEndDate = eventEndDate,
+        placeName = place?.name,
+        placeAddress = place?.address,
+        placeLatitude = place?.latitude,
+        placeLongitude = place?.longitude,
+        placeMapsId = place?.appleMapsId,
+        placeTimeZoneId = place?.timeZoneId,
+        layout = layout,
+        parentListId = parentListId,
+        rootListId = rootListId,
+        sortOrderInParent = sortOrderInParent,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -247,6 +330,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         isChecked = isChecked,
         checkedBy = checkedBy,
         checkedAt = checkedAt,
+        crossedOutAt = crossedOutAt,
+        crossedOutBy = crossedOutBy,
         notes = notes,
         estimatedPrice = estimatedPrice,
         isRecurring = isRecurring,
@@ -256,17 +341,39 @@ public fun ListItemEntity.toDomain(): ListItem =
         assignedTo = assignedTo,
         assignedToUserId = assignedToUserID,
         dueDate = dueDate,
+        link = link,
+        // A part, or a value out of bounds, reads as no starting price (M9e §2.3).
+        linkPrice = LinkPriceBaseline.bounded(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey),
+        startAt = startAt,
+        endAt = endAt,
+        durationMinutes = durationMinutes,
+        dayDate = dayDate,
+        place = storedPlace(),
+        bookingRef = bookingRef,
+        costMinor = costMinor,
+        currency = currency,
+        travelModeToNext = travelModeToNext,
         sortOrder = sortOrder,
         createdAt = createdAt,
         extensionToggleSequences = ToggleSequencesJson.decode(extensionToggleSequencesJSON),
     )
 
+/** The plan's stored place, raw: null unless its name and both coordinates are set (iOS `ListItem.place`, ModelsTrip.swift:69-73). */
+private fun ListItemEntity.storedPlace(): Place? {
+    val name = placeName ?: return null
+    val latitude = placeLatitude ?: return null
+    val longitude = placeLongitude ?: return null
+    return Place(name, placeAddress, latitude, longitude, placeMapsId, placeTimeZoneId)
+}
+
 /** The row for this item on [listId], stored under its list's [accountScope]. */
 public fun ListItem.toEntity(
     listId: UUID,
     accountScope: String,
-): ListItemEntity =
-    ListItemEntity(
+): ListItemEntity {
+    // All four or none (M9e §2.3).
+    val price = linkPrice?.let { LinkPriceBaseline.bounded(it.amountMinor, it.currency, it.at, it.key) }
+    return ListItemEntity(
         id = id,
         accountScope = accountScope,
         listId = listId,
@@ -278,6 +385,8 @@ public fun ListItem.toEntity(
         isChecked = isChecked,
         checkedBy = checkedBy,
         checkedAt = checkedAt,
+        crossedOutAt = crossedOutAt,
+        crossedOutBy = crossedOutBy,
         notes = notes,
         estimatedPrice = estimatedPrice,
         isRecurring = isRecurring,
@@ -287,10 +396,30 @@ public fun ListItem.toEntity(
         assignedTo = assignedTo,
         assignedToUserID = assignedToUserId,
         dueDate = dueDate,
+        link = link,
+        linkPriceMinor = price?.amountMinor,
+        linkPriceCurrency = price?.currency,
+        linkPriceAt = price?.at,
+        linkPriceKey = price?.key,
+        startAt = startAt,
+        endAt = endAt,
+        durationMinutes = durationMinutes,
+        dayDate = dayDate,
+        placeName = place?.name,
+        placeAddress = place?.address,
+        placeLatitude = place?.latitude,
+        placeLongitude = place?.longitude,
+        placeMapsId = place?.appleMapsId,
+        placeTimeZoneId = place?.timeZoneId,
+        bookingRef = bookingRef,
+        costMinor = costMinor,
+        currency = currency,
+        travelModeToNext = travelModeToNext,
         sortOrder = sortOrder,
         createdAt = createdAt,
         extensionToggleSequencesJSON = ToggleSequencesJson.encode(extensionToggleSequences),
     )
+}
 
 /** iOS `extensionToggleSequencesJSON`: a JSON object of source → sequence, absent until a watch toggles the item. */
 internal object ToggleSequencesJson {

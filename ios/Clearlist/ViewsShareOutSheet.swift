@@ -28,9 +28,15 @@ struct ShareOutSheet: View {
     @State private var newPersonName = ""
 
     private var helpers: [AssignablePerson] { people.filter { !deselectedIDs.contains($0.id) } }
-    private var openItems: [ListItem] { ListViewSafety.uniqueByID(list.items).filter { !$0.isChecked } }
+    private var openItems: [ListItem] { Self.openItems(of: list) }
     private var claimedItems: [ListItem] { openItems.filter { $0.assigneeKey != nil } }
     private var itemsToShare: [ListItem] { keepsClaims ? openItems.filter { $0.assigneeKey == nil } : openItems }
+
+    /// What Share Out divides: each item still to get once, never a collected or
+    /// crossed-out one (`ListItem.isOpen`).
+    static func openItems(of list: ClearList) -> [ListItem] {
+        ListViewSafety.uniqueByID(list.items).filter(\.isOpen)
+    }
 
     private var plan: [UUID: AssignablePerson] {
         guard helpers.count >= 2 else { return [:] }
