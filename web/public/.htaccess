@@ -1,10 +1,23 @@
-# Dreamhost / Apache. /join and /get are rewritten to real files so Apache
-# does not add a trailing slash. /privacy, /support and /delete-account are
-# the app's pages; other paths fall through to the app too.
-
+# Dreamhost / Apache. Known routes are rewritten to real files. Unknown paths
+# are not rewritten to index.html: Apache returns 404 and ErrorDocument serves
+# 404.html, keeping the 404 status.
+#
+# Known routes (HTTP 200):
+#   /                                      DirectoryIndex index.html
+#   /privacy and /privacy/                 index.html
+#   /support and /support/                 index.html
+#   /delete-account and /delete-account/   index.html
+#   /auth and /auth/...                    index.html, with or without a trailing slash
+#                                          (the app sends these to /support)
+#   /lists and /lists/...                  index.html, with or without a trailing slash
+#                                          (the app sends these to /support)
+#   /join and /join/                       invite.html
+#   /get and /get/                         open-app.html
+#   existing files                         assets, favicon, css, scripts, .well-known, robots, sitemap, 404.html
 
 DirectoryIndex index.html
 DirectorySlash Off
+ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -16,10 +29,8 @@ DirectorySlash Off
   # here. Play's Data safety form links /privacy and /delete-account.
   RewriteRule ^(privacy|support|delete-account)/?$ index.html [L]
 
-  RewriteCond %{REQUEST_FILENAME} -f [OR]
-  RewriteCond %{REQUEST_FILENAME} -d
-  RewriteRule ^ - [L]
-  RewriteRule ^ index.html [L]
+  RewriteRule ^auth(/.*)?$ index.html [L]
+  RewriteRule ^lists(/.*)?$ index.html [L]
 </IfModule>
 
 # Apache may not know .mjs; a module script served as octet-stream is refused,

@@ -15,7 +15,8 @@ import viteConfig from "../../vite.config.ts?raw";
 import headers from "../../public/_headers?raw";
 import aasaSource from "../../public/.well-known/apple-app-site-association?raw";
 import { useLegacySession } from "../auth";
-import { sessionStorageKey } from "./config";
+import { APP_STORE_ID, appStoreBadgeUrl, sessionStorageKey } from "./config";
+import notFound from "../../public/404.html?raw";
 
 const signOutMock = vi.hoisted(() => vi.fn());
 vi.mock("./supabase", () => ({ supabase: { auth: { signOut: signOutMock } } }));
@@ -31,6 +32,10 @@ describe("release configuration", () => {
   it("permits only real HTTPS App Store and TestFlight destinations", () => {
     expect(releaseURL("https://apps.apple.com/gb/app/clearlist/id123456789")).toContain("id123456789");
     expect(releaseURL("https://testflight.apple.com/join/Ab123456")).toContain("Ab123456");
+    expect(APP_STORE_ID).toBe("");
+    expect(appStoreBadgeUrl()).toBeNull();
+    expect(appStoreBadgeUrl("000000000")).toBeNull();
+    expect(appStoreBadgeUrl("123456789")).toBe("https://apps.apple.com/app/id123456789");
     expect(releaseURL(undefined)).toBeNull();
     expect(() => releaseURL(undefined, true)).toThrow("required");
     for (const url of ["https://apps.apple.com/app/clearlist/id000000000", "javascript:alert(1)", "https://apps.apple.com.evil.test/app/id123", "https://evil.test", "https://testflight.apple.com/join/Ab123456?next=https://evil.test", "http://apps.apple.com/app/id123", "https://user@apps.apple.com/app/id123", "https://apps.apple.com:444/app/id123", "not a url"]) expect(() => releaseURL(url)).toThrow();
@@ -139,7 +144,7 @@ describe("dev and preview servers", () => {
       await dev.listen();
       const base = dev.resolvedUrls!.local[0];
       expect(await pages(base, production)).toEqual(asProduction);
-      // Only those exact paths: anything below /join is the app, as in production.
+      // Vite still serves the SPA here. Apache does not: unknown paths, including /join/abc, are HTTP 404.
       expect(await pages(base, ["join/abc", "/"])).toEqual(['200 id="root"', '200 id="root"']);
     } finally { await dev.close(); }
 
@@ -193,6 +198,13 @@ describe("route maps for /join and /get", () => {
     expect(netlify.size).toBe(11); // four /join and /get paths, six /privacy /support /delete-account paths, plus the /* app fallback
     expect(netlify.get("/*")).toBe("/index.html");
     expect(apacheRules).toHaveLength(2); // QSA on both: the invite token survives the rewrite
+    expect(apache).toContain("ErrorDocument 404 /404.html");
+    expect(apache).not.toMatch(/RewriteRule \^ index\.html/);
+    for (const rule of ["^privacy$ index.html [L]", "^support$ index.html [L]", "^auth(/.*)?$ index.html [L]", "^lists(/.*)?$ index.html [L]"]) {
+      expect(apache, rule).toContain(`RewriteRule ${rule}`);
+    }
+    expect(notFound).toContain('data-page="missing"');
+    expect(notFound).toContain("This page isn’t here.");
   });
   it("are matched by the iOS universal-link file for /join, /join/ (with a token) and /get", () => {
     const components = JSON.parse(aasaSource).applinks.details[0].components as { "/": string; "?"?: { token: string } }[];

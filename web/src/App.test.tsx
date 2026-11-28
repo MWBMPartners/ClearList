@@ -24,6 +24,14 @@ describe("routes", () => {
       expect(redirect(path), path).toEqual(["/", "true"]);
     }
   });
+  it("hides the App Store badge while no real id is configured", () => {
+    const html = render("/");
+    expect(html).toContain("Open ClearList");
+    expect(html).toContain("Release link coming soon");
+    expect(html).not.toContain("id000000000");
+    expect(html).not.toContain("apps.apple.com");
+    expect(html).not.toContain("Download on the App Store");
+  });
   it("renders the real pages without redirecting", () => {
     expect(render("/support")).toContain("How can we help?");
     expect(render("/privacy")).toContain("Privacy");
