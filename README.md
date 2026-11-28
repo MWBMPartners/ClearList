@@ -1,5 +1,7 @@
 # Clearlist
 
+Team status (snapshot, updated by the Eng Lead): [docs/TEAM_STATUS.md](docs/TEAM_STATUS.md).
+
 Clearlist is a local-first shopping and household-list app for iPhone, with an Apple Watch companion, widgets, Siri shortcuts, and a share extension. It supports shared shopping lists, reusable templates, receipt capture, purchase history, and spending insights.
 
 This repository holds both apps and what they share: the iPhone app in `ios/`, the Android app in `android/` (a Kotlin and Jetpack Compose port of the iOS app; Firebase, Google sign-in and Play remain owner steps, see [its README](android/README.md)), and the Supabase backend, website and project docs at the top level.
