@@ -13,4 +13,4 @@
 - Perks: extra icons and themes plus higher AI limits (list and receipt scanning, grocery splitting). More recipe sharing and meal planning only once those ship.
 - Free tier has a proposed monthly AI receipt-scan allowance (the number in `supabase/migrations/20261106120000_indexed_push_audience_and_scan_window.sql`, `clearlist_scan_usage`), with the remaining allowance shown in the app. Monthly, annual, lifetime and tips options.
 - Optional proposed prompt after a check-off count, shown once and easy to dismiss. That count is not set in code yet.
-- Prices pending Monetisation's costed pack, then Compliance re-check, then Xavier.
+- Pricing approved by Xavier 2026-11-28: £0.99/month, £8/year. Lifetime: undecided, not offered for now.
