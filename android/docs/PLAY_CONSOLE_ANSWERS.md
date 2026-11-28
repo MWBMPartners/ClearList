@@ -82,8 +82,8 @@ For every type Play asks four things: collected, shared or both; processed ephem
 
 | Data type | Collected / shared | Ephemeral? | Required or optional | Why collected | Why shared |
 |---|---|---|---|---|---|
-| Approximate location | **Collected and shared** | Yes | Optional | App functionality | App functionality |
-| Precise location | **Collected and shared** | No | Optional | App functionality | App functionality |
+| Approximate location | Collected | Yes | Optional | App functionality | — |
+| Precise location | Collected | No | Optional | App functionality | — |
 | Name | Collected | No | Optional | App functionality; Account management | — |
 | Email address | Collected | No | Optional | Account management | — |
 | User IDs | Collected | No | Optional | App functionality; Account management; Fraud prevention, security, and compliance | — |
@@ -98,8 +98,8 @@ For every type Play asks four things: collected, shared or both; processed ephem
 
 What each covers (for your own check against the policy; not pasted):
 
-- **Approximate location:** a place on a list, rounded to about 1 km (2 decimal places) before it leaves the phone, sent to our `weather` function and then to Apple WeatherKit (`Weather.kt` `WeatherRequest.rounded`). Also the centre of an Android plan-place search: the phone sends the stop's coordinates, and our server rounds them to 0.1° (about 11 km) before the Apple Maps Server API (`places/handler.ts`). Not the phone's live GPS. Not stored as its own row; the request is not kept as coordinates. Ephemeral for that reason.
-- **Precise location:** a place the person saves on an event, trip or plan, at the precision it was geocoded. Android writes `place_lat` and `place_lng` to Supabase with the list (`SyncedPlace.kt`). A travel time sends those coordinates to our `places` function (`op: eta`); the server passes them to Apple at 6 decimal places (`places/handler.ts` `coord6`). A plan-place search also sends the stop's full coordinates to our server before that 0.1° rounding. Shared with members of a shared list, because the place is part of the list, and with Apple for the travel time. Optional: a list works with no place. The phone's live position for store arrival is not this tick.
+- **Approximate location:** the centre of an Android plan-place search, as Apple receives it. The phone sends the stop's coordinates to our server, which rounds them to 0.1° (about 11 km) before the Apple Maps Server API (`places/handler.ts`). That area is larger than Play's 3 km² threshold for approximate location. It is not stored as its own row, so the row is ephemeral. Apple Maps processes it for us, which is not sharing under Play's definition. The phone's live GPS is not this tick.
+- **Precise location:** a place saved on an event, trip or plan, at the precision it was geocoded. Android writes `place_lat` and `place_lng` to Supabase with the list (`SyncedPlace.kt`), and iPhone does the same (`ModelsPlace.swift` `columns`, `ServicesSharedListItemMerge.swift`). A travel time sends those coordinates to our `places` function (`op: eta`); the server passes them to Apple at 6 decimal places (`places/handler.ts` `coord6`). Weather sends the same kind of place rounded to 2 decimal places, about 1.1 km (`Weather.kt` `WeatherRequest.rounded`). A cell of that size is finer than Play's 3 km² approximate threshold, so weather is Precise, not Approximate. The saved coordinates are kept with the list, so the row is not ephemeral. Apple Maps and WeatherKit process them for us, which is not sharing. Optional: a list works with no place. The phone's live position for store arrival is not this tick.
 - **Name:** the display name from Google, shown to members of shared lists. **Email:** Google's address, kept by the sign-in service; never shown to others. **User IDs:** the account UUID on what the person writes, and the Google identity behind it.
 - **Purchase history:** shared and backed-up list items with quantities, prices and ticks; receipt items read by AI. **Shared** because product names from saved receipts and scanned barcodes go to Open Food Facts, which isn't our processor.
 - **Other financial info:** list budgets. **Draft, same type, not a new tick:** Monzo, PayPal and Revolut usernames (optional, shown only to co-members, deletable), settlements on shared lists (who paid whom, how much, when, and whether the recipient confirmed), and recurring shared bills. Personal payments stay on the phone. Frankfurter/ECB rates stored for everyone hold no information about the person; the request is a usage record (below). Policy wording for this is still the owner's draft in `Legal.tsx`.
@@ -130,7 +130,7 @@ The in-app disclosure, the paste-ready declaration and the demo-video script are
 
 The phone's live position for those arrival reminders is processed on the device. `FusedLocationProvider` reads it (`AndroidLocation.kt`) and Google Play services watches the saved stores (`GmsGeofencing`). That position is not sent to ClearList.
 
-Place coordinates are a different path, and Data safety ticks both Location types for them (§2.2). **Approximate:** weather sends a place rounded to about 1 km. **Precise:** the saved place's latitude and longitude are stored on our server and sent for a travel time at the precision they were saved. A GPS-level coordinate counts as Precise. A rounded or city-level one (about 1 km, or the 11 km search centre Apple receives) counts as Approximate. Neither tick is the phone's live GPS.
+Place coordinates are a different path, and Data safety ticks both Location types for them (§2.2). Both rows are **Collected** only. Apple Maps and WeatherKit process them for us, so Shared is —. **Approximate:** the plan-place search centre Apple receives, about 11 km (0.1°), which is coarser than Play's 3 km² threshold. **Precise:** the saved place and a travel time, at the precision they were saved, and weather rounded to 2 decimal places (about 1.1 km). That weather cell is finer than 3 km², so it is Precise. Neither tick is the phone's live GPS.
 
 ### 3.4 Foreground location (no form)
 

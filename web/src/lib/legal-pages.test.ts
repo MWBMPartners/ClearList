@@ -88,7 +88,7 @@ describe("privacy policy", () => {
       "aged 18 and over", "PECR regulation 6(4)", "clearlist.db", "90 days",
       "Apple Maps Server API", "WeatherKit", "Google Play services", "within one month",
       "Booking import tells you before reading", "Receipt and bill scans do not yet show that notice",
-      "names from lists shared with you", "about 1 km", "about 11 km",
+      "names from lists shared with you", "about 1.1 km", "about 11 km",
       "DraftPolicy",
     ]) expect(legalSource).toContain(phrase);
   });

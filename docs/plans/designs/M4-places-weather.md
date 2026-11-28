@@ -1404,19 +1404,21 @@ The device's own location is never read for any of this.
   list, its name, address and map position are saved with the list, and shared with its members if
   you share it. On Android, what you type to find a place is sent to our server and to Apple Maps
   to suggest places; we don't keep it with your account. To show weather, the app sends the
-  place's approximate position (to about 1 km) and the dates to our server, which asks Apple
+  place's position rounded to two decimal places (about 1.1 km) and the dates to our server, which asks Apple
   Weather; neither learns who you are from it. Weather data is provided by Apple Weather."
 - **Play Data Safety** (`android/docs/PLAY_DATA_SAFETY.md`):
   - §2.1 "Other user-generated content" gains "places on lists".
   - Add a row: "App activity ▸ In-app search history: place searches, processed by our server and
     Apple Maps, not stored with the account (processed ephemerally: yes)."
-  - Location stays **Not collected**, since no device location is used. The owner must confirm
-    that a destination the user picks isn't "Location" under Play's definition.
+  - Location is collected, not shared. The form answers are in `PLAY_CONSOLE_ANSWERS.md`:
+    weather at two decimal places (about 1.1 km) is Precise, and the ~11 km search centre is
+    Approximate. The phone's live position is not sent.
   - §3 gains "Apple Maps Server API" and "Apple WeatherKit" (processors, through our server) and
     "weatherkit.apple.com" (the mark image, from the device).
-- **App Store privacy:** places count as Other User Content, already declared in
-  `PrivacyInfo.xcprivacy`. The owner confirms "Location" isn't required, for the same reason as on
-  Play.
+- **App Store privacy:** places also count as Other User Content, already declared in
+  `PrivacyInfo.xcprivacy`. Precise Location and Coarse Location are declared there too: a saved
+  place and a travel time leave the phone at the precision they were saved (three or more decimal
+  places), and weather leaves rounded to two decimal places, which is coarse on Apple's scale.
 - **Apple's terms:** the owner confirms that the 24 h Maps cache and the stored place IDs and
   coordinates are within the Maps Server API terms (Apple describes place IDs as stable
   identifiers), and that the 3 h and 30-day weather caches are within the WeatherKit terms.
