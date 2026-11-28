@@ -2,7 +2,7 @@
 
 Paste-ready text for Play Console ▸ App content ▸ Sensitive app permissions ▸ Location permissions, and the demo video the owner will record. The in-app disclosure is already built (`BackgroundLocationDisclosure`, `android/feature/settings/src/main/kotlin/com/mwbm/clearlist/feature/settings/StoreLocations.kt`). Its strings are `stores_background_title`, `stores_background_message`, `stores_background_not_now` and `stores_background_continue`.
 
-The privacy policy quotes the same sentence (`web/src/pages/Legal.tsx`, still marked `DRAFT, NOT YET APPROVED`). Location for this feature is processed on the device. It is not sent to ClearList's servers. Data safety leaves both Location types unticked.
+The privacy policy quotes the same sentence (`web/src/pages/Legal.tsx`, still marked `DRAFT, NOT YET APPROVED`). The phone's live position for store arrival is processed on the device and is not sent to ClearList's servers. Data safety ticks Approximate and Precise location for place coordinates that do leave the phone (`PLAY_CONSOLE_ANSWERS.md` §2.2), not for this live position.
 
 <a id="what-the-disclosure-says"></a>
 
@@ -30,10 +30,10 @@ ClearList uses your location in the background, even when the app is closed, to 
 | Is the feature core / does the user expect it? | Yes. It is off until the user turns it on in Settings › Features › Store Locations, and the disclosure above is shown before the system prompt. |
 | Why background access is required | Android reports a geofence entry only to an app allowed location all the time, and the arrival happens when the app is closed. |
 
-Feature description (412 characters):
+Feature description (447 characters):
 
 ```
-Store arrival reminders: when the user arrives at a store they saved in ClearList, the app shows a notification reminding them of the list linked to that store, even when the app is closed. It is off until they turn it on in Settings > Features > Store Locations. Android reports a geofence entry only to an app allowed location all the time. Location is processed on the device and is never sent to our servers.
+Store arrival reminders: when the user arrives at a store they saved in ClearList, the app shows a notification reminding them of the list linked to that store, even when the app is closed. It is off until they turn it on in Settings > Features > Store Locations. Android reports a geofence entry only to an app allowed location all the time. The phone's live position for this reminder is processed on the device and is never sent to our servers.
 ```
 
 How the user turns it off, if the form asks: Not Now on the disclosure; turn arrival alerts off under Settings › Features › Store Locations; delete the saved stores; or set ClearList's location permission to anything other than "Allow all the time" in Android settings.

@@ -1415,10 +1415,14 @@ The device's own location is never read for any of this.
     Approximate. The phone's live position is not sent.
   - §3 gains "Apple Maps Server API" and "Apple WeatherKit" (processors, through our server) and
     "weatherkit.apple.com" (the mark image, from the device).
-- **App Store privacy:** places also count as Other User Content, already declared in
-  `PrivacyInfo.xcprivacy`. Precise Location and Coarse Location are declared there too: a saved
-  place and a travel time leave the phone at the precision they were saved (three or more decimal
-  places), and weather leaves rounded to two decimal places, which is coarse on Apple's scale.
+- **App Store privacy decision:** declare both, linked to the user, for app functionality, not
+  tracking, in `PrivacyInfo.xcprivacy`. **Precise Location:** a saved event or plan place syncs
+  `place_lat` / `place_lng` (`ModelsPlace.swift` `columns`; `ServicesSharedListItemMerge.swift`)
+  and Optimise Day sends those coordinates for a travel time (`ServicesDayOptimise.swift`
+  `PlacesETAReply.body`). **Coarse Location:** weather sends the place rounded to two decimal
+  places (`ServicesWeatherService.swift` `WeatherRequest.rounded`), which is coarser than Apple's
+  three-decimal precise threshold. Place search stays in MapKit on the device and is not a location
+  row. Places also remain Other User Content, already declared.
 - **Apple's terms:** the owner confirms that the 24 h Maps cache and the stored place IDs and
   coordinates are within the Maps Server API terms (Apple describes place IDs as stable
   identifiers), and that the 3 h and 30-day weather caches are within the WeatherKit terms.
