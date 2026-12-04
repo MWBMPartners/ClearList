@@ -312,6 +312,43 @@ public class TripViewModel
             viewModelScope.launch { write(stop, before, after) }
         }
 
+        /**
+         * A plan's start from the card's time or "Set Time…" (F2 §4.1; iOS `TripPlanOps.setTime`): a minute of its day in the
+         * stop's zone, or null to clear it, by the rule Item Details uses (`TripPlanEdits.setTime`).
+         */
+        public fun setTime(
+            stopId: UUID,
+            itemId: UUID,
+            minute: Int?,
+        ) {
+            val stop = stop(stopId) ?: return
+            if (!state.value.access.canEdit) return
+            val current = state.value
+            val before = current.items(stopId)
+            val after = TripPlanEdits.setTime(before, itemId, minute, current.zone(stop), current.shiftLater)
+            viewModelScope.launch { write(stop, before, after) }
+        }
+
+        /**
+         * An idea suggestion tapped above a day's add bar (F2 §3.3; iOS `TripPlanOps.planIdea`): the idea moves to [day],
+         * keeping its remembered time of day, and takes [minute] when the bar's text had a time. One write.
+         */
+        public fun planIdea(
+            stopId: UUID,
+            itemId: UUID,
+            day: String,
+            minute: Int?,
+        ) {
+            val stop = stop(stopId) ?: return
+            if (!state.value.access.canEdit) return
+            val current = state.value
+            val zone = current.zone(stop)
+            val before = current.items(stopId)
+            val moved = TripPlanEdits.move(before, itemId, day, zone, current.shiftLater)
+            val after = if (minute != null) TripPlanEdits.setTime(moved, itemId, minute, zone, current.shiftLater) else moved
+            viewModelScope.launch { write(stop, before, after) }
+        }
+
         /** A drop's payload: each plan of this stop it names moves to [day]; true when one did (iOS `drop`, ViewsStopAgendaView.swift:418-429). */
         public fun drop(
             stopId: UUID,

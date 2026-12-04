@@ -1,7 +1,10 @@
 package com.mwbm.clearlist.feature.trip
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -48,7 +51,11 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -72,12 +79,16 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripAddBar
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
+import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.WeatherText
@@ -227,6 +238,9 @@ internal fun StopAgenda(
     var dayInView by remember { mutableStateOf<String?>(null) }
     var ideasAtTop by remember { mutableStateOf(true) }
     var text by remember { mutableStateOf("") }
+    // F2 §1.2: a trip just made in New List gives its add bar the keyboard, once (iOS `focusAddBar`).
+    var focusAddBar by remember(node.id) { mutableStateOf(false) }
+    LaunchedEffect(node.id) { if (TripStart.takeFresh(node.id)) focusAddBar = true }
     val context = LocalContext.current
     LaunchedEffect(node.id, state.wantsWeather(node), state.days(node)) { actions.loadWeather(node.id) }
     // Votes (iOS `.task(id: node.id)` through `StopAgendaVotes.opens`): the cached ones show, then they're pulled.
@@ -294,14 +308,26 @@ internal fun StopAgenda(
             }
         }
         if (access.showsAddBar) {
+            // The day the bar adds to is the day its idea suggestions go to (F2 §3; iOS `StopAgendaAddBar`): none in Ideas.
+            val target = TripAddBar.targetDay(current, days, dayInView, ideasAtTop)
+            val typed = IdeaSuggestions.typed(text)
+            val shown = if (target == null) emptyList() else IdeaSuggestions.pick(typed.query, ideas)
             PlanAddBar(
                 text,
                 { text = it },
                 TripAddBar.placeholder(current, days, dayInView, ideasAtTop),
                 "add-plan",
                 accent,
+                ideas = shown,
+                ideaDay = target,
+                onPickIdea = { idea ->
+                    if (target != null) {
+                        actions.planIdea(node.id, idea.id, target, typed.startMinute)
+                        text = ""
+                    }
+                },
+                focusRequest = focusAddBar,
             ) {
-                val target = TripAddBar.targetDay(current, days, dayInView, ideasAtTop)
                 if (actions.addPlan(node.id, text, target, null)) text = ""
             }
         }
@@ -464,6 +490,8 @@ internal fun planActions(
         stops = state.otherStops(stop),
         moveEarlier = if (TripPlanEdits.canShift(items, item.id, -1)) ({ actions.shift(stop.id, item.id, -1) }) else null,
         moveLater = if (TripPlanEdits.canShift(items, item.id, 1)) ({ actions.shift(stop.id, item.id, 1) }) else null,
+        // F2 §4.1: a plan on a day sets its time from the card; an idea's time stays in Item Details.
+        setTime = if (item.dayDate == null) null else ({ actions.setTime(stop.id, item.id, it) }),
     )
 }
 
@@ -862,8 +890,10 @@ private fun EmptyTripCard(
 // Add bar
 
 /**
- * The add bar's field in the lists' style, for plans (iOS `PlanAddBar`, :54-101): a plus, a field with its placeholder, and a trailing
- * slot (the Day screen's time button). Done on the keyboard submits.
+ * The add bar's field in the lists' style, for plans (iOS `PlanAddBar`): a plus, a field with its placeholder, and a trailing
+ * slot (the Day screen's time button). Done on the keyboard submits. While the field has focus and the bar adds to a day
+ * ([ideaDay]), [ideas] (already picked by `IdeaSuggestions`) sit right above it, one tap from that day (F2 §3). [focusRequest]
+ * gives the field the keyboard (F2 §1.2: a trip just made in New List).
  */
 @Composable
 internal fun PlanAddBar(
@@ -873,12 +903,61 @@ internal fun PlanAddBar(
     tag: String,
     accent: Color,
     trailing: @Composable () -> Unit = {},
+    ideas: List<ListItem> = emptyList(),
+    ideaDay: String? = null,
+    onPickIdea: (ListItem) -> Unit = {},
+    focusRequest: Boolean = false,
     onSubmit: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val shape = RoundedCornerShape(if (tokens.style == com.mwbm.clearlist.core.designsystem.ClearlistStyle.COMPACT) 12.dp else 100.dp)
-    Box(Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(focusRequest) {
+        if (focusRequest) {
+            // After the screen's push settles, as iOS waits before asking.
+            kotlinx.coroutines.delay(FOCUS_DELAY_MILLIS)
+            requester.requestFocus()
+        }
+    }
+    val haptics = rememberClearlistHaptics()
+    val showsIdeas = focused && ideaDay != null && ideas.isNotEmpty()
+    val reduceMotion = rememberReduceMotion()
+    Column(Modifier.fillMaxWidth().background(colors.canvas)) {
+        val row: @Composable () -> Unit = {
+            if (ideaDay != null) {
+                IdeaSuggestionRow(ideas, ideaDay, accent) { idea ->
+                    haptics(ClearlistHaptic.SUCCESS)
+                    onPickIdea(idea)
+                }
+            }
+        }
+        if (reduceMotion) {
+            if (showsIdeas) row()
+        } else {
+            AnimatedVisibility(showsIdeas, enter = fadeIn(tween(IDEAS_FADE_MILLIS)), exit = fadeOut(tween(IDEAS_FADE_MILLIS))) { row() }
+        }
+        PlanAddField(text, onText, placeholder, tag, accent, shape, trailing, requester, { focused = it }, onSubmit)
+    }
+}
+
+/** The bar's field itself (iOS `PlanAddBar.field`). */
+@Composable
+private fun PlanAddField(
+    text: String,
+    onText: (String) -> Unit,
+    placeholder: String,
+    tag: String,
+    accent: Color,
+    shape: RoundedCornerShape,
+    trailing: @Composable () -> Unit,
+    requester: FocusRequester,
+    onFocused: (Boolean) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -902,7 +981,11 @@ internal fun PlanAddBar(
                 androidx.compose.foundation.text.BasicTextField(
                     text,
                     onText,
-                    Modifier.fillMaxWidth().testTag(tag),
+                    Modifier
+                        .fillMaxWidth()
+                        .focusRequester(requester)
+                        .onFocusChanged { onFocused(it.isFocused) }
+                        .testTag(tag),
                     textStyle = appText(16f, colors.text),
                     singleLine = true,
                     cursorBrush =
@@ -922,6 +1005,70 @@ internal fun PlanAddBar(
         }
     }
 }
+
+/**
+ * Up to three ideas above a day's add bar (F2 §3.2; iOS `IdeaSuggestionRow`, `idea-suggestions`): `lightbulb` and the name in
+ * a capsule (`idea-suggestion-<uuid>`), read as "Plan Colosseum on Tue 17 Jun"; a tap plans the idea on [day].
+ */
+@Composable
+internal fun IdeaSuggestionRow(
+    ideas: List<ListItem>,
+    day: String,
+    accent: Color,
+    onPick: (ListItem) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val locale = LocalConfiguration.current.locales[0]
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .testTag("idea-suggestions"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (idea in ideas) {
+            val label = TripText.planIdeaOn(idea.name, day, locale)
+            Box(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .clickable(role = Role.Button) { onPick(idea) }
+                    .clearAndSetSemantics {
+                        contentDescription = label
+                        role = Role.Button
+                        testTag = "idea-suggestion-${idea.id.toString().lowercase()}"
+                        onClick {
+                            onPick(idea)
+                            true
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier
+                        .widthIn(max = 240.dp)
+                        .background(colors.field, RoundedCornerShape(100.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Symbol("lightbulb", 15f, accent)
+                    BasicText(
+                        idea.name,
+                        style = appText(15f, colors.text, FontWeight.Medium),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val FOCUS_DELAY_MILLIS = 450L
+private const val IDEAS_FADE_MILLIS = 150
 
 // Drag and drop
 

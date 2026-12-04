@@ -50,6 +50,7 @@ import com.mwbm.clearlist.core.featureslogic.TripCountdown
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherConditions
 import com.mwbm.clearlist.core.model.ClearList
@@ -88,7 +89,7 @@ internal fun TripOverview(
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 16.dp, vertical = 0.dp),
     ) {
-        item(key = "header") { TripHeader(node, state, actions, accent) }
+        item(key = "header") { TripHeader(node, state, actions, accent, onOpenStop) }
         stops.forEach { stop ->
             item(key = "stop-${stop.id}") {
                 TimelineRow(
@@ -184,6 +185,7 @@ private val SUB_STOP_INDENT = 24.dp
 /**
  * The header (iOS `TripHeader`, :112-172; `trip-header`): the node's name, its span, the flip-clock countdown before departure
  * ("until the trip", `trip-countdown`) or "Day n of total" during it (`trip-progress`), and the weather summary (`trip-weather`).
+ * During the trip, when a stop is on today, "Day n of total" leads to it: "Today in Rome" under it, one tap (`trip-today`, F2 §2.3).
  */
 @Composable
 private fun TripHeader(
@@ -191,6 +193,7 @@ private fun TripHeader(
     state: TripState,
     actions: TripActions,
     accent: Color,
+    onOpenStop: (UUID) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
     val zone = state.zone(node)
@@ -217,12 +220,15 @@ private fun TripHeader(
                     LiveFlipClock(phase.target, accent, clock = LocalTripNow.current)
                     BasicText(stringResource(R.string.trip_countdown_label), style = appText(13f, colors.textSecondary))
                 }
-            is TripCountdown.Phase.During ->
-                BasicText(
-                    stringResource(R.string.trip_progress, phase.day, phase.total),
-                    Modifier.testTag("trip-progress"),
-                    style = appText(17f, colors.text, FontWeight.SemiBold),
-                )
+            is TripCountdown.Phase.During -> {
+                val progress = stringResource(R.string.trip_progress, phase.day, phase.total)
+                val today = TripToday.stop(node.id, state.lists, now, state.deviceZone)
+                if (today != null) {
+                    TodayRow(progress, today) { onOpenStop(today.id) }
+                } else {
+                    BasicText(progress, Modifier.testTag("trip-progress"), style = appText(17f, colors.text, FontWeight.SemiBold))
+                }
+            }
             TripCountdown.Phase.After -> Unit
         }
         if (ui != null) {
@@ -250,6 +256,44 @@ private fun TripHeader(
             openLink = { context.openLink(it) },
             onDismiss = { weatherDay = null },
         )
+    }
+}
+
+/**
+ * "Day 3 of 7" over "Today in Rome", with a chevron: one tap from the overview to today's stop (F2 §2.3; iOS `TripHeader`'s
+ * `trip-today` link). Read as one button, "Day 3 of 7, Today in Rome", with the hint "Opens today's stop".
+ */
+@Composable
+private fun TodayRow(
+    progress: String,
+    stop: ClearList,
+    onOpen: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val todayIn = stringResource(R.string.trip_today_in, stop.name)
+    val hint = stringResource(R.string.trip_today_hint)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
+            .clearAndSetSemantics {
+                testTag = "trip-today"
+                contentDescription = "$progress, $todayIn"
+                role = Role.Button
+                onClick(hint) {
+                    onOpen()
+                    true
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(progress, style = appText(17f, colors.text, FontWeight.SemiBold))
+            BasicText(todayIn, style = appText(15f, colors.textSecondary))
+        }
+        Symbol("chevron.right", 13f, colors.textTertiary)
     }
 }
 

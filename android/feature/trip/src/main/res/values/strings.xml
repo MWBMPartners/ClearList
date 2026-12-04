@@ -58,6 +58,9 @@
     <!-- The overview (ViewsTripOverviewView.swift:12-330). -->
     <string name="trip_countdown_label">until the trip</string>
     <string name="trip_progress" tools:ignore="PluralsCandidate">Day %1$d of %2$d</string>
+    <!-- During the trip, "Day 3 of 7" leads to today's stop (F2 §2.3, ViewsTripOverviewView.swift). -->
+    <string name="trip_today_in">Today in %1$s</string>
+    <string name="trip_today_hint">Opens today\'s stop</string>
     <string name="trip_owner_only">Only the trip\'s owner can add stops.</string>
     <string name="trip_not_in_stop">Not in a Stop</string>
     <string name="stop_card_hint">open the stop</string>
@@ -118,14 +121,16 @@
     <string name="plan_move_to_ideas">Move to Ideas</string>
     <string name="plan_move_to_stop">Move to Stop…</string>
     <string name="plan_move_to_action">Move to %1$s</string>
+    <!-- The card's time button, its menu entry and its picker (F2 §4.1, ViewsPlanCard.swift). -->
+    <string name="plan_set_time">Set Time…</string>
+    <string name="plan_no_time">No Time</string>
+    <string name="plan_change_time">Change time, %1$s</string>
     <string name="plan_delete">Delete</string>
 
     <!-- Stop Details (ViewsStopDetailsSheet.swift:27-136). -->
     <string name="stop_name">Name</string>
     <string name="stop_place">Place</string>
     <string name="stop_dates_toggle">Add Dates</string>
-    <string name="stop_first_day">First Day</string>
-    <string name="stop_last_day">Last Day</string>
     <string name="stop_add">Add</string>
     <string name="event_find_on_map">Find on Map</string>
     <string name="event_remove_place">Remove Place</string>

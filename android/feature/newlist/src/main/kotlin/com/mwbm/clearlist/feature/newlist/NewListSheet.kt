@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.newlist
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
@@ -89,6 +93,7 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.ListColourSwatches
 import com.mwbm.clearlist.core.designsystem.component.ListKindPicker
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.RangeCalendar
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.listKindTag
@@ -96,7 +101,15 @@ import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetStat
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
+import com.mwbm.clearlist.core.featureslogic.TripText
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 /** The name field (iOS `new-list-name`). */
@@ -121,6 +134,12 @@ public class NewListActions(
     public val typeBudget: (String) -> Unit = {},
     public val useSuggestedBudget: () -> Unit = {},
     public val create: () -> Unit = {},
+    /** A new trip's Where and When (F2 §1.1). */
+    public val pickTripPlace: (Place) -> Unit = {},
+    public val removeTripPlace: () -> Unit = {},
+    public val pickTripDays: (DateRangePick) -> Unit = {},
+    public val placeQuery: (String) -> Unit = {},
+    public val resolvePlace: suspend (PlaceSearch.Suggestion) -> Place? = { null },
 )
 
 /**
@@ -158,6 +177,11 @@ public fun NewListSheet(
                 chooseTemplate = viewModel::chooseTemplate,
                 typeBudget = viewModel::typeBudget,
                 useSuggestedBudget = viewModel::useSuggestedBudget,
+                pickTripPlace = viewModel::pickTripPlace,
+                removeTripPlace = viewModel::removeTripPlace,
+                pickTripDays = viewModel::pickTripDays,
+                placeQuery = viewModel::placeQuery,
+                resolvePlace = viewModel::resolvePlace,
                 create = {
                     scope.launch {
                         // iOS dismisses and opens the list together: the list is pushed under the sheet as it goes.
@@ -190,7 +214,8 @@ public fun NewListSheet(
 /**
  * The sheet's content (ViewsNewListSheet.swift:71-121): Cancel and the title, then the form in a scroll view
  * (templates, the name row, Type, Colour, Budget; 20 in from the sides, 28 apart), then a divider and the create
- * button, above the keyboard.
+ * button, above the keyboard. A new trip's Where and When sit under the name (F2 §1.1); Where opens Find a Place in the
+ * sheet, as iOS pushes it.
  */
 @Composable
 internal fun NewListContent(
@@ -208,6 +233,25 @@ internal fun NewListContent(
             Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         }
     val tint = ClearlistTheme.tokens.listBaseColor(state.form.colorHex)
+    var searching by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = searching) { searching = false }
+    if (searching) {
+        Box(Modifier.fillMaxSize().then(insets)) {
+            PlaceSearchPage(
+                state.placeSearch,
+                initialQuery = state.trip.place?.name ?: state.form.trimmedName,
+                onQuery = actions.placeQuery,
+                onResolve = actions.resolvePlace,
+                onPicked = { picked ->
+                    actions.pickTripPlace(picked)
+                    searching = false
+                },
+                onBack = { searching = false },
+                backLabel = title,
+            )
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().then(insets).semantics { paneTitle = title }) {
         NavigationBar(title, actions.onCancel)
         Column(
@@ -218,7 +262,10 @@ internal fun NewListContent(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             if (state.templates.isNotEmpty()) TemplateSection(state, actions.chooseTemplate)
-            NameRow(state, tint, actions.typeName, focusesName)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NameRow(state, tint, actions.typeName, focusesName)
+                if (state.makesTrip) TripRows(state, tint, { searching = true }, actions.removeTripPlace, actions.pickTripDays)
+            }
             Section(stringResource(R.string.new_list_type)) { ListKindPicker(state.form.kind, tint, actions.pickKind) }
             Section(stringResource(R.string.new_list_colour)) { ListColourSwatches(state.form.colorHex, actions.pickColor) }
             BudgetSection(state, tint, actions.typeBudget, actions.useSuggestedBudget)
@@ -585,6 +632,101 @@ private fun rememberFieldText(formText: String): FieldText {
     }
     return field
 }
+
+/**
+ * A new trip's place and days (F2 §1.1; iOS `tripRows`): "Add a place" opens Find a Place (`new-trip-place`, with
+ * `new-trip-place-remove` once one is set), and "Add dates" shows the range calendar under it (`new-trip-dates`). The days
+ * are local days on the phone's calendar; Create stores them at noon in the place's zone, as Trip Details does.
+ */
+@Composable
+private fun TripRows(
+    state: NewListState,
+    tint: Color,
+    onFindPlace: () -> Unit,
+    onRemovePlace: () -> Unit,
+    onDays: (DateRangePick) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val locale = LocalLocale.current.platformLocale
+    var showCalendar by rememberSaveable { mutableStateOf(false) }
+    val place = state.trip.place
+    val days = state.trip.range.saved
+    val findHint = stringResource(R.string.new_trip_place_hint)
+    val calendarHint = stringResource(if (showCalendar) R.string.new_trip_dates_hide else R.string.new_trip_dates_show)
+    val removeLabel = stringResource(R.string.new_trip_remove_place)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.field)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TripRow(
+                "mappin.and.ellipse",
+                place?.name ?: stringResource(R.string.new_trip_add_place),
+                place != null,
+                tint,
+                Modifier
+                    .weight(1f)
+                    .alpha(if (state.canFindPlace) 1f else DISABLED_ALPHA)
+                    .clickable(enabled = state.canFindPlace, role = Role.Button, onClickLabel = findHint, onClick = onFindPlace)
+                    .testTag("new-trip-place"),
+            )
+            if (place != null) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clickable(role = Role.Button, onClick = onRemovePlace)
+                        .semantics { contentDescription = removeLabel }
+                        .testTag("new-trip-place-remove"),
+                    contentAlignment = Alignment.Center,
+                ) { Symbol("xmark.circle.fill", 17f, colors.textSecondary) }
+                Box(Modifier.width(4.dp))
+            }
+        }
+        Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(Dp.Hairline).background(separator()))
+        TripRow(
+            "calendar",
+            days?.let { TripText.dayRange(it.first, it.second, locale) } ?: stringResource(R.string.new_trip_add_dates),
+            days != null,
+            tint,
+            Modifier
+                .clickable(role = Role.Button, onClickLabel = calendarHint) { showCalendar = !showCalendar }
+                .testTag("new-trip-dates"),
+            chevron = if (showCalendar) "chevron.up" else "chevron.down",
+        )
+        if (showCalendar) {
+            RangeCalendar(
+                state.trip.range,
+                onDays,
+                TripTime.localDate(Instant.now(), ZoneId.systemDefault()),
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                accent = tint,
+            )
+        }
+    }
+}
+
+/** One of [TripRows]: the symbol in the list's colour, the value (secondary until set), and the calendar's chevron. */
+@Composable
+private fun TripRow(
+    symbol: String,
+    value: String,
+    isSet: Boolean,
+    tint: Color,
+    modifier: Modifier,
+    chevron: String? = null,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(24.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            Symbol(symbol, 17f, tint)
+        }
+        BasicText(value, Modifier.weight(1f), style = text(16f, if (isSet) colors.text else colors.textSecondary))
+        chevron?.let { Box(Modifier.clearAndSetSemantics {}) { Symbol(it, 13f, colors.textTertiary) } }
+    }
+}
+
+private const val DISABLED_ALPHA = 0.5f
 
 /** `Font.app(size:weight:)` in [color]. */
 @Composable

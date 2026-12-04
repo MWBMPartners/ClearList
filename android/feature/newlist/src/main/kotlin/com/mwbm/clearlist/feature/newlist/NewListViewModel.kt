@@ -7,11 +7,16 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.RecentReceipts
+import com.mwbm.clearlist.core.data.TripDetails
 import com.mwbm.clearlist.core.featureslogic.Analytics
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.LocalizedStandardOrder
 import com.mwbm.clearlist.core.featureslogic.NewListForm
+import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
 
@@ -31,6 +37,15 @@ import javax.inject.Inject
 public data class NewListTemplate(
     val list: ClearList,
     val itemCount: Int,
+)
+
+/**
+ * A trip's place and days, set before it exists (F2 §1.1, docs/plans/designs/F2-fewer-taps-itineraries.md; iOS `tripPlace`,
+ * `tripRange`). Kept while another kind is picked, in case Trip is picked again; used only when a trip is made.
+ */
+public data class NewListTrip(
+    val place: Place? = null,
+    val range: DateRangePick = DateRangePick(),
 )
 
 /** What the New List sheet draws (iOS `NewListSheet`). */
@@ -42,7 +57,15 @@ public data class NewListState(
     val suggestedBudget: Double? = null,
     /** The ISO 4217 code amounts are shown in (Settings ▸ Currency). */
     val currencyCode: String = "GBP",
+    /** The Where and When rows' values (F2 §1.1). */
+    val trip: NewListTrip = NewListTrip(),
+    /** Find a Place behind the Where row, and whether it's offered (signed in, the service up). */
+    val placeSearch: PlaceSearch.State = PlaceSearch.State(),
+    val canFindPlace: Boolean = false,
 ) {
+    /** The Trip kind with no template: Where and When show under the name (iOS `makesTrip`). */
+    val makesTrip: Boolean get() = form.kind?.id == "trip" && chosenTemplate == null
+
     /** The chosen template while it still exists (iOS `chosenTemplate`): the button reads "Create with n Items". */
     val chosenTemplate: NewListTemplate? get() = form.template?.let { key -> templates.firstOrNull { it.list.key == key } }
 
@@ -66,10 +89,12 @@ public class NewListViewModel
         private val repository: ListRepository,
         private val receipts: RecentReceipts,
         private val clock: Clock,
+        private val places: PlaceSearch,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val form = MutableStateFlow(startingForm())
         private val suggestedBudget = MutableStateFlow<Double?>(null)
+        private val trip = MutableStateFlow(NewListTrip())
         private var presentation: String? = null
         private var suggesting: Job? = null
         private var creating = false
@@ -84,7 +109,12 @@ public class NewListViewModel
             }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
         public val state: StateFlow<NewListState> =
-            combine(form, templates, suggestedBudget, settings.flow(AppSetting.CURRENCY_CODE), ::NewListState)
+            combine(
+                combine(form, templates, suggestedBudget, settings.flow(AppSetting.CURRENCY_CODE), trip) { f, t, b, c, trip ->
+                    NewListState(f, t, b, c, trip)
+                },
+                places.state,
+            ) { sheet, search -> sheet.copy(placeSearch = search, canFindPlace = places.isAvailable) }
                 .stateIn(
                     viewModelScope,
                     SharingStarted.Eagerly,
@@ -119,6 +149,7 @@ public class NewListViewModel
             presentation = id
             creating = false
             form.value = startingForm()
+            trip.value = NewListTrip()
             suggestedBudget.value = null
             suggesting?.cancel()
             suggesting =
@@ -136,6 +167,21 @@ public class NewListViewModel
         public fun chooseTemplate(template: ClearList): Unit = form.update { it.choosing(template) }
 
         public fun typeBudget(text: String): Unit = form.update { it.withBudgetText(text) }
+
+        /** F2 §1.1: the trip's place from Find a Place; an empty name takes the place's (iOS `showTripPlaceSearch`). */
+        public fun pickTripPlace(place: Place) {
+            trip.update { it.copy(place = place) }
+            form.update { if (it.trimmedName.isEmpty()) it.typing(place.name) else it }
+        }
+
+        public fun removeTripPlace(): Unit = trip.update { it.copy(place = null) }
+
+        /** A tap on the When row's calendar. */
+        public fun pickTripDays(range: DateRangePick): Unit = trip.update { it.copy(range = range) }
+
+        public fun placeQuery(text: String): Unit = places.setQuery(text)
+
+        public suspend fun resolvePlace(suggestion: PlaceSearch.Suggestion): Place? = places.resolve(suggestion)
 
         /** The "✨ Suggested" pill. */
         public fun useSuggestedBudget() {
@@ -161,7 +207,11 @@ public class NewListViewModel
                     // ViewsNewListSheet.swift `createList`; holiday plan M5 design 6.2).
                     current.template == null ->
                         current.newList(null, emptyList(), now)?.let { (list, _) ->
-                            repository.createList(if (current.kind?.id == "trip") list.copy(layout = TripLayout.ITINERARY) else list)
+                            if (current.kind?.id == "trip") {
+                                startTrip(repository.createList(list.copy(layout = TripLayout.ITINERARY)))
+                            } else {
+                                repository.createList(list)
+                            }
                         }
                     template == null -> null
                     else -> repository.startList(template) { stored, items -> current.newList(stored, items, now) }
@@ -171,6 +221,30 @@ public class NewListViewModel
                 if (current.template != null) form.update { it.withoutTemplate() }
             }
             return created
+        }
+
+        /**
+         * F2 §1.2 (iOS `createList`'s trip branch): the place and days through Trip Details' own save (zones, noon storage and
+         * bounds alike), in the phone's zone for a trip with no place; and the first add bar takes the keyboard.
+         */
+        private suspend fun startTrip(made: ClearList): ClearList {
+            val details = trip.value
+            val days = details.range.saved
+            if (details.place != null || days != null) {
+                TripDetails.save(
+                    repository,
+                    made,
+                    null,
+                    details.place,
+                    days?.first,
+                    days?.second,
+                    listOf(made),
+                    emptyMap(),
+                    ZoneId.systemDefault(),
+                )
+            }
+            TripStart.markFresh(made.id)
+            return made
         }
 
         private fun startingForm(): NewListForm =

@@ -53,8 +53,10 @@ import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
+import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -75,6 +77,10 @@ internal class TripActions(
     val toggleCrossOut: (stop: UUID, item: UUID) -> Unit = { _, _ -> },
     val delete: (stop: UUID, item: UUID) -> Unit = { _, _ -> },
     val moveToDay: (stop: UUID, item: UUID, day: String?) -> Unit = { _, _, _ -> },
+    /** F2 §4.1: a plan's start as a minute of its day; null clears it. */
+    val setTime: (stop: UUID, item: UUID, minute: Int?) -> Unit = { _, _, _ -> },
+    /** F2 §3.3: an idea suggestion's tap, the idea onto the day (at the typed minute, if any). */
+    val planIdea: (stop: UUID, item: UUID, day: String, minute: Int?) -> Unit = { _, _, _, _ -> },
     val moveToStop: (from: UUID, item: UUID, to: UUID) -> Unit = { _, _, _ -> },
     val shift: (stop: UUID, item: UUID, delta: Int) -> Unit = { _, _, _ -> },
     val reorder: (stop: UUID, day: String, item: UUID, index: Int) -> Unit = { _, _, _, _ -> },
@@ -217,6 +223,25 @@ internal fun TripScreen(
         onOpenTripDayTaken()
     }
     LaunchedEffect(openTripDay, state.loaded) { if (state.loaded) openTripDay?.let { takeDay(it) } }
+    // F2 §2.2 (iOS `TripTodayOpener`): a trip opened during it goes straight to today's stop, whose agenda opens on today. Once
+    // per trip screen: Back returns to the overview, which doesn't push again. Never for a read-only trip, when a day link is
+    // waiting (it decides where the trip opens), or when the screen opened deeper than the overview.
+    var todayDecided by rememberSaveable { mutableStateOf(false) }
+    val hasStops = state.children(state.rootId).isNotEmpty()
+    // The clock the overview's "Day 3 of 7" reads, so the trip opens on the stop its Today row names.
+    val tripNow = LocalTripNow.current
+    val openToday by rememberUpdatedState {
+        if (!todayDecided) {
+            if (state.readOnly || openTripDay != null || routes != listOf(TripRoute.Node(state.rootId))) {
+                todayDecided = true
+            } else if (hasStops) {
+                // Decided once the tree has stops (they may arrive after the root).
+                todayDecided = true
+                TripToday.stop(state.rootId, state.lists, tripNow(), state.deviceZone)?.let { push(TripRoute.Node(it.id)) }
+            }
+        }
+    }
+    LaunchedEffect(state.loaded, hasStops) { if (state.loaded) openToday() }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -869,7 +894,14 @@ private fun TripDayScreen(
             TripDayPages(stop, days, pager, state, actions, onOpenDetail, Modifier.weight(1f), editPlace = { editingStop = true })
             TripCalendarExporter(exportScope, { exportScope = null }, actions)
             if (state.access.showsAddBar) {
-                DayQuickAddBar(stop, current, zone, accent) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
+                DayQuickAddBar(
+                    stop,
+                    current,
+                    zone,
+                    accent,
+                    ideas = TripPlanEdits.ideas(state.items(stop.id), days),
+                    onPickIdea = { idea, minute -> actions.planIdea(stop.id, idea.id, current, minute) },
+                ) { text, minute -> actions.addPlan(stop.id, text, current, minute) }
             }
         }
         if (showMap) DayMapSheet(stop, state, current) { showMap = false }

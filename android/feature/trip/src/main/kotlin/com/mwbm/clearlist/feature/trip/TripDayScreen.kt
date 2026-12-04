@@ -57,6 +57,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripDayRows
@@ -333,7 +334,8 @@ private const val MINUTE_MILLIS = 60_000L
 /**
  * The Day screen's add bar (iOS `DayQuickAddBar`, :322-371): a field (`day-add-plan`) and a time button (`day-add-time`) showing "Any
  * time" or the chosen time, which opens a time picker in the stop's zone with "Any Time" to clear (`day-add-any-time`). A time
- * parsed from the text wins over the picker. The plan goes on this day.
+ * parsed from the text wins over the picker. The plan goes on this day. While the field has focus, the stop's [ideas] matching
+ * the text sit above it (F2 §3): a tap plans one on this day ([onPickIdea]) at the typed time, else the time button's.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -342,6 +344,8 @@ internal fun DayQuickAddBar(
     day: String,
     zone: ZoneId,
     accent: Color,
+    ideas: List<com.mwbm.clearlist.core.model.ListItem> = emptyList(),
+    onPickIdea: (idea: com.mwbm.clearlist.core.model.ListItem, minute: Int?) -> Unit = { _, _ -> },
     onSubmit: (text: String, minute: Int?) -> Boolean,
 ) {
     val colors = ClearlistTheme.colors
@@ -352,7 +356,15 @@ internal fun DayQuickAddBar(
     val timeText = minute?.let { TripText.time(TripTime.instant(day, it, zone) ?: Instant.now(), zone, use24Hour = use24Hour) }
     val anyTime = stringResource(R.string.plan_any_time)
     val label = stringResource(if (timeText == null) R.string.day_time_any else R.string.day_time_at, timeText.orEmpty())
-    PlanAddBar(text, { text = it }, stringResource(R.string.day_add_plan), "day-add-plan", accent, trailing = {
+    // F2 §3: the stop's ideas matching the text, one tap from this day.
+    val typed = IdeaSuggestions.typed(text)
+    val shown = IdeaSuggestions.pick(typed.query, ideas)
+    val pickIdea: (com.mwbm.clearlist.core.model.ListItem) -> Unit = { idea ->
+        onPickIdea(idea, typed.startMinute ?: minute)
+        text = ""
+        minute = null
+    }
+    val timeButton: @Composable () -> Unit = {
         Box(
             Modifier
                 .heightIn(min = 48.dp)
@@ -366,7 +378,18 @@ internal fun DayQuickAddBar(
         ) {
             BasicText(timeText ?: anyTime, style = appText(14f, colors.text, FontWeight.Medium))
         }
-    }) {
+    }
+    PlanAddBar(
+        text,
+        { text = it },
+        stringResource(R.string.day_add_plan),
+        "day-add-plan",
+        accent,
+        trailing = timeButton,
+        ideas = shown,
+        ideaDay = day,
+        onPickIdea = pickIdea,
+    ) {
         if (onSubmit(text, minute)) {
             text = ""
             minute = null

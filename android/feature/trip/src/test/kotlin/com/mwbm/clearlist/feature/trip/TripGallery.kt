@@ -224,6 +224,9 @@ internal class TripHarness(
     var readOnly by mutableStateOf(false)
     var alert by mutableStateOf<TripAlert?>(null)
 
+    /** Whether Find a Place is offered (the places client is configured); off unless a test turns it on. */
+    var canFindPlace by mutableStateOf(false)
+
     /** The phone's zone, as the screens read it (London unless a test moves the phone). */
     var deviceZone by mutableStateOf(TripGallery.LONDON)
 
@@ -260,6 +263,7 @@ internal class TripHarness(
                 optimise = optimise,
                 optimiseUndo = optimiseUndo,
                 alert = alert,
+                canFindPlace = canFindPlace,
                 now = TripGallery.NOW,
                 deviceZone = deviceZone,
             )
@@ -282,6 +286,17 @@ internal class TripHarness(
             moveToDay = { stop, item, day ->
                 calls += "move $item $day"
                 update(stop) { TripPlanEdits.move(it, item, day, zone(stop), shiftLater) }
+            },
+            setTime = { stop, item, minute ->
+                calls += "time $item $minute"
+                update(stop) { TripPlanEdits.setTime(it, item, minute, zone(stop), shiftLater) }
+            },
+            planIdea = { stop, item, day, minute ->
+                calls += "plan idea $item $day $minute"
+                update(stop) { all ->
+                    val moved = TripPlanEdits.move(all, item, day, zone(stop), shiftLater)
+                    if (minute != null) TripPlanEdits.setTime(moved, item, minute, zone(stop), shiftLater) else moved
+                }
             },
             drop = { stop, payloads, day ->
                 val here = items[stop].orEmpty().map { it.id }.toSet()

@@ -55,6 +55,12 @@ class ComponentSourcesTest {
             listOf("countdown_its_time", "ViewsListEventSheet.swift", "\"It's time!\"", "It's time!"),
             listOf("countdown_label", "ViewsListEventSheet.swift", "\"Countdown: \\($0)\"", "Countdown: %1\$s"),
             listOf("countdown_reached", "ViewsListEventSheet.swift", "\"Event time reached\"", "Event time reached"),
+            listOf("range_previous_month", "ViewsRangeCalendar.swift", ".accessibilityLabel(\"Previous Month\")", "Previous Month"),
+            listOf("range_next_month", "ViewsRangeCalendar.swift", ".accessibilityLabel(\"Next Month\")", "Next Month"),
+            listOf("range_first_day", "ViewsRangeCalendar.swift", "isFirst ? \"First day\"", "First day"),
+            listOf("range_last_day", "ViewsRangeCalendar.swift", "isLast ? \"Last day\"", "Last day"),
+            listOf("range_tap_last", "ViewsRangeCalendar.swift", "return \"Tap the last day\"", "Tap the last day"),
+            listOf("range_tap_first", "ViewsRangeCalendar.swift", "return \"Tap the first day\"", "Tap the first day"),
         )
 
     @Test
@@ -63,6 +69,19 @@ class ComponentSourcesTest {
             assertTrue("$name: $swiftText not in $file", swift(file).contains(swiftText))
             assertEquals(name, android, strings[name])
         }
+    }
+
+    /** The range calendar's identifiers (F2 §4.3) are the same on both, for the UI tests and screenshots that find it. */
+    @Test
+    fun `the range calendar's identifiers are the iOS identifiers`() {
+        val ios = swift("ViewsRangeCalendar.swift")
+        val android = java.io.File("src/main/kotlin/com/mwbm/clearlist/core/designsystem/component/RangeCalendar.kt").readText()
+        for (id in listOf("range-calendar", "range-caption", "range-previous-month", "range-next-month")) {
+            assertTrue("$id isn't in the Swift", "\"$id\"" in ios)
+            assertTrue("$id isn't a testTag", "\"$id\"" in android)
+        }
+        assertTrue(ios.contains(".accessibilityIdentifier(\"range-day-\\(day)\")"))
+        assertTrue(android.contains(".testTag(\"range-day-\$day\")"))
     }
 
     @Test

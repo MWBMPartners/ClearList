@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +51,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.RangeCalendar
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -63,17 +62,13 @@ import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
-import com.mwbm.clearlist.core.featureslogic.ItemDetail
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
-import com.mwbm.clearlist.feature.listdetail.EventDateDialog
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
-import com.mwbm.clearlist.feature.listdetail.PICKER_GAP
-import com.mwbm.clearlist.feature.listdetail.PickerCapsule
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
-import com.mwbm.clearlist.feature.listdetail.STARTS_ROW_PADDING
 import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
@@ -141,9 +136,11 @@ internal data class StopFormStart(
 }
 
 /**
- * Stop Details (iOS `StopDetailsSheet`, ViewsStopDetailsSheet.swift:27-160; `stop-details-sheet`): a name (`stop-name`), a place
- * (M4's picker; `stop-place`, `stop-place-remove`), and first and last day (`stop-first-day`, `stop-last-day`), stored at local noon
- * in the place's zone; a stop can have no dates (`stop-dates-toggle`). Cancel, and Add or Done (`stop-save`).
+ * Stop Details (iOS `StopDetailsSheet`, ViewsStopDetailsSheet.swift; `stop-details-sheet`): a name (`stop-name`), a place
+ * (M4's picker; `stop-place`, `stop-place-remove`), and the days, two taps on the range calendar (F2 §4.3, `range-calendar`),
+ * stored at local noon in the place's zone; a stop can have no dates (`stop-dates-toggle`). Cancel, and Add or Done
+ * (`stop-save`). Add Stop opens on Find a Place (F2 §4.2), so the first result is one tap away; its back arrow leaves the
+ * form to fill by hand.
  */
 @Composable
 internal fun StopDetailsSheet(
@@ -159,9 +156,13 @@ internal fun StopDetailsSheet(
     var name by rememberSaveable { mutableStateOf(opened.name) }
     var place by remember { mutableStateOf(opened.place) }
     var hasDates by rememberSaveable { mutableStateOf(opened.hasDates) }
-    var firstDay by rememberSaveable { mutableStateOf(opened.firstDay) }
-    var lastDay by rememberSaveable { mutableStateOf(opened.lastDay) }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    // The range as two saveable days (iOS `range`, a DateRangePick): the last is null while the calendar awaits it.
+    var rangeFirst by rememberSaveable { mutableStateOf<String?>(opened.firstDay) }
+    var rangeLast by rememberSaveable { mutableStateOf<String?>(opened.lastDay) }
+    val range = DateRangePick(rangeFirst, rangeLast)
+    // F2 §4.2: a new stop starts on Find a Place when there is one (iOS's MapKit search always is; Android's needs the
+    // places client); editing opens on the form.
+    var searching by rememberSaveable { mutableStateOf(mode is StopDetailsMode.Add && state.canFindPlace) }
     val editing = mode as? StopDetailsMode.Edit
     // The zone the dates read in: the picked place's, else the node's / parent's.
     val zone = zoneOf(place?.timeZoneId) ?: StopFormStart.baseZone(mode, state)
@@ -199,7 +200,8 @@ internal fun StopDetailsSheet(
                         searching = false
                     },
                     onBack = { searching = false },
-                    backLabel = stringResource(R.string.trip_cancel),
+                    // Add Stop opens here, so its way back names the form it goes to (iOS's back button, "Add Stop").
+                    backLabel = if (editing == null) title else stringResource(R.string.trip_cancel),
                 )
             } else {
                 Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -215,7 +217,9 @@ internal fun StopDetailsSheet(
                                 enabled = canSave,
                                 modifier = Modifier.testTag("stop-save"),
                             ) {
-                                onSave(StopForm(name, place, firstDay.takeIf { hasDates }, lastDay.takeIf { hasDates }))
+                                // An unset last day saves as the first (one day); none with Add Dates off.
+                                val days = range.saved.takeIf { hasDates }
+                                onSave(StopForm(name, place, days?.first, days?.second))
                                 close()
                             }
                         },
@@ -231,14 +235,12 @@ internal fun StopDetailsSheet(
                                 { place = null },
                                 hasDates,
                                 { hasDates = it },
-                                firstDay,
-                                lastDay,
-                                zone,
-                                onFirst = {
-                                    firstDay = it
-                                    if (lastDay < it) lastDay = it
+                                range,
+                                TripTime.localDate(state.now, zone),
+                                onRange = {
+                                    rangeFirst = it.first
+                                    rangeLast = it.last
                                 },
-                                onLast = { lastDay = it },
                             ),
                         )
                         Spacer(Modifier.height(32.dp))
@@ -267,11 +269,9 @@ private fun sections(
     onRemovePlace: () -> Unit,
     hasDates: Boolean,
     onHasDates: (Boolean) -> Unit,
-    firstDay: String,
-    lastDay: String,
-    zone: ZoneId,
-    onFirst: (String) -> Unit,
-    onLast: (String) -> Unit,
+    range: DateRangePick,
+    today: String,
+    onRange: (DateRangePick) -> Unit,
 ): List<FormSection> {
     val colors = ClearlistTheme.colors
     val namePrompt = stringResource(R.string.stop_name)
@@ -334,50 +334,14 @@ private fun sections(
                 }
                 if (hasDates) {
                     add { position ->
-                        DayRow(position, stringResource(R.string.stop_first_day), firstDay, zone, "stop-first-day", null, onFirst)
-                    }
-                    add { position ->
-                        DayRow(position, stringResource(R.string.stop_last_day), lastDay, zone, "stop-last-day", firstDay, onLast)
+                        FormRow(position, vertical = CALENDAR_ROW_PADDING) {
+                            RangeCalendar(range, onRange, today, Modifier.weight(1f))
+                        }
                     }
                 }
             },
         ),
     )
-}
-
-/** A date row (iOS `DatePicker(displayedComponents: .date)`): the title and the day in a capsule, which opens Android's date picker. */
-@Composable
-private fun DayRow(
-    position: com.mwbm.clearlist.core.designsystem.component.FormRowPosition,
-    title: String,
-    day: String,
-    zone: ZoneId,
-    tag: String,
-    notBefore: String?,
-    onPick: (String) -> Unit,
-) {
-    val locale = LocalConfiguration.current.locales[0]
-    val instant = TripTime.noon(day, zone) ?: java.time.Instant.now()
-    var picking by remember { mutableStateOf(false) }
-    FormRow(position, Modifier.testTag(tag), vertical = STARTS_ROW_PADDING) {
-        BasicText(title, Modifier.weight(1f), style = formBody(ClearlistTheme.colors.text))
-        Row(horizontalArrangement = Arrangement.spacedBy(PICKER_GAP), verticalAlignment = Alignment.CenterVertically) {
-            PickerCapsule(ItemDetail.dueDateText(instant, zone, locale), true) { picking = true }
-        }
-    }
-    if (picking) {
-        val min = notBefore?.let(TripTime::parseDay)
-        EventDateDialog(
-            instant,
-            zone,
-            ClearlistTheme.colors.accent,
-            onDismiss = { picking = false },
-            selectable = min?.let { it..it.plusYears(MAX_YEARS) },
-        ) { picked ->
-            picking = false
-            onPick(picked.toString())
-        }
-    }
 }
 
 /** The picked place's row: its name and address; tapping it opens Find a Place (iOS `placeSection`, :113-136). */
@@ -431,7 +395,7 @@ private fun zoneOf(id: String?): ZoneId? =
         }
     }
 
-private const val MAX_YEARS = 10L
+private val CALENDAR_ROW_PADDING = 8.dp
 private const val DISABLED_ALPHA = 0.5f
 
 /** Whether the device shows 24-hour times. */

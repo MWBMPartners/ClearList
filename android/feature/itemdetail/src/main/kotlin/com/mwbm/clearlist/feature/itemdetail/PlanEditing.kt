@@ -52,33 +52,12 @@ internal class PlanEditing(
     private val anchorDay: String
         get() = item.dayDate ?: item.startAt?.let { TripTime.localDate(it, zone) } ?: days.firstOrNull() ?: today()
 
-    /** "Time" (iOS `setTimed`): on, 09:00 on its day; off, no start, end or duration. */
-    fun setTimed(on: Boolean): List<ListItem> {
-        if (on) {
-            val start = TripTime.instant(anchorDay, 540, zone) ?: return items
-            return reflowAfter(with { it.copy(startAt = start) }, null)
-        }
-        val untimed = with { it.copy(startAt = null, endAt = null, durationMinutes = null) }
-        return item.dayDate?.let { TripPlanEdits.normalize(untimed, it) } ?: untimed
-    }
+    /** "Time" (iOS `setTimed`): on, 09:00 on its day; off, no start, end or duration (F2 §4.1's one rule, `TripPlanEdits.setTime`). */
+    fun setTimed(on: Boolean): List<ListItem> = TripPlanEdits.setTime(items, id, if (on) 540 else null, zone, shift, anchorDay)
 
     /** "Starts" (iOS `setStart`): the minute of the day, on the day it has; the end keeps its distance. */
-    fun setStart(minute: Int): List<ListItem> {
-        val before = spanBefore()
-        val old = item.startAt ?: return items
-        val start = TripTime.instant(TripTime.localDate(old, zone), minute, zone) ?: return items
-        val changed =
-            with {
-                it.copy(
-                    startAt = start,
-                    endAt =
-                        it.endAt?.let { end ->
-                            start.plusSeconds(maxOf(0L, end.epochSecond - old.epochSecond))
-                        },
-                )
-            }
-        return reflowAfter(changed, before)
-    }
+    fun setStart(minute: Int): List<ListItem> =
+        if (item.startAt == null) items else TripPlanEdits.setTime(items, id, minute, zone, shift, anchorDay)
 
     /** "Length" (iOS `setLength`). */
     fun setLength(length: PlanLength): List<ListItem> {

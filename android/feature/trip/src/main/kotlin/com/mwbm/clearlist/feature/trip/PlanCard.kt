@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,8 +42,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -61,6 +69,7 @@ import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripText
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.VoteTally
 import com.mwbm.clearlist.core.featureslogic.VoteText
 import com.mwbm.clearlist.core.model.ClearList
@@ -89,6 +98,11 @@ internal class PlanActions(
     val stops: List<ClearList>,
     val moveEarlier: (() -> Unit)? = null,
     val moveLater: (() -> Unit)? = null,
+    /**
+     * F2 §4.1: the plan's start as a minute of its day in the stop's zone; null clears it (`TripPlanEdits.setTime`). Null
+     * where the time can't be set here (iOS `PlanActions.setTime`).
+     */
+    val setTime: ((Int?) -> Unit)? = null,
 )
 
 /**
@@ -96,7 +110,8 @@ internal class PlanActions(
  * (`plan-check-<uuid>`), the time, the name, one secondary line (place, booking, cost) and the link chip, in one card
  * (`plan-<uuid>`) that opens Item Details. It checks and crosses out like a list row (M2): with Double Tap a double tap crosses
  * out and a single tap waits for the window; the long-press menu always has Cross Out. Dragging it (a long press, then moving)
- * carries `clearlist-plan:<uuid>`; every drag has the menu's and TalkBack's equivalents.
+ * carries `clearlist-plan:<uuid>`; every drag has the menu's and TalkBack's equivalents. On a day, the time is a button
+ * (`plan-time-<uuid>`) and the menu has "Set Time…": both open a time picker (`plan-time-picker`, F2 §4.1).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -121,6 +136,11 @@ internal fun PlanCard(
     val doubleTapCrossesOut = canCrossOut && crossOutGesture == CrossOutGesture.DOUBLE_TAP
     val fade = CrossOutFade.alpha(item.isCrossedOut, false)
     var menuOpen by remember { mutableStateOf(false) }
+    var editingTime by remember { mutableStateOf(false) }
+    // A plan on a day that this person may edit (F2 §4.1). Ideas and viewers keep the time as text.
+    val setTime = actions.setTime.takeIf { access.canEdit && !isIdea && item.dayDate != null }
+    val setTimeLabel = stringResource(R.string.plan_set_time)
+    val use24Hour = rememberUse24Hour()
     val done = stringResource(R.string.plan_done)
     val notDone = stringResource(R.string.plan_not_done)
     val label =
@@ -149,6 +169,7 @@ internal fun PlanCard(
             if (access.canEdit) {
                 add(CustomAccessibilityAction(if (item.isChecked) notDone else done) { true.also { actions.toggleCheck() } })
                 if (canCrossOut) add(CustomAccessibilityAction(crossOut) { true.also { actions.toggleCrossOut() } })
+                if (setTime != null) add(CustomAccessibilityAction(setTimeLabel) { true.also { editingTime = true } })
                 actions.moveEarlier?.let { go -> add(CustomAccessibilityAction(moveEarlier) { true.also { go() } }) }
                 actions.moveLater?.let { go -> add(CustomAccessibilityAction(moveLater) { true.also { go() } }) }
                 // Never "Move to <the plan's current day>".
@@ -164,7 +185,7 @@ internal fun PlanCard(
                 add(CustomAccessibilityAction(deleteLabel) { true.also { actions.delete() } })
             }
         }
-    val menu = planMenu(item, access, canCrossOut, actions, vote.takeIf { isIdea })
+    val menu = planMenu(item, access, canCrossOut, actions, vote.takeIf { isIdea }, setTime?.let { { editingTime = true } })
     val shape = RoundedCornerShape(12.dp)
     val details: @Composable (Modifier) -> Unit = { frame ->
         Column(
@@ -187,7 +208,30 @@ internal fun PlanCard(
         ) {
             val secondary = if (isIdea || item.isChecked) colors.textTertiary else colors.textSecondary
             TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone)?.let { time ->
-                BasicText(time, Modifier.alpha(fade), style = appNumber(13f, secondary, FontWeight.SemiBold))
+                val start = item.startAt
+                if (setTime != null && start != null) {
+                    // A button inside the card's button (as the link chip is), in the accent so it reads as one. Compose
+                    // widens a small target's touch area to the minimum touch size around it without moving the layout.
+                    val changeTime = stringResource(R.string.plan_change_time, TripText.time(start, zone, use24Hour = use24Hour))
+                    BasicText(
+                        time,
+                        Modifier
+                            .alpha(fade)
+                            .clickable(role = Role.Button) { editingTime = true }
+                            .clearAndSetSemantics {
+                                testTag = "plan-time-$uuid"
+                                contentDescription = changeTime
+                                role = Role.Button
+                                onClick {
+                                    editingTime = true
+                                    true
+                                }
+                            },
+                        style = appNumber(13f, if (item.isChecked) colors.textTertiary else accent, FontWeight.SemiBold),
+                    )
+                } else {
+                    BasicText(time, Modifier.alpha(fade), style = appNumber(13f, secondary, FontWeight.SemiBold))
+                }
             }
             BasicText(
                 item.name,
@@ -248,7 +292,56 @@ internal fun PlanCard(
         }
         ContextMenu(menuOpen, onDismiss = { menuOpen = false }, entries = menu, modifier = Modifier.widthIn(min = 250.dp))
     }
+    if (editingTime && setTime != null) {
+        PlanTimeDialog(item, zone, accent, use24Hour, onDismiss = { editingTime = false }) { minute ->
+            editingTime = false
+            setTime(minute)
+        }
+    }
 }
+
+/**
+ * The plan's time (F2 §4.1; iOS `PlanCard.timePopover`, `plan-time-picker`): starts at the plan's time, else 09:00 (as Item
+ * Details' Time switch does). OK sets it, once, so the day re-flows once and only when the minute changed; "No Time"
+ * (`plan-time-none`) clears a timed plan's start, end and duration.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlanTimeDialog(
+    item: ListItem,
+    zone: ZoneId,
+    accent: androidx.compose.ui.graphics.Color,
+    use24Hour: Boolean,
+    onDismiss: () -> Unit,
+    onSet: (Int?) -> Unit,
+) {
+    val current = item.startAt?.let { TripTime.minuteOfDay(it, zone) }
+    val start = current ?: DEFAULT_PLAN_MINUTE
+    val picker = rememberTimePickerState(start / 60, start % 60, use24Hour)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("plan-time-picker"),
+        title = { Text(stringResource(R.string.plan_time)) },
+        text = { TimePicker(picker) },
+        confirmButton = {
+            TextButton({
+                val minute = picker.hour * 60 + picker.minute
+                if (minute != current) onSet(minute) else onDismiss()
+            }) { Text(stringResource(android.R.string.ok), color = accent) }
+        },
+        dismissButton = {
+            if (current != null) {
+                TextButton({ onSet(null) }, Modifier.testTag("plan-time-none")) {
+                    Text(stringResource(R.string.plan_no_time), color = accent)
+                }
+            } else {
+                TextButton(onDismiss) { Text(stringResource(R.string.trip_cancel), color = accent) }
+            }
+        },
+    )
+}
+
+private const val DEFAULT_PLAN_MINUTE = 9 * 60
 
 /** The card's context menu (iOS `PlanCard.menu` and `PlanMoveMenus`, ViewsPlanCard.swift). */
 @Composable
@@ -258,6 +351,8 @@ private fun planMenu(
     canCrossOut: Boolean,
     actions: PlanActions,
     vote: PlanVoteUi?,
+    /** Opens the time picker (F2 §4.1); null where the time can't be set. */
+    onSetTime: (() -> Unit)?,
 ): List<MenuEntry> {
     val viewDetails = stringResource(R.string.menu_view_details)
     val cross = stringResource(if (item.isCrossedOut) R.string.menu_restore_crossed_out else R.string.menu_cross_out)
@@ -268,6 +363,7 @@ private fun planMenu(
     val toStop = stringResource(R.string.plan_move_to_stop)
     val delete = stringResource(R.string.plan_delete)
     val moveTo = stringResource(R.string.plan_move_to_action)
+    val setTime = stringResource(R.string.plan_set_time)
     val voteLabel = stringResource(R.string.plan_vote)
     val removeVote = stringResource(R.string.plan_vote_remove)
     return buildList {
@@ -286,6 +382,7 @@ private fun planMenu(
         if (canCrossOut) {
             add(MenuEntry(cross, if (item.isCrossedOut) "arrow.uturn.backward" else "strikethrough", onClick = actions.toggleCrossOut))
         }
+        onSetTime?.let { add(MenuEntry(setTime, "clock", onClick = it)) }
         actions.moveEarlier?.let { go -> add(MenuEntry(earlier, "arrow.up", onClick = go)) }
         actions.moveLater?.let { go -> add(MenuEntry(later, "arrow.down", onClick = go)) }
         // Move to Day… and Move to Stop… are menus in iOS; here each destination is a row under a small heading.

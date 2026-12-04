@@ -8,6 +8,8 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -17,10 +19,14 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
+import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.TripStart
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.network.AuthClient
@@ -148,7 +154,15 @@ class NewListViewModelTest {
         backend.offline = true
         engine.configure()
         val repository = ListRepository(store, engine, auth, clock = { now })
-        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock)
+        // Find a Place, signed out: no test reaches the `places` function.
+        val places =
+            PlaceSearch(
+                backgroundScope,
+                { HttpResponse(500, "") },
+                { false },
+                ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { now },
+            )
+        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock, places)
         vm.present("first")
         runCurrent()
         return Sheet(vm, store, db)
@@ -308,6 +322,11 @@ class NewListViewModelTest {
             assertEquals(ListType.GENERAL, stored.listType)
             assertEquals("🧭", stored.emoji)
 
+            // Made without Where or When, it has no place or days, and its first add bar still takes the keyboard.
+            assertNull(stored.place)
+            assertNull(stored.eventDate)
+            assertTrue(TripStart.takeFresh(created.id))
+
             // Any other kind stays a plain list.
             val plain = sheet()
             plain.vm.typeName("Tea")
@@ -315,6 +334,53 @@ class NewListViewModelTest {
             val tea = checkNotNull(plain.vm.create())
             runCurrent()
             assertNull(plain.store.list(tea.key)!!.layout)
+            assertFalse(TripStart.takeFresh(tea.id))
+        }
+
+    /**
+     * F2 §1.1-1.2 (iOS `createList`'s trip branch): Where and When set before the trip exists are stored as Trip Details
+     * stores them, at noon in the place's zone; an empty name takes the place's; the first add bar takes the keyboard, once.
+     */
+    @Test
+    fun `a new trip keeps the place and days picked before it existed`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            runCurrent()
+            assertTrue(sheet.state.makesTrip)
+            val rome = Place("Rome", "Italy", 41.9028, 12.4964, null, "Europe/Rome")
+            sheet.vm.pickTripPlace(rome)
+            sheet.vm.pickTripDays(DateRangePick().tap("2026-12-03").tap("2026-12-06"))
+            runCurrent()
+            assertEquals("Rome", sheet.form.name)
+            assertEquals("Rome", sheet.state.trip.place?.name)
+            val created = checkNotNull(sheet.vm.create())
+            runCurrent()
+            val stored = checkNotNull(sheet.store.list(created.key))
+            assertEquals("Rome", stored.name)
+            assertEquals("Rome", stored.place?.name)
+            val zone = ZoneId.of("Europe/Rome")
+            assertEquals(TripTime.noon("2026-12-03", zone), stored.eventDate)
+            assertEquals(TripTime.noon("2026-12-06", zone), stored.eventEndDate)
+            assertTrue(TripStart.takeFresh(created.id))
+            assertFalse(TripStart.takeFresh(created.id))
+        }
+
+    /** The trip's Where and When start empty each time the sheet opens, and another kind hides them without losing them. */
+    @Test
+    fun `the trip rows are the trip kind's and start empty`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.pickKind(kind("trip"))
+            sheet.vm.pickTripDays(DateRangePick(first = "2026-12-03"))
+            runCurrent()
+            sheet.vm.pickKind(kind("grocery"))
+            runCurrent()
+            assertFalse(sheet.state.makesTrip)
+            assertEquals("2026-12-03", sheet.state.trip.range.first)
+            sheet.vm.present("second")
+            runCurrent()
+            assertEquals(DateRangePick(), sheet.state.trip.range)
         }
 
     @Test
