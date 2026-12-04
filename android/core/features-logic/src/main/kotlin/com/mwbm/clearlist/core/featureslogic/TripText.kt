@@ -108,6 +108,23 @@ public object TripText {
     /** "2 stops", "1 stop". */
     public fun stopCount(n: Int): String = if (n == 1) "1 stop" else "$n stops"
 
+    /** "4 days", "1 day": the range calendar's count (F2 §4.3). */
+    public fun dayCount(n: Int): String = if (n == 1) "1 day" else "$n days"
+
+    /** "June 2026": the range calendar's month (F2 §4.3); iOS `monthTitle`. */
+    public fun monthTitle(
+        year: Int,
+        month: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = format(LocalDate.of(year, month, 1).toString(), locale, "LLLL y")
+
+    /** "Plan Colosseum on Tue 17 Jun": an idea suggestion chip's label (F2 §3.2). */
+    public fun planIdeaOn(
+        name: String,
+        day: String,
+        locale: Locale = Locale.getDefault(),
+    ): String = "Plan $name on ${headerDate(day, locale)}"
+
     /** "Day 2 · Sun 2 Jun". */
     public fun dayTitle(
         number: Int,
