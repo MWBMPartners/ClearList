@@ -3,7 +3,8 @@
 //  Clearlist
 //
 //  The trip overview (holiday plan M5, docs/plans/designs/M5-trips.md §6.3): the header with the flip-clock countdown
-//  and the weather, then a vertical timeline of stop cards, "Add Stop", and the plans that sit in no stop.
+//  and the weather, then a vertical timeline of stop cards, "Add Stop", and the plans that sit in no stop. During the
+//  trip the header's "Day 3 of 7" leads to today's stop (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §2.3).
 //
 
 import SwiftData
@@ -149,9 +150,38 @@ struct TripHeader: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trip-countdown")
             case .during(let day, let total):
-                Text("Day \(day) of \(total)")
-                    .appFont(size: 17, weight: .semibold)
-                    .accessibilityIdentifier("trip-progress")
+                if let today = TripToday.stop(rootID: node.id, lists: lists) {
+                    // F2 §2.3: one tap from the overview to today's stop.
+                    NavigationLink(value: TripRoute.node(today.id)) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Day \(day) of \(total)")
+                                    .appFont(size: 17, weight: .semibold)
+                                    .foregroundStyle(.primary)
+                                Text("Today in \(today.name)")
+                                    .appFont(size: 15)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .appFont(size: 13, weight: .semibold)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Day \(day) of \(total), Today in \(today.name)")
+                    .accessibilityHint("Opens today's stop")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("trip-today")
+                } else {
+                    Text("Day \(day) of \(total)")
+                        .appFont(size: 17, weight: .semibold)
+                        .accessibilityIdentifier("trip-progress")
+                }
             case .after:
                 EmptyView()
             }

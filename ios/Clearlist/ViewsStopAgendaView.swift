@@ -45,20 +45,53 @@ enum TripAddPlan {
     }
 }
 
-/// The add bar's field in the lists' style, for plans.
+/// The add bar's field in the lists' style, for plans. While it has focus and adds to a day, the ideas that match its
+/// text sit right above it, one tap from that day (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §3).
 struct PlanAddBar<Trailing: View>: View {
     @Binding var text: String
     let placeholder: String
     let identifier: String
     let accentHex: String
+    /// The ideas to offer (already picked by `IdeaSuggestions`); none, or no `ideaDay`, shows no row.
+    var ideas: [ListItem] = []
+    /// The day a tapped idea goes to: the bar's day. Nil when the bar adds to Ideas.
+    var ideaDay: String? = nil
+    var onPickIdea: (ListItem) -> Void = { _ in }
+    /// Set to true to give the field the keyboard (F2 §1.2: a trip just made in New List).
+    var focusRequest = false
     let onSubmit: () -> Void
     @ViewBuilder var trailing: Trailing
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var showsIdeas: Bool { focused && ideaDay != nil && !ideas.isEmpty }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if showsIdeas, let day = ideaDay {
+                IdeaSuggestionRow(ideas: ideas, day: day, accentHex: accentHex) { idea in
+                    #if canImport(UIKit)
+                    HapticFeedback.notification(.success)
+                    #endif
+                    onPickIdea(idea)
+                }
+                .transition(.opacity)
+            }
+            field
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: showsIdeas)
+        .task(id: focusRequest) {
+            guard focusRequest else { return }
+            // After the push settles: focus asked for during a navigation transition is dropped.
+            try? await Task.sleep(for: .milliseconds(450))
+            focused = true
+        }
+    }
+
+    private var field: some View {
         let theme = Theme.current
         let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 12 : 100, style: .continuous)
-        HStack(spacing: 6) {
+        return HStack(spacing: 6) {
             Image(systemName: "plus")
                 .appFont(size: 17, weight: .semibold)
                 .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(accentHex))
@@ -88,6 +121,46 @@ struct PlanAddBar<Trailing: View>: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(theme.canvas)
+    }
+}
+
+/// Up to three ideas above a day's add bar (F2 §3.2): `lightbulb` and the name; a tap plans the idea on `day`.
+struct IdeaSuggestionRow: View {
+    let ideas: [ListItem]
+    let day: String
+    let accentHex: String
+    let onPick: (ListItem) -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(ideas, id: \.id) { idea in
+                    Button { onPick(idea) } label: {
+                        Label {
+                            Text(idea.name).lineLimit(1)
+                        } icon: {
+                            Image(systemName: "lightbulb").foregroundStyle(theme.listBaseColor(accentHex))
+                        }
+                        .appFont(size: 15, weight: .medium)
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: 240)
+                        .background(Capsule().fill(theme.field))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(TripText.planIdeaOn(name: idea.name, day: day))
+                    .accessibilityIdentifier("idea-suggestion-\(idea.id.uuidString.lowercased())")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("idea-suggestions")
     }
 }
 
@@ -153,6 +226,8 @@ struct StopAgendaView: View {
     @State private var openDay: DayRoute?
     @State private var dropTarget: String?
     @State private var tapGate = RowTapGate()
+    /// F2 §1.2: a trip just made in New List gives its add bar the keyboard, once.
+    @State private var focusAddBar = false
 
     private var today: String { TripTime.localDate(Date(), zone: zone) }
     /// The selection on screen: the stored one, reconciled with the days that exist (nil when there are none).
@@ -191,11 +266,21 @@ struct StopAgendaView: View {
                     .accessibilityIdentifier("stop-agenda")
             }
         }
-        .onAppear { if selection == nil { selection = current } }
+        .onAppear {
+            if selection == nil { selection = current }
+            if TripStart.takeFresh(node.id) { focusAddBar = true }
+        }
         .onChange(of: days) { _, _ in selection = current }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if access.showsAddBar {
                 StopAgendaAddBar(scroll: scroll, selection: current, days: days, text: $text, accentHex: node.accentColorHex,
+                                 ideas: TripPlanEdits.ideas(of: node, days: days,
+                                                            tallies: showsVotes ? votes.tallies(listID: node.id) : nil),
+                                 focusRequest: focusAddBar,
+                                 onPickIdea: { idea, day, minute in
+                                     ops.planIdea(idea, on: day, minute: minute)
+                                     text = ""
+                                 },
                                  onSubmit: submit)
             }
         }
@@ -440,19 +525,32 @@ final class AgendaScrollState {
     var firstHeaderBelowTop = true
 }
 
-/// The add bar under a stop's agenda. Its placeholder follows `scroll`, so only this view redraws while All scrolls.
+/// The add bar under a stop's agenda. Its placeholder (and the day its idea suggestions go to) follows `scroll`, so only
+/// this view redraws while All scrolls.
 private struct StopAgendaAddBar: View {
     let scroll: AgendaScrollState
     let selection: StopAgendaSelection?
     let days: [String]
     @Binding var text: String
     let accentHex: String
+    /// The stop's ideas in the screen's order (votes first where votes show).
+    let ideas: [ListItem]
+    let focusRequest: Bool
+    /// An idea suggestion tapped: the idea, the bar's day, and the time typed in the bar, if any (F2 §3.3).
+    let onPickIdea: (ListItem, String, Int?) -> Void
     let onSubmit: () -> Void
 
     var body: some View {
+        let target = TripAddBar.targetDay(selection: selection, days: days, dayInView: scroll.dayInView,
+                                          ideasAtTop: scroll.firstHeaderBelowTop)
+        let typed = IdeaSuggestions.typed(text)
+        let shown = target == nil ? [] : IdeaSuggestions.pick(query: typed.query, ideas: ideas, name: { $0.name },
+                                                              crossedOut: { $0.isCrossedOut })
         PlanAddBar(text: $text, placeholder: TripAddBar.placeholder(selection: selection, days: days, dayInView: scroll.dayInView,
                                                                      ideasAtTop: scroll.firstHeaderBelowTop),
-                   identifier: "add-plan", accentHex: accentHex, onSubmit: onSubmit) { EmptyView() }
+                   identifier: "add-plan", accentHex: accentHex, ideas: shown, ideaDay: target,
+                   onPickIdea: { idea in if let target { onPickIdea(idea, target, typed.startMinute) } },
+                   focusRequest: focusRequest, onSubmit: onSubmit) { EmptyView() }
     }
 }
 

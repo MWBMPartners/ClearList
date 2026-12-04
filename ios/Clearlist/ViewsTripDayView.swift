@@ -424,7 +424,12 @@ struct DayQuickAddBar: View {
     @State private var picked = Date()
 
     var body: some View {
-        PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, onSubmit: submit) {
+        // F2 §3: the stop's ideas matching the text, one tap from this day.
+        let typed = IdeaSuggestions.typed(text)
+        let ideas = IdeaSuggestions.pick(query: typed.query, ideas: TripPlanEdits.ideas(of: stop, days: days),
+                                         name: { $0.name }, crossedOut: { $0.isCrossedOut })
+        PlanAddBar(text: $text, placeholder: "Add a plan…", identifier: "day-add-plan", accentHex: accentHex, ideas: ideas,
+                   ideaDay: day, onPickIdea: { plan($0, minute: typed.startMinute ?? minute) }, onSubmit: submit) {
             Button { showTime = true } label: {
                 Text(minute.map(timeText) ?? "Any time")
                     .appFont(size: 14, weight: .medium)
@@ -458,5 +463,18 @@ struct DayQuickAddBar: View {
             text = ""
             minute = nil
         }
+    }
+
+    /// F2 §3.3: the idea moves to this day (keeping its remembered time of day), and takes the typed time, else the
+    /// time button's, when there is one.
+    private func plan(_ idea: ListItem, minute: Int?) {
+        guard ListViewSafety.isAvailable(idea, in: modelContext) else { return }
+        withAnimation {
+            TripPlanEdits.move(idea, toDay: day, in: stop, zone: zone)
+            if let minute { TripPlanEdits.setTime(idea, minute: minute, in: stop, zone: zone) }
+        }
+        try? modelContext.save()
+        text = ""
+        self.minute = nil
     }
 }

@@ -205,27 +205,14 @@ private struct PlanDetailsFields: View {
         TripPlanEdits.move(item, toDay: day, in: stop, zone: zone)
     }
 
+    /// On: 09:00 on the plan's day (F2 §4.1's one rule, `TripPlanEdits.setTime`). Off: no time.
     private func setTimed(_ on: Bool) {
-        if on {
-            guard let start = TripTime.instant(day: anchorDay, minute: 540, zone: zone) else { return }
-            item.startAt = start
-            reflowAfter(nil)
-        } else {
-            item.startAt = nil
-            item.endAt = nil
-            item.durationMinutes = nil
-            if let day = item.dayDate { TripPlanEdits.normalize(day: day, in: stop) }
-        }
+        TripPlanEdits.setTime(item, minute: on ? 540 : nil, in: stop, zone: zone, anchorDay: anchorDay)
     }
 
     private func setStart(_ date: Date) {
-        let before = spanBefore()
-        let minute = TripTime.minuteOfDay(date, zone: zone)
-        guard let old = item.startAt, let start = TripTime.instant(day: TripTime.localDate(old, zone: zone), minute: minute, zone: zone)
-        else { return }
-        if let end = item.endAt { item.endAt = start.addingTimeInterval(max(0, end.timeIntervalSince(old))) }
-        item.startAt = start
-        reflowAfter(before)
+        guard item.startAt != nil else { return }
+        TripPlanEdits.setTime(item, minute: TripTime.minuteOfDay(date, zone: zone), in: stop, zone: zone, anchorDay: anchorDay)
     }
 
     private func setLength(_ new: PlanLength) {

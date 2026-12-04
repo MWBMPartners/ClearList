@@ -98,6 +98,19 @@ nonisolated enum TripText {
     /// "2 stops", "1 stop".
     static func stopCount(_ n: Int) -> String { n == 1 ? "1 stop" : "\(n) stops" }
 
+    /// "4 days", "1 day": the range calendar's count (F2 §4.3).
+    static func dayCount(_ n: Int) -> String { n == 1 ? "1 day" : "\(n) days" }
+
+    /// "June 2026": the range calendar's month (F2 §4.3).
+    static func monthTitle(year: Int, month: Int, locale: Locale = .current) -> String {
+        format(TripTime.dayString(year, month, 1), locale: locale) { $0.month(.wide).year() }
+    }
+
+    /// "Plan Colosseum on Tue 17 Jun": an idea suggestion chip's label (F2 §3.2).
+    static func planIdeaOn(name: String, day: String, locale: Locale = .current) -> String {
+        "Plan \(name) on \(headerDate(day, locale: locale))"
+    }
+
     /// "Day 2 · Sun 2 Jun".
     static func dayTitle(number: Int, day: String, locale: Locale = .current) -> String {
         "Day \(number) · \(headerDate(day, locale: locale))"

@@ -3,7 +3,9 @@
 //  Clearlist
 //
 //  Add a stop, edit one, or edit the trip itself (holiday plan M5, docs/plans/designs/M5-trips.md §6.3): a name, a
-//  place (M4's picker), and first and last day, stored at local noon in the place's zone. Saving a shorter range
+//  place (M4's picker), and first and last day, stored at local noon in the place's zone. The days are two taps on a
+//  range calendar, and Add Stop opens on Find a Place (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §4.2-4.3).
+//  Saving a shorter range
 //  moves the plans on the lost days to Ideas (the presenting screen shows the undo toast); changing the place keeps
 //  every plan's wall-clock time (`TripTime.rezone`).
 //
@@ -34,10 +36,18 @@ struct StopDetailsSheet: View {
     @State private var name = ""
     @State private var place: Place?
     @State private var hasDates = true
-    @State private var firstDay = ""
-    @State private var lastDay = ""
-    @State private var showPlaceSearch = false
+    @State private var range = DateRangePick()
+    @State private var showPlaceSearch: Bool
     @State private var loaded = false
+
+    init(mode: StopDetailsMode, lists: [ClearList], onSaved: @escaping (StopSaveResult) -> Void) {
+        self.mode = mode
+        self.lists = lists
+        self.onSaved = onSaved
+        // F2 §4.2: a new stop starts on Find a Place, already pushed, so the first result is one tap away. Back leaves
+        // the form to fill by hand. Editing opens on the form.
+        if case .add = mode { _showPlaceSearch = State(initialValue: true) } else { _showPlaceSearch = State(initialValue: false) }
+    }
 
     private var node: ClearList? {
         if case .edit(let node) = mode { return node }
@@ -75,13 +85,9 @@ struct StopDetailsSheet: View {
                     Toggle("Add Dates", isOn: $hasDates)
                         .accessibilityIdentifier("stop-dates-toggle")
                     if hasDates {
-                        DatePicker("First Day", selection: dateBinding($firstDay), displayedComponents: .date)
-                            .accessibilityIdentifier("stop-first-day")
-                        DatePicker("Last Day", selection: dateBinding($lastDay), in: dateBinding($firstDay).wrappedValue..., displayedComponents: .date)
-                            .accessibilityIdentifier("stop-last-day")
+                        RangeCalendar(pick: $range, today: TripTime.localDate(Date(), zone: zone))
                     }
                 }
-                .environment(\.timeZone, zone)
             }
             .styledList()
             .navigationTitle(title)
@@ -104,9 +110,9 @@ struct StopDetailsSheet: View {
                     showPlaceSearch = false
                 }
             }
-            .onAppear(perform: load)
-            .onChange(of: firstDay) { _, new in if lastDay < new { lastDay = new } }
         }
+        // On the stack, not the form: the form may first appear only after Find a Place is popped.
+        .onAppear(perform: load)
         .accessibilityIdentifier("stop-details-sheet")
         .presentationDetents([.medium, .large])
     }
@@ -140,12 +146,6 @@ struct StopDetailsSheet: View {
         }
     }
 
-    /// A day string as the date picker's value (local noon in the zone) and back.
-    private func dateBinding(_ day: Binding<String>) -> Binding<Date> {
-        Binding(get: { TripTime.noon(day: day.wrappedValue, zone: zone) ?? Date() },
-                set: { day.wrappedValue = TripTime.localDate($0, zone: zone) })
-    }
-
     // MARK: Load and save
 
     private func load() {
@@ -157,8 +157,7 @@ struct StopDetailsSheet: View {
             let days = TripTree.days(of: node, in: lists)
             hasDates = !days.isEmpty
             let today = TripTime.localDate(Date(), zone: zone)
-            firstDay = days.first ?? today
-            lastDay = days.last ?? firstDay
+            range = DateRangePick(first: days.first ?? today, last: days.last ?? days.first ?? today)
         } else if let parent {
             let siblings = TripTree.children(of: parent.id, in: lists)
             let parentDays = TripTree.days(of: parent, in: lists)
@@ -166,15 +165,17 @@ struct StopDetailsSheet: View {
             let first = siblings.last.flatMap { TripTree.days(of: $0, in: lists).last } ?? parentDays.first ?? today
             var last = TripTime.addingDays(2, to: first) ?? first
             if let parentLast = parentDays.last, parentLast >= first, last > parentLast { last = parentLast }
-            firstDay = first
-            lastDay = last
+            range = DateRangePick(first: first, last: last)
             hasDates = true
         }
     }
 
+    /// The days to save: none with Add Dates off; an unset last day is the first (one day).
+    private var savedDays: (first: String, last: String)? { hasDates ? range.saved : nil }
+
     private func save() {
-        let first = hasDates ? firstDay : nil
-        let last = hasDates ? lastDay : nil
+        let first = savedDays?.first
+        let last = savedDays?.last
         if let parent {
             let hadPlans = TripTree.children(of: parent.id, in: lists).isEmpty && !TripPlanEdits.plans(of: parent).isEmpty
             let stop = TripTreeEdits.addStop(named: name, place: place, firstDay: first, lastDay: last, under: parent,
@@ -189,7 +190,7 @@ struct StopDetailsSheet: View {
     }
 
     private func saveEdit(_ node: ClearList) -> TripPlanEdits.Undo? {
-        TripPlanEdits.saveDetails(node, name: name, place: place, firstDay: hasDates ? firstDay : nil,
-                                  lastDay: hasDates ? lastDay : nil, lists: lists, in: modelContext)
+        TripPlanEdits.saveDetails(node, name: name, place: place, firstDay: savedDays?.first,
+                                  lastDay: savedDays?.last, lists: lists, in: modelContext)
     }
 }

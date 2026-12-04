@@ -362,6 +362,10 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-countdown").exists, "The countdown shows before the trip")
         capture("Trip overview", app: app)
         add.tap()
+        // F2 §4.2: Add Stop opens on Find a Place; Back leaves the form to fill by hand.
+        let search = app.navigationBars["Find a Place"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Add Stop opens on Find a Place")
+        search.buttons.element(boundBy: 0).tap()
         let name = app.textFields["stop-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

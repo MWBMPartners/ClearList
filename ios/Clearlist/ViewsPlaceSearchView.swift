@@ -16,6 +16,8 @@ struct PlaceSearchView: View {
 
     @State private var search = PlaceSearch.standard()
     @State private var started = false
+    /// F2 §4.2: an empty search opens with the keyboard up; one with a query shows its results with the keyboard down.
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         List {
@@ -80,7 +82,14 @@ struct PlaceSearchView: View {
         #else
         .searchable(text: $search.query, placement: .automatic, prompt: "Search for a place")
         #endif
+        .searchFocused($searchFocused)
         .accessibilityIdentifier("place-search-field")
+        .task {
+            // After the push settles: focus asked for during a navigation transition is dropped.
+            guard initialQuery.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            searchFocused = true
+        }
         .toolbar {
             if search.isResolving {
                 ToolbarItem(placement: .confirmationAction) {

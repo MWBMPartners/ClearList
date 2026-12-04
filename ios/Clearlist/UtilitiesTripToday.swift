@@ -1,0 +1,52 @@
+//
+//  UtilitiesTripToday.swift
+//  Clearlist
+//
+//  Which stop is today's, and the fresh-trip mark (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §1.2, §2.1): a
+//  trip opened during it goes straight to today's stop, and a trip just made in New List has its add bar focused once.
+//  Android: `core/features-logic` `TripToday.kt`.
+//
+
+import Foundation
+
+enum TripToday {
+    /// Among the trip's stops and sub-stops (not the root), those whose days (`TripTree.days`, in the stop's own zone)
+    /// hold today's date in that zone. Of those, the deepest (a sub-stop beats its stop). Of equally deep ones, the
+    /// first in the overview's order (each stop, then its sub-stops). Nil when the trip has no stops or none is on today.
+    static func stop(rootID: UUID, lists: [ClearList], now: Date = Date()) -> ClearList? {
+        var seen: Set<UUID> = [rootID]
+        var best: ClearList?
+        var bestDepth = 0
+
+        func visit(_ parent: UUID, depth: Int) {
+            guard depth <= TripLayout.maxDepth else { return }
+            for child in TripTree.children(of: parent, in: lists) where seen.insert(child.id).inserted {
+                let today = TripTime.localDate(now, zone: TripTree.zone(of: child, in: lists))
+                if depth > bestDepth, TripTree.days(of: child, in: lists).contains(today) {
+                    best = child
+                    bestDepth = depth
+                }
+                visit(child.id, depth: depth + 1)
+            }
+        }
+        // The root is depth 1, its stops 2 and their sub-stops 3 (`TripTree.depth`).
+        visit(rootID, depth: 2)
+        return best
+    }
+}
+
+/// A trip just made in New List: its agenda focuses the add bar the first time it appears, so the first plan is typed
+/// with no tap. In memory only, never stored, and taken once.
+enum TripStart {
+    private static var fresh: Set<UUID> = []
+
+    /// Marks `id` as a trip made a moment ago.
+    static func markFresh(_ id: UUID) {
+        _ = fresh.insert(id)
+    }
+
+    /// True once for a trip `markFresh` marked, which clears the mark; false after that and for any other trip.
+    static func takeFresh(_ id: UUID) -> Bool {
+        fresh.remove(id) != nil
+    }
+}

@@ -155,6 +155,36 @@ enum TripPlanEdits {
         stop.markAsUpdated()
     }
 
+    /// F2 §4.1 (docs/plans/designs/F2-fewer-taps-itineraries.md): the plan starts at `minute` (0...1439) of its day in
+    /// `zone`; nil clears its time. The one rule behind Item Details' Time toggle and Starts, the card's time and
+    /// "Set Time…".
+    /// - A timed plan keeps its day and its end's offset, then its day re-flows (`before`: the old span).
+    /// - An untimed plan starts at `minute` on its day (in Ideas, on `anchorDay`: the time is remembered there), then
+    ///   its day re-flows as if it had just arrived.
+    /// - nil clears the start, the end and the duration, then normalises the day.
+    static func setTime(_ plan: ListItem, minute: Int?, in stop: ClearList, zone: TimeZone, anchorDay: String? = nil,
+                        enabled: Bool = ShiftLaterPlans.isOn) {
+        guard let minute else {
+            plan.startAt = nil
+            plan.endAt = nil
+            plan.durationMinutes = nil
+            if let day = plan.dayDate { normalize(day: day, in: stop) }
+            return
+        }
+        if let old = plan.startAt {
+            let before: PlanSpan? = plan.dayDate == nil ? nil
+                : PlanSpan(start: TripTime.epoch(old), end: plan.planEnd.map(TripTime.epoch) ?? TripTime.epoch(old))
+            guard let start = TripTime.instant(day: TripTime.localDate(old, zone: zone), minute: minute, zone: zone) else { return }
+            if let end = plan.endAt { plan.endAt = start.addingTimeInterval(max(0, end.timeIntervalSince(old))) }
+            plan.startAt = start
+            if let day = plan.dayDate { reflow(day: day, in: stop, changed: plan, before: before, zone: zone, enabled: enabled) }
+        } else {
+            guard let day = plan.dayDate ?? anchorDay, let start = TripTime.instant(day: day, minute: minute, zone: zone) else { return }
+            plan.startAt = start
+            if let day = plan.dayDate { reflow(day: day, in: stop, changed: plan, before: nil, zone: zone, enabled: enabled) }
+        }
+    }
+
     /// Adds a plan from the add bar (or the Day screen's quick add) and re-flows its day. `startMinute` wins over
     /// `fallbackMinute` (the time button). In Ideas a time is remembered on the stop's first day (else today).
     @discardableResult

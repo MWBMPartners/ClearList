@@ -29,6 +29,12 @@ struct NewListSheet: View {
     @State private var budgetText: String = ""
     /// Template the new list copies its items from, if any.
     @State private var selectedTemplate: ClearList?
+    /// F2 §1 (docs/plans/designs/F2-fewer-taps-itineraries.md): a trip's place and days, set before it exists. Kept
+    /// while another kind is picked, in case Trip is picked again; used only when a trip is made.
+    @State private var tripPlace: Place?
+    @State private var tripRange = DateRangePick()
+    @State private var showTripPlaceSearch = false
+    @State private var showTripCalendar = false
 
     @Query(
         filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == true },
@@ -60,6 +66,8 @@ struct NewListSheet: View {
     private var canCreate: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+    /// The Trip kind with no template: Where and When show under the name.
+    private var makesTrip: Bool { ListKind.matching(emoji: selectedEmoji)?.id == "trip" && chosenTemplate == nil }
 
     private let presetColors = AppTheme.presetColors
 
@@ -77,7 +85,10 @@ struct NewListSheet: View {
                         if !templates.isEmpty {
                             templateSection
                         }
-                        nameRow
+                        VStack(alignment: .leading, spacing: 12) {
+                            nameRow
+                            if makesTrip { tripRows }
+                        }
                         typeSection
                         colorSection
                         budgetSection
@@ -110,6 +121,13 @@ struct NewListSheet: View {
             .onAppear {
                 nameFieldFocused = true
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
+            }
+            .navigationDestination(isPresented: $showTripPlaceSearch) {
+                PlaceSearchView(initialQuery: tripPlace?.name ?? name.trimmingCharacters(in: .whitespacesAndNewlines)) { picked in
+                    tripPlace = picked
+                    if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = picked.name }
+                    showTripPlaceSearch = false
+                }
             }
             // A chosen template that sync deletes must not be read again.
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -147,6 +165,76 @@ struct NewListSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.leading, 10)
         }
+    }
+
+    // MARK: Trip Rows (F2 §1.1)
+
+    private var tripRows: some View {
+        let theme = Theme.current
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button { showTripPlaceSearch = true } label: {
+                    tripRow(symbol: "mappin.and.ellipse", text: tripPlace?.name ?? "Add a place", isSet: tripPlace != nil)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Finds the trip's place")
+                .accessibilityIdentifier("new-trip-place")
+                if tripPlace != nil {
+                    Button { tripPlace = nil } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove Place")
+                    .accessibilityIdentifier("new-trip-place-remove")
+                    .padding(.trailing, 4)
+                }
+            }
+            Divider().padding(.leading, 50)
+            Button { showTripCalendar.toggle() } label: {
+                tripRow(symbol: "calendar",
+                        text: tripRange.saved.map { TripText.dayRange(first: $0.first, last: $0.last) } ?? "Add dates",
+                        isSet: tripRange.saved != nil, chevron: showTripCalendar ? "chevron.up" : "chevron.down")
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(showTripCalendar ? "Hides the calendar" : "Shows the calendar")
+            .accessibilityIdentifier("new-trip-dates")
+            if showTripCalendar {
+                // Local days on the phone's calendar; Create stores them at noon in the place's zone (as Trip Details).
+                RangeCalendar(pick: $tripRange, today: TripTime.localDate(Date(), zone: .autoupdatingCurrent), accent: accentColor)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
+            }
+        }
+        .background(theme.field)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func tripRow(symbol: String, text: String, isSet: Bool, chevron: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.app(size: 17, weight: .medium))
+                .foregroundStyle(accentColor)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.app(size: 16))
+                .foregroundStyle(isSet ? Color.primary : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let chevron {
+                Image(systemName: chevron)
+                    .font(.app(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
     }
 
     // MARK: Template Section
@@ -386,6 +474,14 @@ struct NewListSheet: View {
             // The Trip kind makes an itinerary (M5 design 6.2): stops, days and plans instead of items.
             newList = TripTreeEdits.newTrip(named: trimmed, emoji: selectedEmoji, listType: selectedType,
                                             accentColorHex: selectedColorHex, in: modelContext)
+            // F2 §1.2: the place and days through Trip Details' own edit (zones, noon storage and bounds alike), and the
+            // first add bar takes the keyboard.
+            let days = tripRange.saved
+            if tripPlace != nil || days != nil {
+                TripPlanEdits.saveDetails(newList, name: trimmed, place: tripPlace, firstDay: days?.first, lastDay: days?.last,
+                                          lists: [newList], in: modelContext)
+            }
+            TripStart.markFresh(newList.id)
         } else {
             newList = ClearList(
                 name: trimmed,

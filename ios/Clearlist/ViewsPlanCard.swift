@@ -4,7 +4,8 @@
 //
 //  A plan as a card (holiday plan M5, docs/plans/designs/M5-trips.md §6.3), shared by the stop agenda and the Day
 //  screen: a check button, the time, the name, one secondary line (place, booking, cost) and the link chip.
-//  Checks and crosses out like a list row (M2); tapping opens Item Details.
+//  Checks and crosses out like a list row (M2); tapping opens Item Details. On a day, the time is a button and the menu
+//  has "Set Time…": both open a time popover (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §4.1).
 //
 
 import SwiftData
@@ -26,6 +27,9 @@ struct PlanActions {
     /// "Move Earlier" / "Move Later" within the plan's day; nil at the day's ends and for Ideas.
     var moveEarlier: (() -> Void)?
     var moveLater: (() -> Void)?
+    /// F2 §4.1: the plan's start as a minute of its day in the stop's zone; nil clears it (`TripPlanEdits.setTime`).
+    /// Nil where the time can't be set here.
+    var setTime: ((Int?) -> Void)? = nil
 }
 
 /// An Idea card's vote on the ideas board (M9c §A6): the tally and what a tap does.
@@ -53,6 +57,10 @@ struct PlanCard: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.deviceZone) private var deviceZone
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var editingTime = false
+    @State private var pickedTime = Date()
+    @State private var timeTouched = false
+    @State private var clearsTime = false
 
     private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
     private var canCrossOut: Bool { access.canEdit && !item.isChecked }
@@ -61,6 +69,8 @@ struct PlanCard: View {
     }
     private var fade: Double { RowFade.opacity(for: item, highContrast: reduceTransparency || contrast == .increased) }
     private var uuid: String { item.id.uuidString.lowercased() }
+    /// A plan on a day that this person may edit (F2 §4.1). Ideas and viewers keep the time as text.
+    private var canSetTime: Bool { access.canEdit && !isIdea && item.dayDate != nil && actions.setTime != nil }
 
     var body: some View {
         let theme = Theme.current
@@ -94,6 +104,54 @@ struct PlanCard: View {
         .padding(.trailing, 12)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contextMenu { menu }
+        .popover(isPresented: $editingTime) { timePopover }
+        .onChange(of: editingTime) { _, showing in if !showing { commitTime() } }
+    }
+
+    // MARK: Time (F2 §4.1)
+
+    private var timePopover: some View {
+        VStack(spacing: 12) {
+            DatePicker("Time", selection: $pickedTime, displayedComponents: .hourAndMinute)
+                #if canImport(UIKit)
+                .datePickerStyle(.wheel)
+                #endif
+                .labelsHidden()
+                .environment(\.timeZone, zone)
+                .onChange(of: pickedTime) { _, _ in timeTouched = true }
+                .accessibilityIdentifier("plan-time-picker")
+            if item.startAt != nil {
+                Button("No Time") {
+                    clearsTime = true
+                    editingTime = false
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("plan-time-none")
+            }
+        }
+        .padding()
+        .presentationCompactAdaptation(.popover)
+        .frame(minWidth: 240)
+    }
+
+    /// The popover starts at the plan's time, else 09:00 on its day (as Item Details' Time switch does).
+    private func beginTimeEdit() {
+        pickedTime = item.startAt ?? item.dayDate.flatMap { TripTime.instant(day: $0, minute: 540, zone: zone) } ?? Date()
+        timeTouched = false
+        clearsTime = false
+        editingTime = true
+    }
+
+    /// Applied once, as the popover closes: not on every turn of the wheel, so the day re-flows once.
+    private func commitTime() {
+        defer { timeTouched = false; clearsTime = false }
+        guard let setTime = actions.setTime else { return }
+        if clearsTime {
+            setTime(nil)
+        } else if timeTouched {
+            let minute = TripTime.minuteOfDay(pickedTime, zone: zone)
+            if item.startAt.map({ TripTime.minuteOfDay($0, zone: zone) }) != minute { setTime(minute) }
+        }
     }
 
     private func detailsButton(_ theme: Theme) -> some View {
@@ -117,18 +175,41 @@ struct PlanCard: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("plan-\(uuid)")
         .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
-                                           opensDirectly: usesDoubleTap, actions: actions))
+                                           opensDirectly: usesDoubleTap, actions: actions,
+                                           setTime: canSetTime ? beginTimeEdit : nil))
     }
 
     private func content(_ theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let time = TripText.planTime(start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes,
                                             zone: zone) {
-                Text(time)
-                    .appFont(size: 13, weight: .semibold)
-                    .monospacedDigit()
-                    .foregroundStyle(isIdea || item.isChecked ? theme.textTertiary : theme.textSecondary)
+                if canSetTime, let start = item.startAt {
+                    // A button inside the card's button (as the link chip is): it takes the taps in its own frame,
+                    // grown over the card's top padding without moving the layout.
+                    Button(action: beginTimeEdit) {
+                        Text(time)
+                            .appFont(size: 13, weight: .semibold)
+                            .monospacedDigit()
+                            .foregroundStyle(item.isChecked ? theme.textTertiary : accent)
+                            .padding(.top, 12)
+                            .padding(.bottom, 2)
+                            .padding(.trailing, 20)
+                            .contentShape(Rectangle())
+                            .padding(.top, -12)
+                            .padding(.bottom, -2)
+                            .padding(.trailing, -20)
+                    }
+                    .buttonStyle(.plain)
                     .opacity(fade)
+                    .accessibilityLabel("Change time, \(TripText.time(start, zone: zone))")
+                    .accessibilityIdentifier("plan-time-\(uuid)")
+                } else {
+                    Text(time)
+                        .appFont(size: 13, weight: .semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(isIdea || item.isChecked ? theme.textTertiary : theme.textSecondary)
+                        .opacity(fade)
+                }
             }
             Text(item.name)
                 .appFont(size: 17)
@@ -173,6 +254,9 @@ struct PlanCard: View {
                     Label(item.isCrossedOut ? "Restore" : "Cross Out",
                           systemImage: item.isCrossedOut ? "arrow.uturn.backward" : "strikethrough")
                 }
+            }
+            if canSetTime {
+                Button(action: beginTimeEdit) { Label("Set Time…", systemImage: "clock") }
             }
             if let earlier = actions.moveEarlier { Button(action: earlier) { Label("Move Earlier", systemImage: "arrow.up") } }
             if let later = actions.moveLater { Button(action: later) { Label("Move Later", systemImage: "arrow.down") } }
@@ -254,6 +338,8 @@ private struct PlanAccessibilityActions: ViewModifier {
     let canCrossOut: Bool
     let opensDirectly: Bool
     let actions: PlanActions
+    /// Opens the time popover (F2 §4.1); nil where the time can't be set.
+    var setTime: (() -> Void)? = nil
 
     func body(content: Content) -> some View {
         content
@@ -261,6 +347,7 @@ private struct PlanAccessibilityActions: ViewModifier {
                 if canEdit {
                     Button(item.isChecked ? "Not done" : "Done") { actions.toggleCheck() }
                     if canCrossOut { Button(item.isCrossedOut ? "Restore" : "Cross Out") { actions.toggleCrossOut() } }
+                    if let setTime { Button("Set Time…", action: setTime) }
                     if let earlier = actions.moveEarlier { Button("Move Earlier", action: earlier) }
                     if let later = actions.moveLater { Button("Move Later", action: later) }
                     ForEach(actions.days.filter { $0 != item.dayDate }, id: \.self) { day in

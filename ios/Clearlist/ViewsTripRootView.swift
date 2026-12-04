@@ -51,6 +51,49 @@ struct TripRootView: View {
                 }
             }
             .modifier(TripDayLinkOpener(rootID: rootID, readOnly: readOnly))
+            .modifier(TripTodayOpener(rootID: rootID, readOnly: readOnly))
+    }
+}
+
+/// F2 §2.2 (docs/plans/designs/F2-fewer-taps-itineraries.md): a trip opened during it goes straight to today's stop
+/// (`TripToday.stop`), whose agenda opens on today. Once per trip screen: Back returns to the overview, which doesn't
+/// push again; opening the trip from Home again does. Never for a read-only trip, or when a day link is waiting (that
+/// link decides where the trip opens).
+struct TripTodayOpener: ViewModifier {
+    let rootID: UUID
+    let readOnly: Bool
+    @AppStorage(LeaveReminders.openTripDayKey) private var openTripDay = ""
+    @Query private var lists: [ClearList]
+    @State private var decided = false
+    @State private var todayStop: UUID?
+
+    init(rootID: UUID, readOnly: Bool) {
+        self.rootID = rootID
+        self.readOnly = readOnly
+        _lists = Query(filter: #Predicate<ClearList> { $0.id == rootID || $0.rootListID == rootID })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: lists.count) {
+                guard !decided else { return }
+                // A day link read now, before its own opener clears it: it wins, and this trip doesn't open on today.
+                if readOnly || !openTripDay.isEmpty {
+                    decided = true
+                    return
+                }
+                let live = TripTree.uniqueLists(lists.filter { !$0.isDeleted })
+                // Decide once the tree has stops (they may arrive after the root).
+                guard live.contains(where: { $0.isStop }) else { return }
+                // The same settle `TripDayLinkOpener` waits: a push during the push that showed the trip is dropped.
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                guard !decided else { return }
+                decided = true
+                todayStop = TripToday.stop(rootID: rootID, lists: live)?.id
+            }
+            .navigationDestination(item: $todayStop) { id in
+                TripNodeView(nodeID: id, rootID: rootID, readOnly: readOnly)
+            }
     }
 }
 
@@ -165,6 +208,24 @@ struct TripPlanOps {
         try? context.save()
     }
 
+    /// F2 §4.1: the card's time and "Set Time…"; nil clears it.
+    func setTime(_ item: ListItem, _ minute: Int?) {
+        guard ListViewSafety.isAvailable(item, in: context) else { return }
+        withAnimation { TripPlanEdits.setTime(item, minute: minute, in: stop, zone: zone) }
+        try? context.save()
+    }
+
+    /// F2 §3.3: an idea suggestion tapped above a day's add bar. The idea moves to `day` (keeping its remembered time
+    /// of day), and takes `minute` when the bar's text had a time.
+    func planIdea(_ idea: ListItem, on day: String, minute: Int?) {
+        guard ListViewSafety.isAvailable(idea, in: context) else { return }
+        withAnimation {
+            TripPlanEdits.move(idea, toDay: day, in: stop, zone: zone)
+            if let minute { TripPlanEdits.setTime(idea, minute: minute, in: stop, zone: zone) }
+        }
+        try? context.save()
+    }
+
     func moveToStop(_ item: ListItem, _ target: ClearList) {
         guard ListViewSafety.isAvailable(item, in: context), target.id != stop.id else { return }
         let targetDays = TripTree.days(of: target, in: lists)
@@ -203,7 +264,8 @@ struct TripPlanOps {
             days: days,
             stops: others,
             moveEarlier: index.flatMap { $0 > 0 ? { shift(item, by: -1) } : nil },
-            moveLater: index.flatMap { $0 < sameDay.count - 1 ? { shift(item, by: 1) } : nil })
+            moveLater: index.flatMap { $0 < sameDay.count - 1 ? { shift(item, by: 1) } : nil },
+            setTime: item.dayDate == nil ? nil : { setTime(item, $0) })
     }
 }
 

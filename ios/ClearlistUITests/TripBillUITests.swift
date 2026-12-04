@@ -22,6 +22,10 @@ final class TripBillUITests: XCTestCase {
         let trip = unique("UI Trip")
         createTrip(trip, in: app)
         element(app, "trip-add-stop").tap()
+        // Add Stop opens on Find a Place (F2 §4.2); Back leaves the form to fill by hand.
+        let search = app.navigationBars["Find a Place"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Add Stop opens on Find a Place")
+        search.buttons.element(boundBy: 0).tap()
         let name = app.textFields["stop-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

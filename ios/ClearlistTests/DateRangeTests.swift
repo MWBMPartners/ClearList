@@ -1,0 +1,149 @@
+//
+//  DateRangeTests.swift
+//  ClearlistTests
+//
+//  The range calendar (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §4.3): two taps set a range, and a month laid
+//  out in weeks. Android: `core/features-logic` `DateRangePickTest` and `CalendarMonthTest` (same names, same answers).
+//
+
+import Foundation
+import Testing
+@testable import Clearlist
+
+private let gb = Locale(identifier: "en_GB")
+
+@Suite struct DateRangePickTests {
+    @Test func firstTapStarts() {
+        let pick = DateRangePick().tap("2026-06-03")
+        #expect(pick == DateRangePick(first: "2026-06-03"))
+        #expect(pick.awaitingLast)
+    }
+
+    @Test func anEarlierDayMovesTheStart() {
+        #expect(DateRangePick(first: "2026-06-03").tap("2026-06-01") == DateRangePick(first: "2026-06-01"))
+    }
+
+    @Test func theSameDayMakesOneDay() {
+        let pick = DateRangePick(first: "2026-06-03").tap("2026-06-03")
+        #expect(pick == DateRangePick(first: "2026-06-03", last: "2026-06-03"))
+        #expect(!pick.awaitingLast)
+        #expect(pick.saved?.first == "2026-06-03" && pick.saved?.last == "2026-06-03")
+        #expect(pick.dayCount == 1)
+    }
+
+    @Test func aLaterDayEndsTheRange() {
+        let pick = DateRangePick(first: "2026-06-03").tap("2026-06-06")
+        #expect(pick == DateRangePick(first: "2026-06-03", last: "2026-06-06"))
+        #expect(pick.dayCount == 4)
+        #expect(pick.contains("2026-06-03") && pick.contains("2026-06-04") && pick.contains("2026-06-06"))
+        #expect(!pick.contains("2026-06-02") && !pick.contains("2026-06-07"))
+        // Across a month and a year.
+        #expect(DateRangePick(first: "2026-12-31").tap("2027-01-02").dayCount == 3)
+    }
+
+    @Test func aTapAfterAWholeRangeStartsAgain() {
+        let range = DateRangePick(first: "2026-06-03", last: "2026-06-06")
+        #expect(range.tap("2026-06-10") == DateRangePick(first: "2026-06-10"))
+        #expect(range.tap("2026-06-01") == DateRangePick(first: "2026-06-01"))
+        #expect(range.tap("2026-06-04") == DateRangePick(first: "2026-06-04"))
+    }
+
+    @Test func anUnsetLastDaySavesAsTheFirst() {
+        let pick = DateRangePick(first: "2026-06-03")
+        #expect(pick.saved?.first == "2026-06-03" && pick.saved?.last == "2026-06-03")
+        #expect(pick.dayCount == 1)
+        #expect(pick.contains("2026-06-03"))
+        #expect(DateRangePick().saved == nil)
+        #expect(DateRangePick().dayCount == nil)
+        #expect(!DateRangePick().contains("2026-06-03"))
+        #expect(!DateRangePick().awaitingLast)
+    }
+
+    @Test func theLastDayStaysWithinTheDayLimit() {
+        let pick = DateRangePick(first: "2026-06-01")
+        // 1 June to 31 August is 92 days, a stop's most; 1 September would be the 93rd.
+        #expect(pick.canTap("2026-08-31"))
+        #expect(pick.tap("2026-08-31").dayCount == TripTime.dayLimit)
+        #expect(!pick.canTap("2026-09-01"))
+        // A day before the first is a new first day; with a whole range, or nothing, every day starts one.
+        #expect(pick.canTap("2025-01-01"))
+        #expect(DateRangePick(first: "2026-06-01", last: "2026-06-02").canTap("2027-06-01"))
+        #expect(DateRangePick().canTap("2027-06-01"))
+    }
+}
+
+@Suite struct CalendarMonthTests {
+    private let sunday = 1, monday = 2
+
+    @Test func leadingBlanksForMondayAndSundayStarts() {
+        // 1 June 2026 is a Monday.
+        let mondayFirst = CalendarMonth.weeks(year: 2026, month: 6, firstWeekday: monday)
+        #expect(mondayFirst[0][0] == "2026-06-01")
+        let sundayFirst = CalendarMonth.weeks(year: 2026, month: 6, firstWeekday: sunday)
+        #expect(Array(sundayFirst[0].prefix(2)) == [nil, "2026-06-01"])
+        #expect(mondayFirst.count == 5 && sundayFirst.count == 5)
+        #expect((mondayFirst + sundayFirst).allSatisfy { $0.count == 7 })
+        // The last row is filled out with blanks: Tuesday 30 June, then five blanks (Monday start).
+        #expect(mondayFirst.last == ["2026-06-29", "2026-06-30", nil, nil, nil, nil, nil])
+    }
+
+    @Test func aTwentyEightDayFebruaryFillsFourRowsExactly() {
+        // 1 February 2026 is a Sunday.
+        let weeks = CalendarMonth.weeks(year: 2026, month: 2, firstWeekday: sunday)
+        #expect(weeks.count == 4)
+        #expect(weeks[0][0] == "2026-02-01" && weeks[3][6] == "2026-02-28")
+        #expect(weeks.joined().allSatisfy { $0 != nil })
+    }
+
+    @Test func aSixRowMonth() {
+        // 1 March 2026 is a Sunday: six blanks before it when weeks start on Monday.
+        let weeks = CalendarMonth.weeks(year: 2026, month: 3, firstWeekday: monday)
+        #expect(weeks.count == 6)
+        #expect(weeks[0] == [nil, nil, nil, nil, nil, nil, "2026-03-01"])
+        #expect(weeks[5] == ["2026-03-30", "2026-03-31", nil, nil, nil, nil, nil])
+        #expect(weeks.joined().compactMap { $0 }.count == 31)
+    }
+
+    @Test func leapYears() {
+        func lastDay(_ year: Int) -> String? {
+            CalendarMonth.weeks(year: year, month: 2, firstWeekday: monday).joined().compactMap { $0 }.last
+        }
+        #expect(lastDay(2028) == "2028-02-29")
+        #expect(lastDay(2000) == "2000-02-29")
+        #expect(lastDay(2100) == "2100-02-28")
+        #expect(lastDay(2026) == "2026-02-28")
+    }
+
+    @Test func monthsStepAcrossYears() {
+        func step(_ months: Int, _ year: Int, _ month: Int) -> [Int] {
+            let next = CalendarMonth.adding(months, year: year, month: month)
+            return [next.year, next.month]
+        }
+        #expect(step(1, 2026, 12) == [2027, 1])
+        #expect(step(-1, 2026, 1) == [2025, 12])
+        #expect(step(0, 2026, 6) == [2026, 6])
+        #expect(step(12, 2026, 6) == [2027, 6])
+        #expect(step(-25, 2026, 6) == [2024, 5])
+        #expect(CalendarMonth.length(year: 2026, month: 4) == 30)
+    }
+
+    @Test func weekdaysCountFromSunday() {
+        #expect(CalendarMonth.weekday(year: 2026, month: 6, day: 1) == monday)
+        #expect(CalendarMonth.weekday(year: 2026, month: 2, day: 1) == sunday)
+        #expect(CalendarMonth.weekday(year: 2026, month: 6, day: 6) == 7)
+        #expect(CalendarMonth.weekdayOrder(firstWeekday: monday) == [2, 3, 4, 5, 6, 7, 1])
+        #expect(CalendarMonth.weekdayOrder(firstWeekday: sunday) == [1, 2, 3, 4, 5, 6, 7])
+        #expect(CalendarMonth.weekdayOrder(firstWeekday: 7).first == 7)
+        // The phone's calendar numbers weekdays the same way.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let june1 = Date(timeIntervalSince1970: TimeInterval(TripTime.daysFromCivil(2026, 6, 1) * 86_400 + 43_200))
+        #expect(calendar.component(.weekday, from: june1) == monday)
+    }
+
+    @Test func theCalendarsWords() {
+        #expect(TripText.monthTitle(year: 2026, month: 6, locale: gb) == "June 2026")
+        #expect(TripText.dayCount(1) == "1 day")
+        #expect(TripText.dayCount(4) == "4 days")
+    }
+}
