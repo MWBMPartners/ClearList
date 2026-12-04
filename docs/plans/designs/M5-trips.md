@@ -1482,7 +1482,8 @@ the second line), "Turn Back into a List", "Move Out of Trip", "Delete Stop".
 - "Place" (M4's place row and `PlaceSearchView`, id `stop-place`);
 - "First Day" and "Last Day" (`DatePicker(displayedComponents: .date)`, ids `stop-first-day`,
   `stop-last-day`, last ≥ first, in the place's zone); a stop can have no dates ("Add Dates" toggle,
-  id `stop-dates-toggle`);
+  id `stop-dates-toggle`). Superseded by F2 §4.3 (docs/plans/designs/F2-fewer-taps-itineraries.md): one range
+  calendar (`range-calendar`, `range-day-<yyyy-MM-dd>`) replaces the two pickers, and Add Stop opens on Find a Place;
 - toolbar "Cancel" and "Add"/"Done" (id `stop-save`).
 - Add defaults: first day = the previous sibling's last day, else the parent's first day, else today in
   the zone; last day = first + 2, clamped to the parent's last day when that's ≥ the first.
@@ -1558,7 +1559,8 @@ Identifiers (Android testTags identical): `list-make-trip`, `list-add-to-trip`, 
 `plan-check-<uuid>`, `plan-overlap-<uuid>`, `plan-day`, `plan-time-toggle`, `plan-starts`,
 `plan-length`, `plan-ends`, `plan-duration`, `plan-place`, `plan-place-search`, `plan-place-remove`,
 `plan-booking-ref`, `plan-cost`, `plan-currency`, `stop-details-sheet`, `stop-name`, `stop-place`,
-`stop-dates-toggle`, `stop-first-day`, `stop-last-day`, `stop-save`, `settings-shift-later`. The Trip
+`stop-dates-toggle`, `stop-first-day`, `stop-last-day` (both replaced by F2's `range-calendar`), `stop-save`,
+`settings-shift-later`. The Trip
 kind uses the kind picker's existing per-kind identifier with id `trip`. UUIDs in identifiers are
 lowercase; dates are `yyyy-MM-dd`.
 
