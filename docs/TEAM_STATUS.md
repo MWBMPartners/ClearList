@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-11-28 (Eng Lead).
+Last updated: 2026-12-04 (Engineer, PR #13).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -25,6 +25,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 ## In review
 | Item | Owner | State |
 |---|---|---|
+| [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) F2 fewer taps in itineraries (iOS + Android; design `docs/plans/designs/F2-fewer-taps-itineraries.md`) | Engineer | Draft. UI unverified: needs the owner's Mac gate (`bash ios/scripts/check.sh`, `cd android && ./gradlew check`) and the deliberate screenshot re-records. Awaiting QA, Lean, Compliance and UX; 3 open UX questions in the PR |
 | [PR #6](https://github.com/MWBMPartners/ClearList/pull/6) item 2, privacy policy and account deletion; item 7, background-location policy, declaration and video script | Engineer | In review (PR #6, b56d0da+) |
 
 ## In progress
@@ -70,4 +71,4 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Lifetime supporter: undecided
 
 ## Open PRs
-[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls). [#2](https://github.com/MWBMPartners/ClearList/pull/2), [#6](https://github.com/MWBMPartners/ClearList/pull/6), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (draft, parked: config approved by QA, parked as draft while Actions has no runners).
+[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls). [#2](https://github.com/MWBMPartners/ClearList/pull/2), [#6](https://github.com/MWBMPartners/ClearList/pull/6), [#11](https://github.com/MWBMPartners/ClearList/pull/11) (draft, parked: config approved by QA, parked as draft while Actions has no runners), [#13](https://github.com/MWBMPartners/ClearList/pull/13) (draft, F2 fewer taps; UI unverified).
