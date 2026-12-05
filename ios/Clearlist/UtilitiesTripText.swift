@@ -106,7 +106,7 @@ nonisolated enum TripText {
         format(TripTime.dayString(year, month, 1), locale: locale) { $0.month(.wide).year() }
     }
 
-    /// "Plan Colosseum on Tue 17 Jun": an idea suggestion chip's label (F2 §3.2).
+    /// "Plan Colosseum on Tue 16 Jun": an idea suggestion chip's label (F2 §3.2).
     static func planIdeaOn(name: String, day: String, locale: Locale = .current) -> String {
         "Plan \(name) on \(headerDate(day, locale: locale))"
     }

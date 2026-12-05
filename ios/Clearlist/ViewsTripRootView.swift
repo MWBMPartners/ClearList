@@ -77,19 +77,18 @@ struct TripTodayOpener: ViewModifier {
         content
             .task(id: lists.count) {
                 guard !decided else { return }
-                // A day link read now, before its own opener clears it: it wins, and this trip doesn't open on today.
-                if readOnly || !openTripDay.isEmpty {
-                    decided = true
-                    return
-                }
                 let live = TripTree.uniqueLists(lists.filter { !$0.isDeleted })
-                // Decide once the tree has stops (they may arrive after the root).
-                guard live.contains(where: { $0.isStop }) else { return }
+                // Decided once, as the trip first loads (the root and its stops come from one fetch). A stop added later (a
+                // trip's first stop, proposed on today) is never pushed over the screen the person is using, and a tap that
+                // leaves the overview during the settle below cancels the push rather than postponing it.
+                guard live.contains(where: { $0.id == rootID }) else { return }
+                decided = true
+                // A day link read now, before its own opener clears it: it wins, and this trip doesn't open on today.
+                guard !readOnly, openTripDay.isEmpty,
+                      let target = TripToday.stop(rootID: rootID, lists: live)?.id else { return }
                 // The same settle `TripDayLinkOpener` waits: a push during the push that showed the trip is dropped.
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                guard !decided else { return }
-                decided = true
-                todayStop = TripToday.stop(rootID: rootID, lists: live)?.id
+                todayStop = target
             }
             .navigationDestination(item: $todayStop) { id in
                 TripNodeView(nodeID: id, rootID: rootID, readOnly: readOnly)

@@ -122,13 +122,23 @@ struct PlanCard: View {
                 .environment(\.timeZone, zone)
                 .onChange(of: pickedTime) { _, _ in timeTouched = true }
                 .accessibilityIdentifier("plan-time-picker")
-            if item.startAt != nil {
-                Button("No Time") {
-                    clearsTime = true
+            HStack(spacing: 24) {
+                if item.startAt != nil {
+                    Button("No Time") {
+                        clearsTime = true
+                        editingTime = false
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("plan-time-none")
+                }
+                // The time shown, as it is: an untimed plan takes the 09:00 it opens on without a turn of the wheel.
+                Button("Done") {
+                    timeTouched = true
                     editingTime = false
                 }
+                .fontWeight(.semibold)
                 .frame(minHeight: 44)
-                .accessibilityIdentifier("plan-time-none")
+                .accessibilityIdentifier("plan-time-done")
             }
         }
         .padding()
@@ -144,7 +154,8 @@ struct PlanCard: View {
         editingTime = true
     }
 
-    /// Applied once, as the popover closes: not on every turn of the wheel, so the day re-flows once.
+    /// Applied once, as the popover closes: not on every turn of the wheel, so the day re-flows once. Closing it by
+    /// tapping outside applies a turned wheel; Done applies the time shown.
     private func commitTime() {
         defer { timeTouched = false; clearsTime = false }
         guard let setTime = actions.setTime else { return }
@@ -179,32 +190,49 @@ struct PlanCard: View {
         .modifier(PlanAccessibilityActions(item: item, canEdit: access.canEdit, canCrossOut: canCrossOut,
                                            opensDirectly: usesDoubleTap, actions: actions,
                                            setTime: canSetTime ? beginTimeEdit : nil))
+        .overlay(alignment: .topLeading) { timeButton(theme) }
+    }
+
+    private func timeText(_ time: String, _ theme: Theme) -> some View {
+        Text(time)
+            .appFont(size: 13, weight: .semibold)
+            .monospacedDigit()
+            .foregroundStyle(item.isChecked ? theme.textTertiary : accent)
+    }
+
+    /// F2 §4.1: the time as a button, over the place `content` keeps for it. An overlay after the card's accessibility
+    /// element, so VoiceOver and UI tests reach it (`plan-time-<uuid>`); inside the card's button it would be one of the
+    /// children the card ignores. Its taps come from its own frame grown over the card's top padding, never over the name.
+    @ViewBuilder
+    private func timeButton(_ theme: Theme) -> some View {
+        if canSetTime, let start = item.startAt,
+           let time = TripText.planTime(start: start, end: item.endAt, durationMinutes: item.durationMinutes, zone: zone) {
+            Button(action: beginTimeEdit) {
+                timeText(time, theme)
+                    .padding(.top, 12)
+                    .padding(.bottom, 2)
+                    .padding(.trailing, 20)
+                    .contentShape(Rectangle())
+                    .padding(.top, -12)
+                    .padding(.bottom, -2)
+                    .padding(.trailing, -20)
+            }
+            .buttonStyle(.plain)
+            .opacity(fade)
+            .accessibilityLabel("Change time, \(TripText.time(start, zone: zone))")
+            .accessibilityIdentifier("plan-time-\(uuid)")
+            // `content`'s top padding: the text lands exactly on the place kept for it.
+            .padding(.top, 6)
+        }
     }
 
     private func content(_ theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let time = TripText.planTime(start: item.startAt, end: item.endAt, durationMinutes: item.durationMinutes,
                                             zone: zone) {
-                if canSetTime, let start = item.startAt {
-                    // A button inside the card's button (as the link chip is): it takes the taps in its own frame,
-                    // grown over the card's top padding without moving the layout.
-                    Button(action: beginTimeEdit) {
-                        Text(time)
-                            .appFont(size: 13, weight: .semibold)
-                            .monospacedDigit()
-                            .foregroundStyle(item.isChecked ? theme.textTertiary : accent)
-                            .padding(.top, 12)
-                            .padding(.bottom, 2)
-                            .padding(.trailing, 20)
-                            .contentShape(Rectangle())
-                            .padding(.top, -12)
-                            .padding(.bottom, -2)
-                            .padding(.trailing, -20)
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(fade)
-                    .accessibilityLabel("Change time, \(TripText.time(start, zone: zone))")
-                    .accessibilityIdentifier("plan-time-\(uuid)")
+                if canSetTime, item.startAt != nil {
+                    // Drawn by `timeButton` over the card, outside its accessibility element: here it only keeps its place.
+                    timeText(time, theme).hidden()
                 } else {
                     Text(time)
                         .appFont(size: 13, weight: .semibold)

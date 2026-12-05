@@ -19,6 +19,8 @@ struct RangeCalendar: View {
     @Environment(\.calendar) private var calendar
     @State private var year: Int
     @State private var month: Int
+    /// Counts day taps, for the selection haptic: a range set from outside (Stop Details loading a stop's dates) is silent.
+    @State private var taps = 0
 
     /// Opens on the month of the first day, else today's (F2 §4.3, "Opening").
     init(pick: Binding<DateRangePick>, today: String, accent: Color = .accentColor) {
@@ -53,7 +55,7 @@ struct RangeCalendar: View {
                 .accessibilityIdentifier("range-caption")
         }
         .padding(.vertical, 4)
-        .sensoryFeedback(.selection, trigger: pick)
+        .sensoryFeedback(.selection, trigger: taps)
         // A first day set from outside (the sheet loading a stop's dates) brings its month into view. A tap never
         // moves the month: the days it can tap are all in the month shown.
         .onChange(of: pick.first) { _, first in
@@ -118,7 +120,10 @@ struct RangeCalendar: View {
             let isFirst = ends?.first == day
             let isLast = ends.map { $0.last == day && $0.last != $0.first } ?? false
             let inRange = pick.contains(day)
-            Button { pick = pick.tap(day) } label: {
+            Button {
+                pick = pick.tap(day)
+                taps += 1
+            } label: {
                 Text(verbatim: TripText.dayOfMonth(day, locale: locale))
                     .font(.app(.body, weight: day == today ? .bold : nil))
                     .monospacedDigit()

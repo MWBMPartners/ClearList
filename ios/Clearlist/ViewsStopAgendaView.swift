@@ -270,6 +270,9 @@ struct StopAgendaView: View {
             if selection == nil { selection = current }
             if TripStart.takeFresh(node.id) { focusAddBar = true }
         }
+        // Once: the bar's focus task runs again each time this screen reappears (Back from a day), so the request ends
+        // when the screen first goes.
+        .onDisappear { focusAddBar = false }
         .onChange(of: days) { _, _ in selection = current }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if access.showsAddBar {

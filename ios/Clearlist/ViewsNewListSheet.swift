@@ -35,6 +35,9 @@ struct NewListSheet: View {
     @State private var tripRange = DateRangePick()
     @State private var showTripPlaceSearch = false
     @State private var showTripCalendar = false
+    /// The sheet's first appearance: coming back from Find a Place (F2 §1.1) appears again, and mustn't bring the
+    /// keyboard back over the When row's calendar.
+    @State private var appeared = false
 
     @Query(
         filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == true },
@@ -119,6 +122,8 @@ struct NewListSheet: View {
                 }
             }
             .onAppear {
+                guard !appeared else { return }
+                appeared = true
                 nameFieldFocused = true
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
             }
