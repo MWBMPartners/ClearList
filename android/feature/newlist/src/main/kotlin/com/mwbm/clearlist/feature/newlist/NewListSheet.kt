@@ -27,8 +27,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
@@ -101,16 +102,15 @@ import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetStat
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.featureslogic.DateRangePick
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
-import kotlinx.coroutines.launch
 
 /** The name field (iOS `new-list-name`). */
 public const val NEW_LIST_NAME_TAG: String = "new-list-name"
@@ -234,6 +234,9 @@ internal fun NewListContent(
         }
     val tint = ClearlistTheme.tokens.listBaseColor(state.form.colorHex)
     var searching by rememberSaveable { mutableStateOf(false) }
+    // The name takes the keyboard as the sheet opens, not again when Find a Place hands the form back (F2 §1.1): the keyboard
+    // would cover the When row's calendar (iOS `appeared`).
+    var nameFocused by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searching) { searching = false }
     if (searching) {
         Box(Modifier.fillMaxSize().then(insets)) {
@@ -263,7 +266,7 @@ internal fun NewListContent(
         ) {
             if (state.templates.isNotEmpty()) TemplateSection(state, actions.chooseTemplate)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                NameRow(state, tint, actions.typeName, focusesName)
+                NameRow(state, tint, actions.typeName, focusesName && !nameFocused) { nameFocused = true }
                 if (state.makesTrip) TripRows(state, tint, { searching = true }, actions.removeTripPlace, actions.pickTripDays)
             }
             Section(stringResource(R.string.new_list_type)) { ListKindPicker(state.form.kind, tint, actions.pickKind) }
@@ -406,13 +409,19 @@ private fun NameRow(
     tint: Color,
     onType: (String) -> Unit,
     focusesName: Boolean,
+    onFocused: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val tile by animateColorAsState(tint, tween(150, easing = ClearlistEasing.EaseInOut), label = "name tile")
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    if (focusesName) LaunchedEffect(Unit) { focus.requestFocus() }
+    if (focusesName) {
+        LaunchedEffect(Unit) {
+            focus.requestFocus()
+            onFocused()
+        }
+    }
     val name = rememberFieldText(state.form.name)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(

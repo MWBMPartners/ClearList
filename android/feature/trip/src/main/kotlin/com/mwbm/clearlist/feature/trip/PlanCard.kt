@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,8 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -55,6 +59,8 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -212,25 +218,32 @@ internal fun PlanCard(
             TripText.planTime(item.startAt, item.endAt, item.durationMinutes, zone)?.let { time ->
                 val start = item.startAt
                 if (setTime != null && start != null) {
-                    // A button inside the card's button (as the link chip is), in the accent so it reads as one. Compose
-                    // widens a small target's touch area to the minimum touch size around it without moving the layout.
+                    // A button inside the card's button (as the link chip is), in the accent so it reads as one. Its taps come
+                    // from its own frame grown over the card's top padding and 20 dp to its end (iOS `timeButton`), never over
+                    // the name (F2 §9.2): Compose's widening of small targets to 48 dp would reach down over it, so it's off here.
                     val changeTime = stringResource(R.string.plan_change_time, TripText.time(start, zone, use24Hour = use24Hour))
-                    BasicText(
-                        time,
-                        Modifier
-                            .alpha(fade)
-                            .clickable(role = Role.Button) { editingTime = true }
-                            .clearAndSetSemantics {
-                                testTag = "plan-time-$uuid"
-                                contentDescription = changeTime
-                                role = Role.Button
-                                onClick {
-                                    editingTime = true
-                                    true
-                                }
-                            },
-                        style = appNumber(13f, if (item.isChecked) colors.textTertiary else accent, FontWeight.SemiBold),
-                    )
+                    val viewConfiguration = LocalViewConfiguration.current
+                    val noWidening = remember(viewConfiguration) { NoTouchWidening(viewConfiguration) }
+                    CompositionLocalProvider(LocalViewConfiguration provides noWidening) {
+                        BasicText(
+                            time,
+                            Modifier
+                                .alpha(fade)
+                                .growTaps(top = TIME_HIT_TOP, bottom = TIME_HIT_BOTTOM, end = TIME_HIT_END)
+                                .clickable(role = Role.Button) { editingTime = true }
+                                .padding(top = TIME_HIT_TOP, bottom = TIME_HIT_BOTTOM, end = TIME_HIT_END)
+                                .clearAndSetSemantics {
+                                    testTag = "plan-time-$uuid"
+                                    contentDescription = changeTime
+                                    role = Role.Button
+                                    onClick {
+                                        editingTime = true
+                                        true
+                                    }
+                                },
+                            style = appNumber(13f, if (item.isChecked) colors.textTertiary else accent, FontWeight.SemiBold),
+                        )
+                    }
                 } else {
                     BasicText(time, Modifier.alpha(fade), style = appNumber(13f, secondary, FontWeight.SemiBold))
                 }
@@ -326,10 +339,14 @@ private fun PlanTimeDialog(
         title = { Text(stringResource(R.string.plan_time)) },
         text = { TimePicker(picker) },
         confirmButton = {
-            TextButton({
-                val minute = picker.hour * 60 + picker.minute
-                if (minute != current) onSet(minute) else onDismiss()
-            }) { Text(stringResource(android.R.string.ok), color = accent) }
+            // iOS's Done (`plan-time-done`): the time shown, so an untimed plan takes 09:00 as it opens.
+            TextButton(
+                {
+                    val minute = picker.hour * 60 + picker.minute
+                    if (minute != current) onSet(minute) else onDismiss()
+                },
+                Modifier.testTag("plan-time-done"),
+            ) { Text(stringResource(android.R.string.ok), color = accent) }
         },
         dismissButton = {
             if (current != null) {
@@ -344,6 +361,46 @@ private fun PlanTimeDialog(
 }
 
 private const val DEFAULT_PLAN_MINUTE = 9 * 60
+
+/** The time button's taps reach into the card's top padding, the gap above the name and 20 dp to its end (F2 §9.2). */
+private val TIME_HIT_TOP = 6.dp
+private val TIME_HIT_BOTTOM = 2.dp
+private val TIME_HIT_END = 20.dp
+
+/**
+ * Lays this out [top] + [bottom] shorter and [end] narrower, [top] higher: what it draws stays where it was and nothing around it
+ * moves, while the modifiers after it (padded by as much) cover the grown frame, so their taps reach past its edges.
+ */
+private fun Modifier.growTaps(
+    top: Dp,
+    bottom: Dp,
+    end: Dp,
+): Modifier =
+    layout { measurable, constraints ->
+        val up = top.roundToPx()
+        val tall = up + bottom.roundToPx()
+        val wide = end.roundToPx()
+        val placeable =
+            measurable.measure(
+                constraints.copy(
+                    minWidth = constraints.minWidth + wide,
+                    maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + wide else constraints.maxWidth,
+                    minHeight = constraints.minHeight + tall,
+                    maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight + tall else constraints.maxHeight,
+                ),
+            )
+        layout((placeable.width - wide).coerceAtLeast(0), (placeable.height - tall).coerceAtLeast(0)) {
+            // Start-aligned in either direction: right to left, the grown end is on the left, so the text stays at the start.
+            placeable.placeRelative(0, -up)
+        }
+    }
+
+/** The device's touch settings without Compose's widening of small targets to the 48 dp minimum (F2 §9.2). */
+private class NoTouchWidening(
+    base: ViewConfiguration,
+) : ViewConfiguration by base {
+    override val minimumTouchTargetSize: DpSize get() = DpSize.Zero
+}
 
 /** The card's context menu (iOS `PlanCard.menu` and `PlanMoveMenus`, ViewsPlanCard.swift). */
 @Composable

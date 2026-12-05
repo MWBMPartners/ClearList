@@ -23,11 +23,11 @@ class NewListSourcesTest {
     fun `the trip rows' strings are the iOS strings`() {
         for ((name, swiftText, android) in listOf(
             Triple("new_trip_add_place", "tripPlace?.name ?? \"Add a place\"", "Add a place"),
-            Triple("new_trip_place_hint", ".accessibilityHint(\"Finds the trip's place\")", "Finds the trip's place"),
+            Triple("new_trip_place_hint", ".accessibilityHint(\"Finds the trip's place\")", "find the trip's place"),
             Triple("new_trip_remove_place", ".accessibilityLabel(\"Remove Place\")", "Remove Place"),
             Triple("new_trip_add_dates", "?? \"Add dates\"", "Add dates"),
-            Triple("new_trip_dates_hide", "showTripCalendar ? \"Hides the calendar\"", "Hides the calendar"),
-            Triple("new_trip_dates_show", ": \"Shows the calendar\"", "Shows the calendar"),
+            Triple("new_trip_dates_hide", "showTripCalendar ? \"Hides the calendar\"", "hide the calendar"),
+            Triple("new_trip_dates_show", ": \"Shows the calendar\"", "show the calendar"),
         )) {
             assertTrue("$name: $swiftText isn't in the Swift", swiftText in swift)
             assertEquals(name, android, strings[name])
@@ -43,6 +43,7 @@ class NewListSourcesTest {
         // The kind that shows them, and what Create does with them.
         assertTrue("ListKind.matching(emoji: selectedEmoji)?.id == \"trip\" && chosenTemplate == nil" in swift)
         assertTrue("TripStart.markFresh(newList.id)" in swift)
-        assertTrue("TripStart.markFresh(made.id)" in File("src/main/kotlin/com/mwbm/clearlist/feature/newlist/NewListViewModel.kt").readText())
+        val viewModel = File("src/main/kotlin/com/mwbm/clearlist/feature/newlist/NewListViewModel.kt").readText()
+        assertTrue("TripStart.markFresh(made.id)" in viewModel)
     }
 }

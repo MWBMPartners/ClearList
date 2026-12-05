@@ -374,7 +374,7 @@ class NewListViewModelTest {
             sheet.vm.pickKind(kind("trip"))
             sheet.vm.pickTripDays(DateRangePick(first = "2026-12-03"))
             runCurrent()
-            sheet.vm.pickKind(kind("grocery"))
+            sheet.vm.pickKind(kind("groceries"))
             runCurrent()
             assertFalse(sheet.state.makesTrip)
             assertEquals("2026-12-03", sheet.state.trip.range.first)

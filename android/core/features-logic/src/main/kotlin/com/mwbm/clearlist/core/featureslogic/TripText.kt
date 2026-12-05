@@ -118,7 +118,7 @@ public object TripText {
         locale: Locale = Locale.getDefault(),
     ): String = format(LocalDate.of(year, month, 1).toString(), locale, "LLLL y")
 
-    /** "Plan Colosseum on Tue 17 Jun": an idea suggestion chip's label (F2 §3.2). */
+    /** "Plan Colosseum on Tue 16 Jun": an idea suggestion chip's label (F2 §3.2). */
     public fun planIdeaOn(
         name: String,
         day: String,

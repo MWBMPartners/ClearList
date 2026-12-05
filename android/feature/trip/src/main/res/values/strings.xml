@@ -60,7 +60,7 @@
     <string name="trip_progress" tools:ignore="PluralsCandidate">Day %1$d of %2$d</string>
     <!-- During the trip, "Day 3 of 7" leads to today's stop (F2 §2.3, ViewsTripOverviewView.swift). -->
     <string name="trip_today_in">Today in %1$s</string>
-    <string name="trip_today_hint">Opens today\'s stop</string>
+    <string name="trip_today_hint">open today\'s stop</string>
     <string name="trip_owner_only">Only the trip\'s owner can add stops.</string>
     <string name="trip_not_in_stop">Not in a Stop</string>
     <string name="stop_card_hint">open the stop</string>

@@ -170,7 +170,7 @@ class TripSourcesTest {
             listOf("plan_move_to_day", card, "Label(\"Move to Day…\", systemImage: \"calendar\")", "Move to Day…"),
             listOf("plan_move_to_ideas", card, "Label(\"Move to Ideas\", systemImage: \"lightbulb\")", "Move to Ideas"),
             listOf("trip_today_in", overview, "Text(\"Today in \\(today.name)\")", "Today in %1\$s"),
-            listOf("trip_today_hint", overview, ".accessibilityHint(\"Opens today's stop\")", "Opens today's stop"),
+            listOf("trip_today_hint", overview, ".accessibilityHint(\"Opens today's stop\")", "open today's stop"),
             listOf("plan_set_time", card, "Label(\"Set Time…\", systemImage: \"clock\")", "Set Time…"),
             listOf("plan_no_time", card, "Button(\"No Time\")", "No Time"),
             listOf("plan_change_time", card, "\"Change time, \\(TripText.time(start, zone: zone))\"", "Change time, %1\$s"),
@@ -293,6 +293,7 @@ class TripSourcesTest {
                 "stop-details-sheet",
                 "plan-time-picker",
                 "plan-time-none",
+                "plan-time-done",
                 "idea-suggestions",
                 "trip-today",
             )

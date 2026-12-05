@@ -490,6 +490,31 @@ class TripScreenTest {
         assertEquals(0, backs)
     }
 
+    /**
+     * F2 §2.2: the choice is made once, as the trip loads. A stop that appears later (a first stop proposed on today, or one that
+     * syncs in) is never pushed over the overview the person is using.
+     */
+    @Test
+    fun testAStopAddedDuringTheTripIsNotOpened() {
+        val during = java.time.Instant.parse("${day(0)}T12:00:00Z")
+        val seeded = harness.lists
+        harness.lists = seeded.filter { it.id == harness.state.rootId }
+        compose.setContent {
+            TripFrame {
+                androidx.compose.runtime.CompositionLocalProvider(LocalTripNow provides { during }) {
+                    TripScreen(harness.state, harness.actions, onBack = { backs++ })
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(0)
+        harness.lists = seeded
+        compose.waitForIdle()
+        // Still the overview, now with the stops: London (today's) is a card, not a pushed screen.
+        compose.onAllNodesWithTag("stop-agenda").assertCountEquals(0)
+        compose.onNodeWithTag("stop-card-${london.id.toString().lowercase()}").assertExists()
+    }
+
     /** Before the trip there is no stop on today: the trip opens on its overview, with the countdown. */
     @Test
     fun testBeforeTheTripItOpensOnTheOverview() {

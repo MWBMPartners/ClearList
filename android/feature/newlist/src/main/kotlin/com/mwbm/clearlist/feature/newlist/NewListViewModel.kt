@@ -114,7 +114,9 @@ public class NewListViewModel
                     NewListState(f, t, b, c, trip)
                 },
                 places.state,
-            ) { sheet, search -> sheet.copy(placeSearch = search, canFindPlace = places.isAvailable) }
+                // Re-read when sign-in or the search gate changes on its own, as List Detail does (`places.availability`).
+                places.availability,
+            ) { sheet, search, available -> sheet.copy(placeSearch = search, canFindPlace = available) }
                 .stateIn(
                     viewModelScope,
                     SharingStarted.Eagerly,

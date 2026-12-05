@@ -224,7 +224,11 @@ private fun DayCell(
             .clickable(enabled = enabled, role = Role.Button, onClick = onTap)
             .semantics {
                 contentDescription = label
-                stateDescription = if (isFirst) firstLabel else if (isLast) lastLabel else ""
+                // iOS's value "First day" / "Last day" at the ends; none inside the range.
+                when {
+                    isFirst -> stateDescription = firstLabel
+                    isLast -> stateDescription = lastLabel
+                }
                 selected = inRange
             }.testTag("range-day-$day"),
         contentAlignment = Alignment.Center,

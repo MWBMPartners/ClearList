@@ -227,21 +227,19 @@ internal fun TripScreen(
     // per trip screen: Back returns to the overview, which doesn't push again. Never for a read-only trip, when a day link is
     // waiting (it decides where the trip opens), or when the screen opened deeper than the overview.
     var todayDecided by rememberSaveable { mutableStateOf(false) }
-    val hasStops = state.children(state.rootId).isNotEmpty()
     // The clock the overview's "Day 3 of 7" reads, so the trip opens on the stop its Today row names.
     val tripNow = LocalTripNow.current
     val openToday by rememberUpdatedState {
         if (!todayDecided) {
-            if (state.readOnly || openTripDay != null || routes != listOf(TripRoute.Node(state.rootId))) {
-                todayDecided = true
-            } else if (hasStops) {
-                // Decided once the tree has stops (they may arrive after the root).
-                todayDecided = true
+            // Decided once, on the first load (the whole tree loads together): a stop added later, such as a trip's first stop
+            // proposed on today, is never pushed over the screen the person is using.
+            todayDecided = true
+            if (!state.readOnly && openTripDay == null && routes == listOf(TripRoute.Node(state.rootId))) {
                 TripToday.stop(state.rootId, state.lists, tripNow(), state.deviceZone)?.let { push(TripRoute.Node(it.id)) }
             }
         }
     }
-    LaunchedEffect(state.loaded, hasStops) { if (state.loaded) openToday() }
+    LaunchedEffect(state.loaded) { if (state.loaded) openToday() }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }

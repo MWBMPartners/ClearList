@@ -3,9 +3,9 @@ package com.mwbm.clearlist.feature.trip
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1010,7 +1010,7 @@ private fun PlanAddField(
 
 /**
  * Up to three ideas above a day's add bar (F2 §3.2; iOS `IdeaSuggestionRow`, `idea-suggestions`): `lightbulb` and the name in
- * a capsule (`idea-suggestion-<uuid>`), read as "Plan Colosseum on Tue 17 Jun"; a tap plans the idea on [day].
+ * a capsule (`idea-suggestion-<uuid>`), read as "Plan Colosseum on Tue 16 Jun"; a tap plans the idea on [day].
  */
 @Composable
 internal fun IdeaSuggestionRow(

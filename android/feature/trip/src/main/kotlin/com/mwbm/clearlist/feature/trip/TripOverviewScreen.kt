@@ -261,7 +261,8 @@ private fun TripHeader(
 
 /**
  * "Day 3 of 7" over "Today in Rome", with a chevron: one tap from the overview to today's stop (F2 §2.3; iOS `TripHeader`'s
- * `trip-today` link). Read as one button, "Day 3 of 7, Today in Rome", with the hint "Opens today's stop".
+ * `trip-today` link). Read as one button, "Day 3 of 7, Today in Rome", TalkBack offering "open today's stop" (iOS's hint
+ * "Opens today's stop").
  */
 @Composable
 private fun TodayRow(

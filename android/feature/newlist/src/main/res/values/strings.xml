@@ -26,9 +26,9 @@
     </plurals>
     <!-- A new trip's Where and When rows (F2 §1.1, ViewsNewListSheet.swift `tripRows`). -->
     <string name="new_trip_add_place">Add a place</string>
-    <string name="new_trip_place_hint">Finds the trip\'s place</string>
+    <string name="new_trip_place_hint">find the trip\'s place</string>
     <string name="new_trip_remove_place">Remove Place</string>
     <string name="new_trip_add_dates">Add dates</string>
-    <string name="new_trip_dates_hide">Hides the calendar</string>
-    <string name="new_trip_dates_show">Shows the calendar</string>
+    <string name="new_trip_dates_hide">hide the calendar</string>
+    <string name="new_trip_dates_show">show the calendar</string>
 </resources>
