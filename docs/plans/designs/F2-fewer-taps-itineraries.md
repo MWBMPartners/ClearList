@@ -312,3 +312,31 @@ no Maven Central (429s), so no Swift file and no Android UI module has been comp
 - Android `feature/newlist`: the Trip kind.
 - Android `core/designsystem`: none. `RangeCalendar` has no capture in `ComponentScreenshotTest` yet; adding one (and
   recording its baseline) is owed.
+
+## 9. Follow-ups (5 December 2026)
+
+### 9.1 Move to Today
+
+During a stop, a plan's menu (and an idea's) starts its move entries with **"Move to Today"** (`sun.max`) when today,
+in the stop's zone, is one of the stop's days and the plan isn't already on it.
+- **iOS:** 2 taps (long press, Move to Today) where the day submenu takes 3 (long press, Move to Day…, the day).
+- **Android:** the day rows are already flat (2 taps), so here it's for parity and for finding today without reading
+  dates.
+- **The rule:** `TripToday.day(in:zone:now:)` (Kotlin `TripToday.day(days, zone, now)`): today's date in the zone if
+  the days hold it, else nil. Test `todayIsADayOnlyWhenTheStopHasIt` on both platforms, including the zone case.
+- **VoiceOver and TalkBack** already have one "Move to <date>" action per day, so no action is added.
+- **Android string** `plan_move_to_today`, "Move to Today", pinned to the Swift in `TripSourcesTest`.
+
+### 9.2 Considered and not done
+
+- **Opening a sub-stop through its stop.** When today's stop is a sub-stop, the trip opens on the sub-stop and Back
+  returns to the overview, not to its parent stop. To push both screens at once, the iOS opener needs the stack's
+  path. Home's detail column is a `NavigationStack` with no path (`ViewsHomeView.swift` `openListColumn`), so this
+  would mean changing Home's navigation. Pushing them one after another means two animations and a second 600 ms
+  settle. The parent stays one tap away on the overview, so neither cost is worth it now.
+- **A 44-point time button on iOS.** The card has 12 points above the time. Reaching 44 means covering about 14
+  points of the plan's name, the card's main tap target, which would send taps on the name to the time picker.
+  Left for UX (§8.1). "Set Time…" and the VoiceOver action are full-size ways in.
+- **Undo after a suggestion chip.** `TripPlanEdits.Undo` restores only a range shrink: a stop's dates and the plans
+  sent to Ideas. Undoing a move with a time would also need to restore the plans that `setTime` re-flowed. That is a
+  new snapshot mechanism, too much to build without a compiler. The menu's "Move to Ideas" puts the idea back.
