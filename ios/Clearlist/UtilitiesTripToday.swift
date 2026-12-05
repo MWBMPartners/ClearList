@@ -2,8 +2,9 @@
 //  UtilitiesTripToday.swift
 //  Clearlist
 //
-//  Which stop is today's, and the fresh-trip mark (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §1.2, §2.1): a
-//  trip opened during it goes straight to today's stop, and a trip just made in New List has its add bar focused once.
+//  Which stop is today's, and the fresh-trip mark (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §1.2, §2.1,
+//  §9.1): a trip opened during it goes straight to today's stop, a plan's menu offers "Move to Today", and a trip just
+//  made in New List has its add bar focused once.
 //  Android: `core/features-logic` `TripToday.kt`.
 //
 
@@ -32,6 +33,13 @@ enum TripToday {
         // The root is depth 1, its stops 2 and their sub-stops 3 (`TripTree.depth`).
         visit(rootID, depth: 2)
         return best
+    }
+
+    /// Today's date in `zone` (a stop's zone) when it's one of `days` (that stop's days), else nil: the day "Move to
+    /// Today" moves a plan to (F2 §9.1).
+    static func day(in days: [String], zone: TimeZone, now: Date = Date()) -> String? {
+        let today = TripTime.localDate(now, zone: zone)
+        return days.contains(today) ? today : nil
     }
 }
 

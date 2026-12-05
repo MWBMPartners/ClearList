@@ -30,6 +30,8 @@ struct PlanActions {
     /// F2 §4.1: the plan's start as a minute of its day in the stop's zone; nil clears it (`TripPlanEdits.setTime`).
     /// Nil where the time can't be set here.
     var setTime: ((Int?) -> Void)? = nil
+    /// F2 §9.1: today, in the stop's zone, when it's one of `days` (`TripToday.day`), for "Move to Today"; else nil.
+    var today: String? = nil
 }
 
 /// An Idea card's vote on the ideas board (M9c §A6): the tally and what a tap does.
@@ -305,12 +307,16 @@ struct PlanVoteButton: View {
     }
 }
 
-/// "Move to Day…", "Move to Ideas" and "Move to Stop…": the menu and VoiceOver equivalents of dragging.
+/// "Move to Today", "Move to Day…", "Move to Ideas" and "Move to Stop…": the menu and VoiceOver equivalents of dragging.
+/// "Move to Today" (F2 §9.1) shows during the stop, for a plan that isn't on today: two taps where the day menu takes three.
 struct PlanMoveMenus: View {
     let actions: PlanActions
     let currentDay: String?
 
     var body: some View {
+        if let today = actions.today, today != currentDay {
+            Button { actions.moveToDay(today) } label: { Label("Move to Today", systemImage: "sun.max") }
+        }
         if !actions.days.isEmpty {
             Menu {
                 ForEach(actions.days, id: \.self) { day in

@@ -97,6 +97,16 @@ private func at(_ day: String, _ minute: Int, _ zone: TimeZone = romeZone) -> Da
         #expect(TripToday.stop(rootID: root.id, lists: [root], now: at("2026-06-02", 12 * 60, london)) == nil)
         #expect(TripToday.stop(rootID: UUID(), lists: [], now: at("2026-06-02", 12 * 60, london)) == nil)
     }
+
+    @Test func todayIsADayOnlyWhenTheStopHasIt() {
+        let days = ["2026-06-01", "2026-06-02", "2026-06-03"]
+        #expect(TripToday.day(in: days, zone: romeZone, now: at("2026-06-02", 10 * 60)) == "2026-06-02")
+        #expect(TripToday.day(in: days, zone: romeZone, now: at("2026-05-31", 23 * 60 + 59)) == nil)
+        #expect(TripToday.day(in: days, zone: romeZone, now: at("2026-06-04", 0)) == nil)
+        // 23:30 on 31 May in London is 00:30 on 1 June in Rome: the stop's zone decides.
+        #expect(TripToday.day(in: days, zone: romeZone, now: at("2026-05-31", 23 * 60 + 30, london)) == "2026-06-01")
+        #expect(TripToday.day(in: [], zone: romeZone, now: at("2026-06-02", 10 * 60)) == nil)
+    }
 }
 
 @MainActor
