@@ -9,7 +9,8 @@ import java.util.UUID
 
 /**
  * Which stop is today's (F2 §2.1, docs/plans/designs/F2-fewer-taps-itineraries.md; iOS `TripToday`,
- * UtilitiesTripToday.swift): the stop a trip opens on, and the target of the overview's Today row.
+ * UtilitiesTripToday.swift): the stop a trip opens on, and the target of the overview's Today row; and the day "Move to
+ * Today" moves a plan to (§9.1).
  */
 public object TripToday {
     /**
@@ -47,6 +48,16 @@ public object TripToday {
         visit(rootId, 2)
         return best
     }
+
+    /**
+     * Today's date in [zone] (a stop's zone) when it's one of [days] (that stop's days), else null: the day "Move to Today"
+     * moves a plan to (F2 §9.1; iOS `TripToday.day(in:zone:now:)`).
+     */
+    public fun day(
+        days: List<String>,
+        zone: ZoneId,
+        now: Instant,
+    ): String? = TripTime.localDate(now, zone).takeIf { it in days }
 }
 
 /**

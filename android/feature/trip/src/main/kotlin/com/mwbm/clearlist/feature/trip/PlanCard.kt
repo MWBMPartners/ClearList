@@ -103,6 +103,8 @@ internal class PlanActions(
      * where the time can't be set here (iOS `PlanActions.setTime`).
      */
     val setTime: ((Int?) -> Unit)? = null,
+    /** F2 §9.1: today, in the stop's zone, when it's one of [days] (`TripToday.day`), for "Move to Today"; else null. */
+    val today: String? = null,
 )
 
 /**
@@ -358,6 +360,7 @@ private fun planMenu(
     val cross = stringResource(if (item.isCrossedOut) R.string.menu_restore_crossed_out else R.string.menu_cross_out)
     val earlier = stringResource(R.string.plan_move_earlier)
     val later = stringResource(R.string.plan_move_later)
+    val toToday = stringResource(R.string.plan_move_to_today)
     val toDay = stringResource(R.string.plan_move_to_day)
     val toIdeas = stringResource(R.string.plan_move_to_ideas)
     val toStop = stringResource(R.string.plan_move_to_stop)
@@ -385,6 +388,10 @@ private fun planMenu(
         onSetTime?.let { add(MenuEntry(setTime, "clock", onClick = it)) }
         actions.moveEarlier?.let { go -> add(MenuEntry(earlier, "arrow.up", onClick = go)) }
         actions.moveLater?.let { go -> add(MenuEntry(later, "arrow.down", onClick = go)) }
+        // F2 §9.1: during the stop, a plan not on today moves there from the menu's top level (iOS `PlanMoveMenus`).
+        actions.today?.takeIf { it != item.dayDate }?.let { today ->
+            add(MenuEntry(toToday, "sun.max", onClick = { actions.moveToDay(today) }))
+        }
         // Move to Day… and Move to Stop… are menus in iOS; here each destination is a row under a small heading.
         if (actions.days.isNotEmpty()) {
             add(MenuEntry(toDay, null, header = true))

@@ -166,6 +166,7 @@ class TripSourcesTest {
             listOf("menu_view_details", card, "Label(\"View Details\", systemImage: \"info.circle\")", "View Details"),
             listOf("plan_move_earlier", card, "Label(\"Move Earlier\", systemImage: \"arrow.up\")", "Move Earlier"),
             listOf("plan_move_later", card, "Label(\"Move Later\", systemImage: \"arrow.down\")", "Move Later"),
+            listOf("plan_move_to_today", card, "Label(\"Move to Today\", systemImage: \"sun.max\")", "Move to Today"),
             listOf("plan_move_to_day", card, "Label(\"Move to Day…\", systemImage: \"calendar\")", "Move to Day…"),
             listOf("plan_move_to_ideas", card, "Label(\"Move to Ideas\", systemImage: \"lightbulb\")", "Move to Ideas"),
             listOf("trip_today_in", overview, "Text(\"Today in \\(today.name)\")", "Today in %1\$s"),

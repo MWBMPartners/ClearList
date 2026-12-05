@@ -91,6 +91,7 @@ import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -492,6 +493,7 @@ internal fun planActions(
         moveLater = if (TripPlanEdits.canShift(items, item.id, 1)) ({ actions.shift(stop.id, item.id, 1) }) else null,
         // F2 §4.1: a plan on a day sets its time from the card; an idea's time stays in Item Details.
         setTime = if (item.dayDate == null) null else ({ actions.setTime(stop.id, item.id, it) }),
+        today = TripToday.day(state.days(stop), state.zone(stop), state.now),
     )
 }
 

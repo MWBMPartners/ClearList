@@ -118,6 +118,18 @@ class TripTodayTest {
     }
 
     @Test
+    fun todayIsADayOnlyWhenTheStopHasIt() {
+        val days = listOf("2026-06-01", "2026-06-02", "2026-06-03")
+        val romeZone = ZoneId.of("Europe/Rome")
+        assertEquals("2026-06-02", TripToday.day(days, romeZone, at("2026-06-02", 10 * 60)))
+        assertNull(TripToday.day(days, romeZone, at("2026-05-31", 23 * 60 + 59)))
+        assertNull(TripToday.day(days, romeZone, at("2026-06-04", 0)))
+        // 23:30 on 31 May in London is 00:30 on 1 June in Rome: the stop's zone decides.
+        assertEquals("2026-06-01", TripToday.day(days, romeZone, at("2026-05-31", 23 * 60 + 30, london)))
+        assertNull(TripToday.day(emptyList(), romeZone, at("2026-06-02", 10 * 60)))
+    }
+
+    @Test
     fun aFreshMarkIsTakenOnce() {
         val id = UUID.randomUUID()
         assertFalse(TripStart.takeFresh(id))
