@@ -98,7 +98,7 @@ bar (`idea-suggestions`). `IdeaSuggestions.pick(query:ideas:limit:)` (pure):
   merely contains it comes next; others don't show. Each group keeps the Ideas order.
 - **Crossed-out ideas never show.**
 
-Each chip: `lightbulb` then the idea's name on one line (truncated). Label "Plan Colosseum on Tue 17 Jun"
+Each chip: `lightbulb` then the idea's name on one line (truncated). Label "Plan Colosseum on Tue 16 Jun"
 (`TripText.shortDate`). Identifier `idea-suggestion-<lowercase uuid>`.
 
 ### 3.3 Tapping one
@@ -287,6 +287,8 @@ no Maven Central (429s), so no Swift file and no Android UI module has been comp
 | Weekday initials | `Calendar.veryShortStandaloneWeekdaySymbols` | `CalendarMonth.weekdayInitials(firstWeekday, locale)` (`TextStyle.NARROW_STANDALONE`), with an Android-only JVM test `weekdayInitialsFollowTheFirstWeekday` (ART parity rule) |
 | The range calendar | `ViewsRangeCalendar.swift` | `core/designsystem` `RangeCalendar.kt`, the same identifiers and strings |
 | The Day screen's chips | the quick add on the Day screen | `DayQuickAddBar` in `TripDayScreen.kt` |
+| New List's Where row | always on (MapKit) | off, dimmed, while place search is unavailable (`places.availability`, re-read as it changes) |
+| Click-label hints | `.accessibilityHint("Opens today's stop")` etc. | the module's TalkBack style for `onClickLabel`, "open today's stop" ("Double-tap to open today's stop") |
 
 ### 8.3 What was and wasn't run
 
@@ -305,7 +307,8 @@ no Maven Central (429s), so no Swift file and no Android UI module has been comp
 
 **Screenshots that should change** (re-record only these, then check each with shotdiff):
 - iOS: Stop Details and Trip Details (the calendar); New List with Trip; the overview during a trip; the agenda with a
-  focused add bar; and every plan card with a time (now accent-coloured).
+  focused add bar; every plan card with a time (now accent-coloured); and `TripUITests.testCreatingATripFromNewList`'s
+  "Empty trip" capture, which now has the keyboard up (§1.2).
 - Android `feature/trip`: every capture showing a timed plan card (stop-agenda\*, trip-day\*, travel-day\*,
   travel-late\*, travel-menu\* and any others that diff only in the time's colour); Stop Details; the overview during
   a trip.
@@ -340,3 +343,38 @@ in the stop's zone, is one of the stop's days and the plan isn't already on it.
 - **Undo after a suggestion chip.** `TripPlanEdits.Undo` restores only a range shrink: a stop's dates and the plans
   sent to Ideas. Undoing a move with a time would also need to restore the plans that `setTime` re-flowed. That is a
   new snapshot mechanism, too much to build without a compiler. The menu's "Move to Ideas" puts the idea back.
+
+### 9.3 Review fixes (5 December 2026)
+
+Two independent reviews read the uncompiled code against the existing definitions. Neither found a compile error. What
+they found, and what changed:
+
+**Both platforms:**
+- **Today's stop is decided once, as the trip loads** (§2.2). Before, a trip opened with no stops decided nothing, so
+  its first stop (Stop Details proposes today to today + 2 for a trip without dates) was pushed over the overview
+  600 ms after Add. On iOS, a tap that left the overview during the 600 ms also postponed the push to the next return.
+  Android test `testAStopAddedDuringTheTripIsNotOpened`.
+- **New List focuses the name once.** Coming back from Find a Place no longer brings the keyboard up over the When
+  row's calendar (iOS `appeared`; Android `nameFocused`, saved).
+- **The time picker has a Done** (`plan-time-done`; Android's OK carries the identifier). Done applies the time shown,
+  so an untimed plan takes the 09:00 it opens on in 2 taps (the time, Done). Tapping outside still applies a turned
+  wheel on iOS.
+
+**iOS:**
+- **The fresh-trip focus is one-shot.** It no longer comes back on each return from a Day screen.
+- **The time button is an overlay after the card's accessibility element.** Inside it, `plan-time-<uuid>` and "Change
+  time, 10:30" were children the card ignores, so VoiceOver and UI tests couldn't reach them. The card keeps the text's
+  place (hidden), so nothing moves.
+- **The calendar's selection haptic follows taps only.** Loading a stop's dates is silent.
+- **UI tests leave Find a Place through `leavePlaceSearch()`.** It ends the focused search (the bar's own Cancel, never
+  the form's), then taps Back, instead of racing the 350 ms focus.
+
+**Android:**
+- **The time's taps are its own frame, grown into the card's top padding, the gap above the name and 20 dp to its
+  end.** Compose's widening of small targets to 48 dp is off for it, because it reached over the plan's name (§9.2).
+- **Three tests that would have failed:**
+  - `NewListViewModelTest` named the grocery kind `"grocery"` (its id is `"groceries"`);
+  - `NowNextScreenTest.openLondonDay` expected the overview during the trip (now `duringTrip`, as on iOS);
+  - `PlanSourcesTest` pinned `minute: 540`, which the Swift now reads as `minute: on ? 540 : nil`.
+- **Lint:** import order (NewListSheet, StopAgendaScreen, PlanCard), a one-line chained `if` in `RangeCalendar`
+  (`when`, with no empty state description inside the range), and a line over 140 characters.

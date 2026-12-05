@@ -25,7 +25,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 ## In review
 | Item | Owner | State |
 |---|---|---|
-| [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) F2 fewer taps in itineraries (iOS + Android; design `docs/plans/designs/F2-fewer-taps-itineraries.md`) | Engineer | Draft. UI unverified: needs the owner's Mac gate (`bash ios/scripts/check.sh`, `cd android && ./gradlew check`) and the deliberate screenshot re-records. Awaiting QA, Lean, Compliance and UX; 3 open UX questions in the PR |
+| [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) F2 fewer taps in itineraries (iOS + Android; design `docs/plans/designs/F2-fewer-taps-itineraries.md`) | Engineer | Draft. UI unverified: needs the owner's Mac gate (`bash ios/scripts/check.sh`, `cd android && ./gradlew check`) and the deliberate screenshot re-records. Follow-up Move to Today (§9.1) and two independent code reviews' fixes (§9.3) added. Awaiting QA, Lean, Compliance and UX; 3 open UX questions in the PR |
 | [PR #6](https://github.com/MWBMPartners/ClearList/pull/6) item 2, privacy policy and account deletion; item 7, background-location policy, declaration and video script | Engineer | In review (PR #6, b56d0da+) |
 
 ## In progress
