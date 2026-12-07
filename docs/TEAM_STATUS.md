@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-12-07 (Open PRs link; #13 stays off the release-blocker queue).
+Last updated: 2026-12-07 (PR #14 web dependency bump in progress; #13 stays off the release-blocker queue).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -32,9 +32,10 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 | Item | Owner | State |
 |---|---|---|
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
+| [PR #14](https://github.com/MWBMPartners/ClearList/pull/14) Web dependency bump: react-router 7.18.7, vite 7.3.8, vitest 4.1.12 | Engineer | In progress |
 
 ## Engineer queue (release blockers, in order, from main d7d9770)
-Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) (F2 fewer taps in itineraries, opened 4 Dec 2026, head `88998b5`, no reviews) is not scheduled and must not jump this release-blocker queue.
+Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) is not scheduled and must not jump this release-blocker queue.
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
 3. **Web PR**: in review as draft [PR #12](https://github.com/MWBMPartners/ClearList/pull/12), rebased onto d7d9770. Not deployed. Draft wording stays hidden until Xavier approves it.
@@ -57,7 +58,6 @@ Roadmap (pricing approved, rest draft): [ROADMAP.md](ROADMAP.md).
 
 ## Backlog
 - Exclude shared-list copies from Android Auto Backup (data minimisation), a small Android PR, post-launch unless Compliance escalates.
-- Dependency PR after #12 merges: react-router-dom >=7.18.7, vite 7.3.8, vitest 4.1.12.
 - Reconcile the `20261128180000` migration header, "nothing applied until Xavier runs the rollout", with the applied-live note. Later docs change. Do not edit the migration file in that pass.
 - Migration history gap (needs a decision, no fix in PR #12): `main` at d7d9770 has 52 SQL files in `supabase/migrations/`, including `20261016120000_receipt_scan_allowance.sql`, `20261107150000_trips.sql` and `20261107160000_bills.sql`. There is no other migrations directory and no tags. Git history also has filenames that are not on this main: `002`–`014` (older names for the same early work), `20261016120000_receipt_scan_billing.sql` (replaced by the allowance migration), `20260926081115_guard_share_list_existing_ownership.sql`, and `20261022120000_ai_agents.sql` plus its two follow-ups, which still appear on the AI-agent commits. A report that main holds only five migration files does not match d7d9770. Whether the live project's applied list matches these 52 files stays open and is not a blocker.
 
